@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'bun:test'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import {
   candidateHidDirs,
   classifyHidModuleError,
@@ -16,22 +16,32 @@ describe('hid-support', () => {
   beforeEach(() => resetHidStatus())
 
   it('candidatos: junto al exe en standalone, nunca el cwd', () => {
+    // Rutas con join: agnósticas a la plataforma (CI corre en Linux,
+    // donde `node:path` no entiende `C:\...` ni `\` como separador).
+    const exeDir = join('inst', 'versions', '1.2.3')
     const dirs = candidateHidDirs({
-      execPath: 'C:\\inst\\versions\\1.2.3\\bundeck-daemon.exe',
-      sourceDir: 'B:\\~BUN\\root',
+      execPath: join(exeDir, 'bundeck-daemon.exe'),
+      sourceDir: join('~BUN', 'root'),
     })
-    expect(dirs).toEqual(['C:\\inst\\versions\\1.2.3\\hid'])
+    expect(dirs).toEqual([join(exeDir, 'hid')])
     // El cwd nunca decide: el launcher hereda el suyo (raíz de instalación).
     expect(dirs.join('|')).not.toContain(process.cwd())
+    if (process.platform === 'win32') {
+      const wdirs = candidateHidDirs({
+        execPath: 'C:\\inst\\versions\\1.2.3\\bundeck-daemon.exe',
+        sourceDir: 'B:\\~BUN\\root',
+      })
+      expect(wdirs).toEqual(['C:\\inst\\versions\\1.2.3\\hid'])
+    }
   })
 
   it('candidatos: `bun run` no usa el dir del runtime bun', () => {
     const dirs = candidateHidDirs({
-      execPath: 'C:\\Users\\x\\.bun\\bin\\bun.exe',
-      sourceDir: 'C:\\repo\\daemon\\src\\hw-driver',
+      execPath: join('Users', 'x', '.bun', 'bin', 'bun'),
+      sourceDir: join('repo', 'daemon', 'src', 'hw-driver'),
     })
-    expect(dirs.some((d) => d.includes('.bun'))).toBe(false)
-    expect(dirs).toContain('C:\\repo\\daemon\\hid')
+    expect(dirs.some((d) => d.split(sep).includes('.bun'))).toBe(false)
+    expect(dirs).toContain(join('repo', 'daemon', 'hid'))
   })
 
   it('candidatos: dedup y orden exe > fuentes', () => {
