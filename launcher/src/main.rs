@@ -95,6 +95,25 @@ fn persist_update_log(message: &str) {
     }
 }
 
+/// ¿Hay que descargar/aplicar `latest` teniendo `active.json` en `active`?
+/// Falso si ya es la activa aunque el daemon responda con otra versión: en
+/// ese caso el daemon es viejo o ajeno (p. ej. de desarrollo ocupando los
+/// puertos) y hay que re-spawnearlo, no re-aplicar (evita el bucle
+/// aplicar -> salir -> aplicar donde el panel se abría y se cerraba solo).
+fn update_apply_needed(active: Option<&str>, latest: &str) -> bool {
+    active != Some(latest)
+}
+
+/// ¿Hay que reiniciar el daemon gestionado porque no coincide con la
+/// versión ya activa?
+fn daemon_restart_needed(
+    active: Option<&str>,
+    latest: &str,
+    installed: Option<&str>,
+) -> bool {
+    active == Some(latest) && installed != Some(latest)
+}
+
 /// Use the older of the launcher and daemon versions so a partially updated
 /// installation still receives the complete release bundle.
 fn oldest_component_version(daemon: &str) -> String {
@@ -818,13 +837,50 @@ impl LauncherView {
                                 && !view.launcher_pending_restart
                             {
                                 if let Some(ver) = view.update_staged_version() {
-                                    let message = format!(
-                                        "Descarga de BunDeck {ver} lista; aplicando actualización."
-                                    );
-                                    view.log.push(message.clone());
-                                    persist_update_log(&message);
-                                    view.restart_after_update = true;
-                                    view.finish_apply(&ver);
+                                    // La versión ya activa no se re-aplica: el
+                                    // daemon en marcha es viejo o ajeno (p. ej.
+                                    // de desarrollo) y re-aplicar solo
+                                    // reiniciaría el launcher en bucle. Se
+                                    // re-spawnea el daemon y se limpia el
+                                    // estado staged para no reintentar.
+                                    let active =
+                                        updater::active_version(&updater::install_root());
+                                    if !update_apply_needed(active.as_deref(), ver.as_str()) {
+                                        if daemon_restart_needed(
+                                            active.as_deref(),
+                                            ver.as_str(),
+                                            view.installed.as_deref(),
+                                        ) {
+                                            let message = format!(
+                                                "BunDeck {ver} ya activo pero el daemon responde {}: reiniciando daemon gestionado…",
+                                                view.installed.as_deref().unwrap_or("?")
+                                            );
+                                            view.log.push(message.clone());
+                                            persist_update_log(&message);
+                                            let _ = view
+                                                .monitor_tx
+                                                .send(MonitorCommand::Restart);
+                                        }
+                                        view.update_check = None;
+                                        *view
+                                            .update_progress
+                                            .lock()
+                                            .unwrap_or_else(|poison| poison.into_inner()) =
+                                            updater::UpdateProgress {
+                                                stage: format!(
+                                                    "BunDeck {ver} ya activo."
+                                                ),
+                                                ..Default::default()
+                                            };
+                                    } else {
+                                        let message = format!(
+                                            "Descarga de BunDeck {ver} lista; aplicando actualización."
+                                        );
+                                        view.log.push(message.clone());
+                                        persist_update_log(&message);
+                                        view.restart_after_update = true;
+                                        view.finish_apply(&ver);
+                                    }
                                 }
                             }
                             if view.auto_update_initialized
@@ -1163,6 +1219,49 @@ impl LauncherView {
         }
         match result {
             Ok(Some(check)) => {
+                // La versión ya activa no se vuelve a descargar ni a aplicar:
+                // si el daemon responde con una más vieja, es viejo o ajeno
+                // (p. ej. daemon de desarrollo ocupando los puertos) y lo
+                // correcto es re-spawnear el daemon gestionado, no entrar en
+                // un bucle aplicar -> reiniciar launcher -> aplicar (el panel
+                // se abría y se cerraba solo sin quedarse en el tray).
+                let active = updater::active_version(&updater::install_root());
+                if !update_apply_needed(active.as_deref(), check.latest.as_str()) {
+                    self.latest = Some(LatestRelease {
+                        tag: format!("v{}", check.latest),
+                        url: check.notes_url.clone(),
+                    });
+                    if daemon_restart_needed(
+                        active.as_deref(),
+                        check.latest.as_str(),
+                        self.installed.as_deref(),
+                    ) {
+                        let message = format!(
+                            "La versión {} ya está activa pero el daemon responde {} (¿daemon de desarrollo ocupando los puertos?); reiniciando daemon gestionado…",
+                            check.latest,
+                            self.installed.as_deref().unwrap_or("?")
+                        );
+                        self.log.push(message.clone());
+                        persist_update_log(&message);
+                        let _ = self.monitor_tx.send(MonitorCommand::Restart);
+                    } else {
+                        self.log.push(format!("Estás al día (v{}).", check.latest));
+                        persist_update_log(&format!(
+                            "Componentes al día (v{}).",
+                            check.latest
+                        ));
+                    }
+                    self.update_check = None;
+                    if self.update_staged_version().is_none() {
+                        *self
+                            .update_progress
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner()) =
+                            updater::UpdateProgress::default();
+                    }
+                    self.truncate_log();
+                    return;
+                }
                 self.log.push(format!(
                     "Nueva versión: instalada v{} → {} (bundle {}, {:.1} MB).",
                     check.current,
@@ -3230,6 +3329,37 @@ mod tests {
             assert!(!view.restart_requested);
             assert!(view.log.iter().any(|l| l.contains("actualizador del launcher")));
         });
+    }
+
+    #[test]
+    fn version_ya_activa_no_se_reaplica_solo_se_reinicia_daemon() {
+        // Sin activa o con otra activa: hay que aplicar.
+        assert!(update_apply_needed(None, "1.29.1"));
+        assert!(update_apply_needed(Some("1.29.0"), "1.29.1"));
+        // Ya activa: no aplicar aunque el daemon diga otra versión (el
+        // daemon es viejo/ajeno; re-aplicar reiniciaría el launcher en
+        // bucle y el panel se cerraría solo).
+        assert!(!update_apply_needed(Some("1.29.1"), "1.29.1"));
+        // Daemon al día: tampoco reiniciar.
+        assert!(!daemon_restart_needed(
+            Some("1.29.1"),
+            "1.29.1",
+            Some("1.29.1")
+        ));
+        // Daemon viejo/ausente con activa ya en latest: reiniciar daemon.
+        assert!(daemon_restart_needed(
+            Some("1.29.1"),
+            "1.29.1",
+            Some("1.29.0")
+        ));
+        assert!(daemon_restart_needed(Some("1.29.1"), "1.29.1", None));
+        // Activa distinta de latest: toca aplicar, no reiniciar daemon.
+        assert!(!daemon_restart_needed(
+            Some("1.29.0"),
+            "1.29.1",
+            Some("1.29.0")
+        ));
+        assert!(!daemon_restart_needed(None, "1.29.1", Some("1.29.0")));
     }
 
     #[test]

@@ -241,7 +241,9 @@ fn hide_console(cmd: &mut std::process::Command) {
 /// BUNDECK_MANAGED=1 para que nadie lo duplique (el icono de bandeja
 /// lo pone este launcher: `tray.rs`; el daemon no tiene tray propio).
 /// Orden: 1) dev (`bun run daemon/src/server.ts`, espejo de `spawnDaemon()`
-/// en `src/bun/index.ts`); 2) instalado (`bundeck-daemon(.exe)` junto al
+/// en `src/bun/index.ts`; SOLO con DEV_MODE=true o exe de dev bajo
+/// `<repo>/launcher/target`: en producción un cwd heredado del repo no
+/// debe colar el daemon de desarrollo); 2) instalado (`bundeck-daemon(.exe)` junto al
 /// launcher, como lo deja installer.iss en {app}).
 /// No bloquea: devuelve inmediatamente tras lanzar el hijo detached.
 /// Devuelve líneas de registro para la UI y si se intentó un arranque
@@ -252,7 +254,15 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         log.push("Daemon ya en línea, no se spawnea.".to_string());
         return (log, false);
     }
-    if let Some(root) = find_project_root() {
+    // OJO: el launcher instalado/gestionado NUNCA spawnea `bun run
+    // server.ts`. Un cwd heredado del repo (terminal, helper del updater
+    // que hereda cwd) hacía arrancar el daemon de desarrollo, que reporta
+    // la versión del repo en vez de la instalada y metía al updater en un
+    // bucle aplicar -> reiniciar -> aplicar (el panel se abría y se cerraba
+    // solo sin quedarse en el tray). La vía dev exige DEV_MODE=true o un
+    // exe de dev (bajo <repo>/launcher/target/...); en producción solo
+    // vale el daemon instalado de `versions/<activa>/`.
+    if let Some(root) = find_dev_root() {
         let entry = root.join("daemon").join("src").join("server.ts");
         if entry.exists() {
             let bun = host_bun();
@@ -665,6 +675,13 @@ fn host_bun() -> String {
 }
 
 fn find_project_root() -> Option<std::path::PathBuf> {
+    find_project_root_by_exe().or_else(find_project_root_by_cwd)
+}
+
+/// Repo por ruta del exe (dev: el exe vive en
+/// `<repo>/launcher/target/...`). Vale en prod y en dev: un launcher
+/// instalado nunca está bajo un checkout, así que no hay falso positivo.
+fn find_project_root_by_exe() -> Option<std::path::PathBuf> {
     let mut dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     for _ in 0..6 {
         if dir.join("daemon").join("src").join("server.ts").exists()
@@ -676,12 +693,32 @@ fn find_project_root() -> Option<std::path::PathBuf> {
             break;
         }
     }
+    None
+}
+
+/// Repo por cwd. SOLO dev (DEV_MODE=true): el cwd se hereda (terminal,
+/// helper del updater, etc.) y en producción apuntaría al repo del
+/// desarrollador aunque el launcher sea el instalado.
+fn find_project_root_by_cwd() -> Option<std::path::PathBuf> {
+    if std::env::var("DEV_MODE").as_deref() != Ok("true") {
+        return None;
+    }
     // Fallback dev: cwd
     let cwd = std::env::current_dir().ok()?;
     if cwd.join("daemon").join("src").join("server.ts").exists() {
         return Some(cwd);
     }
     None
+}
+
+/// Raíz dev utilizable para spawnear `bun run daemon/src/server.ts`:
+/// exige DEV_MODE=true o exe de dev. En producción devuelve None aunque
+/// el cwd caiga dentro del repo (ver nota en `ensure_daemon_spawned`).
+fn find_dev_root() -> Option<std::path::PathBuf> {
+    if std::env::var("DEV_MODE").as_deref() == Ok("true") {
+        return find_project_root();
+    }
+    find_project_root_by_exe()
 }
 
 #[cfg(test)]
@@ -816,6 +853,21 @@ mod tests {
     fn update_flag_is_off_by_default() {
         use std::sync::atomic::Ordering;
         assert!(!UPDATE_IN_PROGRESS.load(Ordering::SeqCst));
+    }
+
+    /// El fallback por cwd nunca debe colar el repo del desarrollador en
+    /// producción: con DEV_MODE desactivado devuelve None siempre, y el
+    /// cwd del runner (launcher/) tampoco es un checkout con daemon.
+    #[test]
+    fn dev_fallback_por_cwd_no_activo_sin_dev_mode() {
+        let prev = std::env::var("DEV_MODE").ok();
+        std::env::remove_var("DEV_MODE");
+        assert!(find_project_root_by_cwd().is_none());
+        assert_eq!(find_dev_root(), find_project_root_by_exe());
+        match prev {
+            Some(v) => std::env::set_var("DEV_MODE", v),
+            None => std::env::remove_var("DEV_MODE"),
+        }
     }
 
     fn pick_free_port() -> u16 {
