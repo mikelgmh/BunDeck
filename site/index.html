@@ -17,10 +17,11 @@
   <meta name="twitter:image" content="https://bundeck.app/assets/og-cover.png" />
   <meta name="theme-color" content="#eeeeec" />
   <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
-  <link rel="stylesheet" href="/styles.css" />
+  <!-- Cache-bust: bump ?v= on /styles.css and /app.js with every CSS/JS change. -->
+  <link rel="stylesheet" href="/styles.css?v=2" />
   <link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BunDeck","url":"https://bundeck.app/","applicationCategory":"UtilitiesApplication","operatingSystem":["Windows","macOS","Linux"],"license":"https://github.com/mikelgmh/BunDeck/blob/master/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"BunDeck is a free, open-source button deck for Windows, macOS, and Linux — physical keys or a browser/phone panel, local-first with no account and no telemetry."}</script>
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=2" defer></script>
   <script type="module">
     import PhotoSwipeLightbox from '/assets/vendor/photoswipe/photoswipe-lightbox.esm.min.js';
     function initShotLightbox() {

@@ -9,8 +9,9 @@
   <meta property="og:description" content="42 built-in actions across 10 plugins, installed with the daemon, three layouts, hardware support, phone remote, automation, MCP, backups — local-first and open source." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
-  <link rel="stylesheet" href="/styles.css" />
-  <script src="/app.js" defer></script>
+  <!-- Cache-bust: bump ?v= on /styles.css and /app.js with every CSS/JS change. -->
+  <link rel="stylesheet" href="/styles.css?v=2" />
+  <script src="/app.js?v=2" defer></script>
 </head>
 <body>
   <div id="top-progress" role="progressbar" aria-hidden="true" aria-label="Cargando página"></div>
