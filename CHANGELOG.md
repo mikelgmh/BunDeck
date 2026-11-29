@@ -1,3 +1,10 @@
+## [1.29.2](https://github.com/mikelgmh/BunDeck/compare/v1.29.1...v1.29.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **launcher:** evita bucle aplicar-reiniciar tras auto-update ([18aebe4](https://github.com/mikelgmh/BunDeck/commit/18aebe43c65b5b7eddac955fe78894e1221cdc9f))
+
 ## [1.29.1](https://github.com/mikelgmh/BunDeck/compare/v1.29.0...v1.29.1) (2026-11-29)
 
 
