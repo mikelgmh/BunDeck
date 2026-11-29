@@ -164,10 +164,19 @@ This page states the model plainly so you can decide what to trust.
   AV verdict), and report repeat offenders so hashes can be
   allow-listed.
 
-## No telemetry
+## No telemetry (daemon) · minimal relay metadata
 
 BunDeck sends **no telemetry, no analytics, no crash reports, no
-phone-home**. The only network traffic is what you trigger: release/
+phone-home** from the daemon. The only network traffic is what you trigger: release/
 manifest checks by the launcher updater, and relay traffic when
 remote access is enabled. There is nothing to opt out of because
-nothing is collected.
+nothing is collected locally.
+
+The public relay is a separate service with its own rules: it must
+route your traffic, so it inevitably processes **minimal routing
+metadata** (random device IDs, IPs for rate-limiting, connection
+times, message sizes, aggregate counters) — see `GET /privacy`
+(`relay/src/legal.ts`, v1.0.0) and `docs/legal/privacy.md`. Command
+envelopes stay end-to-end encrypted; the **remote-UI tunnel traffic is
+visible to the relay operator** and requires explicit opt-in consent
+in the panel (GDPR 6.1.a, stored as `remote.ui.privacy`).

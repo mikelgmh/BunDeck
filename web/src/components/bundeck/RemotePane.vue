@@ -291,6 +291,22 @@
         <div>
           <b>{{ t('bd.remoteUiAllow') }}</b>
           <p data-cy="remote-ui-hint">{{ t('bd.remoteUiAllowHint') }}</p>
+          <label class="bd-privacy-check" data-cy="remote-ui-privacy-check" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:13px">
+            <input
+              type="checkbox"
+              data-cy="remote-ui-privacy"
+              :checked="uiPrivacyAccepted"
+              :disabled="uiLoading || uiUnsupported || uiEnabled"
+              @change="uiPrivacyAccepted = ($event.target as HTMLInputElement).checked"
+            />
+            <span>{{ t('bd.remoteUiPrivacyConsent') }}
+              <a :href="privacyUrl" target="_blank" rel="noreferrer">Privacidad</a> ·
+              <a :href="termsUrl" target="_blank" rel="noreferrer">Términos</a>
+              <span class="bd-mono">v{{ UI_PRIVACY_VERSION }}</span>
+            </span>
+          </label>
+          <p v-if="uiPrivacyNeed" class="bd-err" data-cy="remote-ui-privacy-need" role="alert">{{ t('bd.remoteUiPrivacyRequired') }}</p>
+          <p v-if="uiPrivacy?.version" class="bd-hint" data-cy="remote-ui-privacy-stored">{{ t('bd.remoteUiPrivacyStored', { version: uiPrivacy.version }) }}</p>
         </div>
         <div class="bd-ctl" style="display: flex; align-items: center; gap: 8px">
           <span class="bd-mono">{{ uiEnabled ? t('bd.connected') : t('bd.remoteUiOff') }}</span>
@@ -769,6 +785,7 @@ import { useI18nStore } from '../../composables/useI18n'
 const { t } = useI18nStore()
 const { status, devices, pair, events, loading, error, qr, qrDataUrl, qrUnsupported, qrError, refresh, genCode, fetchQr, acceptCode, revoke, savePolicy, rotate, connectWs, disconnectWs,
   uiEnabled, uiUnsupported, uiLoading, uiError, uiCode, uiCodeDataUrl, uiPending, uiSessions, uiJustToken,
+  uiPrivacy, UI_PRIVACY_VERSION,
   setUiEnabled, requestUiCode, revokeUiCode, loadUiPending, loadUiSessions, allowPending, denyPending, revokeSession, setSessionDeviceName, clearJustToken, onRemoteEvent,
   setRelayUrl, relayUrl, relayEnvOverride, relayLoading,
   apiBase, lanInvite, lanSessions, lanLoading, lanError, requestLanInvite, revokeLanInvite, loadLanSessions, revokeLanSession,
@@ -1043,11 +1060,39 @@ const copyText = async (text: string) => {
   }
 }
 
+/** Consentimiento explícito del túnel (GDPR 6.1.a): el dueño debe marcarlo para activar. */
+const uiPrivacyAccepted = ref(false)
+const uiPrivacyNeed = ref(false)
+watch(uiPrivacy, (p) => {
+  if (p && typeof p.version === 'string' && p.version === UI_PRIVACY_VERSION) uiPrivacyAccepted.value = true
+}, { immediate: true })
+/** Base https del relay efectivo para enlazar /privacy y /terms. */
+const relayHttpBase = computed(() => {
+  const raw = String(status.value?.relay?.url ?? relayUrl.value ?? '').trim()
+  if (!raw) return 'https://relay.bundeck.app'
+  try {
+    const u = new URL(raw.replace(/^http(s)?:\/\//i, (m) => m.toLowerCase()).replace(/^ws(s)?:\/\//i, (m) => (m.toLowerCase() === 'wss://' ? 'https://' : 'http://')))
+    u.hash = ''
+    u.search = ''
+    return u.toString().replace(/\/+$/, '')
+  } catch {
+    return 'https://relay.bundeck.app'
+  }
+})
+const privacyUrl = computed(() => `${relayHttpBase.value}/privacy`)
+const termsUrl = computed(() => `${relayHttpBase.value}/terms`)
+
 const onToggleUi = async (ev: Event) => {
   const checked = (ev.target as HTMLInputElement).checked
   try {
     if (checked) {
-      await setUiEnabled(true)
+      if (!uiPrivacyAccepted.value) {
+        uiPrivacyNeed.value = true
+        ;(ev.target as HTMLInputElement).checked = false
+        return
+      }
+      uiPrivacyNeed.value = false
+      await setUiEnabled(true, { accept: true, version: UI_PRIVACY_VERSION })
       startQrTick()
       startUiPoll()
     } else {

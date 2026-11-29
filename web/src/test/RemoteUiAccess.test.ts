@@ -148,11 +148,22 @@ describe('RemotePane UI remota', () => {
     expect(toggle.exists()).toBe(true)
     expect((toggle.element as HTMLInputElement).checked).toBe(false)
 
+    // Sin consentimiento no debe llamar al backend y muestra el aviso.
+    await toggle.setValue(true)
+    await flushPromises()
+    expect(calls.filter((c) => c.url.includes('/remote/ui-enabled'))).toHaveLength(0)
+    expect(wrapper.find('[data-cy="remote-ui-privacy-need"]').exists()).toBe(true)
+
+    // Con consentimiento sí activa y envía accept+version.
+    const privacy = wrapper.find('[data-cy="remote-ui-privacy"]')
+    expect(privacy.exists()).toBe(true)
+    await privacy.setValue(true)
     await toggle.setValue(true)
     await flushPromises()
     const post = calls.find((c) => c.url.includes('/remote/ui-enabled') && (c.init?.method === 'POST' || c.init?.method === 'PUT'))
     expect(post).toBeTruthy()
     expect(String(post!.init?.body)).toContain('true')
+    expect(String(post!.init?.body)).toContain('accept')
 
     await toggle.setValue(false)
     await flushPromises()
@@ -226,6 +237,7 @@ describe('RemotePane UI remota', () => {
     const wrapper = mount(RemotePane)
     await flushPromises()
 
+    await wrapper.find('[data-cy="remote-ui-privacy"]').setValue(true)
     await wrapper.find('[data-cy="remote-ui-toggle"]').setValue(true)
     await flushPromises()
     expect(wrapper.find('[data-cy="remote-ui-update"]').exists()).toBe(true)
@@ -236,6 +248,7 @@ describe('RemotePane UI remota', () => {
     vi.stubGlobal('fetch', fn2)
     const w2 = mount(RemotePane)
     await flushPromises()
+    await w2.find('[data-cy="remote-ui-privacy"]').setValue(true)
     await w2.find('[data-cy="remote-ui-toggle"]').setValue(true)
     await flushPromises()
     expect(w2.find('[data-cy="remote-ui-update"]').exists()).toBe(true)

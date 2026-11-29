@@ -441,7 +441,7 @@ ${lanHintHtml}<div><span class="code" id="wait-code">${code}</span></div>
 <h1>${esc(t.cancelledTitle)}</h1>
 <p>${esc(t.cancelledBody)}</p>
 </div>
-<p class="privacy">${esc(t.privacy)}<br>${esc(t.noCredentials)}</p>
+<p class="privacy">${esc(t.privacy)}<br>${esc(t.noCredentials)}<br><a href="/privacy" style="color:inherit">Privacidad</a> · <a href="/terms" style="color:inherit">Términos</a></p>
 </div>
 <script>
 (function(){
@@ -538,7 +538,7 @@ export function renderGonePage(lang: WaitingLang): string {
 <style>body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}.wrap{max-width:560px;margin:0 auto;padding:48px 20px;text-align:center}h1{font-size:22px}</style>
 </head>
 <body data-state="expired">
-<div class="wrap"><h1>${esc(t.expiredTitle)}</h1><p>${esc(t.expiredBody)}</p></div>
+<div class="wrap"><h1>${esc(t.expiredTitle)}</h1><p>${esc(t.expiredBody)}</p><p style="font-size:12px;opacity:.7"><a href="/privacy" style="color:inherit">Privacidad</a> · <a href="/terms" style="color:inherit">Términos</a></p></div>
 </body>
 </html>`;
 }
@@ -668,6 +668,7 @@ a.btn{display:inline-block;text-decoration:none;cursor:pointer;border:0;border-r
 <p>${esc(s.body)}</p>
 ${reason === 'daemon-offline' ? `<p class="retry" id="tunnel-retry-note" data-cy="tunnel-retrying">${esc(lang === 'en' ? 'Retrying automatically… the page reloads when the host is back.' : 'Reintentando automáticamente… la página se recarga cuando vuelva el equipo.')}</p>` : ''}
 <div><a class="btn" href="/#escanear-qr">${esc(s.scanAgain)}</a></div>
+<div><p style="font-size:12px;opacity:.7"><a href="/privacy" style="color:inherit">Privacidad</a> · <a href="/terms" style="color:inherit">Términos</a></p></div>
 </div></div>
 ${retryScript}
 </body>

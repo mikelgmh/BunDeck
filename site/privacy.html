@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BunDeck — Política de privacidad del relay</title>
+  <meta name="description" content="Qué datos trata el relay de BunDeck, para qué, cuánto tiempo y tus derechos (GDPR). Los comandos viajan cifrados de extremo a extremo." />
+  <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
+  <link rel="stylesheet" href="/styles.css?v=2" />
+  <script src="/app.js?v=2" defer></script>
+</head>
+<body>
+  <div id="top-progress" role="progressbar" aria-hidden="true" aria-label="Cargando página"></div>
+  <main>
+    <header class="site-header">
+      <div class="site-header-inner">
+      <a class="wordmark" href="/" aria-label="BunDeck home"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a>
+      <nav aria-label="Main navigation"><span class="nav-links"><a href="/features">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a></span><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a><button class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu"><span class="menu-lines" aria-hidden="true"><span class="line line-1"></span><span class="line line-2"></span><span class="line line-3"></span></span></button></nav>
+      </div>
+      <div class="mobile-menu" id="mobile-menu"><nav aria-label="Mobile navigation"><a href="/features">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a></nav></div>
+    </header>
+
+    <section class="hero hero-single" id="top">
+      <div class="hero-copy">
+        <h1>Privacidad del relay.</h1>
+        <p class="hero-description">Versión <strong>1.0.0</strong> · 2026-11-29 · Los comandos viajan cifrados de extremo a extremo: el relay no puede leerlos. Aquí está lo que sí trata, para qué y cuánto tiempo.</p>
+        <p class="hero-note">Texto completo canónico en <a href="https://github.com/mikelgmh/BunDeck/blob/master/docs/legal/privacy.md" target="_blank" rel="noreferrer">docs/legal/privacy.md</a>. La versión en español prevalece.</p>
+      </div>
+    </section>
+
+    <section class="sec-wrap" aria-labelledby="privacy-title">
+      <h2 id="privacy-title" class="sec-title">Qué se trata y por qué.</h2>
+      <div class="sec-divide">
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">01 · Datos</span><h3>Mínimo para enrutar.</h3></div>
+        <div class="sec-main"><p class="sec-lead"><code>deviceId</code> aleatorio, clave pública, nombre y última conexión (SQLite <code>devices</code>); sesiones del túnel (<code>token/sid</code>, caducidad, hash del secreto — nunca el secreto plano); hashes de device-tokens y cuotas por IP; IP, User-Agent, tiempos y tamaños (solo memoria, para seguridad y rate-limit).</p>
+        <div class="sec-note ok"><strong>Nunca</strong><p>Contenido de <code>signal</code> (opaco E2E), claves privadas, credenciales de tu daemon, códigos de emparejamiento (5 min en memoria) ni colas de mensajes (destino offline → se pierde).</p></div></div></div></article>
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">02 · Túnel</span><h3>Solo con tu permiso.</h3></div>
+        <div class="sec-main"><p class="sec-lead">El túnel de UI remota está apagado por defecto. Al activarlo aceptas que el operador del relay <strong>puede ver el tráfico tuneleado</strong> (TLS hasta el relay, tras tu aprobación por solicitud). Córtalo apagando el interruptor o revocando la sesión.</p>
+        <div class="sec-note"><strong>P2P primero</strong><p>Si la red lo permite, el navegador negocia WebRTC P2P directo que no pasa por el relay. Señalización por defecto vía <code>stun.l.google.com:19302</code>.</p></div></div></div></article>
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">03 · Retención</span><h3>Nada más que lo necesario.</h3></div>
+        <div class="sec-main"><p class="sec-lead">Pairing 5 min · solicitudes 120 s → denegada · sesiones hasta su caducidad (máx. 24 h, purga cada 60 s) · dispositivos inactivos 90 días → borrado · rate-limits solo en memoria · logs solo conteos, sin IPs en disco. Cookie <code>bundeck_s</code> estrictamente necesaria (<code>HttpOnly, SameSite=Lax, Secure</code> en https).</p></div></div></article>
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">04 · Derechos</span><h3>Tus derechos (UE/EEE).</h3></div>
+        <div class="sec-main"><p class="sec-lead">Acceso, supresión, oposición, limitación, portabilidad: escribe indicando tu <code>deviceId</code> y ventana temporal vía <a href="https://github.com/mikelgmh/BunDeck/security/advisories/new" target="_blank" rel="noreferrer">aviso privado</a>. Reclamación ante tu autoridad (AEPD en España). Responsable: el operador de la instancia (<code>relay.bundeck.app</code> por defecto).</p></div></div></article>
+      </div>
+    </section>
+
+    <footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features">Features</a><a href="/security">Security</a><a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a></span><span>Free to use. Free to change.</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
+  </main>
+</body>
+</html>

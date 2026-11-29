@@ -95,7 +95,7 @@ describe('remote-ui: default deshabilitado', () => {
 
 describe('remote-ui: toggle maestro', () => {
   it('POST /ui-enabled {enabled} → {ok, uiEnabled} y persiste; PUT alias; 400 sin boolean', async () => {
-    let r = await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true });
+    let r = await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true, accept: true, version: '1.0.0' });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, uiEnabled: true });
     expect(db.getSetting('remote.ui.enabled')).toBe('1');
@@ -111,11 +111,22 @@ describe('remote-ui: toggle maestro', () => {
     expect((await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: 'yes' })).status).toBe(400);
   });
 
+  it('activar sin consentimiento → 400 PRIVACY_REQUIRED; con accept+version → 200 y persiste', async () => {
+    const noConsent = await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true });
+    expect(noConsent.status).toBe(400);
+    expect(noConsent.body.code).toBe('PRIVACY_REQUIRED');
+    expect(db.getSetting('remote.ui.enabled')).not.toBe('1');
+
+    const ok = await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true, accept: true, version: '1.0.0' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.uiPrivacy).toMatchObject({ version: '1.0.0' });
+  });
+
   it('GET /status incluye uiEnabled', async () => {
     let s = await remoteCall('/api/v1/remote/status', 'GET');
     expect(s.status).toBe(200);
     expect(s.body.uiEnabled).toBe(false);
-    await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true });
+    await remoteCall('/api/v1/remote/ui-enabled', 'POST', { enabled: true, accept: true, version: '1.0.0' });
     s = await remoteCall('/api/v1/remote/status', 'GET');
     expect(s.body.uiEnabled).toBe(true);
   });

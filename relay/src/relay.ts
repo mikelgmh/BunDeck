@@ -21,6 +21,7 @@ import {
   type TunnelSessionPersist,
 } from './tunnel';
 import { renderTunnelGonePage, renderUiGonePage, wantsHtmlPage, waitingLang, type TunnelGoneReason } from './waiting';
+import { renderPrivacyPage, renderTermsPage } from './legal';
 import {
   DISCORD_CALLBACK_PATH,
   DISCORD_RPC_TOKEN_PATH,
@@ -416,6 +417,12 @@ export class RelayServer {
     } catch {
       /* noop */
     }
+    // Minimización GDPR: purga dispositivos sin actividad 90 días.
+    try {
+      this.opts.store.pruneIdleDevices();
+    } catch {
+      /* noop */
+    }
   }
 
   // ---- HTTP ----
@@ -556,6 +563,19 @@ export class RelayServer {
         return rateLimitedResponse();
       }
       return this.handleSidFetch(req, server);
+    }
+
+    // Textos legales (GDPR art. 13 / ePrivacy): públicos, sin auth, con
+    // rate-limit de lectura. El punto de recogida (/ui, /t, /s) debe informar
+    // aunque el usuario jamás visite la web canónica.
+    if ((url.pathname === '/privacy' || url.pathname === '/terms') && (req.method === 'GET' || req.method === 'HEAD')) {
+      const ipLegal = getClientIp(req, server, this.opts.trustProxy ?? false);
+      if (!this.uiLimiter.allow(`ui:${ipLegal}`)) {
+        return rateLimitedResponse();
+      }
+      const res = url.pathname === '/privacy' ? renderPrivacyPage(req) : renderTermsPage(req);
+      if (req.method === 'HEAD') return new Response(null, { status: 200, headers: res.headers });
+      return res;
     }
 
     // Auth por dispositivo (auto-provisión; el master sigue valiendo para compat).

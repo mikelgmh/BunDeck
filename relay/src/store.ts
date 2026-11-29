@@ -99,6 +99,21 @@ export class DeviceStore {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM devices').get() as { n: number }).n;
   }
 
+  /**
+   * Purga GDPR (minimización): borra dispositivos sin actividad desde hace
+   * `maxIdleMs` (def 90 días). Se llama desde el `prune()` periódico del
+   * relay. Devuelve filas borradas. Nunca lanza.
+   */
+  pruneIdleDevices(maxIdleMs = 90 * 24 * 60 * 60 * 1000): number {
+    try {
+      const cutoff = Date.now() - maxIdleMs;
+      const r = this.db.prepare('DELETE FROM devices WHERE last_seen <= ?').run(cutoff);
+      return Number(r?.changes ?? 0);
+    } catch {
+      return 0;
+    }
+  }
+
   // ---- Sesiones del túnel UI (supervivencia a reinicios del relay) ----
   // Solo lo necesario para rehidratar `TunnelState.sessions`: token,
   // deviceId, exp, urlCode y TURN (JSON). Para `/s/*` además `secret_hash`

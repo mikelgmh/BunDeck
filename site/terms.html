@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BunDeck — Condiciones del relay</title>
+  <meta name="description" content="Condiciones de uso del relay de BunDeck: señalización WebRTC y túnel de respaldo, uso aceptable y consentimiento del túnel." />
+  <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
+  <link rel="stylesheet" href="/styles.css?v=2" />
+  <script src="/app.js?v=2" defer></script>
+</head>
+<body>
+  <div id="top-progress" role="progressbar" aria-hidden="true" aria-label="Cargando página"></div>
+  <main>
+    <header class="site-header">
+      <div class="site-header-inner">
+      <a class="wordmark" href="/" aria-label="BunDeck home"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a>
+      <nav aria-label="Main navigation"><span class="nav-links"><a href="/features">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a></span><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a><button class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu"><span class="menu-lines" aria-hidden="true"><span class="line line-1"></span><span class="line line-2"></span><span class="line line-3"></span></span></button></nav>
+      </div>
+      <div class="mobile-menu" id="mobile-menu"><nav aria-label="Mobile navigation"><a href="/features">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a></nav></div>
+    </header>
+
+    <section class="hero hero-single" id="top">
+      <div class="hero-copy">
+        <h1>Condiciones del relay.</h1>
+        <p class="hero-description">Versión <strong>1.0.0</strong> · 2026-11-29 · Servicio gratuito sin SLA: señalización WebRTC + relay de respaldo y túnel.</p>
+        <p class="hero-note">Texto completo en <a href="https://github.com/mikelgmh/BunDeck/blob/master/docs/legal/terms.md" target="_blank" rel="noreferrer">docs/legal/terms.md</a>.</p>
+      </div>
+    </section>
+
+    <section class="sec-wrap" aria-labelledby="terms-title">
+      <h2 id="terms-title" class="sec-title">Reglas claras.</h2>
+      <div class="sec-divide">
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">01 · Uso</span><h3>Aceptable.</h3></div>
+        <div class="sec-main"><p class="sec-lead">Nada ilícito, nada de abusar de rate-limits, suplantar dispositivos o exponer contenido ilegal por el túnel. El operador puede limitar o revocar ante abuso o requerimiento legal.</p></div></div></article>
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">02 · Túnel</span><h3>Consentimiento explícito.</h3></div>
+        <div class="sec-main"><p class="sec-lead">Apagado por defecto. Al activarlo aceptas que el operador <strong>puede ver el tráfico tuneleado</strong>. Los <code>signal</code> E2E siguen sellados. Corta el acceso apagando el interruptor o revocando el código/sesión.</p></div></div></article>
+        <article><div class="sec-grid"><div class="sec-side"><span class="sec-kicker">03 · Servicio</span><h3>Tal cual.</h3></div>
+        <div class="sec-main"><p class="sec-lead">Sin garantía de disponibilidad ni persistencia. Cambios materiales → nueva versión + aviso 14 días. En datos personales prevalece la <a href="/privacy">Privacidad</a>. Instancia pública: ley española, sin perjuicio de fueros de consumidores UE.</p></div></div></article>
+      </div>
+    </section>
+
+    <footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features">Features</a><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms" aria-current="page">Terms</a></span><span>Free to use. Free to change.</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
+  </main>
+</body>
+</html>

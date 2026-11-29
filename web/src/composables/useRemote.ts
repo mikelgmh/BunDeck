@@ -26,9 +26,16 @@ export interface RemoteStatusView {
   policy: string[]
   /** UI remota vía relay (nuevo backend). Ausente en daemons antiguos. */
   uiEnabled?: boolean
+  /** Consentimiento del túnel guardado {version, acceptedAt} (GDPR 6.1.a). */
+  uiPrivacy?: { version: string; acceptedAt: number } | null
+  /** Versión legal vigente que el daemon exige para activar. */
+  privacyVersion?: string
   /** Estado del túnel UI (nuevo backend). Ausente en daemons antiguos. */
   tunnel?: { status: string }
 }
+
+/** Versión legal de privacidad/términos del túnel (sincronizar con relay/src/legal.ts y docs/legal). */
+export const UI_PRIVACY_VERSION = '1.0.0'
 
 /**
  * Normaliza el campo `relay.auth` del daemon (daemons antiguos: ausente).
@@ -249,6 +256,8 @@ export function useRemote() {
   const uiUnsupported = ref(false)
   const uiLoading = ref(false)
   const uiError = ref('')
+  /** Consentimiento del túnel conocido por el daemon (null = jamás aceptado). */
+  const uiPrivacy = ref<{ version: string; acceptedAt: number } | null>(null)
   const uiCode = ref<UiCodeData | null>(null)
   const uiCodeDataUrl = ref('')
   const uiPending = ref<UiPendingItem[]>([])
@@ -388,6 +397,8 @@ export function useRemote() {
       // Daemon antiguo sin uiEnabled: por defecto OFF (no asumir habilitado).
       uiEnabled.value = false
     }
+    const priv = (data as { uiPrivacy?: unknown })?.uiPrivacy
+    uiPrivacy.value = priv && typeof priv === 'object' ? (priv as { version: string; acceptedAt: number }) : null
   }
 
   const loadDevices = async () => {
@@ -648,20 +659,27 @@ export function useRemote() {
    * `POST /api/v1/remote/ui-enabled { enabled }` (también se acepta PUT
    * por compatibilidad). Si el daemon es antiguo (404) se marca
    * `uiUnsupported` para mostrar el aviso de actualización.
+   * Activar exige consentimiento explícito: `setUiEnabled(true, { accept: true })`.
    */
-  const setUiEnabled = async (enabled: boolean) => {
+  const setUiEnabled = async (enabled: boolean, opts?: { accept?: boolean; version?: string }) => {
     uiError.value = ''
     uiLoading.value = true
     try {
-      let data: { uiEnabled?: boolean }
+      const body: Record<string, unknown> = { enabled }
+      if (enabled) {
+        body.accept = opts?.accept === true
+        body.version = opts?.version ?? UI_PRIVACY_VERSION
+      }
+      let data: { uiEnabled?: boolean; uiPrivacy?: { version: string; acceptedAt: number } | null }
       try {
-        data = await uiFetch('/remote/ui-enabled', { method: 'POST', body: JSON.stringify({ enabled }) })
+        data = await uiFetch('/remote/ui-enabled', { method: 'POST', body: JSON.stringify(body) })
       } catch (e) {
         if (!isUi404(e)) throw e
         // Fallback: algunos daemons podrían exponer PUT en vez de POST.
-        data = await uiFetch('/remote/ui-enabled', { method: 'PUT', body: JSON.stringify({ enabled }) })
+        data = await uiFetch('/remote/ui-enabled', { method: 'PUT', body: JSON.stringify(body) })
       }
       uiEnabled.value = typeof data?.uiEnabled === 'boolean' ? data.uiEnabled : enabled
+      if (data?.uiPrivacy) uiPrivacy.value = data.uiPrivacy
       if (uiEnabled.value) {
         await Promise.all([loadUiPending().catch(() => {}), loadUiSessions().catch(() => {})])
       } else {
@@ -817,6 +835,8 @@ export function useRemote() {
     uiPending,
     uiSessions,
     uiJustToken,
+    uiPrivacy,
+    UI_PRIVACY_VERSION,
     setUiEnabled,
     requestUiCode,
     revokeUiCode,

@@ -56,6 +56,14 @@ Bun.serve({
       const res = await serveFile('security.html');
       if (res) return res;
     }
+    if (clean === 'privacy') {
+      const res = await serveFile('privacy.html');
+      if (res) return res;
+    }
+    if (clean === 'terms') {
+      const res = await serveFile('terms.html');
+      if (res) return res;
+    }
     if (clean === '' || clean.endsWith('/')) {
       const res = await serveFile('index.html');
       if (res) return res;

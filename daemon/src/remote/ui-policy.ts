@@ -36,6 +36,39 @@ import { createLanInvite, getLanInviteMeta, LAN_INVITE_KEY } from './lan-invites
 import { publicIdentity } from './identity';
 
 export const UI_ENABLED_KEY = 'remote.ui.enabled';
+/**
+ * Consentimiento explícito del túnel (GDPR 6.1.a): JSON `{version, acceptedAt}`.
+ * Sincronizar `UI_PRIVACY_VERSION` con `relay/src/legal.ts:LEGAL_VERSION` y
+ * `docs/legal/*.md`. El panel envía `version` al activar; el daemon la guarda
+ * tal cual y la expone en `GET status` (`uiPrivacy`).
+ */
+export const UI_PRIVACY_KEY = 'remote.ui.privacy';
+export const UI_PRIVACY_VERSION = '1.0.0';
+
+export interface UiPrivacyConsent {
+  version: string;
+  acceptedAt: number;
+}
+
+/** Consentimiento guardado (null = jamás aceptado). Nunca lanza. */
+export function getUiPrivacy(db: DatabaseService): UiPrivacyConsent | null {
+  try {
+    const raw = db.getSetting(UI_PRIVACY_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<UiPrivacyConsent>;
+    if (typeof p?.version !== 'string' || !p.version || typeof p?.acceptedAt !== 'number') return null;
+    return { version: p.version, acceptedAt: p.acceptedAt };
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda la aceptación de la versión indicada. Devuelve el consentimiento. */
+export function setUiPrivacy(db: DatabaseService, version: string): UiPrivacyConsent {
+  const c: UiPrivacyConsent = { version, acceptedAt: Date.now() };
+  db.setSetting(UI_PRIVACY_KEY, JSON.stringify(c));
+  return c;
+}
 export const UI_CODE_KEY = 'remote.ui.code';
 const UI_CONSUMED_PREFIX = 'remote.ui.consumed.';
 /** Prefijo de las sesiones UI persistidas (lo reutiliza el TunnelClient para re-anunciarlas al reconectar). */

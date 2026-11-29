@@ -88,6 +88,20 @@
         </template>
         <template v-else-if="!uiEnabled">
           <p class="bd-hint" style="text-align: center">{{ t('bd.remoteUiAllowHint') }}</p>
+          <label class="bd-privacy-check" data-cy="qr-internet-privacy-check" style="display:flex;gap:8px;align-items:flex-start;margin:8px auto;max-width:340px;font-size:13px;text-align:left">
+            <input
+              type="checkbox"
+              data-cy="qr-internet-privacy"
+              :checked="qrPrivacyAccepted"
+              :disabled="uiLoading || uiUnsupported"
+              @change="qrPrivacyAccepted = ($event.target as HTMLInputElement).checked"
+            />
+            <span>{{ t('bd.remoteUiPrivacyConsent') }}
+              <a :href="qrPrivacyUrl" target="_blank" rel="noreferrer">Privacidad</a> ·
+              <a :href="qrTermsUrl" target="_blank" rel="noreferrer">Términos</a>
+            </span>
+          </label>
+          <p v-if="qrPrivacyNeed" class="bd-err" role="alert" style="text-align: center" data-cy="qr-internet-privacy-need">{{ t('bd.remoteUiPrivacyRequired') }}</p>
           <button class="bd-btn bd-pri bd-wide" :disabled="uiLoading" data-cy="qr-internet-enable" @click="onEnableInternet">
             {{ t('bd.remoteUiAllow') }}
           </button>
@@ -261,6 +275,19 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const tab = ref<'local' | 'internet'>('local')
 const networkUrl = ref('')
 const loading = ref(true)
+/** Consentimiento explícito del túnel en el diálogo QR (GDPR 6.1.a). */
+const qrPrivacyAccepted = ref(false)
+const qrPrivacyNeed = ref(false)
+const qrPrivacyUrl = computed(() => {
+  try {
+    const raw = String(status.value?.relay?.url ?? '').trim() || 'wss://relay.bundeck.app'
+    const u = new URL(raw.replace(/^ws(s)?:\/\//i, (m) => (m.toLowerCase() === 'wss://' ? 'https://' : 'http://')))
+    return `${u.toString().replace(/\/+$/, '')}/privacy`
+  } catch {
+    return 'https://relay.bundeck.app/privacy'
+  }
+})
+const qrTermsUrl = computed(() => qrPrivacyUrl.value.replace(/\/privacy$/, '/terms'))
 
 // --- Invitación LAN (pestaña Local): el QR y el enlace copiable llevan la
 // MISMA URL con el MISMO ?invite= (un único sistema). ---
@@ -358,6 +385,8 @@ const copyLanLink = async () => {
 const {
   uiEnabled,
   uiUnsupported,
+  uiPrivacy,
+  UI_PRIVACY_VERSION,
   uiLoading,
   uiError,
   uiCode,
@@ -530,7 +559,12 @@ const switchTab = (v: 'local' | 'internet') => {
 
 const onEnableInternet = async () => {
   try {
-    await setUiEnabled(true)
+    if (!qrPrivacyAccepted.value) {
+      qrPrivacyNeed.value = true
+      return
+    }
+    qrPrivacyNeed.value = false
+    await setUiEnabled(true, { accept: true, version: UI_PRIVACY_VERSION })
     await ensureInternet()
   } catch {
     /* uiUnsupported muestra el aviso; el error queda en uiError */

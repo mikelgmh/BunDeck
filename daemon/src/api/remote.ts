@@ -16,7 +16,7 @@ import { DatabaseService } from '../db';
 import { publicIdentity, rotateKeys, getIdentity } from '../remote/identity';
 import { generatePairCode, acceptInvite, listDevices, listPending, revokeDevice, updatePolicy } from '../remote/pairing';
 import {
-  isUiEnabled, setUiEnabled, relayHttpsUrl, createUiCode, revokeUiCode, listUiPendingCombined,
+  isUiEnabled, setUiEnabled, getUiPrivacy, setUiPrivacy, UI_PRIVACY_VERSION, relayHttpsUrl, createUiCode, revokeUiCode, listUiPendingCombined,
   approveUiPending, denyUiPending, listUiSessions, revokeUiSessionByPrefix,
   setUiSessionDeviceName, readUiSessionByToken, validateUiSession,
   notifyTunnelUiUnbind, queueUiUnbind,
@@ -84,20 +84,33 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
       trusted: listDevices(db).filter((d) => !d.revoked).length,
       policy: [...DEFAULT_POLICY],
       uiEnabled: isUiEnabled(db),
+      uiPrivacy: getUiPrivacy(db),
+      privacyVersion: UI_PRIVACY_VERSION,
     });
   }
 
   // Toggle maestro de la UI remota (NO gated: es el propio interruptor).
   // POST y PUT como alias; body {enabled: boolean} → {ok, uiEnabled}.
+  // Activar (enabled=true) exige consentimiento explícito del túnel
+  // (GDPR 6.1.a): body {accept: true, version: "1.0.0"} (el panel envía la
+  // versión legal que mostró). Sin él → 400 PRIVACY_REQUIRED. Apagar no lo exige.
   if (path === '/api/v1/remote/ui-enabled' && (method === 'POST' || method === 'PUT')) {
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
     if (typeof body?.enabled !== 'boolean') {
       return jsonResponse({ error: 'enabled (boolean) requerido' }, 400);
     }
+    if (body.enabled === true) {
+      const accepted = body?.accept === true || body?.accepted === true;
+      const version = typeof body?.version === 'string' && body.version ? body.version : (typeof body?.privacyVersion === 'string' ? body.privacyVersion : '');
+      if (!accepted || !version) {
+        return jsonResponse({ error: 'Activa la casilla de privacidad del túnel para continuar.', code: 'PRIVACY_REQUIRED', privacyVersion: UI_PRIVACY_VERSION }, 400);
+      }
+      setUiPrivacy(db, version);
+    }
     const uiEnabled = setUiEnabled(db, body.enabled);
     try { services.wsManager?.broadcast('remote.ui-enabled', { uiEnabled, ts: Date.now() }, 'remote'); } catch { /* noop */ }
-    return jsonResponse({ ok: true, uiEnabled });
+    return jsonResponse({ ok: true, uiEnabled, uiPrivacy: getUiPrivacy(db), privacyVersion: UI_PRIVACY_VERSION });
   }
 
   if (path === '/api/v1/remote/pair-code' && method === 'POST') {

@@ -106,7 +106,7 @@ const STR = {
     scanKindTunnelUrl: 'Enlace tuneleado (/t/)',
     scanKindHttpUrl: 'Enlace web',
     scanKindOther: 'Texto',
-    footer: 'BunDeck Relay · WebRTC P2P + fallback por relay · El P2P no pasa por aquí',
+    footer: 'BunDeck Relay · WebRTC P2P + fallback por relay · El P2P no pasa por aquí · <a href="/privacy">Privacidad</a> · <a href="/terms">Términos</a>',
   },
   en: {
     lang: 'en',
@@ -162,7 +162,7 @@ const STR = {
     scanKindTunnelUrl: 'Tunnelled link (/t/)',
     scanKindHttpUrl: 'Web link',
     scanKindOther: 'Text',
-    footer: 'BunDeck Relay · WebRTC P2P + relay fallback · P2P never goes through here',
+    footer: 'BunDeck Relay · WebRTC P2P + relay fallback · P2P never goes through here · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>',
   },
 } as const;
 
@@ -314,7 +314,7 @@ a.abtn{display:inline-block;text-decoration:none;border:1px solid var(--dark);ba
 <div class="stat"><b>${d.devices}</b><span>${t.known}</span></div>
 <div class="stat"><b>v${esc(d.version)}</b><span>${t.version}</span></div>
 </div></div>
-<p class="docsline"><a href="https://github.com/mikelgmh/BunDeck/tree/master/relay">${t.docs} →</a></p>
+<p class="docsline"><a href="https://github.com/mikelgmh/BunDeck/tree/master/relay">${t.docs} →</a> · <a href="/privacy">Privacidad</a> · <a href="/terms">Términos</a></p>
 <p class="apiline">${t.api}</p>
 </div>
 <footer class="site-footer"><span>BunDeck Relay</span><span>${t.footer}</span></footer>

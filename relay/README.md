@@ -104,6 +104,7 @@ por mensaje). Límite: **64 KB** por mensaje; **60 msg/min por IP**.
 |---|---|---|---|
 | GET | `/` | no | Landing HTML (cómo conectar, estado, botón copiar `wss://…`). Con `Accept: application/json` → `{ service, version, online }` |
 | GET | `/health` | no | `{ ok, service, version, uptime }` |
+| GET | `/privacy`, `/terms` | no | Textos legales v1.0.0 (GDPR art. 13; ES/EN por `Accept-Language`; `Accept: application/json` → `{document, version, date, lang}`) |
 | GET | `/stats` | no | `{ online, devices, pairingPending, uptime }` — solo conteos, sin datos sensibles |
 | POST | `/pair` | **sí** (`RELAY_TOKEN`) | `{ code: "123456", expiresIn: 300 }` — código de un solo uso |
 | POST | `/api/discord/rpc-token` | **no** (público, rate-limit 30/min/IP) | Proxy OAuth de Discord: canjea `code` por tokens con `discord.com` usando el `DISCORD_CLIENT_SECRET` del servidor — **el secret nunca sale del relay**. Sin `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` responde `discord-not-configured` |
@@ -272,4 +273,5 @@ timeouts configurables (`uiRequestTimeoutMs`, `httpTimeoutMs`).
 - Sin cola persistente: destino offline ⇒ `error offline`, el mensaje se pierde.
 - Sin forward secrecy (ECDH estático entre identidades; rotar identidad = re-registrar + re-emparejar).
 - Pairing en memoria: los códigos mueren al reiniciar (por diseño; SQLite solo guarda dispositivos).
+- Retención GDPR: sesiones hasta su `exp` (`prune()` cada 60 s); dispositivos inactivos 90 días → purga (`pruneIdleDevices`); rate-limits solo en memoria; logs sin IPs en disco. Ver `GET /privacy` y `docs/legal/privacy.md`.
 - Anti-replay (`nonce`/counter) lo valida el cliente, no el relay.
