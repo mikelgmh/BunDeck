@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-admin-reset-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import { ensureDefaultProfile, DEFAULT_PROFILE_ID } from '../default-profile';
@@ -49,7 +49,7 @@ const services: any = {};
 beforeAll(async () => {
   // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
   // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   // Simula el arranque del daemon (initDatabase no crea el perfil).
@@ -157,5 +157,21 @@ describe('POST /api/v1/admin/reset', () => {
     expect(db.getProfiles().map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID]);
     expect(db.getPagesByProfile(DEFAULT_PROFILE_ID)).toHaveLength(5);
     expect(db.getPlugins().length).toBeGreaterThan(10);
+  });
+
+  it('invitado LAN (via invite) recibe 403 sin tocar la BD', async () => {
+    const { markLanContext } = await import('../http/lan-guard');
+    const req = new Request('http://localhost:3001/api/v1/admin/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true }),
+    });
+    markLanContext(req, { via: 'invite', peerIp: '192.168.1.50' });
+    const before = db.getProfiles().map((p) => p.id).sort();
+    const res = await handleAdmin(req, ctx('/api/v1/admin/reset', 'POST'));
+    expect(res).not.toBeNull();
+    expect(res!.status).toBe(403);
+    expect(((await res!.json()) as any).code).toBe('LAN_HOST_ONLY');
+    expect(db.getProfiles().map((p) => p.id).sort()).toEqual(before);
   });
 });

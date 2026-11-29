@@ -62,7 +62,7 @@ async function openBoard(browser: Browser) {
 }
 
 async function ownDeviceId(page: any): Promise<string> {
-  return await page.evaluate(() => window.localStorage.getItem('libredeck_device_id'));
+  return await page.evaluate(() => window.localStorage.getItem('bundeck_device_id'));
 }
 
 /** Espera a que el dispositivo aparezca en línea en el listado unificado. */

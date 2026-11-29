@@ -428,7 +428,7 @@ async function doImportElgatoPlugin(  db: DatabaseService,
         throw new Error(`Plugin no ejecutable en el shim: ${report.reasons.join('; ')}`);
       }
       if (codeText) prog?.('validate', `Estilo Elgato detectado: ${detectElgatoCodeStyle(codeText)} (bridge ${codeText && detectElgatoCodeStyle(codeText) === 'raw' ? 'raw en-Worker' : 'SDK'})`);
-      // 1 acción LibreDeck por acción Elgato Keypad (del informe, no por
+      // 1 acción BunDeck por acción Elgato Keypad (del informe, no por
       // índice: las omitidas —dial— romperían la alineación por posición).
       const actions = report.actions
         .filter((a) => a.status === 'ok')

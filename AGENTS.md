@@ -8,7 +8,7 @@ Multi-process StreamDeck alternative. Web UI is only the control panel; automati
 - `daemon/src/config.ts` — port/data-dir source of truth. `daemon/src/paths.ts` — runtime dirs. `daemon/src/db.ts` — SQLite schema + `DatabaseService`.
 - `daemon/src/api/routes.ts` — all REST routes. `daemon/src/ws.ts` — WebSocket server. `daemon/src/action-runner.ts` — action execution. `daemon/src/plugin-loader.ts` + `daemon/src/plugin-system/` + `daemon/src/plugins/` — plugin runtime (10 built-ins auto-installed on DB init).
 - `web/` — Astro + Vue 3 (Composition API) + Tailwind/DaisyUI, Pinia, vue-i18n (en/es). **Uses `npm`, not `bun`** (`npm install`, `npm run dev/build`).
-- `cli/src/cli.ts` — `sdctl` (commander). `src/bun/index.ts` — Electrobun host (spawns daemon, opens window). `scripts/copy-web-dist.js` — used by CI to embed web into daemon. Legacy standalone launcher (`web-server/`, `entrypoint.js`, `web/src/server.ts`, `web/src/components/deprecated/`) removed — the only static server is the embedded one in `daemon/src/server.ts`.
+- `cli/src/cli.ts` — `bundeck-cli` (commander). `src/bun/index.ts` — Electrobun host (spawns daemon, opens window). `scripts/copy-web-dist.js` — used by CI to embed web into daemon. Legacy standalone launcher (`web-server/`, `entrypoint.js`, `web/src/server.ts`, `web/src/components/deprecated/`) removed — the only static server is the embedded one in `daemon/src/server.ts`.
 
 ## Commands (from repo root)
 

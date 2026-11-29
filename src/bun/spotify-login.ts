@@ -324,7 +324,7 @@ export function openSpotifyLoginWindow(deps: AuthWindowDeps): any | null {
   try {
     if (typeof BrowserWindowCtor !== 'function') return null;
     const win = new BrowserWindowCtor({
-      title: 'Conectar con Spotify — LibreDeck',
+      title: 'Conectar con Spotify — BunDeck',
       url: SPOTIFY_WEB_PLAYER_URL,
       frame: { width: 1024, height: 760, x: 120, y: 80 },
       // Contenido remoto no confiable: sandbox si el host lo soporta.

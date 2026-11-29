@@ -37,8 +37,7 @@ let db: DatabaseService;
 
 beforeAll(async () => {
   // Re-afirma el data dir: otros ficheros de test usan el mismo patrón y
-  // el orden de descubrimiento depende del SO; AMBAS vars (la canónica
-  // BUNDECK_ gana sobre la deprecated LIBREDECK_ en resolveDataDir).
+  // el orden de descubrimiento depende del SO (ver helpers/test-data-dir.ts).
   setDataDir(TMP);
   await initDatabase();
   db = new DatabaseService();

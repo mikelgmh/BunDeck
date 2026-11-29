@@ -140,7 +140,7 @@ function xlButtons(pages: { deck: string; mini: string; neo: string; free: strin
     {
       position: 15,
       data: btn('Escribe', 'Keyboard', P.work,
-        [{ type: 'type-text.type', pluginId: 'type-text', parameters: { text: '¡Hola desde LibreDeck!' } }]),
+        [{ type: 'type-text.type', pluginId: 'type-text', parameters: { text: '¡Hola desde BunDeck!' } }]),
     },
     // Fila 2: web y streaming
     { position: 16, data: btn('YouTube', 'si:youtube', P.web, [url('https://www.youtube.com')]) },
@@ -193,7 +193,7 @@ function freeWidgets(deckPageId: string): Array<{ x: number; y: number; w: numbe
     {
       x: 0, y: 2, w: 2, h: 1,
       data: btn('Escribe', 'Keyboard', P.work,
-        [{ type: 'type-text.type', pluginId: 'type-text', parameters: { text: '¡Hola desde LibreDeck!' } }],
+        [{ type: 'type-text.type', pluginId: 'type-text', parameters: { text: '¡Hola desde BunDeck!' } }],
         { textBottom: '¡Hola!' }),
     },
     {
@@ -277,7 +277,7 @@ export function ensureDefaultProfile(db: DatabaseService): {
       name: 'default',
       data: {
         isDefault: true,
-        description: 'Perfil por defecto de LibreDeck',
+        description: 'Perfil por defecto de BunDeck',
         gridCols: 5,
         gridRows: 3,
       },

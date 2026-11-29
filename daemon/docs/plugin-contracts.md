@@ -1,4 +1,4 @@
-# Contrato público de plugins — LibreDeck v2.2
+# Contrato público de plugins — BunDeck v2.2
 
 Evolución del sistema de plugins hacia contratos públicos **sin romper los
 actuales**: todo lo nuevo es opcional y validado de forma permisiva
@@ -26,7 +26,7 @@ Referencia de código: `daemon/src/plugin-system/` (`types.ts`,
 
 - `apiVersion`: versión del Plugin API usada. Si el major pedido es mayor
   que el del daemon, el validator emite un **warning** (no error).
-- `engine`: rango semver de LibreDeck (`^`, `~`, `>=`, `*`). La instalación
+- `engine`: rango semver de BunDeck (`^`, `~`, `>=`, `*`). La instalación
   lo comprueba; con `force` solo avisa.
 - `category`: `system | integrations | media | input | utility`
   (desconocida → warning, el catálogo infiere por permisos).

@@ -74,7 +74,7 @@ const getDataDir = (cmdOptions?: { dataDir?: string }): string => {
   })();
   const chosen = cmdOptions?.dataDir ?? globalDataDir;
   if (chosen) return chosen;
-  return process.env.BUNDECK_DATA_DIR || process.env.LIBREDECK_DATA_DIR || resolveDataDir();
+  return process.env.BUNDECK_DATA_DIR || resolveDataDir();
 };
 
 const getApiBase = (cmdOptions?: { port?: string | number }): string => {
@@ -223,10 +223,8 @@ program
       if (process.platform === 'win32') {
         await runCommand('taskkill', ['/F', '/IM', 'bundeck-daemon.exe']);
         await runCommand('taskkill', ['/F', '/IM', 'bundeck-daemon*.exe']);
-        await runCommand('taskkill', ['/F', '/IM', 'libredeck-daemon.exe']);
       } else {
         await runCommand('pkill', ['-f', 'bundeck-daemon']);
-        await runCommand('pkill', ['-f', 'libredeck-daemon']);
       }
       spinner.succeed('Daemon detenido por fuerza');
     } catch (killError) {
@@ -602,7 +600,7 @@ Descripción del plugin.
 ## Instalación
 
 \`\`\`bash
-sdctl plugin install ${pluginDir}
+bundeck-cli plugin install ${pluginDir}
 \`\`\`
 
 ## Uso

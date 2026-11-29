@@ -192,7 +192,7 @@ export function openDatabaseWithFallback(
   };
   const primary = tryOpen(dataDir);
   if (primary) return { db: primary, dir: dataDir, mode: 'persistent' };
-  const fallbackDir = join(tmpdir(), 'libredeck-relay');
+  const fallbackDir = join(tmpdir(), 'bundeck-relay');
   const fallback = tryOpen(fallbackDir);
   if (fallback) {
     console.error(

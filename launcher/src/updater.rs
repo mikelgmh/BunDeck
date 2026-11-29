@@ -46,9 +46,7 @@ pub fn update_pubkey() -> Option<String> {
     std::env::var("BUNDECK_UPDATE_PUBKEY")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| std::env::var("LIBREDECK_UPDATE_PUBKEY").ok().filter(|s| !s.trim().is_empty()))
         .or_else(|| option_env!("BUNDECK_UPDATE_PUBKEY").map(|s| s.to_string()))
-        .or_else(|| option_env!("LIBREDECK_UPDATE_PUBKEY").map(|s| s.to_string()))
         .filter(|s| !s.trim().is_empty())
 }
 
@@ -234,9 +232,9 @@ impl UpdateProgress {
 // Layout gestionado
 // ---------------------------------------------------------------------------
 
-/// Raíz de instalación: `$BUNDECK_INSTALL_DIR` (o `LIBREDECK_INSTALL_DIR` deprecated) o el directorio del exe.
+/// Raíz de instalación: `$BUNDECK_INSTALL_DIR` o el directorio del exe.
 pub fn install_root() -> PathBuf {
-    if let Ok(d) = std::env::var("BUNDECK_INSTALL_DIR").or_else(|_| std::env::var("LIBREDECK_INSTALL_DIR")) {
+    if let Ok(d) = std::env::var("BUNDECK_INSTALL_DIR") {
         if !d.trim().is_empty() {
             return PathBuf::from(d);
         }
@@ -398,18 +396,13 @@ fn daemon_file_name() -> String {
 
 fn legacy_daemon_next_to_launcher(root: &Path) -> Option<PathBuf> {
     let c = root.join(daemon_file_name());
-    if c.is_file() {
-        return Some(c);
-    }
-    // compat: instalaciones antiguas con nombre libredeck-*
-    let old = root.join(daemon_file_name().replacen("bundeck-", "libredeck-", 1));
-    old.is_file().then_some(old)
+    c.is_file().then_some(c)
 }
 
 /// Resuelve el exe del daemon: `versions/<activa>/` > legacy plano > None.
 /// (El modo dev —`bun run daemon/src/server.ts`— lo decide `monitor`, no aquí.)
 pub fn resolve_daemon_exe() -> Option<PathBuf> {
-    if let Ok(o) = std::env::var("BUNDECK_DAEMON_EXE").or_else(|_| std::env::var("LIBREDECK_DAEMON_EXE")) {
+    if let Ok(o) = std::env::var("BUNDECK_DAEMON_EXE") {
         let p = PathBuf::from(o);
         if p.is_file() {
             return Some(p);
@@ -440,10 +433,10 @@ pub fn resolve_web_dist() -> Option<PathBuf> {
 
 /// Data-dir del usuario (NO se toca en updates salvo backup de la DB).
 /// Réplica de `daemon/src/config.ts::resolveDataDir` (el launcher no
-/// puede importar TS): BUNDECK_DATA_DIR (o LIBREDECK_DATA_DIR) > %APPDATA%/BunDeck/data (con fallback LibreDeck) >
+/// puede importar TS): BUNDECK_DATA_DIR > %APPDATA%/BunDeck/data >
 /// <repo>/data (dev).
 pub fn user_data_dir() -> PathBuf {
-    if let Ok(d) = std::env::var("BUNDECK_DATA_DIR").or_else(|_| std::env::var("LIBREDECK_DATA_DIR")) {
+    if let Ok(d) = std::env::var("BUNDECK_DATA_DIR") {
         if !d.trim().is_empty() {
             return PathBuf::from(d);
         }
@@ -453,22 +446,15 @@ pub fn user_data_dir() -> PathBuf {
         let base = std::env::var("APPDATA")
             .or_else(|_| std::env::var("LOCALAPPDATA"))
             .unwrap_or_else(|_| ".".to_string());
-        let p = PathBuf::from(base.clone()).join("BunDeck").join("data");
-        let legacy = PathBuf::from(base).join("LibreDeck").join("data");
-        // Migración: si BunDeck/ no existe pero LibreDeck/ sí, usar el antiguo.
-        let candidate = if !p.join("db.sqlite").is_file() && legacy.join("db.sqlite").is_file() {
-            legacy
-        } else {
-            p
-        };
+        let p = PathBuf::from(base).join("BunDeck").join("data");
         // En dev (sin instalación) el daemon usa <repo>/data; si el
         // candidato instalado no existe y hay un repo cerca, preferirlo.
-        if !candidate.join("db.sqlite").is_file() {
+        if !p.join("db.sqlite").is_file() {
             if let Some(repo) = find_repo_data() {
                 return repo;
             }
         }
-        return candidate;
+        return p;
     }
     #[cfg(not(target_os = "windows"))]
     {

@@ -56,7 +56,7 @@ describe('relay landing (GET /)', () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.service).toBe('libredeck-relay');
+    expect(body.service).toBe('bundeck-relay');
     expect(typeof body.version).toBe('string');
     expect(typeof body.online).toBe('number');
   });
@@ -82,7 +82,7 @@ describe('relay landing (GET /)', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.ok).toBe(true);
-    expect(body.service).toBe('libredeck-relay');
+    expect(body.service).toBe('bundeck-relay');
   });
 
   test('WS sin token sigue rechazado (el upgrade de / exige auth)', async () => {

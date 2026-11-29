@@ -1,5 +1,5 @@
 /**
- * Importar perfiles Stream Deck (Elgato) como perfiles nuevos de LibreDeck.
+ * Importar perfiles Stream Deck (Elgato) como perfiles nuevos de BunDeck.
  *
  * El daemon expone:
  * - GET  /api/v1/streamdeck/detect → { profiles: [{ uuid, name, deviceType, source, path, updatedAt }] }

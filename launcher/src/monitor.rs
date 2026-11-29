@@ -647,7 +647,7 @@ fn find_installed_daemon() -> Option<std::path::PathBuf> {
         return Some(exe);
     }
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    for name in ["bundeck-daemon.exe", "bundeck-daemon", "libredeck-daemon.exe", "libredeck-daemon"] {
+    for name in ["bundeck-daemon.exe", "bundeck-daemon"] {
         let candidate = dir.join(name);
         if candidate.is_file() {
             return Some(candidate);

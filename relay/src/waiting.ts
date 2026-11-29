@@ -283,7 +283,7 @@ export function waitingLang(req: Request): WaitingLang {
  * `<\/`) en un `<script type="application/json">` + un bloque JS best-effort
  * que corre en paralelo al poll: muestra `wait-lan-check` mientras prueba
  * `GET http://<ip>:<apiPort>/config` (público, PNA-friendly, timeout
- * 1500 ms) y guarda el resultado en `sessionStorage['libredeck:lanProbe']`
+ * 1500 ms) y guarda el resultado en `sessionStorage['bundeck:lanProbe']`
  * (`{urlCode,tried,ips,ok,ip?,ms,ts}`) para el frontend. NUNCA redirige ni
  * usa invites pre-aprobación (no hay `code` en el HTML inicial).
  * Tras aprobar, el poll de `status` puede traer `data.lan:{code,…}` UNA vez:
@@ -315,7 +315,7 @@ export function renderWaitingPage(urlCode: string, lang: WaitingLang, lan?: LanH
     ? `<p class="hint" id="wait-lan-check">${esc(t.lanChecking)}</p>`
     : '';
   // Probe SOLO de alcanzabilidad pre-aprobación: verifica `/config` y guarda
-  // `libredeck:lanProbe`, sin redirect ni invite (no hay `code` aquí). La
+  // `bundeck:lanProbe`, sin redirect ni invite (no hay `code` aquí). La
   // redirección a la LAN ocurre SOLO post-aprobación en el poll de `status`
   // (cuando `data.lan.code` ya existe y el Denegar sigue intacto).
   const lanScript = lanOk
@@ -331,7 +331,7 @@ if(!lan||!lan.ips||!lan.ips.length||!lan.port)return;
 var segs=location.pathname.split('/').filter(function(p){return !!p;});
 var urlCode=segs.length?segs[segs.length-1]:'';
 if(!urlCode)return;
-var PROBE_KEY='libredeck:lanProbe';
+var PROBE_KEY='bundeck:lanProbe';
 var startMs=Date.now();
 var validIps=[];
 for(var v=0;v<lan.ips.length;v++){var cip=lan.ips[v];if(typeof cip==='string'&&/^[0-9.]+$/.test(cip))validIps.push(cip);}
@@ -483,7 +483,7 @@ if(lan&&typeof lan.code==='string'&&lan.code&&Array.isArray(lan.ips)&&lan.ips.le
 var segs2=location.pathname.split('/').filter(function(p){return !!p;});
 var code2=segs2.length?segs2[segs2.length-1]:'';
 var probeRaw=null;
-try{probeRaw=sessionStorage.getItem('libredeck:lanProbe');}catch(e){}
+try{probeRaw=sessionStorage.getItem('bundeck:lanProbe');}catch(e){}
 var probe=null;
 try{probe=probeRaw?JSON.parse(probeRaw):null;}catch(e){probe=null;}
 var fresh=probe&&probe.ok===true&&probe.urlCode===code2&&typeof probe.ts==='number'&&(Date.now()-probe.ts)<10*60*1000;
@@ -791,7 +791,7 @@ export type RegisterUiResult =
   | { mode: 'routes'; handleUiFetch: typeof handleUiFetch }
   | { mode: 'manual'; handleUiFetch: typeof handleUiFetch };
 
-const WRAPPED = Symbol.for('libredeck.relay.uiRoutesWrapped');
+const WRAPPED = Symbol.for('bundeck.relay.uiRoutesWrapped');
 
 /**
  * Monta `GET /ui/:code` (+ status) sobre `target` sin romper al agente del túnel:

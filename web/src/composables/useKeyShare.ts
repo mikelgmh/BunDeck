@@ -93,7 +93,7 @@ export interface SharedPlugin {
 }
 
 export interface SharedDoc {
-  libredeck: 1
+  bundeck: 1
   type: 'key'
   app: string
   key: SharedButtonData
@@ -255,7 +255,7 @@ export function parseSharedDoc(text: string): { doc?: SharedDoc; error?: string 
   } catch {
     return { error: 'notValidJson' }
   }
-  if (!d || d.libredeck !== 1 || d.type !== 'key' || !d.key || !Array.isArray(d.key.actions)) {
+  if (!d || d.bundeck !== 1 || d.type !== 'key' || !d.key || !Array.isArray(d.key.actions)) {
     return { error: 'invalidKeyCode' }
   }
   const pages: SharedPage[] = (Array.isArray(d.pages) ? d.pages : [])
@@ -287,7 +287,7 @@ export function parseSharedDoc(text: string): { doc?: SharedDoc; error?: string 
     .slice(0, 32)
     .map(cleanVar)
     .filter((v): v is SharedVar => v !== null)
-  return { doc: { libredeck: 1, type: 'key', app: str(d.app || 'LibreDeck', 60), key: cleanKey(d.key), pages, plugins, vars } }
+  return { doc: { bundeck: 1, type: 'key', app: str(d.app || 'BunDeck', 60), key: cleanKey(d.key), pages, plugins, vars } }
 }
 
 /** Posición del primer hueco libre, o null si no hay. */

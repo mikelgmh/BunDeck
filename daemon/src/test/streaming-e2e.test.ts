@@ -28,7 +28,7 @@ import { claimDataDir, setDataDir } from './helpers/test-data-dir'
 // DatabaseService real). Propio y con AMBAS vars: heredar el dir de otro
 // fichero (`??=`) o dejar BUNDECK_DATA_DIR ajeno mezclaba DB y sonidos con
 // otro tmpdir (flakes solo-CI según orden de ficheros del SO).
-const CLAIM = claimDataDir(`libredeck-e2e-`)
+const CLAIM = claimDataDir(`bundeck-e2e-`)
 const TMP_E2E = CLAIM.dir
 setDataDir(TMP_E2E)
 await mkdir(TMP_E2E, { recursive: true })

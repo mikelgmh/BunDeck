@@ -5,7 +5,8 @@
  * Uso: node scripts/gen-update-keys.mjs
  *   - Escribe la pública en launcher/UPDATE_PUBKEY (se commitea).
  *   - Imprime la semilla privada UNA VEZ: guárdala como secret de CI
- *     `LIBREDECK_UPDATE_PRIVKEY` (hex 64 chars). No la commitees.
+ *     `BUNDECK_UPDATE_PRIVKEY` (hex 64 chars; el legacy
+ *     `LIBREDECK_UPDATE_PRIVKEY` se sigue aceptando 1 release). No la commitees.
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -20,5 +21,5 @@ writeFileSync(new URL('../launcher/UPDATE_PUBKEY', import.meta.url), pubHex + '\
 console.log('Pública (commiteada en launcher/UPDATE_PUBKEY):');
 console.log(pubHex);
 console.log('');
-console.log('PRIVADA — guarda como secret LIBREDECK_UPDATE_PRIVKEY (no commitear):');
+console.log('PRIVADA — guarda como secret BUNDECK_UPDATE_PRIVKEY (no commitear):');
 console.log(seedHex);

@@ -122,7 +122,7 @@ daemonWs.addEventListener('message', async (e) => {
 window.__rtcResult = null;
 async function runRtc(signalSend, onEvent) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }] });
-  const dc = pc.createDataChannel('libredeck-rpc', { ordered: true });
+  const dc = pc.createDataChannel('bundeck-rpc', { ordered: true });
   const open = new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('dc timeout')), 15000); dc.onopen = () => { clearTimeout(to); res(true); }; });
   const msgs = [];
   dc.onmessage = (ev) => { msgs.push(String(ev.data)); onEvent && onEvent(String(ev.data)); };
@@ -241,7 +241,7 @@ for (const win of ['win-A', 'win-B']) {
       ws.onerror = () => { clearTimeout(to); rej(new Error('signal ws error')); };
     });
     const pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }] });
-    const dc = pc.createDataChannel('libredeck-rpc', { ordered: true });
+    const dc = pc.createDataChannel('bundeck-rpc', { ordered: true });
     const open = new Promise<void>((res, rej) => {
       const to = setTimeout(() => rej(new Error('dc timeout')), 20000);
       dc.onopen = () => { clearTimeout(to); res(); };

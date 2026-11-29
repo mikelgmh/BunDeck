@@ -3,45 +3,88 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BunDeck | A software deck for your shortcuts</title>
-  <meta name="description" content="Turn repeat tasks into buttons. BunDeck is a free, open source software deck for Windows, macOS, and Linux." />
-  <meta property="og:title" content="BunDeck | A software deck for your shortcuts" />
-  <meta property="og:description" content="Turn repeat tasks into buttons with a free, open source software deck." />
+  <title>BunDeck | Free open-source button deck — no account, no telemetry</title>
+  <meta name="description" content="BunDeck is a free, open-source button deck for Windows, macOS, and Linux — physical keys or a browser/phone panel, local-first with no account and no telemetry." />
+  <link rel="canonical" href="https://bundeck.app/" />
+  <meta property="og:title" content="BunDeck | Free open-source button deck — no account, no telemetry" />
+  <meta property="og:description" content="BunDeck is a free, open-source button deck for Windows, macOS, and Linux — physical keys or a browser/phone panel, local-first with no account and no telemetry." />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://bundeck.app/" />
+  <meta property="og:image" content="https://bundeck.app/assets/og-cover.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="BunDeck | A software deck for your shortcuts" />
-  <meta name="twitter:description" content="Turn repeat tasks into buttons with a free, open source software deck." />
-  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: light)" href="/assets/icon-light-32x32.png" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="/assets/icon-dark-32x32.png" />
-  <link rel="apple-touch-icon" href="/assets/apple-icon.png" />
+  <meta name="twitter:title" content="BunDeck | Free open-source button deck — no account, no telemetry" />
+  <meta name="twitter:description" content="BunDeck is a free, open-source button deck for Windows, macOS, and Linux — physical keys or a browser/phone panel, local-first with no account and no telemetry." />
+  <meta name="twitter:image" content="https://bundeck.app/assets/og-cover.png" />
+  <meta name="theme-color" content="#eeeeec" />
+  <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/assets/vendor/photoswipe/photoswipe.css" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BunDeck","url":"https://bundeck.app/","applicationCategory":"UtilitiesApplication","operatingSystem":["Windows","macOS","Linux"],"license":"https://github.com/mikelgmh/BunDeck/blob/master/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"BunDeck is a free, open-source button deck for Windows, macOS, and Linux — physical keys or a browser/phone panel, local-first with no account and no telemetry."}</script>
   <script src="/app.js" defer></script>
+  <script type="module">
+    import PhotoSwipeLightbox from '/assets/vendor/photoswipe/photoswipe-lightbox.esm.min.js';
+    function initShotLightbox() {
+      var gallery = document.querySelector('.pswp-gallery');
+      if (!gallery) return;
+      var prev = window._shotLightbox;
+      if (prev) { prev.destroy(); window._shotLightbox = null; }
+      var lightbox = new PhotoSwipeLightbox({
+        gallery: '.pswp-gallery',
+        children: 'a',
+        pswpModule: function () { return import('/assets/vendor/photoswipe/photoswipe.esm.min.js'); }
+      });
+      lightbox.addFilter('itemData', function (itemData, index) {
+        var link = gallery.querySelectorAll('a')[index];
+        if (link && link.dataset.msrc) itemData.msrc = link.dataset.msrc;
+        return itemData;
+      });
+      lightbox.addFilter('thumbBounds', function (thumbBounds, itemData, index) {
+        var link = gallery.querySelectorAll('a')[index];
+        var iw = (itemData && (itemData.w || itemData.width)) || 0;
+        var ih = (itemData && (itemData.h || itemData.height)) || 0;
+        if (!link || !iw || !ih) return thumbBounds;
+        var img = link.querySelector('img') || link;
+        var rect = img.getBoundingClientRect();
+        if (!rect.width || !rect.height) return thumbBounds;
+        return { x: rect.left, y: rect.top, w: rect.width };
+      });
+      lightbox.init();
+      window._shotLightbox = lightbox;
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initShotLightbox);
+    } else {
+      initShotLightbox();
+    }
+  </script>
 </head>
 <body>
   <main>
     <header class="site-header">
+      <div class="site-header-inner">
       <a class="wordmark" href="#top" aria-label="BunDeck home"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a>
-      <nav aria-label="Main navigation"><a href="/features">Features</a><a href="/security">Security</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      <nav aria-label="Main navigation"><a href="/features">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="#download">Download</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      </div>
     </header>
 
     <section class="hero" id="top">
       <div class="hero-copy">
+        <p class="hero-eyebrow">Free · Open source (MIT)</p>
         <h1>A shortcut for<br />the things you do.</h1>
-        <p class="hero-description">BunDeck turns your repeat tasks into buttons. Make a deck that fits the way you work.</p>
+        <p class="hero-description">BunDeck is a button deck for your PC: launch apps, control OBS/Spotify/Hue, run scripts — from an Elgato, browser, or phone. Local-first, no account.</p>
         <div class="hero-actions" id="download">
-          <a class="download-button" id="download-button" href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">
+          <a class="download-button" id="download-button" href="https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe" target="_blank" rel="noreferrer">
             <span class="download-icon" aria-hidden="true">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
             </span>
-            <span class="download-copy"><strong id="download-title">Download BunDeck</strong><span id="download-sub">View available downloads</span></span>
+            <span class="download-copy"><strong id="download-title">Download BunDeck</strong><span id="download-sub">Windows Installer · other platforms below</span></span>
           </a>
           <a class="github-button" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">
             <span class="github-icon" aria-hidden="true"><img src="/assets/github-mark.svg" alt="" width="20" height="20" /></span>
             <span>GitHub</span>
           </a>
         </div>
-        <p class="hero-note">Free and open source. Beta — <a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">roadmap &amp; issues</a>. <span id="release-note">Latest release — checking…</span> <a id="other-platforms" href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">Other platforms</a></p>
+        <p class="hero-note">Free and open source · Beta — works for daily use, APIs may still change · <a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">See what's missing</a> · <a href="https://github.com/mikelgmh/BunDeck/issues/new" target="_blank" rel="noreferrer">Report an issue</a> · <a href="#platforms">Other platforms</a> <span id="release-note"></span></p>
       </div>
       <div class="mascot-wrap">
         <svg
@@ -84,6 +127,22 @@
       </div>
     </section>
 
+    <section class="demo-section" aria-labelledby="demo-title">
+      <div class="demo-shot pswp-gallery">
+        <a class="demo-shot-zoom" href="/assets/dashboard-1920.webp" data-pswp-width="1920" data-pswp-height="1080" data-msrc="/assets/dashboard-640.webp" aria-label="Enlarge dashboard screenshot">
+          <picture>
+            <source type="image/webp" srcset="/assets/dashboard-640.webp 640w, /assets/dashboard-960.webp 960w, /assets/dashboard-1280.webp 1280w, /assets/dashboard-1920.webp 1920w" sizes="(min-width: 1180px) 620px, (min-width: 760px) 55vw, calc(100vw - 84px)" />
+            <img src="/assets/dashboard.png" alt="BunDeck dashboard showing a grid of action buttons" loading="lazy" decoding="async" width="1920" height="1080" />
+          </picture>
+        </a>
+      </div>
+      <div class="demo-side">
+        <h2 id="demo-title">Your deck,<br />everywhere.</h2>
+        <p>Drive it from physical keys, any browser, or your phone over an end-to-end encrypted link.</p>
+        <p class="sec-teaser">Your keys stay yours: local-first control with E2E-encrypted remote.<br /><a href="/security">How BunDeck protects you →</a></p>
+      </div>
+    </section>
+
     <section class="workflow-section" id="why" aria-labelledby="workflow-title">
       <div class="workflow-heading">
         <h2 id="workflow-title">Less hunting.<br />More doing.</h2>
@@ -94,17 +153,28 @@
           <p>Choose the app, command, or shortcut you reach for all the time.</p>
         </article>
         <article class="workflow-step">
-          <h3>Give it a key</h3>
+          <h3>Give it a button</h3>
           <p>Arrange your actions into a deck that feels natural to you.</p>
         </article>
         <article class="workflow-step">
-          <h3>Tap and get on with it</h3>
+          <h3>Press it and stay in flow</h3>
           <p>Launch an action in one click and stay focused on your work.</p>
         </article>
       </div>
     </section>
 
-    <footer class="site-footer"><a class="wordmark footer-wordmark" href="#top"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features">Features</a><a href="/security">Security</a></span><span>Free to use. Free to change.</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
+    <section class="platforms-section" id="platforms" aria-labelledby="platforms-title">
+      <h2 id="platforms-title">Other platforms</h2>
+      <p>Pick your build. Windows users get a one-click installer; macOS and Linux ship as ready-to-run bundles.</p>
+      <ul class="platforms-list">
+        <li><strong>Windows</strong><span>Installer (x64)</span><a href="https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe" target="_blank" rel="noreferrer">Download .exe →</a></li>
+        <li><strong>macOS</strong><span>Bundle (x64)</span><a href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">Get it on GitHub →</a></li>
+        <li><strong>Linux</strong><span>Bundle (x64)</span><a href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">Get it on GitHub →</a></li>
+      </ul>
+      <p class="platforms-all"><a href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">All downloads and release notes →</a></p>
+    </section>
+
+    <footer class="site-footer"><a class="wordmark footer-wordmark" href="#top"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features">Features</a><a href="/security">Security</a></span><span>Free to use. Free to change.</span><span class="footer-meta"><a href="https://github.com/mikelgmh/BunDeck/blob/master/LICENSE" target="_blank" rel="noreferrer">MIT licensed</a> · No telemetry, ever · <a href="https://github.com/mikelgmh/BunDeck/releases" target="_blank" rel="noreferrer">Releases</a> · <a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">Issues</a> · © 2026</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
   </main>
 </body>
 </html>

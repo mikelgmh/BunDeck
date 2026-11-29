@@ -363,7 +363,7 @@ export function useStreamDeck() {
 
   // Storage keys
   const STORAGE_KEYS = {
-    SELECTED_PROFILE: 'libredeck_selected_profile'
+    SELECTED_PROFILE: 'bundeck_selected_profile'
   }
 
   // Auto-save state
@@ -893,7 +893,7 @@ export function useStreamDeck() {
   // los tests pueden espiarlos sin montar toasts.
   const notifyActionError = (message: string, extra?: Record<string, any>) => {
     if (typeof window === 'undefined') return
-    window.dispatchEvent(new CustomEvent('libredeck:action-error', {
+    window.dispatchEvent(new CustomEvent('bundeck:action-error', {
       detail: { message, ...(extra ?? {}) }
     }))
   }
@@ -933,7 +933,7 @@ export function useStreamDeck() {
           /* best-effort */
         }
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('libredeck:devices-changed'))
+          window.dispatchEvent(new CustomEvent('bundeck:devices-changed'))
         }
         if (message.payload?.clientId) clientId.value = message.payload.clientId
         if (message.payload?.deviceId) deviceId.value = message.payload.deviceId
@@ -1133,7 +1133,7 @@ export function useStreamDeck() {
       case 'log.created': {
         // Actividad en vivo para el menú Registros (DiagnosticsPane escucha).
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('libredeck:log-created', { detail: message.payload }))
+          window.dispatchEvent(new CustomEvent('bundeck:log-created', { detail: message.payload }))
         }
         break
       }
@@ -1218,13 +1218,13 @@ export function useStreamDeck() {
       case 'assignment.updated':
         // Dispositivos/asignaciones: otro cliente cambió algo → recargar
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('libredeck:devices-changed'))
+          window.dispatchEvent(new CustomEvent('bundeck:devices-changed'))
         }
         break
       case 'page.blocked': {
         // El HW físico rechazó una navegación incompatible: avisar
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('libredeck:page-blocked', { detail: message.payload }))
+          window.dispatchEvent(new CustomEvent('bundeck:page-blocked', { detail: message.payload }))
         }
         break
       }
@@ -2859,7 +2859,7 @@ export function useStreamDeck() {
     // Avisa a los grids (StreamDeckGrid / StageBoard) para que re-vinculen
     // Swapy al DOM ya sincronizado con las nuevas posiciones.
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('libredeck:swapy-resync'))
+      window.dispatchEvent(new CustomEvent('bundeck:swapy-resync'))
     }
   }
 

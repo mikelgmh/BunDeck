@@ -101,7 +101,7 @@ fn daemon_language() -> Option<Lang> {
 /// Directorio de datos (espejo mínimo de `updater::user_data_dir` para no
 /// acoplar este módulo, que también compila en `bundeck-updater`).
 fn data_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("BUNDECK_DATA_DIR").or_else(|_| std::env::var("LIBREDECK_DATA_DIR")) {
+    if let Ok(dir) = std::env::var("BUNDECK_DATA_DIR") {
         if !dir.trim().is_empty() {
             return std::path::PathBuf::from(dir);
         }

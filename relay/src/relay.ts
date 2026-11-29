@@ -432,7 +432,7 @@ export class RelayServer {
         const version = this.opts.version ?? '0.1.0';
         const accept = req.headers.get('accept') ?? '';
         if (accept.includes('application/json')) {
-          return Response.json({ service: 'libredeck-relay', version, online: this.byDevice.size });
+          return Response.json({ service: 'bundeck-relay', version, online: this.byDevice.size });
         }
         // Evita que el Host quede vacío detrás de proxies raros.
         const html = renderLanding({
@@ -468,7 +468,7 @@ export class RelayServer {
       const store = this.opts.store as unknown as { storageMode?: string; storageDir?: string };
       return Response.json({
         ok: true,
-        service: 'libredeck-relay',
+        service: 'bundeck-relay',
         version: this.opts.version ?? '0.1.0',
         uptime: Math.floor((this.now() - this.startedAt) / 1000),
         ...(typeof store?.storageMode === 'string' ? { storage: store.storageMode } : {}),

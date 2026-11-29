@@ -64,7 +64,7 @@ web/
 │   └── ...
 ├── cypress/
 │   ├── e2e/
-│   │   └── libredeck.cy.ts
+│   │   └── bundeck.cy.ts
 │   └── support/
 │       ├── commands.ts
 │       └── e2e.ts
@@ -124,7 +124,7 @@ describe('MiComponente', () => {
 
 ### Test E2E (Cypress)
 ```typescript
-describe('LibreDeck App', () => {
+describe('BunDeck App', () => {
   it('debería cargar la página principal', () => {
     cy.visit('/')
     cy.contains('BunDeck').should('be.visible')

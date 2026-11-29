@@ -3,7 +3,7 @@
  *
  * @deprecated El shim en-Worker (`elgato/shim/`) es el camino por defecto:
  * cero procesos `node`, cero `Bun.serve` por plugin. Este host solo se usa
- * con `LIBREDECK_ELGATO_SHIM=0` y no recibe mantenimiento.
+ * con `BUNDECK_ELGATO_SHIM=0` y no recibe mantenimiento.
  *
  * Por cada plugin Elgato Node se levanta un `Bun.serve` WebSocket dedicado
  * en un puerto libre y se spawnea `node <CodePath> -port <p> -pluginUUID
@@ -191,7 +191,7 @@ export class ElgatoHost {
         try {
           if (server.upgrade(req)) return undefined as any;
         } catch {}
-        return new Response('LibreDeck Elgato host', { status: 200 });
+        return new Response('BunDeck Elgato host', { status: 200 });
       },
       websocket: {
         open: (ws: any) => {
@@ -356,7 +356,7 @@ export class ElgatoHost {
   }
 
   /**
-   * Fija settings de un contexto desde LibreDeck (p.ej. Property Inspector
+   * Fija settings de un contexto desde BunDeck (p.ej. Property Inspector
    * propio): persiste y empuja `didReceiveSettings` al plugin.
    */
   public setSettings(pluginId: string, context: string, settings: any): boolean {
@@ -748,7 +748,7 @@ export class ElgatoHost {
         break;
       }
       case 'sendToPropertyInspector': {
-        // Sin PI en LibreDeck: se registra para diagnóstico.
+        // Sin PI en BunDeck: se registra para diagnóstico.
         try {
           this.opts.db.addLog({
             level: 'info',

@@ -78,9 +78,9 @@ describe('KeyShare roundtrip con pressActions', () => {
     expect(key.actions.map((x) => x.type)).toEqual(['shell'])
 
     const doc = {
-      libredeck: 1,
+      bundeck: 1,
       type: 'key',
-      app: 'LibreDeck',
+      app: 'BunDeck',
       key,
       pages: [],
       plugins: [],

@@ -9,7 +9,7 @@ import { describe, it, expect } from 'bun:test';
 // El entrypoint arranca solo (el launcher de Electrobun lo evalúa como
 // módulo): para testear sin efectos, fijar el flag ANTES del import
 // dinámico — con import estático main() ya habría arrancado.
-process.env.LIBREDECK_HOST_TEST = '1';
+process.env.BUNDECK_HOST_TEST = '1';
 const { shutdownAll, findLauncherBinary, spawnLauncher, shouldHostManageDaemon } = await import('./index');
 
 function fakeChild() {
@@ -75,7 +75,7 @@ describe('electrobun host shutdown', () => {
 });
 
 describe('electrobun host launcher GPUI', () => {
-  it('findLauncherBinary respeta el override LIBREDECK_LAUNCHER si existe', async () => {
+  it('findLauncherBinary respeta el override BUNDECK_LAUNCHER si existe', async () => {
     const tmp = `${process.env.TEMP ?? '/tmp'}/ld-launcher-probe-${Date.now()}`;
     await Bun.write(tmp, 'probe');
     try {
@@ -140,11 +140,11 @@ describe('shouldHostManageDaemon (host dev-only, launcher dueño en prod)', () =
   it('en prod no spawnea (el launcher Rust es el dueño)', () => {
     expect(shouldHostManageDaemon({} as any, false)).toBe(false);
   });
-  it('LIBREDECK_MANAGED=1 nunca duplica (ni en dev)', () => {
-    expect(shouldHostManageDaemon({ LIBREDECK_MANAGED: '1' } as any, true)).toBe(false);
+  it('BUNDECK_MANAGED=1 nunca duplica (ni en dev)', () => {
+    expect(shouldHostManageDaemon({ BUNDECK_MANAGED: '1' } as any, true)).toBe(false);
   });
   it('override explícito manda sobre el modo', () => {
-    expect(shouldHostManageDaemon({ LIBREDECK_HOST_MANAGE_DAEMON: '1' } as any, false)).toBe(true);
-    expect(shouldHostManageDaemon({ LIBREDECK_HOST_MANAGE_DAEMON: '0' } as any, true)).toBe(false);
+    expect(shouldHostManageDaemon({ BUNDECK_HOST_MANAGE_DAEMON: '1' } as any, false)).toBe(true);
+    expect(shouldHostManageDaemon({ BUNDECK_HOST_MANAGE_DAEMON: '0' } as any, true)).toBe(false);
   });
 });

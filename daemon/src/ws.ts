@@ -340,7 +340,7 @@ export class WebSocketManager {
         const { runId } = message.payload ?? {};
         let cancelled = false;
         try {
-          cancelled = !!(globalThis as any).__libredeckRunner?.cancelFlow?.(runId);
+          cancelled = !!(globalThis as any).__bundeckRunner?.cancelFlow?.(runId);
         } catch { /* mejor esfuerzo */ }
         this.sendToClient(clientId, {
           type: 'flow.cancelled',
@@ -1141,7 +1141,7 @@ export class WebSocketManager {
     // Ruta caliente: un addLog por pulsación (INSERT + broadcast log.created
     // a todos los suscritos a 'logs') convertía cada press en tormenta IO/WS.
     // Solo se registra si se pide explícito (diagnóstico); errores se loguean siempre.
-    if (process.env.LIBREDECK_LOG_PRESSES === '1') {
+    if (process.env.BUNDECK_LOG_PRESSES === '1') {
       this.db.addLog({
         level: 'info',
         message: `Button pressed: ${buttonId}`,

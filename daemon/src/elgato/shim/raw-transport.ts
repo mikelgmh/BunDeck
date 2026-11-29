@@ -81,7 +81,7 @@ export class VirtualElgatoSocket {
   /** `ws@8` expone `Server` para servir; aquí está prohibido (cero `Bun.serve`). */
   static Server: any = class {
     constructor() {
-      throw new Error('ws.Server no soportado por el shim LibreDeck (cero Bun.serve por plugin)');
+      throw new Error('ws.Server no soportado por el shim BunDeck (cero Bun.serve por plugin)');
     }
   };
 
@@ -432,7 +432,7 @@ class RawHost {
         payload: { settings: merged, coordinates: { column: 0, row: 0 } },
       });
     } else if (Object.keys(params).length > 0) {
-      // 2) params de LibreDeck se fusionan (mandan) y se notifican.
+      // 2) params de BunDeck se fusionan (mandan) y se notifican.
       const current = await client.getSettings();
       const merged = { ...current, ...params };
       if (JSON.stringify(merged) !== JSON.stringify(current)) {
@@ -451,7 +451,7 @@ class RawHost {
       payload: { settings: currentSettings, coordinates: { column: 0, row: 0 } },
     });
 
-    // 4) Hold real: long de LibreDeck = delay entre keyDown y keyUp.
+    // 4) Hold real: long de BunDeck = delay entre keyDown y keyUp.
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
     let heldMs = 0;

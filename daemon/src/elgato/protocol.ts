@@ -148,7 +148,7 @@ export interface BuildInfoOptions {
  * y `devicesInfo`, como el software real de Elgato.
  */
 export function buildInfoObject(opts: BuildInfoOptions): any {
-  const deviceId = opts.deviceId ?? 'LIBREDECK-VIRTUAL-1';
+  const deviceId = opts.deviceId ?? 'BUNDECK-VIRTUAL-1';
   return {
     application: {
       language: 'en',
@@ -173,7 +173,7 @@ export function buildInfoObject(opts: BuildInfoOptions): any {
     devicesInfo: [
       {
         id: deviceId,
-        name: opts.deviceName ?? 'LibreDeck Virtual',
+        name: opts.deviceName ?? 'BunDeck Virtual',
         type: 0,
         size: { columns: opts.columns ?? 5, rows: opts.rows ?? 3 },
       } satisfies ElgatoDeviceInfo,
@@ -187,7 +187,7 @@ export function buildInfoJson(opts: BuildInfoOptions): string {
 }
 
 /** ID del dispositivo virtual que emula el host. */
-export const VIRTUAL_DEVICE_ID = 'LIBREDECK-VIRTUAL-1';
+export const VIRTUAL_DEVICE_ID = 'BUNDECK-VIRTUAL-1';
 
 /**
  * Construye un mensaje host → plugin (keyDown/keyUp/willAppear/...).

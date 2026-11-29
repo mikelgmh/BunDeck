@@ -15,10 +15,8 @@ import path from 'node:path';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
 
 // Aislamiento del data-dir entre ficheros (ver helpers/test-data-dir.ts):
-// `resolveDataDir()` prefiere BUNDECK_DATA_DIR sobre LIBREDECK_DATA_DIR y
 // `process.env` es global al proceso de `bun test`. Fijar solo la var
-// deprecated hacía que otro fichero (p. ej. hw-repaint-coalescing, que fija
-// ambas) redirigiera getPluginsDir() a SU tmpdir mientras este test escribía
+// en un fichero hacía que otro fichero redirigiera getPluginsDir() a SU tmpdir mientras este test escribía
 // en el propio → "Plugin manifest not found" solo en CI.
 const CLAIM = claimDataDir('ld-loader-test-');
 const TMP = CLAIM.dir;
@@ -110,12 +108,12 @@ describe('PluginLoader sobre Workers', () => {
     });
     // Mismo API que el plugin de ejemplo de dev.sh (permiso legacy 'emitEvent').
     const manifest = {
-      id: 'com.libredeck.ejemplo', name: 'Plugin de Ejemplo', version: '1.0.0',
-      description: 'Plugin de demostración', author: 'LibreDeck Team',
+      id: 'com.bundeck.ejemplo', name: 'Plugin de Ejemplo', version: '1.0.0',
+      description: 'Plugin de demostración', author: 'BunDeck Team',
       permissions: ['emitEvent'],
       actions: [{ id: 'saludo', name: 'Decir Hola', timeoutMs: 5000 }],
     };
-    writePlugin('com.libredeck.ejemplo', manifest, [
+    writePlugin('com.bundeck.ejemplo', manifest, [
       'export function register(api) {',
       "  api.onAction('saludo', async ({ args }) => {",
       '    const nombre = args.nombre || \'Mundo\';',
@@ -128,12 +126,12 @@ describe('PluginLoader sobre Workers', () => {
       '}',
     ].join('\n'));
 
-    expect(await loader.loadPlugin('com.libredeck.ejemplo')).toBe(true);
+    expect(await loader.loadPlugin('com.bundeck.ejemplo')).toBe(true);
 
     const result = await runner.executeAction(
       {
         id: 'e2e-1',
-        type: 'com.libredeck.ejemplo.saludo',
+        type: 'com.bundeck.ejemplo.saludo',
         parameters: { args: { nombre: 'Ada', entusiasmo: 3 } },
       },
       { timestamp: Date.now(), buttonId: 'btn-1', pageId: 'p-1', profileId: 'prof-1' }
@@ -143,7 +141,7 @@ describe('PluginLoader sobre Workers', () => {
 
     const pluginEvents = broadcasted.filter(b => b.eventType === 'plugin.event');
     expect(pluginEvents.length).toBeGreaterThanOrEqual(1);
-    expect(pluginEvents[0].payload.pluginId).toBe('com.libredeck.ejemplo');
+    expect(pluginEvents[0].payload.pluginId).toBe('com.bundeck.ejemplo');
     expect(pluginEvents[0].payload.eventName).toBe('log');
   });
 

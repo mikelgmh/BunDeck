@@ -9,7 +9,7 @@
  */
 
 /** Clave fija que escribe la waiting del relay en `sessionStorage`. */
-export const LAN_PROBE_KEY = 'libredeck:lanProbe'
+export const LAN_PROBE_KEY = 'bundeck:lanProbe'
 
 export type ConnKind =
   | 'lan-ok'
@@ -105,7 +105,7 @@ interface LanProbe {
 }
 
 /**
- * Lee la sonda LAN (`libredeck:lanProbe`) y la convierte en 0-1 entradas:
+ * Lee la sonda LAN (`bundeck:lanProbe`) y la convierte en 0-1 entradas:
  * `lan-ok` (ip/ms) o `lan-miss` (n/ms). Nunca lanza; sin storage o con
  * JSON roto devuelve lista vacía.
  */

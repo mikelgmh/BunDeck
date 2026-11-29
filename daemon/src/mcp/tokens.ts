@@ -1,9 +1,10 @@
 /**
- * Tokens de acceso para el servidor MCP de LibreDeck.
+ * Tokens de acceso para el servidor MCP de BunDeck.
  *
  * Se guardan en settings (`mcp.tokens`) como JSON: solo el hash SHA-256
- * del secreto, nunca el secreto. El secreto (`ldmcp_...`) se muestra UNA
- * vez al crearlo.
+ * del secreto, nunca el secreto. El secreto (`bdmcp_...`) se muestra UNA
+ * vez al crearlo. Los tokens legacy (`ldmcp_...`) se siguen aceptando
+ * indefinidamente (solo cambia la generación nueva).
  *
  * Cada token lleva `scopes` (permisos marcables en Ajustes → MCP).
  * Vacío/ausente = acceso total (admin, también para tokens legacy).
@@ -13,7 +14,8 @@ import { DatabaseService } from '../db';
 import { normalizeScopes } from './scopes';
 
 const SETTINGS_KEY = 'mcp.tokens';
-const TOKEN_PREFIX = 'ldmcp_';
+const TOKEN_PREFIX = 'bdmcp_';
+const LEGACY_TOKEN_PREFIX = 'ldmcp_';
 
 export interface McpTokenRecord {
   id: string;
@@ -97,9 +99,9 @@ export function revokeMcpToken(db: DatabaseService, id: string): boolean {
   return true;
 }
 
-/** Verifica un secreto Bearer. Devuelve el token si es válido. */
+/** Verifica un secreto Bearer. Acepta `bdmcp_` nuevo y `ldmcp_` legacy. Devuelve el token si es válido. */
 export function verifyMcpToken(db: DatabaseService, secret: string | null | undefined): McpTokenRecord | null {
-  if (!secret || !secret.startsWith(TOKEN_PREFIX)) return null;
+  if (!secret || (!secret.startsWith(TOKEN_PREFIX) && !secret.startsWith(LEGACY_TOKEN_PREFIX))) return null;
   const hash = createHash('sha256').update(secret).digest('hex');
   const all = readAll(db);
   const found = all.find((t) => t.hash === hash) ?? null;

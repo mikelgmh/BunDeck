@@ -14,7 +14,7 @@
  * una tecla del usuario con acción de sistema para molestar.
  *
  * Activación (solo bajo e2e, ver `web/tests/e2e/global-setup.ts`):
- *   - variable de entorno `E2E_NO_SIDE_EFFECTS=1` (o `LIBREDECK_E2E_SAFE=1`)
+ *   - variable de entorno `E2E_NO_SIDE_EFFECTS=1` (o `BUNDECK_E2E_SAFE=1`)
  *     para daemons arrancados ad-hoc, o
  *   - ajuste persistente `e2e.safe_mode='1'` en SQLite (el daemon de dev ya
  *     está corriendo: no se le puede inyectar env desde fuera, así que el
@@ -48,7 +48,7 @@ export function isSafeModeEnabled(
 ): boolean {
   if (
     process.env.E2E_NO_SIDE_EFFECTS === '1' ||
-    process.env.LIBREDECK_E2E_SAFE === '1'
+    process.env.BUNDECK_E2E_SAFE === '1'
   ) {
     return true;
   }

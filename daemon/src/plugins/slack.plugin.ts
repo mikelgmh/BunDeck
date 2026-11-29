@@ -206,7 +206,7 @@ export class SlackPlugin {
                                 type: 'string',
                                 title: 'Texto',
                                 description: 'Texto del mensaje (admite formato mrkdwn)',
-                                ui: { component: 'textarea', placeholder: 'Hola desde LibreDeck :wave:' }
+                                ui: { component: 'textarea', placeholder: 'Hola desde BunDeck :wave:' }
                             }
                         },
                         required: ['text']

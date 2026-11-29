@@ -18,7 +18,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-freemode-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 
 import { initDatabase, DatabaseService } from '../db';
@@ -54,7 +54,7 @@ async function api(method: string, url: string, body?: unknown) {
 }
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   const suffix = Math.random().toString(36).slice(2, 8);
   const db = new DatabaseService();

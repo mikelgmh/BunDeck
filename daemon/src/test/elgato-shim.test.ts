@@ -179,7 +179,7 @@ describe('shim sdk (unidad)', () => {
     expect(r3.visuals.title).toBe('1');
   });
 
-  it('params de LibreDeck se fusionan en payload.settings', async () => {
+  it('params de BunDeck se fusionan en payload.settings', async () => {
     const shim = createElgatoShim(fakeApi(), { pluginId: 'com.p', actions: [{ shortId: 'c', uuid: 'com.p.c' }] });
     let seen: any = null;
     shim.action('com.p.c').onKeyDown((ev: any) => { seen = ev.payload.settings; });
@@ -340,7 +340,7 @@ describe('shim raw (unidad)', () => {
       // openUrl → evento estructurado, sin abrir nada.
       ws.send(JSON.stringify({ event: 'openUrl', payload: { url: 'https://ejemplo.test' } }));
       expect(calls.some(([k, name, p]) => k === 'emit' && name === 'system.open-url' && p?.url === 'https://ejemplo.test')).toBe(true);
-      // params de LibreDeck fusionados en settings del contexto.
+      // params de BunDeck fusionados en settings del contexto.
       expect(host.getVisuals('com.t.raw2.ping', ctx)?.settings?.interval).toBe(5);
     } finally {
       delete (globalThis as any)[RAW_HOST_KEY];
@@ -464,7 +464,7 @@ describe('shim: import → key → state (integración)', () => {
     expect(wsEvents.some((e) => e.eventType === 'plugin.event' && e.payload?.eventName === 'elgato.pi-send')).toBe(true);
   }, 15000);
 
-  it('multi: una acción LibreDeck por acción Elgato, contextos por botón', async () => {
+  it('multi: una acción BunDeck por acción Elgato, contextos por botón', async () => {
     await importElgatoPlugin(db, { dir: path.join(FIX, 'multi-v1') }, {});
     await loader.loadElgatoPlugin('com.ld.multi');
     const ha = loader.getExternalHandler('com.ld.multi.alpha') as Function;

@@ -3,7 +3,7 @@ import type { ElectrobunConfig } from "electrobun";
 export default {
   app: {
     name: "BunDeck",
-    identifier: "dev.libredeck.app",
+    identifier: "dev.bundeck.app",
     version: "1.5.0",
   },
   runtime: {

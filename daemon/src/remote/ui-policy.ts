@@ -116,11 +116,11 @@ export function setUiEnabled(db: DatabaseService, enabled: boolean): boolean {
   return on;
 }
 
-/** TunnelClient vivo (lo registra server.ts en `__libredeckRemote.tunnel`). */
+/** TunnelClient vivo (lo registra server.ts en `__bundeckRemote.tunnel`). */
 export function getTunnelClient(): any {
   try {
-    return (globalThis as any).__libredeckRemote?.tunnel
-      ?? (globalThis as any).__libredeckRemote?.tunnelClient
+    return (globalThis as any).__bundeckRemote?.tunnel
+      ?? (globalThis as any).__bundeckRemote?.tunnelClient
       ?? null;
   } catch {
     return null;
@@ -179,7 +179,7 @@ function audit(db: DatabaseService, message: string, meta?: Record<string, unkno
   // Best-effort para el path del tunnel-client (sin acceso al wsManager):
   // el API layer además difunde vía services.wsManager con topic `remote`.
   try {
-    (globalThis as any).__libredeckWs?.broadcast?.('remote.ui-audit', { message, ts: Date.now() }, 'remote');
+    (globalThis as any).__bundeckWs?.broadcast?.('remote.ui-audit', { message, ts: Date.now() }, 'remote');
   } catch {
     /* noop */
   }

@@ -5,10 +5,10 @@
 //! `system.start_minimized` ('true'/'false', default ON) vía POST
 //! `/api/v1/settings`; este launcher los lee en su sondeo (cada 2s, mismo
 //! ritmo que `snapshot()`) y aplica el mecanismo del SO:
-//! - Windows: valor `LibreDeck` en `HKCU\...\Run` (el tray es de este
+//! - Windows: valor `BunDeck` en `HKCU\...\Run` (el tray es de este
 //!   launcher — `tray.rs` — y siempre está activo, sin toggle).
-//! - Linux: `~/.config/autostart/libredeck.desktop`.
-//! - macOS: `~/Library/LaunchAgents/com.libredeck.launcher.plist`.
+//! - Linux: `~/.config/autostart/bundeck.desktop`.
+//! - macOS: `~/Library/LaunchAgents/com.bundeck.launcher.plist`.
 //!
 //! Cuando `start_minimized` es true, el ejecutable se registra con el flag
 //! `--minimized`: el arranque automático no roba la ventana (solo ancla +
@@ -26,7 +26,7 @@ pub const AUTOSTART_KEY: &str = "system.autostart";
 /// Iniciar minimizado (solo tray) cuando arranca por autostart.
 pub const START_MINIMIZED_KEY: &str = "system.start_minimized";
 /// Nombre del valor/fichero en el SO.
-pub const APP_NAME: &str = "LibreDeck";
+pub const APP_NAME: &str = "BunDeck";
 /// Flag que el launcher entiende al arrancar (ver `main.rs`).
 pub const MINIMIZED_FLAG: &str = "--minimized";
 /// Caché local de las preferencias (fallback cuando la API no responde).
@@ -370,7 +370,7 @@ pub fn linux_desktop_contents(exe: &std::path::Path, start_minimized: bool) -> S
 fn default_linux_file() -> std::path::PathBuf {
     autostart_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("libredeck.desktop")
+        .join("bundeck.desktop")
 }
 
 #[cfg(target_os = "linux")]
@@ -386,7 +386,7 @@ fn linux_enabled_at(file: &std::path::Path) -> bool {
 #[cfg(target_os = "linux")]
 fn apply_linux(enabled: bool, exe: &std::path::Path, start_minimized: bool) -> Result<(), String> {
     let dir = autostart_dir().ok_or("sin $HOME".to_string())?;
-    write_linux_desktop(&dir.join("libredeck.desktop"), enabled, exe, start_minimized)
+    write_linux_desktop(&dir.join("bundeck.desktop"), enabled, exe, start_minimized)
 }
 
 fn write_linux_desktop(
@@ -419,7 +419,7 @@ pub fn macos_plist_contents(exe: &std::path::Path, start_minimized: bool) -> Str
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
          \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\
-         \t<key>Label</key>\n\t<string>com.libredeck.launcher</string>\n\
+         \t<key>Label</key>\n\t<string>com.bundeck.launcher</string>\n\
          \t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>{}</string>{extra}\n\t</array>\n\
          \t<key>RunAtLoad</key>\n\t<true/>\n</dict>\n</plist>\n",
         exe.to_string_lossy()
@@ -433,9 +433,9 @@ fn default_macos_file() -> std::path::PathBuf {
             std::path::PathBuf::from(h)
                 .join("Library")
                 .join("LaunchAgents")
-                .join("com.libredeck.launcher.plist")
+                .join("com.bundeck.launcher.plist")
         })
-        .unwrap_or_else(|| std::path::PathBuf::from("com.libredeck.launcher.plist"))
+        .unwrap_or_else(|| std::path::PathBuf::from("com.bundeck.launcher.plist"))
 }
 
 fn macos_enabled_at(file: &std::path::Path) -> bool {
@@ -501,7 +501,7 @@ mod tests {
         let c = linux_desktop_contents(std::path::Path::new("/opt/bundeck/launcher"), false);
         assert!(c.contains("[Desktop Entry]"));
         assert!(c.contains("/opt/bundeck/launcher"));
-        assert!(c.contains("LibreDeck"));
+        assert!(c.contains("BunDeck"));
         assert!(!c.contains(MINIMIZED_FLAG));
     }
 
@@ -515,7 +515,7 @@ mod tests {
     #[test]
     fn plist_macos_arranca_al_login() {
         let c = macos_plist_contents(std::path::Path::new("/Applications/BunDeck.app/launcher"), false);
-        assert!(c.contains("com.libredeck.launcher"));
+        assert!(c.contains("com.bundeck.launcher"));
         assert!(c.contains("RunAtLoad"));
         assert!(c.contains("/Applications/BunDeck.app/launcher"));
         assert!(!c.contains(MINIMIZED_FLAG));
@@ -582,7 +582,7 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        let file = dir.join("libredeck.desktop");
+        let file = dir.join("bundeck.desktop");
         let exe = std::path::Path::new("/fake/dir/launcher-test");
         assert!(!linux_enabled_at(&file));
         write_linux_desktop(&file, true, exe, true).unwrap();
@@ -603,7 +603,7 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        let file = dir.join("com.libredeck.launcher.plist");
+        let file = dir.join("com.bundeck.launcher.plist");
         let exe = std::path::Path::new("/fake/BunDeck.app/launcher-test");
         assert!(!macos_enabled_at(&file));
         write_macos_plist(&file, true, exe, false).unwrap();

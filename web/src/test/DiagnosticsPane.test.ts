@@ -97,7 +97,7 @@ describe('DiagnosticsPane: Registros muestran actividad real', () => {
     await flushPromises()
     expect(wrapper.findAll('[data-cy="diagnostics-log"]')).toHaveLength(4)
 
-    window.dispatchEvent(new CustomEvent('libredeck:log-created', {
+    window.dispatchEvent(new CustomEvent('bundeck:log-created', {
       detail: { level: 'warn', message: 'Botón b9 (web/short): pulsación ejecutada', ts: 9999 },
     }))
     await flushPromises()

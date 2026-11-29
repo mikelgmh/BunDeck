@@ -16,7 +16,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-hello-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { WebSocketManager } from '../ws';
@@ -26,7 +26,7 @@ let profileId: string;
 let pageId: string;
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = ROOT;
+  process.env.BUNDECK_DATA_DIR = ROOT;
   await initDatabase();
   const suffix = Math.random().toString(36).slice(2, 8);
   db = new DatabaseService();

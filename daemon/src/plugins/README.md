@@ -113,7 +113,7 @@ falso `@elgato/streamdeck` en `node_modules/`). El plugin corre en el
 plugin, arranque perezoso (el Worker se crea en la primera pulsación) y
 parada tras 60s sin uso. `needs-manual` (apagado) queda para binarios
 nativos, dial-only o CodePath ausente. El contexto es único por botón
-(`ld:<plugin>:<acción>:<buttonId>`); el hold largo de LibreDeck es el delay
+(`ld:<plugin>:<acción>:<buttonId>`); el hold largo de BunDeck es el delay
 real entre `keyDown` y `keyUp`. `switchToProfile`/`sendToPropertyInspector`
 son emulados y avisados (log + evento). Dos estilos de CodePath
 (`detectElgatoCodeStyle`): `sdk` (importa `@elgato/streamdeck`, bridge
@@ -127,7 +127,7 @@ importador; `POST /api/v1/plugins/import-elgato` permite dry-run.
 Nuevos endpoints: `GET /api/v1/plugins/:id/elgato-state` y
 `POST /api/v1/plugins/:id/key` (pulso sin hardware, con `pressType`/`holdMs`);
 WS emite `elgato.state`. El runtime por proceso (`host.ts`/`runtime.ts`)
-queda deprecated (solo con `LIBREDECK_ELGATO_SHIM=0`).
+queda deprecated (solo con `BUNDECK_ELGATO_SHIM=0`).
 
 ## Progreso en vivo
 

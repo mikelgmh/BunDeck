@@ -37,8 +37,8 @@ afterEach(() => {
 function collectActionErrors() {
   const events: any[] = []
   const handler = (e: Event) => events.push((e as CustomEvent).detail)
-  window.addEventListener('libredeck:action-error', handler as EventListener)
-  return { events, stop: () => window.removeEventListener('libredeck:action-error', handler as EventListener) }
+  window.addEventListener('bundeck:action-error', handler as EventListener)
+  return { events, stop: () => window.removeEventListener('bundeck:action-error', handler as EventListener) }
 }
 
 const mountSd = () => mount(Harness) as any

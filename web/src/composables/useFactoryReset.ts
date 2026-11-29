@@ -13,7 +13,6 @@ export const FACTORY_RESET_STORAGE_KEYS = [
   'bundeck:ui',
   'bundeck:settings-mock',
   'bundeck:vars',
-  'libredeck:vars',
   'bundeck:deck-layouts-v1',
   'bundeck:deck-ui',
   LAN_SESSION_KEY,
@@ -72,7 +71,7 @@ export async function downloadFullBackup(apiBase: string): Promise<void> {
   const link = document.createElement('a')
   link.href = href
   const date = new Date().toISOString().slice(0, 10)
-  link.download = `libredeck-backup-${date}.json`
+  link.download = `bundeck-backup-${date}.json`
   link.style.display = 'none'
   document.body.appendChild(link)
   link.click()

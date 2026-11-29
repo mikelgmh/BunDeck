@@ -1,7 +1,7 @@
 /**
  * useRemoteRtc — WebRTC P2P para modo túnel (/t/<token>/).
  *
- * Intenta conexión directa con el daemon (DataChannel `libredeck-rpc`).
+ * Intenta conexión directa con el daemon (DataChannel `bundeck-rpc`).
  * Señalización por el WS tuneleado existente (`rtc-offer/rtc-answer/rtc-ice`
  * como mensajes `type:` dentro del puente `ws-msg`).
  * Si P2P falla (8s) → fallback silencioso al transporte relay (HTTP+WS).
@@ -134,7 +134,7 @@ export function useRemoteRtc() {
         ws.onopen = async () => {
           try {
             pc = new RTCPeerConnection({ iceServers: [{ urls: STUN_URLS }] })
-            dc = pc.createDataChannel('libredeck-rpc', { ordered: true })
+            dc = pc.createDataChannel('bundeck-rpc', { ordered: true })
             wireDc()
             pc.onicecandidate = (ev) => {
               if (ev.candidate) {

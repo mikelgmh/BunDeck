@@ -12,7 +12,7 @@ import { StreamDeckDriver } from '../hw-driver/streamdeck-driver';
 let TMP = '';
 beforeEach(() => {
   TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-keyrender-'));
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
 });
 
 function px(buf: Buffer, w: number, x: number, y: number): [number, number, number] {

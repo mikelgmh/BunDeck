@@ -13,7 +13,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-brandicons-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import {
@@ -29,7 +29,7 @@ const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
 let db: DatabaseService;
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
 }, 120_000);

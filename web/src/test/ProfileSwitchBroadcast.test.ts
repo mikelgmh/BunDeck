@@ -55,7 +55,7 @@ describe('selectProfile: el cambio de perfil se difunde a todas las pantallas', 
   })
 
   it('emite profile.select broadcast (target all), no solo al propio dispositivo', async () => {
-    window.localStorage.setItem('libredeck_device_id', 'dev-1')
+    window.localStorage.setItem('bundeck_device_id', 'dev-1')
     vi.stubGlobal('fetch', mockFetch({ 'dev-1': 'pg-2' }))
     const sd = useStreamDeck()
     sd.connectWebSocket()
@@ -70,7 +70,7 @@ describe('selectProfile: el cambio de perfil se difunde a todas las pantallas', 
   })
 
   it('el propio editor sigue abriendo SU página asignada', async () => {
-    window.localStorage.setItem('libredeck_device_id', 'dev-1')
+    window.localStorage.setItem('bundeck_device_id', 'dev-1')
     vi.stubGlobal('fetch', mockFetch({ 'dev-1': 'pg-2', 'dev-2': 'pg-1' }))
     const sd = useStreamDeck()
     sd.connectWebSocket()

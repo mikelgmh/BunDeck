@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-pagegrid-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 
 import { initDatabase, DatabaseService } from '../db';
@@ -40,7 +40,7 @@ const json = (init?: RequestInit & { body?: any }) =>
   }) as RequestInit;
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   profId = db.createProfile({ id: 'pg-prof', name: 'Principal', data: {} }).id;

@@ -161,7 +161,7 @@ describe('relay auth (token compartido)', () => {
     const res = await fetch(`http://127.0.0.1:${relay.port}/health`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, service: 'libredeck-relay' });
+    expect(body).toMatchObject({ ok: true, service: 'bundeck-relay' });
   });
 
   test('GET /stats accesible sin token y no filtra ids ni pubKeys', async () => {

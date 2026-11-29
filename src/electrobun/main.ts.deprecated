@@ -141,7 +141,7 @@ async function main() {
   try {
     ApplicationMenu.setApplicationMenu([
       {
-        label: "LibreDeck",
+        label: "BunDeck",
         submenu: [
           { label: "Abrir en navegador", click: () => Utils.openExternal(`http://localhost:${FRONTEND_PORT}`) },
           { type: "separator" },
@@ -205,7 +205,7 @@ async function main() {
 
   try {
     const win = new BrowserWindow({
-      title: "LibreDeck",
+      title: "BunDeck",
       url: targetUrl,
       titleBarStyle: "hidden",
       frame: { width: 1280, height: 800, x: 100, y: 100 },
@@ -217,7 +217,7 @@ async function main() {
     console.error("[electrobun] Error creando ventana con", targetUrl, e);
     try {
       const fallback = new BrowserWindow({
-        title: "LibreDeck",
+        title: "BunDeck",
         url: "views://mainview/index.html",
         titleBarStyle: "hidden",
         frame: { width: 1280, height: 800, x: 100, y: 100 },

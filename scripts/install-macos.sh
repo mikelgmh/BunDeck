@@ -3,7 +3,7 @@
 #   ~/Applications/BunDeck/versions/<ver>/ + active.json
 #   + enlace en ~/bin o /usr/local/bin si es posible (solo CLI).
 set -e
-REPO="mikelgmh/libredeck"
+REPO="mikelgmh/BunDeck"
 ROOT="${BUNDECK_HOME:-$HOME/Applications/BunDeck}"
 TARGET="darwin-x64"
 

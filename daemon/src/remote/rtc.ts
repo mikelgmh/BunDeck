@@ -4,7 +4,7 @@
  * El navegador crea la oferta (nativo) y el daemon responde (werift).
  * La señalización viaja por el puente WS existente (`ws-msg` con
  * `type: rtc-offer/rtc-answer/rtc-ice`), el plano de datos por un
- * único DataChannel `libredeck-rpc` que multiplexa:
+ * único DataChannel `bundeck-rpc` que multiplexa:
  * - hello/welcome (auth con sessionToken ya aprobado)
  * - api-req/api-res (mismo handler HTTP local que http-req)
  * - sub/subbed + event (mismo wsManager que los puentes WS)

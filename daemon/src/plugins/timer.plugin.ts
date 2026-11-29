@@ -292,7 +292,7 @@ export class TimerPlugin {
 
     private broadcast(type: string, payload: any): void {
         try {
-            ;(globalThis as any).__libredeckWs?.broadcast?.(type, payload, 'timers')
+            ;(globalThis as any).__bundeckWs?.broadcast?.(type, payload, 'timers')
         } catch { /* sin WS: mejor esfuerzo */ }
     }
 

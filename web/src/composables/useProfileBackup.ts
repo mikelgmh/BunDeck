@@ -25,7 +25,7 @@ export interface ProfileBackupObject {
   }
 }
 
-export const PROFILE_BACKUP_FORMAT = 'libredeck-backup'
+export const PROFILE_BACKUP_FORMAT = 'bundeck-backup'
 
 export function safeProfileFilename(name: string): string {
   return (

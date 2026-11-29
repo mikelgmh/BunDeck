@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { IDRE, RES, baseEnv } from './useExpressions'
 import type { VarDef } from '../types/streamdeck'
 
-const LS_KEY = 'libredeck:vars'
+const LS_KEY = 'bundeck:vars'
 
 export const vars = ref<VarDef[]>(load())
 /** Tick de visualización: lo incrementa el motor cada segundo para reevaluar condiciones. */

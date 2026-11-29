@@ -107,7 +107,7 @@ test.describe('Pulsaciones en kiosco (touch)', () => {
 
       // Kiosco: sin navegación entre páginas, así que se asigna la página
       // al dispositivo para que arranque en ella (como el iPad real).
-      const myDeviceId: string = await page.evaluate(() => window.localStorage.getItem('libredeck_device_id'));
+      const myDeviceId: string = await page.evaluate(() => window.localStorage.getItem('bundeck_device_id'));
       expect(myDeviceId, 'deviceId propio').toBeTruthy();
       await apiJson(request, 'PUT', `/profiles/${profile.id}/assignments`, {
         assignments: { ...initialAsg, [myDeviceId]: pageId },

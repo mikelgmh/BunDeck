@@ -216,7 +216,7 @@ export function forgetDeviceEverywhere(
           if (found) {
             try { queueUiUnbind(db, found.token, found.session.exp); } catch { /* noop */ }
             notifyTunnelUiUnbind(found.token);
-            try { (globalThis as any).__libredeckRemote?.tunnel?.closeRtcForToken?.(found.token); } catch { /* noop */ }
+            try { (globalThis as any).__bundeckRemote?.tunnel?.closeRtcForToken?.(found.token); } catch { /* noop */ }
           }
         } else {
           revokeLanSessionByPrefix(db, prefix);

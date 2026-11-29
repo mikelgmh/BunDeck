@@ -38,7 +38,7 @@ export const DISCORD_RPC_SCOPES = ['identify', 'rpc', 'rpc.voice.write'] as cons
 export const DISCORD_DEFAULT_REDIRECT_URI = 'https://relay.bundeck.app/api/discord/callback'
 
 /**
- * Zero-config (LibreDeck): el usuario final SOLO pulsa Autorizar.
+ * Zero-config (BunDeck): el usuario final SOLO pulsa Autorizar.
  *
  * La app de Discord la crea el MAINTAINER una sola vez
  * (ver docs/discord-app-setup.md) y rellena los valores baked-in de abajo
@@ -300,7 +300,7 @@ async function postProxyJson(proxyUrl: string, payload: Record<string, unknown>,
 }
 
 /**
- * Intercambia el `code` OAuth vía el relay de LibreDeck (sin secret en el
+ * Intercambia el `code` OAuth vía el relay de BunDeck (sin secret en el
  * cliente). El secret vive solo en el servidor del relay.
  */
 export async function exchangeDiscordCodeViaProxy(ex: DiscordProxyExchange, nowMs: number = Date.now()): Promise<DiscordStoredToken> {
@@ -376,7 +376,7 @@ let rpcNonceCounter = 0
 
 export function nextRpcNonce(): string {
     rpcNonceCounter = (rpcNonceCounter + 1) % Number.MAX_SAFE_INTEGER
-    return `libredeck-${Date.now().toString(36)}-${rpcNonceCounter}`
+    return `bundeck-${Date.now().toString(36)}-${rpcNonceCounter}`
 }
 
 /** HANDSHAKE inicial: versión + client_id (JSON PLANO, sin envoltorio `{op,d}`).
@@ -1135,7 +1135,7 @@ export function getDiscordSetupInstructions(authorizeUrl: string | null): string
         '',
         '1. Pulsa "Autorizar con Discord" (o ejecuta la acción discord.connect): se abre el navegador.',
         '2. Discord te pedirá permiso EXPLÍCITO una vez (popup "Authorize ... ?"): acepta. Sin ese clic, nada funciona (así debe ser).',
-        '3. El token queda guardado en local y se renueva solo vía LibreDeck. Ya puedes mutear con el juego en primer plano.',
+        '3. El token queda guardado en local y se renueva solo vía BunDeck. Ya puedes mutear con el juego en primer plano.',
         authorizeUrl
             ? `   URL directa: ${authorizeUrl}`
             : '   (La URL de autorización aparecerá aquí cuando el relay esté configurado.)',

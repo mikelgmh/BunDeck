@@ -6,7 +6,7 @@ BunDeck is an open-source StreamDeck alternative built with a **multi-process ar
 
 - **Daemon (Bun)**: Local server providing REST API + WebSocket communication
 - **Web Frontend (Astro + Vue)**: Administration panel for managing profiles and buttons
-- **CLI (Bun)**: Development and management tools (`sdctl`)
+- **CLI (Bun)**: Development and management tools (`bundeck-cli`)
 
 **Key insight**: This is a **desktop automation app** disguised as a web app - the web UI is just the control panel, the actual automation happens via the daemon.
 
@@ -146,7 +146,7 @@ return new Response(JSON.stringify({ error: 'Message' }), {
 ### Development Tools
 
 - **Health check**: `http://localhost:3001/health`
-- **CLI status**: `sdctl status` (if CLI is built and linked)
+- **CLI status**: `bundeck-cli status` (if CLI is built and linked)
 - **Database inspection**: Direct SQLite access in `data/db.sqlite`
 
 ## Security Considerations
@@ -162,5 +162,5 @@ Remember: BunDeck is a **local automation platform**, not a web service. All com
 
 ### Server Management
 
-- **Never execute development server commands**: Do not run `cd /c/Users/Mikel/Documents/GitHub/LibreDeck && ./dev.sh dev` or any other server startup commands. The user manages the server manually and it is generally already running in the background.
+- **Never execute development server commands**: Do not run `cd /c/Users/Mikel/Documents/GitHub/BunDeck && ./dev.sh dev` or any other server startup commands. The user manages the server manually and it is generally already running in the background.
 - **Assume server is running**: When making changes, assume the daemon and frontend are already running and will pick up changes automatically.

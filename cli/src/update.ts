@@ -73,7 +73,6 @@ export function isNewer(installed: string, latest: string): boolean {
 /** Directorio de instalación: override o junto al ejecutable. */
 export function installDir(): string {
   if (process.env.BUNDECK_INSTALL_DIR?.trim()) return process.env.BUNDECK_INSTALL_DIR;
-  if (process.env.LIBREDECK_INSTALL_DIR?.trim()) return process.env.LIBREDECK_INSTALL_DIR;
   return dirname(process.execPath);
 }
 
@@ -102,7 +101,7 @@ export async function checkForUpdate(): Promise<UpdateCheck | null> {
   return {
     current,
     latest: m.version,
-    notesUrl: `https://github.com/mikelgmh/libredeck/releases/tag/v${m.version}`,
+    notesUrl: `https://github.com/mikelgmh/BunDeck/releases/tag/v${m.version}`,
     asset,
   };
 }
@@ -111,7 +110,7 @@ export async function checkForUpdate(): Promise<UpdateCheck | null> {
  * Descarga el daemon standalone verificado a fichero versionado.
  * Devuelve la ruta final. (El bundle gestionado trae launcher+web-dist;
  * en standalone solo se extrae el daemon: el zip se descarga entero y se
- * saca `libredeck-daemon*` con el lector zip mínimo de abajo.)
+ * saca `bundeck-daemon*` con el lector zip mínimo de abajo.)
  */
 export async function downloadStandaloneDaemon(
   check: UpdateCheck,
@@ -189,7 +188,7 @@ function extractDaemonFromZip(zipPath: string, dest: string): void {
     const lho = buf.readUInt32LE(coff + 42);
     const name = buf.subarray(coff + 46, coff + 46 + nameLen).toString('utf8');
     const base = name.split('/').pop() ?? '';
-    const isDaemon = /^bundeck-daemon(\.exe)?$/.test(base) || /^bundeck-daemon-v[\d.]+(\.exe)?$/.test(base) || /^libredeck-daemon(\.exe)?$/.test(base) || /^libredeck-daemon-v[\d.]+(\.exe)?$/.test(base);
+    const isDaemon = /^bundeck-daemon(\.exe)?$/.test(base) || /^bundeck-daemon-v[\d.]+(\.exe)?$/.test(base);
     if (!name.endsWith('/') && isDaemon) {
       if (buf.readUInt32LE(lho) !== 0x04034b50) throw new Error('bundle zip inválido');
       const lhNameLen = buf.readUInt16LE(lho + 26);

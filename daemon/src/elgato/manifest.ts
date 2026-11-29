@@ -45,7 +45,7 @@ export interface ElgatoManifest {
 
 export type ElgatoRuntime = 'node' | 'native' | 'unknown';
 
-export type StagedKind = 'elgato' | 'libredeck' | 'none';
+export type StagedKind = 'elgato' | 'bundeck' | 'none';
 
 /** ¿Tiene forma de manifest Elgato (UUID + Actions[] + algún CodePath)? */
 export function isElgatoManifest(m: any): boolean {
@@ -95,7 +95,7 @@ export function detectStagedType(stageDir: string): { kind: StagedKind; manifest
   const m = readJsonSafe(found);
   if (!m) return { kind: 'none', manifestPath: found };
   if (isElgatoManifest(m) && typeof m.id !== 'string') return { kind: 'elgato', manifestPath: found };
-  return { kind: 'libredeck', manifestPath: found };
+  return { kind: 'bundeck', manifestPath: found };
 }
 
 export interface ElgatoActionReport {
@@ -186,7 +186,7 @@ export function analyzeElgatoManifest(manifest: any): ElgatoReport {
       actions.push({ uuid: a.UUID, id, name: a.Name, keypad, status: 'ok' });
     }
     if (actions.length > 0 && !actions.some((a) => a.status === 'ok')) {
-      reasons.push('Ninguna acción es Keypad (diales/encoders sin equivalente en LibreDeck)');
+      reasons.push('Ninguna acción es Keypad (diales/encoders sin equivalente en BunDeck)');
     }
   }
   if (manifest.SDKVersion === 1) warnings.push('SDKVersion 1: protocolo clásico, el shim lo soporta pero sin probar');

@@ -29,13 +29,13 @@ describe('useKeyShare', () => {
   it('parseSharedDoc rechaza lo que no es una tecla', () => {
     expect(parseSharedDoc('no json').error).toBe('notValidJson')
     expect(parseSharedDoc(JSON.stringify({ foo: 1 })).error).toBe('invalidKeyCode')
-    const ok = parseSharedDoc(JSON.stringify({ libredeck: 1, type: 'key', key: { actions: [] } }))
+    const ok = parseSharedDoc(JSON.stringify({ bundeck: 1, type: 'key', key: { actions: [] } }))
     expect(ok.doc?.key.actions).toEqual([])
   })
 
   it('conserva reglas, looks y variables', () => {
     const doc = {
-      libredeck: 1,
+      bundeck: 1,
       type: 'key',
       key: {
         label: 'Micro',
@@ -57,7 +57,7 @@ describe('useKeyShare', () => {
   it('recorta reglas y condiciones largas', () => {
     const long = 'x'.repeat(500)
     const doc = {
-      libredeck: 1,
+      bundeck: 1,
       type: 'key',
       key: { actions: [], rules: [{ when: 'press', cond: long, then: [], else: [] }], looks: [] },
       pages: [],
@@ -66,5 +66,10 @@ describe('useKeyShare', () => {
     }
     const r = parseSharedDoc(JSON.stringify(doc))
     expect(String(r.doc?.key.rules?.[0].cond).length).toBeLessThanOrEqual(300)
+  })
+
+  it('rechaza docs sin marca bundeck:1', () => {
+    const r = parseSharedDoc(JSON.stringify({ libredeck: 1, type: 'key', key: { actions: [] } }))
+    expect(r.error).toBe('invalidKeyCode')
   })
 })

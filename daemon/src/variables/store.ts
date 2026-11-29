@@ -418,7 +418,7 @@ export class VariableStore {
 
   private broadcastWs(event: string, payload: unknown): void {
     try {
-      (globalThis as any).__libredeckWs?.broadcast?.(event, payload, 'variables');
+      (globalThis as any).__bundeckWs?.broadcast?.(event, payload, 'variables');
     } catch { /* mejor esfuerzo */ }
   }
 }

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { RUNNER_PROFILE, sweepTestResidue } from './cleanup';
 
 export { RUNNER_PROFILE };
-export const RUNNER_STATE_FILE = path.join(os.tmpdir(), 'libredeck-e2e-runner.json');
+export const RUNNER_STATE_FILE = path.join(os.tmpdir(), 'bundeck-e2e-runner.json');
 
 const API = 'http://localhost:3001/api/v1';
 

@@ -15,6 +15,7 @@
  * `remote.pending.<code> = JSON`. Sin tablas nuevas (las migrations de
  * settings ya existen y los tests mockean DatabaseService).
  */
+import { randomInt } from 'node:crypto';
 import { DatabaseService } from '../db';
 import { DEFAULT_POLICY, type RemotePolicy } from './remote-actions';
 
@@ -69,7 +70,8 @@ function checkConsumed(db: DatabaseService, code: string): void {
 }
 
 function randomCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  // 6 dígitos con CSPRNG (Math.random no es apto para códigos de emparejado).
+  return String(randomInt(100000, 1000000));
 }
 
 export function generatePairCode(

@@ -1204,7 +1204,7 @@ const exportProfile = async (profile: ProfileData) => {
   try {
     await downloadBackup(
       `/backups/profiles/${encodeURIComponent(profile.id)}/export`,
-      `libredeck-perfil-${safeFilename(profile.name)}.json`
+      `bundeck-perfil-${safeFilename(profile.name)}.json`
     )
     emit('notify', t('bd.profileExported', { name: profile.name }))
   } catch (error) {
@@ -1219,7 +1219,7 @@ const exportFullBackup = async () => {
   exportingBackup.value = true
   try {
     const date = new Date().toISOString().slice(0, 10)
-    await downloadBackup('/backups/export', `libredeck-backup-${date}.json`)
+    await downloadBackup('/backups/export', `bundeck-backup-${date}.json`)
     emit('notify', t('bd.backupExported'))
   } catch (error) {
     emit('notify', `${t('bd.backupExportFailed')}: ${error instanceof Error ? error.message : String(error)}`)

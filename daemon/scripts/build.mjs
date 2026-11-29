@@ -5,8 +5,7 @@
  * binario: sin --define, el ejecutable reportaría el package.json previo al
  * bump de semantic-release (CI construye ANTES de publicar la release) y el
  * updater haría rollback ("la API responde como vX, no como vY").
- * Por eso BUNDECK_VERSION (y LIBREDECK_VERSION por compat con binarios
- * antiguos) se inyecta con --define (reemplazo textual).
+ * Por eso BUNDECK_VERSION se inyecta con --define (reemplazo textual).
  * En dev (bun run src/server.ts) se sigue leyendo el env / package.json en vivo.
  */
 import { spawnSync } from "node:child_process";
@@ -17,7 +16,7 @@ import { fileURLToPath } from "node:url";
 const dir = dirname(fileURLToPath(import.meta.url));
 const daemonDir = join(dir, "..");
 const rootPkg = JSON.parse(readFileSync(join(daemonDir, "..", "package.json"), "utf8"));
-const version = process.env.BUNDECK_VERSION || process.env.LIBREDECK_VERSION || rootPkg.version;
+const version = process.env.BUNDECK_VERSION || rootPkg.version;
 /**
  * Provision de device-claim horneada en el binario (`--define`, reemplazo
  * textual como BUNDECK_VERSION). Vacía en dev: el relay la exige solo si
@@ -37,8 +36,6 @@ args.push(
   "bundeck-daemon",
   "--define",
   `process.env.BUNDECK_VERSION="${version}"`,
-  "--define",
-  `process.env.LIBREDECK_VERSION="${version}"`,
   "--define",
   `process.env.BUNDECK_RELAY_PROVISION_TOKEN="${defineEscape(provision)}"`,
 );

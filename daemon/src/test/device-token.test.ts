@@ -30,7 +30,7 @@ import os from 'node:os';
 import nacl from 'tweetnacl';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-device-token-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -219,7 +219,7 @@ beforeEach(async () => {
   delete process.env.RELAY_TOKEN;
   delete process.env.RELAY_PROVISION_TOKEN;
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   // Hermético: purga cualquier resto de enlace relay/identidad (por si el
@@ -230,7 +230,7 @@ beforeEach(async () => {
     }
   } catch { /* sin getAllSettings: nada que purgar */ }
   resetFakeCounters();
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 afterEach(async () => {
@@ -248,7 +248,7 @@ afterEach(async () => {
   else process.env.RELAY_TOKEN = savedEnv.RELAY_TOKEN;
   if (savedEnv.RELAY_PROVISION_TOKEN === undefined) delete process.env.RELAY_PROVISION_TOKEN;
   else process.env.RELAY_PROVISION_TOKEN = savedEnv.RELAY_PROVISION_TOKEN;
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
   await new Promise((r) => setTimeout(r, 50));
 });
 
@@ -619,7 +619,7 @@ describe('relay-auth: tracker y orquestación', () => {
 
 describe('api/remote: status auth + relay-unlink/rotate', () => {
   function stubRemote(auth: string, conn = 'connected'): void {
-    (globalThis as any).__libredeckRemote = {
+    (globalThis as any).__bundeckRemote = {
       relay: { getState: () => conn, getAuthState: () => auth },
       tunnel: { getState: () => 'connected' },
     };
@@ -645,13 +645,13 @@ describe('api/remote: status auth + relay-unlink/rotate', () => {
 
   it('status sin tracker: conectado → ok; descolgado → unreachable', async () => {
     const services = makeServices();
-    (globalThis as any).__libredeckRemote = {
+    (globalThis as any).__bundeckRemote = {
       relay: { getState: () => 'connected' },
       tunnel: { getState: () => 'disconnected' },
     };
     const r = await remoteCall(db, services, '/api/v1/remote/status', 'GET');
     expect(r.body.relay.auth).toBe('ok');
-    (globalThis as any).__libredeckRemote = {
+    (globalThis as any).__bundeckRemote = {
       relay: { getState: () => 'disconnected' },
       tunnel: { getState: () => 'disconnected' },
     };

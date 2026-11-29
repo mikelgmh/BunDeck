@@ -17,7 +17,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-ui-revoke-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -80,7 +80,7 @@ function fakeWs(inbox: any[]): any {
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   try {
@@ -91,7 +91,7 @@ beforeEach(async () => {
   broadcasts = [];
   services = makeServices();
   clearUiPendingForTests();
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
   db.setSetting('remote.ui.enabled', '1');
   db.setSetting('remote.relay.url', 'wss://relay.example.com');
 });
@@ -118,7 +118,7 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
     expect(devicesForTokenPrefix(db, 'ui', prefix)).toEqual(['tablet-revoke-1']);
 
     let closedRtc: string[] = [];
-    (globalThis as any).__libredeckRemote = {
+    (globalThis as any).__bundeckRemote = {
       tunnel: {
         revokeUiSession: (_t: string) => true,
         closeRtcForToken: (t: string) => { closedRtc.push(t); return 1; },

@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "libredeck-daemon",
+      "name": "bundeck-daemon",
       "dependencies": {
         "@elgato-stream-deck/node": "^7.9.0",
         "@elgato-stream-deck/node-lib": "^7.9.0",

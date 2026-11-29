@@ -14,7 +14,7 @@ bun run dev           # daemon (DEV_MODE) + Astro panel (:4321) + launcher
 
 - API: `http://localhost:3001/health` — panel dev: `http://localhost:4321`
 - Prod panel: `http://localhost:3002` (embedded `web-dist`)
-- Phone on LAN: `http://<lan-ip>:3002` with `LIBREDECK_BIND_LAN=1` (also `BUNDECK_BIND_LAN`, see env compat)
+- Phone on LAN: `http://<lan-ip>:3002` with `BUNDECK_BIND_LAN=1`
 
 ## Repo rules (CI enforces these)
 
@@ -28,8 +28,7 @@ bun run dev           # daemon (DEV_MODE) + Astro panel (:4321) + launcher
 - **Web:** Astro + Vue + Tailwind/DaisyUI. Don't change the stack.
   Use `apiRequest()` + `useStreamDeck.ts` composable. Add `data-cy` for Cypress/Playwright.
 - **Package managers:** `daemon/` + `cli/` with **bun**, `web/` with **npm**.
-- **Env compat:** canonical prefix is `BUNDECK_*`, `LIBREDECK_*` still works as
-  deprecated fallback. New code: read `BUNDECK_X ?? LIBREDECK_X`.
+- **Env:** canonical prefix is `BUNDECK_*`. New code: read `BUNDECK_X`.
   Binaries: `bundeck-daemon`, `bundeck-cli`, `bundeck-launcher`, `bundeck-updater`.
 
 ## Tests

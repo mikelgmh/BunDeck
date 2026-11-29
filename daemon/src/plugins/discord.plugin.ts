@@ -279,7 +279,7 @@ export class DiscordPlugin {
                 method: 'oauth-code',
                 scopes: [...DISCORD_RPC_SCOPES],
                 redirectUri: DISCORD_DEFAULT_REDIRECT_URI,
-                notes: 'Un solo clic en Autorizar: LibreDeck usa su propia app de Discord, no necesitas crear nada ni copiar claves. Discord te pedirá permiso explícito UNA vez (popup "Authorize"); el token queda en local y se renueva solo. Sin este paso se usan atajos globales.',
+                notes: 'Un solo clic en Autorizar: BunDeck usa su propia app de Discord, no necesitas crear nada ni copiar claves. Discord te pedirá permiso explícito UNA vez (popup "Authorize"); el token queda en local y se renueva solo. Sin este paso se usan atajos globales.',
             },
             settingsSchema: {
                 type: 'object',
@@ -293,24 +293,24 @@ export class DiscordPlugin {
                     },
                     clientId: {
                         type: 'string', title: 'Client ID (avanzado: solo app propia)',
-                        description: 'Opcional. Por defecto se usa el Client ID de LibreDeck (cero-config, 1 clic). Solo si usas TU propia app de Discord, pega su Client ID (discord.com/developers/applications → OAuth2 → General).',
-                        ui: { component: 'input', type: 'text', placeholder: 'Vacío = app de LibreDeck' }
+                        description: 'Opcional. Por defecto se usa el Client ID de BunDeck (cero-config, 1 clic). Solo si usas TU propia app de Discord, pega su Client ID (discord.com/developers/applications → OAuth2 → General).',
+                        ui: { component: 'input', type: 'text', placeholder: 'Vacío = app de BunDeck' }
                     },
                     clientSecret: {
                         type: 'string', title: 'Client Secret (avanzado: solo app propia)',
-                        description: 'Opcional. Solo para app propia: su Client Secret. Sin Secret propio el intercambio va por el relay de LibreDeck. Ningún secret va embebido en la app: el de LibreDeck vive solo en el relay.',
+                        description: 'Opcional. Solo para app propia: su Client Secret. Sin Secret propio el intercambio va por el relay de BunDeck. Ningún secret va embebido en la app: el de BunDeck vive solo en el relay.',
                         ui: { component: 'input', type: 'password', placeholder: '••••••' }
                     },
                     redirectUri: {
                         type: 'string', title: 'Redirect URI (avanzado: solo app propia)',
-                        description: 'Opcional. Por defecto el redirect de LibreDeck. Solo para app propia: debe ser EXACTAMENTE el registrado en OAuth2 → Redirects.',
+                        description: 'Opcional. Por defecto el redirect de BunDeck. Solo para app propia: debe ser EXACTAMENTE el registrado en OAuth2 → Redirects.',
                         default: DISCORD_DEFAULT_REDIRECT_URI,
                         ui: { component: 'input', type: 'text', placeholder: DISCORD_DEFAULT_REDIRECT_URI }
                     },
                     proxyUrl: {
                         type: 'string', title: 'Relay URL (avanzado)',
-                        description: 'Opcional. Endpoint que intercambia el code por el token custodiando el secret en servidor. Por defecto el relay de LibreDeck (o BUNDECK_DISCORD_PROXY_URL por env).',
-                        ui: { component: 'input', type: 'text', placeholder: 'Vacío = relay de LibreDeck' }
+                        description: 'Opcional. Endpoint que intercambia el code por el token custodiando el secret en servidor. Por defecto el relay de BunDeck (o BUNDECK_DISCORD_PROXY_URL por env).',
+                        ui: { component: 'input', type: 'text', placeholder: 'Vacío = relay de BunDeck' }
                     },
                     accessToken: {
                         type: 'string', title: 'Access token',
@@ -350,7 +350,7 @@ export class DiscordPlugin {
                 'MODO RPC (recomendado: funciona con el juego en primer plano, sin foco ni teclas). UN SOLO CLIC:',
                 '1. Pulsa "Autorizar con Discord" (o ejecuta la acción discord.connect): se abre el navegador.',
                 '2. Discord te pedirá permiso EXPLÍCITO una vez (popup "Authorize"): acepta. Sin ese clic, nada funciona — así debe ser.',
-                '3. Listo: mute/deafen/pulsar-para-hablar van por RPC en background. El token se renueva solo vía LibreDeck.',
+                '3. Listo: mute/deafen/pulsar-para-hablar van por RPC en background. El token se renueva solo vía BunDeck.',
                 '   No necesitas crear ninguna app ni copiar ningún Client ID/Secret.',
                 '',
                 'MODO HOTKEY (fallback sin autorización):',

@@ -12,6 +12,31 @@
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
 import { resetDatabaseToDefaults } from '../db';
+import { getLanContext } from '../http/lan-guard';
+
+/**
+ * Solo-anfitrión para operaciones destructivas (reset/shutdown):
+ * si la petición trae LanContext de invitado LAN (`via: 'invite'`) se
+ * deniega con 403 (mismo código que la gestión de invitaciones). Loopback
+ * y túnel del relay (el relay ya autentica) conservan acceso. Sin contexto
+ * (llamadas directas al handler: tests/unit) se permite por compatibilidad
+ * — el guard HTTP (`lan-guard.ts`) ya filtró a los no invitados antes.
+ *
+ * TODO(P0-seguimiento): extender el host-only a todo `/api/v1/admin/*` y a
+ * `prepare-update` cuando se confirme que ningún cliente LAN legítimo
+ * (panel móvil invitado, CLI remoto) los necesita; hoy solo reset+shutdown
+ * están restringidos para no romper flujos existentes.
+ */
+function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
+  const via = getLanContext(req)?.via;
+  if (via === 'invite' || via === 'public' || via === 'denied') {
+    return jsonResponse(
+      { error: 'Solo el anfitrión (localhost) puede ejecutar esta acción.', code: 'LAN_HOST_ONLY' },
+      403,
+    );
+  }
+  return null;
+}
 
 export const handleAdmin: ApiHandler = async (_req, { method, path, services }) => {
   // Restablecimiento total a valores de fábrica. Requiere confirmación
@@ -20,6 +45,8 @@ export const handleAdmin: ApiHandler = async (_req, { method, path, services }) 
   // y restaura la semilla por defecto (perfil + plugins built-in).
   if (path === '/api/v1/admin/reset') {
     if (method === 'POST') {
+      const denied = denyLanGuest(_req);
+      if (denied) return denied;
       let body: any = {};
       try { body = await _req.json(); } catch { body = {}; }
       if (body?.confirm !== true) {
@@ -42,6 +69,8 @@ export const handleAdmin: ApiHandler = async (_req, { method, path, services }) 
 
   if (path === '/api/v1/admin/shutdown') {
     if (method === 'POST') {
+      const denied = denyLanGuest(_req);
+      if (denied) return denied;
       console.log('Shutdown requested via API');
 
       // Apagado diferido vía lifecycle (2s) para que el CLI/web procesen

@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-resync-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 
 import { initDatabase, DatabaseService } from '../db';
@@ -25,7 +25,7 @@ let runner: ActionRunner;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   runner = new ActionRunner({} as any);
 

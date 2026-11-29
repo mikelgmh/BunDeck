@@ -25,7 +25,7 @@ Viven en `daemon/src/test/fixtures/elgato/<nombre>-v<N>/` y se ejercitan en
 | `image-v1` | 1.0.0 | setImage relativo resuelto contra `elgato/` | ✅ |
 | `alert-v1` | 2.0.0 | showAlert/showOk alternados | ✅ |
 | `openurl-v1` | 1.0.0 | system.openUrl → evento `system.open-url` (sin abrir nada en servidor/tests) | ✅ |
-| `multi-v1` | 1.1.0 | 2 acciones Keypad, 1 acción LibreDeck por acción Elgato, contextos independientes | ✅ |
+| `multi-v1` | 1.1.0 | 2 acciones Keypad, 1 acción BunDeck por acción Elgato, contextos independientes | ✅ |
 | `mixed-v1` | 1.0.0 | Keypad funciona + DialAction rechazado explícitamente (`elgato.dial-rejected`, sin tumbar) | ✅ |
 | `sdk-v1` | 1.0.0 | Fixture SDK mínima (register + willAppear/keyDown/Up vía `@elgato/streamdeck`) | ✅ |
 | `raw-v1` | 1.0.0 | Fixture raw mínima estilo AUS-UV (`new WebSocket` + `registerPlugin` + `setTitle` al `keyDown`, eco de settings) | ✅ |
@@ -56,7 +56,7 @@ con `{ "url": "file:///..." }` o `{ "dir": "<carpeta>" }`, y registrar aquí.
 
 | Plugin (UUID) | Tipo | Estado esperado | Notas |
 |---|---|---|---|
-| Plugin con Property Inspector web | JS/Node | ⚠️ parcial | La PI no tiene UI en LibreDeck: `sendToPropertyInspector` → log + evento `elgato.pi-send`; los ajustes se editan vía `settingsSchema` generado |
+| Plugin con Property Inspector web | JS/Node | ⚠️ parcial | La PI no tiene UI en BunDeck: `sendToPropertyInspector` → log + evento `elgato.pi-send`; los ajustes se editan vía `settingsSchema` generado |
 | Plugin con `switchToProfile` | JS/Node | ⚠️ emulado | No-op avisado + evento `profile.switch` (mapeo a page/select pendiente) |
 
 ## Qué queda fuera de v2 (explícito)

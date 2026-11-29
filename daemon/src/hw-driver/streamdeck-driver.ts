@@ -384,7 +384,7 @@ export class StreamDeckDriver {
       const reason = e instanceof Error ? e.message : String(e);
       console.warn(`⚠️ HW assignment no aplicada: ${reason}`);
       try {
-        (globalThis as any).__libredeckWs?.broadcast?.('page.blocked', { reason }, 'pages');
+        (globalThis as any).__bundeckWs?.broadcast?.('page.blocked', { reason }, 'pages');
       } catch { /* noop */ }
       return null;
     }

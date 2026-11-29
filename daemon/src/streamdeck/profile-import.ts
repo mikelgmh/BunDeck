@@ -1,5 +1,5 @@
 /**
- * Importación de perfiles Stream Deck (Elgato) a LibreDeck.
+ * Importación de perfiles Stream Deck (Elgato) a BunDeck.
  *
  * Entradas:
  * - `.streamDeckProfile` (zip): se descomprime a temp con adm-zip
@@ -82,7 +82,7 @@ export interface ImportPlanProfile {
   uuid: string;
   name: string;
   grid: SDGrid;
-  /** Posición LibreDeck → mapeo (ya resuelto con cols del grid). */
+  /** Posición BunDeck → mapeo (ya resuelto con cols del grid). */
   buttons: Array<{ position: number; title: string | null; bucket: MapBucket; note: string | null }>;
   counts: { native: number; bridge: number; placeholder: number };
   warnings: string[];
@@ -357,7 +357,7 @@ function mediaActionFor(uuid: string): string | null {
 }
 
 /**
- * Mapea una acción SD a una acción LibreDeck.
+ * Mapea una acción SD a una acción BunDeck.
  * `installedElgato`: UUIDs de acciones de plugins Elgato ya convertidos
  * (manifest `x-elgato.originalActions`), para el cubo bridge.
  */
@@ -449,7 +449,7 @@ export function mapSDAction(
   const label = action.title ?? uuid ?? 'acción desconocida';
   return {
     bucket: 'placeholder',
-    action: { type: 'flow.log', parameters: { message: `Sin equivalente en LibreDeck: ${label} (${uuid || 'sin UUID'})` } },
+    action: { type: 'flow.log', parameters: { message: `Sin equivalente en BunDeck: ${label} (${uuid || 'sin UUID'})` } },
     note: `«${label}» sin equivalente directo (${uuid || 'sin UUID'})`,
   };
 }

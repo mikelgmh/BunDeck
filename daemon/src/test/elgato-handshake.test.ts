@@ -26,7 +26,7 @@ import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-elgato-hs-test-'));
 process.env.BUNDECK_DATA_DIR = TMP;
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 
 /** Deck falso de 6 teclas con registro de handlers y writes. */

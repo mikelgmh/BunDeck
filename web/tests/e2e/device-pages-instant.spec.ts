@@ -53,8 +53,8 @@ test('asignar página al segundo dispositivo navega al instante por WS', async (
     await dismissWelcome(guest);
     await expect(guest.locator('[data-cy=bd-profile-tab]').first()).toBeVisible({ timeout: 30000 });
 
-    const hostDeviceId = await page.evaluate(() => localStorage.getItem('libredeck_device_id'));
-    const guestDeviceId: string = await guest.evaluate(() => localStorage.getItem('libredeck_device_id'));
+    const hostDeviceId = await page.evaluate(() => localStorage.getItem('bundeck_device_id'));
+    const guestDeviceId: string = await guest.evaluate(() => localStorage.getItem('bundeck_device_id'));
     expect(hostDeviceId, 'host tiene deviceId').toBeTruthy();
     expect(guestDeviceId, 'guest tiene deviceId').toBeTruthy();
     expect(guestDeviceId).not.toBe(hostDeviceId);
@@ -126,7 +126,7 @@ test('enlace de invitación local da acceso y la asignación navega al instante'
     await expect(guest.locator('[data-cy=bd-profile-tab]').first()).toBeVisible({ timeout: 30000 });
     await expect(guest.locator('[data-cy=lan-denied]')).toHaveCount(0);
 
-    const guestDeviceId: string = await guest.evaluate(() => localStorage.getItem('libredeck_device_id'));
+    const guestDeviceId: string = await guest.evaluate(() => localStorage.getItem('bundeck_device_id'));
     expect(guestDeviceId).toBeTruthy();
     await waitForDevice(request, guestDeviceId);
 

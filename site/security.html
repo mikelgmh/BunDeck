@@ -8,10 +8,7 @@
   <meta property="og:title" content="BunDeck Security | Encrypted end to end" />
   <meta property="og:description" content="Remote commands are sealed end to end — over relay and P2P alike. See exactly what the relay knows, and what it never can." />
   <meta property="og:type" content="website" />
-  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: light)" href="/assets/icon-light-32x32.png" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="/assets/icon-dark-32x32.png" />
-  <link rel="apple-touch-icon" href="/assets/apple-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
@@ -21,14 +18,16 @@
 <body>
   <main>
     <header class="site-header">
+      <div class="site-header-inner">
       <a class="wordmark" href="/" aria-label="BunDeck home"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a>
-      <nav aria-label="Main navigation"><a href="/features">Features</a><a href="/security" aria-current="page">Security</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      <nav aria-label="Main navigation"><a href="/features">Features</a><a href="/security" aria-current="page">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      </div>
     </header>
 
     <section class="hero hero-single" id="top">
       <div class="hero-copy">
-        <h1>Private<br />by design.</h1>
-        <p class="hero-description">Remote commands are sealed end to end — over the relay and over P2P alike, never in cleartext. Here is exactly how, what the relay knows, and what it never can.</p>
+        <h1>Private by design.</h1>
+        <p class="hero-description">Remote command envelopes are sealed end to end — over the relay and over P2P alike, never in cleartext. Here is exactly how, what the relay knows, and what it never can.</p>
         <div class="hero-actions" id="download">
           <a class="download-button" id="download-button" href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">
             <span class="download-icon" aria-hidden="true">
@@ -54,22 +53,22 @@
           <div class="sec-grid">
             <div class="sec-side">
               <span class="sec-kicker">01 · Encryption</span>
-              <h3>End to end, always. No exceptions.</h3>
+              <h3>End to end for remote commands (signal). No exceptions there.</h3>
             </div>
 
             <div class="sec-main">
-              <p class="sec-lead">Every remote command between paired devices is sealed with <span translate="no">NaCl</span> <code translate="no">box</code> (<span translate="no">X25519</span> key agreement + <span translate="no">XSalsa20-Poly1305</span> authenticated encryption) before it leaves the device. This holds on the relay path <em>and</em> on the direct <span translate="no">P2P</span> path — there is no mode, fallback, or toggle where commands travel in cleartext. <span translate="no">TLS</span> protects the pipe; the end-to-end layer protects the content from everyone in the middle, relay included.</p>
+              <p class="sec-lead">Every remote command envelope (<span translate="no">signal</span>) between paired devices is sealed with <span translate="no">NaCl</span> <code translate="no">box</code> (<span translate="no">X25519</span> key agreement + <span translate="no">XSalsa20-Poly1305</span> authenticated encryption) before it leaves the device. This holds on the relay path <em>and</em> on the direct <span translate="no">P2P</span> path — there is no mode, fallback, or toggle where command envelopes travel in cleartext. Carve-out: the pairing handshake (<span translate="no">invite</span> / <span translate="no">pair-accept</span>) and tunnelled panel HTTP travel <span translate="no">TLS</span>-protected but relay-visible, approved per-session — only command envelopes are E2E sealed (<span translate="no">NaCl box</span>). <span translate="no">TLS</span> protects the pipe; the end-to-end layer protects the content from everyone in the middle, relay included.</p>
 
               <!-- Hairline Bento Matrix -->
               <ul class="sec-bento">
                 <li><strong>Keys never leave the device</strong><span>Each install generates its own keypair plus a separate signing key. Private keys are never sent to the relay, never served by any <span translate="no">API</span>, and never written to logs.</span></li>
-                <li><strong>Triple replay protection</strong><span>Random 24-byte nonce per message, a 5-minute expiry window, and a monotonic counter per peer — a captured message cannot be replayed later.</span></li>
-                <li><strong>Verified pairing</strong><span>Devices pair with a single-use 6-digit code (10-minute expiry) and you confirm the key fingerprint out of band — e.g. by scanning the on-screen <span translate="no">QR</span>. No fingerprint match, no trust.</span></li>
-                <li><strong>Revocable &amp; rotatable</strong><span>Trusted devices can be revoked and keys rotated from the daemon. Rotation invalidates old counters, so stale peers must re-pair.</span></li>
+                <li><strong>Triple replay protection</strong><span>Random 24-byte nonce per message, a 5-minute expiry window, and a monotonic counter per peer — a captured message cannot be replayed later. Enforced by the daemon on receipt, not by the relay.</span></li>
+                <li><strong>Verified pairing</strong><span>Devices pair with a single-use 6-digit code (10 min daemon / 5 min relay expiry) and you compare the fingerprint shown on both screens before trusting (procedural check, not cryptographic enforcement) — e.g. by scanning the on-screen <span translate="no">QR</span>.</span></li>
+                <li><strong>Revocable &amp; rotatable</strong><span>Trusted devices can be revoked and keys rotated from the daemon. Rotation invalidates old counters, so stale peers must re-pair. Grace windows: old relay token valid <span translate="no">RELAY_ROTATE_GRACE_MS</span> 5 min, unknown-token grace 90s.</span></li>
               </ul>
 
               <!-- Guarantee Note -->
-              <div class="sec-note ok"><strong>What this guarantees</strong><p>Even if the relay were curious — or fully compromised — it cannot read command contents or parameters. The worst it can do is refuse to route, or observe traffic metadata (see below). Encryption is not a setting; it is the only way devices talk.</p></div>
+              <div class="sec-note ok"><strong>What this guarantees</strong><p>Even if the relay were curious — or fully compromised — it cannot read command envelope contents or parameters. The worst it can do is refuse to route, or observe traffic metadata (see below). Sealed envelopes are not a setting; they are the only way devices exchange commands.</p></div>
             </div>
           </div>
         </article>
@@ -93,8 +92,14 @@
                     <li><span class="tick" aria-hidden="true">·</span><span>Random device <span translate="no">IDs (UUIDs)</span> and public keys announced at registration</span></li>
                     <li><span class="tick" aria-hidden="true">·</span><span>Envelope routing fields: sender, recipient, random nonce, expiry</span></li>
                     <li><span class="tick" aria-hidden="true">·</span><span>Online / offline presence per device</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span>Connection times, message sizes and timing (traffic patterns)</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span><span translate="no">GET /</span> landing counts and <code translate="no">/health</code> storage / uptime fields</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span>Device-claim / rotate / revoke requests: caller <span translate="no">IPs</span> plus quota counters</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span><span translate="no">ui-request {ua, ip}</span> for tunnel approval prompts</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span>Discord <span translate="no">rpc-token</span> proxy calls (public endpoint, rate-limited; secret stays server-side)</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span>Default <span translate="no">STUN stun.l.google.com:19302</span> sees binding requests unless you self-host</span></li>
                     <li><span class="tick" aria-hidden="true">·</span><span><span translate="no">IP</span> addresses, used only for rate limiting</span></li>
-                    <li><span class="tick" aria-hidden="true">·</span><span>Aggregate counters only on <code translate="no">/stats</code> and <code translate="no">/health</code> — no <span translate="no">IDs</span>, no keys</span></li>
+                    <li><span class="tick" aria-hidden="true">·</span><span>Aggregate counters only on <code translate="no">/stats</code> and <code translate="no">/health</code> — no <span translate="no">IDs</span>, no keys (but <span translate="no">IPs</span> also appear in <span translate="no">ui-request</span>, logs, and <span translate="no">X-Forwarded-For</span>)</span></li>
                     <li><span class="tick" aria-hidden="true">·</span><span>Remote-panel bytes it forwards (over <span translate="no">TLS</span>, only after you approve the request on the daemon and the browser presents a single-use ticket)</span></li>
                   </ul>
                 </div>
@@ -112,7 +117,7 @@
               </div>
 
               <!-- Honest Limit Note -->
-              <div class="sec-note"><strong>Honest limit</strong><p>Like any relay, it can observe traffic patterns (who talks to whom, when, how much). If that metadata matters to you, stay on your <span translate="no">LAN</span> or use a self-hosted relay — the content stays sealed either way.</p></div>
+              <div class="sec-note"><strong>Honest limit</strong><p>Like any relay, it can observe traffic patterns (who talks to whom, when, how much). If that metadata matters to you, stay on your <span translate="no">LAN</span> or use a self-hosted relay — the content stays sealed either way.</p><p>Rate limits differ per surface: <span translate="no">LAN</span>-daemon redeem is 10/min/<span translate="no">IP</span>, relay buckets are 120 <span translate="no">WS</span> control/min, 600 <span translate="no">WS</span>-data/min, 600 <code translate="no">/t/</code>, 30 <code translate="no">/pair</code> (see <span translate="no">relay/README.md</span>). <a href="https://github.com/mikelgmh/BunDeck/blob/master/SECURITY.md">Details in SECURITY.md</a>.</p></div>
             </div>
           </div>
         </article>
@@ -126,7 +131,7 @@
             </div>
 
             <div class="sec-main">
-              <p class="sec-lead">Remote access is <span translate="no">P2P</span>-first: when a direct <span translate="no">WebRTC DataChannel</span> connects, panel traffic never touches the relay at all. Otherwise it falls back to the relay transport automatically.</p>
+              <p class="sec-lead">Remote access is <span translate="no">P2P</span>-first: when a direct <span translate="no">WebRTC DataChannel</span> connects, media/data flows device-to-device. Signalling + <span translate="no">STUN</span>/<span translate="no">TURN</span> rendezvous still involve third parties. <span translate="no">TURN</span> only if you configure one. Otherwise traffic falls back to the relay transport automatically.</p>
 
               <!-- Clean Comparison Matrix -->
               <div class="sec-matrix">
@@ -135,7 +140,7 @@
                     <tr><th scope="col">Aspect</th><th scope="col"><span translate="no">P2P</span> path</th><th scope="col">Relay path</th></tr>
                   </thead>
                   <tbody>
-                    <tr><th scope="row">Panel traffic</th><td>Direct device-to-device over <span translate="no">WebRTC</span>. A <span translate="no">TURN</span> server helps with <span translate="no">NAT</span> traversal only if you configure one.</td><td>Forwarded by the relay over <span translate="no">TLS</span> — only after explicit approval on the daemon, gated by single-use tickets and session cookies.</td></tr>
+                    <tr><th scope="row">Panel traffic</th><td>Direct device-to-device media/data over <span translate="no">WebRTC</span>. Signalling + <span translate="no">STUN</span>/<span translate="no">TURN</span> rendezvous still involve third parties; a <span translate="no">TURN</span> server helps with <span translate="no">NAT</span> traversal only if you configure one.</td><td>Forwarded by the relay over <span translate="no">TLS</span> — only after explicit approval on the daemon, gated by single-use tickets and session cookies.</td></tr>
                     <tr><th scope="row">Remote commands</th><td colspan="2">Sealed end to end (<span translate="no">NaCl box</span>) on both paths. The relay holds no keys and cannot decrypt.</td></tr>
                     <tr><th scope="row">Setup rendezvous</th><td colspan="2">Signalling travels over your existing authenticated session; peers are already paired and verified by fingerprint.</td></tr>
                     <tr><th scope="row">If it fails</th><td>Automatic fallback to the relay transport — still encrypted, still sealed.</td><td>Explicit offline / expired / revoked errors — never a silent downgrade to cleartext.</td></tr>
@@ -159,6 +164,16 @@
 
               <!-- Caveat Note -->
               <div class="sec-note"><strong>The caveat</strong><p>Open code tells you what the software <em>can</em> do, not with certainty what a given server <em>is running</em> — deployed binaries are harder to verify. That is exactly why everything is end-to-end encrypted: even a malicious or compromised relay cannot read what it was never given the keys to. Trust the math, verify the code, host it yourself if you want.</p></div>
+
+              <!-- Deployment caveats -->
+              <div class="sec-note"><strong>Deploy honestly</strong>
+                <ul class="ticks">
+                  <li><span class="tick" aria-hidden="true">·</span><span>Loopback has no auth: any local process can control the daemon. <a href="https://github.com/mikelgmh/BunDeck/blob/master/SECURITY.md">SECURITY.md</a></span></li>
+                  <li><span class="tick" aria-hidden="true">·</span><span>External plugins are arbitrary code with daemon privileges. <a href="https://github.com/mikelgmh/BunDeck/blob/master/SECURITY.md">SECURITY.md</a></span></li>
+                  <li><span class="tick" aria-hidden="true">·</span><span>Do NOT port-forward 3001/3002/3003 to the WAN — use the relay or a VPN. <a href="https://github.com/mikelgmh/BunDeck/blob/master/SECURITY.md">SECURITY.md</a></span></li>
+                  <li><span class="tick" aria-hidden="true">·</span><span>Default <span translate="no">STUN stun.l.google.com:19302</span> phones Google; self-host or reconfigure to avoid it. <a href="https://github.com/mikelgmh/BunDeck/blob/master/SECURITY.md">SECURITY.md</a></span></li>
+                </ul>
+              </div>
             </div>
           </div>
         </article>

@@ -34,7 +34,7 @@ describe('rtc p2p werift', () => {
 
     // Browser mock (werift pc1)
     const browser = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }] });
-    const dcBrowser = browser.createDataChannel('libredeck-rpc', { ordered: true });
+    const dcBrowser = browser.createDataChannel('bundeck-rpc', { ordered: true });
     const browserOpen = new Promise<void>((resolve, reject) => {
       const to = setTimeout(() => reject(new Error('browser dc open timeout')), 15000);
       const check = (s: unknown) => {

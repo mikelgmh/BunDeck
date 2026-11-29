@@ -1,6 +1,7 @@
 /**
  * update-endpoints.test.ts — endpoints del update gestionado:
- *  - GET /api/v1/version incluye { version, channel: 'stable', buildDate }
+ *  - GET /api/v1/version incluye { version, channel: 'beta', buildDate }
+ *    (channel configurable vía BUNDECK_UPDATE_CHANNEL)
  *  - POST /api/v1/admin/prepare-update responde { ok: true } (best-effort)
  *  - Rutas legacy de update siguen en 501 Gone.
  */
@@ -10,7 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-update-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleSystem } from '../api/system';
@@ -35,7 +36,7 @@ function ctx(path: string, method: string) {
 }
 
 describe('update gestionado (daemon)', () => {
-  it('GET /api/v1/version expone version + channel stable', async () => {
+  it('GET /api/v1/version expone version + channel beta (configurable)', async () => {
     const res = await handleSystem(
       new Request('http://localhost:3001/api/v1/version'),
       ctx('/api/v1/version', 'GET'),
@@ -43,8 +44,24 @@ describe('update gestionado (daemon)', () => {
     expect(res).not.toBeNull();
     const body = await res!.json();
     expect(typeof body.version).toBe('string');
-    expect(body.channel).toBe('stable');
+    expect(body.channel).toBe('beta');
     expect(typeof body.buildDate).toBe('string');
+  });
+
+  it('BUNDECK_UPDATE_CHANNEL sobrescribe el channel', async () => {
+    const prev = process.env.BUNDECK_UPDATE_CHANNEL;
+    process.env.BUNDECK_UPDATE_CHANNEL = 'stable';
+    try {
+      const res = await handleSystem(
+        new Request('http://localhost:3001/api/v1/version'),
+        ctx('/api/v1/version', 'GET'),
+      );
+      const body = await res!.json();
+      expect(body.channel).toBe('stable');
+    } finally {
+      if (prev === undefined) delete process.env.BUNDECK_UPDATE_CHANNEL;
+      else process.env.BUNDECK_UPDATE_CHANNEL = prev;
+    }
   });
 
   it('POST /api/v1/admin/prepare-update responde ok (checkpoint best-effort)', async () => {

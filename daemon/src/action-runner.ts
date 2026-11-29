@@ -201,7 +201,7 @@ export class ActionRunner {
   /** Emite un evento de flujos por WS (best-effort, sin WS en tests). */
   private emitFlowEvent(event: string, payload: any): void {
     try {
-      (globalThis as any).__libredeckWs?.broadcast?.(event, payload);
+      (globalThis as any).__bundeckWs?.broadcast?.(event, payload);
     } catch { /* sin WS: mejor esfuerzo */ }
   }
 

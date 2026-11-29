@@ -63,7 +63,7 @@ test.describe('Exportar / importar perfiles desde el tab', () => {
     const res = await exportRes;
     expect(res.ok()).toBeTruthy();
     const body = await res.json();
-    expect(body.format).toBe('libredeck-backup');
+    expect(body.format).toBe('bundeck-backup');
     expect(body.data.profiles?.[0]?.id).toBe(seed.id);
   });
 

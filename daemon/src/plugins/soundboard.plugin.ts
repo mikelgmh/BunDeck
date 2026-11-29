@@ -26,7 +26,7 @@ function dataDir(): string {
         const { getDataDir } = require('../paths')
         return getDataDir()
     } catch {
-        return process.env.LIBREDECK_DATA_DIR ?? join(process.cwd(), '..', 'data')
+        return process.env.BUNDECK_DATA_DIR ?? join(process.cwd(), '..', 'data')
     }
 }
 

@@ -310,7 +310,7 @@ const close = () => {
 }
 
 // En vivo: el resumen por pulsación que escribe el daemon en `logs`
-// (meta.buttonId) llega por `libredeck:log-created`; si casa con el ámbito
+// (meta.buttonId) llega por `bundeck:log-created`; si casa con el ámbito
 // abierto se recarga con debounce para no tormentear la API.
 let liveTimer: ReturnType<typeof setTimeout> | null = null
 const onLiveLog = (e: Event) => {
@@ -327,13 +327,13 @@ const onLiveLog = (e: Event) => {
 
 onMounted(() => {
   if (typeof window !== 'undefined') {
-    window.addEventListener('libredeck:log-created', onLiveLog as EventListener)
+    window.addEventListener('bundeck:log-created', onLiveLog as EventListener)
   }
 })
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('libredeck:log-created', onLiveLog as EventListener)
+    window.removeEventListener('bundeck:log-created', onLiveLog as EventListener)
   }
   if (liveTimer) clearTimeout(liveTimer)
 })

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 
-process.env.LIBREDECK_HOST_TEST = '1';
+process.env.BUNDECK_HOST_TEST = '1';
 
 const {
     buildSpotifySnifferScript,

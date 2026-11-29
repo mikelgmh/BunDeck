@@ -21,7 +21,7 @@ import {
 
 const savedEnv = {
   DEV_MODE: process.env.DEV_MODE,
-  LIBREDECK_DATA_DIR: process.env.LIBREDECK_DATA_DIR,
+  BUNDECK_DATA_DIR: process.env.BUNDECK_DATA_DIR,
 };
 
 afterEach(() => {
@@ -43,7 +43,7 @@ function fakeDeps() {
 }
 
 function isolateDb() {
-  process.env.LIBREDECK_DATA_DIR = mkdtempSync(join(tmpdir(), 'ld-frontend-cache-'));
+  process.env.BUNDECK_DATA_DIR = mkdtempSync(join(tmpdir(), 'ld-frontend-cache-'));
 }
 
 /** web/ falso con src nuevo y dist viejo (o ausente). */

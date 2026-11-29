@@ -5,7 +5,7 @@
  * matriz allowlist vía POST /inbox, replay/exp/seq y flujo E2E dos
  * daemons lógicos (A→B vía POST /send + entrega manual en /inbox).
  *
- * Aislamiento: LIBREDECK_DATA_DIR temporal por test (patrón
+ * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
  * elgato-host.test.ts) + replay store en memoria fresco por test.
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-remote-api-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -88,14 +88,14 @@ function peerKeys() {
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   services = makeServices();
   resetReplay();
   resetLocalSeq();
   configureReplayStore(freshReplayStore());
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 // ---------- 1. pair-code / pair-accept ----------
@@ -164,6 +164,32 @@ describe('remote-api: pair-code / pair-accept', () => {
     });
     expect(r.status).toBe(400);
     expect(String(r.body.error)).toMatch(/caducado/i);
+  });
+
+  it('POST pair-accept rate-limitado por IP (11º intento → 429)', async () => {
+    const { markLanContext } = await import('../http/lan-guard');
+    const { resetPairAcceptLimiter } = await import('../api/remote');
+    const ip = '192.168.9.77';
+    resetPairAcceptLimiter();
+    let lastStatus = 0;
+    for (let i = 0; i < 11; i++) {
+      const req = new Request('http://localhost:3001/api/v1/remote/pair-accept', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: '000000', remoteDeviceId: 'x', remotePubKey: 'y' }),
+      });
+      markLanContext(req, { via: 'invite', peerIp: ip });
+      const res = await handleRemote(req, {
+        url: new URL('http://localhost:3001/api/v1/remote/pair-accept'),
+        method: 'POST',
+        path: '/api/v1/remote/pair-accept',
+        db,
+        services,
+      });
+      lastStatus = res!.status;
+    }
+    expect(lastStatus).toBe(429);
+    resetPairAcceptLimiter();
   });
 });
 
@@ -410,14 +436,14 @@ describe('remote-api: E2E dos daemons (A→B sin relay)', () => {
   it('pair-code en A, pair-accept en B, send A→B, inbox en B ejecuta page.select real', async () => {
     // Daemon A
     const dirA = fs.mkdtempSync(path.join(ROOT, 'e2e-a-'));
-    process.env.LIBREDECK_DATA_DIR = dirA;
+    process.env.BUNDECK_DATA_DIR = dirA;
     await initDatabase();
     const dbA = new DatabaseService();
     const idA = getIdentity(dbA);
 
     // Daemon B
     const dirB = fs.mkdtempSync(path.join(ROOT, 'e2e-b-'));
-    process.env.LIBREDECK_DATA_DIR = dirB;
+    process.env.BUNDECK_DATA_DIR = dirB;
     await initDatabase();
     const dbB = new DatabaseService();
     const idB = getIdentity(dbB);

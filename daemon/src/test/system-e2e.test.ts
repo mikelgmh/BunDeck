@@ -10,7 +10,7 @@ import path from 'node:path'
 import os from 'node:os'
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-syse2e-test-'))
-process.env.LIBREDECK_DATA_DIR = TMP
+process.env.BUNDECK_DATA_DIR = TMP
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true })
 
 import { initDatabase } from '../db'
@@ -54,7 +54,7 @@ afterEach(async () => {
     // Nunca asignar undefined: rompería otros ficheros de test que usan fetch
     // (p. ej. homeassistant.plugin.test.ts con Bun.serve + fetch real).
     globalThis.fetch = realFetch
-    delete (globalThis as any).__libredeckWs
+    delete (globalThis as any).__bundeckWs
     while (runners.length > 0) {
         const r = runners.pop()!
         try { r.dispose() } catch { /* mejor esfuerzo */ }
@@ -330,7 +330,7 @@ describe('timer E2E (ActionRunner real)', () => {
 
     test('tick/broadcast sin WS no rompen (best-effort)', async () => {
         const runner = makeRunner()
-        delete (globalThis as any).__libredeckWs
+        delete (globalThis as any).__bundeckWs
         const plug = findPlug(runner, 'timer')
         expect(() => plug.tick(Date.now())).not.toThrow() // idle: no-op
         await runner.executeAction({ type: 'timer.start', parameters: { mode: 'custom', minutes: 1 } }, { ...ctx })

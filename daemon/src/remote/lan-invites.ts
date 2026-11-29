@@ -78,7 +78,7 @@ function audit(db: DatabaseService, message: string, meta?: Record<string, unkno
     db.addLog({ level: 'info', message, meta: { ...(meta ?? {}), lan: true }, ts: Date.now() });
   } catch { /* noop */ }
   try {
-    (globalThis as any).__libredeckWs?.broadcast?.('remote.lan-audit', { message, ts: Date.now() }, 'remote');
+    (globalThis as any).__bundeckWs?.broadcast?.('remote.lan-audit', { message, ts: Date.now() }, 'remote');
   } catch { /* noop */ }
 }
 

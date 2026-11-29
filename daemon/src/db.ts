@@ -2634,7 +2634,7 @@ export class DatabaseService {
     // Sin importar ws (evita ciclo db↔ws): el server registra el manager
     // en globalThis al arrancar; si no hay WS, se omite en silencio.
     try {
-      (globalThis as any).__libredeckWs?.broadcastLog?.({
+      (globalThis as any).__bundeckWs?.broadcastLog?.({
         level: entry.level,
         message: entry.message,
         meta: entry.meta,

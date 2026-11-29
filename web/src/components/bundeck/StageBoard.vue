@@ -1643,7 +1643,7 @@ onMounted(() => {
   if (props.kiosk) startKioskFit()
   document.addEventListener('keydown', onEsc)
   document.addEventListener('click', onDocClick)
-  window.addEventListener('libredeck:swapy-resync', resyncSwapy)
+  window.addEventListener('bundeck:swapy-resync', resyncSwapy)
 })
 const destroyFxNodes = () => {
   try {
@@ -1661,7 +1661,7 @@ onUnmounted(() => {
   destroyGs()
   document.removeEventListener('keydown', onEsc)
   document.removeEventListener('click', onDocClick)
-  window.removeEventListener('libredeck:swapy-resync', resyncSwapy)
+  window.removeEventListener('bundeck:swapy-resync', resyncSwapy)
 })
 const onEsc = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {

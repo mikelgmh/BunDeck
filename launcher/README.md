@@ -42,7 +42,7 @@ Dos pestañas:
   verificación (sha256 + firma ed25519). Al completar, **Reiniciar para
   actualizar** activa la versión con backup, health-check y rollback; si se
   deja pendiente, se aplica en la próxima apertura. El helper
-  `libredeck-updater` reemplaza el launcher al salir; Abrir panel web (auto-cierra si
+  `bundeck-updater` reemplaza el launcher al salir; Abrir panel web (auto-cierra si
   todo está en línea) y ventana Electrobun (handoff con cierre, solo dev); Salir.
 - **Registro**: historial amplio (200 líneas, muestra las 30 últimas) con
   Limpiar. Los sondeos ya no ensucian la vista de Estado.
@@ -74,7 +74,7 @@ Instalaciones planas legacy se migran solas al primer update.
 
 | Flujo | Cómo salta |
 |---|---|
-| Instalado (Menú inicio / escritorio) | El acceso directo apunta a `libredeck-launcher.exe` (installer.iss) |
+| Instalado (Menú inicio / escritorio) | El acceso directo apunta a `bundeck-launcher.exe` (installer.iss) |
 | `./dev.sh dev` | Lanza `launcher/target/{release,debug}` si existe (salta navegador auto) |
 | `bun run dev` | `dev:launcher:open` → `scripts/open-launcher.ts` (respeta `CI` y `NO_LAUNCHER=1`) |
 | `electrobun dev` / app Electrobun | El host (`src/bun/index.ts`) la spawnea y omite su BrowserWindow |
@@ -87,7 +87,7 @@ Si el binario no existe, cada flujo cae a su comportamiento anterior
 - Rust estable (https://rustup.rs) + toolchain MSVC y Windows SDK en Windows.
 - En dev: `bun` en PATH (el launcher spawnea `bun run daemon/src/server.ts`
   si la API no responde, espejo de `spawnDaemon()` en `src/bun/index.ts`).
-- Instalado: `libredeck-daemon(.exe)` en `versions/<activa>/` (gestionado)
+- Instalado: `bundeck-daemon(.exe)` en `versions/<activa>/` (gestionado)
   o junto al launcher (legacy plano, se migra solo al primer update).
 - Actualizaciones: el launcher descarga el bundle del manifiesto con
   progreso, verifica sha256+firma, hace stage en `versions/<ver>/` y aplica
@@ -97,7 +97,7 @@ Si el binario no existe, cada flujo cae a su comportamiento anterior
 
 ```bash
 cd launcher
-cargo run --bin libredeck-launcher
+cargo run --bin bundeck-launcher
 cargo test   # updater: versiones, manifiesto, layout
 ```
 
@@ -119,5 +119,5 @@ Variables respetadas: `PORT` (API, defecto 3001), `WS_PORT` (defecto 3003),
 ```bash
 cd launcher
 cargo build --release
-# -> target/release/libredeck-launcher(.exe)
+# -> target/release/bundeck-launcher(.exe)
 ```

@@ -4,7 +4,7 @@
 #   ~/.local/share/bundeck/versions/<ver>/ + active.json
 # Crea shims en ~/.local/bin (bundeck-launcher, bundeck-cli).
 set -e
-REPO="mikelgmh/libredeck"
+REPO="mikelgmh/BunDeck"
 ROOT="${BUNDECK_HOME:-$HOME/.local/share/bundeck}"
 BIN="${HOME}/.local/bin"
 TARGET="linux-x64"

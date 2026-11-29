@@ -14,7 +14,7 @@
  *   `hello` sin nada → error, `hello` con código → session.state con
  *   lanAuthed, `hello` con sesión → OK; localhost exento.
  *
- * Aislamiento: LIBREDECK_DATA_DIR temporal por test (patrón
+ * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
  * remote-ui-policy.test.ts) + purga de claves `remote.lan.*`.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
@@ -23,7 +23,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-lan-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -95,7 +95,7 @@ function lanReq(pathname: string, opts?: { token?: string; code?: string; cookie
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   try {
@@ -107,7 +107,7 @@ beforeEach(async () => {
   broadcasts = [];
   services = makeServices();
   resetLanRedeemLimiter();
-  try { delete (globalThis as any).__libredeckWs; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckWs; } catch { /* noop */ }
   clearLanForTests(db);
 });
 

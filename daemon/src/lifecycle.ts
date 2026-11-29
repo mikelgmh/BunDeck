@@ -42,7 +42,7 @@ export async function stopServers(servers: ManagedServers): Promise<void> {
       console.error('Error closing WebSocket manager:', error);
     }
   }
-  console.log('🛑 LibreDeck daemon stopped');
+  console.log('🛑 BunDeck daemon stopped');
 }
 
 /**

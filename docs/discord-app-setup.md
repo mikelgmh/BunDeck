@@ -56,7 +56,7 @@ Las 3 están declaradas en código como `DISCORD_VALID_REDIRECT_URIS`
 Discord exige **aprobación** para que una app RPC funcione fuera del
 owner/testers (cuota + verificación). Sin este paso, otros usuarios verán
 error al autorizar. Se pide en el portal de la app
-(**App Verification / Approval**): describe que LibreDeck solo controla voz
+(**App Verification / Approval**): describe que BunDeck solo controla voz
 (mute/deafen, sin leer mensajes) y espera el OK antes de publicar.
 
 Mientras la aprobación está pendiente: en el portal añade a los testers
@@ -96,7 +96,7 @@ de los ajustes del usuario power-user).
 
 Nada de lo anterior: pulsa **Autorizar con Discord**, acepta el popup
 "Authorize" UNA vez y el navegador pasa por el callback https, que entrega
-el código a su LibreDeck local automáticamente (o se lo muestra grande
+el código a su BunDeck local automáticamente (o se lo muestra grande
 para copiar si el daemon no respondió). Después controla la voz en
 background. Si el relay aún no está configurado, el diálogo le dice que
 use atajos globales mientras tanto.

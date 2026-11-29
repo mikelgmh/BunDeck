@@ -125,7 +125,7 @@ describe('contrato v2.2: validator', () => {
   it('apiVersion mayor que el daemon avisa (no rompe)', () => {
     const r = validateManifest({ ...base, apiVersion: '99.0.0' });
     expect(r.valid).toBe(true);
-    expect(r.warnings.join(' ')).toMatch(/actualiza LibreDeck/);
+    expect(r.warnings.join(' ')).toMatch(/actualiza BunDeck/);
   });
 
   it('todos los nativos siguen pasando el validator sin errores', async () => {

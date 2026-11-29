@@ -30,13 +30,13 @@ function makeFakeLoader(): PluginLoader {
 
 function captureBroadcast() {
   const sent: Array<[string, any, string?]> = [];
-  (globalThis as any).__libredeckWs = {
+  (globalThis as any).__bundeckWs = {
     broadcast: (e: string, p: any, t?: string) => sent.push([e, p, t]),
   };
   return {
     sent,
     done() {
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
     },
   };
 }
@@ -45,7 +45,7 @@ const ctx: any = { buttonId: 'b1', profileId: 'p1', pageId: 'pg1', position: 0, 
 
 beforeAll(async () => {
   try {
-    process.env.LIBREDECK_DATA_DIR = join(tmpdir(), `libredeck-test-varsingleton-${process.pid}`);
+    process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-varsingleton-${process.pid}`);
     await initDatabase();
   } catch { /* suite completa: rige el mock compartido */ }
 });

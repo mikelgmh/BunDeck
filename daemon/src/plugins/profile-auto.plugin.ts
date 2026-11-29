@@ -229,7 +229,7 @@ export class ProfileAutoPlugin {
 
     private broadcast(type: string, payload: any): void {
         try {
-            ;(globalThis as any).__libredeckWs?.broadcast?.(type, payload, 'profiles')
+            ;(globalThis as any).__bundeckWs?.broadcast?.(type, payload, 'profiles')
         } catch { /* sin WS: mejor esfuerzo */ }
     }
 

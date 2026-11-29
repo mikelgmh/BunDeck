@@ -332,28 +332,33 @@ Registro y metrics: trackear duración, éxitos/errores, últimas veces ejecutad
 
 ---
 
+> Nota histórica: este documento es la spec original del proyecto, cuando el
+> CLI se llamaba `bundeck-cli`. El binario canónico actual es `bundeck-cli`
+> (ver `cli/package.json` → `bin`); debajo se mantiene el texto original con
+> el nombre actualizado.
+
 ## 14. CLI y herramientas dev
 
 **Objetivo:** proporcionar herramientas para administrar el daemon, manejar plugins, importar/exportar perfiles y facilitar el desarrollo (scaffolding, testing).
 
-### Comandos propuestos (sdctl):
+### Comandos propuestos (bundeck-cli):
 
-* `sdctl start` — inicia el daemon en primer plano.
-* `sdctl stop` — detiene el servicio.
-* `sdctl restart` — reinicia el daemon.
-* `sdctl status` — muestra el estado, PID y puerto.
-* `sdctl install-plugin <path|url>` — instala un plugin desde disco o URL.
-* `sdctl uninstall-plugin <plugin-id>` — desinstala un plugin.
-* `sdctl enable-plugin <plugin-id>` / `sdctl disable-plugin <plugin-id>` — activa/desactiva plugin.
-* `sdctl export-profile <id> -o file.json` — exporta perfil a JSON.
-* `sdctl import-profile file.json` — importa perfil de JSON.
-* `sdctl backup --out backup.zip` — empaqueta `data/` (DB, assets, plugins) en un ZIP.
-* `sdctl migrate` — aplica migrations DB (si se usan esquemas evolutivos).
-* `sdctl logs --follow` — stream de logs del daemon.
+* `bundeck-cli start` — inicia el daemon en primer plano.
+* `bundeck-cli stop` — detiene el servicio.
+* `bundeck-cli restart` — reinicia el daemon.
+* `bundeck-cli status` — muestra el estado, PID y puerto.
+* `bundeck-cli install-plugin <path|url>` — instala un plugin desde disco o URL.
+* `bundeck-cli uninstall-plugin <plugin-id>` — desinstala un plugin.
+* `bundeck-cli enable-plugin <plugin-id>` / `bundeck-cli disable-plugin <plugin-id>` — activa/desactiva plugin.
+* `bundeck-cli export-profile <id> -o file.json` — exporta perfil a JSON.
+* `bundeck-cli import-profile file.json` — importa perfil de JSON.
+* `bundeck-cli backup --out backup.zip` — empaqueta `data/` (DB, assets, plugins) en un ZIP.
+* `bundeck-cli migrate` — aplica migrations DB (si se usan esquemas evolutivos).
+* `bundeck-cli logs --follow` — stream de logs del daemon.
 
 ### Herramientas dev
 
-* **Scaffold**: `sdctl create-plugin <plugin-id>` genera esqueleto de plugin con `manifest.json`, `main.js` y ejemplos de acciones.
+* **Scaffold**: `bundeck-cli create-plugin <plugin-id>` genera esqueleto de plugin con `manifest.json`, `main.js` y ejemplos de acciones.
 * **Linting**: reglas para plugins (eslint config, schema validation del manifest).
 * **Tests**: utilidades para testear actions/plugins en un runner de pruebas (mocks de API interna del daemon).
 * **Watcher**: modo desarrollo que recarga el plugin al guardar cambios.
@@ -883,11 +888,11 @@ End-to-end: pruebas del panel web (Playwright o Cypress).
 
 Runner integrado en Bun.
 
-Scripts de sdctl test-plugin <plugin-id> para testear individualmente.
+Scripts de bundeck-cli test-plugin <plugin-id> para testear individualmente.
 
 27. CLI para administración completa
 
-Extensión de sdctl:
+Extensión de bundeck-cli:
 
 27.1. Comandos clave
 

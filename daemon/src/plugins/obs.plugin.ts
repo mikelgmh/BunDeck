@@ -1035,7 +1035,7 @@ export class ObsPlugin {
                 return Promise.reject(new Error(`La conexión con OBS en ${url} no está abierta. Comprueba que OBS Studio sigue en ejecución.`))
             }
             requestCounter += 1
-            const requestId = `libredeck-${Date.now()}-${requestCounter}`
+            const requestId = `bundeck-${Date.now()}-${requestCounter}`
             return new Promise<any>((resolve, reject) => {
                 pending.set(requestId, { resolve, reject, requestType })
                 try {

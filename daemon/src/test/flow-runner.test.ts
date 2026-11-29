@@ -29,7 +29,7 @@ async function ensureDb(): Promise<void> {
     const { mkdtempSync } = await import('fs');
     const { tmpdir } = await import('os');
     const { join } = await import('path');
-    process.env.LIBREDECK_DATA_DIR = mkdtempSync(join(tmpdir(), 'flow-runner-'));
+    process.env.BUNDECK_DATA_DIR = mkdtempSync(join(tmpdir(), 'flow-runner-'));
     await dbMod.initDatabase();
   }
 }
@@ -59,7 +59,7 @@ describe('ActionRunner + flows', () => {
   });
 
   it('executeButtonFlow: secuencia seq con waitMs e interpolación', async () => {
-    (globalThis as any).__libredeckWs = { broadcast: () => {} };
+    (globalThis as any).__bundeckWs = { broadcast: () => {} };
     try {
       runner.setFlowVar('nombre', 'luz');
       const res = await runner.executeButtonFlow(
@@ -70,7 +70,7 @@ describe('ActionRunner + flows', () => {
       expect(res.empty).toBeUndefined();
       expect(res.results[0]).toMatchObject({ kind: 'action', type: 'test.echo', success: true });
     } finally {
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
     }
   });
 
@@ -128,7 +128,7 @@ describe('ActionRunner + flows', () => {
 
   it('variables: set/get + automatización var + evento var.changed', async () => {
     const { events, wsManager } = makeWsCapture();
-    (globalThis as any).__libredeckWs = wsManager;
+    (globalThis as any).__bundeckWs = wsManager;
     try {
       runner.saveAutomation({
         name: 'al cambiar',
@@ -141,12 +141,12 @@ describe('ActionRunner + flows', () => {
       expect(events.some((e) => e.type === 'var.changed')).toBe(true);
       expect(events.some((e) => e.type === 'flow.started')).toBe(true);
     } finally {
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
     }
   });
 
   it('automatización timer dispara sin UI', async () => {
-    (globalThis as any).__libredeckWs = { broadcast: () => {} };
+    (globalThis as any).__bundeckWs = { broadcast: () => {} };
     try {
       runner.setFlowVar('ticks', 0);
       runner.saveAutomation({
@@ -158,7 +158,7 @@ describe('ActionRunner + flows', () => {
       expect((runner.getFlowVar('ticks')?.value ?? 0)).toBeGreaterThanOrEqual(1);
     } finally {
       runner.deleteAutomation(runner.listAutomations().find((a) => a.name === 'cada segundo')!.id);
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
     }
   });
 
@@ -195,7 +195,7 @@ describe('API /buttons/press (camino canónico web + HW)', () => {
     ar.registerAction('test.echo', mock(async (p: any) => ({ echo: p?.msg ?? 'ok' })));
     await ar.initFlows();
     const { events, wsManager } = makeWsCapture();
-    (globalThis as any).__libredeckWs = wsManager;
+    (globalThis as any).__bundeckWs = wsManager;
     try {
       const services: any = { wsManager, pluginLoader: loader, actionRunner: ar, windowWatcher: {} };
       const post = (body: any) =>
@@ -214,7 +214,7 @@ describe('API /buttons/press (camino canónico web + HW)', () => {
       expect(empty.status).toBe(200);
       expect(await empty.json()).toMatchObject({ success: true, empty: true });
     } finally {
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
       ar.dispose();
     }
     expect(events.length).toBeGreaterThanOrEqual(0);

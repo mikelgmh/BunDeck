@@ -27,7 +27,7 @@ describe('sessionRouting: deviceId estable', () => {
 
   it('respeta un id preexistente', () => {
     const s = memStorage()
-    s.setItem('libredeck_device_id', 'dev-fijo-123')
+    s.setItem('bundeck_device_id', 'dev-fijo-123')
     expect(getOrCreateDeviceId(s)).toBe('dev-fijo-123')
   })
 })

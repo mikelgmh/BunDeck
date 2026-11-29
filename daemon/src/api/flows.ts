@@ -45,7 +45,7 @@ function broadcastNavSideEffects(services: any, flowResult: any, context: any): 
           context,
         });
         try {
-          (globalThis as any).__libredeckRunner?.handlePageLoad?.(leaf.pageId);
+          (globalThis as any).__bundeckRunner?.handlePageLoad?.(leaf.pageId);
         } catch { /* mejor esfuerzo */ }
       } else {
         services.wsManager.broadcast('page.navigate', { pageId: leaf.pageId, pageName: leaf.pageName, context }, 'pages');

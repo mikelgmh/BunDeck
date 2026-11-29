@@ -7,9 +7,9 @@
  *  2. `elgato/node_modules/@elgato/streamdeck/` (+ `node_modules/...`) —
  *     stub que re-exporta el SDK, para que el CodePath ORIGINAL resuelva
  *     `@elgato/streamdeck` sin tocar sus fuentes ni depender de npm.
- *  3. `shim-bridge.js` — entry LibreDeck (`register(api)`) que importa el
+ *  3. `shim-bridge.js` — entry BunDeck (`register(api)`) que importa el
  *     CodePath (side-effect: se auto-registra en el shim) y publica UNA
- *     acción LibreDeck por cada acción Elgato Keypad.
+ *     acción BunDeck por cada acción Elgato Keypad.
  *
  * El manifest convertido apunta `main: 'shim-bridge.js'`, así el plugin
  * corre en el `ExternalPluginWorker` estándar: timeout real con
@@ -34,12 +34,12 @@ export const SHIM_IDLE_MS = 60_000;
 export const SHIM_BRIDGE_VERSION = 2;
 
 /**
- * Feature-flag: `LIBREDECK_ELGATO_SHIM=0|false` vuelve al runtime legacy
+ * Feature-flag: `BUNDECK_ELGATO_SHIM=0|false` vuelve al runtime legacy
  * por proceso (`elgato/host.ts`, deprecated). Por defecto el shim está
  * activo: cero procesos `node` y cero `Bun.serve` por plugin.
  */
 export function isShimEnabled(): boolean {
-  const v = (process.env.LIBREDECK_ELGATO_SHIM ?? '').trim().toLowerCase();
+  const v = (process.env.BUNDECK_ELGATO_SHIM ?? '').trim().toLowerCase();
   return !(v === '0' || v === 'false' || v === 'no' || v === 'off');
 }
 
@@ -64,7 +64,7 @@ export function needsManualReason(report: ElgatoReport, codeText?: string | null
     reasons.unshift('CodePath nativo (exe/dll/so): el shim solo ejecuta JS dentro del Worker');
   }
   if (!report.actions.some((a) => a.status === 'ok')) {
-    reasons.unshift('Sin acciones Keypad (dial-only): sin equivalente hardware en LibreDeck');
+    reasons.unshift('Sin acciones Keypad (dial-only): sin equivalente hardware en BunDeck');
   }
   if (!report.codePath) {
     // Sin CodePath el estilo raw no tiene adaptador posible: el binario
@@ -165,13 +165,13 @@ function writeSdkStub(packageRoot: string, sdkAbs: string): void {
   fs.mkdirSync(stubDir, { recursive: true });
   fs.writeFileSync(
     path.join(stubDir, 'package.json'),
-    JSON.stringify({ name: '@elgato/streamdeck', version: '0.0.0-shim-libredeck', type: 'module', main: './index.js' })
+    JSON.stringify({ name: '@elgato/streamdeck', version: '0.0.0-shim-bundeck', type: 'module', main: './index.js' })
   );
   const rel = relPosix(stubDir, sdkAbs);
   const prefix = rel.startsWith('.') ? rel : `./${rel}`;
   fs.writeFileSync(
     path.join(stubDir, 'index.js'),
-    `// Stub LibreDeck: redirige '@elgato/streamdeck' al shim en-Worker.\n` +
+    `// Stub BunDeck: redirige '@elgato/streamdeck' al shim en-Worker.\n` +
     `export * from "${prefix}";\n` +
     `import __shimDefault from "${prefix}";\n` +
     `export default __shimDefault;\n`
@@ -184,19 +184,19 @@ function writeWsStub(packageRoot: string, rawAbs: string): void {
   fs.mkdirSync(stubDir, { recursive: true });
   fs.writeFileSync(
     path.join(stubDir, 'package.json'),
-    JSON.stringify({ name: 'ws', version: '0.0.0-shim-libredeck', type: 'module', main: './index.js' })
+    JSON.stringify({ name: 'ws', version: '0.0.0-shim-bundeck', type: 'module', main: './index.js' })
   );
   const rel = relPosix(stubDir, rawAbs);
   const prefix = rel.startsWith('.') ? rel : `./${rel}`;
   fs.writeFileSync(
     path.join(stubDir, 'index.js'),
-    `// Stub LibreDeck: redirige 'ws' al socket virtual en-Worker (sin red).\n` +
+    `// Stub BunDeck: redirige 'ws' al socket virtual en-Worker (sin red).\n` +
     `export { VirtualElgatoSocket as default, VirtualElgatoSocket as WebSocket, VirtualElgatoSocket, getRawHost, createRawHost, installRawGlobals, RAW_TRANSPORT_VERSION } from "${prefix}";\n`
   );
 }
 
-const BRIDGE_TEMPLATE = `// AUTO-GENERADO por LibreDeck (elgato shim, bridge v__BRIDGE_VERSION__). No editar.
-// Una acción LibreDeck por acción Elgato Keypad; el CodePath original se
+const BRIDGE_TEMPLATE = `// AUTO-GENERADO por BunDeck (elgato shim, bridge v__BRIDGE_VERSION__). No editar.
+// Una acción BunDeck por acción Elgato Keypad; el CodePath original se
 // importa tal cual y se auto-registra en el falso @elgato/streamdeck.
 import { createElgatoShim } from "__SDK_REL__";
 import "__CODE_REL__";
@@ -214,7 +214,7 @@ export function register(api) {
 }
 `;
 
-const RAW_BRIDGE_TEMPLATE = `// AUTO-GENERADO por LibreDeck (elgato shim raw, bridge v__BRIDGE_VERSION__). No editar.
+const RAW_BRIDGE_TEMPLATE = `// AUTO-GENERADO por BunDeck (elgato shim raw, bridge v__BRIDGE_VERSION__). No editar.
 // El CodePath habla el protocolo WebSocket en crudo (sin SDK): ANTES de
 // importarlo se instala el transporte virtual (socket + argv). El import es
 // DINÁMICO a propósito: un static import se izaría y llegaría antes que los
@@ -398,7 +398,7 @@ export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
       const ext = path.extname(entryAbs) || '.js';
       const genName = `shim-raw-entry${ext}`;
       const relToRaw = relPosix(entryDir, rawAbs);
-      const rewritten = `// AUTO-GENERADO por LibreDeck (elgato shim raw). No editar: copia del entry\n` +
+      const rewritten = `// AUTO-GENERADO por BunDeck (elgato shim raw). No editar: copia del entry\n` +
         `// original \`${entryRel}\` con el especificador "ws" redirigido al socket virtual\n` +
         `// en-Worker (Bun antepone su ws incorporado a node_modules; ver raw-transport.ts).\n` +
         rewriteWsSpecifier(entryText as string, relToRaw.startsWith('.') ? relToRaw : `./${relToRaw}`);

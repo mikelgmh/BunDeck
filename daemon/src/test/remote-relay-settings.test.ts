@@ -16,7 +16,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-remote-relay-settings-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -66,7 +66,7 @@ async function remoteCall(d: DatabaseService, s: any, p: string, method: string,
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   delete process.env.RELAY_URL;
   await initDatabase();
   db = new DatabaseService();
@@ -76,7 +76,7 @@ beforeEach(async () => {
     }
   } catch { /* sin getAllSettings: nada que purgar */ }
   services = makeServices();
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 describe('public-relay: validación y normalización', () => {
@@ -140,7 +140,7 @@ describe('remote-relay-settings: PUT /api/v1/remote/relay', () => {
   });
 
   it('setting custom válido persiste y se refleja en qr', async () => {
-    (globalThis as any).__libredeckRemote = {
+    (globalThis as any).__bundeckRemote = {
       relay: { stop: () => {}, start: () => {}, getState: () => 'connected' },
       tunnel: { stop: () => {}, start: () => {} },
     };

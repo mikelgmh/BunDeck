@@ -52,7 +52,7 @@ describe('loadProfile: la pantalla asignada manda al arrancar', () => {
   })
 
   it('abre la página asignada al dispositivo (kiosco incluido)', async () => {
-    window.localStorage.setItem('libredeck_device_id', 'dev-1')
+    window.localStorage.setItem('bundeck_device_id', 'dev-1')
     vi.stubGlobal('fetch', mockFetch({ 'dev-1': 'pg-asg' }))
     const sd = useStreamDeck()
     await sd.selectProfile('p1')
@@ -60,7 +60,7 @@ describe('loadProfile: la pantalla asignada manda al arrancar', () => {
   })
 
   it('sin asignación abre la global guardada', async () => {
-    window.localStorage.setItem('libredeck_device_id', 'dev-2')
+    window.localStorage.setItem('bundeck_device_id', 'dev-2')
     vi.stubGlobal('fetch', mockFetch({}))
     const sd = useStreamDeck()
     await sd.selectProfile('p1')

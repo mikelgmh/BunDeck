@@ -11,7 +11,7 @@ import { SoundboardPlugin } from '../plugins/soundboard.plugin'
 const noopCtx = { log: (_l: string, _m: string, _meta?: any) => {} }
 const plugin = new SoundboardPlugin(noopCtx as any)
 
-const TMP_DIR = join(tmpdir(), `libredeck-test-sounds-${process.pid}`)
+const TMP_DIR = join(tmpdir(), `bundeck-test-sounds-${process.pid}`)
 
 afterAll(async () => {
     await rm(TMP_DIR, { recursive: true, force: true })

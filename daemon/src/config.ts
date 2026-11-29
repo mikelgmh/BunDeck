@@ -1,5 +1,4 @@
-import { join, dirname } from 'path';
-import { existsSync } from 'node:fs';
+import { join } from 'path';
 
 function parsePort(value: string | undefined, fallback: number): number {
   const n = Number(value);
@@ -21,9 +20,9 @@ export const FRONTEND_PORT = parsePort(
 export const DEV_MODE = process.env.DEV_MODE === 'true';
 export const ELECTROBUN_MODE = process.env.ELECTROBUN === 'true' || !!process.env.ELECTROBUN_DATA_DIR;
 
-// Env canónico BUNDECK_*, con fallback deprecated LIBREDECK_*.
+// Env canónico BUNDECK_* (sin fallbacks legacy).
 function envCompat(name: string): string | undefined {
-  return process.env[`BUNDECK_${name}`] ?? process.env[`LIBREDECK_${name}`];
+  return process.env[`BUNDECK_${name}`];
 }
 
 // Bind de los Bun.serve del daemon (API, WS y frontend embebido).
@@ -31,44 +30,41 @@ function envCompat(name: string): string | undefined {
 //   BUNDECK_BIND=0.0.0.0 (o BUNDECK_BIND_LAN=1)
 // dev.sh y el launcher Rust ya ponen BUNDECK_BIND_LAN=1 al spawnear.
 // Para forzar loopback aunque haya LAN: BUNDECK_BIND=127.0.0.1 (o BUNDECK_BIND_LAN=0).
+// Solo se aceptan: '127.0.0.1', 'localhost', '::1', '0.0.0.0' (o BUNDECK_ALLOW_ANY_BIND=1
+// para una IP concreta). El resto se degrada a loopback con aviso (fail-closed:
+// un typo como BUNDECK_BIND=0.0.0 nunca debe abrir LAN).
 function resolveBindHost(): string {
   const explicit = envCompat('BIND')?.trim();
-  if (explicit) return explicit;
+  if (explicit) {
+    const norm = explicit.toLowerCase();
+    if (norm === '127.0.0.1' || norm === 'localhost' || norm === '::1' || norm === '0.0.0.0') return explicit;
+    if (envCompat('ALLOW_ANY_BIND') === '1') return explicit;
+    console.warn(`[config] BUNDECK_BIND="${explicit}" no reconocido: usando 127.0.0.1 (loopback). Valores válidos: 127.0.0.1, ::1, 0.0.0.0.`);
+    return '127.0.0.1';
+  }
   const lan = envCompat('BIND_LAN');
   if (lan === '1' || lan === 'true') return '0.0.0.0';
   return '127.0.0.1';
 }
 export const BIND_HOST = resolveBindHost();
+if (process.env.BUNDECK_LOG_BIND === '1' || process.env.DEV_MODE === 'true') {
+  console.log(`[config] BIND_HOST=${BIND_HOST}`);
+}
 
 // Data dir absoluto — compatible con Bun --compile y Electrobun.
 //
-// Decisión de rename: canónico %APPDATA%/BunDeck/data (instalado). Para no
-// huérfanas datos de instalaciones antiguas, si el canónico aún no tiene
-// db.sqlite pero %APPDATA%/LibreDeck/data sí, se REUTILIZA el antiguo
-// (read-fallback, sin copiar: plugins/assets/logs siguen en su sitio) y se
-// avisa por consola. Misma semántica que launcher/src/updater.rs::user_data_dir
-// (el launcher no puede importar TS, así que ambas réplicas deben coincidir).
-// En dev (<repo>/data) no hay nada que migrar: la ruta deriva del checkout.
+// Canónico: %APPDATA%/BunDeck/data (instalado).
+// En dev (<repo>/data) la ruta deriva del checkout.
 export function resolveDataDir(): string {
   const custom = envCompat('DATA_DIR');
   if (custom) return custom;
   if (process.env.ELECTROBUN_DATA_DIR) return join(process.env.ELECTROBUN_DATA_DIR, 'bundeck');
   // Electrobun: Utils.getDataPath() no disponible aquí, fallback a APPDATA
   const execPath = process.execPath || '';
-  const isInstalled = execPath.includes('Program Files') || execPath.includes('Program Files (x86)') || execPath.includes('libredeck') || execPath.includes('bundeck');
+  const isInstalled = execPath.includes('Program Files') || execPath.includes('Program Files (x86)') || execPath.includes('bundeck');
   if (isInstalled) {
     const base = process.env.APPDATA || process.env.LOCALAPPDATA || process.cwd();
-    const canonical = join(base, 'BunDeck', 'data');
-    const legacy = join(base, 'LibreDeck', 'data');
-    try {
-      if (!existsSync(join(canonical, 'db.sqlite')) && existsSync(join(legacy, 'db.sqlite'))) {
-        console.warn(`[config] Usando data-dir heredado ${legacy} (canónico ${canonical} aún sin db.sqlite). Mueve tus datos o define BUNDECK_DATA_DIR para fijar la ruta.`);
-        return legacy;
-      }
-    } catch {
-      // Si no se puede inspeccionar el FS, canónico y que el arranque decida.
-    }
-    return canonical;
+    return join(base, 'BunDeck', 'data');
   }
   // Dev: daemon/src -> ../../data (projectRoot/data) absoluto, no relativo
   return join(import.meta.dir, '..', '..', 'data');

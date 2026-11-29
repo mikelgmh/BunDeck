@@ -13,7 +13,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-shortcuts-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleShortcuts, stepProfileIds } from '../api/shortcuts';
@@ -63,7 +63,7 @@ function post(body: any) {
 beforeAll(async () => {
   // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
   // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   db.createProfile({ id: 'p1', name: 'Uno', data: {} } as any);

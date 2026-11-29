@@ -47,42 +47,42 @@ export type DiscordCallbackLang = 'es' | 'en';
 
 const CB_STR = {
   es: {
-    title: 'Conectando Discord con LibreDeck',
-    working: 'Enviando el código a tu LibreDeck local…',
-    ok: '¡Listo! Discord quedó conectado en tu LibreDeck. Ya puedes cerrar esta pestaña.',
+    title: 'Conectando Discord con BunDeck',
+    working: 'Enviando el código a tu BunDeck local…',
+    ok: '¡Listo! Discord quedó conectado en tu BunDeck. Ya puedes cerrar esta pestaña.',
     okClosed: 'Token guardado, pero Discord no responde en este equipo: ábrelo y pulsa Reintentar. No hace falta autorizar de nuevo.',
     checking: 'Comprobando si Discord ya responde…',
     failTitle: 'No se pudo entregar el código automáticamente',
     failBody:
-      'Tu LibreDeck local no respondió (¿está abierto? ¿el puerto API es otro?). Copia el código y pégalo con la acción discord.connect o en token-capture:',
+      'Tu BunDeck local no respondió (¿está abierto? ¿el puerto API es otro?). Copia el código y pégalo con la acción discord.connect o en token-capture:',
     copy: 'Copiar código',
     copied: '¡Copiado!',
-    manualHint: 'En LibreDeck: acción discord.connect con { "code": "<pega-aquí>" }.',
+    manualHint: 'En BunDeck: acción discord.connect con { "code": "<pega-aquí>" }.',
     localNetHint: 'Si el navegador bloquea el acceso a la red local, acepta el permiso y pulsa Reintentar.',
     daemonLabel: 'Puerto API del daemon (api_port)',
     retry: 'Reintentar',
     noCodeTitle: 'Sin código de autorización',
     noCodeBody:
-      'Esta página recibe el ?code=… que envía Discord tras autorizar. Si llegaste a mano, repite el flujo: Autorizar con Discord en tu LibreDeck.',
+      'Esta página recibe el ?code=… que envía Discord tras autorizar. Si llegaste a mano, repite el flujo: Autorizar con Discord en tu BunDeck.',
   },
   en: {
-    title: 'Connecting Discord to LibreDeck',
-    working: 'Sending the code to your local LibreDeck…',
-    ok: 'Done! Discord is now connected in your LibreDeck. You can close this tab.',
+    title: 'Connecting Discord to BunDeck',
+    working: 'Sending the code to your local BunDeck…',
+    ok: 'Done! Discord is now connected in your BunDeck. You can close this tab.',
     okClosed: 'Token saved, but Discord is not responding on this machine: open it and press Retry. No need to authorize again.',
     checking: 'Checking whether Discord answers yet…',
     failTitle: 'Could not deliver the code automatically',
     failBody:
-      'Your local LibreDeck did not answer (is it running? is the API port different?). Copy the code and paste it with the discord.connect action or into token-capture:',
+      'Your local BunDeck did not answer (is it running? is the API port different?). Copy the code and paste it with the discord.connect action or into token-capture:',
     copy: 'Copy code',
     copied: 'Copied!',
-    manualHint: 'In LibreDeck: discord.connect action with { "code": "<paste-here>" }.',
+    manualHint: 'In BunDeck: discord.connect action with { "code": "<paste-here>" }.',
     localNetHint: 'If the browser blocks local-network access, allow it and press Retry.',
     daemonLabel: 'Daemon API port (api_port)',
     retry: 'Retry',
     noCodeTitle: 'No authorization code',
     noCodeBody:
-      'This page receives the ?code=… sent by Discord after authorizing. If you got here manually, repeat the flow: Authorize with Discord in your LibreDeck.',
+      'This page receives the ?code=… sent by Discord after authorizing. If you got here manually, repeat the flow: Authorize with Discord in your BunDeck.',
   },
 } as const;
 

@@ -7,7 +7,7 @@ import {
 } from '../composables/useProfileBackup'
 
 const fixture = (): ProfileBackupObject => ({
-  format: 'libredeck-backup',
+  format: 'bundeck-backup',
   version: 1,
   data: {
     profiles: [{ id: 'prof-1', name: 'Gaming' }],
@@ -38,7 +38,7 @@ describe('useProfileBackup', () => {
 
   it('isProfileBackup rechaza formas inválidas', () => {
     expect(isProfileBackup(null)).toBe(false)
-    expect(isProfileBackup({ format: 'libredeck-backup', version: 1, data: {} })).toBe(false)
+    expect(isProfileBackup({ format: 'bundeck-backup', version: 1, data: {} })).toBe(false)
     expect(isProfileBackup(fixture())).toBe(true)
   })
 

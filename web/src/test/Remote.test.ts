@@ -120,7 +120,7 @@ describe('RemotePane', () => {
       return base(url, init)
     })
     vi.stubGlobal('fetch', fetchMock)
-    window.localStorage.setItem('libredeck_device_id', 'b1')
+    window.localStorage.setItem('bundeck_device_id', 'b1')
     try {
       const wrapper = mount(RemotePane)
       await flushPromises()
@@ -139,7 +139,7 @@ describe('RemotePane', () => {
       )
       wrapper.unmount()
     } finally {
-      window.localStorage.removeItem('libredeck_device_id')
+      window.localStorage.removeItem('bundeck_device_id')
     }
   })
 

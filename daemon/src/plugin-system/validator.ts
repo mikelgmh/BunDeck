@@ -150,7 +150,7 @@ export function validateManifest(manifest: any): ValidationResult {
     const wantMajor = majorOf(manifest.apiVersion);
     const haveMajor = majorOf(PLUGIN_API_VERSION);
     if (wantMajor !== undefined && haveMajor !== undefined && wantMajor > haveMajor) {
-      warnings.push(`El plugin pide Plugin API ${manifest.apiVersion} y el daemon ofrece ${PLUGIN_API_VERSION}: actualiza LibreDeck`);
+      warnings.push(`El plugin pide Plugin API ${manifest.apiVersion} y el daemon ofrece ${PLUGIN_API_VERSION}: actualiza BunDeck`);
     }
   }
   if (manifest.category !== undefined) {

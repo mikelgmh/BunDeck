@@ -5,8 +5,8 @@
 
 /** Versión del API que el daemon ofrece a los plugins externos. */
 export const PLUGIN_API_VERSION = '2.2';
-/** Versión mínima de LibreDeck que este daemon declara (para `engine`). */
-export const LIBREDECK_ENGINE_VERSION = '1.5.0';
+/** Versión mínima de BunDeck que este daemon declara (para `engine`). */
+export const BUNDECK_ENGINE_VERSION = '1.5.0';
 /** Rango engine recomendado para manifests nativos/externos actuales. */
 export const RECOMMENDED_ENGINE_RANGE = '^1.5.0';
 
@@ -141,7 +141,7 @@ export interface PluginManifestV2 {
   description?: string;
   author?: string;
   license?: string;
-  engine?: string; // ej: '^1.0.0' versión LibreDeck requerida
+  engine?: string; // ej: '^1.0.0' versión BunDeck requerida
   apiVersion?: string; // versión del Plugin API usada (ej: '2.2')
   main?: string; // punto de entrada (por defecto main.js)
   permissions: PluginPermission[];

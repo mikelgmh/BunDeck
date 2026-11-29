@@ -10,7 +10,7 @@
  * - (c) `/config` (DEV handler) incluye `fp`/`dev` públicos.
  * - (d) Sin IPs → sin campo `lan` (sanitiza en origen).
  *
- * Aislamiento: LIBREDECK_DATA_DIR temporal por test (patrón
+ * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
  * remote-ui-policy.test.ts). Las IPs se fijan parcheando
  * `require('node:os').networkInterfaces` (ui-policy lo lee dinámico).
  */
@@ -20,7 +20,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-fastpath-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -105,7 +105,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, stepMs = 25): Prom
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   try {
@@ -115,7 +115,7 @@ beforeEach(async () => {
   } catch { /* noop */ }
   try { delete process.env.RELAY_URL; } catch { /* noop */ }
   services = makeServices();
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 describe('ui-fastpath: filtro de IPs', () => {

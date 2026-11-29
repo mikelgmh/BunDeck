@@ -28,14 +28,29 @@ import {
 import { devicesForTokenPrefix } from '../remote/device-bindings';
 import { forgetDeviceEverywhere } from './devices';
 import { allowLanRedeem, getLanContext } from '../http/lan-guard';
+import { RateLimiter } from '../http/rate-limit';
 import { DEFAULT_POLICY, isAllowlisted } from '../remote/remote-actions';
 import { encryptTo } from '../remote/crypto';
 import { resolveRelayUrl, RELAY_URL_KEY, isValidRelayUrl, isRelayDisabledValue, normalizeRelayUrl, DEFAULT_PUBLIC_RELAY_URL, resolveDeviceToken, DEVICE_TOKEN_KEY } from '../remote/public-relay';
 import { revokeDeviceToken, rotateDeviceToken } from '../remote/device-claim';
 import type { RelayAuthState } from '../remote/relay-auth';
 
+// Anti-brute-force del código de emparejado (6 dígitos): 10 intentos/min
+// por IP de socket real. Solo aplica con LanContext con peerIp conocida
+// (el túnel del relay ya autentica por su cuenta; las llamadas directas
+// al handler sin contexto —tests— no pasan por aquí).
+const pairAcceptLimiter = new RateLimiter(10, 60_000);
+/** Para tests: resetea el limiter de pair-accept. */
+export function resetPairAcceptLimiter(): void {
+  pairAcceptLimiter.clear();
+}
+/** Solo tests / API layer: permite fijar el limiter. */
+export function allowPairAccept(ip: string): boolean {
+  return pairAcceptLimiter.allow(`pair-accept:${ip || 'unknown'}`);
+}
+
 export const handleRemote: ApiHandler = async (req, { url, method, path, db, services }) => {
-  const remote: any = (globalThis as any).__libredeckRemote;
+  const remote: any = (globalThis as any).__bundeckRemote;
 
   if (path === '/api/v1/remote/status' && method === 'GET') {
     const pub = publicIdentity(db);
@@ -130,6 +145,10 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
   }
 
   if (path === '/api/v1/remote/pair-accept' && method === 'POST') {
+    const peerIp = getLanContext(req)?.peerIp ?? null;
+    if (peerIp !== null && !allowPairAccept(peerIp)) {
+      return jsonResponse({ error: 'Demasiados intentos: espera un minuto.', code: 'REMOTE_RATE_LIMITED' }, 429);
+    }
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
     try {
@@ -447,7 +466,7 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     try { queueUiUnbind(db, r.token, r.session.exp); } catch { /* noop */ }
     notifyTunnelUiUnbind(r.token);
     // P2P directo: el DataChannel ya establecido no pasa por el relay.
-    try { (globalThis as any).__libredeckRemote?.tunnel?.closeRtcForToken?.(r.token); } catch { /* noop */ }
+    try { (globalThis as any).__bundeckRemote?.tunnel?.closeRtcForToken?.(r.token); } catch { /* noop */ }
     // Revocar = prohibir + ocultar: olvidar los dispositivos vinculados.
     try {
       for (const deviceId of devicesForTokenPrefix(db, 'ui', prefix)) {

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 
-process.env.LIBREDECK_HOST_TEST = '1';
+process.env.BUNDECK_HOST_TEST = '1';
 const { handleLauncherRequest } = await import('./launcher-server');
 
 const deps = {

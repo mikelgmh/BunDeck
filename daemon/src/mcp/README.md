@@ -1,4 +1,4 @@
-# Servidor MCP de LibreDeck
+# Servidor MCP de BunDeck
 
 Este daemon **ES un servidor MCP** (Streamable HTTP en modo JSON):
 `POST /api/v1/mcp` acepta mensajes JSON-RPC 2.0 (o batch) y responde JSON.

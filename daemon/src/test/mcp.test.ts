@@ -8,7 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-mcp-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import { createMcpToken, listMcpTokens, updateMcpToken, revokeMcpToken, verifyMcpToken } from '../mcp/tokens';
@@ -65,13 +65,15 @@ beforeAll(async () => {
 describe('MCP tokens con scopes', () => {
   it('crear → verificar → editar → revocar', () => {
     const { record, secret } = createMcpToken(db, 'claude');
-    expect(secret.startsWith('ldmcp_')).toBe(true);
+    expect(secret.startsWith('bdmcp_')).toBe(true);
     // sin scopes = admin (todos)
     expect(record.scopes.sort()).toEqual([...ALL_SCOPE_IDS].sort());
     expect(listMcpTokens(db).some((t) => t.id === record.id)).toBe(true);
     // El listado no expone el hash
     expect((listMcpTokens(db)[0] as any).hash).toBeUndefined();
     expect(verifyMcpToken(db, secret)?.id).toBe(record.id);
+    expect(verifyMcpToken(db, 'bdmcp_invalido')).toBeNull();
+    // Legacy `ldmcp_` con formato válido pero desconocido → null (sin romper)
     expect(verifyMcpToken(db, 'ldmcp_invalido')).toBeNull();
 
     // subconjunto de permisos
@@ -103,7 +105,7 @@ describe('MCP JSON-RPC', () => {
   it('initialize + tools/list', async () => {
     const init = await handleMcpBody({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, stubCtx);
     expect(init.status).toBe(200);
-    expect((init.payload as any).result.serverInfo.name).toBe('libredeck');
+    expect((init.payload as any).result.serverInfo.name).toBe('bundeck');
 
     const tools = await handleMcpBody({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, stubCtx);
     const names = (tools.payload as any).result.tools.map((t: any) => t.name);

@@ -4,28 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BunDeck Features | Everything in the box</title>
-  <meta name="description" content="BunDeck features: 42 built-in integrations, fixed / free-form / kiosk layouts, Stream Deck hardware, phone remote, automation, MCP, backups and open source." />
+  <meta name="description" content="BunDeck features: 42 built-in actions across 10 plugins, installed with the daemon, fixed / free-form / kiosk layouts, Stream Deck hardware, phone remote, automation, MCP, backups and open source." />
   <meta property="og:title" content="BunDeck Features | Everything in the box" />
-  <meta property="og:description" content="42 built-in integrations, three layouts, hardware support, phone remote, automation, MCP, backups — local-first and open source." />
+  <meta property="og:description" content="42 built-in actions across 10 plugins, installed with the daemon, three layouts, hardware support, phone remote, automation, MCP, backups — local-first and open source." />
   <meta property="og:type" content="website" />
-  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: light)" href="/assets/icon-light-32x32.png" />
-  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="/assets/icon-dark-32x32.png" />
-  <link rel="apple-touch-icon" href="/assets/apple-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/bundeck-mark.svg" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="/app.js" defer></script>
 </head>
 <body>
   <main>
     <header class="site-header">
+      <div class="site-header-inner">
       <a class="wordmark" href="/" aria-label="BunDeck home"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a>
-      <nav aria-label="Main navigation"><a href="/features" aria-current="page">Features</a><a href="/security">Security</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      <nav aria-label="Main navigation"><a href="/features" aria-current="page">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck#readme" target="_blank" rel="noreferrer">Docs</a><a href="/#download">Download</a><a class="github-nav" href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer" aria-label="BunDeck on GitHub"><img src="/assets/github-mark.svg" alt="" aria-hidden="true" /></a></nav>
+      </div>
     </header>
 
     <section class="hero hero-single" id="top">
       <div class="hero-copy">
-        <h1>Everything<br />in the box.</h1>
-        <p class="hero-description">One install: 42 built-in integrations, three layouts, hardware support and remote access. No cloud account, no heavy runtime.</p>
+        <h1>Everything in the box.</h1>
+        <p class="hero-description">One install: 42 built-in actions across 10 plugins, installed with the daemon, three layouts, hardware support and remote access. No account; relay opt-in per surface and self-hostable, no heavy runtime.</p>
         <div class="hero-actions" id="download">
           <a class="download-button" id="download-button" href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">
             <span class="download-icon" aria-hidden="true">
@@ -38,7 +37,7 @@
             <span>GitHub</span>
           </a>
         </div>
-        <p class="hero-note">Free and open source. Beta — <a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">roadmap &amp; issues</a>. <span id="release-note">Latest release — checking…</span> <a id="other-platforms" href="https://github.com/mikelgmh/BunDeck/releases/latest" target="_blank" rel="noreferrer">Other platforms</a></p>
+        <p class="hero-note">Free and open source · Beta — works for daily use, APIs may still change · <a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">See what's missing</a> · <a href="https://github.com/mikelgmh/BunDeck/issues/new" target="_blank" rel="noreferrer">Report an issue</a></p>
       </div>
     </section>
 
@@ -63,7 +62,7 @@
 
       <div class="cat-block">
         <span class="cat-kicker">Integrations</span>
-        <h3>42 built-ins. No plugins to hunt down.</h3>
+        <h3>42 built-in actions across 10 plugins. Nothing to hunt down.</h3>
         <p>Media, streaming, smart home, system control, creative apps and deck logic — installed with the daemon, updated with it. Community plugins add more via a sandboxed loader with one-click rollback.</p>
         <ul class="dense-grid">
           <li class="dense-item"><strong>Media &amp; audio (7)</strong><span>Multimedia keys, per-app audio mixer, Spotify, soundboard, Voicemod, Voicemeeter, instant-replay capture.</span></li>
@@ -74,10 +73,11 @@
           <li class="dense-item"><strong>Deck logic (6)</strong><span>Page &amp; profile navigation, auto-switch profiles, conditionals, multiaction macros, HTTP &amp; webhooks, utilities.</span></li>
         </ul>
         <details class="more">
-          <summary>Show all 42 integrations</summary>
+          <summary>Show all 42 actions</summary>
           <ul class="chips">
-            <li>Multimedia keys</li><li>Audio mixer</li><li>Spotify</li><li>Soundboard</li><li>Voicemod</li><li>Voicemeeter</li><li>Shadowplay</li><li>OBS Studio</li><li>Twitch</li><li>YouTube</li><li>Webcam</li><li>Photoshop</li><li>Premiere Pro</li><li>DaVinci Resolve</li><li>Blender</li><li>Home Assistant</li><li>Philips Hue</li><li>Govee</li><li>Weather</li><li>Email</li><li>Calendar</li><li>Meetings</li><li>Slack</li><li>Discord</li><li>Open apps</li><li>Shell scripts</li><li>Hotkeys</li><li>Type text</li><li>Window manager</li><li>PC vitals</li><li>Clipboard</li><li>Browser control</li><li>Timer</li><li>Steam</li><li>Minecraft</li><li>MIDI / OSC</li><li>Pages</li><li>Auto profiles</li><li>Flow control</li><li>Multiaction</li><li>HTTP / webhooks</li><li>Utility</li>
+            <li>Multimedia keys</li><li>Audio mixer</li><li>Spotify</li><li>Soundboard</li><li>Voicemod</li><li>Voicemeeter</li><li>ShadowPlay*</li><li>OBS Studio</li><li>Twitch</li><li>YouTube</li><li>Webcam</li><li>Photoshop*</li><li>Premiere Pro*</li><li>DaVinci Resolve*</li><li>Blender*</li><li>Home Assistant</li><li>Philips Hue</li><li>Govee</li><li>Weather</li><li>Email</li><li>Calendar</li><li>Meetings</li><li>Slack</li><li>Discord</li><li>Open apps</li><li>Shell scripts</li><li>Hotkeys</li><li>Type text</li><li>Window manager</li><li>PC vitals</li><li>Clipboard</li><li>Browser control</li><li>Timer</li><li>Steam</li><li>Minecraft</li><li>MIDI / OSC</li><li>Pages</li><li>Auto-switch profiles*</li><li>Flow control</li><li>Multiaction</li><li>HTTP / webhooks</li><li>Utility</li>
           </ul>
+          <p style="margin:10px 0 0;color:var(--feature-muted);font-size:11.5px;line-height:1.6;">* ShadowPlay needs NVIDIA / Windows. Photoshop, Premiere Pro, DaVinci Resolve and Blender control is via hotkeys, macros &amp; transport controls. Auto-switch is Windows-first; macOS / Linux coverage varies.</p>
         </details>
       </div>
 
@@ -87,20 +87,59 @@
         <ul class="dense-grid">
           <li class="dense-item"><strong>Elgato Stream Deck</strong><span>Plug it in and the daemon picks it up, with per-device page assignment and live key images.</span></li>
           <li class="dense-item"><strong>Browser panel</strong><span>The full deck in any browser on your LAN — same state, live updates over WebSocket.</span></li>
-          <li class="dense-item"><strong>Phone as a remote</strong><span>Pair over LAN with a QR code, or from anywhere through the private relay — P2P first, relay fallback. Sealed end to end; <a href="/security">see Security</a>.</span></li>
+          <li class="dense-item"><strong>Paired commands</strong><span>Trigger actions from your phone — sealed end to end with NaCl box, the relay cannot read them; <a href="/security">see Security</a>.</span></li>
+          <li class="dense-item"><strong>Full panel link</strong><span>The whole deck in your phone browser over LAN or reverse-tunnel internet — TLS + host approval, revocable and operator-visible; <a href="/security">see Security</a>.</span></li>
           <li class="dense-item"><strong>Per-device display</strong><span>Brightness, auto-dim after idle seconds, and idle actions (off, dim, clock) — per device, applied live.</span></li>
+        </ul>
+      </div>
+
+      <div class="cat-block">
+        <span class="cat-kicker">Remote &amp; sharing</span>
+        <h3>Take the deck with you — on your terms.</h3>
+        <p>Every remote surface is opt-in, approved on the host, and revocable. Stay on your LAN or go anywhere; host it yourself if you want.</p>
+        <ul class="dense-grid">
+          <li class="dense-item"><strong>LAN invite-only + QR</strong><span>Pair phones and browsers on your network by scanning a code — no account, no discovery broadcast.</span></li>
+          <li class="dense-item"><strong>Internet via reverse tunnel</strong><span>Reach your deck from anywhere with explicit host approval per session; <a href="/security">see Security</a>.</span></li>
+          <li class="dense-item"><strong>WebRTC P2P fast-path</strong><span>Direct device-to-device link when the network allows, with automatic relay fallback — sealed either way.</span></li>
+          <li class="dense-item"><strong>Per-device permissions</strong><span>Scope what each device may press; rotate keys and revoke access any time from the daemon.</span></li>
+          <li class="dense-item"><strong>Self-hostable relay</strong><span>Run the relay yourself with the same code — the hosted one never sees your commands.</span></li>
         </ul>
       </div>
 
       <div class="cat-block">
         <span class="cat-kicker">Automation</span>
         <h3>Buttons that think a little.</h3>
+        <p>Compose logic once, then watch it run — every trigger and result lands in press history and live logs.</p>
+        <h4 style="margin:16px 0 10px;font-size:13px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--feature-muted);">Build</h4>
         <ul class="dense-grid">
-          <li class="dense-item"><strong>Variables</strong><span>Global <code>{{vars.x}}</code> store shared by actions, the API and flows — set them from any button.</span></li>
-          <li class="dense-item"><strong>Event flows</strong><span>Trigger on variable changes, timers, calendar, media and integration events, or client connect.</span></li>
-          <li class="dense-item"><strong>Macros &amp; conditionals</strong><span>Multiaction sequences plus flow-control branching, all runnable from one press.</span></li>
-          <li class="dense-item"><strong>Webhooks both ways</strong><span>Fire HTTP requests out, or let the outside world trigger your deck in.</span></li>
-          <li class="dense-item"><strong>MCP server</strong><span>Let AI assistants drive your deck: scoped tokens (<code>ldmcp_…</code>, shown once, hashed at rest) over Streamable HTTP.</span></li>
+          <li class="dense-item"><strong>Typed variables</strong><span>Global <code>{{vars.x}}</code> store shared by actions, the API and flows — set them from any button.</span></li>
+          <li class="dense-item"><strong>Flow scripts</strong><span>Small sandboxed scripts for branching, transforms and glue between actions.</span></li>
+          <li class="dense-item"><strong>Webhooks in</strong><span>LAN-only capability URLs let the outside world trigger your deck — scoped, revocable.</span></li>
+          <li class="dense-item"><strong>HTTP out</strong><span>Fire requests from any press with headers, body and variable interpolation.</span></li>
+          <li class="dense-item"><strong>Multiaction + conditionals</strong><span>Sequences plus flow-control branching, all runnable from one press.</span></li>
+          <li class="dense-item"><strong>Multi-gesture keys</strong><span>Short, long, double, triple and touch variants — five triggers per key.</span></li>
+        </ul>
+        <h4 style="margin:16px 0 10px;font-size:13px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--feature-muted);">Run &amp; observe</h4>
+        <ul class="dense-grid">
+          <li class="dense-item"><strong>Event flows</strong><span>Automations on variable changes, timers, calendar, media and integration events, or client connect.</span></li>
+          <li class="dense-item"><strong>Global hotkeys</strong><span>Fire any deck action from the keyboard, even with the panel closed.</span></li>
+          <li class="dense-item"><strong>Press history</strong><span>Every press, trigger and result — filterable when something surprises you.</span></li>
+          <li class="dense-item"><strong>Live logs</strong><span>Stream everything the deck does while you build and debug.</span></li>
+          <li class="dense-item"><strong>Jobs with cancel</strong><span>Long-running work reports progress and cancels cleanly mid-flight.</span></li>
+        </ul>
+      </div>
+
+      <div class="cat-block">
+        <span class="cat-kicker">Makers &amp; migration</span>
+        <h3>Bring your setup. Extend the box.</h3>
+        <p>Import what you have, script the rest, and share new actions — offline-first, no account standing in the way.</p>
+        <ul class="dense-grid">
+          <li class="dense-item"><strong>Elgato import + dry-run</strong><span>Bring <code>.streamDeckProfile</code> files over with a preview before anything changes.</span></li>
+          <li class="dense-item"><strong>bundeck-cli surface</strong><span>Drive profiles, pages, buttons and backups from <code>bundeck-cli</code> — scriptable end to end.</span></li>
+          <li class="dense-item"><strong>MCP server</strong><span>Let AI assistants drive your deck over Streamable HTTP: scoped <code>ldmcp_…</code> tokens, shown once and hashed at rest, plus a scopes catalog.</span></li>
+          <li class="dense-item"><strong>Plugin SDK</strong><span>Build sandboxed actions; install from anywhere via the offline catalog, with one-click rollback.</span></li>
+          <li class="dense-item"><strong>Custom key images</strong><span>Upload your own icons per key — PNG, SVG and live-rendered states.</span></li>
+          <li class="dense-item"><strong>Offline-first, no account</strong><span>Everything runs locally; the network is an opt-in per surface, never a requirement.</span></li>
         </ul>
       </div>
 
@@ -108,17 +147,18 @@
         <span class="cat-kicker">Ownership</span>
         <h3>Run it your way. Keep it safe.</h3>
         <ul class="dense-grid">
-          <li class="dense-item"><strong>Local-first core</strong><span>Bun + SQLite daemon idling around 100 MB. No cloud account, no resident Chromium.</span></li>
+          <li class="dense-item"><strong>Local-first core</strong><span>Bun + SQLite daemon with a lightweight idle footprint (~100 MB class, no resident Chromium). No account; relay opt-in per surface and self-hostable.</span></li>
           <li class="dense-item"><strong>Profiles &amp; pages</strong><span>Named decks per context, unique page names per profile, drag to reorder.</span></li>
-          <li class="dense-item"><strong>Versioned backups</strong><span>Export everything (or single sections), validate before restore, watch progress live — per-profile export too.</span></li>
-          <li class="dense-item"><strong>Managed updates</strong><span>The Rust launcher updates daemon + panel with backup and rollback; <code>sdctl</code> CLI scripts the rest.</span></li>
+          <li class="dense-item"><strong>Versioned backups</strong><span>Export everything (or single sections); merge, clean or selective restore with validate and live progress — per-profile export too.</span></li>
+          <li class="dense-item"><strong>Managed updates</strong><span>Launcher-managed installs update daemon + panel with backup and rollback; standalone CLI installs only stage the update, scripted via <code>bundeck-cli</code>.</span></li>
+          <li class="dense-item"><strong>Diagnostics &amp; reset</strong><span>Health checks, log bundles and a guided factory reset when you want a clean slate.</span></li>
           <li class="dense-item"><strong>Autostart everywhere</strong><span>One setting; the launcher wires Windows Run, Linux autostart and macOS LaunchAgents.</span></li>
           <li class="dense-item"><strong>Open &amp; legible</strong><span>MIT licensed, English + Spanish UI, and a live log stream for everything the deck does.</span></li>
         </ul>
       </div>
     </section>
 
-    <footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features" aria-current="page">Features</a><a href="/security">Security</a></span><span>Free to use. Free to change.</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
+    <footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><span class="brand-mark"><img src="/assets/bundeck-mark.svg" alt="" aria-hidden="true" /></span><span>BunDeck</span></a><span class="footer-links"><a href="/features" aria-current="page">Features</a><a href="/security">Security</a><a href="https://github.com/mikelgmh/BunDeck/releases" target="_blank" rel="noreferrer">Releases</a><a href="https://github.com/mikelgmh/BunDeck/issues" target="_blank" rel="noreferrer">Issues</a></span><span>MIT · No telemetry · Free to use. Free to change.</span><a href="https://github.com/mikelgmh/BunDeck" target="_blank" rel="noreferrer">GitHub</a></footer>
   </main>
 </body>
 </html>

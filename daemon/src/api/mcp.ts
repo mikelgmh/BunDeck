@@ -20,7 +20,7 @@ export const handleMcp: ApiHandler = async (_req, { method, path, db, services }
   if (path === '/api/v1/mcp') {
     if (method === 'GET') {
       return jsonResponse({
-        name: 'libredeck',
+        name: 'bundeck',
         protocol: 'mcp-streamable-http-json',
         endpoint: '/api/v1/mcp',
         auth: 'Bearer (token de Ajustes → MCP)',

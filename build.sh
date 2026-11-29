@@ -8,10 +8,9 @@ set -e
 echo "🚀 Building BunDeck for production..."
 
 # Versión única desde package.json (temprano: la usan daemon/CLI/launcher/bundle).
-APP_VERSION="${BUNDECK_VERSION:-${LIBREDECK_VERSION:-$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")}"
+APP_VERSION="${BUNDECK_VERSION:-$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")}"
 echo "📌 App version: $APP_VERSION"
 export BUNDECK_VERSION="$APP_VERSION"
-export LIBREDECK_VERSION="$APP_VERSION"
 
 # Clean dist directory
 echo "🧹 Cleaning dist directory..."
@@ -92,8 +91,8 @@ fi
 echo "📦 Building Installer..."
 ISCC_PATH="/c/Users/Mikel/AppData/Local/Programs/Inno Setup 6/ISCC.exe"
 # version.iss desde APP_VERSION (evita /DAppVersion en CLI, que ISCC bajo
-# Git Bash interpreta como segundo fichero de script). BUNDECK_VERSION y
-# LIBREDECK_VERSION ya se exportaron arriba para daemon/CLI/launcher.
+# Git Bash interpreta como segundo fichero de script). BUNDECK_VERSION
+# ya se exportó arriba para daemon/CLI/launcher.
 echo "#define AppVersion \"$APP_VERSION\"" > version.iss
 if [ -f "$ISCC_PATH" ]; then
     "$ISCC_PATH" installer.iss

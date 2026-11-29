@@ -5,7 +5,7 @@
  * wss), pending vacío/lleno, allow (token una sola vez + consume urlCode),
  * deny, sessions sin token completo, revoke, expiración de sesión y logs.
  *
- * Aislamiento: LIBREDECK_DATA_DIR temporal por test (patrón
+ * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
  * remote-api.test.ts).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
@@ -14,7 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-remote-ui-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -63,7 +63,7 @@ function enableUi(relay = 'wss://relay.example.com') {
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
   // Aislamiento: en suite completa `action-runner.test.ts` instala un
@@ -78,7 +78,7 @@ beforeEach(async () => {
   broadcasts = [];
   services = makeServices();
   clearUiPendingForTests();
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 describe('remote-ui: default deshabilitado', () => {
@@ -308,7 +308,7 @@ describe('remote-ui: delegación al TunnelClient', () => {
     const c = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
     const tunnel = fakeTunnel(c.body.urlCode);
     // El ui-code recién creado se publicó en el relay al generarse.
-    (globalThis as any).__libredeckRemote = { tunnel };
+    (globalThis as any).__bundeckRemote = { tunnel };
     tunnel.published.push({ urlCode: c.body.urlCode, exp: c.body.expiresAt });
 
     // El pendiente del túnel sale en el listado (receivedAt → createdAt).
@@ -348,7 +348,7 @@ describe('remote-ui: delegación al TunnelClient', () => {
     enableUi();
     const c = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
     const tunnel = fakeTunnel(c.body.urlCode);
-    (globalThis as any).__libredeckRemote = { tunnel };
+    (globalThis as any).__bundeckRemote = { tunnel };
 
     const d = await remoteCall('/api/v1/remote/ui-pending/tun-1/deny', 'POST', {});
     expect(d.body).toMatchObject({ ok: true });
@@ -401,7 +401,7 @@ describe('remote-ui: sesiones perennes (exp 0 = sin caducidad)', () => {
         return { ok: true, allowed: true, sessionToken: 'cd'.repeat(32) };
       },
     };
-    (globalThis as any).__libredeckRemote = { tunnel: t };
+    (globalThis as any).__bundeckRemote = { tunnel: t };
     const r = approveUiPending(db, 'tun-p');
     expect(r.ok).toBe(true);
     expect(seen).toHaveLength(1);

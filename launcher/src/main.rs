@@ -343,14 +343,14 @@ fn terminate_existing_instance(pid: u32, kill_tree: bool) -> bool {
 }
 
 /// ¿El PID parece el panel launcher (no un PID reutilizado)? Comprueba la
-/// línea de comandos: debe mencionar bundeck-launcher / libredeck-launcher.
+/// línea de comandos: debe mencionar bundeck-launcher.
 #[cfg(windows)]
 fn is_launcher_process(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
     let filter = format!("ProcessId = {pid}");
     let script = format!(
         "$p=Get-CimInstance Win32_Process -Filter '{filter}'; \
-         if ($p -and $p.CommandLine -match '(?i)bundeck-launcher|libredeck-launcher') {{ 'yes' }}"
+         if ($p -and $p.CommandLine -match '(?i)bundeck-launcher') {{ 'yes' }}"
     );
     std::process::Command::new("powershell.exe")
         .args([
@@ -435,7 +435,7 @@ fn is_bundeck_dev_process(pid: u32) -> bool {
     let filter = format!("ProcessId = {pid}");
     let script = format!(
         "$p=Get-CimInstance Win32_Process -Filter '{filter}'; \
-         if ($p -and $p.CommandLine -match '(?i)astro|bundeck|libredeck|daemon[\\\\/]+src[\\\\/]+server') {{ 'yes' }}"
+         if ($p -and $p.CommandLine -match '(?i)astro|bundeck|daemon[\\\\/]+src[\\\\/]+server') {{ 'yes' }}"
     );
     std::process::Command::new("powershell.exe")
         .args([

@@ -339,7 +339,7 @@ export class RelayClient {
       }
       case 'presence':
         // Presencia: se expone para paneles que la lean.
-        (globalThis as any).__libredeckRelayPresence = msg;
+        (globalThis as any).__bundeckRelayPresence = msg;
         break;
       case 'pong':
       case 'paired':

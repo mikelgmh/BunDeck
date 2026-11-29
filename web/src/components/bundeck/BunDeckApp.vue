@@ -1508,7 +1508,7 @@ const onProfileExportMenu = async (profile: { id: string; name: string }) => {
   profileBackupBusy.value = true
   try {
     const backup = await fetchProfileBackup(API_BASE.value, profile.id)
-    triggerJsonDownload(backup, `libredeck-perfil-${safeProfileFilename(profile.name)}.json`)
+    triggerJsonDownload(backup, `bundeck-perfil-${safeProfileFilename(profile.name)}.json`)
     bdShowToast(t('bd.profileExported', { name: profile.name }))
   } catch (e) {
     bdShowToast(`${t('bd.backupExportFailed')}: ${String((e as Error)?.message ?? e)}`)
@@ -2552,7 +2552,7 @@ const buildExportDoc = async (position: number) => {
   const varList: SharedDoc['vars'] = vars.value
     .filter((v) => used.includes(v.n))
     .map((v) => ({ n: v.n, t: v.t, v: v.v }))
-  return { libredeck: 1 as const, type: 'key' as const, app: 'LibreDeck', key, pages, plugins: plugList, vars: varList }
+  return { bundeck: 1 as const, type: 'key' as const, app: 'BunDeck', key, pages, plugins: plugList, vars: varList }
 }
 
 const openExport = async (position?: number) => {
@@ -3128,9 +3128,9 @@ onMounted(async () => {
   }).catch(() => {})
   devStore.loadDevices().catch(() => {})
   devStore.loadHwStatus().catch(() => {})
-  window.addEventListener('libredeck:devices-changed', onDevicesChanged)
-  window.addEventListener('libredeck:page-blocked', onPageBlockedMsg as EventListener)
-  window.addEventListener('libredeck:action-error', onActionErrorMsg as EventListener)
+  window.addEventListener('bundeck:devices-changed', onDevicesChanged)
+  window.addEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
+  window.addEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
   // Widgets de superficie (NeedsConfig vía useOpenActionSettings): en modo uso
   // los clics dentro del widget no seleccionan la tecla (ControlSurface los
   // detiene), así que piden aquí selección + drawer derecho con los ajustes
@@ -3231,9 +3231,9 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onDocKeyProfile)
   window.removeEventListener('resize', onViewportChangeCloseProfile)
   window.removeEventListener('scroll', onViewportChangeCloseProfile, true)
-  window.removeEventListener('libredeck:devices-changed', onDevicesChanged)
-  window.removeEventListener('libredeck:page-blocked', onPageBlockedMsg as EventListener)
-  window.removeEventListener('libredeck:action-error', onActionErrorMsg as EventListener)
+  window.removeEventListener('bundeck:devices-changed', onDevicesChanged)
+  window.removeEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
+  window.removeEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
   window.removeEventListener(OPEN_ACTION_SETTINGS_EVENT, onOpenActionSettings as EventListener)
   document.removeEventListener('visibilitychange', onAppearanceVisibility)
   window.removeEventListener('focus', resyncAppearance)

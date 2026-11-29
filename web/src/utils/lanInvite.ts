@@ -8,7 +8,7 @@
  */
 
 export const LAN_INVITE_PARAM = 'invite'
-export const LAN_SESSION_KEY = 'libredeck_lan_session'
+export const LAN_SESSION_KEY = 'bundeck_lan_session'
 export const LAN_DENIED_CODE = 'LAN_INVITE_REQUIRED'
 /**
  * Vía de escape al relay cuando el canje LAN falla (`?relayFallback=<urlCode>`).

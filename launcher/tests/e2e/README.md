@@ -40,7 +40,7 @@ visible panel:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\launcher\tests\e2e\Invoke-LauncherE2E.ps1 `
-  -LauncherExe .\path\to\libredeck-launcher.exe -SmokeOnly
+  -LauncherExe .\path\to\bundeck-launcher.exe -SmokeOnly
 ```
 
 To test both duplicate-instance choices automatically, but skip the
@@ -48,7 +48,7 @@ operator-driven tray checks:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\launcher\tests\e2e\Invoke-LauncherE2E.ps1 `
-  -LauncherExe .\path\to\libredeck-launcher.exe -SkipTrayChecks
+  -LauncherExe .\path\to\bundeck-launcher.exe -SkipTrayChecks
 ```
 
 Use `-KeepArtifacts` to preserve the script's unique temp directory for

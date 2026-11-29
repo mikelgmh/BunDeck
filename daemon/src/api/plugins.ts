@@ -69,7 +69,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     if (method === 'GET') {
       try {
         const registryUrl =
-          db.getSetting('marketplace.registry_url') || process.env.LIBREDECK_MARKETPLACE_URL || '';
+          db.getSetting('marketplace.registry_url') || process.env.BUNDECK_MARKETPLACE_URL || '';
         if (!registryUrl) {
           return jsonResponse({
             plugins: [],

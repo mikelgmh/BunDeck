@@ -70,6 +70,57 @@ This page states the model plainly so you can decide what to trust.
   to your automation host, and don’t expose the ports to networks
   you don’t control.
 
+## Admin endpoints: shutdown / reset / prepare-update
+
+- **`POST /api/v1/admin/shutdown`** replies `{ success: true }`
+  **immediately** and only then kills the process (deferred kill, ~2 s
+  via the host lifecycle) so the CLI/web can process the response
+  before the process dies. Any local process can call it (loopback
+  has no auth — see above).
+- **`POST /api/v1/admin/reset`** is a factory reset: without
+  `{ "confirm": true }` it answers `400` and touches nothing; with
+  `confirm: true` it **wipes everything** (profiles, pages, buttons,
+  variables, settings, sessions…) and restores the default seed
+  (profile + built-in plugins). There is no undo.
+- **`POST /api/v1/admin/prepare-update`** is a best-effort hook for
+  the launcher-managed update flow (today: a WAL checkpoint so the
+  pre-update backup is consistent); it always answers `{ ok: true }`.
+  The orderly shutdown is done separately by `admin/shutdown`.
+- **Legacy update routes are gone by design:** `POST /api/v1/update`
+  and `GET /api/v1/version/check` answer `501 Gone`. Updates and
+  version checks are launcher-owned (see `UPDATE_SYSTEM.md`), not
+  daemon-API business — old clients fail loudly instead of hanging.
+  Read-only `GET /api/v1/version` (`{ version, channel, buildDate }`)
+  still works.
+
+## CORS: who may call the daemon from a browser
+
+- **Local origins** (`localhost`, loopback, `10/8`, `172.16/12`,
+  `192.168/16`, over http or https) get an **echoed
+  `Access-Control-Allow-Origin` + `Allow-Credentials: true`** —
+  this keeps the LAN panel (phone/QR) working.
+- **Any other origin** (including absent/`null`) gets
+  **`Access-Control-Allow-Origin: *` without credentials**.
+- **Always** `Access-Control-Allow-Private-Network: true`, so the
+  relay's public callback page can `fetch()` your daemon on
+  loopback/LAN (Chrome Private Network Access requires it).
+- Consequence: do not browse to untrusted pages while they could
+  reach your LAN — a hostile page on your network can read
+  credential-less public endpoints. The control API itself still
+  needs a LAN invite session (see above).
+
+## Public-on-LAN endpoints, by design
+
+- **`GET /health`, `GET /config` (ports, no secrets) and
+  `GET /api/v1/network/ips`** (your LAN IPv4 addresses — the panel
+  QR needs a LAN IP, which WebRTC no longer exposes) are readable
+  from the LAN **without an invite, by design**, so a guest can
+  bootstrap and redeem. Invite/session management stays
+  loopback-only (a guest gets `403`, not `401`).
+- Assume anyone on your LAN can read these. If that bothers you,
+  stay on loopback (no LAN opt-in) — remote features simply won't
+  work.
+
 ## Relay privacy summary
 
 - **Relay mode** (default, via `relay.bundeck.app`): the operator
@@ -78,7 +129,16 @@ This page states the model plainly so you can decide what to trust.
   message contents**: payloads are end-to-end encrypted and the
   relay forwards opaque envelopes it cannot decrypt.
 - **Direct / P2P mode:** once peers establish a direct channel,
-  traffic never passes through the relay at all.
+  media/data traffic never passes through the relay — but the
+  signalling + STUN/TURN rendezvous that sets it up still involves
+  third parties (default STUN `stun.l.google.com:19302`, which sees
+  binding requests; self-host or reconfigure to avoid Google).
+  TURN is only used if you configure one.
+- **No forward secrecy:** peer identities use static X25519 key
+  agreement; rotating an identity means re-registering +
+  re-pairing. The pairing handshake (`invite` / `pair-accept`)
+  travels in cleartext (TLS-protected, relay-visible) — only the
+  `signal` command envelopes are NaCl-sealed end to end.
 - **Opt out:** set `remote.relay.url` to `off` (also accepts `none` /
   `disabled`) to disable the relay entirely; local and LAN features
   keep working. The old host `wss://bundeck.mikelgranero.com`
@@ -97,6 +157,12 @@ This page states the model plainly so you can decide what to trust.
   mis-signed bundles are refused.
 - Releases are built by CI from `master`; review the workflow in
   `.github/workflows/release.yml` if you want to audit the chain.
+- **Antivirus false positives:** automation tools that launch apps,
+  send keys and open local ports look suspicious to heuristics —
+  expect occasional flags on the daemon/launcher binaries. Verify
+  authorship via the launcher's Ed25519 check above (not via the
+  AV verdict), and report repeat offenders so hashes can be
+  allow-listed.
 
 ## No telemetry
 

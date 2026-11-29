@@ -228,8 +228,8 @@ beforeEach(() => {
   savedRelayUrl = process.env.RELAY_URL;
   delete process.env.RELAY_URL;
   // El handler crea su propio DatabaseService: aislarlo del data-dir real.
-  savedDataDir = process.env.LIBREDECK_DATA_DIR;
-  process.env.LIBREDECK_DATA_DIR = fs.mkdtempSync(path.join(ROOT, 'db-'));
+  savedDataDir = process.env.BUNDECK_DATA_DIR;
+  process.env.BUNDECK_DATA_DIR = fs.mkdtempSync(path.join(ROOT, 'db-'));
   // Como en dev (`dev.sh`): web/dist va primero y `daemon/web-dist` (copia
   // que puede ser vieja) no tapa al build fresco.
   savedDevMode = process.env.DEV_MODE;
@@ -260,8 +260,8 @@ afterEach(async () => {
   }
   if (savedRelayUrl === undefined) delete process.env.RELAY_URL;
   else process.env.RELAY_URL = savedRelayUrl;
-  if (savedDataDir === undefined) delete process.env.LIBREDECK_DATA_DIR;
-  else process.env.LIBREDECK_DATA_DIR = savedDataDir;
+  if (savedDataDir === undefined) delete process.env.BUNDECK_DATA_DIR;
+  else process.env.BUNDECK_DATA_DIR = savedDataDir;
   if (savedDevMode === undefined) delete process.env.DEV_MODE;
   else process.env.DEV_MODE = savedDevMode;
   await new Promise((r) => setTimeout(r, 100));

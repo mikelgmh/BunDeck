@@ -2,7 +2,7 @@
 # Ver documentación en /docs/plugins.md para crear plugins personalizados
 
 # Para instalar plugins:
-# sdctl plugin install <ruta-al-plugin>
+# bundeck-cli plugin install <ruta-al-plugin>
 
 # Estructura de un plugin:
 # mi-plugin/

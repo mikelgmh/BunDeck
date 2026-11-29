@@ -12,7 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-mcp-sysbackup-test-'));
-process.env.LIBREDECK_DATA_DIR = TMP;
+process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
 import { ALL_SCOPE_IDS } from '../mcp/scopes';
@@ -76,7 +76,7 @@ function errText(res: any): string {
 }
 
 beforeAll(async () => {
-  process.env.LIBREDECK_DATA_DIR = TMP;
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   stubCtx.db = db;
@@ -91,7 +91,7 @@ describe('MCP backups', () => {
     const r = await call('export_backup', {});
     expect(isErr(r)).toBe(false);
     const b = text(r);
-    expect(b.format).toBe('libredeck-backup');
+    expect(b.format).toBe('bundeck-backup');
     expect(typeof b.version).toBe('number');
     expect(b.data && typeof b.data === 'object').toBe(true);
   });
@@ -230,7 +230,7 @@ describe('MCP sistema', () => {
     const v = text(r);
     expect(typeof v.version).toBe('string');
     expect(v.version.length).toBeGreaterThan(0);
-    expect(v.channel).toBe('stable');
+    expect(v.channel).toBe('beta');
   });
 
   it('get_system_metrics honesto (sin datos inventados) y get_network_ips array', async () => {

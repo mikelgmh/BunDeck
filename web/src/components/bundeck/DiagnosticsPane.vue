@@ -436,13 +436,13 @@ const formatTime = (ts: number): string => {
 onMounted(() => {
   void refreshAll()
   if (typeof window !== 'undefined') {
-    window.addEventListener('libredeck:log-created', onLiveLog as EventListener)
+    window.addEventListener('bundeck:log-created', onLiveLog as EventListener)
   }
 })
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('libredeck:log-created', onLiveLog as EventListener)
+    window.removeEventListener('bundeck:log-created', onLiveLog as EventListener)
   }
 })
 

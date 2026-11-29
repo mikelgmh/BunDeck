@@ -70,10 +70,22 @@
 
   function initDownloadButton() {
     var platform = detectPlatform();
-    var fallbackTitle = platform === 'other' ? 'Get BunDeck' : 'Download for ' + platformLabel(platform);
-    setDownload({ href: RELEASE_PAGE, title: fallbackTitle, sub: 'View available downloads' });
+    var btn = document.getElementById('download-button');
+    // The HTML already carries a static fallback (Windows installer): never
+    // downgrade it before the API answers — only adjust the label.
+    var staticHref = (btn && btn.getAttribute('href')) || RELEASE_PAGE;
+    var title = document.getElementById('download-title');
+    if (title && platform !== 'other') title.textContent = 'Download for ' + platformLabel(platform);
 
-    fetch(API_LATEST, { headers: { Accept: 'application/vnd.github+json' } })
+    var ctrl = null;
+    try {
+      if (typeof AbortController !== 'undefined') {
+        ctrl = new AbortController();
+        setTimeout(function () { try { ctrl.abort(); } catch (e) { /* noop */ } }, 8000);
+      }
+    } catch (e) { ctrl = null; }
+
+    fetch(API_LATEST, { headers: { Accept: 'application/vnd.github+json' }, signal: ctrl ? ctrl.signal : undefined })
       .then(function (res) { if (!res.ok) throw new Error('github api ' + res.status); return res.json(); })
       .then(function (rel) {
         var tag = rel.tag_name || rel.name || '';
@@ -90,7 +102,7 @@
           setDownload({ href: asset.browser_download_url, title: title, sub: sub, note: note });
         } else {
           setDownload({
-            href: RELEASE_PAGE,
+            href: staticHref,
             title: platform === 'other' ? 'Get BunDeck' : ('Get BunDeck for ' + platformLabel(platform)),
             sub: 'View available downloads',
             note: note
@@ -98,11 +110,14 @@
         }
       })
       .catch(function () {
-        // Sin API (offline / rate-limit): el botón lleva a la página de releases.
-        var btn = document.getElementById('download-button');
-        if (btn) btn.href = RELEASE_PAGE;
-        var note = document.getElementById('release-note');
-        if (note && /checking/.test(note.textContent)) note.textContent = 'Latest release.';
+        // No API (offline / rate-limit / timeout): the static fallback above
+        // still works — say so instead of leaving a stale "checking…" state.
+        setDownload({
+          href: staticHref,
+          title: platform === 'other' ? 'Get BunDeck' : ('Download for ' + platformLabel(platform)),
+          sub: 'Windows Installer · other platforms below',
+          note: 'Could not check the latest version — the download still works.'
+        });
       });
   }
 

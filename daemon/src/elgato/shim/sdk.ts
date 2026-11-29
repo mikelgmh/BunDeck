@@ -4,7 +4,7 @@
  * Este fichero es AUTOCONTENIDO a propósito (cero imports): `loader-shim.ts`
  * lo copia/transpila a `<plugin>/elgato-shim-sdk.js` y un stub en
  * `node_modules/@elgato/streamdeck` lo re-exporta, de modo que el CodePath
- * original del plugin corre SIN MODIFICAR dentro del Worker LibreDeck
+ * original del plugin corre SIN MODIFICAR dentro del Worker BunDeck
  * actual (cero procesos `node`, cero `Bun.serve` por plugin).
  *
  * Superficie cubierta (P0):
@@ -18,7 +18,7 @@
  * - `streamDeck.connect()` emite `deviceDidConnect`/`applicationDidLaunch`/
  *   `titleParametersDidChange` básicos (log + evento estructurado)
  * - `DialAction` existe pero su registro se RECHAZA de forma explícita
- *   (sin equivalente hardware en LibreDeck).
+ *   (sin equivalente hardware en BunDeck).
  *
  * Emulaciones documentadas (v1): coordenadas fijas {column:0,row:0},
  * `userDesiredState: {}`, `switchToProfile` = no-op avisado (emite
@@ -30,8 +30,8 @@
 
 export const ELGATO_SHIM_VERSION = '1.0.0';
 export const VIRTUAL_DEVICE_ID = 'LD-VIRTUAL-KEYPAD';
-export const VIRTUAL_DEVICE_NAME = 'LibreDeck Virtual Keypad';
-/** Hold por defecto cuando LibreDeck reporta pulsación larga (ms). */
+export const VIRTUAL_DEVICE_NAME = 'BunDeck Virtual Keypad';
+/** Hold por defecto cuando BunDeck reporta pulsación larga (ms). */
 export const LONG_HOLD_MS_DEFAULT = 600;
 
 /** API mínima que el bridge inyecta (subset de PluginAPI del Worker). */
@@ -48,7 +48,7 @@ export interface ShimOptions {
   pluginId: string;
   /** Subcarpeta del paquete con el código Elgato (para setImage relativo). */
   elgatoDir?: string;
-  /** Acciones Keypad esperadas: [{ shortId (LibreDeck), uuid (Elgato) }]. */
+  /** Acciones Keypad esperadas: [{ shortId (BunDeck), uuid (Elgato) }]. */
   actions?: Array<{ shortId: string; uuid: string }>;
   platform?: string;
   longHoldMs?: number;
@@ -180,16 +180,16 @@ export class SingletonAction {
   async onTitleParametersDidChange(_ev: any): Promise<void> {}
 }
 
-/** Acción de dial/encoder: SIN equivalente en LibreDeck. Su registro se rechaza. */
+/** Acción de dial/encoder: SIN equivalente en BunDeck. Su registro se rechaza. */
 export class DialAction extends SingletonAction {
   async onDialRotate(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim LibreDeck (sin dial hardware)');
+    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
   }
   async onDialDown(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim LibreDeck (sin dial hardware)');
+    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
   }
   async onDialUp(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim LibreDeck (sin dial hardware)');
+    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
   }
 }
 
@@ -205,12 +205,12 @@ export interface RawActionClient {
   sendToPropertyInspector(payload: any): void;
 }
 
-/** Compacta un UUID Elgato a shortId LibreDeck (`<plugin>.<short>` → `<short>`). */
+/** Compacta un UUID Elgato a shortId BunDeck (`<plugin>.<short>` → `<short>`). */
 export function compactElgatoUuid(pluginId: string, uuid: string): string {
   return compactUuid(pluginId, uuid);
 }
 
-/** Genera un settingsSchema LibreDeck a partir de valores por defecto. */
+/** Genera un settingsSchema BunDeck a partir de valores por defecto. */
 export function buildSettingsSchema(defaults: Record<string, any> | null | undefined): any | null {
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) return null;
   const properties: Record<string, any> = {};
@@ -273,7 +273,7 @@ export interface ElgatoShim {
   rawAction(uuid: string, context: string): RawActionClient;
   /** Camino raw: settings persistidas de un contexto (hidrata willAppear). */
   loadPersistedSettings(uuid: string, context: string): Promise<Record<string, any>>;
-  /** shortId LibreDeck para un UUID Elgato (o null si no está mapeado). */
+  /** shortId BunDeck para un UUID Elgato (o null si no está mapeado). */
   shortIdFor(uuid: string): string | null;
 }
 
@@ -402,7 +402,7 @@ class ActionClient {
   }
 
   sendToPropertyInspector(payload: any): void {
-    // v1: la PI web no existe en LibreDeck → log estructurado + evento.
+    // v1: la PI web no existe en BunDeck → log estructurado + evento.
     this.shim.log('debug', `[${this.rec.uuid}] sendToPropertyInspector (emulado, sin PI)`, {
       pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context, payload,
     });
@@ -549,9 +549,9 @@ class ShimImpl implements ElgatoShim {
       throw new Error(`register(${uuid}): instancia inválida`);
     }
     if (instance instanceof DialAction) {
-      // RECHAZO EXPLÍCITO: dial/encoder sin equivalente en LibreDeck.
+      // RECHAZO EXPLÍCITO: dial/encoder sin equivalente en BunDeck.
       rec.dialRejected = true;
-      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en LibreDeck (shim v1)`, {
+      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en BunDeck (shim v1)`, {
         pluginId: this.opts.pluginId, action: uuid,
       });
       try {
@@ -579,7 +579,7 @@ class ShimImpl implements ElgatoShim {
     const rec = recordFor(uuid);
     if (instance instanceof DialAction) {
       rec.dialRejected = true;
-      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en LibreDeck (shim v1)`, {
+      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en BunDeck (shim v1)`, {
         pluginId: this.opts.pluginId, action: uuid,
       });
       try {
@@ -643,7 +643,7 @@ class ShimImpl implements ElgatoShim {
     const profiles = {
       async switchToProfile(profile: string, _device?: string): Promise<boolean> {
         // EMULADO (v1): sin perfiles Elgato; se avisa y se emite para page/select.
-        shim.log('warn', `switchToProfile('${profile}') emulado: no-op avisado (sin perfiles Elgato en LibreDeck)`, {
+        shim.log('warn', `switchToProfile('${profile}') emulado: no-op avisado (sin perfiles Elgato en BunDeck)`, {
           pluginId: shim.opts.pluginId, profile,
         });
         try { shim.api?.emitEvent('profile.switch', { pluginId: shim.opts.pluginId, profile, emulated: true }); } catch {}
@@ -709,7 +709,7 @@ class ShimImpl implements ElgatoShim {
   /**
    * Pulso completo de tecla con contexto ÚNICO por botón
    * (`ld:<plugin>:<short>:<buttonId>`): willAppear en el primer uso,
-   * settings = persistidas + params LibreDeck, keyDown, hold real si la
+   * settings = persistidas + params BunDeck, keyDown, hold real si la
    * pulsación es larga, keyUp.
    */
   async fireKey(uuid: string, opts: { params?: any; context?: any }): Promise<FireKeyResult> {
@@ -735,7 +735,7 @@ class ShimImpl implements ElgatoShim {
       await runHandlers(rec.handlers.didReceiveSettings, ev, this.log);
     }
 
-    // 2) settings efectivas = persistidas + params LibreDeck (params mandan).
+    // 2) settings efectivas = persistidas + params BunDeck (params mandan).
     const before = JSON.stringify(st.settings ?? {});
     st.settings = { ...(st.settings ?? {}), ...params };
     if (JSON.stringify(st.settings) !== before) {
@@ -748,7 +748,7 @@ class ShimImpl implements ElgatoShim {
     const downEv = eventFor(this, rec, context);
     const downCalled = await runHandlers(rec.handlers.keyDown, downEv, this.log);
 
-    // 4) Hold real: long de LibreDeck = delay entre keyDown y keyUp.
+    // 4) Hold real: long de BunDeck = delay entre keyDown y keyUp.
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
     let heldMs = 0;

@@ -9,7 +9,7 @@
 
 /** Genera un deviceId estable (persistente en localStorage). */
 export function getOrCreateDeviceId(storage?: Pick<Storage, 'getItem' | 'setItem'> | null): string {
-  const KEY = 'libredeck_device_id'
+  const KEY = 'bundeck_device_id'
   try {
     const s = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null)
     const existing = s?.getItem(KEY)

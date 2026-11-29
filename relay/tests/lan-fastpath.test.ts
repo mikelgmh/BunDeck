@@ -199,7 +199,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     const jsonM = html.match(/<script id="lan-hints" type="application\/json">([\s\S]*?)<\/script>/);
     expect(jsonM).not.toBeNull();
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '');
-    const probe = scripts.find((s) => s.includes('lan-hints') || s.includes('libredeck:lanProbe') === false ? s.includes('lan-hints') : false);
+    const probe = scripts.find((s) => s.includes('lan-hints') || s.includes('bundeck:lanProbe') === false ? s.includes('lan-hints') : false);
     // El probe es el bloque que menciona lan-hints; el principal es el del poll (STATUS_URL).
     const probeScript = scripts.find((s) => s.includes('lan-hints')) ?? '';
     const mainScript = scripts.find((s) => s.includes('STATUS_URL')) ?? '';
@@ -232,7 +232,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     expect(probe).not.toContain('lanRedirect:');
     expect(probe).not.toContain('goLan');
     expect(probe).not.toContain('invite=');
-    expect(probe).toContain('libredeck:lanProbe');
+    expect(probe).toContain('bundeck:lanProbe');
     expect(probe).toContain('wait-lan-check');
     // El flujo actual al túnel sigue intacto.
     expect(main).toContain('location.replace');
@@ -251,7 +251,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     expect(main).toContain('kiosk=1');
     expect(main).toContain('relayFallback=');
     expect(main).toContain('wait-lan-direct-link');
-    expect(main).toContain('libredeck:lanProbe');
+    expect(main).toContain('bundeck:lanProbe');
     // Frescura <10min y auto-redirect vía goUrl (mismo go() del túnel).
     expect(main).toContain('10*60*1000');
     expect(main).toContain('goUrl=lanUrl');
@@ -276,7 +276,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     expect(html).toContain('<\\/script>');
   });
 
-  test('probe guarda contrato libredeck:lanProbe y oculta el aviso (ok y ko)', async () => {
+  test('probe guarda contrato bundeck:lanProbe y oculta el aviso (ok y ko)', async () => {
     const html = renderWaitingPage('abc123', 'es', LAN_PUBLISH);
     const { lanJson, probe } = extractProbe(html);
     function sandbox(fetchMock: (url: string) => Promise<unknown>) {
@@ -311,7 +311,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     const fnOk = new Function('document', 'location', 'sessionStorage', 'fetch', probe);
     (fnOk as (...a: unknown[]) => void)(docOk, sbOk.location, sbOk.sessionStorage, sbOk.fetchMock);
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
-    const rawOk = sbOk.store.get('libredeck:lanProbe');
+    const rawOk = sbOk.store.get('bundeck:lanProbe');
     expect(rawOk).toBeDefined();
     const pOk = JSON.parse(rawOk as string);
     expect(pOk).toMatchObject({ urlCode: 'abc123', tried: true, ok: true, ip: '192.168.1.10' });
@@ -320,7 +320,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     const fnKo = new Function('document', 'location', 'sessionStorage', 'fetch', probe);
     (fnKo as (...a: unknown[]) => void)(docOk, sbKo.location, sbKo.sessionStorage, sbKo.fetchMock);
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
-    const rawKo = sbKo.store.get('libredeck:lanProbe');
+    const rawKo = sbKo.store.get('bundeck:lanProbe');
     expect(rawKo).toBeDefined();
     const pKo = JSON.parse(rawKo as string);
     expect(pKo).toMatchObject({ urlCode: 'abc123', tried: true, ok: false });

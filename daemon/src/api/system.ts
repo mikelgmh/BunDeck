@@ -9,7 +9,7 @@ import {
   closeConflictProcesses,
   conflictReason,
 } from '../hw-driver/streamdeck-conflict';
-import { getVersion } from '../version';
+import { getUpdateChannel, getVersion } from '../version';
 import { jsonResponse } from './http-helpers';
 import { isRelaySecretSetting } from '../remote/public-relay';
 import type { ApiHandler } from './types';
@@ -710,12 +710,13 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   }
 
   // Version endpoint (solo lectura). Fuente única: root package.json
-  // (incrustado en el binario en build) con override LIBREDECK_VERSION.
+  // (incrustado en el binario en build) con override BUNDECK_VERSION.
+  // channel: getUpdateChannel() ('beta' por defecto; BUNDECK_UPDATE_CHANNEL).
   if (path === '/api/v1/version') {
     if (method === 'GET') {
       return jsonResponse({
         version: getVersion(),
-        channel: 'stable',
+        channel: getUpdateChannel(),
         buildDate: new Date().toISOString(),
       });
     }

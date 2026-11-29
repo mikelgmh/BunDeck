@@ -21,9 +21,4 @@ describe('shouldAutoOpenBrowser', () => {
   it('no abre durante un apply (BUNDECK_NO_AUTO_OPEN=1)', () => {
     expect(shouldAutoOpenBrowser({ BUNDECK_NO_AUTO_OPEN: '1' } as any)).toBe(false);
   });
-
-  it('acepta las variantes legacy LIBREDECK_*', () => {
-    expect(shouldAutoOpenBrowser({ LIBREDECK_MANAGED: '1' } as any)).toBe(false);
-    expect(shouldAutoOpenBrowser({ LIBREDECK_NO_AUTO_OPEN: '1' } as any)).toBe(false);
-  });
 });

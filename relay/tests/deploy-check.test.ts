@@ -48,7 +48,7 @@ function tryOpenWs(url: string, timeoutMs = 8000): Promise<'open' | 'rejected' |
 }
 
 describe('relay producción (deploy-check)', () => {
-  test('GET /health → {ok:true, service:libredeck-relay}', async () => {
+  test('GET /health → {ok:true, service:bundeck-relay}', async () => {
     let res: Response;
     try {
       res = await fetch(`${PROD}/health`, { signal: AbortSignal.timeout(8000) });
@@ -58,7 +58,7 @@ describe('relay producción (deploy-check)', () => {
     }
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, service: 'libredeck-relay' });
+    expect(body).toMatchObject({ ok: true, service: 'bundeck-relay' });
   });
 
   test('relay privado: WS sin token → upgrade rechazado (401)', async () => {

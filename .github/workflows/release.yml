@@ -363,6 +363,7 @@ jobs:
 
     - name: Build update manifest (signed if secret present)
       env:
+        BUNDECK_UPDATE_PRIVKEY: ${{ secrets.BUNDECK_UPDATE_PRIVKEY }}
         LIBREDECK_UPDATE_PRIVKEY: ${{ secrets.LIBREDECK_UPDATE_PRIVKEY }}
         VERSION: ${{ needs.release-version.outputs.version }}
       run: |

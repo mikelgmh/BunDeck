@@ -1,5 +1,5 @@
 /**
- * Servidor MCP de LibreDeck (el daemon ES el servidor MCP).
+ * Servidor MCP de BunDeck (el daemon ES el servidor MCP).
  *
  * Transporte: Streamable HTTP en modo JSON — POST /api/v1/mcp acepta un
  * mensaje JSON-RPC 2.0 (u array batch) y responde JSON. Sin sesiones: sin
@@ -22,13 +22,13 @@ import { hasScope } from './scopes';
 import { getVariableStore, varToJSON } from '../variables/store';
 import { pushHistory, listHistory, peekUndo, markUndone, clearHistory } from './history';
 import { buildBackup, buildProfileBackup, validateBackup, restoreBackup, BACKUP_SECTIONS } from '../backup';
-import { getVersion } from '../version';
+import { getUpdateChannel, getVersion } from '../version';
 import { getJobManager } from '../jobs/manager';
 import { getAssetsDir } from '../paths';
 import { safeAssetName } from '../http/key-images';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
-export const MCP_SERVER_NAME = 'libredeck';
+export const MCP_SERVER_NAME = 'bundeck';
 export const MCP_SERVER_VERSION = '2.3.0';
 
 export interface McpAuth {
@@ -566,7 +566,7 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'validate_manifest',
-    description: 'Valida un manifest de plugin contra el contrato de LibreDeck. Devuelve valid, errors y warnings.',
+    description: 'Valida un manifest de plugin contra el contrato de BunDeck. Devuelve valid, errors y warnings.',
     scope: 'plugins.read',
     inputSchema: {
       type: 'object',
@@ -3234,7 +3234,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
     }
     // ---- sistema ----
     case 'get_version':
-      return { version: getVersion(), channel: 'stable', buildDate: new Date().toISOString() };
+      return { version: getVersion(), channel: getUpdateChannel(), buildDate: new Date().toISOString() };
     case 'get_system_metrics': {
       // Recolector nativo ligero sin PowerShell (igual que api/system.ts en
       // Unix): CPU por doble muestra de node:os + RAM. Temps/fans/GPU no

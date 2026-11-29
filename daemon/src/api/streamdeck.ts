@@ -1,6 +1,6 @@
 /**
  * Rutas `/api/v1/streamdeck/*` — detección e importación de perfiles
- * Stream Deck (Elgato) como perfiles nuevos de LibreDeck.
+ * Stream Deck (Elgato) como perfiles nuevos de BunDeck.
  *
  * - `GET /api/v1/streamdeck/detect` → perfiles instalados (solo lectura).
  * - `POST /api/v1/streamdeck/validate` { uuid } o multipart `file`

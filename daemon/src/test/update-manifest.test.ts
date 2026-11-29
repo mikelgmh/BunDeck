@@ -20,12 +20,12 @@ beforeAll(() => {
 
 afterAll(() => {
   fs.rmSync(TMP, { recursive: true, force: true });
-  delete process.env.LIBREDECK_UPDATE_PRIVKEY;
+  delete process.env.BUNDECK_UPDATE_PRIVKEY;
 });
 
 describe('buildManifest', () => {
   it('emite sha256, size y URLs por target (sin firma)', () => {
-    delete process.env.LIBREDECK_UPDATE_PRIVKEY;
+    delete process.env.BUNDECK_UPDATE_PRIVKEY;
     const m: any = buildManifest({ version: VER, assetsDir: TMP });
     expect(m.version).toBe(VER);
     expect(m.signed).toBe(false);
@@ -39,10 +39,10 @@ describe('buildManifest', () => {
     }
   });
 
-  it('firma cada asset si hay LIBREDECK_UPDATE_PRIVKEY', () => {
+  it('firma cada asset si hay BUNDECK_UPDATE_PRIVKEY', () => {
     const { privateKey } = generateKeyPairSync('ed25519');
     const jwk = privateKey.export({ format: 'jwk' }) as any;
-    process.env.LIBREDECK_UPDATE_PRIVKEY = Buffer.from(jwk.d, 'base64url').toString('hex');
+    process.env.BUNDECK_UPDATE_PRIVKEY = Buffer.from(jwk.d, 'base64url').toString('hex');
     const m: any = buildManifest({ version: VER, assetsDir: TMP });
     expect(m.signed).toBe(true);
     for (const t of Object.keys(m.assets)) {

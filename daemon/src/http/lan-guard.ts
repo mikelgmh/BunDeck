@@ -12,8 +12,18 @@
  *   (header `Authorization: Bearer`, `x-lan-invite`, cookie `ld_lan` o query
  *   `?invite=`) o canjeando al vuelo un código de invitación vigente vía
  *   `?invite=<code>` (un solo uso: crea sesión + fija cookie).
- * - Gestión de invitaciones/sesiones (`/lan-invite*`, `/lan-sessions*`):
- *   SOLO loopback (el anfitrión). Un invitado válido recibe 403, no 401.
+ * - Gestión de invitaciones/sesiones (`/lan-invite*`, `/lan-sessions*`) y
+ *   operaciones destructivas (`POST /api/v1/admin/reset`,
+ *   `POST /api/v1/admin/shutdown` — ver `api/admin.ts::denyLanGuest`):
+ *   SOLO anfitrión (loopback) o túnel. Un invitado válido recibe 403, no 401.
+ *
+ * Orden de portador (ver `extractLanSessionToken`): header Authorization >
+ * `x-lan-invite` > cookie `ld_lan` > query (`?invite=` y aliases). La query
+ * se mantiene SOLO como bootstrap de compat (el canje fija cookie HttpOnly
+ * y la UI/WS ya no la reenvían); nunca se loguea ningún portador.
+ * TODO(P0-seguimiento): valorar `Secure` + expiración deslizante en
+ * `buildLanSessionCookie`, y auditar qué endpoints de control (no-admin)
+ * debería perder un invitado LAN.
  *
  * Lo que queda abierto sin invitación (documentado): GET /health, GET
  * /config (puertos, sin secretos), GET /api/v1/network/ips (IPs LAN, sin

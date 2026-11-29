@@ -9,7 +9,7 @@
 AppName=BunDeck
 ; Identificador estable para que futuras actualizaciones por usuario
 ; actualicen esta instalación en su sitio.
-AppId=LibreDeck
+AppId=BunDeck
 AppVersion={#AppVersion}
 AppPublisher=Mikel
 AppPublisherURL=https://github.com/mikelgmh/BunDeck

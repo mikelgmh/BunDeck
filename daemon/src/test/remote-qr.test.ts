@@ -7,7 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-remote-qr-test-'));
-process.env.LIBREDECK_DATA_DIR = ROOT;
+process.env.BUNDECK_DATA_DIR = ROOT;
 
 import { initDatabase, DatabaseService } from '../db';
 import { handleRemote } from '../api/remote';
@@ -44,7 +44,7 @@ async function remoteCall(d: DatabaseService, s: any, p: string, method: string,
 
 beforeEach(async () => {
   const dir = fs.mkdtempSync(path.join(ROOT, 't-'));
-  process.env.LIBREDECK_DATA_DIR = dir;
+  process.env.BUNDECK_DATA_DIR = dir;
   delete process.env.RELAY_URL;
   await initDatabase();
   db = new DatabaseService();
@@ -66,7 +66,7 @@ beforeEach(async () => {
     hasNonce: () => false,
     addNonce: () => {},
   });
-  try { delete (globalThis as any).__libredeckRemote; } catch { /* noop */ }
+  try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 describe('remote-qr: GET /qr', () => {

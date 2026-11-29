@@ -1,10 +1,10 @@
 /**
- * Backups completos de LibreDeck: perfiles + carpetas (pages con
+ * Backups completos de BunDeck: perfiles + carpetas (pages con
  * is_folder) + widgets + flows + automatizaciones + variables + assets
  * (metadatos + contenido) + plugins (registros) + settings.
  *
  * Formato versionado:
- *   { format: 'libredeck-backup', version: 1, appVersion, createdAt, data: {...} }
+ *   { format: 'bundeck-backup', version: 1, appVersion, createdAt, data: {...} }
  *
  * - buildBackup(db, { sections? }): construye el objeto backup.
  * - validateBackup(obj): validación pre-restore (tipos, refs, duplicados).
@@ -21,7 +21,7 @@ import { getVersion } from './version';
 // devolviendo valores pre-restore hasta la próxima escritura).
 import { getVariableStore } from './variables/store';
 
-export const BACKUP_FORMAT = 'libredeck-backup';
+export const BACKUP_FORMAT = 'bundeck-backup';
 export const BACKUP_VERSION = 1;
 
 export const BACKUP_SECTIONS = [

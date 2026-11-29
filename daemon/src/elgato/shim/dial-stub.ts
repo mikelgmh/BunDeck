@@ -1,7 +1,7 @@
 /**
  * dial-stub.ts — Rechazo explícito de DialAction/encoder (shim v1).
  *
- * LibreDeck no tiene dial hardware: cualquier acción Elgato con
+ * BunDeck no tiene dial hardware: cualquier acción Elgato con
  * `Controllers: ['Encoder']` se excluye en el análisis (ver
  * `elgato/manifest.ts`) y el registro de una `DialAction` en el Worker se
  * rechaza con evento `elgato.dial-rejected` + log de error, SIN tumbar el
@@ -14,7 +14,7 @@ export class DialNotSupportedError extends Error {
   constructor(actionUuid: string) {
     super(
       `DialAction '${actionUuid}' rechazado: sin equivalente hardware para ` +
-      `dials/encoders Elgato en LibreDeck (shim v1, solo Keypad)`
+      `dials/encoders Elgato en BunDeck (shim v1, solo Keypad)`
     );
     this.name = 'DialNotSupportedError';
     this.actionUuid = actionUuid;

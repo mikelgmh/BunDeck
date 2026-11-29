@@ -188,7 +188,7 @@ async function openRemoteSession(browser: Browser, request: APIRequestContext, t
   });
   await page.addInitScript(() => {
     (window as any).__e2eActionErrors = [];
-    window.addEventListener('libredeck:action-error', (ev: any) => {
+    window.addEventListener('bundeck:action-error', (ev: any) => {
       try { (window as any).__e2eActionErrors.push(String(ev?.detail?.message ?? 'unknown')); } catch { /* noop */ }
     });
   });

@@ -31,10 +31,9 @@ function log(msg: string) {
     appendFileSync(path.join(process.cwd(), "electrobun-debug.log"), line);
   } catch {}
 }
-// Env canónico BUNDECK_* con fallback deprecated LIBREDECK_* (tests e
-// instalaciones antiguas aún usan el prefijo viejo).
+// Env canónico BUNDECK_*.
 function envCompat(name: string): string | undefined {
-  return process.env[`BUNDECK_${name}`] ?? process.env[`LIBREDECK_${name}`];
+  return process.env[`BUNDECK_${name}`];
 }
 if (import.meta.main) {
   if (envCompat('HOST_TEST') !== '1') {
@@ -73,7 +72,7 @@ function findProjectRoot(): string {
     path.join(import.meta.dir, "..", "..", "..", ".."),
     path.join(import.meta.dir, "..", "..", "..", "..", ".."),
     path.join(import.meta.dir, "..", "..", "..", "..", "..", ".."),
-    "C:\\Users\\mikel\\OneDrive\\Documents\\GitHub\\libredeck",
+    "C:\\Users\\mikel\\OneDrive\\Documents\\GitHub\\BunDeck",
   ];
   for (const c of candidates) {
     const p = path.join(c, "daemon", "src", "server.ts");
@@ -87,17 +86,17 @@ function findProjectRoot(): string {
  * ¿Debe el host spawnear/supervisar el daemon? En prod el dueño es el
  * launcher Rust: el host no spawnea para evitar doble daemon. Solo dev
  * (o override explícito) lo gestiona.
- * - BUNDECK_HOST_MANAGE_DAEMON=1 fuerza, =0 lo prohíbe (LIBREDECK_* deprecated vale igual).
+ * - BUNDECK_HOST_MANAGE_DAEMON=1 fuerza, =0 lo prohíbe.
  * - BUNDECK_MANAGED=1 lo pone el launcher al spawnear (nunca duplicar).
  */
 export function shouldHostManageDaemon(
   env: NodeJS.ProcessEnv = process.env,
   devMode: boolean = DEV_MODE,
 ): boolean {
-  const hostManage = env.BUNDECK_HOST_MANAGE_DAEMON ?? env.LIBREDECK_HOST_MANAGE_DAEMON;
+  const hostManage = env.BUNDECK_HOST_MANAGE_DAEMON;
   if (hostManage === "1") return true;
   if (hostManage === "0") return false;
-  if ((env.BUNDECK_MANAGED ?? env.LIBREDECK_MANAGED) === "1") return false;
+  if (env.BUNDECK_MANAGED === "1") return false;
   return devMode;
 }
 
@@ -136,7 +135,7 @@ async function spawnDaemon(): Promise<void> {
       const daemonDir = path.join(projectRoot, "daemon");
       daemonProcess = spawn(hostBun, ["run", "--watch", "src/server.ts"], {
         cwd: daemonDir,
-        env: { ...process.env, DEV_MODE: "true", BUNDECK_BIND_LAN: process.env.BUNDECK_BIND_LAN ?? process.env.LIBREDECK_BIND_LAN ?? "1", LIBREDECK_BIND_LAN: process.env.BUNDECK_BIND_LAN ?? process.env.LIBREDECK_BIND_LAN ?? "1" },
+        env: { ...process.env, DEV_MODE: "true", BUNDECK_BIND_LAN: process.env.BUNDECK_BIND_LAN ?? "1" },
         stdio: "inherit",
         shell: false,
         detached: false,
@@ -305,10 +304,10 @@ const LAUNCHER_EXE = process.platform === "win32" ? "bundeck-launcher.exe" : "bu
 
 /**
  * Localiza el binario del launcher GPUI (ventana de estado):
- * 1) override BUNDECK_LAUNCHER (o LIBREDECK_LAUNCHER deprecated), 2) junto al host (instalado),
+ * 1) override BUNDECK_LAUNCHER, 2) junto al host (instalado),
  * 3) launcher/target/{release,debug} en dev. null si no existe.
  */
-export function findLauncherBinary(envBin: string | undefined = process.env.BUNDECK_LAUNCHER || process.env.LIBREDECK_LAUNCHER): string | null {
+export function findLauncherBinary(envBin: string | undefined = process.env.BUNDECK_LAUNCHER): string | null {
   if (envBin && existsSync(envBin)) return envBin;
   const nextToHost = path.join(path.dirname(process.execPath), LAUNCHER_EXE);
   if (existsSync(nextToHost)) return nextToHost;
@@ -558,7 +557,7 @@ async function main() {
 
   // Login de Spotify sin Client ID: el host pollea login-request y abre
   // la ventana del Web Player oficial para extraer el token en local.
-  // No interfiere con tests (BUNDECK_HOST_TEST=1 —o LIBREDECK_HOST_TEST=1— no llega a main()).
+  // No interfiere con tests (BUNDECK_HOST_TEST=1 no llega a main()).
   try {
     startSpotifyLoginPolling({ apiPort: API_PORT, BrowserWindowCtor: BrowserWindow as any, onLog: log });
   } catch (e) {
@@ -571,7 +570,7 @@ async function main() {
 // Arranque incondicional: el launcher de Electrobun evalúa este fichero
 // como módulo (import.meta.main === false) y si no se arranca main() la app
 // se queda colgada sin ventana ni logs. Los tests ponen
-// BUNDECK_HOST_TEST=1 (o LIBREDECK_HOST_TEST=1) e importan dinámicamente para no arrancar nada.
+// BUNDECK_HOST_TEST=1 e importan dinámicamente para no arrancar nada.
 if (envCompat('HOST_TEST') !== '1') {
   main().catch(e => console.error("[electrobun] Fatal en main():", e));
 }

@@ -42,7 +42,7 @@ async function api(path: string, method: string, body?: any): Promise<{ status: 
 beforeAll(async () => {
   // Corrida aislada (sin el mock global): BD real en un directorio temporal.
   try {
-    process.env.LIBREDECK_DATA_DIR = join(tmpdir(), `libredeck-test-vars-${process.pid}`);
+    process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-vars-${process.pid}`);
     await initDatabase();
   } catch { /* suite completa: rige el mock compartido */ }
 });
@@ -243,7 +243,7 @@ describe('bus de eventos', () => {
 
   it('14. cambios notifican por WS (topic variables, best-effort)', async () => {
     const sent: any[] = [];
-    (globalThis as any).__libredeckWs = { broadcast: (e: string, p: any, t?: string) => sent.push([e, p, t]) };
+    (globalThis as any).__bundeckWs = { broadcast: (e: string, p: any, t?: string) => sent.push([e, p, t]) };
     try {
       const { store } = makeStore();
       store.define({ name: `${P}ws`, value: 'a' });
@@ -257,7 +257,7 @@ describe('bus de eventos', () => {
       await store.delete(`${P}ws`);
       expect(sent.at(-1)[0]).toBe('variable.deleted');
     } finally {
-      delete (globalThis as any).__libredeckWs;
+      delete (globalThis as any).__bundeckWs;
     }
   });
 });

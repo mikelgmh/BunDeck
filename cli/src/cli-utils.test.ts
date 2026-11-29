@@ -84,8 +84,7 @@ describe('daemon exe version sorting', () => {
       version: '0.0.0',
       hasVersion: false,
     });
-    // compat: nombres antiguos libredeck-* siguen reconociéndose
-    expect(extractDaemonVersion('libredeck-daemon-v1.3.0-windows-x64.exe').hasVersion).toBe(true);
+    expect(extractDaemonVersion('libredeck-daemon-v1.3.0-windows-x64.exe').hasVersion).toBe(false);
   });
   test('ordena semver descendente, versionados primero', () => {
     const sorted = sortDaemonExes([
@@ -123,14 +122,6 @@ describe('data dir / pidfile', () => {
       execPath: '/usr/bin/bun',
       cwd: '/repo/cli',
       env: { BUNDECK_DATA_DIR: '/custom/data' },
-    });
-    expect(dir).toBe('/custom/data');
-  });
-  test('respeta LIBREDECK_DATA_DIR (deprecated)', () => {
-    const dir = resolveDataDir({
-      execPath: '/usr/bin/bun',
-      cwd: '/repo/cli',
-      env: { LIBREDECK_DATA_DIR: '/custom/data' },
     });
     expect(dir).toBe('/custom/data');
   });

@@ -29,12 +29,12 @@ import fs from 'fs';
  */
 export function shouldAutoOpenBrowser(env: NodeJS.ProcessEnv = process.env): boolean {
   if (DEV_MODE) return false;
-  const managed = env.BUNDECK_MANAGED === '1' || env.LIBREDECK_MANAGED === '1';
-  const noAutoOpen = env.BUNDECK_NO_AUTO_OPEN === '1' || env.LIBREDECK_NO_AUTO_OPEN === '1';
+  const managed = env.BUNDECK_MANAGED === '1';
+  const noAutoOpen = env.BUNDECK_NO_AUTO_OPEN === '1';
   return !managed && !noAutoOpen;
 }
 
-class LibreDeckDaemon {
+class BunDeckDaemon {
   private httpServer?: any;
   private frontendServer?: any;
   private wsManager?: WebSocketManager;
@@ -74,7 +74,7 @@ class LibreDeckDaemon {
       // Configurar WebSocket
       this.wsManager = new WebSocketManager(WS_PORT);
       // Exponer el manager para broadcast best-effort (p.ej. db.addLog → 'log.created').
-      (globalThis as any).__libredeckWs = this.wsManager;
+      (globalThis as any).__bundeckWs = this.wsManager;
       // Propagar eventos de plugins externos (api.emitEvent) por WS
       this.pluginLoader.setWebSocketManager(this.wsManager);
 
@@ -86,7 +86,7 @@ class LibreDeckDaemon {
       try {
         const { initRemote } = await import('./remote/index');
         const dbForRemote = new DatabaseService();
-        (globalThis as any).__libredeckRemote = initRemote({
+        (globalThis as any).__bundeckRemote = initRemote({
           db: dbForRemote,
           wsManager: this.wsManager,
           actionRunner: this.actionRunner,
@@ -95,7 +95,7 @@ class LibreDeckDaemon {
         // (http/handler.ts): se inyecta aquí porque necesita los servicios
         // ya inicializados (ws/plugin/actionRunner/windowWatcher).
         try {
-          (globalThis as any).__libredeckRemote?.tunnel?.setHttpHandler?.(
+          (globalThis as any).__bundeckRemote?.tunnel?.setHttpHandler?.(
             createDaemonFetch({
               wsManager: this.wsManager!,
               pluginLoader: this.pluginLoader!,
@@ -125,7 +125,7 @@ class LibreDeckDaemon {
         const bus = getEventBus();
         this.wsManager?.attachEventBus(bus);
         const flows = getFlowEngine().attach(dbForVars, this.actionRunner!);
-        (globalThis as any).__libredeckFlows = getFlowEngine();
+        (globalThis as any).__bundeckFlows = getFlowEngine();
         console.log(`✓ Variables service initialized (${flows.length} flows)`);
       } catch (e) {
         console.error('⚠️ Variables service failed to init (sigue sin variables):', e);
@@ -135,7 +135,7 @@ class LibreDeckDaemon {
       // reutilizables, automatizaciones por evento/timer/variable y triggers
       // short/long/double/touch): arranca timers, marca runs interrumpidos
       // y sincroniza reglas load/timer/var de las teclas.
-      (globalThis as any).__libredeckRunner = this.actionRunner;
+      (globalThis as any).__bundeckRunner = this.actionRunner;
       try {
         await this.actionRunner!.initFlows();
         console.log('✓ Flow engine initialized');
@@ -234,7 +234,7 @@ class LibreDeckDaemon {
     // Crear servidor API (fetch compartido con el túnel: ver http/handler.ts)
     this.httpServer = Bun.serve({
       // Bind explícito (config.ts): 0.0.0.0 = compat LAN (dev.sh/QR),
-      // LIBREDECK_BIND=127.0.0.1 para solo-loopback.
+      // BUNDECK_BIND=127.0.0.1 para solo-loopback.
       hostname: BIND_HOST,
       port: PORT,
       fetch: createDaemonFetch({
@@ -347,7 +347,7 @@ class LibreDeckDaemon {
             .map((p) => `${p}: ${fs.existsSync(p)}`)
             .join('<br>');
           return finish(new Response(
-            `LibreDeck Frontend Server<br>CWD: ${process.cwd()}<br>execPath: ${process.execPath}<br>execDir: ${require('path').dirname(process.execPath)}<br><br>Checked paths:<br>${debugInfo}`,
+            `BunDeck Frontend Server<br>CWD: ${process.cwd()}<br>execPath: ${process.execPath}<br>execDir: ${require('path').dirname(process.execPath)}<br><br>Checked paths:<br>${debugInfo}`,
             {
               headers: {
                 ...corsHeaders,
@@ -363,7 +363,7 @@ class LibreDeckDaemon {
       });
     }
 
-    console.log(`🚀 LibreDeck daemon started${DEV_MODE ? ' (DEV MODE)' : ''}`);
+    console.log(`🚀 BunDeck daemon started${DEV_MODE ? ' (DEV MODE)' : ''}`);
     console.log(`📡 API Server: http://localhost:${PORT}`);
     if (!DEV_MODE) {
       console.log(`🌐 Frontend Server: http://localhost:${FRONTEND_PORT}`);
@@ -394,7 +394,7 @@ class LibreDeckDaemon {
 }
 
 // Manejo de señales del sistema — solo auto-arranca si es entrypoint directo (no cuando es importado por Electrobun)
-export const daemon = new LibreDeckDaemon();
+export const daemon = new BunDeckDaemon();
 
 installSignalHandlers(() => ({
   httpServer: (daemon as any).httpServer,

@@ -48,7 +48,7 @@ function manifestVars(plugin: { getManifest: () => any }): Record<string, string
 
 beforeAll(async () => {
   try {
-    process.env.LIBREDECK_DATA_DIR = join(tmpdir(), `libredeck-test-exposed-${process.pid}`);
+    process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-exposed-${process.pid}`);
     await initDatabase();
   } catch { /* suite completa: rige el mock compartido */ }
 });

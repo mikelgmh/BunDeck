@@ -106,6 +106,7 @@ por mensaje). Límite: **64 KB** por mensaje; **60 msg/min por IP**.
 | GET | `/health` | no | `{ ok, service, version, uptime }` |
 | GET | `/stats` | no | `{ online, devices, pairingPending, uptime }` — solo conteos, sin datos sensibles |
 | POST | `/pair` | **sí** (`RELAY_TOKEN`) | `{ code: "123456", expiresIn: 300 }` — código de un solo uso |
+| POST | `/api/discord/rpc-token` | **no** (público, rate-limit 30/min/IP) | Proxy OAuth de Discord: canjea `code` por tokens con `discord.com` usando el `DISCORD_CLIENT_SECRET` del servidor — **el secret nunca sale del relay**. Sin `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` responde `discord-not-configured` |
 | GET | `/api/caps` | no | `{ deviceAuth: true, version }` — detecta relay nuevo vs viejo |
 | POST | `/api/device-claim` | **sí** (`RELAY_PROVISION_TOKEN` por Bearer o `?token=`) | `{ deviceToken }` — auto-provisión por dispositivo (`{deviceId, pubKey}` ed25519 32 B en base64; 503 `claim-disabled` sin provision; 429 `rate-limited`) |
 | POST | `/api/device-revoke` | **sí** (device token propio o master + `{deviceId}`) | `{ revoked: true }` |
@@ -115,6 +116,14 @@ por mensaje). Límite: **64 KB** por mensaje; **60 msg/min por IP**.
 > Nota: `GET /` es público a propósito (antes devolvía `401 unauthorized`
 > y por eso el dominio mostraba un error). Los upgrades WebSocket a `/`
 > (`Upgrade: websocket`) siguen exigiendo el token igual que antes.
+>
+> Regla general de auth HTTP vs WS: las rutas `GET` de lectura
+> (`/`, `/health`, `/stats`, `/api/caps`, `/api/discord/callback`,
+> `/ui/…`) son públicas y con rate-limit; el **WebSocket exige
+> siempre token** (master `RELAY_TOKEN` o device token) y `POST /pair`
+> también. La única escritura pública es el proxy
+> `POST /api/discord/rpc-token` (rate-limit 30/min/IP, secret
+> server-side).
 
 ## Variables de entorno
 

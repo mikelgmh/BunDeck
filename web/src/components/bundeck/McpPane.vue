@@ -217,7 +217,7 @@ const copyText = async (text: string, doneMsg?: string) => {
 const copyMcpUrl = () => { if (props.mcpUrl) void copyText(props.mcpUrl) }
 const copySecret = () => { if (newSecret.value) void copyText(newSecret.value) }
 const copyMcpJson = () => {
-  const snippet = JSON.stringify({ mcpServers: { libredeck: { type: 'streamable-http', url: props.mcpUrl ?? '', headers: { Authorization: 'Bearer <TOKEN>' } } } }, null, 2)
+  const snippet = JSON.stringify({ mcpServers: { bundeck: { type: 'streamable-http', url: props.mcpUrl ?? '', headers: { Authorization: 'Bearer <TOKEN>' } } } }, null, 2)
   void copyText(snippet, t('bd.copied'))
 }
 

@@ -7,7 +7,7 @@ Cada release publica un **bundle gestionado** por plataforma y un
 **manifiesto versionado**:
 
 - `bundeck-v<ver>-windows-x64.zip` / `-linux-x64.zip` / `-darwin-x64.zip`
-  (daemon + CLI + launcher + `libredeck-updater` + `web-dist/`)
+  (daemon + CLI + launcher + `bundeck-updater` + `web-dist/`)
 - `bundeck-update-manifest.json`:
   `{ version, channel, assets: { <target>: { bundle, url, sha256, size, signature } } }`
 
@@ -20,16 +20,15 @@ launcher — ver `scripts/gen-update-keys.mjs`).
 
 ```text
 <install>/                    # junto al launcher, o $BUNDECK_INSTALL_DIR
-  libredeck-launcher(.exe)    # en ejecución
-  libredeck-updater(.exe)     # reemplaza al launcher (fichero bloqueado en Windows)
+  bundeck-launcher(.exe)      # en ejecución
+  bundeck-updater(.exe)       # reemplaza al launcher (fichero bloqueado en Windows)
   versions/<ver>/             # daemon, cli, launcher, updater, web-dist/
   active.json                 # {"version":"1.6.0"}
 ```
 
 El instalador de Windows es por usuario: `{localappdata}\Programs\BunDeck`.
 Por eso el launcher puede escribir versiones nuevas sin elevación. Los datos
-siguen en `%APPDATA%\LibreDeck\data`; los backups de `db.sqlite*` se guardan
-en `<data>/backups/db-<ts>/`. Ninguno de esos datos se elimina al actualizar.
+siguen en `%APPDATA%\BunDeck\data`; los backups de `db.sqlite*` se guardan
 
 ## Flujo
 
@@ -52,21 +51,25 @@ en `<data>/backups/db-<ts>/`. Ninguno de esos datos se elimina al actualizar.
    conservan activa + 2 anteriores. El launcher se reemplaza al salir y
    relanza la nueva versión. En Windows, al instalar por usuario, no requiere
    UAC.
-6. **Self-update del launcher**: `libredeck-updater --wait-pid …` copia el
+6. **Self-update del launcher**: `bundeck-updater --wait-pid …` copia el
    nuevo launcher tras salir este proceso y lo relanza.
 
 ## CLI
 
-- `libredeck-cli update` → comprueba el manifiesto.
+- `bundeck-cli update` → comprueba el manifiesto.
 - Instalación **gestionada**: indica usar el launcher (único dueño).
 - Instalación **standalone** (binarios sueltos): descarga verificada
-  (sha256) a `libredeck-daemon-v<ver>[.exe]` versionado; `getLatestDaemonExe()`
+  (sha256) a `bundeck-daemon-v<ver>[.exe]` versionado; `getLatestDaemonExe()`
   ya elige el más nuevo, basta `stop` + `start`.
-- `libredeck-cli update --check` solo informa.
+- `bundeck-cli update --check` solo informa.
+- Los binarios con el nombre anterior al rename solo se reconocen como
+  fallback de migración en el CLI (no se generan binarios nuevos).
 
 ## Endpoints del daemon
 
-- `GET /api/v1/version` → `{ version, channel: 'stable', buildDate }`.
+- `GET /api/v1/version` → `{ version, channel: 'beta', buildDate }`.
+  (`BUNDECK_UPDATE_CHANNEL` puede sobrescribirlo; `'stable'` reservado hasta
+  criterios launch.)
 - `POST /api/v1/admin/prepare-update` → `{ ok: true }` (gancho pre-update).
 - `GET /api/v1/version/check` y `POST /api/v1/update` → `501 Gone`
   (el update lo hace el launcher, no la API).
@@ -113,7 +116,7 @@ en `<data>/backups/db-<ts>/`. Ninguno de esos datos se elimina al actualizar.
 1. `cargo run` en `launcher/` (dev, con `BUNDECK_INSTALL_DIR` temporal).
 2. Servir un manifiesto + bundle falsos en local y apuntar
    `MANIFEST_URL`… (hoy la URL es fija; para E2E local, edita temporalmente
-   `MANIFEST_URL` en `updater.rs` o usa `libredeck-cli update` contra
+   `MANIFEST_URL` en `updater.rs` o usa `bundeck-cli update` contra
    `BUNDECK_INSTALL_DIR` con un bundle real renombrado).
 3. `cargo test --bins` (versiones, manifiesto, layout, liveness de
    instancia, matching CSV de PIDs, `stack_down`/`wait_for_stack_down`) +

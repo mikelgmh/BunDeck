@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { createHash } from 'node:crypto';
 import { validateManifest, assertValidManifest, satisfiesEngine, compareSemver } from './plugin-system/validator';
-import { LIBREDECK_ENGINE_VERSION, secretFieldsOf } from './plugin-system/types';
+import { BUNDECK_ENGINE_VERSION, secretFieldsOf } from './plugin-system/types';
 import { ExternalPluginWorker } from './plugin-system/plugin-worker';
 import type { PluginManifestV2, PluginActionV2, LoadedPluginV2 } from './plugin-system/types';
 import { getNativeManifests } from './plugins/index';
@@ -132,7 +132,7 @@ export class PluginLoader {
   // Un Worker por plugin externo (aislamiento real; ver plugin-system/plugin-worker.ts)
   private externalWorkers: Map<string, ExternalPluginWorker> = new Map();
   // Plugins Elgato con runtime fase 2 en marcha (host Elgato, sin Worker).
-  // LEGACY (deprecated): solo se usa con LIBREDECK_ELGATO_SHIM=0. El shim
+  // LEGACY (deprecated): solo se usa con BUNDECK_ELGATO_SHIM=0. El shim
   // ejecuta los plugins en el Worker actual (ver elgato/shim/).
   private elgatoRunning: Set<string> = new Set<string>();
   // Shim: última pulsación por plugin (parada por inactividad), visuales
@@ -311,7 +311,7 @@ export class PluginLoader {
           } as any);
           console.log(`Descubierto plugin FS no en DB: ${id} (registrado deshabilitado)`);
         } catch {}
-        if (process.env.LIBREDECK_AUTOLOAD_FS === '1') {
+        if (process.env.BUNDECK_AUTOLOAD_FS === '1') {
           try { await this.loadExternalPlugin(id, { force: true }); } catch {}
         }
       }
@@ -441,8 +441,8 @@ export class PluginLoader {
     if (!mainPath) throw new Error(`Plugin main not found in ${pluginPath} (manifest.main o main.js/main.mjs/index.js)`);
 
     // Compatibilidad engine (aviso, no bloqueo duro salvo install que sí valida)
-    if (manifest.engine && !satisfiesEngine(manifest.engine, LIBREDECK_ENGINE_VERSION)) {
-      console.warn(`Plugin ${pluginId} pide engine ${manifest.engine}, daemon es ${LIBREDECK_ENGINE_VERSION}`);
+    if (manifest.engine && !satisfiesEngine(manifest.engine, BUNDECK_ENGINE_VERSION)) {
+      console.warn(`Plugin ${pluginId} pide engine ${manifest.engine}, daemon es ${BUNDECK_ENGINE_VERSION}`);
     }
 
     // FASE 2: el main del plugin corre en SU PROPIO Bun Worker. El daemon
@@ -573,7 +573,7 @@ export class PluginLoader {
    * pulsación y se libera tras 60s sin uso. El contexto es único por botón
    * (`ld:<plugin>:<acción>:<buttonId>`), sin divergencia `:deck` vs botón.
    *
-   * Con `LIBREDECK_ELGATO_SHIM=0`: delega al runtime legacy por proceso
+   * Con `BUNDECK_ELGATO_SHIM=0`: delega al runtime legacy por proceso
    * (host Elgato, deprecated).
    */
   public async loadElgatoPlugin(pluginId: string): Promise<boolean> {
@@ -767,7 +767,7 @@ export class PluginLoader {
 
   /**
    * Arranque legacy por proceso (host Elgato fase 2). DEPRECATED: solo con
-   * `LIBREDECK_ELGATO_SHIM=0`. Sin mantenimiento: el shim es el camino.
+   * `BUNDECK_ELGATO_SHIM=0`. Sin mantenimiento: el shim es el camino.
    */
   public async loadElgatoPluginLegacy(pluginId: string): Promise<boolean> {
     const manifest = this.readDiskManifest(pluginId);
@@ -798,7 +798,7 @@ export class PluginLoader {
       const p = path.join(pluginDir, 'elgato-manifest.json');
       if (fs.existsSync(p)) elgatoRaw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
     } catch {}
-    // Mapa actionId LibreDeck -> UUID Elgato (recalculado del manifest original).
+    // Mapa actionId BunDeck -> UUID Elgato (recalculado del manifest original).
     let uuidOf = new Map<string, string>();
     try {
       const { analyzeElgatoManifest } = (await import('./elgato/manifest')) as any;
@@ -970,7 +970,7 @@ export class PluginLoader {
    * - Shim: `running` = Worker vivo (perezoso/inactividad), `state` =
    *   visuales cacheados por contexto de la última pulsación (sin canal
    *   extra con el Worker).
-   * - Legacy (`LIBREDECK_ELGATO_SHIM=0`): snapshot del manager por proceso.
+   * - Legacy (`BUNDECK_ELGATO_SHIM=0`): snapshot del manager por proceso.
    * Solo lee el manager ya creado: sin efectos laterales ni imports nuevos.
    */
   public async getElgatoState(pluginId: string, actionUUID?: string): Promise<any> {
@@ -1133,7 +1133,7 @@ export class PluginLoader {
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
     // Delegación Elgato: el shim usa el Worker actual (legacy por proceso
-    // solo con LIBREDECK_ELGATO_SHIM=0).
+    // solo con BUNDECK_ELGATO_SHIM=0).
     try {
       let m: any = null;
       try { m = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest; } catch {}
@@ -1434,15 +1434,15 @@ export class PluginLoader {
   }
 
   private checkEngine(manifest: PluginManifestV2, force?: boolean): void {
-    if (manifest.engine && !satisfiesEngine(manifest.engine, LIBREDECK_ENGINE_VERSION)) {
-      const msg = `Plugin ${manifest.id} requiere LibreDeck ${manifest.engine} (daemon ${LIBREDECK_ENGINE_VERSION})`;
+    if (manifest.engine && !satisfiesEngine(manifest.engine, BUNDECK_ENGINE_VERSION)) {
+      const msg = `Plugin ${manifest.id} requiere BunDeck ${manifest.engine} (daemon ${BUNDECK_ENGINE_VERSION})`;
       if (!force) throw new Error(msg);
       console.warn(msg + ' — continuando por force');
     }
   }
 
   /**
-   * Activa un staging LibreDeck o delega al importador Elgato si el
+   * Activa un staging BunDeck o delega al importador Elgato si el
    * paquete es un .sdPlugin (detección automática: pegar una URL de
    * GitHub de Elgato funciona sin endpoint separado).
    */
@@ -1456,7 +1456,7 @@ export class PluginLoader {
     try {
       detected = detectStagedType(stageDir);
     } catch {
-      detected = { kind: 'libredeck' };
+      detected = { kind: 'bundeck' };
     }
     if (detected.kind === 'elgato') {
       this.emitProgress(label, 'detect', 'Paquete Elgato detectado (.sdPlugin): importando…', opts.onProgress);
@@ -1487,7 +1487,7 @@ export class PluginLoader {
       }
     }
     if (detected.kind === 'none') {
-      const msg = 'Paquete sin manifest.json reconocible (ni LibreDeck ni Elgato)';
+      const msg = 'Paquete sin manifest.json reconocible (ni BunDeck ni Elgato)';
       this.emitProgress(label, 'error', msg, opts.onProgress);
       try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
       throw new Error(msg);
@@ -1799,7 +1799,7 @@ export class PluginLoader {
   public async updatePlugin(pluginId: string, source: { url?: string; ref?: string; dir?: string; zipPath?: string; version?: string; force?: boolean; onProgress?: (stage: string, message: string) => void } = {}): Promise<string> {
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
-    if (isBuiltIn(pluginId)) throw new Error('Los built-in se actualizan con LibreDeck, no desde marketplace');
+    if (isBuiltIn(pluginId)) throw new Error('Los built-in se actualizan con BunDeck, no desde marketplace');
     const prog = source.onProgress;
     this.emitProgress(pluginId, 'clone', 'Buscando actualización…', prog);
     const prevVersion = rec.version;
