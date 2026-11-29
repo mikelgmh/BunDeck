@@ -243,8 +243,7 @@ details.more .chips { margin-top: 10px; }
 .site-footer .footer-links a { color: #444; }
 .site-footer .footer-links a:hover { color: #000; }
 
-@media (min-width: 1024px) {
-  .sec-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 40px; }
+@media (min-width: 640px) {
   .sec-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sec-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
