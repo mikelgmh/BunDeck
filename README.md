@@ -14,9 +14,6 @@ Automate apps, scripts, OBS, Spotify, Home Assistant, and media. Start at **[bun
 ![BunDeck dashboard](docs/shots/dashboard.png)
 *Desktop panel: 3×5 button grid, action library, and inspector — all running locally.*
 
-![BunDeck on mobile](docs/shots/mobile.png)
-*Phone panel over the same Wi-Fi: the same grid in your mobile browser, no app install needed.*
-
 ## Contents
 
 1. [Download](#download-bundeck)
