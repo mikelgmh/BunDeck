@@ -54,6 +54,13 @@ bun run build
 mv bundeck-cli ../dist/
 cd ..
 
+# Runtime HID nativo (hid/ junto al daemon): el binario --compile no
+# incrusta `.node` ni resuelve bare specifiers (ver
+# daemon/src/hw-driver/hid-support.ts). Sin esto, la StreamDeck nunca sale
+# en la lista en producción.
+echo "📦 Colectando runtime HID..."
+node daemon/scripts/collect-hid.mjs --dest dist/hid || echo "⚠️ collect-hid falló (el daemon irá sin hid/, modo degradado)"
+
 # Launcher GPUI (ventana de estado). Requiere Rust; si no está, se omite
 # (el resto de flujos siguen funcionando con la ventana Electrobun).
 echo "📦 Building Launcher (Rust)..."

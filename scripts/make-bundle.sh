@@ -15,6 +15,13 @@ if [ ! -d dist ]; then
   exit 1
 fi
 
+# Runtime HID nativo: dist/hid lo genera collect-hid.mjs (build.sh / CI).
+# Todo dist/ se zipea, así que hid/ entra solo; si falta, el daemon staged
+# arranca igual en modo degradado (aviso visible en /health `hid`).
+if [ ! -d dist/hid ]; then
+  echo "⚠️ make-bundle: dist/hid ausente (daemon sin soporte HID nativo)" >&2
+fi
+
 # Normaliza nombres dentro de dist/ a los canónicos con ext de la plataforma.
 # (CI ya los deja así; build.sh local también.)
 ls dist/ >&2

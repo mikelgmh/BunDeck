@@ -294,6 +294,9 @@ jobs:
         mkdir -p dist/web-dist
         cp -r web/dist/* dist/web-dist/
         echo "{\"version\":\"${{ steps.version.outputs.version }}\"}" > dist/active.json
+        # Runtime HID nativo (hid/ junto al daemon): sin node_modules en prod
+        # el binding no carga (ver daemon/src/hw-driver/hid-support.ts).
+        node daemon/scripts/collect-hid.mjs --dest dist/hid
         bash scripts/make-bundle.sh "${{ steps.version.outputs.version }}" "${{ matrix.target }}"
 
     - name: Setup Inno Setup (Windows only)

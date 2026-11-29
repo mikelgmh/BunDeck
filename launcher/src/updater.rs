@@ -287,6 +287,10 @@ fn valid_version_name(version: &str) -> bool {
 }
 
 pub fn staged_update_is_complete(root: &Path, version: &str) -> bool {
+    // NOTA HID (hid/ junto al daemon): es OPCIONAL a propósito. Versiones
+    // staged antiguas (sin hid/) deben seguir aplicando y haciendo rollback
+    // sin romperse: el daemon degrada a "sin soporte HID" visible en
+    // /health `hid` en vez de fallar. No exigir hid/ aquí.
     if !valid_version_name(version) {
         return false;
     }

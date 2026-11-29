@@ -1,4 +1,5 @@
 import type { StreamDeck } from '@elgato-stream-deck/node';
+import { existsSync } from 'node:fs';
 import { DatabaseService } from '../db';
 import { resolveAssignedPageForDevice } from '../devices';
 import type { PressType } from '../flow/types';
@@ -22,19 +23,101 @@ import {
   type DeviceDisplaySettings,
 } from './device-display';
 
+import {
+  candidateHidDirs,
+  classifyHidModuleError,
+  findHidEntry,
+  getHidStatus,
+  hidNodeLibEntryFor,
+  hidUnavailableMessage,
+  setHidStatus,
+  type HidStatus,
+} from './hid-support';
+
 // Carga perezosa de las libs nativas (node-hid): si faltan o fallan,
 // el driver queda "sin hardware" en vez de tumbar el daemon/API.
+//
+// Orden de carga (ver hid-support.ts): primero el import empaquetado
+// (dev: node_modules en su ruta original); si lanza, fallback a la
+// carpeta `hid/` shipped junto al exe, por ruta absoluta (el binario
+// `--compile` no incrusta `.node` y no resuelve bare specifiers).
 let elgatoMod: any = null;
 let elgatoFailed = false;
+/** Re-export del estado HID para la API (`/health`, status). Sin SQL. */
+export function getHidSupportStatus(): HidStatus {
+  return getHidStatus();
+}
+async function loadExternalElgato(): Promise<any> {
+  const candidates = candidateHidDirs({ execPath: process.execPath, sourceDir: import.meta.dir });
+  const found = findHidEntry(candidates, existsSync);
+  if (!found) {
+    throw new Error(
+      `hid/ no encontrado (buscado en: ${candidates.join(', ') || '(sin candidatos)'})`,
+    );
+  }
+  // CJS por ruta absoluta: la copia de hid/ lleva los requires internos
+  // relativizados (collect-hid.mjs), así no depende del resolver bare
+  // (roto en binarios `--compile`: solo mira cwd, nunca el dir del exe).
+  const { createRequire } = await import('node:module');
+  const mod = createRequire(found.entry)(found.entry);
+  const list = mod?.listStreamDecks ?? mod?.default?.listStreamDecks;
+  const open = mod?.openStreamDeck ?? mod?.default?.openStreamDeck;
+  if (typeof list !== 'function' || typeof open !== 'function') {
+    throw new Error(`entry hid sin listStreamDecks/openStreamDeck: ${found.entry}`);
+  }
+  return mod?.default && typeof mod?.listStreamDecks !== 'function' ? mod.default : mod;
+}
+/** Sonda real del binding: 'ok' | 'missing-binding' (b) | 'usb-error' (transitorio). */
+async function probeElgato(mod: any): Promise<'ok' | 'missing-binding' | 'usb-error'> {
+  const list = mod?.listStreamDecks ?? mod?.default?.listStreamDecks;
+  if (typeof list !== 'function') return 'missing-binding';
+  try {
+    await list();
+    return 'ok';
+  } catch (e) {
+    return classifyHidModuleError(e) === 'missing-binding' ? 'missing-binding' : 'usb-error';
+  }
+}
 async function getElgato(): Promise<any | null> {
   if (elgatoMod) return elgatoMod;
   if (elgatoFailed) return null;
+  // 1) Import empaquetado (dev: node_modules en su ruta original).
+  // OJO: el JS puede importar bien pero traer un binding roto (el `.node`
+  // apunta a la ruta ABSOLUTA de la máquina de build). Por eso se verifica
+  // con una enumeración real: si el binding falta, se descarta y se pasa
+  // al hid/ externo. Solo (b) —módulo/binding ausente— es "sin soporte";
+  // (a) —binding OK sin dispositivos— devuelve [] sin lanzar.
+  let bundledNote = 'ok';
   try {
-    elgatoMod = await import('@elgato-stream-deck/node');
-    return elgatoMod;
+    const mod = await import('@elgato-stream-deck/node');
+    const probe = await probeElgato(mod);
+    if (probe !== 'missing-binding') {
+      elgatoMod = mod;
+      setHidStatus({ available: true, origin: 'bundled', error: undefined, detail: undefined });
+      return elgatoMod;
+    }
+    bundledNote = 'binding ausente en el bundle';
   } catch (e) {
+    bundledNote = e instanceof Error ? e.message : String(e);
+  }
+  // 2) Fallback: hid/ externo por ruta absoluta (ver hid-support.ts).
+  try {
+    const ext = await loadExternalElgato();
+    const probe = await probeElgato(ext);
+    if (probe === 'missing-binding') {
+      throw new Error('el hid/ externo tampoco trae un binding utilizable');
+    }
+    elgatoMod = ext;
+    setHidStatus({ available: true, origin: 'external-hid', error: undefined, detail: undefined });
+    return elgatoMod;
+  } catch (fallbackErr) {
     elgatoFailed = true;
-    console.warn('⚠️ HID Elgato no disponible (modo sin hardware):', e instanceof Error ? e.message : e);
+    const kind = classifyHidModuleError(fallbackErr);
+    const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+    setHidStatus({ available: false, origin: 'none', error: kind, detail: msg.slice(0, 300) });
+    console.warn(
+      `⚠️ HID Elgato no disponible (modo sin hardware) [${kind}]: ${hidUnavailableMessage()} (bundled: ${bundledNote.slice(0, 160)})`,
+    );
     return null;
   }
 }
@@ -43,9 +126,24 @@ async function getJpeg(): Promise<((w: number, h: number, bg: any, fg: any) => P
   try {
     const m = await import('@elgato-stream-deck/node-lib');
     return m.encodeJPEG;
-  } catch (e) {
-    console.warn('⚠️ encodeJPEG no disponible:', e instanceof Error ? e.message : e);
-    return null;
+  } catch (bundledErr) {
+    // Igual que getElgato: fallback a hid/ externo (node-lib viaja en la
+    // misma copia porque `@elgato-stream-deck/node` lo requiere).
+    try {
+      const candidates = candidateHidDirs({ execPath: process.execPath, sourceDir: import.meta.dir });
+      for (const dir of candidates) {
+        const entry = hidNodeLibEntryFor(dir, existsSync);
+        if (!entry) continue;
+        const { createRequire } = await import('node:module');
+        const mod = createRequire(entry)(entry);
+        const enc = mod?.encodeJPEG ?? mod?.default?.encodeJPEG;
+        if (typeof enc === 'function') return enc;
+      }
+      throw new Error(`node-lib no encontrado en hid/ (${candidates.join(', ') || '(sin candidatos)'})`);
+    } catch (e) {
+      console.warn('⚠️ encodeJPEG no disponible:', e instanceof Error ? e.message : e);
+      return null;
+    }
   }
 }
 

@@ -45,6 +45,11 @@ Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "dist\active.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\web-dist\*"; DestDir: "{app}\web-dist"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Runtime HID nativo (node-hid + prebuilds + JS Elgato con requires
+; relativizados; ver daemon/scripts/collect-hid.mjs). Sin esto, el binario
+; --compile no carga el binding y la StreamDeck no sale en la lista.
+; skipifsourcedoesntexist: builds manuales antiguos sin hid/ siguen instalando.
+Source: "dist\hid\*"; DestDir: "{app}\hid"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
 ; Data-dir canónica %APPDATA%\BunDeck\data (ver daemon/src/config.ts). El

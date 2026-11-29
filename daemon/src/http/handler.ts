@@ -26,6 +26,7 @@ import {
   webDistStale,
 } from './static';
 import { getVersion } from '../version';
+import { getHidSupportStatus } from '../hw-driver/streamdeck-driver';
 import { API_PORT as PORT, WS_PORT, FRONTEND_PORT } from '../config';
 import type { APIServices } from '../api/types';
 import fs from 'node:fs';
@@ -281,6 +282,9 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
           timestamp: Date.now(),
           version: getVersion(),
           websocket: WS_PORT,
+          // Diagnóstico HID: sin esto, un binding ausente en producción era
+          // indistinguible de "no hay StreamDeck conectada".
+          hid: getHidSupportStatus(),
         }),
         {
           headers: {

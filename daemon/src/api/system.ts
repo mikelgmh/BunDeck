@@ -3,7 +3,7 @@
  * system/metrics, version (+check 501), devices/streamdeck y network/ips.
  */
 import { getSystemMetricsScript } from '../scripts/system-metrics.ps1';
-import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
+import { streamDeckDriver, getHidSupportStatus } from '../hw-driver/streamdeck-driver';
 import {
   getConflictProcessesCached,
   closeConflictProcesses,
@@ -880,6 +880,9 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         keyCount: streamDeckDriver.getKeyCount(),
         grid,
         modelGuess: guessDeckModel(grid),
+        // Estado del binding nativo: distingue "sin hardware" (binding OK,
+        // lista vacía) de "sin soporte" (hid/ ausente o error USB).
+        hid: getHidSupportStatus(),
         conflict: {
           detected,
           processes: conflictProcesses,
