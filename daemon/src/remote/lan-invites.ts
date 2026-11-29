@@ -235,7 +235,8 @@ export function validateLanSession(db: DatabaseService, token: string): { ok: bo
   return { ok: true };
 }
 
-/** Lista sesiones SIN el token completo (solo prefijo de 8 chars). */
+/** Lista sesiones activas SIN el token completo (solo prefijo de 8 chars).
+ *  Las revocadas no salen: ya no valen y solo harían ruido en el panel. */
 export function listLanSessions(db: DatabaseService): LanSessionView[] {
   const out: LanSessionView[] = [];
   let all: Record<string, string> = {};
@@ -245,6 +246,7 @@ export function listLanSessions(db: DatabaseService): LanSessionView[] {
     const token = k.slice(LAN_SESSION_PREFIX.length);
     try {
       const s = JSON.parse(v) as LanSession;
+      if (s.revoked) continue;
       out.push({
         tokenPrefix: token.slice(0, 8),
         createdAt: s.createdAt,

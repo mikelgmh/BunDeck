@@ -953,7 +953,6 @@
         "lanSessionCreated": "Connected: {date}",
         "lanSessionExpires": "Expires: {date}",
         "lanSessionRevoke": "Revoke",
-        "lanSessionRevoked": "Revoked",
         "address": "Address",
         "copy": "Copy",
         "copied": "Address copied",

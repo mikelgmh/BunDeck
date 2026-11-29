@@ -953,7 +953,6 @@
         "lanSessionCreated": "Conectada: {date}",
         "lanSessionExpires": "Caduca: {date}",
         "lanSessionRevoke": "Revocar",
-        "lanSessionRevoked": "Revocada",
         "address": "Dirección",
         "copy": "Copiar",
         "copied": "Dirección copiada",

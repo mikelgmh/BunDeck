@@ -241,9 +241,9 @@ describe('forgetDeviceEverywhere (olvidar = prohibir)', () => {
     const services = { wsManager: { broadcast() {}, disconnectDevice: (id: string) => { disconnected = id; } } };
     const res = forgetDeviceEverywhere(db, services as any, deviceId);
     expect(res.forgotten).toBe(true);
-    // Sesión revocada: ya no valida (entrada prohibida).
+    // Sesión revocada: ya no valida (entrada prohibida) ni se lista.
     expect(validateLanSession(db, redeemed.token!).ok).toBe(false);
-    expect(listLanSessions(db).find((s) => s.tokenPrefix === redeemed.token!.slice(0, 8))?.revoked).toBe(true);
+    expect(listLanSessions(db).find((s) => s.tokenPrefix === redeemed.token!.slice(0, 8))).toBeUndefined();
     // Filas borradas y WS cerrado.
     expect(db.getDevice(deviceId)).toBeNull();
     expect(db.getDeviceSession(deviceId)).toBeNull();

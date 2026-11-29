@@ -232,12 +232,11 @@
               <span>{{ t('bd.lanSessionCreated', { date: formatDateTime(s.createdAt) }) }}</span>
               <span>{{ t('bd.lanSessionExpires', { date: formatDateTime(s.exp) }) }}</span>
             </p>
-            <span v-if="s.revoked" class="bd-tag-def">{{ t('bd.lanSessionRevoked') }}</span>
           </div>
           <div class="bd-remote-row__actions">
             <button
               class="bd-remote-revoke"
-              :disabled="s.revoked || lanLoading"
+              :disabled="lanLoading"
               :aria-label="`${t('bd.lanSessionRevoke')} ${s.tokenPrefix}`"
               :title="t('bd.lanSessionRevoke')"
               data-cy="remote-lan-session-revoke"
