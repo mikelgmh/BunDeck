@@ -229,10 +229,168 @@
     });
   }
 
+  // ---- Top progress bar (page transitions, monarco pattern, MPA-adapted) ----
+  function initTopProgress() {
+    if (window.__topProgressInit) return;
+    window.__topProgressInit = true;
+    var THRESHOLD_MS = 150;
+    var STAMP_KEY = 'bundeck:nav-start';
+    var showTimer = null;
+    var trickleRaf = 0;
+    var progress = 0;
+    var visible = false;
+    var reducedMotion = false;
+    try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+    function bar() { return document.getElementById('top-progress'); }
+    function setProgress(v) {
+      progress = Math.min(1, Math.max(0, v));
+      var el = bar();
+      if (el) el.style.transform = 'scaleX(' + progress + ')';
+    }
+    function show() {
+      var el = bar();
+      if (!el || visible) return;
+      visible = true;
+      el.classList.add('is-visible');
+      el.classList.remove('is-done');
+      setProgress(0.12);
+      if (reducedMotion) return;
+      var start = performance.now();
+      var tick = function (now) {
+        if (!visible) return;
+        var t = (now - start) / 1000;
+        var next = 0.12 + (0.7 - 0.12) * (1 - Math.exp(-t * 1.4));
+        if (next > progress && progress < 0.7) setProgress(next);
+        if (progress < 0.7) trickleRaf = requestAnimationFrame(tick);
+      };
+      trickleRaf = requestAnimationFrame(tick);
+    }
+    function scheduleShow() {
+      cancelShow();
+      setProgress(0);
+      showTimer = setTimeout(show, THRESHOLD_MS);
+    }
+    function cancelShow() {
+      if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+      if (trickleRaf) { cancelAnimationFrame(trickleRaf); trickleRaf = 0; }
+    }
+    function complete() {
+      var el = bar();
+      cancelShow();
+      if (!el) return;
+      if (!visible) { setProgress(0); return; }
+      if (trickleRaf) { cancelAnimationFrame(trickleRaf); trickleRaf = 0; }
+      setProgress(1);
+      el.classList.add('is-done');
+      setTimeout(function () {
+        el.classList.remove('is-visible');
+        el.classList.remove('is-done');
+        visible = false;
+        setProgress(0);
+      }, 220);
+    }
+    function hide() {
+      var el = bar();
+      cancelShow();
+      if (!el) return;
+      el.classList.remove('is-visible');
+      el.classList.remove('is-done');
+      visible = false;
+      setProgress(0);
+    }
+    function isInternalUrl(href) {
+      if (!href) return false;
+      if (href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return false;
+      if (href.charAt(0) !== '/' && href.charAt(0) !== '#') return false;
+      try {
+        var url = new URL(href, window.location.href);
+        if (url.origin !== window.location.origin) return false;
+        if (url.pathname === window.location.pathname && href.indexOf('#') !== -1) return false;
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // Arrival: if we just came from another page, finish the bar.
+    try {
+      var stamp = parseInt(sessionStorage.getItem(STAMP_KEY) || '0', 10);
+      if (stamp && Date.now() - stamp < 3000) {
+        sessionStorage.removeItem(STAMP_KEY);
+        setProgress(0.85);
+        var el = bar();
+        if (el) { visible = true; el.classList.add('is-visible'); }
+        if (document.readyState === 'complete') complete();
+        else window.addEventListener('load', complete);
+      }
+    } catch (e) {}
+
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      var href = a.getAttribute('href') || '';
+      if (!isInternalUrl(href)) return;
+      if (a.target === '_blank' || a.hasAttribute('download')) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+      a.classList.add('is-pending');
+      try { sessionStorage.setItem(STAMP_KEY, String(Date.now())); } catch (e2) {}
+      scheduleShow();
+    }, { capture: true });
+    document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('a.is-pending').forEach(function (x) { x.classList.remove('is-pending'); });
+    });
+    window.addEventListener('pagehide', hide);
+  }
+
+  // ---- Mobile menu (hamburger, portfolio-cv pattern) ----
+  function initMobileMenu() {
+    var menuBtn = document.getElementById('menu-btn');
+    var mobileMenu = document.getElementById('mobile-menu');
+    var header = document.querySelector('.site-header');
+    if (!menuBtn || !mobileMenu) return;
+    var isOpen = false;
+
+    function closeMenu() {
+      isOpen = false;
+      document.body.classList.remove('nav-open');
+      mobileMenu.style.maxHeight = '0';
+      mobileMenu.style.opacity = '0';
+      menuBtn.classList.remove('open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+      menuBtn.setAttribute('aria-label', 'Open menu');
+    }
+
+    function toggleMenu() {
+      isOpen = !isOpen;
+      if (isOpen) {
+        document.body.classList.add('nav-open');
+        mobileMenu.style.maxHeight = mobileMenu.scrollHeight + 'px';
+        mobileMenu.style.opacity = '1';
+        menuBtn.classList.add('open');
+        menuBtn.setAttribute('aria-expanded', 'true');
+        menuBtn.setAttribute('aria-label', 'Close menu');
+      } else {
+        closeMenu();
+      }
+    }
+
+    menuBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu(); });
+    mobileMenu.querySelectorAll('a').forEach(function (link) {
+      link.addEventListener('click', closeMenu);
+    });
+    document.addEventListener('click', function (e) {
+      if (header && !header.contains(e.target) && isOpen) closeMenu();
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth >= 761 && isOpen) closeMenu();
+    });
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { initDownloadButton(); initMascot(); });
+    document.addEventListener('DOMContentLoaded', function () { initDownloadButton(); initMascot(); initMobileMenu(); initTopProgress(); });
   } else {
     initDownloadButton();
     initMascot();
+    initMobileMenu();
+    initTopProgress();
   }
 })();
