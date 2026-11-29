@@ -1,3 +1,10 @@
+## [1.29.1](https://github.com/mikelgmh/BunDeck/compare/v1.29.0...v1.29.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **web:** radios con daisyUI, paginacion en Registro y QR por defecto en local ([735a667](https://github.com/mikelgmh/BunDeck/commit/735a667d666790a4d5890766bd5573de15ba3509))
+
 # [1.29.0](https://github.com/mikelgmh/BunDeck/compare/v1.28.0...v1.29.0) (2026-11-28)
 
 
