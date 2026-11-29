@@ -119,39 +119,42 @@
       </div>
       <p v-if="relayLinkError" class="bd-err" role="alert" data-cy="remote-relay-link-error">{{ relayLinkError }}</p>
       <p v-if="relayEnvOverride" class="bd-hint" data-cy="remote-relay-env">{{ t('bd.remoteRelayEnvHint') }}</p>
-      <div class="bd-form" role="radiogroup" :aria-label="t('bd.remoteRelayTitle')">
-        <label class="bd-check">
+      <div class="flex flex-col gap-2" role="radiogroup" :aria-label="t('bd.remoteRelayTitle')">
+        <label class="flex cursor-pointer items-center gap-3">
           <input
             type="radio"
             name="remote-relay-mode"
             value="public"
             v-model="relayMode"
+            class="radio radio-primary"
             data-cy="remote-relay-public"
           />
           <span>{{ t('bd.remoteRelayPublic') }}</span>
         </label>
-        <label class="bd-check">
+        <label class="flex cursor-pointer items-center gap-3">
           <input
             type="radio"
             name="remote-relay-mode"
             value="custom"
             v-model="relayMode"
+            class="radio radio-primary"
             data-cy="remote-relay-custom"
           />
           <span>{{ t('bd.remoteRelayCustom') }}</span>
         </label>
-        <label class="bd-check">
+        <label class="flex cursor-pointer items-center gap-3">
           <input
             type="radio"
             name="remote-relay-mode"
             value="off"
             v-model="relayMode"
+            class="radio radio-primary"
             data-cy="remote-relay-off"
           />
           <span>{{ t('bd.remoteRelayOff') }}</span>
         </label>
       </div>
-      <div v-if="relayMode === 'custom'" class="bd-form">
+      <div v-if="relayMode === 'custom'" class="mt-2">
         <input
           v-model="relayInput"
           class="bd-inp"
@@ -174,7 +177,109 @@
       </div>
     </section>
 
-    <!-- Sección 1 — Entrar desde internet (UI remota por túnel): la vía principal -->
+    <!-- Sección 1 — Red local (misma red): invitación + QR, vista inicial por defecto -->
+    <section class="bd-card bd-remote-card" data-cy="remote-lan-section" aria-labelledby="bd-remote-lan-title">
+      <h3 id="bd-remote-lan-title" class="bd-remote-heading">
+        <Globe :size="18" aria-hidden="true" />
+        {{ t('bd.lanInviteTitle') }}
+      </h3>
+      <p class="bd-sub">{{ t('bd.lanInviteHint') }}</p>
+
+      <div class="bd-srow">
+        <div>
+          <b>{{ t('bd.lanInviteGenerate') }}</b>
+          <p>{{ t('bd.qrHint') }}</p>
+        </div>
+        <div class="bd-ctl">
+          <button class="bd-btn bd-pri" :disabled="lanLoading" data-cy="remote-lan-generate" @click="onLanGenerate">
+            {{ t('bd.lanInviteGenerate') }}
+          </button>
+        </div>
+      </div>
+      <div v-if="lanInvite && lanLink" class="bd-remote-qr" data-cy="remote-lan-invite">
+        <div class="bd-remote-qr__content">
+          <div class="bd-remote-field">
+            <span class="bd-remote-label">{{ t('bd.lanInviteLinkLabel') }}</span>
+            <p class="bd-mono bd-remote-url" data-cy="remote-lan-url" :title="lanLink">{{ lanLink }}</p>
+          </div>
+          <div class="bd-ctl bd-remote-qr-actions">
+            <button class="bd-btn bd-pri" data-cy="remote-lan-copy" @click="onCopyLanLink">
+              {{ lanLinkCopied ? t('bd.lanInviteCopied') : t('bd.lanInviteCopy') }}
+            </button>
+            <button class="bd-btn" :disabled="lanLoading" data-cy="remote-lan-regen" @click="onLanGenerate">
+              {{ t('bd.lanInviteRegen') }}
+            </button>
+            <button class="bd-btn bd-dng" :disabled="lanLoading" data-cy="remote-lan-revoke" @click="onLanRevoke">
+              {{ t('bd.lanInviteRevoke') }}
+            </button>
+          </div>
+          <p v-if="!lanExpired" class="bd-remote-expiry" data-cy="remote-lan-exp">
+            {{ t('bd.lanInviteExp', { s: fmtMMSS(lanSecsLeft) }) }}
+          </p>
+          <p v-else class="bd-err" role="alert" data-cy="remote-lan-exp">{{ t('bd.lanInviteExpired') }}</p>
+        </div>
+      </div>
+
+      <h4 class="bd-remote-subheading">{{ t('bd.lanSessionsTitle') }}</h4>
+      <p v-if="!lanSessions.length" class="bd-hint" data-cy="remote-lan-sessions-empty">{{ t('bd.lanSessionsEmpty') }}</p>
+      <ul v-else class="bd-remote-list" data-cy="remote-lan-sessions">
+        <li v-for="s in lanSessions" :key="s.tokenPrefix" class="bd-remote-row bd-remote-session" data-cy="remote-lan-session-item">
+          <div class="bd-remote-row__info">
+            <b class="bd-remote-row__title bd-mono" :title="s.tokenPrefix">{{ s.tokenPrefix }}…</b>
+            <p class="bd-remote-agent" :title="s.ua || t('bd.remoteUiEmptyUa')">{{ s.ua || t('bd.remoteUiEmptyUa') }}</p>
+            <p class="bd-remote-meta">
+              <span class="bd-mono">{{ s.ip }}</span>
+              <span>{{ t('bd.lanSessionCreated', { date: formatDateTime(s.createdAt) }) }}</span>
+              <span>{{ t('bd.lanSessionExpires', { date: formatDateTime(s.exp) }) }}</span>
+            </p>
+            <span v-if="s.revoked" class="bd-tag-def">{{ t('bd.lanSessionRevoked') }}</span>
+          </div>
+          <div class="bd-remote-row__actions">
+            <button
+              class="bd-remote-revoke"
+              :disabled="s.revoked || lanLoading"
+              :aria-label="`${t('bd.lanSessionRevoke')} ${s.tokenPrefix}`"
+              :title="t('bd.lanSessionRevoke')"
+              data-cy="remote-lan-session-revoke"
+              :data-prefix="s.tokenPrefix"
+              @click="onLanRevokeSession(s.tokenPrefix)"
+            >
+              <ShieldOff :size="16" aria-hidden="true" />
+              {{ t('bd.lanSessionRevoke') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+      <p v-if="lanError" class="bd-err" role="alert" data-cy="remote-lan-error">{{ lanError }}</p>
+
+      <h4 class="bd-remote-subheading">{{ t('bd.browsersTitle') }}</h4>
+      <p class="bd-sub">{{ t('bd.browsersSub') }}</p>
+      <p v-if="!knownBrowsers.length" class="bd-hint" data-cy="remote-browsers-empty">{{ t('bd.browsersEmpty') }}</p>
+      <ul v-else class="bd-remote-list" data-cy="remote-browsers">
+        <li v-for="b in knownBrowsers" :key="b.id" class="bd-remote-row" data-cy="remote-browser-item">
+          <div class="bd-remote-row__info">
+            <b class="bd-remote-row__title"><i class="bd-dot" :class="{ 'bd-ok': !!b.online }" :title="b.online ? t('bd.deviceOnline') : t('bd.deviceOffline')" aria-hidden="true"></i>{{ b.name }}</b>
+            <p class="bd-remote-meta"><span>{{ browserKindLabel(b) }}</span><span>{{ b.online ? t('bd.deviceOnline') : t('bd.deviceOffline') }}</span></p>
+            <span v-if="b.id === ownDeviceId" class="bd-tag-def">{{ t('bd.browserThis') }}</span>
+          </div>
+          <div v-if="b.id !== ownDeviceId" class="bd-remote-row__actions">
+            <button
+              class="bd-remote-revoke"
+              :title="t('bd.deviceForget')"
+              :aria-label="`${t('bd.deviceForget')}: ${b.name}`"
+              data-cy="remote-browser-forget"
+              :data-id="b.id"
+              @click="onForgetBrowser(b.id)"
+            >
+              <Trash2 :size="16" aria-hidden="true" />
+              {{ t('bd.deviceForget') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Sección 2 — Entrar desde internet (UI remota por túnel) -->
     <section class="bd-card bd-remote-card" data-cy="remote-ui-section" aria-labelledby="bd-remote-ui-title">
       <h3 id="bd-remote-ui-title" class="bd-remote-heading">
         <Globe :size="18" aria-hidden="true" />
@@ -419,109 +524,7 @@
       </template>
     </section>
 
-    <!-- Sección LAN — Invitación para la red local (mismo código que el QR) -->
-    <section class="bd-card bd-remote-card" data-cy="remote-lan-section" aria-labelledby="bd-remote-lan-title">
-      <h3 id="bd-remote-lan-title" class="bd-remote-heading">
-        <Globe :size="18" aria-hidden="true" />
-        {{ t('bd.lanInviteTitle') }}
-      </h3>
-      <p class="bd-sub">{{ t('bd.lanInviteHint') }}</p>
-
-      <div class="bd-srow">
-        <div>
-          <b>{{ t('bd.lanInviteGenerate') }}</b>
-          <p>{{ t('bd.qrHint') }}</p>
-        </div>
-        <div class="bd-ctl">
-          <button class="bd-btn bd-pri" :disabled="lanLoading" data-cy="remote-lan-generate" @click="onLanGenerate">
-            {{ t('bd.lanInviteGenerate') }}
-          </button>
-        </div>
-      </div>
-      <div v-if="lanInvite && lanLink" class="bd-remote-qr" data-cy="remote-lan-invite">
-        <div class="bd-remote-qr__content">
-          <div class="bd-remote-field">
-            <span class="bd-remote-label">{{ t('bd.lanInviteLinkLabel') }}</span>
-            <p class="bd-mono bd-remote-url" data-cy="remote-lan-url" :title="lanLink">{{ lanLink }}</p>
-          </div>
-          <div class="bd-ctl bd-remote-qr-actions">
-            <button class="bd-btn bd-pri" data-cy="remote-lan-copy" @click="onCopyLanLink">
-              {{ lanLinkCopied ? t('bd.lanInviteCopied') : t('bd.lanInviteCopy') }}
-            </button>
-            <button class="bd-btn" :disabled="lanLoading" data-cy="remote-lan-regen" @click="onLanGenerate">
-              {{ t('bd.lanInviteRegen') }}
-            </button>
-            <button class="bd-btn bd-dng" :disabled="lanLoading" data-cy="remote-lan-revoke" @click="onLanRevoke">
-              {{ t('bd.lanInviteRevoke') }}
-            </button>
-          </div>
-          <p v-if="!lanExpired" class="bd-remote-expiry" data-cy="remote-lan-exp">
-            {{ t('bd.lanInviteExp', { s: fmtMMSS(lanSecsLeft) }) }}
-          </p>
-          <p v-else class="bd-err" role="alert" data-cy="remote-lan-exp">{{ t('bd.lanInviteExpired') }}</p>
-        </div>
-      </div>
-
-      <h4 class="bd-remote-subheading">{{ t('bd.lanSessionsTitle') }}</h4>
-      <p v-if="!lanSessions.length" class="bd-hint" data-cy="remote-lan-sessions-empty">{{ t('bd.lanSessionsEmpty') }}</p>
-      <ul v-else class="bd-remote-list" data-cy="remote-lan-sessions">
-        <li v-for="s in lanSessions" :key="s.tokenPrefix" class="bd-remote-row bd-remote-session" data-cy="remote-lan-session-item">
-          <div class="bd-remote-row__info">
-            <b class="bd-remote-row__title bd-mono" :title="s.tokenPrefix">{{ s.tokenPrefix }}…</b>
-            <p class="bd-remote-agent" :title="s.ua || t('bd.remoteUiEmptyUa')">{{ s.ua || t('bd.remoteUiEmptyUa') }}</p>
-            <p class="bd-remote-meta">
-              <span class="bd-mono">{{ s.ip }}</span>
-              <span>{{ t('bd.lanSessionCreated', { date: formatDateTime(s.createdAt) }) }}</span>
-              <span>{{ t('bd.lanSessionExpires', { date: formatDateTime(s.exp) }) }}</span>
-            </p>
-            <span v-if="s.revoked" class="bd-tag-def">{{ t('bd.lanSessionRevoked') }}</span>
-          </div>
-          <div class="bd-remote-row__actions">
-            <button
-              class="bd-remote-revoke"
-              :disabled="s.revoked || lanLoading"
-              :aria-label="`${t('bd.lanSessionRevoke')} ${s.tokenPrefix}`"
-              :title="t('bd.lanSessionRevoke')"
-              data-cy="remote-lan-session-revoke"
-              :data-prefix="s.tokenPrefix"
-              @click="onLanRevokeSession(s.tokenPrefix)"
-            >
-              <ShieldOff :size="16" aria-hidden="true" />
-              {{ t('bd.lanSessionRevoke') }}
-            </button>
-          </div>
-        </li>
-      </ul>
-      <p v-if="lanError" class="bd-err" role="alert" data-cy="remote-lan-error">{{ lanError }}</p>
-
-      <h4 class="bd-remote-subheading">{{ t('bd.browsersTitle') }}</h4>
-      <p class="bd-sub">{{ t('bd.browsersSub') }}</p>
-      <p v-if="!knownBrowsers.length" class="bd-hint" data-cy="remote-browsers-empty">{{ t('bd.browsersEmpty') }}</p>
-      <ul v-else class="bd-remote-list" data-cy="remote-browsers">
-        <li v-for="b in knownBrowsers" :key="b.id" class="bd-remote-row" data-cy="remote-browser-item">
-          <div class="bd-remote-row__info">
-            <b class="bd-remote-row__title"><i class="bd-dot" :class="{ 'bd-ok': !!b.online }" :title="b.online ? t('bd.deviceOnline') : t('bd.deviceOffline')" aria-hidden="true"></i>{{ b.name }}</b>
-            <p class="bd-remote-meta"><span>{{ browserKindLabel(b) }}</span><span>{{ b.online ? t('bd.deviceOnline') : t('bd.deviceOffline') }}</span></p>
-            <span v-if="b.id === ownDeviceId" class="bd-tag-def">{{ t('bd.browserThis') }}</span>
-          </div>
-          <div v-if="b.id !== ownDeviceId" class="bd-remote-row__actions">
-            <button
-              class="bd-remote-revoke"
-              :title="t('bd.deviceForget')"
-              :aria-label="`${t('bd.deviceForget')}: ${b.name}`"
-              data-cy="remote-browser-forget"
-              :data-id="b.id"
-              @click="onForgetBrowser(b.id)"
-            >
-              <Trash2 :size="16" aria-hidden="true" />
-              {{ t('bd.deviceForget') }}
-            </button>
-          </div>
-        </li>
-      </ul>
-    </section>
-
-    <!-- Sección 2 — Enlazar otro BunDeck (emparejamiento daemon-daemon E2E) -->
+    <!-- Sección 3 — Enlazar otro BunDeck (emparejamiento daemon-daemon E2E) -->
     <section class="bd-card bd-remote-card" data-cy="remote-pair-section" aria-labelledby="bd-remote-pair-title">
       <h3 id="bd-remote-pair-title" class="bd-remote-heading">
         <Link2 :size="18" aria-hidden="true" />
@@ -1450,6 +1453,10 @@ onMounted(() => {
   mobileLike.value = isMobileLike()
   refresh().catch(() => {}).finally(() => { syncRelayForm() })
   loadLanSessions().catch(() => {})
+  // LAN primero por defecto: generar la invitación al abrir para que el
+  // QR/enlace local sea lo visible sin clic extra (best-effort, sin romper
+  // el resto del panel si falla).
+  onLanGenerate().catch(() => {})
   loadBrowsers().catch(() => {})
   connectWs()
   // En vivo: poll 5s + WS topic `remote` (si el composable lo soporta).

@@ -38,13 +38,25 @@
             :value="level"
             :aria-label="t('bd.diagLevel')"
             data-cy="diagnostics-level"
-            @change="level = ($event.target as HTMLSelectElement).value; loadLogs()"
+            @change="onLevelChange(($event.target as HTMLSelectElement).value)"
           >
             <option value="">{{ t('bd.diagAll') }}</option>
             <option value="info">info</option>
             <option value="warn">warn</option>
             <option value="error">error</option>
             <option value="debug">debug</option>
+          </select>
+          <select
+            class="bd-inp"
+            :value="String(pageSize)"
+            :aria-label="t('bd.diagPerPage')"
+            :title="t('bd.diagPerPage')"
+            data-cy="diagnostics-page-size"
+            @change="onPageSizeChange(+($event.target as HTMLSelectElement).value)"
+          >
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
           </select>
           <button class="bd-btn" data-cy="diagnostics-refresh" :disabled="busy" @click="refreshAll">
             {{ t('bd.diagRefresh') }}
@@ -55,7 +67,7 @@
         </div>
       </div>
       <p v-if="logsError" class="bd-err" role="alert">{{ logsError }}</p>
-      <p v-else-if="!logs.length && !busy" class="bd-hint" data-cy="diagnostics-logs-empty">
+      <p v-else-if="!total && !busy" class="bd-hint" data-cy="diagnostics-logs-empty">
         {{ t('bd.diagEmpty') }}
       </p>
       <ul v-else data-cy="diagnostics-logs" class="bd-diag-logs">
@@ -65,6 +77,37 @@
           <span class="bd-diag-msg">{{ l.message }}</span>
         </li>
       </ul>
+      <div v-if="total > 0" class="bd-diag-pager" data-cy="diagnostics-pager">
+        <div class="join" role="navigation" :aria-label="t('bd.diagLogs')">
+          <button
+            class="join-item btn btn-sm"
+            :disabled="busy || page <= 0"
+            data-cy="diagnostics-prev"
+            :aria-label="t('bd.diagPrev')"
+            @click="gotoPage(page - 1)"
+          >«</button>
+          <button
+            v-for="p in visiblePages"
+            :key="p"
+            class="join-item btn btn-sm"
+            :class="{ 'btn-active': p === page }"
+            :data-cy="`diagnostics-page-${p + 1}`"
+            :aria-label="`${p + 1}`"
+            :aria-current="p === page ? 'page' : undefined"
+            @click="gotoPage(p)"
+          >{{ p + 1 }}</button>
+          <button
+            class="join-item btn btn-sm"
+            :disabled="busy || page + 1 >= pageCount"
+            data-cy="diagnostics-next"
+            :aria-label="t('bd.diagNext')"
+            @click="gotoPage(page + 1)"
+          >»</button>
+        </div>
+        <span class="bd-diag-page" data-cy="diagnostics-page">
+          {{ t('bd.diagPage', { page: page + 1, pages: pageCount, total }) }}
+        </span>
+      </div>
     </section>
   </div>
 </template>
@@ -105,10 +148,54 @@ interface LogRow {
 }
 
 const services = ref<ServiceState[]>([])
-const logs = ref<LogRow[]>([])
+const allLogs = ref<LogRow[]>([])
 const logsError = ref('')
 const level = ref('')
 const busy = ref(false)
+
+// Paginación en memoria sobre la ventana cargada: se trae una ventana
+// amplia de ambas fuentes (/logs + /press-logs, ya fusionadas y ordenadas)
+// y se pagina en el cliente con tamaño de página configurable.
+const FETCH_LIMIT = 500
+const CACHE_MAX = 1000
+const page = ref(0)
+const pageSize = ref(50)
+
+const total = computed(() => allLogs.value.length)
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / Math.max(1, pageSize.value))))
+const logs = computed(() =>
+  allLogs.value.slice(page.value * pageSize.value, page.value * pageSize.value + pageSize.value)
+)
+/** Ventana de hasta 5 números de página alrededor de la actual. */
+const visiblePages = computed(() => {
+  const count = pageCount.value
+  const cur = Math.min(page.value, count - 1)
+  let start = Math.max(0, Math.min(cur - 2, count - 5))
+  const end = Math.min(count, start + 5)
+  start = Math.max(0, end - 5)
+  const out: number[] = []
+  for (let p = start; p < end; p++) out.push(p)
+  return out
+})
+
+const clampPage = () => {
+  page.value = Math.min(page.value, Math.max(0, pageCount.value - 1))
+}
+
+const gotoPage = (p: number) => {
+  page.value = Math.min(Math.max(0, p), Math.max(0, pageCount.value - 1))
+}
+
+const onLevelChange = (v: string) => {
+  level.value = v
+  page.value = 0
+  void loadLogs()
+}
+
+const onPageSizeChange = (v: number) => {
+  pageSize.value = Number.isFinite(v) && v > 0 ? Math.floor(v) : 50
+  page.value = 0
+}
 
 const apiFailed = computed(() => {
   const api = services.value.find((s) => s.id === 'api')
@@ -246,7 +333,7 @@ async function checkLan(): Promise<ServiceState> {
 async function loadLogs(): Promise<void> {
   logsError.value = ''
   try {
-    const q = level.value ? `?limit=100&level=${encodeURIComponent(level.value)}` : '?limit=100'
+    const q = level.value ? `?limit=${FETCH_LIMIT}&level=${encodeURIComponent(level.value)}` : `?limit=${FETCH_LIMIT}`
     // Registros clásicos + actividad por pulsación (la tabla button_press_logs
     // es la que SÍ se escribe en ambas vías, web y HW): se fusionan para que
     // el menú muestre actividad real aunque `logs` esté vacío.
@@ -262,17 +349,19 @@ async function loadLogs(): Promise<void> {
     const merged: LogRow[] = [...logsRes, ...pressRows]
       .filter((l) => !level.value || l.level === level.value)
       .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
-    logs.value = merged.slice(0, 100)
+    allLogs.value = merged.slice(0, CACHE_MAX)
+    clampPage()
   } catch (e) {
     logsError.value = fmtErr(e)
-    logs.value = []
+    allLogs.value = []
+    page.value = 0
   }
 }
 
 /** Una fila por (pulsación × acción): la actividad real de web y HW. */
 async function loadPressLogs(): Promise<LogRow[]> {
   try {
-    const { res } = await timedFetch(`${props.apiBase}/press-logs?limit=100`)
+    const { res } = await timedFetch(`${props.apiBase}/press-logs?limit=${FETCH_LIMIT}`)
     if (!res.ok) return []
     const data = await res.json()
     const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : [])
@@ -299,7 +388,8 @@ const onLiveLog = (e: Event) => {
     ts: typeof p?.ts === 'number' ? p.ts : Date.now(),
   }
   if (level.value && row.level !== level.value) return
-  logs.value = [row, ...logs.value].slice(0, 100)
+  allLogs.value = [row, ...allLogs.value].slice(0, CACHE_MAX)
+  clampPage()
 }
 
 async function refreshAll(): Promise<void> {
@@ -384,5 +474,17 @@ defineExpose({ refresh: refreshAll })
 }
 .bd-diag-msg {
   word-break: break-word;
+}
+.bd-diag-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.bd-diag-page {
+  font-size: 12px;
+  opacity: 0.75;
+  white-space: nowrap;
 }
 </style>

@@ -102,8 +102,11 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
 
-    // Pestaña internet por defecto.
+    // Pestaña internet disponible (la inicial es la local).
     expect(wrapper.find('[data-cy="qr-tab-internet"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="qr-internet-img"]').exists()).toBe(true)
 
@@ -119,6 +122,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
 
     await wrapper.find('[data-cy="qr-internet-copy"]').trigger('click')
     await flushPromises()
@@ -131,6 +137,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     // showModal no existe en jsdom: stub + propiedad open para activar el flujo.
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
+    await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
     await flushPromises()
     // El pendiente llega despues: el watcher lo pone en cola y abre el dialogo.
     mockPending.value = [{ reqId: 'req-9', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
@@ -149,6 +158,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-cy="qr-internet-tunnel-down"]').exists()).toBe(true)
     wrapper.unmount()
@@ -159,6 +171,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-cy="qr-internet-tunnel-down"]').exists()).toBe(false)
     wrapper.unmount()
@@ -168,6 +183,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     const wrapper = mount(QrDialog)
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
+    await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
     await flushPromises()
     const IPAD_UA =
       'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
@@ -201,6 +219,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
     mockPending.value = [{ reqId: 'req-10', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
 
@@ -228,6 +249,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     const wrapper = mount(QrDialog)
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
+    await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
     await flushPromises()
     mockPending.value = [{ reqId: 'req-race', urlCode: 'AbC123xYz', ua: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
@@ -275,6 +299,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
     mockPending.value = [{ reqId: 'req-20', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
     expect(wrapper.find('[data-cy="qr-internet-pending"]').exists()).toBe(true)
@@ -298,6 +325,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
     mockPending.value = [{ reqId: 'req-21', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
     expect(wrapper.find('[data-cy="qr-internet-pending"]').exists()).toBe(true)
@@ -317,6 +347,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
     mockPending.value = [{ reqId: 'req-22', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
 
@@ -334,6 +367,9 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
     wrapper.findAll('dialog').forEach((d) => stubDialog(d.element as HTMLDialogElement))
     await (wrapper.vm as any).show()
     await flushPromises()
+    // La pestaña inicial es la local: pasar a internet para este flujo.
+    await wrapper.find('[data-cy="qr-tab-internet"]').trigger('click')
+    await flushPromises()
     mockPending.value = [{ reqId: 'req-23', urlCode: 'AbC123xYz', ua: 'iPad', ip: '9.9.9.9', createdAt: Date.now() }]
     await flushPromises()
 
@@ -343,6 +379,17 @@ describe('QrDialog pestaña internet: URL visible sin cámara', () => {
 
     expect(mockAllowPending).toHaveBeenCalledWith('req-23')
     expect(mockRequestUiCode).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('por defecto abre en la pestaña local (LAN)', async () => {
+    const wrapper = mount(QrDialog)
+    stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
+    await (wrapper.vm as any).show()
+    await flushPromises()
+
+    expect(wrapper.find('[data-cy="qr-tab-local"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-cy="qr-internet-img"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

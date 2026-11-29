@@ -258,7 +258,7 @@ interface Emits {
 const emit = defineEmits<Emits>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
-const tab = ref<'local' | 'internet'>('internet')
+const tab = ref<'local' | 'internet'>('local')
 const networkUrl = ref('')
 const loading = ref(true)
 
@@ -797,6 +797,12 @@ const getLocalIP = () => {
     getDaemonLanIp().then((daemonIp) => {
       if (daemonIp) {
         resolve(daemonIp)
+        return
+      }
+      // Sin WebRTC (jsdom/SSR): rechazar para que el llamador use el
+      // fallback (origen actual) en vez de dejar la promesa colgada.
+      if (typeof RTCPeerConnection === 'undefined') {
+        reject(new Error('Sin WebRTC: no se puede detectar la IP local'))
         return
       }
       const pc = new RTCPeerConnection({ iceServers: [] })
