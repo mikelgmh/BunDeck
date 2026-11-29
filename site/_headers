@@ -3,7 +3,15 @@
   Cache-Control: public, max-age=31536000, immutable
 /
   Cache-Control: public, max-age=300
+/security
+  Cache-Control: public, max-age=300
+/security.html
+  Cache-Control: public, max-age=300
 /features
   Cache-Control: public, max-age=300
 /features.html
+  Cache-Control: public, max-age=300
+/styles.css
+  Cache-Control: public, max-age=300
+/app.js
   Cache-Control: public, max-age=300
