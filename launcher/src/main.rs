@@ -208,6 +208,17 @@ fn acquire_single_instance(interactive: bool) -> Option<instance::InstanceLock> 
         return Some(lock);
     }
 
+    // Ventana crítica del self-update: el PID visible puede ser el launcher
+    // recién relanzado por `bundeck-updater`, no una instancia colgada. Ofrecer
+    // "cerrar y arrancar" aquí mata al nuevo y deja un daemon huérfano en
+    // :3001 → "se abre y se cierra solo, y ya no abre". Se informa y se sale
+    // sin taskkill.
+    if updater::self_update_in_progress(&updater::install_root()) {
+        persist_update_log("Segunda instancia durante self-update: se evita el reemplazo para no matar al recién relanzado.");
+        show_instance_message(strings::get("dlg.updating"), false, interactive);
+        return None;
+    }
+
     let Some(existing) = lock.existing_instance().cloned() else {
         // Sin metadata legible no se puede matar nada con seguridad: el mutex
         // puede estar en manos de un arranque a medias (p. ej. el helper del
@@ -3340,7 +3351,10 @@ fn title_chrome(
 fn pending_update_for_startup() -> Option<String> {
     let root = updater::install_root();
     let pending = updater::pending_update_version()?;
+    // Usa recovery: un `active.json` corrupto (kill durante write_active) no
+    // debe interpretarse como "0.0.0" y borrar el stage bueno.
     let current = monitor::installed_version()
+        .or_else(|| updater::active_version_or_recover(&root))
         .or_else(|| updater::active_version(&root))
         .unwrap_or_else(|| "0.0.0".to_string());
 
@@ -3388,6 +3402,39 @@ fn main() {
         }
         return;
     };
+    // Repara un `active.json` corrupto (kill durante el update) antes de
+    // resolver el daemon: sin esto el arranque se queda sin daemon y el panel
+    // "se abre y se cierra solo" de forma permanente.
+    {
+        let root = updater::install_root();
+        if updater::active_version(&root).is_none() {
+            if let Some(fixed) = updater::ensure_active_sane(&root) {
+                persist_update_log(&format!("active.json reparado al arranque: v{fixed}"));
+            }
+        }
+        // El self-update terminó (somos el dueño del mutex): el daemon aún
+        // puede estar arrancando, así que se limpia el lock en fondo cuando la
+        // API confirme la versión activa, con tope de 90s. Mientras tanto, una
+        // segunda instancia verá "actualización en curso" en vez de matar.
+        std::thread::spawn(move || {
+            for _ in 0..90 {
+                let expected =
+                    updater::active_version_or_recover(&root).or_else(|| updater::active_version(&root));
+                if let (Some(exp), Some(inst)) = (expected, monitor::installed_version()) {
+                    if exp == inst {
+                        updater::clear_self_update_lock(&root);
+                        persist_update_log(&format!("self-update completado: v{exp} en línea."));
+                        return;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            // Fallback: si la API nunca confirmó pero el helper ya murió, el
+            // TTL del lock (10min) lo invalida solo; se intenta limpiar igual
+            // para no alargar el modo "updating".
+            updater::clear_self_update_lock(&root);
+        });
+    }
     #[cfg(windows)]
     if interactive {
         prepare_existing_server(interactive);

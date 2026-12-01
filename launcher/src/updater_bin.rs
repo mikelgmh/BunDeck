@@ -189,6 +189,21 @@ fn main() {
     let dest = target.unwrap_or_else(|| root.join(format!("bundeck-launcher{exe_suffix}")));
     log(&root, &format!("Esperando al launcher PID {pid} para instalar {version}."));
 
+    // Refresca el lock para que un doble-clic durante la copia/relanzamiento
+    // siga viendo "actualización en curso" y no ofrezca matar al nuevo.
+    let _ = std::fs::write(
+        root.join("self-update.lock"),
+        serde_json::json!({
+            "version": version,
+            "pid": pid,
+            "ts": std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        })
+        .to_string(),
+    );
+
     // Espera a que el launcher salga (máx ~30s).
     for _ in 0..150 {
         if !pid_alive(pid) {

@@ -259,6 +259,19 @@ struct ActiveDoc {
 }
 
 const PENDING_UPDATE_FILE: &str = "pending-update.json";
+const SELF_UPDATE_LOCK_FILE: &str = "self-update.lock";
+/// El lock del self-update se considera vigente este tiempo: cubre la ventana
+/// helper-mata-viejo → copia → relanza (≈10-40s) más el doble-clic impaciente.
+/// Pasado este tiempo se trata como stale (crash del helper) y se ignora.
+const SELF_UPDATE_LOCK_TTL_SECS: u64 = 10 * 60;
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+struct SelfUpdateLockDoc {
+    version: String,
+    pid: u32,
+    /// epoch secs cuando el launcher viejo hizo handoff.
+    ts: u64,
+}
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 struct PendingUpdateDoc {
@@ -266,9 +279,141 @@ struct PendingUpdateDoc {
 }
 
 /// Versión activa según `active.json` (None si instalación legacy sin migrar).
+/// No hace recovery aquí: usa `active_version_or_recover` cuando necesites
+/// arrancar el daemon (un `active.json` truncado no debe brickar el arranque).
 pub fn active_version(root: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(active_file(root)).ok()?;
     serde_json::from_str::<ActiveDoc>(&raw).ok().map(|d| d.version)
+}
+
+/// Mejor esfuerzo de recuperación cuando `active.json` está corrupto o apunta
+/// a un stage incompleto: prueba `.bak`, y si no, la versión completa más alta
+/// en `versions/` (evita el brick "abre y se cierra, y ya no abre").
+pub fn active_version_or_recover(root: &Path) -> Option<String> {
+    if let Some(v) = active_version(root) {
+        if staged_update_is_complete(root, &v) || !versions_dir(root).join(&v).exists() {
+            // Si el dir ni existe (legacy sin migrar) se devuelve igual para
+            // no cambiar el camino legacy; si existe pero incompleto, se sigue
+            // buscando un stage completo abajo.
+            if staged_update_is_complete(root, &v) {
+                return Some(v);
+            }
+            // Existe pero incompleto: sigue al fallback.
+        } else {
+            return Some(v);
+        }
+    }
+    // Backup de la escritura anterior.
+    if let Ok(raw) = std::fs::read_to_string(root.join("active.json.bak")) {
+        if let Ok(doc) = serde_json::from_str::<ActiveDoc>(&raw) {
+            if staged_update_is_complete(root, &doc.version) {
+                let _ = std::fs::copy(root.join("active.json.bak"), active_file(root));
+                return Some(doc.version);
+            }
+        }
+    }
+    best_complete_version(root)
+}
+
+/// Versión completa más alta en `versions/` (stage íntegro con daemon+cli+
+/// launcher+updater+web-dist). Usado como fallback cuando `active.json` está
+/// corrupto: nunca debe devolver una versión a medias.
+pub fn best_complete_version(root: &Path) -> Option<String> {
+    let dir = versions_dir(root);
+    let mut vers: Vec<String> = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter(|e| e.path().is_dir())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| valid_version_name(n))
+                .filter(|n| staged_update_is_complete(root, n))
+                .collect()
+        })
+        .unwrap_or_default();
+    vers.sort_by(|a, b| cmp_versions(a, b));
+    vers.pop()
+}
+
+/// ¿Hay un self-update del launcher en curso? (lock reciente o helper vivo).
+/// Mientras sea true, una segunda instancia NO debe ofrecer "cerrar y arrancar":
+/// el PID que ve es el recién relanzado por el helper, y el Sí lo mata.
+pub fn self_update_in_progress(root: &Path) -> bool {
+    if self_update_lock_recent(root) {
+        return true;
+    }
+    updater_process_alive()
+}
+
+fn self_update_lock_recent(root: &Path) -> bool {
+    let raw = match std::fs::read_to_string(root.join(SELF_UPDATE_LOCK_FILE)) {
+        Ok(r) => r,
+        Err(_) => return false,
+    };
+    let doc: SelfUpdateLockDoc = match serde_json::from_str(&raw) {
+        Ok(d) => d,
+        Err(_) => return false,
+    };
+    if !valid_version_name(&doc.version) {
+        return false;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    now.saturating_sub(doc.ts) <= SELF_UPDATE_LOCK_TTL_SECS
+}
+
+/// Marca el inicio del self-update (lo llama el launcher viejo justo antes de
+/// spawnear al helper). El launcher nuevo lo limpia al arrancar con éxito.
+pub fn mark_self_update_started(root: &Path, version: &str) {
+    if !valid_version_name(version) {
+        return;
+    }
+    let doc = SelfUpdateLockDoc {
+        version: version.to_string(),
+        pid: std::process::id(),
+        ts: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    };
+    if let Ok(data) = serde_json::to_vec(&doc) {
+        let _ = std::fs::write(root.join(SELF_UPDATE_LOCK_FILE), data);
+    }
+}
+
+pub fn clear_self_update_lock(root: &Path) {
+    let _ = std::fs::remove_file(root.join(SELF_UPDATE_LOCK_FILE));
+}
+
+/// ¿Sigue vivo el helper `bundeck-updater`? Si es así, el mutex ocupado es su
+/// relanzamiento, no una instancia colgada: no ofrecer kill.
+fn updater_process_alive() -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq bundeck-updater.exe", "/FO", "CSV", "/NH"])
+            .creation_flags(0x08000000)
+            .output();
+        match out {
+            Ok(o) => {
+                let txt = String::from_utf8_lossy(&o.stdout);
+                txt.lines().any(|l| {
+                    l.to_lowercase().contains("bundeck-updater.exe")
+                })
+            }
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("pgrep")
+            .args(["-x", "bundeck-updater"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
 }
 
 fn pending_update_path(root: &Path) -> PathBuf {
@@ -371,9 +516,23 @@ fn write_active(root: &Path, version: &str) -> Result<(), String> {
         version: version.to_string(),
     };
     let tmp = root.join("active.json.tmp");
+    let dest = active_file(root);
     let data = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+    // Backup del anterior válido: si el rename se interrumpe (kill durante el
+    // update), el próximo arranque puede recuperar desde `.bak` en vez de
+    // quedarse con un `active.json` a medias = brick "abre y se cierra".
+    if let Ok(raw) = std::fs::read_to_string(&dest) {
+        if serde_json::from_str::<ActiveDoc>(&raw).is_ok() {
+            let _ = std::fs::write(root.join("active.json.bak"), raw);
+        }
+    }
     std::fs::write(&tmp, data).map_err(|e| friendly_fs_error(root, "activar versión", e))?;
-    std::fs::rename(&tmp, active_file(root)).map_err(|e| friendly_fs_error(root, "activar versión", e))?;
+    // En Windows `rename` falla si el destino existe y hay un lector con el
+    // fichero abierto: se borra primero el destino (ya respaldado arriba).
+    if dest.exists() {
+        let _ = std::fs::remove_file(&dest);
+    }
+    std::fs::rename(&tmp, &dest).map_err(|e| friendly_fs_error(root, "activar versión", e))?;
     Ok(())
 }
 
@@ -401,6 +560,7 @@ fn legacy_daemon_next_to_launcher(root: &Path) -> Option<PathBuf> {
 
 /// Resuelve el exe del daemon: `versions/<activa>/` > legacy plano > None.
 /// (El modo dev —`bun run daemon/src/server.ts`— lo decide `monitor`, no aquí.)
+/// Usa recovery ante `active.json` corrupto para no brickar el arranque.
 pub fn resolve_daemon_exe() -> Option<PathBuf> {
     if let Ok(o) = std::env::var("BUNDECK_DAEMON_EXE") {
         let p = PathBuf::from(o);
@@ -409,7 +569,7 @@ pub fn resolve_daemon_exe() -> Option<PathBuf> {
         }
     }
     let root = install_root();
-    if let Some(v) = active_version(&root) {
+    if let Some(v) = active_version_or_recover(&root) {
         let c = versions_dir(&root).join(&v).join(daemon_file_name());
         if c.is_file() {
             return Some(c);
@@ -419,9 +579,10 @@ pub fn resolve_daemon_exe() -> Option<PathBuf> {
 }
 
 /// Resuelve `web-dist/`: `versions/<activa>/` > plano junto al exe.
+/// Usa recovery ante `active.json` corrupto.
 pub fn resolve_web_dist() -> Option<PathBuf> {
     let root = install_root();
-    if let Some(v) = active_version(&root) {
+    if let Some(v) = active_version_or_recover(&root) {
         let c = versions_dir(&root).join(&v).join("web-dist");
         if c.is_dir() {
             return Some(c);
@@ -826,14 +987,17 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
     log("Deteniendo daemon actual…".to_string());
     let _ = super::monitor::shutdown_daemon();
     // Orden estricto: no se toca active.json hasta que TODO el stack
-    // (API + WS + frontend embebido) esté caído. Antes solo se esperaba
-    // /health 4s y el frontal podía seguir sirviendo el bundle viejo.
+    // (API + WS + frontend embebido) esté caído. Antes solo se avisaba y se
+    // seguía, y el health-check posterior veía al daemon VIEJO aún con el
+    // puerto ocupado → rollback falso y `active.json` apuntando a una versión
+    // que nunca arrancó (bucle "abre y se cierra").
     super::monitor::wait_for_stack_down();
     if !super::monitor::stack_down() {
-        log("Aviso: algún servicio sigue respondiendo; sigo de todos modos.".to_string());
-    } else {
-        log("Stack detenido (API + WS + frontend caídos).".to_string());
+        return Err(
+            "el daemon anterior sigue ocupando los puertos tras 20s; abortado sin tocar active.json (reintenta en unos segundos)".to_string(),
+        );
     }
+    log("Stack detenido (API + WS + frontend caídos).".to_string());
 
     log(format!("Activando versión {version}…"));
 
@@ -861,6 +1025,10 @@ fn activate_staged_and_verify(
     launch_and_wait: &mut dyn FnMut(&str, &mut dyn FnMut(String)) -> Result<(), String>,
 ) -> Result<(), String> {
     log("Arrancando daemon nuevo…".to_string());
+    // Guarda el contenido previo para poder restaurarlo byte a byte si el
+    // health-check falla (un `write_active(prev)` con `prev=None` dejaría un
+    // `active.json` roto sin vuelta atrás).
+    let prev_raw = std::fs::read_to_string(active_file(root)).ok();
     write_active(root, version)?;
     match launch_and_wait(version, log) {
         Ok(()) => {
@@ -884,6 +1052,14 @@ fn activate_staged_and_verify(
                         "update a {version} falló ({reason}) y el rollback a {prev} también falló ({rollback_reason})"
                     )),
                 };
+            }
+            // Sin versión anterior: no dejar `active.json` apuntando a la
+            // versión rota (brick permanente). Restaura el fichero previo si
+            // existía, o elimínalo para volver al camino legacy.
+            if let Some(raw) = prev_raw {
+                let _ = std::fs::write(active_file(root), raw);
+            } else {
+                let _ = std::fs::remove_file(active_file(root));
             }
             clear_pending_update(root, version);
             Err(format!(
@@ -923,6 +1099,24 @@ fn wait_for_api_version(expected: &str) -> Result<(), String> {
         )),
         None => Err("la API no respondió con una versión válida".to_string()),
     }
+}
+
+/// Si `active.json` falta, está corrupto o apunta a un stage incompleto pero
+/// hay un stage completo en `versions/`, lo repara escribiendo el mejor
+/// candidato. Devuelve la versión activa sana (o None si no hay nada que
+/// reparar). Evita el brick permanente tras un kill durante `write_active`.
+pub fn ensure_active_sane(root: &Path) -> Option<String> {
+    if let Some(v) = active_version(root) {
+        if staged_update_is_complete(root, &v) {
+            return Some(v);
+        }
+        // Activa apunta a algo incompleto: intenta recuperar.
+    }
+    if let Some(best) = active_version_or_recover(root) {
+        let _ = write_active(root, &best);
+        return Some(best);
+    }
+    None
 }
 
 /// Mueve una instalación plana legacy a `versions/<instalada>/`.
@@ -1023,6 +1217,9 @@ pub fn helper_path() -> Option<PathBuf> {
 /// Lanza el helper para reemplazar el launcher en caliente y sale.
 /// El helper espera a que este pid muera, copia
 /// `versions/<ver>/bundeck-launcher` sobre el exe actual y relanza.
+/// Deja un lock `self-update.lock` para que un doble-clic impaciente durante
+/// la ventana del helper no ofrezca "cerrar y arrancar" (mataría al recién
+/// relanzado).
 pub fn handoff_self_update(version: &str) -> Result<(), String> {
     let helper = helper_path().ok_or_else(|| "sin helper bundeck-updater".to_string())?;
     let root = install_root();
@@ -1032,6 +1229,7 @@ pub fn handoff_self_update(version: &str) -> Result<(), String> {
     if !staged.is_file() {
         return Err("el bundle no trae nuevo launcher".to_string());
     }
+    mark_self_update_started(&root, version);
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let pid = std::process::id();
     let mut cmd = std::process::Command::new(&helper);

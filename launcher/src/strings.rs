@@ -358,6 +358,12 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "dlg.lock_timeout") => {
             "La instancia anterior no liberó el control a tiempo. No se inició una segunda copia."
         }
+        (Lang::En, "dlg.updating") => {
+            "BunDeck is finishing an update and will reopen on its own.\n\nPlease wait a few seconds instead of opening another copy (closing it now would interrupt the update)."
+        }
+        (Lang::Es, "dlg.updating") => {
+            "BunDeck está terminando una actualización y se reabrirá solo.\n\nEspera unos segundos en vez de abrir otra copia (cerrarlo ahora interrumpiría la actualización)."
+        }
         // Servidor ya activo (prepare_existing_server).
         (Lang::En, "dlg.server_active_port") => " on :{port}",
         (Lang::Es, "dlg.server_active_port") => " en :{port}",
@@ -507,6 +513,7 @@ mod tests {
             "dlg.replace_ask",
             "dlg.could_not_close",
             "dlg.lock_timeout",
+            "dlg.updating",
             "dlg.server_active_port",
             "dlg.server_active",
             "dlg.server_dev_mode",
