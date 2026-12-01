@@ -109,7 +109,7 @@ describe('SchemaForm opciones dinámicas (optionsFrom)', () => {
       props: { ...dynProps, modelValue: { entityId: 'light.comedor', action: 'open' } }
     })
     await flushPromises()
-    expect(wrapper.text()).toContain('no es compatible con light.comedor')
+    expect(wrapper.text()).toContain('is not compatible with light.comedor')
   })
 
   it('si la lista falla, deja escribir a mano y lo indica', async () => {
@@ -120,7 +120,7 @@ describe('SchemaForm opciones dinámicas (optionsFrom)', () => {
     const wrapper = mount(SchemaForm, { props: { ...dynProps } })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('escribir el valor a mano')
+    expect(wrapper.text()).toContain('You can type the value manually')
     const input = wrapper.find('input#sf-entityId')
     expect(input.exists()).toBe(true)
     await input.setValue('light.manual')
@@ -161,7 +161,7 @@ describe('SchemaForm selector lazy (muchas entidades)', () => {
     expect(wrapper.findAll('[data-cy="sf-dyn-opt"]')).toHaveLength(50)
     const more = wrapper.find('[data-cy="sf-dyn-more"]')
     expect(more.exists()).toBe(true)
-    expect(more.text()).toContain('70 restantes')
+    expect(more.text()).toContain('70 remaining')
     await more.trigger('click')
     expect(wrapper.findAll('[data-cy="sf-dyn-opt"]')).toHaveLength(100)
     wrapper.unmount()

@@ -4,7 +4,7 @@
     <div>
       
       <div v-if="availableActions.length === 0" class="text-[13px] text-base-content/50 px-1">
-        No hay acciones disponibles
+        {{ isEs ? 'No hay acciones disponibles' : 'No actions available' }}
       </div>
       <div v-else class="grid grid-cols-1 gap-2">
         <div
@@ -68,6 +68,9 @@ import { usePluginLocale } from '../composables/usePluginLocale'
 
 const { currentLocale, localizeActionField } = usePluginLocale()
 
+/** Empty-state copy follows the effective locale (English default). */
+const isEs = computed(() => String(currentLocale.value || 'en').toLowerCase().startsWith('es'))
+
 interface Props {
   plugins: any[]
   searchQuery?: string
@@ -106,7 +109,7 @@ const availableActions = computed(() => {
         actions.push({
           type: `${pluginId}.${actionId}`,
           name: localizeActionField(actionData, 'name', currentLocale.value, actionId),
-          description: localizeActionField(actionData, 'description', currentLocale.value, `Acción ${actionId}`),
+          description: localizeActionField(actionData, 'description', currentLocale.value, `${String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'Acción' : 'Action'} ${actionId}`),
           icon
         })
       })

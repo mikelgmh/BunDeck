@@ -33,8 +33,8 @@
           <button
             @click="fetchDynamicOptions()"
             class="bd-btn"
-            :title="'Recargar lista'"
-            :aria-label="'Recargar lista de ' + (property.title || propKey)"
+            :title="es ? 'Recargar lista' : 'Reload list'"
+            :aria-label="(es ? 'Recargar lista de ' : 'Reload options for ') + (property.title || propKey)"
             data-swapy-no-drag
             :disabled="dynLoading"
           >
@@ -44,8 +44,8 @@
             v-if="property.ui?.component === 'file'"
             @click="openFileDialog(propKey)"
             class="bd-btn"
-            title="Seleccionar archivo"
-            :aria-label="'Seleccionar archivo: ' + (property.title || propKey)"
+            :title="es ? 'Seleccionar archivo' : 'Select file'"
+            :aria-label="(es ? 'Seleccionar archivo: ' : 'Select file: ') + (property.title || propKey)"
             data-swapy-no-drag
           >
             <component :is="FolderOpen" :size="16" stroke-width="1.75" aria-hidden="true" />
@@ -74,13 +74,13 @@
           data-swapy-no-drag
           @click="dynShowMore"
         >
-          Mostrar más ({{ dynRemaining }} restantes)
+          {{ es ? 'Mostrar más' : 'Show more' }} ({{ dynRemaining }} {{ es ? 'restantes' : 'remaining' }})
         </button>
-        <p v-if="dynLoading" class="bd-hint">Cargando lista…</p>
-        <p v-else-if="dynError" class="bd-hint">No se pudo cargar la lista ({{ dynError }}). Puedes escribir el valor a mano.</p>
-        <p v-if="dynNeedsPluginConfig" class="bd-hint" data-cy="sf-dyn-config-hint">Configura la conexión en los ajustes del plugin (menú ⋯) y pulsa Recargar lista.</p>
+        <p v-if="dynLoading" class="bd-hint">{{ es ? 'Cargando lista…' : 'Loading list…' }}</p>
+        <p v-else-if="dynError" class="bd-hint">{{ (es ? 'No se pudo cargar la lista (' : 'Could not load the list (') + dynError + (es ? '). Puedes escribir el valor a mano.' : '). You can type the value manually.') }}</p>
+        <p v-if="dynNeedsPluginConfig" class="bd-hint" data-cy="sf-dyn-config-hint">{{ es ? 'Configura la conexión en los ajustes del plugin (menú ⋯) y pulsa Recargar lista.' : 'Configure the connection in the plugin settings (⋯ menu) and press Reload list.' }}</p>
         <p v-else-if="dynHint" class="bd-hint">{{ dynHint }}</p>
-        <p v-else-if="dynLoaded" class="bd-hint">{{ dynFilteredTotal }} opciones — mostrando {{ visibleDynOptions.length }}. Escribe para filtrar.</p>
+        <p v-else-if="dynLoaded" class="bd-hint">{{ dynFilteredTotal }} {{ es ? 'opciones — mostrando' : 'options — showing' }} {{ visibleDynOptions.length }}. {{ es ? 'Escribe para filtrar.' : 'Type to filter.' }}</p>
       </template>
 
       <!-- String input -->
@@ -155,7 +155,7 @@
           class="bd-inp"
           data-swapy-no-drag
         >
-          <option value="">{{ property.ui.placeholder || 'Seleccionar...' }}</option>
+          <option value="">{{ property.ui.placeholder || (es ? 'Seleccionar…' : 'Select…') }}</option>
           <option
             v-for="option in optionsFor(propKey, property)"
             :key="option.value"
@@ -184,8 +184,8 @@
           <button
             @click="openFileDialog(propKey)"
             class="bd-btn"
-            title="Seleccionar archivo"
-            :aria-label="'Seleccionar archivo: ' + (property.title || propKey)"
+            :title="es ? 'Seleccionar archivo' : 'Select file'"
+            :aria-label="(es ? 'Seleccionar archivo: ' : 'Select file: ') + (property.title || propKey)"
             data-swapy-no-drag
           >
             <component :is="FolderOpen" :size="16" stroke-width="1.75" aria-hidden="true" />
@@ -203,7 +203,7 @@
           class="bd-inp"
           data-swapy-no-drag
         >
-          <option value="">{{ property.ui.placeholder || 'Seleccionar página...' }}</option>
+          <option value="">{{ property.ui.placeholder || (es ? 'Seleccionar página…' : 'Select page…') }}</option>
           <option
             v-for="page in availablePages"
             :key="page.id"
@@ -213,7 +213,7 @@
           </option>
         </select>
         <p v-if="selectedPageName" class="bd-hint">
-          Navegará a: {{ selectedPageName }}
+          {{ es ? 'Navegará a:' : 'Will navigate to:' }} {{ selectedPageName }}
         </p>
       </template>
 
@@ -245,6 +245,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { FolderOpen, RefreshCw } from 'lucide-vue-next'
 import { getTunnelToken, tunnelApiBase } from '../composables/useTunnel'
+import { usePluginLocale } from '../composables/usePluginLocale'
+
+const { currentLocale } = usePluginLocale()
+/** Visible copy follows the effective locale (English default, like the rest of the app). */
+const es = computed(() => String(currentLocale.value || 'en').toLowerCase().startsWith('es'))
 
 interface SchemaProperty {
   type: string
@@ -449,7 +454,9 @@ const actionMismatch = computed(() => {
   const cur = props.modelValue?.['action']
   if (!acts || cur === undefined || cur === null || cur === '') return ''
   if (!acts.map(String).includes(String(cur))) {
-    return `«${actionLabelOf(String(cur))}» no es compatible con ${selectedDynOption.value?.value}`
+    return es.value
+      ? `«${actionLabelOf(String(cur))}» no es compatible con ${selectedDynOption.value?.value}`
+      : `«${actionLabelOf(String(cur))}» is not compatible with ${selectedDynOption.value?.value}`
   }
   return ''
 })
@@ -630,20 +637,28 @@ const openFileDialog = async (propKey: string) => {
         // Actualizar el campo con la ruta completa
         updateValue(propKey, result.path)
 
-        alert(`Archivo seleccionado exitosamente:\n\n${result.filename}\n\nRuta: ${result.path}`)
+        alert(es.value
+          ? `Archivo seleccionado exitosamente:\n\n${result.filename}\n\nRuta: ${result.path}`
+          : `File selected successfully:\n\n${result.filename}\n\nPath: ${result.path}`)
       }
       // Si el usuario canceló, no se muestra ningún mensaje de error
       return
     }
     if (response.status === 501) {
-      alert('El diálogo de archivos solo está disponible en este PC (sesión local). Escribe la ruta manualmente o elige un programa de la lista.')
+      alert(es.value
+        ? 'El diálogo de archivos solo está disponible en este PC (sesión local). Escribe la ruta manualmente o elige un programa de la lista.'
+        : 'The file dialog is only available on this PC (local session). Type the path manually or pick a program from the list.')
       return
     }
     console.error('❌ Error en selección de archivos:', response.status)
-    alert('Error al abrir el diálogo de selección de archivos. Verifica que el daemon esté ejecutándose.')
+    alert(es.value
+      ? 'Error al abrir el diálogo de selección de archivos. Verifica que el daemon esté ejecutándose.'
+      : 'Could not open the file picker. Make sure the daemon is running.')
   } catch (error) {
     console.error('❌ Error de conexión:', error)
-    alert(`Error de conexión: ${error instanceof Error ? error.message : 'Error desconocido'}. Verifica que el daemon esté ejecutándose.`)
+    alert(es.value
+      ? `Error de conexión: ${error instanceof Error ? error.message : 'Error desconocido'}. Verifica que el daemon esté ejecutándose.`
+      : `Connection error: ${error instanceof Error ? error.message : 'Unknown error'}. Make sure the daemon is running.`)
   }
 }
 </script>

@@ -31,19 +31,21 @@ function hasLanCookie(cookieHeader: string | null): boolean {
 }
 
 function lockPage(): string {
-  const title = 'Sin permiso — No permission';
+  const title = 'No permission — Sin permiso';
   const msg =
+    'No permission: ask the host to show you the QR from Settings → Remote access or via the QR button in the top bar, or to send you the invite link, and try again.';
+  const msgEs =
     'Sin permiso: entra con el QR del anfitrión. Pide al anfitrión que te lo enseñe desde Ajustes → Acceso remoto o con el botón de QR de la barra superior (Abrir en el móvil), o que te pase el enlace de invitación, y vuelve a intentarlo.';
   return (
-    `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+    `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${title}</title>` +
     `<style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;background:#111827;color:#f9fafb}` +
     `.card{max-width:26rem;padding:2rem;border:1px solid #374151;border-radius:1rem;background:#1f2937;text-align:center}` +
     `h1{font-size:1.25rem;margin:0 0 .5rem}p{color:#d1bebe;line-height:1.5}</style></head>` +
-    `<body data-cy="lan-denied"><div class="card"><h1>🔒 Sin permiso</h1>` +
+    `<body data-cy="lan-denied"><div class="card"><h1>🔒 No permission</h1>` +
     `<p>${msg}</p>` +
-    `<p lang="en">No permission: ask the host to show you the QR from Settings → Remote access or via the QR button in the top bar, or to send you the invite link, and try again.</p>` +
+    `<p lang="es">${msgEs}</p>` +
     `</div></body></html>`
   );
 }
