@@ -1,3 +1,20 @@
+# [1.30.0](https://github.com/mikelgmh/BunDeck/compare/v1.29.2...v1.30.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **site:** cache headers for security page, styles and app.js ([25ed1a1](https://github.com/mikelgmh/BunDeck/commit/25ed1a127e620a3d2799b2cb27cba104fdb18559))
+* **site:** match security section to approved mock (896px column, Inter/JetBrains Mono, hairline bento) ([a85a611](https://github.com/mikelgmh/BunDeck/commit/a85a611f1c9acef0a244e8cc2cf357bb4b82cb1f))
+* **site:** rebuild security section to match approved editorial mock ([b1491c4](https://github.com/mikelgmh/BunDeck/commit/b1491c40c123be24ccb98112bc19bd7424b6f0c4))
+* **site:** refresh security section, keep light palette ([f525523](https://github.com/mikelgmh/BunDeck/commit/f525523d1fa6b7df9463550b6bcbf7c8de0e947f))
+* **site:** stack security section title above content on all viewports ([8dea65b](https://github.com/mikelgmh/BunDeck/commit/8dea65bd955132bbde9169425980130824fb589c))
+
+
+### Features
+
+* **daemon:** ship native HID prebuilds so StreamDeck works in prod builds ([54549a9](https://github.com/mikelgmh/BunDeck/commit/54549a9689ad1304254f9b144c27973085054d55))
+* plugin defaults Tier 1+2, launcher service toggles, file-dialog, auto label/icon, drop waitMs, hide container actions ([6857027](https://github.com/mikelgmh/BunDeck/commit/6857027ef88781126709a356aa4040daa06454e1))
+
 ## [1.29.2](https://github.com/mikelgmh/BunDeck/compare/v1.29.1...v1.29.2) (2026-11-29)
 
 
