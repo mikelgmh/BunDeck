@@ -120,8 +120,11 @@ export function applyButtonDeleted(
 }
 
 /**
- * Aplica `buttons.reordered` con la lista del evento (el daemon ya manda
- * el orden final). Sin array en el payload → no manejado (recarga).
+ * Aplica `buttons.reordered` fusionando por id: si el payload cubre toda la
+ * vista se adopta tal cual (orden del daemon manda); si es parcial (solo los
+ * movidos) se actualiza posición/datos de esos sin tocar el resto.
+ * Un payload vacío o sin ids útiles jamás encoge la parrilla: se devuelve
+ * no-manejado para forzar la recarga completa (`GET /buttons`).
  */
 export function applyButtonsReordered(
   list: ButtonEntity[],
@@ -134,7 +137,27 @@ export function applyButtonsReordered(
     return { list, handled: pageId !== currentPageId }
   }
   if (!Array.isArray(payload?.buttons)) return { list, handled: false }
-  return { list: (payload.buttons as ButtonEntity[]).slice(), handled: true }
+  const incoming = (payload.buttons as ButtonEntity[]).filter(
+    (b) => b && typeof (b as any).id === 'string',
+  )
+  if (incoming.length === 0) return { list, handled: false }
+  const current = Array.isArray(list) ? list : []
+  const byId = new Map(incoming.map((b) => [(b as any).id as string, b]))
+  const coversAll = current.every(
+    (b) => b && typeof (b as any).id === 'string' && byId.has((b as any).id),
+  )
+  // Página completa: reemplazo total (también recoge altas).
+  if (coversAll) return { list: incoming.slice(), handled: true }
+  // Parcial: fusiona movidos, conserva el resto.
+  const next = current.map((b) =>
+    b && typeof (b as any).id === 'string' && byId.has((b as any).id)
+      ? byId.get((b as any).id)!
+      : b,
+  )
+  for (const b of incoming) {
+    if (!next.some((x) => x && (x as any).id === (b as any).id)) next.push(b)
+  }
+  return { list: next, handled: true }
 }
 
 /** Inserta o sustituye una página por id (eventos `page.created/updated`). */

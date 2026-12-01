@@ -111,6 +111,24 @@ describe('wsIncremental: botones sin refetch', () => {
     // Otra página → manejado sin tocar nada.
     expect(applyButtonsReordered(list, 'p1', { pageId: 'p2', buttons: [] }).handled).toBe(true)
   })
+
+  it('applyButtonsReordered parcial no encoge la vista (bug remoto)', () => {
+    const list = [btn('b1', 0, 'p1'), btn('b2', 1, 'p1'), btn('b3', 2, 'p1'), btn('b4', 3, 'p1')]
+    // El daemon mandaba solo los 2 movidos: el remoto los aplicaba como
+    // lista completa y el resto desaparecía.
+    const { list: next, handled } = applyButtonsReordered(list, 'p1', {
+      pageId: 'p1',
+      buttons: [btn('b2', 0, 'p1'), btn('b1', 1, 'p1')],
+    })
+    expect(handled).toBe(true)
+    expect(next.map((b) => b.id).sort()).toEqual(['b1', 'b2', 'b3', 'b4'])
+    const byId = new Map(next.map((b) => [b.id, b]))
+    expect(byId.get('b1')!.position).toBe(1)
+    expect(byId.get('b2')!.position).toBe(0)
+    expect(byId.get('b3')!.position).toBe(2)
+    // Payload vacío → no manejado (fuerza GET completo, no borra).
+    expect(applyButtonsReordered(list, 'p1', { pageId: 'p1', buttons: [] }).handled).toBe(false)
+  })
 })
 
 describe('wsIncremental: páginas sin refetch', () => {

@@ -1863,28 +1863,33 @@ export class DatabaseService {
   }
 
   createPage(page: Page): void {
-    // Check if a page with the same name already exists in this profile
-    const existingStmt = this.db.prepare('SELECT id FROM pages WHERE profile_id = ? AND name = ?');
-    const existing = existingStmt.get(page.profile_id, page.name);
-    
-    if (existing) {
-      throw new Error(`A page with the name "${page.name}" already exists in this profile`);
-    }
+    // Check+insert atómicos: dos POST concurrentes con el mismo nombre no
+    // deben colar dos filas (el check de nombre no es atómico por sí solo).
+    const tx = this.db.transaction(() => {
+      // Check if a page with the same name already exists in this profile
+      const existingStmt = this.db.prepare('SELECT id FROM pages WHERE profile_id = ? AND name = ?');
+      const existing = existingStmt.get(page.profile_id, page.name);
 
-    // Fase 1: valida el padre (misma profile, sin ciclos) antes de insertar.
-    if (page.parent_id !== undefined && page.parent_id !== null) {
-      this.assertValidPageParent(page.parent_id, page.profile_id, page.id);
-    }
-    
-    const stmt = this.db.prepare(`
-      INSERT INTO pages (id, profile_id, name, order_idx, is_folder, parent_id, grid_cols, grid_rows, data) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    stmt.run(
-      page.id, page.profile_id, page.name, page.order_idx, page.is_folder || 0,
-      page.parent_id ?? null, page.grid_cols ?? null, page.grid_rows ?? null,
-      JSON.stringify(normalizeJsonData(page.data))
-    );
+      if (existing) {
+        throw new Error(`A page with the name "${page.name}" already exists in this profile`);
+      }
+
+      // Fase 1: valida el padre (misma profile, sin ciclos) antes de insertar.
+      if (page.parent_id !== undefined && page.parent_id !== null) {
+        this.assertValidPageParent(page.parent_id, page.profile_id, page.id);
+      }
+
+      const stmt = this.db.prepare(`
+        INSERT INTO pages (id, profile_id, name, order_idx, is_folder, parent_id, grid_cols, grid_rows, data)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      stmt.run(
+        page.id, page.profile_id, page.name, page.order_idx, page.is_folder || 0,
+        page.parent_id ?? null, page.grid_cols ?? null, page.grid_rows ?? null,
+        JSON.stringify(normalizeJsonData(page.data))
+      );
+    });
+    tx();
   }
 
   updatePage(id: string, updates: Partial<Pick<Page, 'name' | 'order_idx' | 'is_folder' | 'data' | 'parent_id' | 'grid_cols' | 'grid_rows'>>): void {
@@ -2465,7 +2470,11 @@ export class DatabaseService {
     });
     tx();
 
-    return this.getButtonsByPage(pageId).filter(b => seenPos.has(b.position));
+    // La página COMPLETA en su orden final: el `order` de entrada suele ser
+    // parcial (solo los movidos) y tanto la respuesta HTTP como el broadcast
+    // `buttons.reordered` la consumen como lista de la vista (ver
+    // `applyButtonsReordered` en web). Filtrar por seenPos encogía el remoto.
+    return this.getButtonsByPage(pageId);
   }
 
   // Plugins

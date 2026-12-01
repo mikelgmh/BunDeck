@@ -20,6 +20,7 @@ import {
   applyButtonsReordered,
   applyPageDeleted as applyPageDeletedPayload,
   applyPagePayload,
+  upsertPage,
   buildExecuteManyBody,
   isBatchUnsupported,
   isDynamicDue,
@@ -2646,7 +2647,7 @@ export function useStreamDeck() {
         })
       })
 
-      currentPages.value.push(newPage)
+      currentPages.value = upsertPage(currentPages.value, newPage)
 
       // If it's not a folder, switch to it after a small delay to allow broadcasts to propagate
       if (!isFolder) {

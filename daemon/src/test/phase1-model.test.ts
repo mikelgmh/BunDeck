@@ -348,6 +348,44 @@ describe('Fase 1: compatibilidad API v1 intacta', () => {
     expect(db.getButton('p1-v1a')).toBeNull();
   });
 
+  it('reorderButtons con order parcial devuelve la página COMPLETA (no encoge al remoto)', () => {
+    db.createButton({ id: 'p1-v1c', page_id: 'p1-wpg', position: 10, data: { label: 'A' } } as any);
+    db.createButton({ id: 'p1-v1d', page_id: 'p1-wpg', position: 11, data: { label: 'B' } } as any);
+    db.createButton({ id: 'p1-v1e', page_id: 'p1-wpg', position: 12, data: { label: 'C' } } as any);
+    db.createButton({ id: 'p1-v1f', page_id: 'p1-wpg', position: 13, data: { label: 'D' } } as any);
+
+    // Swap parcial 10<->11: antes devolvía solo 2 botones y el remoto
+    // los aplicaba como página completa (el resto desaparecía).
+    const reordered = db.reorderButtons('p1-wpg', [
+      { id: 'p1-v1c', position: 11 },
+      { id: 'p1-v1d', position: 10 },
+    ]);
+    // La página completa (la comparte con otros tests: superconjunto).
+    const ids = reordered.map((b) => b.id);
+    for (const id of ['p1-v1c', 'p1-v1d', 'p1-v1e', 'p1-v1f']) {
+      expect(ids).toContain(id);
+    }
+    const byId = new Map(reordered.map((b) => [b.id, b]));
+    expect(byId.get('p1-v1c')!.position).toBe(11);
+    expect(byId.get('p1-v1d')!.position).toBe(10);
+    expect(byId.get('p1-v1e')!.position).toBe(12);
+
+    db.deleteButton('p1-v1c');
+    db.deleteButton('p1-v1d');
+    db.deleteButton('p1-v1e');
+    db.deleteButton('p1-v1f');
+  });
+
+  it('createPage con nombre duplicado lanza y no deja filas a medias', () => {
+    db.createPage({ id: 'p1-dupe-a', profile_id: 'p1-wpg', name: 'Duplicada', order_idx: 20, is_folder: 0, data: {} } as any);
+    expect(() =>
+      db.createPage({ id: 'p1-dupe-b', profile_id: 'p1-wpg', name: 'Duplicada', order_idx: 21, is_folder: 0, data: {} } as any)
+    ).toThrow(/already exists/);
+    // Solo la primera existe; el check+insert es atómico (transacción).
+    expect(db.getPage('p1-dupe-b')).toBeNull();
+    db.deletePage('p1-dupe-a');
+  });
+
   it('transaction() hace rollback ante un fallo a mitad del batch', () => {
     if (UNDER_MOCK) {
       // El mock ejecuta fn() sin transacción real: se verifica el throw,
