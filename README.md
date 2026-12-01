@@ -29,17 +29,17 @@ Automate apps, scripts, OBS, Spotify, Home Assistant, and media. Start at **[bun
 
 Choose your platform. All links resolve to the latest release.
 
-Desktop bundles ship daemon + panel + `bundeck-cli` + launcher, self-contained (no Node, Bun, or admin rights needed). macOS/Linux ship as managed bundles rather than native installers — same contents, installed by a script. Full steps, sizes, and uninstall: [docs/INSTALL.md](docs/INSTALL.md).
+Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + auto-updater, self-contained (no Node, Bun, or admin rights needed). ~150 MB on disk (Windows installer). macOS/Linux ship as managed bundles rather than native installers — same contents, installed by a script. Full steps, sizes, and uninstall: [docs/INSTALL.md](docs/INSTALL.md).
 
 | Windows | macOS | Linux |
 |---|---|---|
-| [**Download BunDeck-Setup.exe**](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe)<br>Per-user install, ~150 MB on disk | [**Download for macOS (x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Installs to `~/Applications/BunDeck` | [**Download for Linux (x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Installs to `~/.local/share/bundeck` |
+| [**Download BunDeck-Setup.exe**](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe)<br>Per-user install, ~150 MB on disk | [**Download for macOS (Intel x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Zip: `bundeck-v<version>-darwin-x64.zip` → `~/Applications/BunDeck` | [**Download for Linux (x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Zip: `bundeck-v<version>-linux-x64.zip` → `~/.local/share/bundeck` |
 
 - **Windows:** run the installer (no admin needed) — daemon + CLI + launcher + panel, with a system-tray icon.
-- **macOS:** download the bundle, run the install script — app lands in `~/Applications/BunDeck`.
-- **Linux:** download the bundle, run the install script — files land in `~/.local/share/bundeck`.
-- **Uninstall:** remove the app folder plus your data dir — step-by-step in [docs/INSTALL.md](docs/INSTALL.md).
-- **Requirements:** nothing else to install. Every bundle is self-contained (Bun runtime compiled in).
+- **macOS:** unzip the bundle to `~/Applications/BunDeck` and run `./bundeck-launcher` (Intel-only build for now — on Apple Silicon it runs via Rosetta 2; native arm64 is planned; no `.dmg` yet).
+- **Linux:** unzip the bundle to `~/.local/share/bundeck` and run `./bundeck-launcher` (no `.deb` yet). Full commands in [docs/INSTALL.md](docs/INSTALL.md).
+- **Uninstall:** quit from the status window/tray, then remove the app folder plus your data dir — step-by-step in [docs/INSTALL.md](docs/INSTALL.md).
+- **Requirements:** the core needs nothing else (Bun runtime compiled in). Only the optional Spotify login helper needs WebKitGTK system libs on minimal Linux distros — without them it falls back to browser login.
 
 - **macOS Gatekeeper:** builds aren't notarized yet — one-time right-click → Open approval per version.
 - **Updates:** the launcher checks at startup, downloads in the background, and prompts **Restart to update** (applied on next launch otherwise). Details: [UPDATE_SYSTEM.md](UPDATE_SYSTEM.md).
@@ -89,7 +89,7 @@ The panel is a local website: `http://localhost:3002` once installed. On your ph
 
 BunDeck is in **beta**: it works for daily use, but expect rough edges, changing APIs, and gaps. Concretely:
 
-- Managed bundles for macOS/Linux instead of native installers; macOS builds aren't notarized yet (one-time Gatekeeper approval per version).
+- Managed bundles for macOS/Linux instead of native installers (no `.dmg`/`.deb` yet); macOS builds are Intel-only (Apple Silicon via Rosetta 2, native arm64 planned) and aren't notarized yet (right-click → Open, one-time approval per version).
 - Remote access and the internet-exposed UI tunnel are functional but young — review [SECURITY.md](SECURITY.md) before exposing anything beyond your LAN.
 - Plugin ecosystem is small; external-plugin sandboxing exists but **treat external plugins as arbitrary code**.
 
