@@ -58,9 +58,19 @@ Docs shots live in `docs/shots/` (dashboard, editor, mobile `4321/use`).
 
 ## Commits & releases
 
-- Conventional Commits (`feat:`, `fix:`…). `semantic-release` on push to `master`:
+- **Language: English only** for commits, issues, PRs, and docs.
+  Past history contains some Spanish messages — left as-is on purpose
+  (rewriting published history would break clones, forks, and tags).
+  All new messages must be in English.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`…).
+  `semantic-release` on push to `master` decides the version bump from this:
   test → per-OS build (`bundeck-v*-<target>.zip` + Windows installer) →
   signed manifest → GitHub release.
+- Good: `fix(launcher): avoid apply-restart loop after auto-update`
+- Bad: `fix(launcher): evita bucle aplicar-reiniciar tras auto-update`
+- Good: `fix(web): daisyUI radios, Registry pagination, QR defaults to local`
+- Bad: `fix(web): radios con daisyUI, paginacion en Registro y QR por defecto en local`
+- Optional local template: `git config commit.template .gitmessage`
 - Don't commit `data/`, `*/dist/`, `daemon/web-dist/`, `*.exe`, `version.iss`.
 - Reset local state: `bun run clean` (wipes `data/db.sqlite*`).
 

@@ -1,0 +1,11 @@
+# Commit template — English only (history in Spanish is left as-is, do not rewrite).
+# Type: feat, fix, docs, test, chore, refactor, ci, perf
+# Scope examples: daemon, web, cli, launcher, site, relay, deps
+#
+# <type>(<scope>): <short imperative summary in English, max ~72 chars>
+#
+# Examples:
+#   fix(launcher): avoid apply-restart loop after auto-update
+#   fix(web): daisyUI radios, Registry pagination, QR defaults to local
+#
+# Body (optional): explain WHAT and WHY, in English.
