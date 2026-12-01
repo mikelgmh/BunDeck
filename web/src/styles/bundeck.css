@@ -1513,14 +1513,25 @@
     left: 8px;
     right: 8px;
     transform: none;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     width: auto;
     max-width: none;
     border-radius: 16px;
     gap: 8px;
     padding-left: 8px;
     padding-right: 8px;
+  }
+  /* La inferior vive abajo y la superior arriba: sin esto la de arriba
+     heredaba el `bottom` genérico y, con `top`+`bottom` a la vez, se
+     estiraba a todo el alto en vertical. */
+  .bundeck .kiosk-bar--bottom {
+    top: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .bundeck .kiosk-bar--top {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    padding-bottom: 8px;
   }
   .bundeck .kiosk-bar .kiosk-collapsible {
     gap: 8px;

@@ -1080,14 +1080,18 @@ function updateKioskGsFit() {
       }
       if (n > 0) extraH += stackGap * n
     }
-    // La kiosk-bar es fixed (overlay): el floor ya reserva aire abajo por
-    // CSS, pero el fit debe restarla del alto disponible o la última fila
-    // queda detrás de la barra y parece "cortada".
-    const bar = document.querySelector?.('.kiosk-bar') as HTMLElement | null
-    if (bar) {
-      const h = bar.getBoundingClientRect?.().height ?? 0
-      if (h > 0) extraH += h + 24
-      else extraH += 76
+    // Las kiosk-bar son overlay (fixed en desktop, absolute en móvil):
+    // el floor ya reserva aire por CSS, pero el fit debe restarlas del
+    // alto disponible o la última fila queda detrás y parece "cortada".
+    // Hay dos (navegación arriba + estado abajo): se suman las visibles.
+    const bars = document.querySelectorAll?.('.kiosk-bar:not(.is-collapsed)') ?? []
+    if (bars.length) {
+      let barsH = 0
+      bars.forEach?.((b) => {
+        barsH += (b as HTMLElement).getBoundingClientRect?.().height ?? 0
+      })
+      if (barsH > 0) extraH += barsH + 24 * bars.length
+      else extraH += 76 * bars.length
     }
   } catch { /* sin extra medible */ }
   const cols = Math.max(1, props.gridCols)
