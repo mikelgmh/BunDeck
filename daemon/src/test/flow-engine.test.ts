@@ -132,6 +132,50 @@ describe('migrate legacy key config', () => {
       .toMatchObject({ kind: 'log' });
   });
 
+  it('waitMs heredado se ignora (para eso está utility.delay)', () => {
+    const node = legacyActionToNode({ type: 'test.echo', parameters: {}, waitMs: 500 } as any);
+    expect(node).not.toHaveProperty('waitMs');
+  });
+
+  it('contenedores legacy se expanden a sequence (picker los oculta)', () => {
+    const seq = legacyActionToNode({
+      type: 'multiaction.run-sequence',
+      parameters: {
+        actions: [
+          { pluginId: 'hotkey', actionId: 'hotkey', params: { keys: 'ctrl+c' } },
+          { type: 'utility.delay', params: { duration: 300 }, delayMs: 300 },
+        ],
+      },
+    });
+    expect(seq).toMatchObject({ kind: 'sequence' });
+    const nodes = (seq as any).nodes;
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0]).toMatchObject({ kind: 'action', type: 'hotkey.hotkey' });
+    expect(nodes[1]).toMatchObject({ kind: 'action', type: 'utility.delay', delayMs: 300 });
+
+    const macro = legacyActionToNode({
+      type: 'utility.macro',
+      parameters: { steps: [{ type: 'a' }, { type: 'b' }], stopOnError: false },
+    });
+    expect(macro).toMatchObject({ kind: 'sequence' });
+    expect((macro as any).nodes).toHaveLength(2);
+    // stopOnError:false → todos siguen aunque fallen
+    expect((macro as any).nodes.every((n: any) => n.continueOnError === true)).toBe(true);
+  });
+
+  it('contenedores no expandibles conservan el nodo legacy (dryRun/anidados)', () => {
+    const dry = legacyActionToNode({
+      type: 'multiaction.run-sequence',
+      parameters: { actions: [{ type: 'a' }], dryRun: true },
+    });
+    expect(dry).toMatchObject({ kind: 'action', type: 'multiaction.run-sequence' });
+    const nested = legacyActionToNode({
+      type: 'utility.macro',
+      parameters: { steps: [{ type: 'utility.macro' }] },
+    });
+    expect(nested).toMatchObject({ kind: 'action', type: 'utility.macro' });
+  });
+
   it('reglas con cond generan if; load/timer/var van a automatizaciones', () => {
     const data = {
       actions: [],

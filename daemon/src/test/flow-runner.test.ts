@@ -58,7 +58,7 @@ describe('ActionRunner + flows', () => {
     await runner.initFlows();
   });
 
-  it('executeButtonFlow: secuencia seq con waitMs e interpolación', async () => {
+  it('executeButtonFlow: secuencia seq con interpolación', async () => {
     (globalThis as any).__bundeckWs = { broadcast: () => {} };
     try {
       runner.setFlowVar('nombre', 'luz');

@@ -70,7 +70,6 @@ export interface ActionConfig {
     type: string
     pluginId?: string | null
     parameters: Record<string, any>
-    waitMs?: number
 }
 
 /** Regla de tecla: disparador + condición + ramas entonces/si-no. */

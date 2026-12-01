@@ -172,20 +172,6 @@
       </div>
     </template>
   </div>
-
-  <label v-if="showWait" class="bd-dl2">
-    {{ t('bd.waitAfter') }}
-    <input
-      type="number"
-      class="bd-inp"
-      :value="action.waitMs ?? 0"
-      min="0"
-      step="100"
-      aria-label="Espera en milisegundos"
-      @input="emit('update-action', index, { waitMs: +($event.target as HTMLInputElement).value || 0 })"
-    />
-    ms
-  </label>
 </template>
 
 <script setup lang="ts">
@@ -204,13 +190,11 @@ const { currentLocale, localizeActionField } = usePluginLocale()
 interface Props {
   action: any
   index: number
-  showWait: boolean
   plugins: any[]
   availablePages: Array<{ id: string; name: string; disabled?: boolean; disabledReason?: string }>
 }
 
 interface Emits {
-  (e: 'update-action', index: number, patch: Record<string, any>): void
   (e: 'update-param', index: number, paramKey: string, value: any): void
   (e: 'remove', index: number): void
   (e: 'open-plugin-settings', pluginId: string): void

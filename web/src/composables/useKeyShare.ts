@@ -10,7 +10,6 @@ export interface SharedAction {
   type: string
   pluginId?: string | null
   parameters?: Record<string, any>
-  waitMs?: number
 }
 
 export interface SharedRule {
@@ -151,8 +150,7 @@ export function cleanAction(a: any): SharedAction {
     id: str(a?.id ?? Date.now().toString(), 48),
     type,
     pluginId: a?.pluginId == null ? null : str(a.pluginId, 64),
-    parameters: params,
-    waitMs: num(a?.waitMs, 0, 10000, 0)
+    parameters: params
   }
 }
 

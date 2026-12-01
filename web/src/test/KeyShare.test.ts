@@ -15,14 +15,14 @@ describe('useKeyShare', () => {
         id: `${i}`,
         type: 'shell',
         parameters: { command: 'z'.repeat(600) },
-        waitMs: 999999
+        waitMs: 999999 // legado: se ignora y no se exporta
       }))
     })
     expect(cleaned.label.length).toBeLessThanOrEqual(40)
     expect(cleaned.icon.length).toBeLessThanOrEqual(48)
     expect(cleaned.mode).toBe('seq')
     expect(cleaned.actions).toHaveLength(32)
-    expect(cleaned.actions[0].waitMs).toBeLessThanOrEqual(10000)
+    expect(cleaned.actions[0]).not.toHaveProperty('waitMs')
     expect(String(cleaned.actions[0].parameters?.command).length).toBeLessThanOrEqual(500)
   })
 
@@ -39,7 +39,7 @@ describe('useKeyShare', () => {
       type: 'key',
       key: {
         label: 'Micro',
-        actions: [{ id: 'a', type: 'local.toggle-var', parameters: { name: 'micSilenciado' }, waitMs: 0 }],
+        actions: [{ id: 'a', type: 'local.toggle-var', parameters: { name: 'micSilenciado' } }],
         rules: [{ id: 'r', on: true, when: 'long', every: 5, vn: '', cond: 'contador > 3', then: [], else: [] }],
         looks: [{ cond: 'micSilenciado', t: 'Off', i: 'mic-off', c: 4, bg: 1 }]
       },

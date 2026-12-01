@@ -22,6 +22,7 @@ import { handleVariables } from './variables';
 import { handleCatalog } from './catalog';
 import { handlePlugins } from './plugins';
 import { handleSystem } from './system';
+import { handleFiles } from './files';
 import { handleMcp } from './mcp';
 import { handleBackups } from './backups';
 import { handleStreamDeck } from './streamdeck';
@@ -36,6 +37,7 @@ export type { APIServices } from './types';
 
 const HANDLERS: ApiHandler[] = [
   handleSystem, // /api/v1/test, /config, assets, logs, settings, windows, metrics, version, devices, network
+  handleFiles, // /api/v1/files/select (diálogo nativo, solo sesión local)
   handleDevices, // ANTES que perfiles: /profiles/:id/assignments matchea su prefijo
   handleProfiles,
   handlePages,

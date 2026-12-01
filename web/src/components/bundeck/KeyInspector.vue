@@ -173,10 +173,8 @@
                 <ActionCard
                   :action="action"
                   :index="i"
-                  :show-wait="execMode === 'seq'"
                   :plugins="plugins"
                   :available-pages="availablePages"
-                  @update-action="(idx, patch) => updPressAction(idx, patch)"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
                   @remove="(idx) => rmPressAction(idx)"
                   @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
@@ -298,10 +296,8 @@
               <ActionCard
                 :action="o"
                 :index="i"
-                :show-wait="true"
                 :plugins="plugins"
                 :available-pages="availablePages"
-                @update-action="(idx, patch) => updRuleAction(ri, 'then', idx, patch)"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'then', idx, k, v)"
                 @remove="(idx) => delRuleAction(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
@@ -317,10 +313,8 @@
               <ActionCard
                 :action="o"
                 :index="i"
-                :show-wait="true"
                 :plugins="plugins"
                 :available-pages="availablePages"
-                @update-action="(idx, patch) => updRuleAction(ri, 'else', idx, patch)"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'else', idx, k, v)"
                 @remove="(idx) => delRuleAction(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
@@ -776,7 +770,6 @@ interface Props {
 
 interface Emits {
   (e: 'update-field', key: string, value: any): void
-  (e: 'update-action', index: number, patch: Record<string, any>): void
   (e: 'update-action-param', index: number, paramKey: string, value: any): void
   (e: 'move-action', index: number, dir: -1 | 1): void
   (e: 'remove-action', index: number): void
@@ -828,11 +821,6 @@ const movePressAction = (i: number, dir: -1 | 1) => {
   const j = i + dir
   if (j < 0 || j >= list.length) return
   ;[list[i], list[j]] = [list[j], list[i]]
-  setPressList(list)
-}
-const updPressAction = (i: number, patch: Record<string, any>) => {
-  const list = [...pressList.value]
-  list[i] = { ...list[i], ...patch }
   setPressList(list)
 }
 const updPressParam = (i: number, k: string, v: any) => {
@@ -1096,14 +1084,6 @@ const addRule = () => {
   setRules([...ruleList.value, { id: 'g' + Math.random().toString(36).slice(2, 7), on: true, when: 'press', every: 5, vn: '', cond: '', then: [], else: [] }])
 }
 const delRule = (ri: number) => setRules(ruleList.value.filter((_, i) => i !== ri))
-const updRuleAction = (ri: number, side: 'then' | 'else', i: number, patch: Record<string, any>) => {
-  const next = [...ruleList.value]
-  const cur = Array.isArray(next[ri]?.[side]) ? next[ri][side] : []
-  const list = [...cur]
-  list[i] = { ...list[i], ...patch }
-  next[ri] = { ...next[ri], [side]: list }
-  setRules(next)
-}
 const updRuleParam = (ri: number, side: 'then' | 'else', i: number, k: string, v: any) => {
   const next = [...ruleList.value]
   const cur = Array.isArray(next[ri]?.[side]) ? next[ri][side] : []

@@ -33,6 +33,7 @@ export class OpenAppPlugin {
                     description: 'Abre una aplicación o archivo seleccionado',
                     i18n: { es: { name: 'Abrir Aplicación/Archivo', description: 'Abre una aplicación o archivo seleccionado' }, en: { name: 'Abrir Aplicación/Archivo', description: 'Abre una aplicación o archivo seleccionado' } }, // TODO i18n: EN temporal = ES
                     icon: 'AppWindow',
+                    optionsFrom: { field: 'path', sourceAction: 'app-list', cacheMs: 60000, forwardParams: ['q'] },
                     schema: {
                         type: 'object',
                         properties: {
@@ -49,6 +50,27 @@ export class OpenAppPlugin {
                         },
                         required: ['path']
                     }
+                },
+                {
+                    // Fuente de opciones para el campo Ruta (no se muestra: la llama la UI).
+                    id: 'app-list',
+                    name: 'Listar aplicaciones',
+                    description: 'Devuelve las aplicaciones instaladas en el PC anfitrión',
+                    i18n: { es: { name: 'Listar aplicaciones', description: 'Devuelve las aplicaciones instaladas en el PC anfitrión' }, en: { name: 'Listar aplicaciones', description: 'Devuelve las aplicaciones instaladas en el PC anfitrión' } }, // TODO i18n: EN temporal = ES
+                    icon: 'List',
+                    hidden: true,
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            q: {
+                                type: 'string',
+                                title: 'Filtro',
+                                description: 'Filtra por nombre o ruta (case-insensitive)',
+                                ui: { component: 'input', type: 'text', placeholder: 'notepad' }
+                            }
+                        },
+                        required: []
+                    }
                 }
             ]
         }
@@ -57,6 +79,7 @@ export class OpenAppPlugin {
     public getActionHandlers(): Map<string, ActionHandler> {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('open-app', this.executeOpenAppAction.bind(this))
+        handlers.set('app-list', this.executeAppListAction.bind(this))
         return handlers
     }
 
@@ -96,6 +119,13 @@ export class OpenAppPlugin {
             this.context.log('error', `Open app failed: ${error}`, { path })
             throw new Error(`Failed to open application: ${error}`)
         }
+    }
+
+    private async executeAppListAction(params: any, context: any): Promise<any> {
+        const { listInstalledApps } = await import('../system-apps')
+        const q = typeof params?.q === 'string' ? params.q : ''
+        const res = await listInstalledApps({ q })
+        return { success: true, options: res.options, count: res.count, total: res.total, action: 'app-list' }
     }
 
     public dispose(): void {

@@ -328,7 +328,6 @@
             :page-name="currentPage?.name ?? ''"
              :api-base="API_BASE"
             @update-field="onUpdateField"
-            @update-action="onUpdateAction"
             @update-action-param="(i, k, v) => updateActionParameter(i, k, v)"
             @move-action="onMoveAction"
             @remove-action="removeAction"
@@ -686,6 +685,7 @@ import {
   setActionsForKind,
   type PressKind,
 } from '../../composables/usePressActions'
+import { applySingleActionDefaults } from '../../composables/useActionDefaults'
 import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSettings'
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks } from '../../composables/useExposedVariables'
@@ -1948,12 +1948,6 @@ const onUpdateField = (key: string, value: any) => {
   buttonConfig.value = { ...buttonConfig.value, [key]: value }
   bumpConfigVersion()
 }
-const onUpdateAction = (index: number, patch: Record<string, any>) => {
-  const actions = [...(buttonConfig.value.actions ?? [])]
-  actions[index] = { ...actions[index], ...patch }
-  buttonConfig.value = { ...buttonConfig.value, actions }
-  bumpConfigVersion()
-}
 const onMoveAction = (index: number, dir: -1 | 1) => {
   const actions = [...(buttonConfig.value.actions ?? [])]
   const j = index + dir
@@ -2042,6 +2036,21 @@ const ensureControlSlot = async (type: string): Promise<boolean> => {
   }
   return true
 }
+/** Hereda etiqueta e icono de la acción cuando la tecla queda con esa como
+ *  ÚNICA acción directa y no tenía texto/visual propios (ver
+ *  useActionDefaults). Genérico: sale del manifiesto vía plugins + locale. */
+const inheritSingleActionDefaults = (type: string) => {
+  const next = applySingleActionDefaults(buttonConfig.value, {
+    type,
+    plugins: plugins.value,
+    locale: currentLocale.value,
+    t: (k: string) => t(k),
+  })
+  if (next !== buttonConfig.value) {
+    buttonConfig.value = next
+    bumpConfigVersion()
+  }
+}
 /** Añade una acción a la lista del tipo de pulsación indicado. */
 const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> => {
   if (kind === 'click') return addActionGuarded(type)
@@ -2053,6 +2062,7 @@ const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> 
   ])
   buttonConfig.value = next
   bumpConfigVersion()
+  inheritSingleActionDefaults(type)
   await saveButtonConfig()
   await afterActionAdded(type, priorActions)
   return true
@@ -2062,6 +2072,7 @@ const addActionGuarded = async (type: string): Promise<boolean> => {
   const priorActions = countPressActions(buttonConfig.value)
   if (!(await ensureControlSlot(type))) return false
   addAction(type)
+  inheritSingleActionDefaults(type)
   // Guardado inmediato: sin esto la tecla vacía depende del autoguardado
   // (800 ms) y el usuario no ve nada al pulsar.
   await saveButtonConfig()
@@ -2394,8 +2405,16 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
       spot = planFreeCell(buttons, cols, rows)
     }
     if (!spot) throw new Error(t('bd.gsNoRoom'))
+    // Tecla creada con acción (drop en vacío / pulsar sin selección): hereda
+    // etiqueta e icono de esa acción; `ensureDefaultIcon` solo rellena el
+    // Zap cuando la acción no declara icono válido.
     const data = ensureDefaultIcon(opts.actionType
-      ? { actions: [createAction(opts.actionType)] }
+      ? applySingleActionDefaults({ actions: [createAction(opts.actionType)] }, {
+        type: opts.actionType,
+        plugins: plugins.value,
+        locale: currentLocale.value,
+        t: (k: string) => t(k),
+      })
       : {})
     const created = await apiPost('/buttons', {
       page_id: currentPage.value.id,

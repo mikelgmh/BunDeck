@@ -1163,11 +1163,38 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   ];
 }
 
-/** Inserta/actualiza los plugins built-in (preserva `enabled`). Síncrono: apto para transacciones. */
+/** Plugins built-in desactivados por defecto en instalaciones frescas (Tier 3: nicho/pro).
+ * Se instalan igual (1 clic para activar) pero no registran acciones ni ruido en el picker.
+ * Los existentes se preservan: `seedBuiltInPlugins` solo aplica esto al insertar. */
+export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
+  'audio-mixer',
+  'blender',
+  'calendar',
+  'davinci',
+  'email',
+  'govee',
+  'homeassistant',
+  'hue-extra',
+  'meetings',
+  'midi-osc',
+  'minecraft',
+  'photoshop',
+  'premiere',
+  'profile-auto',
+  'shadowplay',
+  'slack',
+  'soundboard',
+  'voicemeeter',
+  'voicemod',
+  'weather',
+  'webcam',
+]);
+
+/** Inserta/actualiza los plugins built-in (preserva `enabled` en existentes). */
 function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) {
   const insertIgnore = db.prepare(`
     INSERT OR IGNORE INTO plugins (id, name, version, manifest, enabled, installed_at, updated_at, source_type, origin, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'builtin', 'builtin', 'active')
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'builtin', 'builtin', ?)
   `);
   const updateIfNewer = db.prepare(`
     UPDATE plugins SET name = ?, version = ?, manifest = ?, updated_at = ?, status = 'active' WHERE id = ? AND version != ?
@@ -1181,7 +1208,8 @@ function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) 
 
       const existing = getVersion.get(manifest.id) as { version: string; enabled: number } | undefined;
       if (!existing) {
-        insertIgnore.run(manifest.id, manifest.name, manifest.version, JSON.stringify(manifest), 1, Date.now(), Date.now());
+        const enabledDefault = DEFAULT_DISABLED_BUILTINS.has(manifest.id) ? 0 : 1;
+        insertIgnore.run(manifest.id, manifest.name, manifest.version, JSON.stringify(manifest), enabledDefault, Date.now(), Date.now(), enabledDefault ? 'active' : 'disabled');
         console.log(`✅ Installed built-in plugin: ${manifest.name} v${manifest.version}`);
       } else if (existing.version !== manifest.version) {
         // Actualizar solo si versión cambió, preservando enabled

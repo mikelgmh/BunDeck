@@ -134,8 +134,6 @@ export function createKeyEngine(deps: EngineDeps) {
     }
     for (const o of list) {
       await perform(o, ctx)
-      const d = Math.min(+o?.waitMs || 0, 10000)
-      if (d) await sleep(d)
     }
   }
 
@@ -439,7 +437,6 @@ export function keyUsedVars(key: any, pages: Array<{ buttons: Array<{ data: any 
   const parts: string[] = []
   const push = (a: any) => {
     parts.push(JSON.stringify(a?.parameters ?? {}), String(a?.type ?? ''))
-    if (typeof a?.waitMs === 'number') parts.push('')
   }
   for (const a of key?.actions ?? []) push(a)
   for (const pa of Object.values(key?.pressActions ?? {})) {

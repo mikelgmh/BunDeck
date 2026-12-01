@@ -65,6 +65,8 @@ export class UtilityPlugin {
                         description: 'Ejecuta una secuencia de acciones en orden',
                     i18n: { es: { name: 'Macro rápida', description: 'Ejecuta una secuencia de acciones en orden' }, en: { name: 'Macro rápida', description: 'Ejecuta una secuencia de acciones en orden' } }, // TODO i18n: EN temporal = ES
                         icon: 'ListOrdered',
+                        hidden: true,
+                        deprecated: true,
                         schema: {
                             type: 'object',
                             required: ['steps'],

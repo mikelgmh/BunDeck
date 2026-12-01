@@ -40,6 +40,16 @@
           >
             <component :is="RefreshCw" :size="16" stroke-width="1.75" aria-hidden="true" :class="{ 'animate-spin': dynLoading }" />
           </button>
+          <button
+            v-if="property.ui?.component === 'file'"
+            @click="openFileDialog(propKey)"
+            class="bd-btn"
+            title="Seleccionar archivo"
+            :aria-label="'Seleccionar archivo: ' + (property.title || propKey)"
+            data-swapy-no-drag
+          >
+            <component :is="FolderOpen" :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
         </div>
         <ul
           v-if="dynOpen && dynLoaded && !dynError"
@@ -232,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { FolderOpen, RefreshCw } from 'lucide-vue-next'
 import { getTunnelToken, tunnelApiBase } from '../composables/useTunnel'
 
@@ -268,7 +278,7 @@ interface Props {
   pluginId?: string | null
   actionId?: string | null
   /** Declaración `optionsFrom` de la acción (campo con lista remota). */
-  dynamicOptions?: { field: string; sourceAction?: string; cacheMs?: number } | null
+  dynamicOptions?: { field: string; sourceAction?: string; cacheMs?: number; forwardParams?: string[] } | null
 }
 
 interface DynamicOption {
@@ -362,6 +372,12 @@ function onDynInput(fieldKey: string, value: string) {
   dynLimit.value = DYN_PAGE_SIZE
   dynOpen.value = true
   updateValue(fieldKey, value)
+  // Debounce 250 ms solo si el servidor filtra por `q` (app-list): evita
+  // una petición por tecla. El resto filtra en cliente sin re-pedir.
+  if (dynServerFilters.value) {
+    if (dynDebounce) clearTimeout(dynDebounce)
+    dynDebounce = setTimeout(() => { void fetchDynamicOptions() }, DYN_DEBOUNCE_MS)
+  }
 }
 
 function pickDynOption(fieldKey: string, option: DynamicOption) {
@@ -438,6 +454,20 @@ const actionMismatch = computed(() => {
   return ''
 })
 
+/** Debounce del buscador dinámico (ms entre tecla y petición). */
+const DYN_DEBOUNCE_MS = 250
+let dynDebounce: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * ¿El servidor filtra por `q`? Solo entonces se re-pide al escribir
+ * (app-list declara forwardParams:['q']; HA y otros filtran en cliente
+ * con la lista ya cargada y no deben re-pedir por tecla).
+ */
+const dynServerFilters = computed(() => {
+  const fp = (props.dynamicOptions as unknown as { forwardParams?: unknown })?.forwardParams
+  return Array.isArray(fp) && fp.includes('q')
+})
+
 const fetchDynamicOptions = async () => {
   if (!props.pluginId || !props.actionId || !props.dynamicOptions?.field) return
   dynLoading.value = true
@@ -448,7 +478,10 @@ const fetchDynamicOptions = async () => {
     const tunnelToken = getTunnelToken()
     const apiBase = tunnelToken ? tunnelApiBase(tunnelToken) : `${protocol}//${hostname}:3001/api/v1`
     const cacheMs = props.dynamicOptions.cacheMs ?? 30000
-    const key = `${props.pluginId}.${props.actionId}.${props.dynamicOptions.field}:${JSON.stringify(props.modelValue ?? {})}`
+    // El texto del buscador viaja como `q`: forma parte de la clave para no
+    // servir lista sin filtrar cuando el servidor filtra (app-list).
+    const params = { ...(props.modelValue ?? {}), q: dynQuery.value }
+    const key = `${props.pluginId}.${props.actionId}.${props.dynamicOptions.field}:${JSON.stringify(params)}`
     const hit = dynCache.get(key)
     if (hit && Date.now() - hit.at < cacheMs) {
       dynOptions.value = hit.options
@@ -463,7 +496,9 @@ const fetchDynamicOptions = async () => {
         pluginId: props.pluginId,
         actionId: props.actionId,
         field: props.dynamicOptions.field,
-        params: props.modelValue ?? {}
+        // El texto del buscador viaja como `q` (app-list lo declara en
+        // forwardParams; el resto de plugins lo ignora por su forwardParams).
+        params
       }),
       signal: AbortSignal.timeout(25000)
     })
@@ -492,6 +527,10 @@ const fetchDynamicOptions = async () => {
 
 onMounted(() => {
   if (props.pluginId && props.actionId && props.dynamicOptions?.field) fetchDynamicOptions()
+})
+
+onUnmounted(() => {
+  if (dynDebounce) clearTimeout(dynDebounce)
 })
 
 interface Emits {
@@ -538,18 +577,51 @@ const updateValue = (key: string, value: any) => {
   })
 }
 
+/** Puerto de la API cacheado (descubierto vía /config, no hardcodeado). */
+let cachedApiPort: number | null = null
+let cachedApiPortAt = 0
+const API_PORT_CACHE_MS = 5 * 60 * 1000
+
+/**
+ * Base de la API igual que `apiRequest` (useStreamDeck): túnel → mismo
+ * origen bajo el prefijo; local → puerto descubierto en /config (fallback
+ * 3001). SchemaForm no puede reutilizar la instancia del composable
+ * (crearía estado propio sin config), así que replica su `getApiBase`.
+ */
+const resolveApiBase = async (): Promise<string> => {
+  const tunnelToken = getTunnelToken()
+  if (tunnelToken) return tunnelApiBase(tunnelToken)
+  const now = Date.now()
+  if (cachedApiPort === null || now - cachedApiPortAt > API_PORT_CACHE_MS) {
+    try {
+      const protocol = window.location.protocol
+      const hostname = window.location.hostname
+      const configUrl =
+        typeof window !== 'undefined' && window.location.port !== '3001'
+          ? `${protocol}//${hostname}:3001/config`
+          : '/config'
+      const res = await fetch(configUrl, { signal: AbortSignal.timeout(5000) })
+      if (res.ok) {
+        const cfg = await res.json().catch(() => null)
+        if (cfg && Number.isFinite(Number(cfg.apiPort))) {
+          cachedApiPort = Number(cfg.apiPort)
+          cachedApiPortAt = now
+        }
+      }
+    } catch {
+      /* sin /config: fallback al puerto canónico */
+    }
+  }
+  const port = cachedApiPort ?? 3001
+  return `${window.location.protocol}//${window.location.hostname}:${port}/api/v1`
+}
+
 const openFileDialog = async (propKey: string) => {
   try {
-    // Construir la URL de la API del daemon
-    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:'
-    const hostname = window.location.hostname
-    const tunnelToken = getTunnelToken()
-    const apiUrl = tunnelToken
-      ? `${tunnelApiBase(tunnelToken)}/files/select`
-      : `${protocol}//${hostname}:3001/api/v1/files/select`
+    const apiBase = await resolveApiBase()
 
-    // Llamar al endpoint que abre el diálogo nativo
-    const response = await fetch(apiUrl)
+    // Llamar al endpoint que abre el diálogo nativo (solo sesión local)
+    const response = await fetch(`${apiBase}/files/select`)
 
     if (response.ok) {
       const result = await response.json()
@@ -561,14 +633,17 @@ const openFileDialog = async (propKey: string) => {
         alert(`Archivo seleccionado exitosamente:\n\n${result.filename}\n\nRuta: ${result.path}`)
       }
       // Si el usuario canceló, no se muestra ningún mensaje de error
-    } else {
-      const errorText = await response.text()
-      console.error('❌ Error en selección de archivos:', errorText)
-      alert('Error al abrir el diálogo de selección de archivos. Verifica que el daemon esté ejecutándose.')
+      return
     }
+    if (response.status === 501) {
+      alert('El diálogo de archivos solo está disponible en este PC (sesión local). Escribe la ruta manualmente o elige un programa de la lista.')
+      return
+    }
+    console.error('❌ Error en selección de archivos:', response.status)
+    alert('Error al abrir el diálogo de selección de archivos. Verifica que el daemon esté ejecutándose.')
   } catch (error) {
     console.error('❌ Error de conexión:', error)
-    alert(`Error de conexión: ${error instanceof Error ? error.message : 'Error desconocido'}. Verifica que el daemon esté ejecutándose en el puerto 3001.`)
+    alert(`Error de conexión: ${error instanceof Error ? error.message : 'Error desconocido'}. Verifica que el daemon esté ejecutándose.`)
   }
 }
 </script>

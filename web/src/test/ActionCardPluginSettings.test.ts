@@ -26,7 +26,6 @@ const mountCard = (plugins: any[], type: string, parameters: Record<string, any>
     props: {
       action: { type, parameters },
       index: 0,
-      showWait: false,
       plugins,
       availablePages: [],
     },

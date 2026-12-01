@@ -62,6 +62,8 @@ export class MultiactionPlugin {
                     description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos',
                     i18n: { es: { name: 'Ejecutar secuencia', description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos' }, en: { name: 'Ejecutar secuencia', description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos' } }, // TODO i18n: EN temporal = ES
                     icon: 'Layers',
+                    hidden: true,
+                    deprecated: true,
                     schema: {
                         type: 'object',
                         required: ['actions'],

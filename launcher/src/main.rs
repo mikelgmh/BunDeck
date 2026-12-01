@@ -556,10 +556,20 @@ struct LauncherView {
     last_chrome_click: Option<Instant>,
 }
 
+/// Servicio individual de la lista SERVICIOS (cada fila lleva su toggle ■/▶).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ServiceKind {
+    Api,
+    Ws,
+    Frontend,
+}
+
 enum MonitorCommand {
     Start,
     Stop,
     Restart,
+    StartService(ServiceKind),
+    StopService(ServiceKind),
 }
 
 enum BackgroundEvent {
@@ -1083,6 +1093,47 @@ impl LauncherView {
         self.pending_start = true;
         let _ = self.monitor_tx.send(MonitorCommand::Restart);
         self.log.push("Reinicio solicitado: apagando y volviendo a arrancar…".to_string());
+        self.truncate_log();
+    }
+
+    /// Toggle ■/▶ por servicio (lista SERVICIOS): decide la dirección según
+    /// el estado actual de esa fila.
+    fn toggle_service(&mut self, kind: ServiceKind) {
+        let (running, label) = match kind {
+            ServiceKind::Api => (self.snapshot.api.state == State::Ok, "API"),
+            ServiceKind::Ws => (self.snapshot.ws.state == State::Ok, "WebSocket"),
+            ServiceKind::Frontend => (self.snapshot.frontend.state == State::Ok, "Frontend"),
+        };
+        if running {
+            self.stop_service(kind, label);
+        } else {
+            self.start_service(kind, label);
+        }
+    }
+
+    /// Botón ▶ por servicio: pide el arranque solo de ese servicio.
+    fn start_service(&mut self, kind: ServiceKind, label: &str) {
+        // API/WS viven en el daemon: optimista a "arrancando…" como el
+        // Iniciar global. Frontend-Astro no toca el flag global (el hilo
+        // monitor lo ajusta si además tiene que levantar el daemon).
+        if !matches!(kind, ServiceKind::Frontend) {
+            self.pending_start = true;
+        }
+        let _ = self.monitor_tx.send(MonitorCommand::StartService(kind));
+        self.log.push(format!("Arranque de {label} solicitado…"));
+        self.truncate_log();
+    }
+
+    /// Botón ■ por servicio: pide la parada solo de ese servicio.
+    fn stop_service(&mut self, kind: ServiceKind, label: &str) {
+        // API/WS comparten proceso daemon: optimista a "detenido" como el
+        // Detener global. Frontend embebido también cae con el daemon; el
+        // hilo monitor pone pending_start=false al apagarlo.
+        if !matches!(kind, ServiceKind::Frontend) {
+            self.pending_start = false;
+        }
+        let _ = self.monitor_tx.send(MonitorCommand::StopService(kind));
+        self.log.push(format!("Parada de {label} solicitada…"));
         self.truncate_log();
     }
 
@@ -1660,6 +1711,116 @@ fn start_monitor_thread(
                         return;
                     }
                 }
+                Ok(MonitorCommand::StartService(kind)) => {
+                    match kind {
+                        ServiceKind::Api | ServiceKind::Ws => {
+                            // API y WS viven en el mismo proceso daemon.
+                            let (lines, _) = monitor::ensure_daemon_spawned();
+                            pending_start = true;
+                            for line in lines {
+                                if events.send(BackgroundEvent::Log(line)).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                        ServiceKind::Frontend => {
+                            // El embebido vuelve con el daemon; Astro-dev se
+                            // spawnea aparte si hay dev-root.
+                            if snapshot.api.state != State::Ok {
+                                let (lines, spawned) = monitor::ensure_daemon_spawned();
+                                if spawned {
+                                    pending_start = true;
+                                }
+                                for line in lines {
+                                    if events.send(BackgroundEvent::Log(line)).is_err() {
+                                        return;
+                                    }
+                                }
+                            }
+                            let (lines, _) = monitor::ensure_frontend_dev_spawned();
+                            for line in lines {
+                                if events.send(BackgroundEvent::Log(line)).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(MonitorCommand::StopService(kind)) => {
+                    match kind {
+                        ServiceKind::Api => {
+                            pending_start = false;
+                            let message = if monitor::shutdown_daemon() {
+                                "API detenida (daemon detenido)."
+                            } else {
+                                "No se pudo pedir el apagado de la API: ¿ya está detenida?"
+                            };
+                            if events.send(BackgroundEvent::Log(message.to_string())).is_err() {
+                                return;
+                            }
+                        }
+                        ServiceKind::Ws => {
+                            pending_start = false;
+                            let message = if monitor::shutdown_daemon() {
+                                "WS detenido (mismo proceso daemon)."
+                            } else {
+                                "No se pudo pedir el apagado del WS: ¿ya está detenido?"
+                            };
+                            if events.send(BackgroundEvent::Log(message.to_string())).is_err() {
+                                return;
+                            }
+                        }
+                        ServiceKind::Frontend => {
+                            if snapshot.frontend.detail == ":4321" {
+                                // Astro-dev: proceso aparte. Solo taskkill si
+                                // se confirma BunDeck/Astro; nunca a ciegas.
+                                #[cfg(windows)]
+                                {
+                                    let message = match process_listening_on(4321) {
+                                        Some(pid) if is_bundeck_dev_process(pid) => {
+                                            if terminate_existing_instance(pid, true) {
+                                                format!("Frontend dev detenido (PID {pid}).")
+                                            } else {
+                                                format!("No se pudo cerrar el frontend dev (PID {pid}).")
+                                            }
+                                        }
+                                        Some(pid) => {
+                                            format!("Hay un proceso en :4321 (PID {pid}), pero no se pudo confirmar que sea BunDeck/Astro; no se cierra por seguridad.")
+                                        }
+                                        None => {
+                                            "No hay proceso escuchando en :4321.".to_string()
+                                        }
+                                    };
+                                    if events.send(BackgroundEvent::Log(message)).is_err() {
+                                        return;
+                                    }
+                                }
+                                #[cfg(not(windows))]
+                                {
+                                    if events
+                                        .send(BackgroundEvent::Log(
+                                            "Detén el proceso de Astro en :4321 manualmente.".to_string(),
+                                        ))
+                                        .is_err()
+                                    {
+                                        return;
+                                    }
+                                }
+                            } else {
+                                // Embebido (:FRONTEND_PORT): va con el daemon.
+                                pending_start = false;
+                                let message = if monitor::shutdown_daemon() {
+                                    "Frontend embebido va con el daemon; apagando daemon…"
+                                } else {
+                                    "No se pudo pedir el apagado: ¿ya está detenido?"
+                                };
+                                if events.send(BackgroundEvent::Log(message.to_string())).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
                 Ok(MonitorCommand::Restart) => {
                     let stopped = monitor::shutdown_daemon();
                     if stopped {
@@ -1764,7 +1925,18 @@ fn settings_switch_row(
         )
 }
 
-fn service_row(name: &str, snap: &monitor::ServiceSnapshot) -> impl IntoElement {
+/// Fila de la lista SERVICIOS: punto+nombre+detalle+estado+toggle ■/▶.
+/// - En línea → "■" (Detener ese servicio).
+/// - Caído/arrancando sin arranque pendiente → "▶" (Iniciar ese servicio).
+/// - Con arranque pendiente → "…" apagado (sin acción, evita duplicados).
+fn service_row(
+    name: &str,
+    snap: &monitor::ServiceSnapshot,
+    toggle_id: &'static str,
+    pending: bool,
+    on_toggle: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    let running = snap.state == State::Ok;
     div()
         .flex()
         .flex_row()
@@ -1806,6 +1978,52 @@ fn service_row(name: &str, snap: &monitor::ServiceSnapshot) -> impl IntoElement 
                 .text_color(theme::secondary_text())
                 .child(snap.state.label().to_string()),
         )
+        .child(if running {
+            div()
+                .debug_selector(move || toggle_id.to_string())
+                .id(toggle_id)
+                .text_center()
+                .text_sm()
+                .px_3()
+                .py_1()
+                .rounded_lg()
+                .bg(theme::surface())
+                .border_1()
+                .border_color(theme::line())
+                .text_color(theme::danger())
+                .cursor_pointer()
+                .hover(|s| s.border_color(theme::secondary_text()))
+                .on_click(on_toggle)
+                .child("■".to_string())
+                .into_any_element()
+        } else if !pending {
+            div()
+                .debug_selector(move || toggle_id.to_string())
+                .id(toggle_id)
+                .text_center()
+                .text_sm()
+                .px_3()
+                .py_1()
+                .rounded_lg()
+                .bg(theme::surface())
+                .border_1()
+                .border_color(theme::line())
+                .text_color(theme::primary_text())
+                .cursor_pointer()
+                .hover(|s| s.border_color(theme::secondary_text()))
+                .on_click(on_toggle)
+                .child("▶".to_string())
+                .into_any_element()
+        } else {
+            div()
+                .text_center()
+                .text_sm()
+                .px_3()
+                .py_1()
+                .text_color(theme::muted_text())
+                .child("…".to_string())
+                .into_any_element()
+        })
 }
 
 impl Render for LauncherView {
@@ -2013,17 +2231,50 @@ impl Render for LauncherView {
                 div().hidden().into_any_element()
             })
             .child(if tab == Tab::Status {
-                service_row(strings::get("svc.api"), &self.snapshot.api).into_any_element()
+                let pending = self.pending_start;
+                service_row(
+                    strings::get("svc.api"),
+                    &self.snapshot.api,
+                    "svc-api-toggle",
+                    pending,
+                    cx.listener(|view, _, _, cx| {
+                        view.toggle_service(ServiceKind::Api);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element()
             } else {
                 div().hidden().into_any_element()
             })
             .child(if tab == Tab::Status {
-                service_row(strings::get("svc.ws"), &self.snapshot.ws).into_any_element()
+                let pending = self.pending_start;
+                service_row(
+                    strings::get("svc.ws"),
+                    &self.snapshot.ws,
+                    "svc-ws-toggle",
+                    pending,
+                    cx.listener(|view, _, _, cx| {
+                        view.toggle_service(ServiceKind::Ws);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element()
             } else {
                 div().hidden().into_any_element()
             })
             .child(if tab == Tab::Status {
-                service_row(strings::get("svc.frontend"), &self.snapshot.frontend).into_any_element()
+                let pending = self.pending_start;
+                service_row(
+                    strings::get("svc.frontend"),
+                    &self.snapshot.frontend,
+                    "svc-frontend-toggle",
+                    pending,
+                    cx.listener(|view, _, _, cx| {
+                        view.toggle_service(ServiceKind::Frontend);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element()
             } else {
                 div().hidden().into_any_element()
             })

@@ -393,8 +393,6 @@ export class FlowEngine {
         return { kind: 'action', type, success: false, error: err };
       }
       this.deps.emit('action.finished', { actionId: `${runId}:${type}`, result: raw, timestamp: Date.now() });
-      const waitMs = Math.min(Math.max(0, resolveNum((node as any).waitMs ?? 0, E, 0)), 10000);
-      if (waitMs) await this.sleep(waitMs, state);
       return { kind: 'action', type, success: true, result: (raw as any)?.result ?? raw };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';

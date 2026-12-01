@@ -10,7 +10,7 @@ import {
 } from '../composables/usePressActions'
 import { cleanKey, parseSharedDoc } from '../composables/useKeyShare'
 
-const a = (type: string) => ({ id: `x-${type}`, type, parameters: {}, waitMs: 0 })
+const a = (type: string) => ({ id: `x-${type}`, type, parameters: {} })
 
 describe('usePressActions', () => {
   it('migra actions[] legacy a click en lectura', () => {

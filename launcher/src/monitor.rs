@@ -332,6 +332,57 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
     (log, false)
 }
 
+/// Arranca el frontend dev (Astro en :4321).
+/// Solo con dev-root (DEV_MODE=true o exe bajo target): en instalado sin
+/// dev-root solo se explica que el embebido vuelve con el daemon.
+/// No bloquea: devuelve inmediatamente tras lanzar el hijo detached.
+pub fn ensure_frontend_dev_spawned() -> (Vec<String>, bool) {
+    let mut log = Vec::new();
+    let (snap, is_astro) = check_frontend(frontend_port());
+    if snap.state == State::Ok {
+        if is_astro {
+            log.push("Frontend dev ya en línea (:4321), no se spawnea.".to_string());
+        } else {
+            log.push("Frontend embebido ya en línea, no se spawnea.".to_string());
+        }
+        return (log, false);
+    }
+    let Some(root) = find_dev_root() else {
+        log.push("Sin dev-root: el frontend embebido vuelve con el daemon.".to_string());
+        return (log, false);
+    };
+    if !root.join("web").join("package.json").exists() {
+        log.push("Sin web/package.json en el dev-root: no se puede arrancar Astro.".to_string());
+        return (log, false);
+    }
+    let bun = host_bun();
+    log.push(format!(
+        "Arrancando frontend dev: {bun} run dev:web (cwd {})",
+        root.display()
+    ));
+    let mut cmd = std::process::Command::new(&bun);
+    cmd.arg("run")
+        .arg("dev:web")
+        .current_dir(&root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    hide_console(&mut cmd);
+    match cmd.spawn() {
+        Ok(child) => {
+            log.push(format!("Frontend dev spawneado (pid {}).", child.id()));
+            (log, true)
+        }
+        Err(e) => {
+            log.push(format!(
+                "No se pudo spawnear el frontend dev con {bun}: {e}"
+            ));
+            (log, false)
+        }
+    }
+}
+
 /// Pide un checkpoint WAL antes de hacer el backup. Best-effort.
 pub fn prepare_update() -> bool {
     let url = format!(

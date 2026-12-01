@@ -61,3 +61,36 @@ describe('Badges de presentación (Control / Dato / Solo libre)', () => {
     wrapper.unmount()
   })
 })
+
+describe('Acciones ocultas (legacy)', () => {
+  const hiddenPlugins = [
+    [
+      'multiaction',
+      {
+        manifest: { name: 'Multi-acción' },
+        actions: [
+          ['run-sequence', { name: 'Ejecutar secuencia', icon: 'Layers', hidden: true, deprecated: true }]
+        ]
+      }
+    ],
+    [
+      'utility',
+      {
+        manifest: { name: 'Utility' },
+        actions: [
+          ['delay', { name: 'Delay', icon: 'Clock' }],
+          ['macro', { name: 'Macro rápida', icon: 'ListOrdered', hidden: true, deprecated: true }]
+        ]
+      }
+    ]
+  ]
+
+  it('la biblioteca no lista run-sequence ni macro (siguen funcionando)', () => {
+    const wrapper = mount(ActionsPanel, { props: { plugins: hiddenPlugins } })
+    const texts = wrapper.findAll('[data-cy="bd-action-item"]').map((i) => i.text())
+    expect(texts.some((t) => t.includes('Ejecutar secuencia'))).toBe(false)
+    expect(texts.some((t) => t.includes('Macro rápida'))).toBe(false)
+    expect(texts.some((t) => t.includes('Delay'))).toBe(true)
+    wrapper.unmount()
+  })
+})

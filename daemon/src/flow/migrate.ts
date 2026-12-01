@@ -3,7 +3,7 @@
  * a flujos equivalentes del daemon.
  *
  * Formato cliente (`button.data`):
- * - `actions`: lista de acciones base con `waitMs` opcional y `mode`:
+ * - `actions`: lista de acciones base con `mode`:
  *   'seq' | 'par' | 'alt'. Es el espejo de `pressActions.click` (compat).
  * - `pressActions`: { click, double, triple, long } — listas por tipo de
  *   pulsación (Fase B). `click` equivale a `actions[]`.
@@ -28,7 +28,6 @@ export interface LegacyAction {
   id?: string;
   type: string;
   parameters?: Record<string, any>;
-  waitMs?: number;
   delayMs?: number;
   timeout?: number;
   continueOnError?: boolean;
@@ -45,6 +44,52 @@ export interface LegacyRule {
   vn?: string;
 }
 
+/** Contenedores legacy ocultos del picker (ver multiaction/utility): se expanden a secuencia. */
+const LEGACY_CONTAINER_TYPES = new Set(['multiaction.run-sequence', 'utility.macro']);
+
+function containerNode(a: LegacyAction, type: string): FlowNode {
+    const node: Extract<FlowNode, { kind: 'action' }> = { kind: 'action', type, parameters: a?.parameters ?? {} };
+    if (typeof a?.delayMs === 'number') node.delayMs = a.delayMs;
+    if (typeof a?.timeout === 'number') node.timeout = a.timeout;
+    if (typeof a?.continueOnError === 'boolean') node.continueOnError = a.continueOnError;
+    return node;
+}
+
+/**
+ * Expande un contenedor legacy a `{kind:'sequence'}` con las mismas
+ * garantías (orden, pausa previa por paso, stopOnError/continueOnError,
+ * timeout por paso). Devuelve `null` si no es expandible (dry-run,
+ * pasos inválidos o anidados): el llamante conserva el nodo contenedor
+ * y el handler histórico lo ejecuta como antes.
+ */
+function expandLegacyContainer(a: LegacyAction, type: string): FlowNode | null {
+    const p: any = a?.parameters ?? {};
+    if (p?.dryRun === true) return null;
+    const rawSteps: any[] | undefined = type === 'multiaction.run-sequence' ? p?.actions : p?.steps;
+    if (!Array.isArray(rawSteps) || rawSteps.length === 0) return null;
+    const stopOnError = p?.stopOnError !== false;
+    const nodes: FlowNode[] = [];
+    for (const s of rawSteps) {
+        const stepType = typeof s?.type === 'string' && s.type.length > 0
+            ? s.type
+            : (typeof s?.pluginId === 'string' && typeof s?.actionId === 'string'
+                && s.pluginId.length > 0 && s.actionId.length > 0
+                ? `${s.pluginId}.${s.actionId}`
+                : '');
+        if (!stepType || LEGACY_CONTAINER_TYPES.has(stepType)) return null;
+        const node: Extract<FlowNode, { kind: 'action' }> = {
+            kind: 'action',
+            type: stepType,
+            parameters: (s?.params ?? s?.parameters ?? {}) as Record<string, any>,
+        };
+        if (typeof s?.delayMs === 'number') node.delayMs = s.delayMs;
+        if (typeof s?.timeout === 'number') node.timeout = s.timeout;
+        if (s?.continueOnError === true || !stopOnError) node.continueOnError = true;
+        nodes.push(node);
+    }
+    return { kind: 'sequence', nodes };
+}
+
 /** Convierte una acción heredada (incluidas `local.*`) a nodo de flujo. */
 export function legacyActionToNode(a: LegacyAction): FlowNode {
   const type = String(a?.type ?? '');
@@ -57,8 +102,10 @@ export function legacyActionToNode(a: LegacyAction): FlowNode {
   if (type === 'local.toast') {
     return { kind: 'log', level: 'info', message: String(a?.parameters?.text ?? '(mensaje vacío)') };
   }
+  if (LEGACY_CONTAINER_TYPES.has(type)) {
+    return expandLegacyContainer(a, type) ?? containerNode(a, type);
+  }
   const node: Extract<FlowNode, { kind: 'action' }> = { kind: 'action', type, parameters: a?.parameters ?? {} };
-  if (typeof a?.waitMs === 'number') node.waitMs = a.waitMs;
   if (typeof a?.delayMs === 'number') node.delayMs = a.delayMs;
   if (typeof a?.timeout === 'number') node.timeout = a.timeout;
   if (typeof a?.continueOnError === 'boolean') node.continueOnError = a.continueOnError;
