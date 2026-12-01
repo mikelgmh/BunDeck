@@ -1,3 +1,10 @@
+## [1.30.2](https://github.com/mikelgmh/BunDeck/compare/v1.30.1...v1.30.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **web:** barra superior del kiosco no ocupa todo el alto en movil vertical ([a8089d1](https://github.com/mikelgmh/BunDeck/commit/a8089d15f2fefd2be4e992ef6d9c4cf4353db66b))
+
 ## [1.30.1](https://github.com/mikelgmh/BunDeck/compare/v1.30.0...v1.30.1) (2026-12-01)
 
 
