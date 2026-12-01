@@ -1,3 +1,10 @@
+## [1.30.1](https://github.com/mikelgmh/BunDeck/compare/v1.30.0...v1.30.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **web:** English-first UI copy with Spanish fallback ([63dd54e](https://github.com/mikelgmh/BunDeck/commit/63dd54e517abc8323cd984470ff2d72f79de2e55))
+
 # [1.30.0](https://github.com/mikelgmh/BunDeck/compare/v1.29.2...v1.30.0) (2026-12-01)
 
 
