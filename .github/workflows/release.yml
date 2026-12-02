@@ -278,7 +278,7 @@ jobs:
         fi
         mv bundeck-daemon${{ matrix.ext }} ../bundeck-daemon-v${{ steps.version.outputs.version }}-${{ matrix.target }}${{ matrix.ext }}
 
-    - name: Verify baked versions (fail-fast: no binary may lie)
+    - name: "Verify baked versions (fail-fast - no binary may lie)"
       shell: bash
       env:
         EXPECTED: ${{ steps.version.outputs.version }}
