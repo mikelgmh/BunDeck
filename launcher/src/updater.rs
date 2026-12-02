@@ -986,17 +986,17 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
 
     log("Deteniendo daemon actual…".to_string());
     let _ = super::monitor::shutdown_daemon();
-    // Orden estricto: no se toca active.json hasta que el DAEMON (API + WS)
-    // esté caído. A propósito NO se espera al frontend: en :4321 puede haber
-    // un Astro de desarrollo ajeno al daemon gestionado y no debe bloquear
-    // el update (el embebido muere con el propio proceso del daemon).
-    super::monitor::wait_for_daemon_down();
-    if !super::monitor::daemon_ports_down() {
+    // Orden estricto: no se toca active.json hasta que TODO lo que sirve el
+    // proceso daemon (API + WS + frontend embebido) esté caído. Solo así el
+    // nuevo daemon puede bindear los mismos puertos sin conflicto. `:4321`
+    // (Astro dev, otro proceso) se ignora a propósito.
+    super::monitor::wait_for_daemon_stack_down();
+    if !super::monitor::daemon_stack_down() {
         return Err(
-            "el daemon anterior sigue ocupando los puertos tras 20s; abortado sin tocar active.json (reintenta en unos segundos)".to_string(),
+            "el daemon anterior sigue ocupando los puertos tras ~25s; abortado sin tocar active.json (reintenta en unos segundos)".to_string(),
         );
     }
-    log("Daemon detenido (API + WS caídos).".to_string());
+    log("Daemon detenido (API + WS + embebido caídos).".to_string());
 
     log(format!("Activando versión {version}…"));
 

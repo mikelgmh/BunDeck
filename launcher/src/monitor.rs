@@ -8,7 +8,7 @@
 
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Mientras el apply del update está activo, el hilo monitor no debe spawnear
 /// daemons por su cuenta: competiría con el cambio de `active.json`
@@ -451,24 +451,53 @@ pub fn stack_down() -> bool {
         && snap.frontend.state == State::Down
 }
 
-/// ¿Sigue el DAEMON levantado (API o WS)? A diferencia de `stack_down`, NO
-/// mira el frontend: en el puesto del usuario puede haber un Astro de
-/// desarrollo en :4321 que no tiene nada que ver con el daemon gestionado y
-/// que nunca debe bloquear un apply (antes lo bloqueaba: el update se
-/// descargaba, mataba al daemon con shutdown, abortaba "sin tocar
-/// active.json" y dejaba todo caído hasta el respawn).
-pub fn daemon_ports_down() -> bool {
-    let snap = snapshot(false);
-    snap.api.state == State::Down && snap.ws.state == State::Down
+/// Sonda SOLO del frontend embebido gestionado (`:FRONTEND_PORT`).
+/// A diferencia de `check_frontend`, jamás mira `:4321`: un Astro de
+/// desarrollo es otro proceso y no debe bloquear un apply gestionado.
+fn check_managed_frontend(port: u16) -> ServiceSnapshot {
+    let agent: ureq::Agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_millis(800)))
+            .timeout_per_read(Some(Duration::from_millis(800)))
+            .timeout_per_write(Some(Duration::from_millis(800)))
+            .build(),
+    );
+    let url = format!("http://127.0.0.1:{port}/");
+    if agent.head(&url).call().is_ok() || agent.get(&url).call().is_ok() {
+        ServiceSnapshot {
+            state: State::Ok,
+            detail: format!(":{port}"),
+        }
+    } else {
+        ServiceSnapshot {
+            state: State::Down,
+            detail: format!(":{port}"),
+        }
+    }
 }
 
-/// Espera a que caiga el daemon (API + WS). Acotado: 20s como el stack.
-pub fn wait_for_daemon_down() {
-    for _ in 0..200 {
-        if daemon_ports_down() {
+/// ¿Cayó todo lo que sirve el proceso daemon (API + WS + frontend embebido)?
+/// El daemon es UN solo proceso con tres listeners (`server.ts`: API
+/// + embebido, `ws.ts` en el mismo proceso), así que exigir los tres caídos
+/// garantiza que el proceso murió y no habrá conflicto de puertos al
+/// arrancar el nuevo. `:4321` (Astro dev, otro proceso) se ignora a
+/// propósito: antes bloqueaba el apply para siempre.
+pub fn daemon_stack_down() -> bool {
+    check_api(api_port()).state == State::Down
+        && check_ws(ws_port()).state == State::Down
+        && check_managed_frontend(frontend_port()).state == State::Down
+}
+
+/// Espera a que caiga el daemon (API + WS + embebido). Acotado por deadline
+/// (~25 s), no por iteraciones: con timeouts de sonda el bucle por conteo
+/// podía tardar minutos.
+pub fn wait_for_daemon_stack_down() {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    while Instant::now() < deadline {
+        if daemon_stack_down() {
             return;
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 
@@ -1127,5 +1156,27 @@ mod tests {
         for w in workers {
             w.join().expect("fake stack thread finished");
         }
+    }
+
+    /// El gate del apply solo mira puertos gestionados (API + WS + embebido)
+    /// y nunca `:4321`: un Astro dev ajeno no debe bloquear la actualización.
+    /// A diferencia de `stack_down`, este test no necesita saltarse cuando
+    /// hay dev-stack en :4321 (no se sondea ese puerto).
+    #[test]
+    fn daemon_stack_down_tracks_managed_ports_only() {
+        let _lock = lock_port_env();
+        let (api, ws, front) = (pick_free_port(), pick_free_port(), pick_free_port());
+        let _env = PortEnvGuard::set(api, ws, front);
+        // Nada escuchando en los puertos gestionados: caído.
+        assert!(daemon_stack_down());
+        let workers = serve_fake_stack(api, ws, front, Duration::from_secs(3));
+        wait_for_ports(api, ws, front);
+        // Los tres puertos gestionados responden: levantado.
+        assert!(!daemon_stack_down());
+        for w in workers {
+            w.join().expect("fake stack thread finished");
+        }
+        // Al expirar el serveo caen: de nuevo caído.
+        assert!(daemon_stack_down());
     }
 }
