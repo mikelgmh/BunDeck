@@ -19,7 +19,7 @@
  *   (backup + health-check + rollback los hace el launcher).
  */
 import { join, dirname } from 'path';
-import { existsSync, readFileSync, writeFileSync, rmSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync, copyFileSync, renameSync } from 'fs';
 import { getVersion, getUpdateChannel } from '../version';
 import { jsonResponse } from './http-helpers';
 import { getLanContext } from '../http/lan-guard';
@@ -56,6 +56,11 @@ export function resolveInstallRoot(): string | null {
     // `managed:true` ni escribir `update-request.json` en un dir arbitrario.
     try {
       if (existsSync(join(custom, ACTIVE_FILE)) || existsSync(join(custom, 'versions'))) return custom;
+      // Instalación plana legacy (daemon suelto sin versions/): se migra
+      // sola a `versions/<current>/` + flip atómico de active.json, igual
+      // que hacen el instalador y los scripts (ver migrateLegacyLayout).
+      // Dir vacío o sin binarios → null (no managed fantasma).
+      if (migrateLegacyLayout(custom)) return custom;
     } catch { /* noop */ }
     return null;
   }
@@ -71,6 +76,72 @@ export function resolveInstallRoot(): string | null {
     }
   } catch { /* noop */ }
   return null;
+}
+
+/**
+ * Escritura atómica de `active.json`: tmp + rename (mismo patrón que
+ * `queueRequest` y que el launcher en `updater.rs::write_active`). Guarda
+ * `.bak` del anterior válido para recovery ante un kill a mitad del flip.
+ */
+export function writeActiveAtomic(root: string, version: string): void {
+  if (!validVersionName(version)) throw new Error(`versión inválida para active.json: ${version}`);
+  const dest = join(root, ACTIVE_FILE);
+  const tmp = join(root, `${ACTIVE_FILE}.tmp`);
+  try {
+    const raw = readFileSync(dest, 'utf8');
+    if (readJsonFile(dest) !== null) writeFileSync(join(root, `${ACTIVE_FILE}.bak`), raw);
+  } catch { /* sin anterior válido: nada que respaldar */ }
+  writeFileSync(tmp, JSON.stringify({ version }));
+  try {
+    if (existsSync(dest)) rmSync(dest, { force: true });
+  } catch { /* noop */ }
+  renameSync(tmp, dest);
+}
+
+/** Binarios planos legacy que una instalación fresca versionada archiva. */
+const LEGACY_FLAT_BINS = ['bundeck-daemon', 'libredeck-daemon', 'bundeck-cli', 'bundeck-updater', 'bundeck-spotify-auth'];
+
+/**
+ * Migra una instalación plana legacy (`bundeck-daemon` suelto en `root`,
+ * sin `active.json` ni `versions/`) al layout versionado:
+ * copia los exes + `web-dist/` a `versions/<current>/` y hace flip
+ * atómico de `active.json`. Devuelve la versión migrada o null si no
+ * había nada que migrar (dir vacío, sin binarios, o ya versionado).
+ *
+ * Se COPIA (no se mueve): el daemon en ejecución puede ser el propio exe
+ * plano y en Windows un fichero bloqueado no se puede renombrar. El
+ * launcher archiva con rename al aplicar (proceso parado); aquí basta la
+ * copia para que `resolve_daemon_exe` prefiera el versionado.
+ * `version` explícita (instalador/scripts la conocen); por defecto la que
+ * responde el propio daemon (`getVersion()`).
+ */
+export function migrateLegacyLayout(root: string, version?: string): string | null {
+  try {
+    if (existsSync(join(root, ACTIVE_FILE)) || existsSync(join(root, 'versions'))) return null;
+    const suffix = process.platform === 'win32' ? '.exe' : '';
+    const hasFlat = LEGACY_FLAT_BINS.some((b) => existsSync(join(root, `${b}${suffix}`)));
+    if (!hasFlat) return null;
+    const current = version ?? getVersion();
+    if (!validVersionName(current)) return null;
+    const dest = join(root, 'versions', current);
+    mkdirSync(join(dest, 'web-dist'), { recursive: true });
+    for (const b of LEGACY_FLAT_BINS) {
+      const src = join(root, `${b}${suffix}`);
+      const dst = join(dest, `${b}${suffix}`);
+      try {
+        if (existsSync(src) && !existsSync(dst)) copyFileSync(src, dst);
+      } catch { /* mejor esfuerzo por binario */ }
+    }
+    const flatWeb = join(root, 'web-dist', 'index.html');
+    const destWeb = join(dest, 'web-dist', 'index.html');
+    try {
+      if (existsSync(flatWeb) && !existsSync(destWeb)) copyFileSync(flatWeb, destWeb);
+    } catch { /* noop */ }
+    writeActiveAtomic(root, current);
+    return current;
+  } catch {
+    return null;
+  }
 }
 
 function readJsonFile(path: string): unknown | null {
@@ -228,10 +299,8 @@ function queueRequest(action: 'check' | 'download' | 'apply', version?: string):
   try {
     rmSync(dest, { force: true });
   } catch { /* noop */ }
-  writeFileSync(dest, JSON.stringify(body));
-  try {
-    rmSync(tmp, { force: true });
-  } catch { /* noop */ }
+  // Flip atómico: el lector (tray) nunca ve un update-request.json a medias.
+  renameSync(tmp, dest);
 }
 
 export const handleUpdates: ApiHandler = async (_req, { method, path }) => {

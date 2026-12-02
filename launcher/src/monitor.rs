@@ -291,6 +291,32 @@ pub fn stale_binary_message(expected: &str, installed: &str) -> String {
     )
 }
 
+/// Fail-loud: ¿sigue el gate de mismatch activo con esta racha?
+/// Tras `MAX_MISMATCH_RESPAWNS` sin converger, respawnear más es inútil
+/// (el exe en disco no es el de `active.json`): el launcher debe negarse
+/// a servir la API rancia en vez de insistir en silencio.
+pub fn stale_gate_active(streak: u32) -> bool {
+    !mismatch_respawn_allowed(streak)
+}
+
+/// Fail-loud puro: ¿se puede abrir el panel con estas versiones?
+/// Solo con API convergente (o sin activa que juzgar en legacy): NUNCA se
+/// muestra UI "conectada" contra un daemon viejo. El llamador registra el
+/// motivo en `launcher-update.log` y lo expone en `update-status.json`.
+pub fn dashboard_open_allowed(expected: Option<&str>, installed: Option<&str>) -> bool {
+    !daemon_needs_respawn_for_mismatch(expected, installed)
+}
+
+/// Error para `update-status.json` cuando el gate fail-loud está activo:
+/// el front (`/api/v1/update/status` → `download.error`) lo muestra en vez
+/// de declarar éxito silencioso contra un daemon viejo.
+pub fn stale_status_error(expected: &str, installed: &str) -> String {
+    format!(
+        "versión fantasma: {} — no se abre el panel contra un daemon viejo. Reinstala BunDeck.",
+        stale_binary_message(expected, installed)
+    )
+}
+
 /// Espera a que API + frontend embebido respondan Ok (para no abrir el
 /// navegador a ciegas contra un zombie o un daemon a medio arrancar).
 /// Devuelve true si quedó listo antes del timeout.
@@ -1081,6 +1107,33 @@ mod tests {
         );
         assert!(msg.contains("1.33.0"), "activa: {msg}");
         assert!(msg.contains("1.30.0"), "en uso: {msg}");
+    }
+
+    #[test]
+    fn fail_loud_gate_y_apertura_del_panel() {
+        // Sin mismatch el gate nunca está activo y el panel puede abrirse
+        // (incluido legacy sin activa que juzgar).
+        assert!(!stale_gate_active(0));
+        assert!(!stale_gate_active(MAX_MISMATCH_RESPAWNS - 1));
+        assert!(stale_gate_active(MAX_MISMATCH_RESPAWNS));
+        assert!(stale_gate_active(MAX_MISMATCH_RESPAWNS + 10));
+
+        // Panel: solo con versiones convergentes.
+        assert!(dashboard_open_allowed(Some("1.33.0"), Some("1.33.0")));
+        assert!(dashboard_open_allowed(None, Some("1.30.0")));
+        assert!(dashboard_open_allowed(Some("1.33.0"), None));
+        assert!(dashboard_open_allowed(None, None));
+        // Mismatch = API rancia: no abrir ni servir como conectada.
+        assert!(!dashboard_open_allowed(Some("1.33.0"), Some("1.30.0")));
+
+        // El error de estado lleva el literal del gate más el contexto.
+        let err = stale_status_error("1.33.0", "1.30.0");
+        assert!(
+            err.contains("el binario en disco no corresponde a active.json — reinstalar"),
+            "literal del gate: {err}"
+        );
+        assert!(err.contains("1.33.0"), "activa: {err}");
+        assert!(err.contains("1.30.0"), "en uso: {err}");
     }
 
     #[test]

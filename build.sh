@@ -77,6 +77,24 @@ if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     echo "{\"version\":\"$APP_VERSION\"}" > dist/active.json
 fi
 
+# Espejo versionado: dist/ es una raíz instalable (installer.iss instala
+# versions/<ver>/ + flip atómico de active.json; CI zipea el plano y el
+# updater lo extrae en versions/<ver>/). El espejo sirve para probar el
+# layout fresco en local sin instalador.
+if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
+    rm -rf "dist/versions/$APP_VERSION"
+    mkdir -p "dist/versions/$APP_VERSION"
+    cp dist/bundeck-daemon* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp dist/bundeck-cli* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp dist/bundeck-launcher* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp dist/bundeck-updater* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp dist/bundeck-spotify-auth* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp -r dist/web-dist "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    [ -d dist/hid ] && cp -r dist/hid "dist/versions/$APP_VERSION/" || true
+    cp icon.ico "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    echo "📌 Espejo versionado en dist/versions/$APP_VERSION"
+fi
+
 # Bundle gestionado (daemon+cli+launcher+updater+web) para auto-update.
 if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     if [ "$(uname -s)" = "MINGW"* ] || [ "$(uname -s)" = "MSYS"* ] || [ -n "${WINDIR:-}" ]; then

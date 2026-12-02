@@ -29,7 +29,10 @@ ls dist/ >&2
 if command -v zip >/dev/null 2>&1; then
   rm -f "$OUT"
   # active.json es del instalador (raíz de {app}); el stage la genera apply.
-  (cd dist && zip -qr "../$OUT" . -x active.json)
+  # versions/ es el espejo local de build.sh (layout fresco para probar sin
+  # instalador): el bundle lleva el plano y el updater lo extrae en
+  # versions/<ver>/ (si entrara, la heurística de strip lo anidaría mal).
+  (cd dist && zip -qr "../$OUT" . -x active.json 'versions/*')
 elif command -v python3 >/dev/null 2>&1; then
   rm -f "$OUT"
   python3 -c "
@@ -37,7 +40,7 @@ import zipfile, pathlib
 out = pathlib.Path('$OUT')
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for p in sorted(pathlib.Path('dist').rglob('*')):
-        if p.is_file() and p.name != 'active.json':
+        if p.is_file() and p.name != 'active.json' and 'versions' not in p.relative_to('dist').parts:
             z.write(p, p.relative_to('dist'))
 "
 else

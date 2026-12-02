@@ -274,11 +274,35 @@ pub fn second_instance_should_open_browser(_minimized: bool) -> bool {
     false
 }
 
-/// Abre el panel web (best-effort), pero NUNCA a ciegas: espera a que API +
-/// frontend embebido confirmen Ok (tope ~15s) para no abrir una pestaña
-/// "desconectada" contra un zombie o un daemon a medio arrancar. Si no hay
-/// API, lo registra en launcher-update.log y no abre URL huérfana.
+/// Abre el panel web (best-effort), pero NUNCA a ciegas y NUNCA contra una
+/// API rancia: si la versión en uso difiere de `active.json` (zombie o exe
+/// sin reemplazar), no se abre el navegador; se registra el motivo en
+/// `launcher-update.log` y se expone en `update-status.json` (el front lo
+/// enseña vía `/api/v1/update/status` en vez de declararse "conectado").
 fn open_dashboard() {
+    let expected = monitor::expected_daemon_version();
+    let installed = monitor::installed_version();
+    if !monitor::dashboard_open_allowed(expected.as_deref(), installed.as_deref()) {
+        let msg = format!(
+            "Panel NO abierto: {}",
+            monitor::stale_status_error(
+                expected.as_deref().unwrap_or("?"),
+                installed.as_deref().unwrap_or("?"),
+            )
+        );
+        eprintln!("[launcher] {msg}");
+        persist_update_log(&msg);
+        write_update_status(&serde_json::json!({
+            "stage": "Panel bloqueado: versión fantasma.",
+            "done": false,
+            "error": monitor::stale_status_error(
+                expected.as_deref().unwrap_or("?"),
+                installed.as_deref().unwrap_or("?"),
+            ),
+            "staged_version": null,
+        }));
+        return;
+    }
     if !monitor::wait_for_dashboard_ready(15) {
         let msg = "Panel no abierto: el daemon no confirmó API Ok en ~15s (¿zombie ocupando puertos? ver launcher-update.log).";
         eprintln!("[launcher] {msg}");
@@ -633,7 +657,9 @@ fn background_loop() {
                     if !monitor::mismatch_respawn_allowed(mismatch_streak) {
                         // Gate: el exe en disco no cambia por más que se
                         // respawnee (instalador sin reemplazar). Un aviso en
-                        // launcher-update.log y silencio hasta que converja.
+                        // launcher-update.log + error en update-status.json
+                        // (visible en /api/v1/update/status) y silencio hasta
+                        // que converja: NUNCA servir UI contra el daemon viejo.
                         if !mismatch_gate_logged {
                             mismatch_gate_logged = true;
                             let msg = monitor::stale_binary_message(
@@ -642,6 +668,15 @@ fn background_loop() {
                             );
                             eprintln!("[launcher] {msg}");
                             persist_update_log(&msg);
+                            write_update_status(&serde_json::json!({
+                                "stage": "Bloqueado por versión fantasma: reinstala.",
+                                "done": false,
+                                "error": monitor::stale_status_error(
+                                    expected.as_deref().unwrap_or("?"),
+                                    installed.as_deref().unwrap_or("?"),
+                                ),
+                                "staged_version": pending_complete_version(),
+                            }));
                         }
                     } else {
                         mismatch_streak += 1;
@@ -807,6 +842,17 @@ fn main() {
         });
     }
 
+    // Instalación fresca/plana sin versions/: se archiva en
+    // `versions/<current>/` con flip atómico de active.json (la misma
+    // migración que hacen installer.iss y los scripts). A partir de aquí
+    // el launcher arranca SIEMPRE el daemon de active.version.
+    {
+        let root = updater::install_root();
+        if let Some(migrated) = updater::ensure_versioned_layout(&root) {
+            persist_update_log(&format!("Instalación plana migrada a versions/{migrated}."));
+        }
+    }
+
     // Aplica el stage pendiente de una sesión anterior antes de arrancar.
     if auto_updates_enabled() && apply_pending_at_startup() {
         return;
@@ -934,5 +980,25 @@ mod tests {
         let line = launcher_version_line();
         assert!(line.starts_with("bundeck-launcher "));
         assert!(line.len() > "bundeck-launcher ".len());
+    }
+
+    #[test]
+    fn fail_loud_no_abre_panel_ni_respawnea_tras_agotar_rachas() {
+        // Decisión cableada en open_dashboard() y en el watchdog: con
+        // mismatch la API es rancia y no se sirve UI "conectada" contra ella.
+        assert!(monitor::dashboard_open_allowed(Some("1.33.0"), Some("1.33.0")));
+        assert!(monitor::dashboard_open_allowed(None, Some("1.30.0")));
+        assert!(!monitor::dashboard_open_allowed(
+            Some("1.33.0"),
+            Some("1.30.0")
+        ));
+        // Tras MAX_MISMATCH_RESPAWNS el gate queda activo: log + status con
+        // error, sin más respawns silenciosos.
+        for streak in 0..monitor::MAX_MISMATCH_RESPAWNS {
+            assert!(monitor::mismatch_respawn_allowed(streak));
+            assert!(!monitor::stale_gate_active(streak));
+        }
+        assert!(!monitor::mismatch_respawn_allowed(monitor::MAX_MISMATCH_RESPAWNS));
+        assert!(monitor::stale_gate_active(monitor::MAX_MISMATCH_RESPAWNS));
     }
 }

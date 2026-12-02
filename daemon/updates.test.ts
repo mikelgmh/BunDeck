@@ -16,7 +16,7 @@ import os from 'node:os';
 const DATA_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-data-'));
 process.env.BUNDECK_DATA_DIR = DATA_TMP;
 
-import { handleUpdates, isNewerVersion, resolveInstallRoot } from './src/api/updates';
+import { handleUpdates, isNewerVersion, resolveInstallRoot, migrateLegacyLayout, writeActiveAtomic } from './src/api/updates';
 import { markLanContext } from './src/http/lan-guard';
 import { getVersion } from './src/version';
 
@@ -325,6 +325,86 @@ describe('anti-zombie: resolveInstallRoot estricto', () => {
         expect(res!.status).toBe(500);
       }
       expect(fs.existsSync(path.join(root, 'update-request.json'))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('instalación fresca versionada: flip atómico + migración legacy', () => {
+  const suffix = process.platform === 'win32' ? '.exe' : '';
+
+  /** Raíz plana legacy: exes sueltos + web-dist, sin active.json ni versions/. */
+  function makeFlatRoot(): string {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-flat-'));
+    fs.writeFileSync(path.join(root, `bundeck-daemon${suffix}`), 'fake-daemon');
+    fs.writeFileSync(path.join(root, `bundeck-cli${suffix}`), 'fake-cli');
+    fs.mkdirSync(path.join(root, 'web-dist'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'web-dist', 'index.html'), '<html></html>');
+    return root;
+  }
+
+  it('writeActiveAtomic deja active.json válido, .bak del anterior y sin .tmp', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-flip-'));
+    try {
+      writeActiveAtomic(root, '1.2.3');
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.2.3' });
+      expect(fs.existsSync(path.join(root, 'active.json.tmp'))).toBe(false);
+      // Segundo flip: respalda el anterior válido.
+      writeActiveAtomic(root, '1.2.4');
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.2.4' });
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json.bak'), 'utf8'))).toEqual({ version: '1.2.3' });
+      expect(fs.existsSync(path.join(root, 'active.json.tmp'))).toBe(false);
+      expect(() => writeActiveAtomic(root, '../evil')).toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('migrateLegacyLayout archiva planos en versions/<current>/ y flipea active.json', () => {
+    const root = makeFlatRoot();
+    try {
+      const migrated = migrateLegacyLayout(root, '1.30.0');
+      expect(migrated).toBe('1.30.0');
+      // Copia (no mueve): el plano sigue para fallback del launcher.
+      expect(fs.existsSync(path.join(root, `bundeck-daemon${suffix}`))).toBe(true);
+      expect(fs.readFileSync(path.join(root, 'versions', '1.30.0', `bundeck-daemon${suffix}`), 'utf8')).toBe('fake-daemon');
+      expect(fs.existsSync(path.join(root, 'versions', '1.30.0', 'web-dist', 'index.html'))).toBe(true);
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.30.0' });
+      // Idempotente: segunda llamada no hace nada (ya versionado).
+      expect(migrateLegacyLayout(root, '9.9.9')).toBeNull();
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.30.0' });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('migrateLegacyLayout con dir vacío o versión inválida → null sin escribir', () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-empty-'));
+    try {
+      expect(migrateLegacyLayout(empty, '1.2.3')).toBeNull();
+      expect(fs.existsSync(path.join(empty, 'active.json'))).toBe(false);
+      const flat = makeFlatRoot();
+      try {
+        expect(migrateLegacyLayout(flat, '../evil')).toBeNull();
+        expect(fs.existsSync(path.join(flat, 'active.json'))).toBe(false);
+      } finally {
+        fs.rmSync(flat, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
+  it('resolveInstallRoot migra el plano legacy y status queda managed:true', async () => {
+    const root = makeFlatRoot();
+    try {
+      process.env.BUNDECK_INSTALL_DIR = root;
+      expect(resolveInstallRoot()).toBe(root);
+      const res = await handleUpdates(req('/api/v1/update/status', 'GET'), dummyCtx('/api/v1/update/status', 'GET'));
+      const body = (await res!.json()) as any;
+      expect(body.managed).toBe(true);
+      expect(body.active).toBe(getVersion());
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

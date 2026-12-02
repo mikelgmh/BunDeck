@@ -44,23 +44,32 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; Instalación fresca VERSIONADA (anti "versión fantasma"): los binarios y
+; web-dist van a versions\<ver>\ y active.json flipea al final en [Code]
+; (tmp + rename atómico). El launcher arranca SIEMPRE versions/<activa>/.
 ; restartreplace: si un exe está bloqueado (zombie 1.30 ocupando puertos), no
 ; se omite en silencio dejando el exe viejo (ese era el "1.33 muestra 1.30");
 ; se reemplaza al reiniciar. Mantiene ignoreversion (el versionado lo lleva
 ; active.json, no el recurso del exe).
-Source: "dist\bundeck-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "dist\bundeck-cli.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "dist\bundeck-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "dist\bundeck-updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
-Source: "dist\active.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\web-dist\*"; DestDir: "{app}\web-dist"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Payload versionado (lo que sirve el launcher):
+Source: "dist\bundeck-daemon.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-cli.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-launcher.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-updater.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
+Source: "icon.ico"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion
+Source: "dist\web-dist\*"; DestDir: "{app}\versions\{#AppVersion}\web-dist"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Runtime HID nativo (node-hid + prebuilds + JS Elgato con requires
 ; relativizados; ver daemon/scripts/collect-hid.mjs). Sin esto, el binario
 ; --compile no carga el binding y la StreamDeck no sale en la lista.
 ; skipifsourcedoesntexist: builds manuales antiguos sin hid/ siguen instalando.
-Source: "dist\hid\*"; DestDir: "{app}\hid"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "dist\hid\*"; DestDir: "{app}\versions\{#AppVersion}\hid"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+; Bootstrap en raíz: install_root es el dir del launcher en ejecución.
+; El daemon SIEMPRE sale de versions/<activa>/ (ver updater.rs); estas
+; copias solo arrancan el launcher tras instalar.
+Source: "dist\bundeck-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Dirs]
 ; Data-dir canónica %APPDATA%\BunDeck\data (ver daemon/src/config.ts).
@@ -121,4 +130,126 @@ function InitializeUninstall(): Boolean;
 begin
   StopBunDeckStack();
   Result := True;
+end;
+
+// Extrae el primer token X.Y.Z de la salida de `--version`.
+function ExtractVersion(const Output: AnsiString): String;
+var
+  i, Start: Integer;
+begin
+  Result := '';
+  i := 1;
+  while i <= Length(Output) do
+  begin
+    if (Output[i] >= '0') and (Output[i] <= '9') then
+    begin
+      Start := i;
+      while (i <= Length(Output)) and (((Output[i] >= '0') and (Output[i] <= '9')) or (Output[i] = '.')) do
+        Inc(i);
+      Result := Copy(Output, Start, i - Start);
+      while (Length(Result) > 0) and (Result[Length(Result)] = '.') do
+        Delete(Result, Length(Result), 1);
+      if Pos('.', Result) > 0 then
+        Exit;
+      Result := '';
+    end
+    else
+      Inc(i);
+  end;
+end;
+
+// Ejecuta un exe con `--version` y devuelve su salida (best-effort).
+function DaemonVersionOutput(const ExePath: String): AnsiString;
+var
+  ResultCode: Integer;
+  TmpFile: String;
+begin
+  Result := '';
+  TmpFile := ExpandConstant('{tmp}\bundeck-version.txt');
+  DeleteFile(TmpFile);
+  Exec('cmd.exe',
+    ExpandConstant('/c ""') + ExePath + '" --version > "' + TmpFile + '" 2>&1',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if FileExists(TmpFile) then
+  begin
+    LoadStringFromFile(TmpFile, Result);
+    DeleteFile(TmpFile);
+  end;
+end;
+
+// Migración legacy: si no hay versions/ pero sí exes planos de una
+// instalación anterior, se archivan en versions/<vieja>/ ANTES del flip.
+// Si la versión no se puede determinar, se dejan: el launcher (al arrancar)
+// y el daemon (al resolver) migran solos (ver ensure_versioned_layout,
+// migrateLegacyLayout). Nunca falla el setup.
+procedure MigrateLegacyFlatInstall();
+var
+  App, FlatDaemon, Ver, DestDir: String;
+begin
+  App := ExpandConstant('{app}');
+  if DirExists(App + '\versions') then
+    Exit;
+  FlatDaemon := App + '\bundeck-daemon.exe';
+  if not FileExists(FlatDaemon) then
+    Exit;
+  Ver := ExtractVersion(DaemonVersionOutput(FlatDaemon));
+  if Ver = '' then
+    Exit;
+  DestDir := App + '\versions\' + Ver;
+  if not ForceDirectories(DestDir) then
+    Exit;
+  RenameFile(FlatDaemon, DestDir + '\bundeck-daemon.exe');
+  RenameFile(App + '\bundeck-cli.exe', DestDir + '\bundeck-cli.exe');
+  RenameFile(App + '\bundeck-updater.exe', DestDir + '\bundeck-updater.exe');
+  RenameFile(App + '\bundeck-spotify-auth.exe', DestDir + '\bundeck-spotify-auth.exe');
+end;
+
+// Flip atómico de active.json (tmp + rename, como queueRequest en el daemon
+// y write_active en el launcher): el lector nunca ve un active.json a medias.
+procedure WriteActiveAtomic(const Version: String);
+var
+  App, Tmp, Dest, Bak, Content: String;
+begin
+  App := ExpandConstant('{app}');
+  Tmp := App + '\active.json.tmp';
+  Dest := App + '\active.json';
+  Bak := App + '\active.json.bak';
+  Content := '{"version":"' + Version + '"}';
+  SaveStringToFile(Tmp, Content, False);
+  if FileExists(Dest) then
+  begin
+    DeleteFile(Bak);
+    RenameFile(Dest, Bak);
+    DeleteFile(Dest);
+  end;
+  RenameFile(Tmp, Dest);
+end;
+
+// Verificación post-instalación (fail-loud): el daemon versionado debe
+// reportar EXACTAMENTE la versión instalada (`--version` horneado vía
+// --define). Si no coincide, se avisa en vez de declarar éxito silencioso.
+function VerifyInstalledVersion(): Boolean;
+var
+  Out: AnsiString;
+begin
+  Out := DaemonVersionOutput(ExpandConstant('{app}\versions\{#AppVersion}\bundeck-daemon.exe'));
+  Result := Pos('{#AppVersion}', Out) > 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Msg: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    MigrateLegacyFlatInstall();
+    WriteActiveAtomic('{#AppVersion}');
+    if not VerifyInstalledVersion() then
+    begin
+      Msg := 'BunDeck {#AppVersion} se instaló pero el daemon no reporta esa versión.' + #13#10 +
+        'No abras el panel contra una API vieja: reinstala o revisa launcher-update.log ' +
+        'en %APPDATA%\BunDeck\data.';
+      MsgBox(Msg, mbError, MB_OK);
+    end;
+  end;
 end;

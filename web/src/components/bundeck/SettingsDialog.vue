@@ -579,6 +579,7 @@
             </dl>
             <p v-if="versionMismatch" class="bd-err" role="alert" data-cy="bd-version-mismatch">{{ t('bd.versionMismatch', { running: runningTag, active: activeTag }) }}</p>
             <p v-else-if="updateUnmanaged" class="bd-hint" data-cy="bd-version-unmanaged">{{ t('bd.sysUpdateUnmanaged') }}</p>
+            <p v-if="staleError" class="bd-err" role="alert" data-cy="bd-version-stale-error">{{ staleError }}</p>
           </div>
         </div>
         <div class="bd-srow">
@@ -1183,7 +1184,7 @@ const deviceStatus = ref('')
 const versionLine = ref('')
 // Estado del update gestionado (mismo GET /api/v1/update/status que
 // SystemUpdateDialog): instalada (active.json) y pendiente de aplicar.
-const updateStatus = ref<{ managed: boolean; current?: string | null; active?: string | null; pending?: string | null } | null>(null)
+const updateStatus = ref<{ managed: boolean; current?: string | null; active?: string | null; pending?: string | null; download?: { error?: string | null } | null } | null>(null)
 const exportingProfileId = ref<string | null>(null)
 const exportingBackup = ref(false)
 
@@ -1429,6 +1430,12 @@ const pendingTag = computed(() => {
   return v ? `v${v}` : '—'
 })
 const updateUnmanaged = computed(() => updateStatus.value != null && updateStatus.value.managed === false)
+// Fail-loud del launcher (gate tras MAX_MISMATCH_RESPAWNS): el error de
+// update-status.json se enseña tal cual en vez de declarar éxito silencioso.
+const staleError = computed(() => {
+  const err = updateStatus.value?.download?.error
+  return typeof err === 'string' && err.trim() !== '' ? err : null
+})
 // current≠active a simple vista: el diagnóstico del zombie/exe sin reemplazar.
 const versionMismatch = computed(() => {
   if (!updateStatus.value?.managed) return false

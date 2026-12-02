@@ -1155,9 +1155,15 @@ pub fn ensure_active_sane(root: &Path) -> Option<String> {
 }
 
 /// Mueve una instalación plana legacy a `versions/<instalada>/`.
-fn migrate_legacy(root: &Path) -> Result<(), String> {
-    let installed = super::monitor::installed_version().unwrap_or_else(|| "0.0.0".to_string());
-    let dest = versions_dir(root).join(&installed);
+/// `installed` es la versión que responden los binarios planos (el launcher
+/// la conoce por `--version`, active.json o su propia versión horneada).
+/// Se usa `rename` (el launcher lo llama con el daemon parado): si un
+/// fichero está bloqueado se deja el plano como fallback y se sigue.
+pub fn migrate_legacy_at(root: &Path, installed: &str) -> Result<(), String> {
+    if !valid_version_name(installed) {
+        return Err(format!("versión inválida para migrar: {installed}"));
+    }
+    let dest = versions_dir(root).join(installed);
     std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
     for name in [
         daemon_file_name(),
@@ -1179,9 +1185,48 @@ fn migrate_legacy(root: &Path) -> Result<(), String> {
         }
     }
     if active_version(root).is_none() {
-        write_active(root, &installed)?;
+        write_active(root, installed)?;
     }
     Ok(())
+}
+
+fn migrate_legacy(root: &Path) -> Result<(), String> {
+    let installed = super::monitor::installed_version().unwrap_or_else(|| "0.0.0".to_string());
+    migrate_legacy_at(root, &installed)
+}
+
+/// Garantiza el layout versionado en una instalación fresca o legacy:
+/// si no hay `active.json` ni `versions/` pero sí exes planos, los archiva
+/// en `versions/<current>/` y flipea `active.json` (flip atómico tmp+rename
+/// vía `write_active`). `current` = versión que responde el daemon en la
+/// API, o la horneada del launcher si el daemon está caído (fresca: ambos
+/// salen del mismo instalador). Devuelve la versión migrada o None si no
+/// había nada que migrar. El arranque del launcher la llama antes de
+/// spawnear para que SIEMPRE arranque `versions/<activa>/`.
+pub fn ensure_versioned_layout(root: &Path) -> Option<String> {
+    let current = super::monitor::installed_version()
+        .or_else(launcher_baked_version)
+        .filter(|v| valid_version_name(v));
+    ensure_versioned_layout_at(root, current)
+}
+
+fn ensure_versioned_layout_at(root: &Path, current: Option<String>) -> Option<String> {
+    if active_version(root).is_some() || versions_dir(root).is_dir() {
+        return None;
+    }
+    if legacy_daemon_next_to_launcher(root).is_none() {
+        return None;
+    }
+    let current = current?;
+    migrate_legacy_at(root, &current).ok()?;
+    Some(current)
+}
+
+/// Versión horneada del launcher (build.rs `BUNDECK_VERSION`) o None en dev.
+fn launcher_baked_version() -> Option<String> {
+    option_env!("BUNDECK_VERSION")
+        .filter(|v| !v.trim().is_empty())
+        .map(str::to_string)
 }
 
 /// Conserva la activa + las 2 anteriores; borra stages viejos.
@@ -1532,6 +1577,63 @@ mod tests {
 
         assert!(result.unwrap_err().contains("inválida"));
         assert!(log.is_empty());
+    }
+
+    #[test]
+    fn active_flip_is_atomic_with_backup_and_no_tmp_left() {
+        let root = BenchmarkTempDir::new("active-flip");
+        write_active(root.path(), "1.2.3").unwrap();
+        assert_eq!(active_version(root.path()).as_deref(), Some("1.2.3"));
+        assert!(!root.path().join("active.json.tmp").exists());
+        write_active(root.path(), "1.2.4").unwrap();
+        assert_eq!(active_version(root.path()).as_deref(), Some("1.2.4"));
+        // El anterior válido queda en .bak para recovery; nunca queda .tmp.
+        let bak: ActiveDoc =
+            serde_json::from_str(&std::fs::read_to_string(root.path().join("active.json.bak")).unwrap())
+                .unwrap();
+        assert_eq!(bak.version, "1.2.3");
+        assert!(!root.path().join("active.json.tmp").exists());
+    }
+
+    #[test]
+    fn legacy_flat_install_migrates_to_versioned_dir() {
+        let root = BenchmarkTempDir::new("legacy-migrate");
+        // Instalación plana legacy: exes sueltos + web-dist, sin versions/.
+        for name in [
+            daemon_file_name(),
+            format!("bundeck-cli{}", exe_suffix()),
+        ] {
+            std::fs::write(root.path().join(name), b"fake").unwrap();
+        }
+        std::fs::create_dir_all(root.path().join("web-dist")).unwrap();
+        std::fs::write(root.path().join("web-dist").join("index.html"), b"<html/>").unwrap();
+
+        migrate_legacy_at(root.path(), "1.30.0").unwrap();
+        let dest = versions_dir(root.path()).join("1.30.0");
+        assert!(dest.join(daemon_file_name()).is_file());
+        assert!(dest.join("web-dist").join("index.html").is_file());
+        assert_eq!(active_version(root.path()).as_deref(), Some("1.30.0"));
+        // El segundo flip con otra versión no pisa la activa ya fijada.
+        migrate_legacy_at(root.path(), "9.9.9").unwrap();
+        assert_eq!(active_version(root.path()).as_deref(), Some("1.30.0"));
+
+        // ensure_versioned_layout_at no toca raíces ya versionadas ni vacías.
+        assert!(ensure_versioned_layout_at(root.path(), Some("9.9.9".to_string())).is_none());
+        let empty = BenchmarkTempDir::new("legacy-empty");
+        assert!(ensure_versioned_layout_at(empty.path(), Some("1.0.0".to_string())).is_none());
+        assert!(!empty.path().join("active.json").exists());
+        // Versión inválida o ausente nunca crea layout en un plano real.
+        std::fs::write(empty.path().join(daemon_file_name()), b"fake").unwrap();
+        assert!(ensure_versioned_layout_at(empty.path(), Some("../evil".to_string())).is_none());
+        assert!(ensure_versioned_layout_at(empty.path(), None).is_none());
+        assert!(!empty.path().join("active.json").exists());
+        // Con versión válida sí migra el plano a versions/<current>/.
+        assert_eq!(
+            ensure_versioned_layout_at(empty.path(), Some("1.31.0".to_string())).as_deref(),
+            Some("1.31.0")
+        );
+        assert_eq!(active_version(empty.path()).as_deref(), Some("1.31.0"));
+        assert!(versions_dir(empty.path()).join("1.31.0").join(daemon_file_name()).is_file());
     }
 
     #[test]

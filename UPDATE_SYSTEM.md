@@ -20,11 +20,25 @@ launcher — ver `scripts/gen-update-keys.mjs`).
 
 ```text
 <install>/                    # junto al launcher, o $BUNDECK_INSTALL_DIR
-  bundeck-launcher(.exe)      # en ejecución
-  bundeck-updater(.exe)       # reemplaza al launcher (fichero bloqueado en Windows)
+  bundeck-launcher(.exe)      # bootstrap en raíz (copia de versions/<activa>/)
+  bundeck-updater(.exe)       # ayudante (fichero bloqueado en Windows)
   versions/<ver>/             # daemon, cli, launcher, updater, web-dist/
-  active.json                 # {"version":"1.6.0"}
+  active.json                 # {"version":"1.6.0"} — flip ATÓMICO (tmp + rename)
+  active.json.bak             # anterior válido (recovery ante kill a mitad del flip)
 ```
+
+> Instalación fresca = versionada desde el primer arranque: `installer.iss`
+> y `scripts/install-{linux,macos}.sh` instalan en `versions/<NUEVA>/` y
+> flipean `active.json` (tmp + `mv`/rename, nunca escritura directa). La
+> instalación plana (`{app}\bundeck-daemon.exe` de instaladores antiguos)
+> es solo compat: en el primer arranque se archiva sola en
+> `versions/<current>/` (instalador → launcher `ensure_versioned_layout` →
+> daemon `migrateLegacyLayout`; por copia si el proceso está en caliente) y
+> luego flipea. El launcher arranca SIEMPRE `versions/<activa>/`.
+
+El instalador de Windows es por usuario: `{localappdata}\Programs\BunDeck`.
+Por eso el launcher puede escribir versiones nuevas sin elevación. Los datos
+siguen en `%APPDATA%\BunDeck\data`; los backups de `db.sqlite*` se guardan
 
 El instalador de Windows es por usuario: `{localappdata}\Programs\BunDeck`.
 Por eso el launcher puede escribir versiones nuevas sin elevación. Los datos
@@ -95,6 +109,30 @@ siguen en `%APPDATA%\BunDeck\data`; los backups de `db.sqlite*` se guardan
   expone idioma (`ui.language`, se aplica al momento), autostart y
   minimizado, con I/O en hilo de fondo y valores iniciales desde la caché
   local si el daemon está caído.
+
+## Fail-loud ante "versión fantasma"
+
+Si tras `MAX_MISMATCH_RESPAWNS` (3) el binario en disco sigue sin
+corresponder a `active.json` (instalador que no pudo reemplazar, kill a
+medias), el launcher:
+
+1. deja de respawnear en silencio y pide reinstalar (`launcher-update.log`),
+2. **se niega a abrir el navegador** contra la API rancia (`open_dashboard`
+   comprueba `dashboard_open_allowed`: sin convergencia no hay URL),
+3. expone el error en `update-status.json` → `GET /api/v1/update/status`
+   (`download.error`), que Ajustes → Acerca de enseña tal cual
+   (`data-cy="bd-version-stale-error"`) junto al aviso current≠active.
+
+Nunca se muestra UI "conectada" contra un daemon viejo.
+
+## Verificación post-instalación
+
+- Windows: `installer.iss` (`ssPostInstall`) ejecuta
+  `versions\<ver>\bundeck-daemon.exe --version` y exige que contenga
+  `<ver>`; si no, `MsgBox` de error (no éxito silencioso).
+- Linux/macOS: los scripts abortan (`exit 1`) si
+  `$DEST/bundeck-daemon --version` no contiene `$VER`.
+- CI: el gate de `release.yml` ya exigía `--version` en los tres binarios.
 
 ## CI / releases
 

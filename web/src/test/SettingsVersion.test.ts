@@ -82,4 +82,31 @@ describe('SettingsDialog: diagnóstico de versión (en uso / instalada / pendien
     expect(wrapper.find('[data-cy="bd-version-unmanaged"]').exists()).toBe(true)
     wrapper.unmount()
   })
+
+  it('error fail-loud del launcher se muestra sin ocultar el mismatch', async () => {
+    const wrapper = await showAboutWith('1.30.0', {
+      managed: true,
+      current: '1.30.0',
+      active: '1.33.0',
+      pending: null,
+      download: { error: 'versión fantasma: el binario en disco no corresponde a active.json — reinstalar' },
+    })
+    expect(wrapper.find('[data-cy="bd-version-mismatch"]').exists()).toBe(true)
+    const stale = wrapper.find('[data-cy="bd-version-stale-error"]')
+    expect(stale.exists()).toBe(true)
+    expect(stale.text()).toContain('versión fantasma')
+    wrapper.unmount()
+  })
+
+  it('sin error del launcher no hay aviso stale', async () => {
+    const wrapper = await showAboutWith('1.33.0', {
+      managed: true,
+      current: '1.33.0',
+      active: '1.33.0',
+      pending: null,
+      download: null,
+    })
+    expect(wrapper.find('[data-cy="bd-version-stale-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })
