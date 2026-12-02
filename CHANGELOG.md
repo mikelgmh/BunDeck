@@ -1,3 +1,18 @@
+# [1.34.0](https://github.com/mikelgmh/BunDeck/compare/v1.33.0...v1.34.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* baked version verification, --version flags, visible current/active mismatch, installer restartreplace, launcher reinstall hint ([796ef14](https://github.com/mikelgmh/BunDeck/commit/796ef1466fe11d9f4d40432580e75e47b4c099e3))
+* **ci:** quote release workflow step name containing colon ([f8a7026](https://github.com/mikelgmh/BunDeck/commit/f8a70260aaaff2e536d38a97971571e12d342156))
+* drop stale 2.0 from about title ([ff1eea2](https://github.com/mikelgmh/BunDeck/commit/ff1eea2b23f111b06dc04cc2c8508cf05086ef0e))
+* **installer:** rename Out variable conflicting with Pascal reserved word ([69e58fb](https://github.com/mikelgmh/BunDeck/commit/69e58fb899472caae4192f2075ed86b7517cd9e2))
+
+
+### Features
+
+* atomic versioned fresh installs, launcher fail-loud on stale binary, post-install version verification ([0a11a0f](https://github.com/mikelgmh/BunDeck/commit/0a11a0fa85da570bd7455f9e2d9792c84e74d3f8))
+
 # [1.33.0](https://github.com/mikelgmh/BunDeck/compare/v1.32.0...v1.33.0) (2026-12-02)
 
 
