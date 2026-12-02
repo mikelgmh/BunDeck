@@ -41,7 +41,7 @@ const preview: Preview = {
       return {
         components: { Story: story() },
         template: `
-          <div data-theme="dark" style="background: var(--ld-ground, #0e1216); color: var(--ld-primary, #e8edf2); min-height: 100%; padding: 24px; box-sizing: border-box;">
+          <div class="bundeck" data-theme="dark" style="background: var(--ld-ground, #0e1216); color: var(--ld-primary, #e8edf2); min-height: 100%; padding: 24px; box-sizing: border-box;">
             <Story />
           </div>
         `,
