@@ -168,7 +168,7 @@ begin
   TmpFile := ExpandConstant('{tmp}\bundeck-version.txt');
   DeleteFile(TmpFile);
   Exec('cmd.exe',
-    ExpandConstant('/c ""') + ExePath + '" --version > "' + TmpFile + '" 2>&1',
+    ExpandConstant('/c ""') + ExePath + '" --version > "' + TmpFile + '" 2>&1"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if FileExists(TmpFile) then
   begin
