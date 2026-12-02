@@ -260,8 +260,7 @@ describe('POST /api/v1/update/download y /apply', () => {
   });
 });
 
-describe('POST /api/v1/update/check (fetch mockeado)', () => {
-  it('manifiesto más nuevo → hasUpdate:true con asset firmado', async () => {
+describe('POST /api/v1/update/check (fetch mockeado)', () => {  it('manifiesto más nuevo → hasUpdate:true con asset firmado', async () => {
     delete process.env.BUNDECK_INSTALL_DIR;
     mockFetchManifest(manifestDoc('99.99.99'));
     const res = await handleUpdates(
@@ -299,5 +298,35 @@ describe('POST /api/v1/update/check (fetch mockeado)', () => {
     );
     expect(res!.status).toBe(502);
     expect(((await res!.json()) as any).error).toContain('red caída');
+  });
+});
+
+describe('anti-zombie: resolveInstallRoot estricto', () => {
+  it('BUNDECK_INSTALL_DIR a fichero o inexistente con layout → null (no managed fantasma)', () => {
+    const f = path.join(os.tmpdir(), `ld-updates-file-${Date.now()}`);
+    fs.writeFileSync(f, 'x');
+    try {
+      process.env.BUNDECK_INSTALL_DIR = f;
+      expect(resolveInstallRoot()).toBeNull();
+    } finally {
+      fs.rmSync(f, { force: true });
+    }
+  });
+
+  it('versión con path traversal se rechaza en download/apply', async () => {
+    const root = makeManagedRoot();
+    try {
+      process.env.BUNDECK_INSTALL_DIR = root;
+      for (const p of ['/api/v1/update/download', '/api/v1/update/apply']) {
+        const res = await handleUpdates(
+          req(p, 'POST', { version: '../evil' }),
+          dummyCtx(p, 'POST'),
+        );
+        expect(res!.status).toBe(500);
+      }
+      expect(fs.existsSync(path.join(root, 'update-request.json'))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

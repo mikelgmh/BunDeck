@@ -52,8 +52,9 @@ export class FlowControlPlugin {
         return {
             id: 'flow',
             name: 'Flujos',
-            version: '1.0.1',
+            version: '1.0.2',
             description: 'Primitivas del motor de flujos: esperas, variables y registro',
+            i18n: { es: { name: 'Flujos', description: 'Primitivas del motor de flujos: esperas, variables y registro' }, en: { name: 'Flows', description: 'Flow-engine primitives: waits, variables and logging' } },
             author: 'BunDeck',
             permissions: ['system', 'utility'],
             actions: [
@@ -61,7 +62,7 @@ export class FlowControlPlugin {
                     id: 'wait',
                     name: 'Esperar',
                     description: 'Pausa la ejecución durante N milisegundos',
-                    i18n: { es: { name: 'Esperar', description: 'Pausa la ejecución durante N milisegundos' }, en: { name: 'Esperar', description: 'Pausa la ejecución durante N milisegundos' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Esperar', description: 'Pausa la ejecución durante N milisegundos' }, en: { name: 'Wait', description: 'Pause execution for N milliseconds' } },
                     icon: 'Timer',
                     schema: {
                         type: 'object',
@@ -71,7 +72,8 @@ export class FlowControlPlugin {
                                 description: 'Tiempo de espera (0-120000)',
                                 default: 1000, minimum: 0, maximum: MAX_WAIT_MS,
                                 ui: { component: 'input', type: 'number', min: 0, max: MAX_WAIT_MS, placeholder: '1000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Milisegundos', 'description': 'Tiempo de espera (0-120000)', 'placeholder': '1000' }, en: { 'title': 'Milliseconds', 'description': 'Wait time (0-120000)', 'placeholder': '1000' } },}
                         }
                     }
                 },
@@ -79,7 +81,7 @@ export class FlowControlPlugin {
                     id: 'set-var',
                     name: 'Fijar variable',
                     description: 'Asigna un valor a una variable global del motor de flujos',
-                    i18n: { es: { name: 'Fijar variable', description: 'Asigna un valor a una variable global del motor de flujos' }, en: { name: 'Fijar variable', description: 'Asigna un valor a una variable global del motor de flujos' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Fijar variable', description: 'Asigna un valor a una variable global del motor de flujos' }, en: { name: 'Set variable', description: 'Assign a value to a global flow-engine variable' } },
                     icon: 'Variable',
                     surface: 'control',
                     component: 'workflow-control',
@@ -87,12 +89,15 @@ export class FlowControlPlugin {
                         type: 'object',
                         required: ['name'],
                         properties: {
-                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'contador' } },
-                            value: { type: 'string', title: 'Valor (admite {{expresiones}})', ui: { component: 'input', type: 'text', placeholder: 'contador + 1' } },
+                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'contador' } ,
+                                i18n: { es: { 'title': 'Variable', 'placeholder': 'contador' }, en: { 'title': 'Variable', 'placeholder': 'counter' } },},
+                            value: { type: 'string', title: 'Valor (admite {{expresiones}})', ui: { component: 'input', type: 'text', placeholder: 'contador + 1' } ,
+                                i18n: { es: { 'title': 'Valor (admite {{expresiones}})', 'placeholder': 'contador + 1' }, en: { 'title': 'Value (supports {{expressions}})', 'placeholder': 'counter + 1' } },},
                             type: {
                                 type: 'string', title: 'Tipo si es nueva', enum: ['num', 'bool', 'txt'], default: 'num',
                                 ui: { component: 'select', options: [{ value: 'num', label: 'Número' }, { value: 'bool', label: 'Booleano' }, { value: 'txt', label: 'Texto' }] }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Tipo si es nueva', 'options': { 'num': 'Número', 'bool': 'Booleano', 'txt': 'Texto' } }, en: { 'title': 'Type if new', 'options': { 'num': 'Number', 'bool': 'Boolean', 'txt': 'Text' } } },}
                         }
                     }
                 },
@@ -100,7 +105,7 @@ export class FlowControlPlugin {
                     id: 'toggle-var',
                     name: 'Alternar variable',
                     description: 'Alterna una variable booleana (o 0/1, o vacío/«sí»)',
-                    i18n: { es: { name: 'Alternar variable', description: 'Alterna una variable booleana (o 0/1, o vacío/«sí»)' }, en: { name: 'Alternar variable', description: 'Alterna una variable booleana (o 0/1, o vacío/«sí»)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Alternar variable', description: 'Alterna una variable booleana (o 0/1, o vacío/«sí»)' }, en: { name: 'Toggle variable', description: 'Toggle a boolean variable (or 0/1, or empty/yes)' } },
                     icon: 'ToggleLeft',
                     surface: 'control',
                     component: 'workflow-control',
@@ -108,7 +113,8 @@ export class FlowControlPlugin {
                         type: 'object',
                         required: ['name'],
                         properties: {
-                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'micSilenciado' } }
+                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'micSilenciado' } ,
+                                i18n: { es: { 'title': 'Variable', 'placeholder': 'micSilenciado' }, en: { 'title': 'Variable', 'placeholder': 'micSilenciado' } },}
                         }
                     }
                 },
@@ -116,7 +122,7 @@ export class FlowControlPlugin {
                     id: 'get-var',
                     name: 'Leer variable',
                     description: 'Devuelve el valor actual de una variable global',
-                    i18n: { es: { name: 'Leer variable', description: 'Devuelve el valor actual de una variable global' }, en: { name: 'Leer variable', description: 'Devuelve el valor actual de una variable global' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Leer variable', description: 'Devuelve el valor actual de una variable global' }, en: { name: 'Read variable', description: 'Return the current value of a global variable' } },
                     icon: 'Eye',
                     surface: 'control',
                     component: 'workflow-control',
@@ -124,7 +130,8 @@ export class FlowControlPlugin {
                         type: 'object',
                         required: ['name'],
                         properties: {
-                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'contador' } }
+                            name: { type: 'string', title: 'Variable', ui: { component: 'input', type: 'text', placeholder: 'contador' } ,
+                                i18n: { es: { 'title': 'Variable', 'placeholder': 'contador' }, en: { 'title': 'Variable', 'placeholder': 'counter' } },}
                         }
                     }
                 },
@@ -132,7 +139,7 @@ export class FlowControlPlugin {
                     id: 'log',
                     name: 'Registrar',
                     description: 'Escribe una entrada en el registro del daemon',
-                    i18n: { es: { name: 'Registrar', description: 'Escribe una entrada en el registro del daemon' }, en: { name: 'Registrar', description: 'Escribe una entrada en el registro del daemon' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Registrar', description: 'Escribe una entrada en el registro del daemon' }, en: { name: 'Log', description: 'Write an entry to the daemon log' } },
                     icon: 'ScrollText',
                     schema: {
                         type: 'object',
@@ -140,8 +147,10 @@ export class FlowControlPlugin {
                             level: {
                                 type: 'string', title: 'Nivel', enum: ['info', 'warn', 'error'], default: 'info',
                                 ui: { component: 'select', options: [{ value: 'info', label: 'Info' }, { value: 'warn', label: 'Aviso' }, { value: 'error', label: 'Error' }] }
-                            },
-                            message: { type: 'string', title: 'Mensaje (admite {{expresiones}})', ui: { component: 'input', type: 'text', placeholder: 'hola {{contador}}' } }
+                            ,
+                                i18n: { es: { 'title': 'Nivel', 'options': { 'info': 'Info', 'warn': 'Aviso', 'error': 'Error' } }, en: { 'title': 'Level', 'options': { 'info': 'Info', 'warn': 'Warning', 'error': 'Error' } } },},
+                            message: { type: 'string', title: 'Mensaje (admite {{expresiones}})', ui: { component: 'input', type: 'text', placeholder: 'hola {{contador}}' } ,
+                                i18n: { es: { 'title': 'Mensaje (admite {{expresiones}})', 'placeholder': 'hola {{contador}}' }, en: { 'title': 'Message (supports {{expressions}})', 'placeholder': 'hello {{counter}}' } },}
                         }
                     }
                 }

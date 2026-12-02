@@ -52,8 +52,9 @@ export class EmailPlugin {
         return {
             id: 'email',
             name: 'Correo',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'No leídos de Gmail/Outlook, abrir bandeja y redactar (mailto:) con tu cliente habitual',
+            i18n: { es: { name: 'Correo', description: 'No leídos de Gmail/Outlook, abrir bandeja y redactar (mailto:) con tu cliente habitual', instructions: 'Para ver no leídos:\n\n· Gmail: crea un OAuth Client en Google Cloud (scope gmail.readonly), consigue un token y pégalo en los ajustes.\n· Outlook: registra una app en Entra ID (scope Mail.Read) y pega el token.\n· Sin token, "Abrir bandeja" y "Redactar" funcionan igual con tu cliente de correo habitual.' }, en: { name: 'Email', description: 'Gmail/Outlook unread, open inbox and compose (mailto:) with your usual client', instructions: 'To see unread mail:\n\n· Gmail: create an OAuth client in Google Cloud (gmail.readonly scope), get a token and paste it in the settings.\n· Outlook: register an app in Entra ID (Mail.Read scope) and paste the token.\n· Without a token, "Open inbox" and "Compose" still work with your usual mail client.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -67,18 +68,21 @@ export class EmailPlugin {
                         description: 'De dónde leer los no leídos',
                         enum: ['gmail', 'outlook'], default: 'gmail',
                         ui: { component: 'select', options: [{ value: 'gmail', label: 'Gmail' }, { value: 'outlook', label: 'Outlook / Microsoft 365' }] }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Proveedor', 'description': 'De dónde leer los no leídos', 'options': { 'gmail': 'Gmail', 'outlook': 'Outlook / Microsoft 365' } }, en: { 'title': 'Provider', 'description': 'Where to read unread from', 'options': { 'gmail': 'Gmail', 'outlook': 'Outlook / Microsoft 365' } } },},
                     token: {
                         type: 'string', title: 'Token OAuth',
                         description: 'Gmail: scope gmail.readonly. Outlook: scope Mail.Read. No se muestra en los registros.',
                         secret: true,
                         ui: { component: 'input', type: 'password', placeholder: 'Pega tu token OAuth' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token OAuth', 'description': 'Gmail: scope gmail.readonly. Outlook: scope Mail.Read. No se muestra en los registros.', 'placeholder': 'Pega tu token OAuth' }, en: { 'title': 'OAuth token', 'description': 'Gmail: gmail.readonly scope. Outlook: Mail.Read scope. Never shown in logs.', 'placeholder': 'Paste your OAuth token' } },},
                     inboxUrl: {
                         type: 'string', title: 'URL de la bandeja',
                         description: 'Se abre con "Abrir bandeja" (por defecto según proveedor)',
                         ui: { component: 'input', type: 'text', placeholder: '(por defecto)' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'URL de la bandeja', 'description': 'Se abre con "Abrir bandeja" (por defecto según proveedor)', 'placeholder': '(por defecto)' }, en: { 'title': 'Inbox URL', 'description': 'Opened with "Open inbox" (provider default)', 'placeholder': '(default)' } },}
                 }
             },
             instructions: 'Para ver no leídos:\n\n· Gmail: crea un OAuth Client en Google Cloud (scope gmail.readonly), consigue un token y pégalo en los ajustes.\n· Outlook: registra una app en Entra ID (scope Mail.Read) y pega el token.\n· Sin token, "Abrir bandeja" y "Redactar" funcionan igual con tu cliente de correo habitual.',
@@ -90,7 +94,7 @@ export class EmailPlugin {
                     id: 'unread',
                     name: 'Sin leer',
                     description: 'Cuenta correos sin leer (requiere token OAuth del proveedor)',
-                    i18n: { es: { name: 'Sin leer', description: 'Cuenta correos sin leer (requiere token OAuth del proveedor)' }, en: { name: 'Sin leer', description: 'Cuenta correos sin leer (requiere token OAuth del proveedor)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Sin leer', description: 'Cuenta correos sin leer (requiere token OAuth del proveedor)' }, en: { name: 'Unread', description: 'Count unread emails (requires the provider OAuth token)' } },
                     icon: 'Mail',
                     dynamic: true,
                     surface: 'control',
@@ -98,21 +102,25 @@ export class EmailPlugin {
                     pollMs: 300000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'empty', label: 'Sin correos', icon: 'MailOpen' },
-                        { value: 'pending', label: 'Con pendientes', icon: 'Mail' }
+                        { value: 'empty', label: 'Sin correos', icon: 'MailOpen', i18n: { es: { label: 'Sin correos' }, en: { label: 'No mail' } } },
+                        { value: 'pending', label: 'Con pendientes', icon: 'Mail', i18n: { es: { label: 'Con pendientes' }, en: { label: 'Unread pending' } } }
                     ],
                     schema: {
                         type: 'object',
                         properties: {
-                            provider: { type: 'string', title: 'Proveedor', enum: ['gmail', 'outlook'], description: 'Si se omite usa el de ajustes', ui: { component: 'select', options: [{ value: 'gmail', label: 'Gmail' }, { value: 'outlook', label: 'Outlook' }] } },
-                            token: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de ajustes', secret: true, ui: { component: 'input', type: 'password', placeholder: '(ajustes)' } },
-                            label: { type: 'string', title: 'Etiqueta/carpeta', description: 'Gmail: labelIds (INBOX por defecto). Outlook: carpeta (Inbox por defecto)', ui: { component: 'input', type: 'text', placeholder: '(por defecto)' } },
+                            provider: { type: 'string', title: 'Proveedor', enum: ['gmail', 'outlook'], description: 'Si se omite usa el de ajustes', ui: { component: 'select', options: [{ value: 'gmail', label: 'Gmail' }, { value: 'outlook', label: 'Outlook' }] } ,
+                                i18n: { es: { 'title': 'Proveedor', 'description': 'Si se omite usa el de ajustes', 'options': { 'gmail': 'Gmail', 'outlook': 'Outlook' } }, en: { 'title': 'Provider', 'description': 'If omitted uses the settings one', 'options': { 'gmail': 'Gmail', 'outlook': 'Outlook' } } },},
+                            token: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de ajustes', secret: true, ui: { component: 'input', type: 'password', placeholder: '(ajustes)' } ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite usa el de ajustes', 'placeholder': '(ajustes)' }, en: { 'title': 'OAuth token', 'description': 'If omitted uses the settings one', 'placeholder': '(settings)' } },},
+                            label: { type: 'string', title: 'Etiqueta/carpeta', description: 'Gmail: labelIds (INBOX por defecto). Outlook: carpeta (Inbox por defecto)', ui: { component: 'input', type: 'text', placeholder: '(por defecto)' } ,
+                                i18n: { es: { 'title': 'Etiqueta/carpeta', 'description': 'Gmail: labelIds (INBOX por defecto). Outlook: carpeta (Inbox por defecto)', 'placeholder': '(por defecto)' }, en: { 'title': 'Label/folder', 'description': 'Gmail: labelIds (INBOX by default). Outlook: folder (Inbox by default)', 'placeholder': '(default)' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -121,7 +129,7 @@ export class EmailPlugin {
                     id: 'open-inbox',
                     name: 'Abrir bandeja',
                     description: 'Abre tu bandeja en el navegador',
-                    i18n: { es: { name: 'Abrir bandeja', description: 'Abre tu bandeja en el navegador' }, en: { name: 'Abrir bandeja', description: 'Abre tu bandeja en el navegador' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir bandeja', description: 'Abre tu bandeja en el navegador' }, en: { name: 'Open inbox', description: 'Open your inbox in the browser' } },
                     icon: 'Inbox',
                     surface: 'control',
                     component: 'status-cards',
@@ -129,13 +137,15 @@ export class EmailPlugin {
                     schema: {
                         type: 'object',
                         properties: {
-                            url: { type: 'string', title: 'URL', description: 'Si se omite usa la de ajustes o la del proveedor', ui: { component: 'input', type: 'text', placeholder: '(por defecto)' } },
+                            url: { type: 'string', title: 'URL', description: 'Si se omite usa la de ajustes o la del proveedor', ui: { component: 'input', type: 'text', placeholder: '(por defecto)' } ,
+                                i18n: { es: { 'title': 'URL', 'description': 'Si se omite usa la de ajustes o la del proveedor', 'placeholder': '(por defecto)' }, en: { 'title': 'URL', 'description': 'If omitted uses the settings or provider one', 'placeholder': '(default)' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -144,15 +154,18 @@ export class EmailPlugin {
                     id: 'compose',
                     name: 'Redactar',
                     description: 'Abre tu cliente de correo con destinatario/asunto/cuerpo (mailto:)',
-                    i18n: { es: { name: 'Redactar', description: 'Abre tu cliente de correo con destinatario/asunto/cuerpo (mailto:)' }, en: { name: 'Redactar', description: 'Abre tu cliente de correo con destinatario/asunto/cuerpo (mailto:)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Redactar', description: 'Abre tu cliente de correo con destinatario/asunto/cuerpo (mailto:)' }, en: { name: 'Compose', description: 'Open your mail client with to/subject/body (mailto:)' } },
                     icon: 'PenLine',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
                         type: 'object',
                         properties: {
-                            to: { type: 'string', title: 'Para', description: 'Destinatario', ui: { component: 'input', type: 'text', placeholder: 'alguien@ejemplo.com' } },
-                            subject: { type: 'string', title: 'Asunto', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } },
-                            body: { type: 'string', title: 'Cuerpo', ui: { component: 'textarea', type: 'text', placeholder: '(opcional)' } }
+                            to: { type: 'string', title: 'Para', description: 'Destinatario', ui: { component: 'input', type: 'text', placeholder: 'alguien@ejemplo.com' } ,
+                                i18n: { es: { 'title': 'Para', 'description': 'Destinatario', 'placeholder': 'alguien@ejemplo.com' }, en: { 'title': 'To', 'description': 'Recipient', 'placeholder': 'someone@example.com' } },},
+                            subject: { type: 'string', title: 'Asunto', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } ,
+                                i18n: { es: { 'title': 'Asunto', 'placeholder': '(opcional)' }, en: { 'title': 'Subject', 'placeholder': '(optional)' } },},
+                            body: { type: 'string', title: 'Cuerpo', ui: { component: 'textarea', type: 'text', placeholder: '(opcional)' } ,
+                                i18n: { es: { 'title': 'Cuerpo', 'placeholder': '(opcional)' }, en: { 'title': 'Body', 'placeholder': '(optional)' } },}
                         },
                         required: ['to']
                     }

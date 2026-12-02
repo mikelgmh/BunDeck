@@ -29,8 +29,9 @@ export class HttpPlugin {
         return {
             id: 'http',
             name: 'HTTP Requests',
-            version: '1.1.0',
+            version: '1.1.2',
             description: 'Make HTTP/HTTPS requests to APIs and webhooks',
+            i18n: { es: { name: 'Peticiones HTTP', description: 'Realiza peticiones HTTP/HTTPS a APIs y webhooks' }, en: { name: 'HTTP Requests', description: 'Make HTTP/HTTPS requests to APIs and webhooks' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -41,7 +42,7 @@ export class HttpPlugin {
                     id: 'http',
                     name: 'HTTP Request',
                     description: 'Make an HTTP request',
-                    i18n: { es: { name: 'HTTP Request', description: 'Make an HTTP request' }, en: { name: 'HTTP Request', description: 'Make an HTTP request' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Petición HTTP', description: 'Realiza una petición HTTP' }, en: { name: 'HTTP Request', description: 'Make an HTTP request' } },
                     icon: 'Globe',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
@@ -57,7 +58,8 @@ export class HttpPlugin {
                                     type: 'url',
                                     placeholder: 'https://api.example.com/endpoint'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'URL', 'description': 'La URL a solicitar', 'placeholder': 'https://api.example.com/endpoint' }, en: { 'title': 'URL', 'description': 'The URL to request', 'placeholder': 'https://api.example.com/endpoint' } },},
                             method: {
                                 type: 'string',
                                 title: 'Método',
@@ -74,7 +76,8 @@ export class HttpPlugin {
                                         { value: 'PATCH', label: 'PATCH' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Método', 'description': 'Método HTTP', 'options': { 'GET': 'GET', 'POST': 'POST', 'PUT': 'PUT', 'DELETE': 'DELETE', 'PATCH': 'PATCH' } }, en: { 'title': 'Method', 'description': 'HTTP method', 'options': { 'GET': 'GET', 'POST': 'POST', 'PUT': 'PUT', 'DELETE': 'DELETE', 'PATCH': 'PATCH' } } },},
                             headers: {
                                 type: 'object',
                                 title: 'Headers',
@@ -83,7 +86,8 @@ export class HttpPlugin {
                                 ui: {
                                     component: 'hidden' // Can be shown in advanced mode
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Cabeceras', 'description': 'Cabeceras HTTP' }, en: { 'title': 'Headers', 'description': 'HTTP headers' } },},
                             body: {
                                 title: 'Cuerpo de la petición',
                                 description: 'Request body (for POST/PUT/PATCH)',
@@ -91,7 +95,8 @@ export class HttpPlugin {
                                 ui: {
                                     component: 'hidden' // Can be shown in advanced mode
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Cuerpo de la petición', 'description': 'Cuerpo de la petición (para POST/PUT/PATCH)' }, en: { 'title': 'Request body', 'description': 'Request body (for POST/PUT/PATCH)' } }},
                             timeoutMs: {
                                 type: 'number',
                                 title: 'Tiempo límite (ms)',
@@ -100,7 +105,8 @@ export class HttpPlugin {
                                 minimum: 500,
                                 maximum: 60000,
                                 ui: { component: 'hidden' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Timeout de la petición (por defecto 15000, máx 60000)' }, en: { 'title': 'Timeout (ms)', 'description': 'Request timeout (15000 by default, 60000 max)' } },}
                         },
                         required: ['url']
                     }

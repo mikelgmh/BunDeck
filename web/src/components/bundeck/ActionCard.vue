@@ -185,7 +185,7 @@ import { actionSurfaceKind } from '../../composables/useActionPresentation'
 import { vars } from '../../composables/useVars'
 
 const { t } = useI18nStore()
-const { currentLocale, localizeActionField } = usePluginLocale()
+const { currentLocale, localizeActionField, manifestField } = usePluginLocale()
 
 interface Props {
   action: any
@@ -265,7 +265,7 @@ const actionMeta = (type: string) => {
     pluginId: pid,
     actionId: rest.join('.'),
     dynamicOptions: found?.optionsFrom ?? null,
-    pluginName: pluginData?.manifest?.name ?? pluginData?.name ?? pid,
+    pluginName: manifestField(pluginData?.manifest ?? pluginData, 'name', pluginData?.manifest?.name ?? pluginData?.name ?? pid),
     hasPluginSettings: !!settingsProperties && Object.keys(settingsProperties).length > 0,
     description: found ? localizeActionField(found, 'description', currentLocale.value, '') : '',
   }

@@ -58,8 +58,9 @@ export class WeatherPlugin {
         return {
             id: 'weather',
             name: 'El tiempo',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Tiempo actual y pronóstico (Open-Meteo, sin API key): temperatura, lluvia y viento',
+            i18n: { es: { name: 'El tiempo', description: 'Tiempo actual y pronóstico (Open-Meteo, sin API key): temperatura, lluvia y viento', instructions: 'Sin API key: Open-Meteo es gratis y no pide registro.\n\n1. Pon tu latitud/longitud en los ajustes (⋯) o búscala con la acción "Buscar lugar".\n2. Usa "Ahora" para el tiempo actual (ideal para iconos dinámicos del botón) y "Pronóstico" para los próximos días.' }, en: { name: 'Weather', description: 'Current weather and forecast (Open-Meteo, no API key): temperature, rain and wind', instructions: 'No API key needed: Open-Meteo is free and requires no signup.\n\n1. Set your latitude/longitude in the settings (⋯) or look it up with the "Search place" action.\n2. Use "Now" for the current weather (ideal for dynamic key icons) and "Forecast" for the coming days.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -72,18 +73,21 @@ export class WeatherPlugin {
                         type: 'number', title: 'Latitud',
                         description: 'Latitud de tu ubicación (los parámetros tienen prioridad)',
                         ui: { component: 'input', type: 'number', placeholder: '40.41' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Latitud', 'description': 'Latitud de tu ubicación (los parámetros tienen prioridad)', 'placeholder': '40.41' }, en: { 'title': 'Latitude', 'description': 'Latitude of your location (parameters take priority)', 'placeholder': '40.41' } },},
                     longitude: {
                         type: 'number', title: 'Longitud',
                         description: 'Longitud de tu ubicación (los parámetros tienen prioridad)',
                         ui: { component: 'input', type: 'number', placeholder: '-3.70' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Longitud', 'description': 'Longitud de tu ubicación (los parámetros tienen prioridad)', 'placeholder': '-3.70' }, en: { 'title': 'Longitude', 'description': 'Longitude of your location (parameters take priority)', 'placeholder': '-3.70' } },},
                     units: {
                         type: 'string', title: 'Unidades',
                         description: 'Sistema de unidades para la temperatura',
                         enum: ['celsius', 'fahrenheit'], default: 'celsius',
                         ui: { component: 'select', options: [{ value: 'celsius', label: 'Celsius (°C)' }, { value: 'fahrenheit', label: 'Fahrenheit (°F)' }] }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Unidades', 'description': 'Sistema de unidades para la temperatura', 'options': { 'celsius': 'Celsius (°C)', 'fahrenheit': 'Fahrenheit (°F)' } }, en: { 'title': 'Units', 'description': 'Unit system for temperature', 'options': { 'celsius': 'Celsius (°C)', 'fahrenheit': 'Fahrenheit (°F)' } } },}
                 }
             },
             instructions: 'Sin API key: Open-Meteo es gratis y no pide registro.\n\n1. Pon tu latitud/longitud en los ajustes (⋯) o búscala con la acción "Buscar lugar".\n2. Usa "Ahora" para el tiempo actual (ideal para iconos dinámicos del botón) y "Pronóstico" para los próximos días.',
@@ -95,7 +99,7 @@ export class WeatherPlugin {
                     id: 'now',
                     name: 'Tiempo ahora',
                     description: 'Temperatura, condición, lluvia y viento actuales',
-                    i18n: { es: { name: 'Tiempo ahora', description: 'Temperatura, condición, lluvia y viento actuales' }, en: { name: 'Tiempo ahora', description: 'Temperatura, condición, lluvia y viento actuales' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Tiempo ahora', description: 'Temperatura, condición, lluvia y viento actuales' }, en: { name: 'Current weather', description: 'Current temperature, condition, rain and wind' } },
                     icon: 'CloudSun',
                     dynamic: true,
                     surface: 'control',
@@ -103,25 +107,29 @@ export class WeatherPlugin {
                     pollMs: 600000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'clear', label: 'Despejado', icon: 'Sun' },
-                        { value: 'cloudy', label: 'Nublado', icon: 'Cloud' },
-                        { value: 'rain', label: 'Lluvia', icon: 'CloudRain' },
-                        { value: 'storm', label: 'Tormenta', icon: 'CloudLightning' },
-                        { value: 'snow', label: 'Nieve', icon: 'Snowflake' },
-                        { value: 'fog', label: 'Niebla', icon: 'CloudFog' }
+                        { value: 'clear', label: 'Despejado', icon: 'Sun', i18n: { es: { label: 'Despejado' }, en: { label: 'Clear' } } },
+                        { value: 'cloudy', label: 'Nublado', icon: 'Cloud', i18n: { es: { label: 'Nublado' }, en: { label: 'Cloudy' } } },
+                        { value: 'rain', label: 'Lluvia', icon: 'CloudRain', i18n: { es: { label: 'Lluvia' }, en: { label: 'Rain' } } },
+                        { value: 'storm', label: 'Tormenta', icon: 'CloudLightning', i18n: { es: { label: 'Tormenta' }, en: { label: 'Storm' } } },
+                        { value: 'snow', label: 'Nieve', icon: 'Snowflake', i18n: { es: { label: 'Nieve' }, en: { label: 'Snow' } } },
+                        { value: 'fog', label: 'Niebla', icon: 'CloudFog', i18n: { es: { label: 'Niebla' }, en: { label: 'Fog' } } }
                     ],
                     schema: {
                         type: 'object',
                         properties: {
-                            latitude: { type: 'number', title: 'Latitud', description: 'Si se omite usa la de ajustes', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } },
-                            longitude: { type: 'number', title: 'Longitud', description: 'Si se omite usa la de ajustes', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } },
-                            place: { type: 'string', title: 'Lugar', description: 'Nombre de ciudad (se resuelve a coordenadas; tiene prioridad sobre lat/lon)', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } },
+                            latitude: { type: 'number', title: 'Latitud', description: 'Si se omite usa la de ajustes', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } ,
+                                i18n: { es: { 'title': 'Latitud', 'description': 'Si se omite usa la de ajustes', 'placeholder': '(ajustes)' }, en: { 'title': 'Latitude', 'description': 'If omitted uses the settings one', 'placeholder': '(settings)' } },},
+                            longitude: { type: 'number', title: 'Longitud', description: 'Si se omite usa la de ajustes', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } ,
+                                i18n: { es: { 'title': 'Longitud', 'description': 'Si se omite usa la de ajustes', 'placeholder': '(ajustes)' }, en: { 'title': 'Longitude', 'description': 'If omitted uses the settings one', 'placeholder': '(settings)' } },},
+                            place: { type: 'string', title: 'Lugar', description: 'Nombre de ciudad (se resuelve a coordenadas; tiene prioridad sobre lat/lon)', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } ,
+                                i18n: { es: { 'title': 'Lugar', 'description': 'Nombre de ciudad (se resuelve a coordenadas; tiene prioridad sobre lat/lon)', 'placeholder': 'Madrid' }, en: { 'title': 'Place', 'description': 'City name (resolved to coordinates; takes priority over lat/lon)', 'placeholder': 'Madrid' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -130,7 +138,7 @@ export class WeatherPlugin {
                     id: 'forecast',
                     name: 'Pronóstico',
                     description: 'Máximas/mínimas y lluvia de los próximos días (1-7)',
-                    i18n: { es: { name: 'Pronóstico', description: 'Máximas/mínimas y lluvia de los próximos días (1-7)' }, en: { name: 'Pronóstico', description: 'Máximas/mínimas y lluvia de los próximos días (1-7)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Pronóstico', description: 'Máximas/mínimas y lluvia de los próximos días (1-7)' }, en: { name: 'Forecast', description: 'High/low temps and rain for the coming days (1-7)' } },
                     icon: 'CalendarCloud',
                     surface: 'control',
                     component: 'status-cards',
@@ -138,16 +146,21 @@ export class WeatherPlugin {
                     schema: {
                         type: 'object',
                         properties: {
-                            latitude: { type: 'number', title: 'Latitud', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } },
-                            longitude: { type: 'number', title: 'Longitud', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } },
-                            place: { type: 'string', title: 'Lugar', description: 'Nombre de ciudad (prioridad sobre lat/lon)', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } },
-                            days: { type: 'integer', title: 'Días', description: 'Cuántos días (1-7)', default: 3, minimum: 1, maximum: 7, ui: { component: 'input', type: 'number', placeholder: '3' } },
+                            latitude: { type: 'number', title: 'Latitud', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } ,
+                                i18n: { es: { 'title': 'Latitud', 'placeholder': '(ajustes)' }, en: { 'title': 'Latitude', 'placeholder': '(settings)' } },},
+                            longitude: { type: 'number', title: 'Longitud', ui: { component: 'input', type: 'number', placeholder: '(ajustes)' } ,
+                                i18n: { es: { 'title': 'Longitud', 'placeholder': '(ajustes)' }, en: { 'title': 'Longitude', 'placeholder': '(settings)' } },},
+                            place: { type: 'string', title: 'Lugar', description: 'Nombre de ciudad (prioridad sobre lat/lon)', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } ,
+                                i18n: { es: { 'title': 'Lugar', 'description': 'Nombre de ciudad (prioridad sobre lat/lon)', 'placeholder': 'Madrid' }, en: { 'title': 'Place', 'description': 'City name (takes priority over lat/lon)', 'placeholder': 'Madrid' } },},
+                            days: { type: 'integer', title: 'Días', description: 'Cuántos días (1-7)', default: 3, minimum: 1, maximum: 7, ui: { component: 'input', type: 'number', placeholder: '3' } ,
+                                i18n: { es: { 'title': 'Días', 'description': 'Cuántos días (1-7)', 'placeholder': '3' }, en: { 'title': 'Days', 'description': 'How many days (1-7)', 'placeholder': '3' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -156,13 +169,14 @@ export class WeatherPlugin {
                     id: 'search-place',
                     name: 'Buscar lugar',
                     description: 'Resuelve un nombre de ciudad a latitud/longitud (para rellenar los ajustes)',
-                    i18n: { es: { name: 'Buscar lugar', description: 'Resuelve un nombre de ciudad a latitud/longitud (para rellenar los ajustes)' }, en: { name: 'Buscar lugar', description: 'Resuelve un nombre de ciudad a latitud/longitud (para rellenar los ajustes)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Buscar lugar', description: 'Resuelve un nombre de ciudad a latitud/longitud (para rellenar los ajustes)' }, en: { name: 'Find place', description: 'Resolve a city name to latitude/longitude (to fill in the settings)' } },
                     icon: 'Search',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
                         type: 'object',
                         properties: {
-                            place: { type: 'string', title: 'Lugar', description: 'Ciudad o pueblo a buscar', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } }
+                            place: { type: 'string', title: 'Lugar', description: 'Ciudad o pueblo a buscar', ui: { component: 'input', type: 'text', placeholder: 'Madrid' } ,
+                                i18n: { es: { 'title': 'Lugar', 'description': 'Ciudad o pueblo a buscar', 'placeholder': 'Madrid' }, en: { 'title': 'Place', 'description': 'City or town to find', 'placeholder': 'Madrid' } },}
                         },
                         required: ['place']
                     }

@@ -51,8 +51,6 @@ export interface SharedButtonData {
   textColor?: string
   showTitle?: boolean
   mode?: string
-  longPress?: string
-  confirm?: boolean
   actions: SharedAction[]
   /** Listas por tipo de pulsación (Fase B). `actions` = click (legacy). */
   pressActions?: {
@@ -133,7 +131,6 @@ const num = (v: any, lo: number, hi: number, fb: number) => {
 }
 
 const MODES = ['seq', 'par', 'alt']
-const LONGPRESS = ['none', 'folder', 'repeat', 'mute']
 const WHEN = ['press', 'double', 'triple', 'long', 'load', 'timer', 'var']
 const VARTYPES = ['num', 'txt', 'bool']
 /** Color libre `#rrggbb`: se conserva tal cual en exportar/importar. */
@@ -213,8 +210,6 @@ export function cleanKey(k: any): SharedButtonData {
     textColor: str(k?.textColor || '#e8e9eb', 24),
     showTitle: k?.showTitle !== false,
     mode: MODES.includes(k?.mode) ? k.mode : 'seq',
-    longPress: LONGPRESS.includes(k?.longPress) ? k.longPress : 'none',
-    confirm: !!k?.confirm,
     actions: click.length ? click : actions,
     pressActions: cleanPa,
     rules: (Array.isArray(k?.rules) ? k.rules : []).slice(0, 16).map(cleanRule),

@@ -22,8 +22,9 @@ export class ShellPlugin {
         return {
             id: 'shell',
             name: 'Shell Commands',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Execute shell commands and scripts',
+            i18n: { es: { name: 'Comandos de terminal', description: 'Ejecuta comandos y scripts de terminal' }, en: { name: 'Shell Commands', description: 'Execute shell commands and scripts' } },
             author: 'BunDeck',
             permissions: ['shell', 'filesystem'],
             actions: [
@@ -31,7 +32,7 @@ export class ShellPlugin {
                     id: 'shell',
                     name: 'Shell Command',
                     description: 'Execute a shell command',
-                    i18n: { es: { name: 'Shell Command', description: 'Execute a shell command' }, en: { name: 'Shell Command', description: 'Execute a shell command' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Comando de terminal', description: 'Ejecuta un comando de terminal' }, en: { name: 'Shell Command', description: 'Execute a shell command' } },
                     icon: 'Terminal',
                     schema: {
                         type: 'object',
@@ -45,7 +46,8 @@ export class ShellPlugin {
                                     type: 'text',
                                     placeholder: 'comando a ejecutar'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Comando', 'description': 'El comando a ejecutar', 'placeholder': 'comando a ejecutar' }, en: { 'title': 'Command', 'description': 'The command to execute', 'placeholder': 'command to run' } },},
                             args: {
                                 type: 'array',
                                 title: 'Argumentos',
@@ -55,7 +57,8 @@ export class ShellPlugin {
                                 ui: {
                                     component: 'hidden' // Hide for simplicity, can be shown in advanced mode
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Argumentos', 'description': 'Argumentos del comando' }, en: { 'title': 'Arguments', 'description': 'Command arguments' } },},
                             cwd: {
                                 type: 'string',
                                 title: 'Directorio de trabajo',
@@ -63,7 +66,8 @@ export class ShellPlugin {
                                 ui: {
                                     component: 'hidden' // Hide for simplicity
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Directorio de trabajo', 'description': 'Directorio de trabajo del comando' }, en: { 'title': 'Working directory', 'description': 'Working directory for the command' } },}
                         },
                         required: ['command']
                     }

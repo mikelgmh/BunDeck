@@ -33,8 +33,9 @@ export class ProfileAutoPlugin {
         return {
             id: 'profile-auto',
             name: 'Perfiles automáticos',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Cambia de perfil según la app activa y restaura el anterior',
+            i18n: { es: { name: 'Perfiles automáticos', description: 'Cambia de perfil según la app activa y restaura el anterior', instructions: 'Cambio de perfil según la ventana activa.\n\n· "add-rule": asocia una app (ej. "obs", "chrome.exe") con un profileId.\n· "set-enabled" true: activa la vigilancia (usa el windowWatcher del daemon).\n· Al cambiar solo, guarda el perfil anterior: "restore" vuelve a él.\nEl "op" controla cómo se compara el nombre del proceso: contains (defecto), exact, starts o regex.' }, en: { name: 'Automatic profiles', description: 'Switch profile based on the active app and restore the previous one', instructions: 'Profile switching based on the active window.\n\n· "add-rule": link an app (e.g. "obs", "chrome.exe") to a profileId.\n· "set-enabled" true: enable watching (uses the daemon windowWatcher).\n· On plain switch it saves the previous profile: "restore" goes back to it.\n"op" controls how the process name is compared: contains (default), exact, starts or regex.' } },
             author: 'BunDeck',
             permissions: ['system'],
             instructions:
@@ -48,7 +49,7 @@ export class ProfileAutoPlugin {
                     id: 'add-rule',
                     name: 'Añadir regla',
                     description: 'Asocia una app con un perfil (cambio automático)',
-                    i18n: { es: { name: 'Añadir regla', description: 'Asocia una app con un perfil (cambio automático)' }, en: { name: 'Añadir regla', description: 'Asocia una app con un perfil (cambio automático)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Añadir regla', description: 'Asocia una app con un perfil (cambio automático)' }, en: { name: 'Add rule', description: 'Link an app to a profile (automatic switching)' } },
                     icon: 'Plus',
                     schema: {
                         type: 'object',
@@ -57,12 +58,14 @@ export class ProfileAutoPlugin {
                                 type: 'string', title: 'Aplicación',
                                 description: 'Texto a buscar en el proceso (ej. "obs", "chrome")',
                                 ui: { component: 'input', type: 'text', placeholder: 'obs' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Aplicación', 'description': 'Texto a buscar en el proceso (ej. "obs", "chrome")', 'placeholder': 'obs' }, en: { 'title': 'Application', 'description': 'Text to find in the process (e.g. "obs", "chrome")', 'placeholder': 'obs' } },},
                             profileId: {
                                 type: 'string', title: 'Perfil',
                                 description: 'ID del perfil a activar',
                                 ui: { component: 'input', type: 'text', placeholder: 'id-del-perfil' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Perfil', 'description': 'ID del perfil a activar', 'placeholder': 'id-del-perfil' }, en: { 'title': 'Profile', 'description': 'ID of the profile to enable', 'placeholder': 'profile-id' } },},
                             op: {
                                 type: 'string', title: 'Comparación',
                                 enum: OPS, default: 'contains',
@@ -75,7 +78,8 @@ export class ProfileAutoPlugin {
                                         { value: 'regex', label: 'Expresión regular' },
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Comparación', 'options': { 'contains': 'Contiene', 'exact': 'Exacta', 'starts': 'Empieza por', 'regex': 'Expresión regular' } }, en: { 'title': 'Comparison', 'options': { 'contains': 'Contains', 'exact': 'Exact', 'starts': 'Starts with', 'regex': 'Regular expression' } } },}
                         },
                         required: ['app', 'profileId']
                     }
@@ -84,7 +88,7 @@ export class ProfileAutoPlugin {
                     id: 'remove-rule',
                     name: 'Quitar regla',
                     description: 'Elimina la regla de una app',
-                    i18n: { es: { name: 'Quitar regla', description: 'Elimina la regla de una app' }, en: { name: 'Quitar regla', description: 'Elimina la regla de una app' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Quitar regla', description: 'Elimina la regla de una app' }, en: { name: 'Remove rule', description: 'Delete the rule of an app' } },
                     icon: 'Trash2',
                     schema: {
                         type: 'object',
@@ -92,7 +96,8 @@ export class ProfileAutoPlugin {
                             app: {
                                 type: 'string', title: 'Aplicación',
                                 ui: { component: 'input', type: 'text', placeholder: 'obs' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Aplicación', 'placeholder': 'obs' }, en: { 'title': 'Application', 'placeholder': 'obs' } },}
                         },
                         required: ['app']
                     }
@@ -101,7 +106,7 @@ export class ProfileAutoPlugin {
                     id: 'list-rules',
                     name: 'Listar reglas',
                     description: 'Muestra las reglas app → perfil',
-                    i18n: { es: { name: 'Listar reglas', description: 'Muestra las reglas app → perfil' }, en: { name: 'Listar reglas', description: 'Muestra las reglas app → perfil' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar reglas', description: 'Muestra las reglas app → perfil' }, en: { name: 'List rules', description: 'Show the app to profile rules' } },
                     icon: 'List',
                     schema: { type: 'object', properties: {} }
                 },
@@ -109,7 +114,7 @@ export class ProfileAutoPlugin {
                     id: 'set-enabled',
                     name: 'Activar / desactivar',
                     description: 'Activa o desactiva la vigilancia de la ventana activa',
-                    i18n: { es: { name: 'Activar / desactivar', description: 'Activa o desactiva la vigilancia de la ventana activa' }, en: { name: 'Activar / desactivar', description: 'Activa o desactiva la vigilancia de la ventana activa' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Activar / desactivar', description: 'Activa o desactiva la vigilancia de la ventana activa' }, en: { name: 'Enable / disable', description: 'Turn active-window watch on or off' } },
                     icon: 'ToggleRight',
                     schema: {
                         type: 'object',
@@ -117,7 +122,8 @@ export class ProfileAutoPlugin {
                             enabled: {
                                 type: 'boolean', title: 'Activado',
                                 ui: { component: 'switch' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Activado' }, en: { 'title': 'Enabled' } },}
                         },
                         required: ['enabled']
                     }
@@ -126,7 +132,7 @@ export class ProfileAutoPlugin {
                     id: 'status',
                     name: 'Estado',
                     description: 'Indica si la vigilancia está activa y cuántas reglas hay',
-                    i18n: { es: { name: 'Estado', description: 'Indica si la vigilancia está activa y cuántas reglas hay' }, en: { name: 'Estado', description: 'Indica si la vigilancia está activa y cuántas reglas hay' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado', description: 'Indica si la vigilancia está activa y cuántas reglas hay' }, en: { name: 'Status', description: 'Tell whether watch is active and how many rules exist' } },
                     icon: 'Info',
                     surface: 'control',
                     component: 'workflow-control',
@@ -136,7 +142,7 @@ export class ProfileAutoPlugin {
                     id: 'switch-profile',
                     name: 'Cambiar de perfil',
                     description: 'Cambia manualmente al perfil indicado',
-                    i18n: { es: { name: 'Cambiar de perfil', description: 'Cambia manualmente al perfil indicado' }, en: { name: 'Cambiar de perfil', description: 'Cambia manualmente al perfil indicado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cambiar de perfil', description: 'Cambia manualmente al perfil indicado' }, en: { name: 'Switch profile', description: 'Manually switch to the given profile' } },
                     icon: 'UserCheck',
                     surface: 'control',
                     component: 'workflow-control',
@@ -147,7 +153,8 @@ export class ProfileAutoPlugin {
                                 type: 'string', title: 'Perfil',
                                 description: 'ID del perfil a activar',
                                 ui: { component: 'input', type: 'text', placeholder: 'id-del-perfil' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Perfil', 'description': 'ID del perfil a activar', 'placeholder': 'id-del-perfil' }, en: { 'title': 'Profile', 'description': 'ID of the profile to enable', 'placeholder': 'profile-id' } },}
                         },
                         required: ['profileId']
                     }
@@ -156,7 +163,7 @@ export class ProfileAutoPlugin {
                     id: 'restore',
                     name: 'Restaurar perfil',
                     description: 'Vuelve al perfil anterior al último cambio automático',
-                    i18n: { es: { name: 'Restaurar perfil', description: 'Vuelve al perfil anterior al último cambio automático' }, en: { name: 'Restaurar perfil', description: 'Vuelve al perfil anterior al último cambio automático' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Restaurar perfil', description: 'Vuelve al perfil anterior al último cambio automático' }, en: { name: 'Restore profile', description: 'Go back to the profile before the last automatic switch' } },
                     icon: 'Undo2',
                     schema: { type: 'object', properties: {} }
                 }

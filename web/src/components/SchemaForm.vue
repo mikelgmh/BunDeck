@@ -247,7 +247,7 @@ import { FolderOpen, RefreshCw } from 'lucide-vue-next'
 import { getTunnelToken, tunnelApiBase } from '../composables/useTunnel'
 import { usePluginLocale } from '../composables/usePluginLocale'
 
-const { currentLocale } = usePluginLocale()
+const { currentLocale, localizeProp } = usePluginLocale()
 /** Visible copy follows the effective locale (English default, like the rest of the app). */
 const es = computed(() => String(currentLocale.value || 'en').toLowerCase().startsWith('es'))
 
@@ -419,7 +419,8 @@ function isPropVisible(propKey: string, property: SchemaProperty): boolean {
 }
 
 const actionLabelOf = (value: string): string => {
-  const act = props.schema.properties?.['action'] as SchemaProperty | undefined
+  // Etiqueta localizada (schemaProperties ya pasa por el localizador).
+  const act = (schemaProperties.value?.['action'] ?? props.schema.properties?.['action']) as SchemaProperty | undefined
   const opts = act?.ui?.options ?? []
   return opts.find((o) => String(o.value) === String(value))?.label ?? String(value)
 }
@@ -544,13 +545,28 @@ interface Emits {
   (e: 'update:modelValue', value: Record<string, any>): void
 }
 
-// Get only visible properties (not hidden)
+// Get only visible properties (not hidden), with display strings localized.
+// Este computed es el ÚNICO punto de render de campos: title, description,
+// placeholder y option.label pasan por el localizador con el idioma
+// efectivo (locale → en → valor plano). Las claves de modelValue y los
+// values de opciones no se tocan.
 const schemaProperties = computed(() => {
   const properties: Record<string, SchemaProperty> = {}
+  const locale = currentLocale.value
 
   for (const [key, property] of Object.entries(props.schema.properties)) {
     if (property.ui?.component !== 'hidden' && isPropVisible(key, property)) {
-      properties[key] = property
+      const loc = localizeProp(property, locale)
+      properties[key] = {
+        ...property,
+        title: loc.title || property.title,
+        description: loc.description || property.description,
+        ui: {
+          ...property.ui,
+          placeholder: loc.placeholder || property.ui?.placeholder,
+          options: loc.options.length ? loc.options : property.ui?.options,
+        },
+      } as SchemaProperty
     }
   }
 

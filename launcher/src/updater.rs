@@ -593,9 +593,11 @@ pub fn resolve_web_dist() -> Option<PathBuf> {
 }
 
 /// Data-dir del usuario (NO se toca en updates salvo backup de la DB).
-/// Réplica de `daemon/src/config.ts::resolveDataDir` (el launcher no
-/// puede importar TS): BUNDECK_DATA_DIR > %APPDATA%/BunDeck/data >
-/// <repo>/data (dev).
+/// Réplica de `daemon/src/config.ts::resolveDataDir` (el launcher no puede
+/// importar TS): BUNDECK_DATA_DIR > %APPDATA%/BunDeck/data > <repo>/data (dev).
+/// Migración pre-rebrand: si el canónico no tiene db.sqlite pero existe
+/// %APPDATA%/LibreDeck/data/db.sqlite, se reutiliza el legado para no
+/// arrancar con una DB vacía silenciosa.
 pub fn user_data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("BUNDECK_DATA_DIR") {
         if !d.trim().is_empty() {
@@ -608,6 +610,14 @@ pub fn user_data_dir() -> PathBuf {
             .or_else(|_| std::env::var("LOCALAPPDATA"))
             .unwrap_or_else(|_| ".".to_string());
         let p = PathBuf::from(base).join("BunDeck").join("data");
+        // Legado pre-rebrand: solo si el canónico está vacío de DB.
+        if !p.join("db.sqlite").is_file() {
+            if let Some(legacy) = libredeck_legacy_data_dir() {
+                if legacy.join("db.sqlite").is_file() {
+                    return legacy;
+                }
+            }
+        }
         // En dev (sin instalación) el daemon usa <repo>/data; si el
         // candidato instalado no existe y hay un repo cerca, preferirlo.
         if !p.join("db.sqlite").is_file() {
@@ -628,12 +638,38 @@ pub fn user_data_dir() -> PathBuf {
             if p.join("db.sqlite").is_file() {
                 return p;
             }
+            // Legado pre-rebrand en Unix: solo si el canónico está vacío.
+            if let Some(legacy) = libredeck_legacy_data_dir() {
+                if legacy.join("db.sqlite").is_file() {
+                    return legacy;
+                }
+            }
         }
         if let Some(repo) = find_repo_data() {
             return repo;
         }
         PathBuf::from("data")
     }
+}
+
+#[cfg(target_os = "windows")]
+fn libredeck_legacy_data_dir() -> Option<PathBuf> {
+    let base = std::env::var("APPDATA")
+        .or_else(|_| std::env::var("LOCALAPPDATA"))
+        .ok()?;
+    Some(PathBuf::from(base).join("LibreDeck").join("data"))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn libredeck_legacy_data_dir() -> Option<PathBuf> {
+    let home = std::env::var("HOME").ok()?;
+    Some(
+        PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("LibreDeck")
+            .join("data"),
+    )
 }
 
 #[cfg(not(target_os = "windows"))]

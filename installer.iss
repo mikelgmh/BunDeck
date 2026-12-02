@@ -28,6 +28,13 @@ OutputBaseFilename=BunDeck-Setup
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+; Mutex de instancia única del launcher (ver launcher/src/instance.rs:
+; Local\BunDeck.Launcher.SingleInstance). Si el launcher sigue en marcha,
+; el instalador avisa en vez de dejar un zombie ocupando 3001/3002/3003.
+AppMutex=BunDeck.Launcher.SingleInstance
+CloseApplications=yes
+CloseApplicationsFilter=*.exe
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -52,9 +59,12 @@ Source: "dist\web-dist\*"; DestDir: "{app}\web-dist"; Flags: ignoreversion recur
 Source: "dist\hid\*"; DestDir: "{app}\hid"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Dirs]
-; Data-dir canónica %APPDATA%\BunDeck\data (ver daemon/src/config.ts). El
-; daemon/launcher recaen en %APPDATA%\LibreDeck\data si ya existe con db.sqlite,
-; así que las instalaciones antiguas no pierden sus datos.
+; Data-dir canónica %APPDATA%\BunDeck\data (ver daemon/src/config.ts).
+; Nunca se borra al desinstalar (uninsneveruninstall): la desinstalación
+; conserva perfiles, botones y plugins. Migración pre-rebrand: si existe
+; %APPDATA%\LibreDeck\data\db.sqlite y aún no hay DB en BunDeck, el daemon
+; y el launcher la reutilizan (ver resolveDataDir/user_data_dir) en vez de
+; arrancar con una DB vacía silenciosa.
 Name: "{%APPDATA}\BunDeck"; Flags: uninsneveruninstall
 Name: "{%APPDATA}\BunDeck\data"; Flags: uninsneveruninstall
 Name: "{%APPDATA}\BunDeck\data\assets"; Flags: uninsneveruninstall
@@ -68,3 +78,42 @@ Name: "{userdesktop}\BunDeck"; Filename: "{app}\bundeck-launcher.exe"; IconFilen
 
 [Run]
 Filename: "{app}\bundeck-launcher.exe"; Description: "{cm:LaunchProgram,BunDeck}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Anti-zombie: un daemon/launcher viejo ocupando 3001/3002/3003 deja la app
+// nueva en "navegador abierto pero desconectado". Antes de instalar o
+// desinstalar se pide el apagado limpio (POST /api/v1/admin/shutdown) y, si
+// sigue vivo, se mata el proceso. Best-effort: nunca bloquea el setup.
+function StopBunDeckStack(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  // Apagado limpio del daemon (responde al instante, muere en ~2s).
+  try
+    Exec('powershell.exe',
+      '-NoProfile -NonInteractive -Command "try { Invoke-RestMethod -Uri http://127.0.0.1:3001/api/v1/admin/shutdown -Method Post -TimeoutSec 3 | Out-Null } catch { }"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  except
+  end;
+  Sleep(2500);
+  // Si sigue vivo, kill por imagen (cubre daemon/launcher/updater viejos).
+  Exec('taskkill.exe', '/F /IM bundeck-daemon.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM bundeck-launcher.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM bundeck-updater.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Nombres pre-rebrand, por si quedó algo antiguo ocupando los puertos.
+  Exec('taskkill.exe', '/F /IM libredeck-daemon.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM libredeck-launcher.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  StopBunDeckStack();
+  Result := True;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopBunDeckStack();
+  Result := True;
+end;

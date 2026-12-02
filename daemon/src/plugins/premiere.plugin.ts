@@ -80,17 +80,24 @@ export class PremierePlugin {
     }
 
     public getManifest() {
+        const HOTKEY_EN: Record<string, string> = {
+            'Atajo personalizado para esta operación': 'Custom hotkey for this operation',
+            'Atajo personalizado': 'Custom hotkey',
+            'Atajo personalizado de guardado': 'Custom save hotkey',
+        };
         const hotkeyProp = (description: string) => ({
             type: 'string',
             title: 'Atajo personalizado',
             description,
             ui: { component: 'input', type: 'text', placeholder: 'Vacío = usar preset' },
+            i18n: { es: { title: 'Atajo personalizado', description, placeholder: 'Vacío = usar preset' }, en: { title: 'Custom hotkey', description: HOTKEY_EN[description] ?? description, placeholder: 'Empty = use preset' } },
         })
         return {
             id: 'premiere',
             name: 'Adobe Premiere Pro',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla Premiere: transporte JKL, marcas de entrada/salida, marcadores, historial, guardado y exportación',
+            i18n: { es: { name: 'Adobe Premiere Pro', description: 'Controla Premiere: transporte JKL, marcas de entrada/salida, marcadores, historial, guardado y exportación' }, en: { name: 'Adobe Premiere Pro', description: 'Control Premiere: JKL transport, in/out marks, markers, history and export' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'input'],
             actions: [
@@ -98,7 +105,7 @@ export class PremierePlugin {
                     id: 'transport',
                     name: 'Transporte',
                     description: 'Reproduce, pausa y navega por la línea de tiempo (JKL, Espacio, flechas, Inicio/Fin)',
-                    i18n: { es: { name: 'Transporte', description: 'Reproduce, pausa y navega por la línea de tiempo (JKL, Espacio, flechas, Inicio/Fin)' }, en: { name: 'Transporte', description: 'Reproduce, pausa y navega por la línea de tiempo (JKL, Espacio, flechas, Inicio/Fin)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Transporte', description: 'Reproduce, pausa y navega por la línea de tiempo (JKL, Espacio, flechas, Inicio/Fin)' }, en: { name: 'Transport', description: 'Play, pause and navigate the timeline (JKL, Space, arrows, Home/End)' } },
                     icon: 'Play',
                     surface: 'control',
                     component: 'creative-tools',
@@ -122,7 +129,8 @@ export class PremierePlugin {
                                         { value: 'go-end', label: 'Ir al final (Fin)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de transporte', 'options': { 'play-pause': 'Reproducir / Pausar (Espacio)', 'reverse': 'Retroceder (J)', 'shuttle-stop': 'Detener shuttle (K)', 'forward': 'Avanzar (L)', 'frame-back': 'Fotograma atrás (←)', 'frame-forward': 'Fotograma adelante (→)', 'go-start': 'Ir al inicio (Inicio)', 'go-end': 'Ir al final (Fin)' } }, en: { 'title': 'Operation', 'description': 'Transport operation', 'options': { 'play-pause': 'Play / Pause (Space)', 'reverse': 'Reverse (J)', 'shuttle-stop': 'Stop shuttle (K)', 'forward': 'Forward (L)', 'frame-back': 'Previous frame (←)', 'frame-forward': 'Next frame (→)', 'go-start': 'Go to start (Home)', 'go-end': 'Go to end (End)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado para esta operación'),
                         },
                         required: ['operation'],
@@ -132,7 +140,7 @@ export class PremierePlugin {
                     id: 'mark',
                     name: 'Marca entrada/salida',
                     description: 'Marca puntos de entrada (I) y salida (O) o los limpia',
-                    i18n: { es: { name: 'Marca entrada/salida', description: 'Marca puntos de entrada (I) y salida (O) o los limpia' }, en: { name: 'Marca entrada/salida', description: 'Marca puntos de entrada (I) y salida (O) o los limpia' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Marca entrada/salida', description: 'Marca puntos de entrada (I) y salida (O) o los limpia' }, en: { name: 'Mark in/out', description: 'Mark in (I) and out (O) points or clear them' } },
                     icon: 'Scissors',
                     schema: {
                         type: 'object',
@@ -149,7 +157,8 @@ export class PremierePlugin {
                                         { value: 'clear-in-out', label: 'Limpiar entrada/salida (Alt+X)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Punto', 'description': 'Punto a marcar', 'options': { 'mark-in': 'Entrada (I)', 'mark-out': 'Salida (O)', 'clear-in-out': 'Limpiar entrada/salida (Alt+X)' } }, en: { 'title': 'Point', 'description': 'Point to mark', 'options': { 'mark-in': 'In (I)', 'mark-out': 'Out (O)', 'clear-in-out': 'Clear in/out (Alt+X)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['point'],
@@ -159,7 +168,7 @@ export class PremierePlugin {
                     id: 'marker',
                     name: 'Marcador',
                     description: 'Añade marcadores y salta entre ellos',
-                    i18n: { es: { name: 'Marcador', description: 'Añade marcadores y salta entre ellos' }, en: { name: 'Marcador', description: 'Añade marcadores y salta entre ellos' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Marcador', description: 'Añade marcadores y salta entre ellos' }, en: { name: 'Marker', description: 'Add markers and jump between them' } },
                     icon: 'Flag',
                     schema: {
                         type: 'object',
@@ -176,7 +185,8 @@ export class PremierePlugin {
                                         { value: 'go-prev-marker', label: 'Marcador anterior (Mayús+↑)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de marcador', 'options': { 'add-marker': 'Añadir marcador (M)', 'go-next-marker': 'Siguiente marcador (Mayús+↓)', 'go-prev-marker': 'Marcador anterior (Mayús+↑)' } }, en: { 'title': 'Operation', 'description': 'Marker operation', 'options': { 'add-marker': 'Add marker (M)', 'go-next-marker': 'Next marker (Shift+↓)', 'go-prev-marker': 'Previous marker (Shift+↑)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -186,7 +196,7 @@ export class PremierePlugin {
                     id: 'history',
                     name: 'Deshacer / Rehacer',
                     description: 'Deshace o rehace cambios',
-                    i18n: { es: { name: 'Deshacer / Rehacer', description: 'Deshace o rehace cambios' }, en: { name: 'Deshacer / Rehacer', description: 'Deshace o rehace cambios' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Deshacer / Rehacer', description: 'Deshace o rehace cambios' }, en: { name: 'Undo / Redo', description: 'Undo or redo changes' } },
                     icon: 'Undo',
                     schema: {
                         type: 'object',
@@ -202,7 +212,8 @@ export class PremierePlugin {
                                         { value: 'redo', label: 'Rehacer (Mayús+Ctrl+Z)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de historial', 'options': { 'undo': 'Deshacer (Ctrl+Z)', 'redo': 'Rehacer (Mayús+Ctrl+Z)' } }, en: { 'title': 'Operation', 'description': 'History operation', 'options': { 'undo': 'Undo (Ctrl+Z)', 'redo': 'Redo (Shift+Ctrl+Z)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -212,7 +223,7 @@ export class PremierePlugin {
                     id: 'save',
                     name: 'Guardar proyecto',
                     description: 'Guarda el proyecto actual (Ctrl+S)',
-                    i18n: { es: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' }, en: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' }, en: { name: 'Save project', description: 'Save the current project (Ctrl+S)' } },
                     icon: 'Save',
                     schema: {
                         type: 'object',
@@ -226,7 +237,7 @@ export class PremierePlugin {
                     id: 'export',
                     name: 'Exportar',
                     description: 'Abre el diálogo de exportación (Ctrl+M) con preset opcional',
-                    i18n: { es: { name: 'Exportar', description: 'Abre el diálogo de exportación (Ctrl+M) con preset opcional' }, en: { name: 'Exportar', description: 'Abre el diálogo de exportación (Ctrl+M) con preset opcional' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Exportar', description: 'Abre el diálogo de exportación (Ctrl+M) con preset opcional' }, en: { name: 'Export', description: 'Open the export dialog (Ctrl+M) with an optional preset' } },
                     icon: 'Share',
                     schema: {
                         type: 'object',
@@ -235,12 +246,14 @@ export class PremierePlugin {
                                 type: 'string', title: 'Preset',
                                 description: 'Nombre informativo del preset de exportación (solo para el registro; Premiere no permite elegir preset por atajo)',
                                 ui: { component: 'input', type: 'text', placeholder: 'Ej. YouTube 1080p' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Preset', 'description': 'Nombre informativo del preset de exportación (solo para el registro; Premiere no permite elegir preset por atajo)', 'placeholder': 'Ej. YouTube 1080p' }, en: { 'title': 'Preset', 'description': 'Informative export preset name (log only; Premiere cannot pick presets via shortcut)', 'placeholder': 'E.g. YouTube 1080p' } },},
                             hotkey: {
                                 type: 'string', title: 'Atajo de exportación',
                                 description: 'Atajo que abre la exportación (por defecto Ctrl+M)',
                                 ui: { component: 'input', type: 'text', placeholder: 'ctrl+m' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Atajo de exportación', 'description': 'Atajo que abre la exportación (por defecto Ctrl+M)', 'placeholder': 'ctrl+m' }, en: { 'title': 'Export hotkey', 'description': 'Shortcut that opens export (Ctrl+M by default)', 'placeholder': 'ctrl+m' } },},
                         },
                         required: [],
                     },
@@ -249,7 +262,7 @@ export class PremierePlugin {
                     id: 'jog-shuttle',
                     name: 'Jog / Shuttle',
                     description: 'Control jog/shuttle experimental: envía J, K o L (sin rueda física; el giro lo simula con pulsaciones)',
-                    i18n: { es: { name: 'Jog / Shuttle', description: 'Control jog/shuttle experimental: envía J, K o L (sin rueda física; el giro lo simula con pulsaciones)' }, en: { name: 'Jog / Shuttle', description: 'Control jog/shuttle experimental: envía J, K o L (sin rueda física; el giro lo simula con pulsaciones)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Jog / Shuttle', description: 'Control jog/shuttle experimental: envía J, K o L (sin rueda física; el giro lo simula con pulsaciones)' }, en: { name: 'Jog / Shuttle', description: 'Experimental jog/shuttle control: sends J, K or L (no physical wheel; rotation is simulated with key presses)' } },
                     icon: 'Disc',
                     schema: {
                         type: 'object',
@@ -266,7 +279,8 @@ export class PremierePlugin {
                                         { value: 'shuttle-forward', label: 'Shuttle adelante (L)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Modo', 'description': 'Dirección del shuttle', 'options': { 'shuttle-back': 'Shuttle atrás (J)', 'shuttle-stop': 'Detener (K)', 'shuttle-forward': 'Shuttle adelante (L)' } }, en: { 'title': 'Mode', 'description': 'Shuttle direction', 'options': { 'shuttle-back': 'Shuttle back (J)', 'shuttle-stop': 'Stop (K)', 'shuttle-forward': 'Shuttle forward (L)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['mode'],

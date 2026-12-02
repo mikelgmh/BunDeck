@@ -81,8 +81,9 @@ export class SlackPlugin {
         return {
             id: 'slack',
             name: 'Slack',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Abre canales y DMs, cuenta no leídos y envía mensajes',
+            i18n: { es: { name: 'Slack', description: 'Abre canales y DMs, cuenta no leídos y envía mensajes', instructions: 'Para conectar con Slack:\n\n1. Crea una app en https://api.slack.com/apps con scopes channels:read, im:read, mpim:read, chat:write e instálala en tu workspace.\n2. Pega el Bot Token (xoxb-…) en los ajustes del plugin (menú ⋯).\n3. Invita al bot a los canales con /invite.\nLos IDs de canal/usuario se ven en Slack (clic derecho → Ver detalles). "Abrir canal/DM" funciona sin token (abre el navegador).' }, en: { name: 'Slack', description: 'Open channels and DMs, count unread and send messages', instructions: 'To connect to Slack:\n\n1. Create an app at https://api.slack.com/apps with channels:read, im:read, mpim:read, chat:write scopes and install it in your workspace.\n2. Paste the Bot Token (xoxb-…) in the plugin settings (⋯ menu).\n3. Invite the bot to channels with /invite.\nChannel/user IDs are visible in Slack (right click → View details). "Open channel/DM" works without a token (opens the browser).' } },
             author: 'BunDeck',
             permissions: ['http', 'network'],
             settingsSchema: {
@@ -93,13 +94,15 @@ export class SlackPlugin {
                         title: 'Token OAuth',
                         description: 'Token de bot (xoxb-…) con scopes channels:read, im:read, mpim:read, chat:write. Los parámetros de cada acción tienen prioridad.',
                         ui: { component: 'input', type: 'password', placeholder: 'xoxb-…' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token OAuth', 'description': 'Token de bot (xoxb-…) con scopes channels:read, im:read, mpim:read, chat:write. Los parámetros de cada acción tienen prioridad.', 'placeholder': 'xoxb-…' }, en: { 'title': 'OAuth token', 'description': 'Bot token (xoxb-…) with channels:read, im:read, mpim:read, chat:write scopes. Each action parameters take priority.', 'placeholder': 'xoxb-…' } },},
                     defaultChannel: {
                         type: 'string',
                         title: 'Canal por defecto',
                         description: 'ID del canal usado si la acción no indica uno (ej. C012345)',
                         ui: { component: 'input', type: 'text', placeholder: 'C012345' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Canal por defecto', 'description': 'ID del canal usado si la acción no indica uno (ej. C012345)', 'placeholder': 'C012345' }, en: { 'title': 'Default channel', 'description': 'Channel ID used when the action gives none (e.g. C012345)', 'placeholder': 'C012345' } },}
                 }
             },
             instructions:
@@ -113,7 +116,7 @@ export class SlackPlugin {
                     id: 'open-channel',
                     name: 'Abrir canal',
                     description: 'Abre un canal de Slack en el navegador/app (sin token)',
-                    i18n: { es: { name: 'Abrir canal', description: 'Abre un canal de Slack en el navegador/app (sin token)' }, en: { name: 'Abrir canal', description: 'Abre un canal de Slack en el navegador/app (sin token)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir canal', description: 'Abre un canal de Slack en el navegador/app (sin token)' }, en: { name: 'Open channel', description: 'Open a Slack channel in the browser/app (no token needed)' } },
                     icon: 'Hash',
                     surface: 'control',
                     component: 'status-cards',
@@ -125,13 +128,15 @@ export class SlackPlugin {
                                 title: 'Canal',
                                 description: 'ID del canal (ej. C012345). Con el nombre no siempre redirige: mejor usa el ID.',
                                 ui: { component: 'input', type: 'text', placeholder: 'C012345' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Canal', 'description': 'ID del canal (ej. C012345). Con el nombre no siempre redirige: mejor usa el ID.', 'placeholder': 'C012345' }, en: { 'title': 'Channel', 'description': 'Channel ID (e.g. C012345). Names do not always redirect: better use the ID.', 'placeholder': 'C012345' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: ['channel']
                     }
@@ -140,7 +145,7 @@ export class SlackPlugin {
                     id: 'open-dm',
                     name: 'Abrir DM',
                     description: 'Abre un mensaje directo con un usuario (sin token)',
-                    i18n: { es: { name: 'Abrir DM', description: 'Abre un mensaje directo con un usuario (sin token)' }, en: { name: 'Abrir DM', description: 'Abre un mensaje directo con un usuario (sin token)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir DM', description: 'Abre un mensaje directo con un usuario (sin token)' }, en: { name: 'Open DM', description: 'Open a direct message with a user (no token needed)' } },
                     icon: 'User',
                     schema: {
                         type: 'object',
@@ -150,7 +155,8 @@ export class SlackPlugin {
                                 title: 'Usuario',
                                 description: 'ID del usuario (ej. U012345)',
                                 ui: { component: 'input', type: 'text', placeholder: 'U012345' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Usuario', 'description': 'ID del usuario (ej. U012345)', 'placeholder': 'U012345' }, en: { 'title': 'User', 'description': 'User ID (e.g. U012345)', 'placeholder': 'U012345' } },}
                         },
                         required: ['user']
                     }
@@ -159,7 +165,7 @@ export class SlackPlugin {
                     id: 'unread-count',
                     name: 'Contar no leídos',
                     description: 'Suma los mensajes no leídos de canales y DMs (requiere token)',
-                    i18n: { es: { name: 'Contar no leídos', description: 'Suma los mensajes no leídos de canales y DMs (requiere token)' }, en: { name: 'Contar no leídos', description: 'Suma los mensajes no leídos de canales y DMs (requiere token)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Contar no leídos', description: 'Suma los mensajes no leídos de canales y DMs (requiere token)' }, en: { name: 'Count unread', description: 'Add up unread messages across channels and DMs (token required)' } },
                     icon: 'Bell',
                     surface: 'control',
                     component: 'status-cards',
@@ -171,13 +177,15 @@ export class SlackPlugin {
                                 title: 'Token OAuth',
                                 description: 'Si se omite se usa el de los ajustes del plugin',
                                 ui: { component: 'input', type: 'password', placeholder: '(usa el de ajustes)' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite se usa el de los ajustes del plugin', 'placeholder': '(usa el de ajustes)' }, en: { 'title': 'OAuth token', 'description': 'If omitted the plugin settings one is used', 'placeholder': '(uses the settings one)' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         }
                     }
                 },
@@ -185,7 +193,7 @@ export class SlackPlugin {
                     id: 'send-message',
                     name: 'Enviar mensaje',
                     description: 'Publica un mensaje en un canal (requiere token)',
-                    i18n: { es: { name: 'Enviar mensaje', description: 'Publica un mensaje en un canal (requiere token)' }, en: { name: 'Enviar mensaje', description: 'Publica un mensaje en un canal (requiere token)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Enviar mensaje', description: 'Publica un mensaje en un canal (requiere token)' }, en: { name: 'Send message', description: 'Post a message to a channel (token required)' } },
                     icon: 'Send',
                     schema: {
                         type: 'object',
@@ -195,19 +203,22 @@ export class SlackPlugin {
                                 title: 'Canal',
                                 description: 'ID del canal (o el de por defecto en ajustes)',
                                 ui: { component: 'input', type: 'text', placeholder: 'C012345' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Canal', 'description': 'ID del canal (o el de por defecto en ajustes)', 'placeholder': 'C012345' }, en: { 'title': 'Channel', 'description': 'Channel ID (or the settings default)', 'placeholder': 'C012345' } },},
                             token: {
                                 type: 'string',
                                 title: 'Token OAuth',
                                 description: 'Si se omite se usa el de los ajustes del plugin',
                                 ui: { component: 'input', type: 'password', placeholder: '(usa el de ajustes)' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite se usa el de los ajustes del plugin', 'placeholder': '(usa el de ajustes)' }, en: { 'title': 'OAuth token', 'description': 'If omitted the plugin settings one is used', 'placeholder': '(uses the settings one)' } },},
                             text: {
                                 type: 'string',
                                 title: 'Texto',
                                 description: 'Texto del mensaje (admite formato mrkdwn)',
                                 ui: { component: 'textarea', placeholder: 'Hola desde BunDeck :wave:' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Texto', 'description': 'Texto del mensaje (admite formato mrkdwn)', 'placeholder': 'Hola desde BunDeck :wave:' }, en: { 'title': 'Text', 'description': 'Message text (supports mrkdwn format)', 'placeholder': 'Hello from BunDeck :wave:' } },}
                         },
                         required: ['text']
                     }

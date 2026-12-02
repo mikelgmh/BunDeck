@@ -57,8 +57,6 @@ export interface ButtonData {
     backgroundImage?: string
     showTitle?: boolean
     mode?: 'seq' | 'par' | 'alt'
-    longPress?: string
-    confirm?: boolean
     rules?: KeyRule[]
     looks?: KeyLook[]
     /** Variable numérica que gobierna los N estados (`variable == i`). */

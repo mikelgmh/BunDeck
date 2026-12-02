@@ -29,8 +29,9 @@ export class MultimediaPlugin {
         return {
             id: 'multimedia',
             name: 'Multimedia Controls',
-            version: '1.1.1',
+            version: '1.1.3',
             description: 'Control media playback and system volume',
+            i18n: { es: { name: 'Controles multimedia', description: 'Controla la reproducción multimedia y el volumen del sistema' }, en: { name: 'Multimedia Controls', description: 'Control media playback and system volume' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -41,14 +42,14 @@ export class MultimediaPlugin {
                     id: 'multimedia',
                     name: 'Multimedia Control',
                     description: 'Control media playback (play, pause, volume, etc.)',
-                    i18n: { es: { name: 'Multimedia Control', description: 'Control media playback (play, pause, volume, etc.)' }, en: { name: 'Multimedia Control', description: 'Control media playback (play, pause, volume, etc.)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Control multimedia', description: 'Controla la reproducción multimedia (reproducir, pausar, volumen, etc.)' }, en: { name: 'Multimedia Control', description: 'Control media playback (play, pause, volume, etc.)' } },
                     icon: 'Volume2',
                     surface: 'control',
                     component: 'media-transport',
                     timeoutMs: 15000,
                     variables: [
-                        { name: 'multimediaMuted', type: 'bool', label: 'Silenciado' },
-                        { name: 'multimediaPlaying', type: 'bool', label: 'Reproduciendo' },
+                        { name: 'multimediaMuted', type: 'bool', label: 'Silenciado', i18n: { es: { label: 'Silenciado' }, en: { label: 'Muted' } } },
+                        { name: 'multimediaPlaying', type: 'bool', label: 'Reproduciendo', i18n: { es: { label: 'Reproduciendo' }, en: { label: 'Playing' } } },
                     ],
                     schema: {
                         type: 'object',
@@ -73,7 +74,8 @@ export class MultimediaPlugin {
                                         { value: 'mute', label: 'Silenciar' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Acción multimedia', 'description': 'La acción multimedia a realizar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'playpause': 'Reproducir/Pausar', 'stop': 'Detener', 'next': 'Siguiente', 'previous': 'Anterior', 'volumeup': 'Subir Volumen', 'volumedown': 'Bajar Volumen', 'mute': 'Silenciar' } }, en: { 'title': 'Media action', 'description': 'The multimedia action to perform', 'options': { 'play': 'Play', 'pause': 'Pause', 'playpause': 'Play/Pause', 'stop': 'Stop', 'next': 'Next', 'previous': 'Previous', 'volumeup': 'Volume up', 'volumedown': 'Volume down', 'mute': 'Mute' } } },}
                         },
                         required: ['action']
                     }

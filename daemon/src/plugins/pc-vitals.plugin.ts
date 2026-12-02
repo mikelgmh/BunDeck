@@ -40,8 +40,9 @@ export class PCVitalsPlugin {
         return {
             id: 'pc-vitals',
             name: 'PC Vitals',
-            version: '1.4.2',
+            version: '1.4.4',
             description: 'Muestra el estado del equipo: CPU, RAM, GPU, temperatura, ventiladores, voltajes, disco, red, uptime y procesos',
+            i18n: { es: { name: 'PC Vitals', description: 'Muestra el estado del equipo: CPU, RAM, GPU, temperatura, ventiladores, voltajes, disco, red, uptime y procesos' }, en: { name: 'PC Vitals', description: 'Show PC health: CPU, RAM, GPU, temperature, fans, voltages' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -56,7 +57,7 @@ export class PCVitalsPlugin {
                     id: 'summary',
                     name: 'Resumen del sistema',
                     description: 'CPU/RAM/GPU/disco/uptime en una sola llamada (widgets gauge + iconos por umbral)',
-                    i18n: { es: { name: 'Resumen del sistema', description: 'CPU/RAM/GPU/disco/uptime en una sola llamada (widgets gauge + iconos por umbral)' }, en: { name: 'Resumen del sistema', description: 'CPU/RAM/GPU/disco/uptime en una sola llamada (widgets gauge + iconos por umbral)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Resumen del sistema', description: 'CPU/RAM/GPU/disco/uptime en una sola llamada (widgets gauge + iconos por umbral)' }, en: { name: 'System summary', description: 'CPU/RAM/GPU/disk/uptime in a single call (gauge widgets + threshold icons)' } },
                     icon: 'Gauge',
                     dynamic: true,
                     surface: 'control',
@@ -64,9 +65,9 @@ export class PCVitalsPlugin {
                     pollMs: 5000,
                     timeoutMs: 15000,
                     states: [
-                        { value: 'ok', label: 'Normal', icon: 'Activity' },
-                        { value: 'warn', label: 'Carga alta', icon: 'TriangleAlert' },
-                        { value: 'crit', label: 'Crítica', icon: 'Siren' }
+                        { value: 'ok', label: 'Normal', icon: 'Activity', i18n: { es: { label: 'Normal' }, en: { label: 'Normal' } } },
+                        { value: 'warn', label: 'Carga alta', icon: 'TriangleAlert', i18n: { es: { label: 'Carga alta' }, en: { label: 'High load' } } },
+                        { value: 'crit', label: 'Crítica', icon: 'Siren', i18n: { es: { label: 'Crítica' }, en: { label: 'Critical' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -76,7 +77,8 @@ export class PCVitalsPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -85,7 +87,7 @@ export class PCVitalsPlugin {
                     id: 'monitor',
                     name: 'Monitor PC Metric',
                     description: 'Métrica CPU/RAM/GPU en botón (uso % o temperatura; cubre lo que antes eran acciones separadas de temperatura/uso)',
-                    i18n: { es: { name: 'Monitor PC Metric', description: 'Métrica CPU/RAM/GPU en botón (uso % o temperatura; cubre lo que antes eran acciones separadas de temperatura/uso)' }, en: { name: 'Monitor PC Metric', description: 'Métrica CPU/RAM/GPU en botón (uso % o temperatura; cubre lo que antes eran acciones separadas de temperatura/uso)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Monitor de métricas', description: 'Métrica CPU/RAM/GPU en botón (uso % o temperatura; cubre lo que antes eran acciones separadas de temperatura/uso)' }, en: { name: 'Monitor PC Metric', description: 'CPU/RAM/GPU metric on a key (usage % or temperature; covers what used to be separate temperature/usage actions)' } },
                     icon: 'Activity',
                     dynamic: true,
                     surface: 'control',
@@ -93,9 +95,9 @@ export class PCVitalsPlugin {
                     pollMs: 2000,
                     timeoutMs: 10000,
                     states: [
-                        { value: 'ok', label: 'Normal', icon: 'Activity' },
-                        { value: 'warn', label: 'Carga alta', icon: 'TriangleAlert' },
-                        { value: 'crit', label: 'Crítica', icon: 'Siren' }
+                        { value: 'ok', label: 'Normal', icon: 'Activity', i18n: { es: { label: 'Normal' }, en: { label: 'Normal' } } },
+                        { value: 'warn', label: 'Carga alta', icon: 'TriangleAlert', i18n: { es: { label: 'Carga alta' }, en: { label: 'High load' } } },
+                        { value: 'crit', label: 'Crítica', icon: 'Siren', i18n: { es: { label: 'Crítica' }, en: { label: 'Critical' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -114,7 +116,8 @@ export class PCVitalsPlugin {
                                         { value: 'gpu', label: 'GPU' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Componente', 'description': 'Componente del sistema a monitorizar', 'options': { 'cpu': 'CPU', 'ram': 'RAM', 'gpu': 'GPU' } }, en: { 'title': 'Component', 'description': 'System component to monitor', 'options': { 'cpu': 'CPU', 'ram': 'RAM', 'gpu': 'GPU' } } },},
                             metric: {
                                 type: 'string',
                                 title: 'Metric',
@@ -128,7 +131,8 @@ export class PCVitalsPlugin {
                                         { value: 'temperature', label: 'Temperature °C' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Métrica', 'description': 'Qué medir', 'options': { 'usage': 'Uso %', 'temperature': 'Temperatura °C' } }, en: { 'title': 'Metric', 'description': 'What to measure', 'options': { 'usage': 'Usage %', 'temperature': 'Temperature °C' } } },},
                             updateInterval: {
                                 type: 'number',
                                 title: 'Update Interval (ms)',
@@ -143,13 +147,15 @@ export class PCVitalsPlugin {
                                     max: 10000,
                                     placeholder: '1000'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Intervalo de actualización (ms)', 'description': 'Cada cuánto actualizar la métrica', 'placeholder': '1000' }, en: { 'title': 'Update Interval (ms)', 'description': 'How often to update the metric', 'placeholder': '1000' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: ['component', 'metric']
                     }
@@ -158,7 +164,7 @@ export class PCVitalsPlugin {
                     id: 'fan-speed',
                     name: 'Ventiladores',
                     description: 'RPM de ventiladores (requiere LHM/OHM con driver+admin en Windows, hwmon/sensors en Linux; degradado si no hay sensor)',
-                    i18n: { es: { name: 'Ventiladores', description: 'RPM de ventiladores (requiere LHM/OHM con driver+admin en Windows, hwmon/sensors en Linux; degradado si no hay sensor)' }, en: { name: 'Ventiladores', description: 'RPM de ventiladores (requiere LHM/OHM con driver+admin en Windows, hwmon/sensors en Linux; degradado si no hay sensor)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ventiladores', description: 'RPM de ventiladores (requiere LHM/OHM con driver+admin en Windows, hwmon/sensors en Linux; degradado si no hay sensor)' }, en: { name: 'Fans', description: 'Fan RPM (requires LHM/OHM with driver+admin on Windows, hwmon/sensors on Linux; degraded if no sensor)' } },
                     icon: 'Fan',
                     surface: 'control',
                     component: 'status-cards',
@@ -170,7 +176,8 @@ export class PCVitalsPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -179,7 +186,7 @@ export class PCVitalsPlugin {
                     id: 'sensors',
                     name: 'Todos los sensores',
                     description: 'Catálogo de sensores disponibles (CPU/GPU/RAM/fans/voltajes + fuentes), como el catalog del plugin LHM de Macro-Deck',
-                    i18n: { es: { name: 'Todos los sensores', description: 'Catálogo de sensores disponibles (CPU/GPU/RAM/fans/voltajes + fuentes), como el catalog del plugin LHM de Macro-Deck' }, en: { name: 'Todos los sensores', description: 'Catálogo de sensores disponibles (CPU/GPU/RAM/fans/voltajes + fuentes), como el catalog del plugin LHM de Macro-Deck' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Todos los sensores', description: 'Catálogo de sensores disponibles (CPU/GPU/RAM/fans/voltajes + fuentes), como el catalog del plugin LHM de Macro-Deck' }, en: { name: 'All sensors', description: 'Catalog of available sensors (CPU/GPU/RAM/fans/voltages + sources), like the Macro-Deck LHM plugin catalog' } },
                     icon: 'ListOrdered',
                     schema: { type: 'object', properties: {}, required: [] }
                 },
@@ -187,7 +194,7 @@ export class PCVitalsPlugin {
                     id: 'disk-usage',
                     name: 'Uso de disco',
                     description: 'Espacio usado/libre del disco (df en Linux/macOS, CIM/wmic en Windows)',
-                    i18n: { es: { name: 'Uso de disco', description: 'Espacio usado/libre del disco (df en Linux/macOS, CIM/wmic en Windows)' }, en: { name: 'Uso de disco', description: 'Espacio usado/libre del disco (df en Linux/macOS, CIM/wmic en Windows)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Uso de disco', description: 'Espacio usado/libre del disco (df en Linux/macOS, CIM/wmic en Windows)' }, en: { name: 'Disk usage', description: 'Used/free disk space (df on Linux/macOS, CIM/wmic on Windows)' } },
                     icon: 'HardDrive',
                     surface: 'control',
                     component: 'status-cards',
@@ -198,13 +205,15 @@ export class PCVitalsPlugin {
                                 type: 'string', title: 'Ruta o unidad',
                                 description: 'Ruta a medir (ej. / o C:). Vacío = raíz del sistema',
                                 ui: { component: 'input', type: 'text', placeholder: 'Vacío = raíz' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Ruta o unidad', 'description': 'Ruta a medir (ej. / o C:). Vacío = raíz del sistema', 'placeholder': 'Vacío = raíz' }, en: { 'title': 'Path or drive', 'description': 'Path to measure (e.g. / or C:). Empty = system root', 'placeholder': 'Empty = root' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -213,7 +222,7 @@ export class PCVitalsPlugin {
                     id: 'net-speed',
                     name: 'Velocidad de red',
                     description: 'KB/s enviados+recibidos (dos muestras de contadores del SO separadas 500 ms)',
-                    i18n: { es: { name: 'Velocidad de red', description: 'KB/s enviados+recibidos (dos muestras de contadores del SO separadas 500 ms)' }, en: { name: 'Velocidad de red', description: 'KB/s enviados+recibidos (dos muestras de contadores del SO separadas 500 ms)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Velocidad de red', description: 'KB/s enviados+recibidos (dos muestras de contadores del SO separadas 500 ms)' }, en: { name: 'Network speed', description: 'Sent+received KB/s (two OS counter samples 500 ms apart)' } },
                     icon: 'Wifi',
                     surface: 'control',
                     component: 'status-cards',
@@ -225,13 +234,15 @@ export class PCVitalsPlugin {
                                 description: 'Tiempo entre las dos lecturas de contadores',
                                 default: 500, minimum: 200, maximum: 5000,
                                 ui: { component: 'hidden' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Muestreo (ms)', 'description': 'Tiempo entre las dos lecturas de contadores' }, en: { 'title': 'Sampling (ms)', 'description': 'Time between the two counter reads' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -240,7 +251,7 @@ export class PCVitalsPlugin {
                     id: 'uptime',
                     name: 'Tiempo encendido',
                     description: 'Segundos desde el arranque (siempre disponible, vía node:os)',
-                    i18n: { es: { name: 'Tiempo encendido', description: 'Segundos desde el arranque (siempre disponible, vía node:os)' }, en: { name: 'Tiempo encendido', description: 'Segundos desde el arranque (siempre disponible, vía node:os)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Tiempo encendido', description: 'Segundos desde el arranque (siempre disponible, vía node:os)' }, en: { name: 'Uptime', description: 'Seconds since boot (always available, via node:os)' } },
                     icon: 'Clock',
                     surface: 'control',
                     component: 'status-cards',
@@ -252,7 +263,8 @@ export class PCVitalsPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -261,7 +273,7 @@ export class PCVitalsPlugin {
                     id: 'process-top',
                     name: 'Procesos top',
                     description: 'Procesos con más CPU/memoria (ps en Linux/macOS, tasklist en Windows)',
-                    i18n: { es: { name: 'Procesos top', description: 'Procesos con más CPU/memoria (ps en Linux/macOS, tasklist en Windows)' }, en: { name: 'Procesos top', description: 'Procesos con más CPU/memoria (ps en Linux/macOS, tasklist en Windows)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Procesos top', description: 'Procesos con más CPU/memoria (ps en Linux/macOS, tasklist en Windows)' }, en: { name: 'Top processes', description: 'Processes with the most CPU/memory (ps on Linux/macOS, tasklist on Windows)' } },
                     icon: 'ListOrdered',
                     surface: 'control',
                     component: 'status-cards',
@@ -274,19 +286,22 @@ export class PCVitalsPlugin {
                                 description: 'Cuántos procesos devolver',
                                 default: 5, minimum: 1, maximum: 20,
                                 ui: { component: 'input', type: 'number', placeholder: '5' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Nº de procesos', 'description': 'Cuántos procesos devolver', 'placeholder': '5' }, en: { 'title': 'Process count', 'description': 'How many processes to return', 'placeholder': '5' } },},
                             sortBy: {
                                 type: 'string', title: 'Ordenar por',
                                 description: 'Criterio de orden',
                                 enum: ['cpu', 'mem'], default: 'cpu',
                                 ui: { component: 'select', options: [{ value: 'cpu', label: 'CPU' }, { value: 'mem', label: 'Memoria' }] }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Ordenar por', 'description': 'Criterio de orden', 'options': { 'cpu': 'CPU', 'mem': 'Memoria' } }, en: { 'title': 'Sort by', 'description': 'Sort criteria', 'options': { 'cpu': 'CPU', 'mem': 'Memory' } } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }

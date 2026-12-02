@@ -86,8 +86,9 @@ export class SpotifyPlugin {
         return {
             id: 'spotify',
             name: 'Spotify',
-            version: '1.2.1',
+            version: '1.2.3',
             description: 'Controla la reproducción de Spotify: reproducir/pausar, Me gusta, aleatorio y playlists',
+            i18n: { es: { name: 'Spotify', description: 'Controla la reproducción de Spotify: reproducir/pausar, Me gusta, aleatorio y playlists', instructions: 'Para conectar con Spotify (sin Client ID):\n\n1. Abre los ajustes del plugin (menú ⋯) y pulsa "Conectar con Spotify".\n2. Se abre el Web Player oficial: inicia sesión si hace falta.\n3. BunDeck extrae el token de tu sesión en local y lo guarda aquí (no sale de tu equipo).\n4. Mientras la app siga abierta, el token se renueva solo en segundo plano (la sesión del Web Player reacuña cada ~1h). Solo tendrás que repetir el paso 1 si cierras sesión en Spotify.\n\nNota: un <iframe> incrustado no funciona (Spotify lo bloquea con X-Frame-Options: deny); por eso se usa una ventana propia.' }, en: { name: 'Spotify', description: 'Control Spotify playback: play/pause, Like, shuffle and playlists', instructions: 'To connect to Spotify (no Client ID needed):\n\n1. Open the plugin settings (⋯ menu) and press "Connect with Spotify".\n2. The official Web Player opens: sign in if needed.\n3. BunDeck extracts the token from your local session and stores it here (it never leaves your machine).\n4. While the app stays open, the token renews itself in the background (the Web Player session re-mints about every 1h). You only need to repeat step 1 if you sign out of Spotify.\n\nNote: an embedded <iframe> does not work (Spotify blocks it with X-Frame-Options: deny); that is why a dedicated window is used.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -111,31 +112,36 @@ export class SpotifyPlugin {
                         title: 'Token OAuth',
                         description: 'Token OAuth de Spotify (scopes: user-modify-playback-state, user-read-playback-state, user-library-modify). Se rellena solo con "Conectar con Spotify" o pégalo a mano.',
                         ui: { component: 'input', type: 'password', placeholder: 'Usa "Conectar con Spotify" o pega tu token' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token OAuth', 'description': 'Token OAuth de Spotify (scopes: user-modify-playback-state, user-read-playback-state, user-library-modify). Se rellena solo con "Conectar con Spotify" o pégalo a mano.', 'placeholder': 'Usa "Conectar con Spotify" o pega tu token' }, en: { 'title': 'OAuth token', 'description': 'Spotify OAuth token (scopes: user-modify-playback-state, user-read-playback-state, user-library-modify). Filled automatically with "Connect with Spotify" or paste it by hand.', 'placeholder': 'Use "Connect with Spotify" or paste your token' } },},
                     tokenType: {
                         type: 'string',
                         title: 'Tipo de token',
                         description: 'Tipo de token devuelto por el Web Player (normalmente Bearer). Se guarda automáticamente.',
                         ui: { component: 'hidden' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Tipo de token', 'description': 'Tipo de token devuelto por el Web Player (normalmente Bearer). Se guarda automáticamente.' }, en: { 'title': 'Token type', 'description': 'Token type returned by the Web Player (normally Bearer). Stored automatically.' } },},
                     tokenObtainedAt: {
                         type: 'string',
                         title: 'Obtenido el (ms)',
                         description: 'Timestamp de captura. Se guarda automáticamente.',
                         ui: { component: 'hidden' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Obtenido el (ms)', 'description': 'Timestamp de captura. Se guarda automáticamente.' }, en: { 'title': 'Fetched at (ms)', 'description': 'Capture timestamp. Stored automatically.' } },},
                     tokenExpiresAt: {
                         type: 'string',
                         title: 'Caduca el (ms)',
                         description: 'Timestamp de caducidad. Se guarda automáticamente.',
                         ui: { component: 'hidden' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Caduca el (ms)', 'description': 'Timestamp de caducidad. Se guarda automáticamente.' }, en: { 'title': 'Expires at (ms)', 'description': 'Expiry timestamp. Stored automatically.' } },},
                     tokenExpiresIn: {
                         type: 'string',
                         title: 'Expira en (s)',
                         description: 'Segundos de validez. Se guarda automáticamente.',
                         ui: { component: 'hidden' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Expira en (s)', 'description': 'Segundos de validez. Se guarda automáticamente.' }, en: { 'title': 'Expires in (s)', 'description': 'Validity seconds. Stored automatically.' } },}
                 },
                 required: ['token']
             },
@@ -145,13 +151,13 @@ export class SpotifyPlugin {
                     id: 'playback',
                     name: 'Reproducir / Pausar / Siguiente / Anterior',
                     description: 'Controla la reproducción de Spotify (play, pause, next, previous)',
-                    i18n: { es: { name: 'Reproducir / Pausar / Siguiente / Anterior', description: 'Controla la reproducción de Spotify (play, pause, next, previous)' }, en: { name: 'Reproducir / Pausar / Siguiente / Anterior', description: 'Controla la reproducción de Spotify (play, pause, next, previous)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Reproducir / Pausar / Siguiente / Anterior', description: 'Controla la reproducción de Spotify (play, pause, next, previous)' }, en: { name: 'Play / Pause / Next / Previous', description: 'Control Spotify playback (play, pause, next, previous)' } },
                     icon: 'Play',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'playing', label: 'Sonando', icon: 'Pause' },
-                        { value: 'paused', label: 'En pausa', icon: 'Play' },
-                        { value: 'stopped', label: 'Detenido', icon: 'Square' }
+                        { value: 'playing', label: 'Sonando', icon: 'Pause', i18n: { es: { label: 'Sonando' }, en: { label: 'Playing' } } },
+                        { value: 'paused', label: 'En pausa', icon: 'Play', i18n: { es: { label: 'En pausa' }, en: { label: 'Paused' } } },
+                        { value: 'stopped', label: 'Detenido', icon: 'Square', i18n: { es: { label: 'Detenido' }, en: { label: 'Stopped' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -170,7 +176,8 @@ export class SpotifyPlugin {
                                         { value: 'previous', label: 'Anterior' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acción de reproducción', 'description': 'Acción de reproducción a ejecutar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'next': 'Siguiente', 'previous': 'Anterior' } }, en: { 'title': 'Playback action', 'description': 'Playback action to run', 'options': { 'play': 'Play', 'pause': 'Pause', 'next': 'Next', 'previous': 'Previous' } } },},
                             deviceId: {
                                 type: 'string',
                                 title: 'ID de dispositivo',
@@ -181,7 +188,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'ID de dispositivo (opcional)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'ID de dispositivo', 'description': 'ID del dispositivo Spotify objetivo (opcional; si se omite se usa el dispositivo activo)', 'placeholder': 'ID de dispositivo (opcional)' }, en: { 'title': 'Device ID', 'description': 'Target Spotify device ID (optional; if omitted the active device is used)', 'placeholder': 'Device ID (optional)' } },}
                         },
                         required: ['action']
                     }
@@ -190,7 +198,7 @@ export class SpotifyPlugin {
                     id: 'like',
                     name: 'Me gusta',
                     description: 'Guarda la pista actual (o una indicada) en "Tus Me gusta" de Spotify',
-                    i18n: { es: { name: 'Me gusta', description: 'Guarda la pista actual (o una indicada) en "Tus Me gusta" de Spotify' }, en: { name: 'Me gusta', description: 'Guarda la pista actual (o una indicada) en "Tus Me gusta" de Spotify' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Me gusta', description: 'Guarda la pista actual (o una indicada) en "Tus Me gusta" de Spotify' }, en: { name: 'Like', description: 'Save the current (or given) track to Your Spotify Likes' } },
                     icon: 'Heart',
                     schema: {
                         type: 'object',
@@ -205,7 +213,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'ID de pista (opcional, usa la actual si se omite)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'ID de pista', 'description': 'ID de la pista a guardar (opcional; si se omite se usa la pista que está sonando)', 'placeholder': 'ID de pista (opcional, usa la actual si se omite)' }, en: { 'title': 'Track ID', 'description': 'ID of the track to save (optional; if omitted the playing track is used)', 'placeholder': 'Track ID (optional, uses current if omitted)' } },}
                         },
                         required: []
                     }
@@ -214,7 +223,7 @@ export class SpotifyPlugin {
                     id: 'shuffle',
                     name: 'Aleatorio',
                     description: 'Activa o desactiva el modo aleatorio de Spotify',
-                    i18n: { es: { name: 'Aleatorio', description: 'Activa o desactiva el modo aleatorio de Spotify' }, en: { name: 'Aleatorio', description: 'Activa o desactiva el modo aleatorio de Spotify' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Aleatorio', description: 'Activa o desactiva el modo aleatorio de Spotify' }, en: { name: 'Shuffle', description: 'Turn Spotify shuffle on or off' } },
                     icon: 'Shuffle',
                     schema: {
                         type: 'object',
@@ -228,7 +237,8 @@ export class SpotifyPlugin {
                                     labelOn: 'Activado',
                                     labelOff: 'Desactivado'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Aleatorio', 'description': 'true para activar el modo aleatorio, false para desactivarlo' }, en: { 'title': 'Shuffle', 'description': 'true to enable shuffle, false to disable it' } },},
                             deviceId: {
                                 type: 'string',
                                 title: 'ID de dispositivo',
@@ -239,7 +249,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'ID de dispositivo (opcional)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'ID de dispositivo', 'description': 'ID del dispositivo Spotify objetivo (opcional; si se omite se usa el dispositivo activo)', 'placeholder': 'ID de dispositivo (opcional)' }, en: { 'title': 'Device ID', 'description': 'Target Spotify device ID (optional; if omitted the active device is used)', 'placeholder': 'Device ID (optional)' } },}
                         },
                         required: ['state']
                     }
@@ -248,7 +259,7 @@ export class SpotifyPlugin {
                     id: 'playlist',
                     name: 'Abrir lista',
                     description: 'Reproduce una playlist de Spotify (por ID o URI de contexto)',
-                    i18n: { es: { name: 'Abrir lista', description: 'Reproduce una playlist de Spotify (por ID o URI de contexto)' }, en: { name: 'Abrir lista', description: 'Reproduce una playlist de Spotify (por ID o URI de contexto)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir lista', description: 'Reproduce una playlist de Spotify (por ID o URI de contexto)' }, en: { name: 'Open playlist', description: 'Play a Spotify playlist (by ID or context URI)' } },
                     icon: 'ListMusic',
                     schema: {
                         type: 'object',
@@ -262,7 +273,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'Ej: 37i9dQZF1DXcBWIGoYBM5M'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'ID de playlist', 'description': 'ID de la playlist a reproducir (uno entre ID o URI de contexto es requerido)', 'placeholder': 'Ej: 37i9dQZF1DXcBWIGoYBM5M' }, en: { 'title': 'Playlist ID', 'description': 'ID of the playlist to play (one of ID or context URI is required)', 'placeholder': 'E.g.: 37i9dQZF1DXcBWIGoYBM5M' } },},
                             contextUri: {
                                 type: 'string',
                                 title: 'URI de contexto',
@@ -273,7 +285,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'Ej: spotify:playlist:37i9dQZF1DXcBWIGoYBM5M'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'URI de contexto', 'description': 'URI de contexto Spotify (p. ej. spotify:playlist:<id>). Uno entre ID o URI es requerido.', 'placeholder': 'Ej: spotify:playlist:37i9dQZF1DXcBWIGoYBM5M' }, en: { 'title': 'Context URI', 'description': 'Spotify context URI (e.g. spotify:playlist:<id>). Either ID or URI is required.', 'placeholder': 'E.g.: spotify:playlist:37i9dQZF1DXcBWIGoYBM5M' } },},
                             deviceId: {
                                 type: 'string',
                                 title: 'ID de dispositivo',
@@ -284,7 +297,8 @@ export class SpotifyPlugin {
                                     type: 'text',
                                     placeholder: 'ID de dispositivo (opcional)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'ID de dispositivo', 'description': 'ID del dispositivo Spotify objetivo (opcional; si se omite se usa el dispositivo activo)', 'placeholder': 'ID de dispositivo (opcional)' }, en: { 'title': 'Device ID', 'description': 'Target Spotify device ID (optional; if omitted the active device is used)', 'placeholder': 'Device ID (optional)' } },}
                         },
                         required: [],
                         anyOf: [{ required: ['playlistId'] }, { required: ['contextUri'] }]
@@ -294,7 +308,7 @@ export class SpotifyPlugin {
                     id: 'now-playing',
                     name: 'Lo que suena',
                     description: 'Pista actual e is_playing para iconos dinámicos (states: playing/paused/stopped)',
-                    i18n: { es: { name: 'Lo que suena', description: 'Pista actual e is_playing para iconos dinámicos (states: playing/paused/stopped)' }, en: { name: 'Lo que suena', description: 'Pista actual e is_playing para iconos dinámicos (states: playing/paused/stopped)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Lo que suena', description: 'Pista actual e is_playing para iconos dinámicos (states: playing/paused/stopped)' }, en: { name: 'Now playing', description: 'Current track and is_playing for dynamic icons (states: playing/paused/stopped)' } },
                     icon: 'Music',
                     surface: 'control',
                     component: 'spotify-player',
@@ -302,9 +316,9 @@ export class SpotifyPlugin {
                     pollMs: 10000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'playing', label: 'Sonando', icon: 'Pause' },
-                        { value: 'paused', label: 'En pausa', icon: 'Play' },
-                        { value: 'stopped', label: 'Detenido', icon: 'Square' }
+                        { value: 'playing', label: 'Sonando', icon: 'Pause', i18n: { es: { label: 'Sonando' }, en: { label: 'Playing' } } },
+                        { value: 'paused', label: 'En pausa', icon: 'Play', i18n: { es: { label: 'En pausa' }, en: { label: 'Paused' } } },
+                        { value: 'stopped', label: 'Detenido', icon: 'Square', i18n: { es: { label: 'Detenido' }, en: { label: 'Stopped' } } }
                     ],
                     schema: {
                         type: 'object',

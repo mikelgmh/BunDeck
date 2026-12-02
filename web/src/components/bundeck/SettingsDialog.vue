@@ -80,10 +80,11 @@
           <h3 id="bd-device-hardware-title" class="bd-settings-group__title">{{ t('bd.deviceHardware') }}</h3>
           <p class="bd-settings-group__sub">{{ t('bd.deviceHardwareSub') }}</p>
 
-          <div class="bd-srow" data-setting="device">
-            <div><b>{{ t('bd.streamdeckDevice') }}</b><p>{{ t('bd.streamdeckDeviceHint') }}</p></div>
-            <div class="bd-ctl bd-ctl-device">
+          <div class="bd-fld" data-setting="device">
+            <label class="bd-lb" for="bd-device-select">{{ t('bd.streamdeckDevice') }}</label>
+            <div class="bd-row2 bd-device-row">
               <select
+                id="bd-device-select"
                 class="bd-inp bd-device-select"
                 v-model="selectedDevice"
                 @change="handleDeviceChange"
@@ -94,11 +95,12 @@
                 <option value="">{{ t('bd.selectStreamdeck') }}</option>
                 <option v-for="(d, i) in devices" :key="d.path" :value="d.path" :title="deviceTitle(d)">{{ deviceShortLabel(d, i) }}</option>
               </select>
-              <button class="bd-btn" :disabled="!selectedDevice" @click="testDevice">
+              <button class="bd-btn" :disabled="!selectedDevice" data-cy="bd-device-test" @click="testDevice">
                 <Palette :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.testStreamdeck') }}
               </button>
-              <p v-if="deviceStatus" class="bd-hint bd-device-status" :title="deviceStatus" aria-live="polite">{{ deviceStatusShort }}</p>
             </div>
+            <p class="bd-hint">{{ t('bd.streamdeckDeviceHint') }}</p>
+            <p v-if="deviceStatus" class="bd-hint bd-device-status" :title="deviceStatus" aria-live="polite">{{ deviceStatusShort }}</p>
           </div>
 
           <div class="bd-srow" data-setting="hwbrightness">

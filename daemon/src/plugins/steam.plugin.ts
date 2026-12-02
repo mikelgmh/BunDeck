@@ -56,8 +56,9 @@ export class SteamPlugin {
         return {
             id: 'steam',
             name: 'Steam',
-            version: '1.0.2',
+            version: '1.0.3',
             description: 'Lanza juegos de Steam, abre la biblioteca y consulta si un juego/servidor está en línea',
+            i18n: { es: { name: 'Steam', description: 'Lanza juegos de Steam, abre la biblioteca y consulta si un juego/servidor está en línea' }, en: { name: 'Steam', description: 'Launch Steam games, open the library and check a game status' } },
             author: 'BunDeck',
             permissions: ['process', 'network'],
             actions: [
@@ -65,7 +66,7 @@ export class SteamPlugin {
                     id: 'launch-game',
                     name: 'Lanzar juego',
                     description: 'Abre un juego por su AppID (steam://rungameid/)',
-                    i18n: { es: { name: 'Lanzar juego', description: 'Abre un juego por su AppID (steam://rungameid/)' }, en: { name: 'Lanzar juego', description: 'Abre un juego por su AppID (steam://rungameid/)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Lanzar juego', description: 'Abre un juego por su AppID (steam://rungameid/)' }, en: { name: 'Launch game', description: 'Open a game by its AppID (steam://rungameid/)' } },
                     icon: 'Gamepad2',
                     schema: {
                         type: 'object',
@@ -74,12 +75,14 @@ export class SteamPlugin {
                                 type: 'string', title: 'AppID del juego',
                                 description: 'ID numérico del juego en Steam (ej. 730 = CS2, 570 = Dota 2)',
                                 ui: { component: 'input', type: 'text', placeholder: '730' },
-                            },
+                            
+                                i18n: { es: { 'title': 'AppID del juego', 'description': 'ID numérico del juego en Steam (ej. 730 = CS2, 570 = Dota 2)', 'placeholder': '730' }, en: { 'title': 'Game AppID', 'description': 'Numeric game ID on Steam (e.g. 730 = CS2, 570 = Dota 2)', 'placeholder': '730' } },},
                             args: {
                                 type: 'string', title: 'Argumentos',
                                 description: 'Argumentos de lanzamiento opcionales (se añaden a la URI)',
                                 ui: { component: 'input', type: 'text', placeholder: 'Vacío = ninguno' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Argumentos', 'description': 'Argumentos de lanzamiento opcionales (se añaden a la URI)', 'placeholder': 'Vacío = ninguno' }, en: { 'title': 'Arguments', 'description': 'Optional launch arguments (appended to the URI)', 'placeholder': 'Empty = none' } },},
                         },
                         required: ['appId'],
                     },
@@ -88,7 +91,7 @@ export class SteamPlugin {
                     id: 'open-library',
                     name: 'Abrir biblioteca',
                     description: 'Abre el cliente de Steam (biblioteca)',
-                    i18n: { es: { name: 'Abrir biblioteca', description: 'Abre el cliente de Steam (biblioteca)' }, en: { name: 'Abrir biblioteca', description: 'Abre el cliente de Steam (biblioteca)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir biblioteca', description: 'Abre el cliente de Steam (biblioteca)' }, en: { name: 'Open library', description: 'Open the Steam client (library)' } },
                     icon: 'Library',
                     schema: { type: 'object', properties: {}, required: [] },
                 },
@@ -96,7 +99,7 @@ export class SteamPlugin {
                     id: 'server-status',
                     name: 'Estado del juego',
                     description: 'Consulta el nombre, precio y estado de un juego vía la tienda pública de Steam',
-                    i18n: { es: { name: 'Estado del juego', description: 'Consulta el nombre, precio y estado de un juego vía la tienda pública de Steam' }, en: { name: 'Estado del juego', description: 'Consulta el nombre, precio y estado de un juego vía la tienda pública de Steam' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado del juego', description: 'Consulta el nombre, precio y estado de un juego vía la tienda pública de Steam' }, en: { name: 'Game status', description: 'Look up the name, price and status of a game via the public Steam store' } },
                     icon: 'Activity',
                     surface: 'control',
                     component: 'status-cards',
@@ -107,25 +110,29 @@ export class SteamPlugin {
                                 type: 'string', title: 'AppID del juego',
                                 description: 'ID numérico del juego en Steam',
                                 ui: { component: 'input', type: 'text', placeholder: '730' },
-                            },
+                            
+                                i18n: { es: { 'title': 'AppID del juego', 'description': 'ID numérico del juego en Steam', 'placeholder': '730' }, en: { 'title': 'Game AppID', 'description': 'Numeric game ID on Steam', 'placeholder': '730' } },},
                             country: {
                                 type: 'string', title: 'País',
                                 description: 'Código de país para precios (ISO, ej. ES, US, MX)',
                                 default: 'ES',
                                 ui: { component: 'input', type: 'text', placeholder: 'ES' },
-                            },
+                            
+                                i18n: { es: { 'title': 'País', 'description': 'Código de país para precios (ISO, ej. ES, US, MX)', 'placeholder': 'ES' }, en: { 'title': 'Country', 'description': 'Country code for prices (ISO, e.g. ES, US, MX)', 'placeholder': 'ES' } },},
                             timeoutMs: {
                                 type: 'number', title: 'Tiempo límite (ms)',
                                 description: 'Tiempo máximo de espera de la tienda de Steam',
                                 default: 15000, minimum: 1000, maximum: 60000,
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera de la tienda de Steam' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time for the Steam store' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
                         },
                         required: ['appId'],
                     },
@@ -134,7 +141,7 @@ export class SteamPlugin {
                     id: 'presence',
                     name: 'Presencia (próximamente)',
                     description: 'Placeholder: Steam no expone presencia de amigos sin API key; devuelve cómo activarla',
-                    i18n: { es: { name: 'Presencia (próximamente)', description: 'Placeholder: Steam no expone presencia de amigos sin API key; devuelve cómo activarla' }, en: { name: 'Presencia (próximamente)', description: 'Placeholder: Steam no expone presencia de amigos sin API key; devuelve cómo activarla' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Presencia (próximamente)', description: 'Placeholder: Steam no expone presencia de amigos sin API key; devuelve cómo activarla' }, en: { name: 'Presence (coming soon)', description: 'Placeholder: Steam exposes no friend presence without an API key; tells you how to enable it' } },
                     icon: 'Users',
                     surface: 'control',
                     component: 'status-cards',
@@ -145,13 +152,15 @@ export class SteamPlugin {
                                 type: 'string', title: 'SteamID64',
                                 description: 'Tu SteamID64 (se usa cuando configures API key)',
                                 ui: { component: 'input', type: 'text', placeholder: '76561198…' },
-                            },
+                            
+                                i18n: { es: { 'title': 'SteamID64', 'description': 'Tu SteamID64 (se usa cuando configures API key)', 'placeholder': '76561198…' }, en: { 'title': 'SteamID64', 'description': 'Your SteamID64 (used when you set an API key)', 'placeholder': '76561198…' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
                         },
                         required: [],
                     },

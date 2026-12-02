@@ -27,8 +27,9 @@ export class UtilityPlugin {
         return {
             id: 'utility',
             name: 'Utility Actions',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Utility actions for delays and more',
+            i18n: { es: { name: 'Acciones de utilidad', description: 'Acciones de utilidad para esperas y más' }, en: { name: 'Utility Actions', description: 'Utility actions for delays and more' } },
             author: 'BunDeck',
             permissions: ['system', 'utility'],
             actions: [
@@ -36,7 +37,7 @@ export class UtilityPlugin {
                     id: 'delay',
                     name: 'Delay',
                     description: 'Wait for a specified duration',
-                    i18n: { es: { name: 'Delay', description: 'Wait for a specified duration' }, en: { name: 'Delay', description: 'Wait for a specified duration' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Esperar', description: 'Espera una duración determinada' }, en: { name: 'Delay', description: 'Wait for a specified duration' } },
                     icon: 'Clock',
                     schema: {
                         type: 'object',
@@ -55,7 +56,8 @@ export class UtilityPlugin {
                                     max: 60000,
                                     placeholder: '1000'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Duración (milisegundos)', 'description': 'Duración del retraso en milisegundos', 'placeholder': '1000' }, en: { 'title': 'Duration (milliseconds)', 'description': 'Delay duration in milliseconds', 'placeholder': '1000' } },}
                         }
                     }
                 },
@@ -63,7 +65,7 @@ export class UtilityPlugin {
                     id: 'macro',
                         name: 'Macro rápida',
                         description: 'Ejecuta una secuencia de acciones en orden',
-                    i18n: { es: { name: 'Macro rápida', description: 'Ejecuta una secuencia de acciones en orden' }, en: { name: 'Macro rápida', description: 'Ejecuta una secuencia de acciones en orden' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Macro rápida', description: 'Ejecuta una secuencia de acciones en orden' }, en: { name: 'Quick macro', description: 'Run a sequence of actions in order' } },
                         icon: 'ListOrdered',
                         hidden: true,
                         deprecated: true,
@@ -86,20 +88,23 @@ export class UtilityPlugin {
                                                 title: 'Tipo de acción',
                                                 description: "Identificador de la acción (ej 'utility.delay' o 'multimedia.multimedia')",
                                                 examples: ['utility.delay', 'multimedia.multimedia']
-                                            },
+                                            ,
+                                                i18n: { es: { 'title': 'Tipo de acción', 'description': 'Identificador de la acción (ej \'utility.delay\' o \'multimedia.multimedia\')' }, en: { 'title': 'Action type', 'description': 'Action identifier (e.g. \'utility.delay\' or \'multimedia.multimedia\')' } },},
                                             parameters: {
                                                 type: 'object',
                                                 title: 'Parámetros',
                                                 description: 'Parámetros de la acción del paso',
                                                 default: {}
-                                            },
+                                            ,
+                                                i18n: { es: { 'title': 'Parámetros', 'description': 'Parámetros de la acción del paso' }, en: { 'title': 'Parameters', 'description': 'Step action parameters' } },},
                                             timeout: {
                                                 type: 'number',
                                                 title: 'Tiempo límite del paso (ms)',
                                                 description: 'Tiempo máximo de espera para este paso en milisegundos. Si se omite, se usa el del ejecutor.',
                                                 minimum: 0,
                                                 maximum: 120000
-                                            }
+                                            ,
+                                                i18n: { es: { 'title': 'Tiempo límite del paso (ms)', 'description': 'Tiempo máximo de espera para este paso en milisegundos. Si se omite, se usa el del ejecutor.' }, en: { 'title': 'Step timeout (ms)', 'description': 'Max wait time for this step in milliseconds. If omitted, the runner default is used.' } },}
                                         }
                                     },
                                     ui: {
@@ -107,7 +112,8 @@ export class UtilityPlugin {
                                         addLabel: 'Añadir paso',
                                         placeholder: 'Añade al menos un paso'
                                     }
-                                },
+                                ,
+                                    i18n: { es: { 'title': 'Pasos de la macro', 'description': 'Lista de acciones a ejecutar en secuencia (mínimo 1, máximo 50). No se permiten macros anidadas.', 'placeholder': 'Añade al menos un paso' }, en: { 'title': 'Macro steps', 'description': 'List of actions to run in sequence (1 to 50). Nested macros are not allowed.', 'placeholder': 'Add at least one step' } },},
                                 stopOnError: {
                                     type: 'boolean',
                                     title: 'Detener si hay error',
@@ -116,7 +122,8 @@ export class UtilityPlugin {
                                     ui: {
                                         component: 'switch'
                                     }
-                                },
+                                ,
+                                    i18n: { es: { 'title': 'Detener si hay error', 'description': 'Si está activado, la macro se detiene al primer paso fallido' }, en: { 'title': 'Stop on error', 'description': 'When enabled, the macro stops on the first failed step' } },},
                                 context: {
                                     type: 'object',
                                     title: 'Contexto extra',
@@ -126,7 +133,8 @@ export class UtilityPlugin {
                                         component: 'textarea',
                                         placeholder: '{"pressType": "short"}'
                                     }
-                                }
+                                ,
+                                    i18n: { es: { 'title': 'Contexto extra', 'description': 'Campos adicionales que se mezclan en el contexto de cada paso (opcional)', 'placeholder': '{"pressType": "short"}' }, en: { 'title': 'Extra context', 'description': 'Extra fields merged into each step context (optional)', 'placeholder': '{"pressType": "short"}' } },}
                             }
                         }
                     }

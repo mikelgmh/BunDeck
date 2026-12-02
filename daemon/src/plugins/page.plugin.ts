@@ -22,8 +22,9 @@ export class PagePlugin {
         return {
             id: 'page',
             name: 'Page Navigation',
-            version: '1.0.1',
+            version: '1.0.2',
             description: 'Navigate to different pages within BunDeck',
+            i18n: { es: { name: 'Navegación de páginas', description: 'Navega entre páginas dentro de BunDeck' }, en: { name: 'Page Navigation', description: 'Navigate to different pages within BunDeck' } },
             author: 'BunDeck',
             permissions: ['navigation', 'ui'],
             actions: [
@@ -31,7 +32,7 @@ export class PagePlugin {
                     id: 'page',
                     name: 'Navigate to Page',
                     description: 'Switch to a different page',
-                    i18n: { es: { name: 'Navigate to Page', description: 'Switch to a different page' }, en: { name: 'Navigate to Page', description: 'Switch to a different page' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ir a la página', description: 'Cambia a otra página' }, en: { name: 'Navigate to Page', description: 'Switch to a different page' } },
                     icon: 'FileText',
                     surface: 'control',
                     component: 'workflow-control',
@@ -46,7 +47,8 @@ export class PagePlugin {
                                     component: 'page-select',
                                     placeholder: 'Seleccionar página...'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Página', 'description': 'ID de la página a la que navegar', 'placeholder': 'Seleccionar página...' }, en: { 'title': 'Page', 'description': 'The ID of the page to navigate to', 'placeholder': 'Select page...' } },},
                             pageName: {
                                 type: 'string',
                                 title: 'Nombre de página',
@@ -54,7 +56,8 @@ export class PagePlugin {
                                 ui: {
                                     component: 'hidden' // Auto-populated when pageId changes
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Nombre de página', 'description': 'El nombre de la página (para mostrar)' }, en: { 'title': 'Page name', 'description': 'The name of the page (for display purposes)' } },}
                         },
                         required: ['pageId']
                     }

@@ -58,7 +58,8 @@ function obsConnectionProps(): Record<string, any> {
                 type: 'text',
                 placeholder: 'localhost'
             }
-        },
+        ,
+            i18n: { es: { 'title': 'Servidor OBS', 'description': 'Dirección del equipo con OBS Studio (normalmente localhost)', 'placeholder': 'localhost' }, en: { 'title': 'OBS server', 'description': 'Address of the machine running OBS Studio (normally localhost)', 'placeholder': 'localhost' } },},
         port: {
             type: 'number',
             title: 'Puerto WebSocket',
@@ -73,7 +74,8 @@ function obsConnectionProps(): Record<string, any> {
                 max: 65535,
                 placeholder: '4455'
             }
-        },
+        ,
+            i18n: { es: { 'title': 'Puerto WebSocket', 'description': 'Puerto del servidor WebSocket de OBS (por defecto 4455)', 'placeholder': '4455' }, en: { 'title': 'WebSocket port', 'description': 'OBS WebSocket server port (4455 by default)', 'placeholder': '4455' } },},
         password: {
             type: 'string',
             title: 'Contraseña',
@@ -83,7 +85,8 @@ function obsConnectionProps(): Record<string, any> {
                 type: 'password',
                 placeholder: '(opcional)'
             }
-        },
+        ,
+            i18n: { es: { 'title': 'Contraseña', 'description': 'Contraseña del servidor WebSocket (OBS → Herramientas → Ajustes del servidor WebSocket). Déjala vacía si no tiene.', 'placeholder': '(opcional)' }, en: { 'title': 'Password', 'description': 'OBS WebSocket server password (OBS → Tools → WebSocket Server Settings). Leave empty if none.', 'placeholder': '(optional)' } },},
         timeoutMs: {
             type: 'number',
             title: 'Tiempo límite (ms)',
@@ -94,7 +97,8 @@ function obsConnectionProps(): Record<string, any> {
             ui: {
                 component: 'hidden'
             }
-        }
+        ,
+            i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera de la conexión y la respuesta de OBS en milisegundos' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time for the OBS connection and response in milliseconds' } },}
     }
 }
 
@@ -110,8 +114,9 @@ export class ObsPlugin {
         return {
             id: 'obs',
             name: 'OBS Studio',
-            version: '1.2.1',
+            version: '1.2.3',
             description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5',
+            i18n: { es: { name: 'OBS Studio', description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5', instructions: 'Para conectar con OBS Studio:\n\n1. En OBS ve a Herramientas → Ajustes del servidor WebSocket y actívalo (puerto 4455 por defecto, obs-websocket v5).\n2. Si el servidor tiene contraseña, ponla aquí o en cada acción.\n3. Guarda estos ajustes y luego usa las acciones (Cambiar de escena, Grabar, etc.). Los parámetros de cada botón tienen prioridad sobre estos valores.' }, en: { name: 'OBS Studio', description: 'Control OBS Studio (scenes, sources, streaming, recording and audio) via obs-websocket v5', instructions: 'To connect to OBS Studio:\n\n1. In OBS go to Tools → WebSocket Server Settings and enable it (port 4455 by default, obs-websocket v5).\n2. If the server has a password, set it here or on each action.\n3. Save these settings and then use the actions (Change scene, Record, etc.). Each button parameters take priority over these values.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -126,7 +131,8 @@ export class ObsPlugin {
                         description: 'Dirección del equipo con OBS Studio. Los parámetros de cada acción tienen prioridad sobre estos valores.',
                         default: 'localhost',
                         ui: { component: 'input', type: 'text', placeholder: 'localhost' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Servidor OBS', 'description': 'Dirección del equipo con OBS Studio. Los parámetros de cada acción tienen prioridad sobre estos valores.', 'placeholder': 'localhost' }, en: { 'title': 'OBS server', 'description': 'Address of the machine running OBS Studio. Each action parameters take priority over these values.', 'placeholder': 'localhost' } },},
                     port: {
                         type: 'number',
                         title: 'Puerto WebSocket',
@@ -135,13 +141,15 @@ export class ObsPlugin {
                         minimum: 1,
                         maximum: 65535,
                         ui: { component: 'input', type: 'number', placeholder: '4455' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Puerto WebSocket', 'description': 'Puerto del servidor WebSocket de OBS', 'placeholder': '4455' }, en: { 'title': 'WebSocket port', 'description': 'OBS WebSocket server port', 'placeholder': '4455' } },},
                     password: {
                         type: 'string',
                         title: 'Contraseña',
                         description: 'Contraseña del servidor WebSocket de OBS (déjala vacía si no tiene)',
                         ui: { component: 'input', type: 'password', placeholder: '(opcional)' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Contraseña', 'description': 'Contraseña del servidor WebSocket de OBS (déjala vacía si no tiene)', 'placeholder': '(opcional)' }, en: { 'title': 'Password', 'description': 'OBS WebSocket server password (leave empty if none)', 'placeholder': '(optional)' } },}
                 }
             },
             instructions: 'Para conectar con OBS Studio:\n\n1. En OBS ve a Herramientas → Ajustes del servidor WebSocket y actívalo (puerto 4455 por defecto, obs-websocket v5).\n2. Si el servidor tiene contraseña, ponla aquí o en cada acción.\n3. Guarda estos ajustes y luego usa las acciones (Cambiar de escena, Grabar, etc.). Los parámetros de cada botón tienen prioridad sobre estos valores.',
@@ -150,7 +158,7 @@ export class ObsPlugin {
                     id: 'scene',
                     name: 'Cambiar de escena',
                     description: 'Cambia la escena actual del programa en OBS',
-                    i18n: { es: { name: 'Cambiar de escena', description: 'Cambia la escena actual del programa en OBS' }, en: { name: 'Cambiar de escena', description: 'Cambia la escena actual del programa en OBS' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cambiar de escena', description: 'Cambia la escena actual del programa en OBS' }, en: { name: 'Switch scene', description: 'Switch the current OBS program scene' } },
                     icon: 'Layers',
                     timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
                     optionsFrom: { field: 'scene', sourceAction: 'scene-list', cacheMs: 30000 },
@@ -167,7 +175,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Escena principal'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Escena', 'description': 'Nombre exacto de la escena a la que cambiar', 'placeholder': 'Escena principal' }, en: { 'title': 'Scene', 'description': 'Exact name of the scene to switch to', 'placeholder': 'Main scene' } },}
                         },
                         required: ['scene']
                     }
@@ -176,7 +185,7 @@ export class ObsPlugin {
                     id: 'source',
                     name: 'Alternar fuente',
                     description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena',
-                    i18n: { es: { name: 'Alternar fuente', description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena' }, en: { name: 'Alternar fuente', description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Alternar fuente', description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena' }, en: { name: 'Toggle source', description: 'Show, hide or toggle the visibility of a source in a scene' } },
                     icon: 'Eye',
                     schema: {
                         type: 'object',
@@ -191,7 +200,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: '(escena actual)'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Escena', 'description': 'Escena que contiene la fuente. Si se omite se usa la escena actual del programa.', 'placeholder': '(escena actual)' }, en: { 'title': 'Scene', 'description': 'Scene containing the source. If omitted the current program scene is used.', 'placeholder': '(current scene)' } },},
                             source: {
                                 type: 'string',
                                 title: 'Fuente',
@@ -201,7 +211,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Cámara'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Fuente', 'description': 'Nombre exacto de la fuente (ej. la cámara o una imagen)', 'placeholder': 'Cámara' }, en: { 'title': 'Source', 'description': 'Exact source name (e.g. the camera or an image)', 'placeholder': 'Camera' } },},
                             visible: {
                                 type: 'boolean',
                                 title: 'Visible',
@@ -209,7 +220,8 @@ export class ObsPlugin {
                                 ui: {
                                     component: 'switch'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Visible', 'description': 'Estado deseado. Si se omite, se alterna el estado actual.' }, en: { 'title': 'Visible', 'description': 'Desired state. If omitted, the current state is toggled.' } },}
                         },
                         required: ['source']
                     }
@@ -218,13 +230,13 @@ export class ObsPlugin {
                     id: 'stream',
                     name: 'Iniciar / detener directo',
                     description: 'Inicia, detiene o alterna la emisión en directo',
-                    i18n: { es: { name: 'Iniciar / detener directo', description: 'Inicia, detiene o alterna la emisión en directo' }, en: { name: 'Iniciar / detener directo', description: 'Inicia, detiene o alterna la emisión en directo' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Iniciar / detener directo', description: 'Inicia, detiene o alterna la emisión en directo' }, en: { name: 'Start / stop stream', description: 'Start, stop or toggle the live stream' } },
                     icon: 'Radio',
                     timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
-                    variables: [{ name: 'obsStreaming', type: 'bool', label: 'En directo' }],
+                    variables: [{ name: 'obsStreaming', type: 'bool', label: 'En directo', i18n: { es: { label: 'En directo' }, en: { label: 'Live' } } }],
                     states: [
-                        { value: 'live', label: 'En directo', icon: 'Radio' },
-                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower' }
+                        { value: 'live', label: 'En directo', icon: 'Radio', i18n: { es: { label: 'En directo' }, en: { label: 'Live' } } },
+                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower', i18n: { es: { label: 'Fuera de línea' }, en: { label: 'Offline' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -244,7 +256,8 @@ export class ObsPlugin {
                                         { value: 'toggle', label: 'Alternar' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Acción del directo', 'description': 'Qué hacer con la emisión en directo', 'options': { 'start': 'Iniciar directo', 'stop': 'Detener directo', 'toggle': 'Alternar' } }, en: { 'title': 'Stream action', 'description': 'What to do with the live stream', 'options': { 'start': 'Start stream', 'stop': 'Stop stream', 'toggle': 'Toggle' } } },}
                         },
                         required: ['action']
                     }
@@ -253,13 +266,13 @@ export class ObsPlugin {
                     id: 'record',
                     name: 'Grabar',
                     description: 'Inicia, detiene o alterna la grabación',
-                    i18n: { es: { name: 'Grabar', description: 'Inicia, detiene o alterna la grabación' }, en: { name: 'Grabar', description: 'Inicia, detiene o alterna la grabación' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Grabar', description: 'Inicia, detiene o alterna la grabación' }, en: { name: 'Record', description: 'Start, stop or toggle recording' } },
                     icon: 'Video',
                     timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
-                    variables: [{ name: 'obsRecording', type: 'bool', label: 'Grabando' }],
+                    variables: [{ name: 'obsRecording', type: 'bool', label: 'Grabando', i18n: { es: { label: 'Grabando' }, en: { label: 'Recording' } } }],
                     states: [
-                        { value: 'recording', label: 'Grabando', icon: 'Disc' },
-                        { value: 'stopped', label: 'Detenido', icon: 'Video' }
+                        { value: 'recording', label: 'Grabando', icon: 'Disc', i18n: { es: { label: 'Grabando' }, en: { label: 'Recording' } } },
+                        { value: 'stopped', label: 'Detenido', icon: 'Video', i18n: { es: { label: 'Detenido' }, en: { label: 'Stopped' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -279,7 +292,8 @@ export class ObsPlugin {
                                         { value: 'toggle', label: 'Alternar' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Acción de grabación', 'description': 'Qué hacer con la grabación', 'options': { 'start': 'Iniciar grabación', 'stop': 'Detener grabación', 'toggle': 'Alternar' } }, en: { 'title': 'Recording action', 'description': 'What to do with the recording', 'options': { 'start': 'Start recording', 'stop': 'Stop recording', 'toggle': 'Toggle' } } },}
                         },
                         required: ['action']
                     }
@@ -288,7 +302,7 @@ export class ObsPlugin {
                     id: 'replay',
                     name: 'Guardar repetición',
                     description: 'Guarda el búfer de repetición (replay buffer) en disco',
-                    i18n: { es: { name: 'Guardar repetición', description: 'Guarda el búfer de repetición (replay buffer) en disco' }, en: { name: 'Guardar repetición', description: 'Guarda el búfer de repetición (replay buffer) en disco' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar repetición', description: 'Guarda el búfer de repetición (replay buffer) en disco' }, en: { name: 'Save replay', description: 'Save the replay buffer to disk' } },
                     icon: 'History',
                     schema: {
                         type: 'object',
@@ -302,9 +316,9 @@ export class ObsPlugin {
                     id: 'mute',
                     name: 'Micrófono (mutear)',
                     description: 'Silencia, reactiva o alterna el audio de una fuente de entrada',
-                    i18n: { es: { name: 'Micrófono (mutear)', description: 'Silencia, reactiva o alterna el audio de una fuente de entrada' }, en: { name: 'Micrófono (mutear)', description: 'Silencia, reactiva o alterna el audio de una fuente de entrada' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Micrófono (mutear)', description: 'Silencia, reactiva o alterna el audio de una fuente de entrada' }, en: { name: 'Microphone (mute)', description: 'Mute, unmute or toggle the audio of an input source' } },
                     icon: 'MicOff',
-                    variables: [{ name: 'obsMuted', type: 'bool', label: 'Fuente silenciada' }],
+                    variables: [{ name: 'obsMuted', type: 'bool', label: 'Fuente silenciada', i18n: { es: { label: 'Fuente silenciada' }, en: { label: 'Muted source' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -318,7 +332,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Micrófono'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Fuente de audio', 'description': 'Nombre exacto de la fuente de entrada (ej. el micrófono)', 'placeholder': 'Micrófono' }, en: { 'title': 'Audio source', 'description': 'Exact input source name (e.g. the microphone)', 'placeholder': 'Microphone' } },},
                             muted: {
                                 type: 'boolean',
                                 title: 'Silenciado',
@@ -326,7 +341,8 @@ export class ObsPlugin {
                                 ui: {
                                     component: 'switch'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Silenciado', 'description': 'Estado deseado. Si se omite, se alterna el estado actual.' }, en: { 'title': 'Muted', 'description': 'Desired state. If omitted, the current state is toggled.' } },}
                         },
                         required: ['source']
                     }
@@ -335,7 +351,7 @@ export class ObsPlugin {
                     id: 'studio-mode',
                     name: 'Modo estudio',
                     description: 'Activa, desactiva o alterna el modo estudio (preview + programa)',
-                    i18n: { es: { name: 'Modo estudio', description: 'Activa, desactiva o alterna el modo estudio (preview + programa)' }, en: { name: 'Modo estudio', description: 'Activa, desactiva o alterna el modo estudio (preview + programa)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Modo estudio', description: 'Activa, desactiva o alterna el modo estudio (preview + programa)' }, en: { name: 'Studio mode', description: 'Enable, disable or toggle studio mode (preview + program)' } },
                     icon: 'Columns2',
                     schema: {
                         type: 'object',
@@ -348,7 +364,8 @@ export class ObsPlugin {
                                 ui: {
                                     component: 'switch'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Activado', 'description': 'Estado deseado. Si se omite, se alterna el estado actual.' }, en: { 'title': 'Enabled', 'description': 'Desired state. If omitted, the current state is toggled.' } },},
                             previewScene: {
                                 type: 'string',
                                 title: 'Escena de vista previa',
@@ -358,7 +375,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: '(mantener)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Escena de vista previa', 'description': 'Al activar, pone esta escena en la vista previa (opcional)', 'placeholder': '(mantener)' }, en: { 'title': 'Preview scene', 'description': 'When enabling, put this scene in preview (optional)', 'placeholder': '(keep)' } },}
                         },
                         required: []
                     }
@@ -367,7 +385,7 @@ export class ObsPlugin {
                     id: 'filter-toggle',
                     name: 'Alternar filtro de fuente',
                     description: 'Activa, desactiva o alterna un filtro de una fuente',
-                    i18n: { es: { name: 'Alternar filtro de fuente', description: 'Activa, desactiva o alterna un filtro de una fuente' }, en: { name: 'Alternar filtro de fuente', description: 'Activa, desactiva o alterna un filtro de una fuente' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Alternar filtro de fuente', description: 'Activa, desactiva o alterna un filtro de una fuente' }, en: { name: 'Toggle source filter', description: 'Enable, disable or toggle a source filter' } },
                     icon: 'SlidersHorizontal',
                     schema: {
                         type: 'object',
@@ -382,7 +400,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Micrófono'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Fuente', 'description': 'Nombre exacto de la fuente que tiene el filtro', 'placeholder': 'Micrófono' }, en: { 'title': 'Source', 'description': 'Exact name of the source owning the filter', 'placeholder': 'Microphone' } },},
                             filter: {
                                 type: 'string',
                                 title: 'Filtro',
@@ -392,7 +411,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Supresión de ruido'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Filtro', 'description': 'Nombre exacto del filtro (ej. Supresión de ruido)', 'placeholder': 'Supresión de ruido' }, en: { 'title': 'Filter', 'description': 'Exact filter name (e.g. Noise suppression)', 'placeholder': 'Noise suppression' } },},
                             enabled: {
                                 type: 'boolean',
                                 title: 'Activado',
@@ -400,7 +420,8 @@ export class ObsPlugin {
                                 ui: {
                                     component: 'switch'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Activado', 'description': 'Estado deseado. Si se omite, se alterna el estado actual.' }, en: { 'title': 'Enabled', 'description': 'Desired state. If omitted, the current state is toggled.' } },}
                         },
                         required: ['source', 'filter']
                     }
@@ -409,7 +430,7 @@ export class ObsPlugin {
                     id: 'transition',
                     name: 'Transición',
                     description: 'Cambia la transición activa y/o su duración',
-                    i18n: { es: { name: 'Transición', description: 'Cambia la transición activa y/o su duración' }, en: { name: 'Transición', description: 'Cambia la transición activa y/o su duración' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Transición', description: 'Cambia la transición activa y/o su duración' }, en: { name: 'Transition', description: 'Change the active transition and/or its duration' } },
                     icon: 'ArrowRightLeft',
                     schema: {
                         type: 'object',
@@ -424,7 +445,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: 'Fundido'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Transición', 'description': 'Nombre exacto de la transición (ej. Fundido, Corte). Si se omite solo se ajusta la duración.', 'placeholder': 'Fundido' }, en: { 'title': 'Transition', 'description': 'Exact transition name (e.g. Fade, Cut). If omitted only the duration is set.', 'placeholder': 'Fade' } },},
                             durationMs: {
                                 type: 'number',
                                 title: 'Duración (ms)',
@@ -436,7 +458,8 @@ export class ObsPlugin {
                                     type: 'number',
                                     placeholder: '300'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Duración (ms)', 'description': 'Duración de la transición en milisegundos (opcional)', 'placeholder': '300' }, en: { 'title': 'Duration (ms)', 'description': 'Transition duration in milliseconds (optional)', 'placeholder': '300' } },}
                         },
                         required: []
                     }
@@ -445,7 +468,7 @@ export class ObsPlugin {
                     id: 'screenshot',
                     name: 'Foto de fuente/escena',
                     description: 'Captura una imagen de una fuente o escena (GetSourceScreenshot)',
-                    i18n: { es: { name: 'Foto de fuente/escena', description: 'Captura una imagen de una fuente o escena (GetSourceScreenshot)' }, en: { name: 'Foto de fuente/escena', description: 'Captura una imagen de una fuente o escena (GetSourceScreenshot)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Foto de fuente/escena', description: 'Captura una imagen de una fuente o escena (GetSourceScreenshot)' }, en: { name: 'Source/scene snapshot', description: 'Capture an image of a source or scene (GetSourceScreenshot)' } },
                     icon: 'Camera',
                     schema: {
                         type: 'object',
@@ -460,7 +483,8 @@ export class ObsPlugin {
                                     type: 'text',
                                     placeholder: '(escena actual)'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Fuente o escena', 'description': 'Nombre exacto. Si se omite se usa la escena actual del programa.', 'placeholder': '(escena actual)' }, en: { 'title': 'Source or scene', 'description': 'Exact name. If omitted the current program scene is used.', 'placeholder': '(current scene)' } },},
                             imageFormat: {
                                 type: 'string',
                                 title: 'Formato',
@@ -475,7 +499,8 @@ export class ObsPlugin {
                                         { value: 'jpeg', label: 'JPEG' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Formato', 'description': 'Formato de la imagen', 'options': { 'png': 'PNG', 'jpg': 'JPG', 'jpeg': 'JPEG' } }, en: { 'title': 'Format', 'description': 'Image format', 'options': { 'png': 'PNG', 'jpg': 'JPG', 'jpeg': 'JPEG' } } },}
                         },
                         required: []
                     }
@@ -484,7 +509,7 @@ export class ObsPlugin {
                     id: 'scene-list',
                     name: 'Listar escenas',
                     description: 'Devuelve las escenas disponibles y cuál está en programa',
-                    i18n: { es: { name: 'Listar escenas', description: 'Devuelve las escenas disponibles y cuál está en programa' }, en: { name: 'Listar escenas', description: 'Devuelve las escenas disponibles y cuál está en programa' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar escenas', description: 'Devuelve las escenas disponibles y cuál está en programa' }, en: { name: 'List scenes', description: 'Return the available scenes and which one is on program' } },
                     icon: 'List',
                     timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
                     schema: {
@@ -499,7 +524,7 @@ export class ObsPlugin {
                     id: 'status',
                     name: 'Estado de OBS',
                     description: 'Directo/grabación actuales para iconos dinámicos (states: live/offline, recording/stopped)',
-                    i18n: { es: { name: 'Estado de OBS', description: 'Directo/grabación actuales para iconos dinámicos (states: live/offline, recording/stopped)' }, en: { name: 'Estado de OBS', description: 'Directo/grabación actuales para iconos dinámicos (states: live/offline, recording/stopped)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado de OBS', description: 'Directo/grabación actuales para iconos dinámicos (states: live/offline, recording/stopped)' }, en: { name: 'OBS status', description: 'Current live/recording state for dynamic icons (states: live/offline, recording/stopped)' } },
                     icon: 'Activity',
                     dynamic: true,
                     surface: 'control',
@@ -507,8 +532,8 @@ export class ObsPlugin {
                     pollMs: 5000,
                     timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
                     states: [
-                        { value: 'live', label: 'En directo', icon: 'Radio' },
-                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower' }
+                        { value: 'live', label: 'En directo', icon: 'Radio', i18n: { es: { label: 'En directo' }, en: { label: 'Live' } } },
+                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower', i18n: { es: { label: 'Fuera de línea' }, en: { label: 'Offline' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -521,7 +546,8 @@ export class ObsPlugin {
                                 default: 4000,
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', min: 0, placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuánto rota el dato (directo/grabación) en teclas pequeñas. 0 = sin rotación. Vacío = 4000 ms.', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'How often the datum rotates (live/recording) on small keys. 0 = no rotation. Empty = 4000 ms.', 'placeholder': '4000' } },}
                         },
                         required: []
                     }

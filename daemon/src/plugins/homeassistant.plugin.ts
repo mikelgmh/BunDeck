@@ -97,7 +97,8 @@ export class HomeAssistantPlugin {
                 const entityIdProp = {
             type: 'string',
             title: 'Entidad',
-            description: 'Cualquier entidad: light.salon, switch.cafetera, cover.salon, climate.salon, scene.pelicula, automation.buenos_dias, sensor.temperatura… (conexion: ajustes del plugin, menu ⋯).',
+            description: 'Cualquier entidad: light.salon, switch.cafetera, cover.salon, climate.salon, scene.pelicula, automation.buenos_dias, sensor.temperatura… (conexión: ajustes del plugin, menú ⋯).',
+            i18n: { es: { 'title': 'Entidad', 'description': 'Cualquier entidad: light.salon, switch.cafetera, cover.salon, climate.salon, scene.pelicula, automation.buenos_dias, sensor.temperatura… (conexión: ajustes del plugin, menú ⋯).', 'placeholder': 'light.salon' }, en: { 'title': 'Entity', 'description': 'Any entity: light.living_room, switch.coffee_maker, cover.living_room, climate.living_room, scene.movie, automation.good_morning, sensor.temperature… (connection: plugin settings, ⋯ menu).', 'placeholder': 'light.living_room' } },
             examples: ['light.salon'],
             ui: {
                 component: 'input',
@@ -109,8 +110,9 @@ export class HomeAssistantPlugin {
         return {
             id: 'homeassistant',
             name: 'Home Assistant',
-            version: '2.2.0',
+            version: '2.2.2',
             description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia',
+            i18n: { es: { name: 'Home Assistant', description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia', instructions: 'Para conectar con Home Assistant:\n\n1. En Home Assistant abre tu perfil de usuario y crea un "Token de acceso de larga duración".\n2. Pega la URL base (ej. http://homeassistant.local:8123) y el token en los ajustes del plugin (menú ⋯).\n3. Añade la acción «Entidad», indica cualquier entity_id (ej. light.salon, cover.salon, climate.salon) y elige la acción.' }, en: { name: 'Home Assistant', description: 'Control any Home Assistant entity with a single action; the entity list comes from your instance', instructions: 'To connect to Home Assistant:\n\n1. In Home Assistant open your user profile and create a "Long-lived access token".\n2. Paste the base URL (e.g. http://homeassistant.local:8123) and the token in the plugin settings (⋯ menu).\n3. Add the "Entity" action, enter any entity_id (e.g. light.living_room, cover.living_room, climate.living_room) and pick the action.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -126,13 +128,15 @@ export class HomeAssistantPlugin {
                         description: 'URL base de Home Assistant. Vale para todas las acciones (los botones antiguos con URL propia la conservan).',
                         examples: ['http://homeassistant.local:8123'],
                         ui: { component: 'input', type: 'url', placeholder: 'http://homeassistant.local:8123' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'URL base', 'description': 'URL base de Home Assistant. Vale para todas las acciones (los botones antiguos con URL propia la conservan).', 'placeholder': 'http://homeassistant.local:8123' }, en: { 'title': 'Base URL', 'description': 'Home Assistant base URL. Applies to every action (old buttons with their own URL keep it).', 'placeholder': 'http://homeassistant.local:8123' } },},
                     token: {
                         type: 'string',
                         title: 'Token de acceso',
                         description: 'Token de larga duración (perfil de usuario → Tokens de acceso de larga duración)',
                         ui: { component: 'input', type: 'password', placeholder: 'Pega aquí tu token de larga duración' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Token de acceso', 'description': 'Token de larga duración (perfil de usuario → Tokens de acceso de larga duración)', 'placeholder': 'Pega aquí tu token de larga duración' }, en: { 'title': 'Access token', 'description': 'Long-lived token (user profile → Long-lived access tokens)', 'placeholder': 'Paste your long-lived token here' } },}
                 },
                 required: ['baseUrl', 'token']
             },
@@ -142,7 +146,7 @@ export class HomeAssistantPlugin {
                     id: 'entity',
                     name: 'Entidad',
                     description: 'Controla o lee cualquier entidad: el dominio se deduce del entity_id (luz, interruptor, persiana, clima, escena, automatización, sensor…)',
-                    i18n: { es: { name: 'Entidad', description: 'Controla o lee cualquier entidad: el dominio se deduce del entity_id (luz, interruptor, persiana, clima, escena, automatización, sensor…)' }, en: { name: 'Entidad', description: 'Controla o lee cualquier entidad: el dominio se deduce del entity_id (luz, interruptor, persiana, clima, escena, automatización, sensor…)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Entidad', description: 'Controla o lee cualquier entidad: el dominio se deduce del entity_id (luz, interruptor, persiana, clima, escena, automatización, sensor…)' }, en: { name: 'Entity', description: 'Control or read any entity: the domain is inferred from the entity_id (light, switch, cover, climate, scene, automation, sensor...)' } },
                     icon: 'House',
                     surface: 'control',
                     component: 'smart-home',
@@ -150,8 +154,8 @@ export class HomeAssistantPlugin {
                     pollMs: 15000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'on', label: 'Encendido', icon: 'ToggleRight' },
-                        { value: 'off', label: 'Apagado', icon: 'ToggleLeft' }
+                        { value: 'on', label: 'Encendido', icon: 'ToggleRight', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
+                        { value: 'off', label: 'Apagado', icon: 'ToggleLeft', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } }
                     ],
                     optionsFrom: { field: 'entityId', sourceAction: 'entity-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
@@ -180,7 +184,8 @@ export class HomeAssistantPlugin {
                                         { value: 'read', label: 'Leer estado (sensor / cualquiera)' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acción', 'description': 'Qué hacer con la entidad', 'options': { 'toggle': 'Alternar', 'on': 'Encender', 'off': 'Apagar', 'open': 'Abrir (persiana)', 'close': 'Cerrar (persiana)', 'stop': 'Detener (persiana)', 'set-position': 'Ir a posición (persiana)', 'activate': 'Activar (escena / script)', 'trigger': 'Disparar (automatización)', 'set-climate': 'Ajustar clima (modo / temperatura)', 'read': 'Leer estado (sensor / cualquiera)' } }, en: { 'title': 'Action', 'description': 'What to do with the entity', 'options': { 'toggle': 'Toggle', 'on': 'On', 'off': 'Off', 'open': 'Open (blind)', 'close': 'Close (blind)', 'stop': 'Stop (blind)', 'set-position': 'Go to position (blind)', 'activate': 'Activate (scene / script)', 'trigger': 'Trigger (automation)', 'set-climate': 'Set climate (mode / temperature)', 'read': 'Read state (sensor / any)' } } },},
                             brightness: {
                                 type: 'integer',
                                 title: 'Brillo',
@@ -189,7 +194,8 @@ export class HomeAssistantPlugin {
                                 maximum: 255,
                                 ui: { component: 'input', type: 'number', placeholder: '255' },
                                 visibleWhen: { field: 'entityId', domains: ['light'] }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Brillo', 'description': 'Brillo 0-255. Solo luces al encender.', 'placeholder': '255' }, en: { 'title': 'Brightness', 'description': 'Brightness 0-255. Lights only when turning on.', 'placeholder': '255' } },},
                             colorTemp: {
                                 type: 'integer',
                                 title: 'Temperatura de color',
@@ -198,7 +204,8 @@ export class HomeAssistantPlugin {
                                 maximum: 10000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' },
                                 visibleWhen: { field: 'entityId', domains: ['light'] }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Temperatura de color', 'description': 'Kelvin 1000-10000. Solo luces al encender.', 'placeholder': '4000' }, en: { 'title': 'Color temperature', 'description': 'Kelvin 1000-10000. Lights only when turning on.', 'placeholder': '4000' } },},
                             position: {
                                 type: 'integer',
                                 title: 'Posición',
@@ -207,7 +214,8 @@ export class HomeAssistantPlugin {
                                 maximum: 100,
                                 ui: { component: 'input', type: 'number', placeholder: '50' },
                                 visibleWhen: { field: 'entityId', domains: ['cover'] }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Posición', 'description': 'Posición 0-100. Solo persianas con «Ir a posición».', 'placeholder': '50' }, en: { 'title': 'Position', 'description': 'Position 0-100. Blinds only with “Go to position”.', 'placeholder': '50' } },},
                             hvacMode: {
                                 type: 'string',
                                 title: 'Modo',
@@ -225,7 +233,8 @@ export class HomeAssistantPlugin {
                                         { value: 'dry', label: 'Deshumidificar' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Modo', 'description': 'Modo HVAC. Solo clima con «Ajustar clima».', 'options': { 'off': 'Apagado', 'heat': 'Calor', 'cool': 'Frío', 'auto': 'Automático', 'fan_only': 'Solo ventilador', 'dry': 'Deshumidificar' } }, en: { 'title': 'Mode', 'description': 'HVAC mode. Climate only with “Set climate”.', 'options': { 'off': 'Off', 'heat': 'Heat', 'cool': 'Cool', 'auto': 'Automatic', 'fan_only': 'Fan only', 'dry': 'Dry' } } },},
                             temperature: {
                                 type: 'number',
                                 title: 'Temperatura',
@@ -234,7 +243,8 @@ export class HomeAssistantPlugin {
                                 maximum: 35,
                                 ui: { component: 'input', type: 'number', placeholder: '21' },
                                 visibleWhen: { field: 'entityId', domains: ['climate'] }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Temperatura', 'description': 'Temperatura objetivo en °C. Solo clima con «Ajustar clima».', 'placeholder': '21' }, en: { 'title': 'Temperature', 'description': 'Target temperature in °C. Climate only with “Set climate”.', 'placeholder': '21' } },}
                         },
                         required: ['entityId']
                     }
@@ -244,7 +254,7 @@ export class HomeAssistantPlugin {
                     id: 'entity-list',
                     name: 'Listar entidades',
                     description: 'Devuelve las entidades de Home Assistant con sus acciones compatibles',
-                    i18n: { es: { name: 'Listar entidades', description: 'Devuelve las entidades de Home Assistant con sus acciones compatibles' }, en: { name: 'Listar entidades', description: 'Devuelve las entidades de Home Assistant con sus acciones compatibles' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar entidades', description: 'Devuelve las entidades de Home Assistant con sus acciones compatibles' }, en: { name: 'List entities', description: 'Return the Home Assistant entities with their compatible actions' } },
                     icon: 'List',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     ...hiddenAlias,
@@ -261,15 +271,15 @@ export class HomeAssistantPlugin {
                     id: 'light',
                     name: 'Luz (clásico)',
                     description: 'Alias de «Entidad» para light.*',
-                    i18n: { es: { name: 'Luz (clásico)', description: 'Alias de «Entidad» para light.*' }, en: { name: 'Luz (clásico)', description: 'Alias de «Entidad» para light.*' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Luz (clásico)', description: 'Alias de «Entidad» para light.*' }, en: { name: 'Light (legacy)', description: 'Alias of Entity for light.*' } },
                     icon: 'Lightbulb',
                     surface: 'control',
                     component: 'smart-home',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     ...hiddenAlias,
                     states: [
-                        { value: 'on', label: 'Encendida', icon: 'Lightbulb' },
-                        { value: 'off', label: 'Apagada', icon: 'LightbulbOff' }
+                        { value: 'on', label: 'Encendida', icon: 'Lightbulb', i18n: { es: { label: 'Encendida' }, en: { label: 'On' } } },
+                        { value: 'off', label: 'Apagada', icon: 'LightbulbOff', i18n: { es: { label: 'Apagada' }, en: { label: 'Off' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -280,7 +290,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad de la luz (ej. light.salon)',
                                 examples: ['light.salon'],
                                 ui: { component: 'input', type: 'text', placeholder: 'light.salon' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Entidad de la luz (ej. light.salon)', 'placeholder': 'light.salon' }, en: { 'title': 'Entity', 'description': 'Light entity (e.g. light.living_room)', 'placeholder': 'light.living_room' } },},
                             action: {
                                 type: 'string',
                                 title: 'Acción',
@@ -295,7 +306,8 @@ export class HomeAssistantPlugin {
                                         { value: 'toggle', label: 'Alternar' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acción', 'description': 'Acción a realizar sobre la luz', 'options': { 'on': 'Encender', 'off': 'Apagar', 'toggle': 'Alternar' } }, en: { 'title': 'Action', 'description': 'Action to perform on the light', 'options': { 'on': 'On', 'off': 'Off', 'toggle': 'Toggle' } } },},
                             brightness: {
                                 type: 'integer',
                                 title: 'Brillo',
@@ -303,7 +315,8 @@ export class HomeAssistantPlugin {
                                 minimum: 0,
                                 maximum: 255,
                                 ui: { component: 'input', type: 'number', placeholder: '255' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Brillo', 'description': 'Brillo de la luz (0-255). Solo para encender.', 'placeholder': '255' }, en: { 'title': 'Brightness', 'description': 'Light brightness (0-255). Only for turning on.', 'placeholder': '255' } },},
                             colorTemp: {
                                 type: 'integer',
                                 title: 'Temperatura de color',
@@ -311,7 +324,8 @@ export class HomeAssistantPlugin {
                                 minimum: 1000,
                                 maximum: 10000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Temperatura de color', 'description': 'Temperatura de color en kelvin. Solo para encender.', 'placeholder': '4000' }, en: { 'title': 'Color temperature', 'description': 'Color temperature in kelvin. Only for turning on.', 'placeholder': '4000' } },}
                         },
                         required: ['entityId']
                     }
@@ -320,7 +334,7 @@ export class HomeAssistantPlugin {
                     id: 'scene',
                     name: 'Ambiente (clásico)',
                     description: 'Alias de «Entidad» → Activar para scene.*',
-                    i18n: { es: { name: 'Ambiente (clásico)', description: 'Alias de «Entidad» → Activar para scene.*' }, en: { name: 'Ambiente (clásico)', description: 'Alias de «Entidad» → Activar para scene.*' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ambiente (clásico)', description: 'Alias de «Entidad» → Activar para scene.*' }, en: { name: 'Ambience (legacy)', description: 'Alias of Entity - turn on for scene.*' } },
                     icon: 'Sparkles',
                     ...hiddenAlias,
                     schema: {
@@ -332,7 +346,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad de la escena (ej. scene.pelicula)',
                                 examples: ['scene.pelicula'],
                                 ui: { component: 'input', type: 'text', placeholder: 'scene.pelicula' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Escena', 'description': 'Entidad de la escena (ej. scene.pelicula)', 'placeholder': 'scene.pelicula' }, en: { 'title': 'Scene', 'description': 'Scene entity (e.g. scene.movie)', 'placeholder': 'scene.movie' } },}
                         },
                         required: ['entityId']
                     }
@@ -341,15 +356,15 @@ export class HomeAssistantPlugin {
                     id: 'switch',
                     name: 'Interruptor (clásico)',
                     description: 'Alias de «Entidad» para switch.*',
-                    i18n: { es: { name: 'Interruptor (clásico)', description: 'Alias de «Entidad» para switch.*' }, en: { name: 'Interruptor (clásico)', description: 'Alias de «Entidad» para switch.*' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Interruptor (clásico)', description: 'Alias de «Entidad» para switch.*' }, en: { name: 'Switch (legacy)', description: 'Alias of Entity for switch.*' } },
                     icon: 'Plug',
                     surface: 'control',
                     component: 'smart-home',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     ...hiddenAlias,
                     states: [
-                        { value: 'on', label: 'Encendido', icon: 'Plug' },
-                        { value: 'off', label: 'Apagado', icon: 'PlugZap' }
+                        { value: 'on', label: 'Encendido', icon: 'Plug', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
+                        { value: 'off', label: 'Apagado', icon: 'PlugZap', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -360,7 +375,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad del interruptor (ej. switch.cafetera)',
                                 examples: ['switch.cafetera'],
                                 ui: { component: 'input', type: 'text', placeholder: 'switch.cafetera' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Entidad del interruptor (ej. switch.cafetera)', 'placeholder': 'switch.cafetera' }, en: { 'title': 'Entity', 'description': 'Switch entity (e.g. switch.coffee_maker)', 'placeholder': 'switch.coffee_maker' } },},
                             action: {
                                 type: 'string',
                                 title: 'Acción',
@@ -375,7 +391,8 @@ export class HomeAssistantPlugin {
                                         { value: 'toggle', label: 'Alternar' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Acción', 'description': 'Acción a realizar sobre el interruptor', 'options': { 'on': 'Encender', 'off': 'Apagar', 'toggle': 'Alternar' } }, en: { 'title': 'Action', 'description': 'Action to perform on the switch', 'options': { 'on': 'On', 'off': 'Off', 'toggle': 'Toggle' } } },}
                         },
                         required: ['entityId']
                     }
@@ -384,7 +401,7 @@ export class HomeAssistantPlugin {
                     id: 'scene-activate',
                     name: 'Activar escena (clásico)',
                     description: 'Alias de «Entidad» → Activar',
-                    i18n: { es: { name: 'Activar escena (clásico)', description: 'Alias de «Entidad» → Activar' }, en: { name: 'Activar escena (clásico)', description: 'Alias de «Entidad» → Activar' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Activar escena (clásico)', description: 'Alias de «Entidad» → Activar' }, en: { name: 'Activate scene (legacy)', description: 'Alias of Entity - turn on' } },
                     icon: 'Sparkles',
                     ...hiddenAlias,
                     schema: {
@@ -396,7 +413,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad de la escena (ej. scene.atardecer)',
                                 examples: ['scene.atardecer'],
                                 ui: { component: 'input', type: 'text', placeholder: 'scene.atardecer' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Escena', 'description': 'Entidad de la escena (ej. scene.atardecer)', 'placeholder': 'scene.atardecer' }, en: { 'title': 'Scene', 'description': 'Scene entity (e.g. scene.sunset)', 'placeholder': 'scene.sunset' } },}
                         },
                         required: ['entityId']
                     }
@@ -405,7 +423,7 @@ export class HomeAssistantPlugin {
                     id: 'automation-trigger',
                     name: 'Disparar automatización (clásico)',
                     description: 'Alias de «Entidad» → Disparar',
-                    i18n: { es: { name: 'Disparar automatización (clásico)', description: 'Alias de «Entidad» → Disparar' }, en: { name: 'Disparar automatización (clásico)', description: 'Alias de «Entidad» → Disparar' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Disparar automatización (clásico)', description: 'Alias de «Entidad» → Disparar' }, en: { name: 'Trigger automation (legacy)', description: 'Alias of Entity - trigger' } },
                     icon: 'Zap',
                     ...hiddenAlias,
                     schema: {
@@ -417,7 +435,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad de la automatización (ej. automation.buenos_dias)',
                                 examples: ['automation.buenos_dias'],
                                 ui: { component: 'input', type: 'text', placeholder: 'automation.buenos_dias' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Automatización', 'description': 'Entidad de la automatización (ej. automation.buenos_dias)', 'placeholder': 'automation.buenos_dias' }, en: { 'title': 'Automation', 'description': 'Automation entity (e.g. automation.good_morning)', 'placeholder': 'automation.good_morning' } },}
                         },
                         required: ['entityId']
                     }
@@ -426,7 +445,7 @@ export class HomeAssistantPlugin {
                     id: 'cover-control',
                     name: 'Persiana / Toldo (clásico)',
                     description: 'Alias de «Entidad» para cover.*',
-                    i18n: { es: { name: 'Persiana / Toldo (clásico)', description: 'Alias de «Entidad» para cover.*' }, en: { name: 'Persiana / Toldo (clásico)', description: 'Alias de «Entidad» para cover.*' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Persiana / Toldo (clásico)', description: 'Alias de «Entidad» para cover.*' }, en: { name: 'Blind / awning (legacy)', description: 'Alias of Entity for cover.*' } },
                     icon: 'Blinds',
                     surface: 'control',
                     component: 'smart-home',
@@ -440,7 +459,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad de la persiana (ej. cover.salon)',
                                 examples: ['cover.salon'],
                                 ui: { component: 'input', type: 'text', placeholder: 'cover.salon' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Entidad de la persiana (ej. cover.salon)', 'placeholder': 'cover.salon' }, en: { 'title': 'Entity', 'description': 'Blind entity (e.g. cover.living_room)', 'placeholder': 'cover.living_room' } },},
                             action: {
                                 type: 'string',
                                 title: 'Acción',
@@ -456,7 +476,8 @@ export class HomeAssistantPlugin {
                                         { value: 'set-position', label: 'Ir a posición' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acción', 'description': 'Acción a realizar', 'options': { 'open': 'Abrir', 'close': 'Cerrar', 'stop': 'Detener', 'set-position': 'Ir a posición' } }, en: { 'title': 'Action', 'description': 'Action to perform', 'options': { 'open': 'Open', 'close': 'Close', 'stop': 'Stop', 'set-position': 'Go to position' } } },},
                             position: {
                                 type: 'integer',
                                 title: 'Posición',
@@ -464,7 +485,8 @@ export class HomeAssistantPlugin {
                                 minimum: 0,
                                 maximum: 100,
                                 ui: { component: 'input', type: 'number', placeholder: '50' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Posición', 'description': 'Posición 0-100 (solo para Ir a posición)', 'placeholder': '50' }, en: { 'title': 'Position', 'description': 'Position 0-100 (only for Go to position)', 'placeholder': '50' } },}
                         },
                         required: ['entityId']
                     }
@@ -473,7 +495,7 @@ export class HomeAssistantPlugin {
                     id: 'climate-set',
                     name: 'Climatización (clásico)',
                     description: 'Alias de «Entidad» → Ajustar clima',
-                    i18n: { es: { name: 'Climatización (clásico)', description: 'Alias de «Entidad» → Ajustar clima' }, en: { name: 'Climatización (clásico)', description: 'Alias de «Entidad» → Ajustar clima' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Climatización (clásico)', description: 'Alias de «Entidad» → Ajustar clima' }, en: { name: 'Climate (legacy)', description: 'Alias of Entity - set climate' } },
                     icon: 'Thermometer',
                     surface: 'control',
                     component: 'smart-home',
@@ -487,7 +509,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad del clima (ej. climate.salon)',
                                 examples: ['climate.salon'],
                                 ui: { component: 'input', type: 'text', placeholder: 'climate.salon' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Entidad del clima (ej. climate.salon)', 'placeholder': 'climate.salon' }, en: { 'title': 'Entity', 'description': 'Climate entity (e.g. climate.living_room)', 'placeholder': 'climate.living_room' } },},
                             hvacMode: {
                                 type: 'string',
                                 title: 'Modo',
@@ -504,7 +527,8 @@ export class HomeAssistantPlugin {
                                         { value: 'dry', label: 'Deshumidificar' }
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Modo', 'description': 'Modo HVAC (vacío = no cambiar)', 'options': { 'off': 'Apagado', 'heat': 'Calor', 'cool': 'Frío', 'auto': 'Automático', 'fan_only': 'Solo ventilador', 'dry': 'Deshumidificar' } }, en: { 'title': 'Mode', 'description': 'HVAC mode (empty = keep)', 'options': { 'off': 'Off', 'heat': 'Heat', 'cool': 'Cool', 'auto': 'Automatic', 'fan_only': 'Fan only', 'dry': 'Dry' } } },},
                             temperature: {
                                 type: 'number',
                                 title: 'Temperatura',
@@ -512,7 +536,8 @@ export class HomeAssistantPlugin {
                                 minimum: 5,
                                 maximum: 35,
                                 ui: { component: 'input', type: 'number', placeholder: '21' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Temperatura', 'description': 'Temperatura objetivo en °C (vacío = no cambiar)', 'placeholder': '21' }, en: { 'title': 'Temperature', 'description': 'Target temperature in °C (empty = keep)', 'placeholder': '21' } },}
                         },
                         required: ['entityId']
                     }
@@ -521,7 +546,7 @@ export class HomeAssistantPlugin {
                     id: 'sensor-value',
                     name: 'Leer sensor (clásico)',
                     description: 'Alias de «Entidad» → Leer estado',
-                    i18n: { es: { name: 'Leer sensor (clásico)', description: 'Alias de «Entidad» → Leer estado' }, en: { name: 'Leer sensor (clásico)', description: 'Alias de «Entidad» → Leer estado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Leer sensor (clásico)', description: 'Alias de «Entidad» → Leer estado' }, en: { name: 'Read sensor (legacy)', description: 'Alias of Entity - read state' } },
                     icon: 'Gauge',
                     surface: 'control',
                     component: 'smart-home',
@@ -538,7 +563,8 @@ export class HomeAssistantPlugin {
                                 description: 'Entidad del sensor (ej. sensor.temperatura_salon)',
                                 examples: ['sensor.temperatura_salon'],
                                 ui: { component: 'input', type: 'text', placeholder: 'sensor.temperatura_salon' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Entidad del sensor (ej. sensor.temperatura_salon)', 'placeholder': 'sensor.temperatura_salon' }, en: { 'title': 'Entity', 'description': 'Sensor entity (e.g. sensor.living_room_temperature)', 'placeholder': 'sensor.living_room_temperature' } },}
                         },
                         required: ['entityId']
                     }
@@ -547,7 +573,7 @@ export class HomeAssistantPlugin {
                     id: 'get-state',
                     name: 'Estado de entidad (clásico)',
                     description: 'Alias de «Entidad» → Leer estado',
-                    i18n: { es: { name: 'Estado de entidad (clásico)', description: 'Alias de «Entidad» → Leer estado' }, en: { name: 'Estado de entidad (clásico)', description: 'Alias de «Entidad» → Leer estado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado de entidad (clásico)', description: 'Alias de «Entidad» → Leer estado' }, en: { name: 'Entity state (legacy)', description: 'Alias of Entity - read state' } },
                     icon: 'Activity',
                     surface: 'control',
                     component: 'smart-home',
@@ -556,8 +582,8 @@ export class HomeAssistantPlugin {
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     ...hiddenAlias,
                     states: [
-                        { value: 'on', label: 'Encendido', icon: 'ToggleRight' },
-                        { value: 'off', label: 'Apagado', icon: 'ToggleLeft' }
+                        { value: 'on', label: 'Encendido', icon: 'ToggleRight', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
+                        { value: 'off', label: 'Apagado', icon: 'ToggleLeft', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -568,7 +594,8 @@ export class HomeAssistantPlugin {
                                 description: 'Cualquier entidad (ej. light.salon, switch.cafetera, sensor.temperatura)',
                                 examples: ['light.salon'],
                                 ui: { component: 'input', type: 'text', placeholder: 'light.salon' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Entidad', 'description': 'Cualquier entidad (ej. light.salon, switch.cafetera, sensor.temperatura)', 'placeholder': 'light.salon' }, en: { 'title': 'Entity', 'description': 'Any entity (e.g. light.living_room, switch.coffee_maker, sensor.temperature)', 'placeholder': 'light.living_room' } },}
                         },
                         required: ['entityId']
                     }

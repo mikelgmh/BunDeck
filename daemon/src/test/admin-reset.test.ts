@@ -4,8 +4,8 @@
  * Cubre:
  *  - Sin { confirm: true } → 400 y la BD intacta.
  *  - Con confirmación → borra perfiles/páginas/botones/variables/ajustes/
- *    plugins externos y restaura la instalación fresca (perfil `default`
- *    con sus 5 páginas + plugins built-in).
+ *    plugins externos y restaura la instalación fresca (perfiles semilla
+ *    `default`, `work` y `gaming` con 5 páginas cada uno + plugins built-in).
  *  - Idempotente: dos resets seguidos nunca dejan la BD vacía.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
@@ -105,9 +105,11 @@ describe('POST /api/v1/admin/reset', () => {
 
   it.skipIf(!hasRealDb)('con confirm:true borra todo y restaura la instalación fresca', async () => {
     seedCustom('doomed');
-    // El usuario había borrado el default antes: el reset lo recrea igual.
+    // El usuario había borrado perfiles semilla antes: el reset los recrea igual.
     db.deleteProfile(DEFAULT_PROFILE_ID);
     db.setSetting('default.dismissed', '1');
+    db.deleteProfile('work');
+    db.setSetting('work.dismissed', '1');
 
     const res = await postReset({ confirm: true });
     expect(res).not.toBeNull();
@@ -117,17 +119,21 @@ describe('POST /api/v1/admin/reset', () => {
     expect(body.reset).toBe(true);
     expect(body.profileId).toBe(DEFAULT_PROFILE_ID);
 
-    // Solo queda el perfil por defecto con sus 5 páginas semilla.
+    // Solo quedan los 3 perfiles semilla con sus 5 páginas cada uno.
     const profiles = db.getProfiles();
-    expect(profiles.map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID]);
-    const pageIds = db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.id).sort();
-    expect(pageIds).toEqual(
-      ['default-page-deck', 'default-page-libre', 'default-page-mini', 'default-page-neo', 'default-page-xl'].sort()
-    );
+    expect(profiles.map((p) => p.id).sort()).toEqual(['default', 'gaming', 'work']);
+    for (const pid of ['default', 'work', 'gaming']) {
+      const pageIds = db.getPagesByProfile(pid).map((p) => p.id).sort();
+      expect(pageIds).toEqual(
+        [`${pid}-page-deck`, `${pid}-page-libre`, `${pid}-page-mini`, `${pid}-page-neo`, `${pid}-page-xl`].sort()
+      );
+    }
     // Las páginas semilla traen botones (nunca BD vacía).
     let buttons = 0;
-    for (const pg of db.getPagesByProfile(DEFAULT_PROFILE_ID)) {
-      buttons += db.getButtonsByPage(pg.id).length;
+    for (const p of db.getProfiles()) {
+      for (const pg of db.getPagesByProfile(p.id)) {
+        buttons += db.getButtonsByPage(pg.id).length;
+      }
     }
     expect(buttons).toBeGreaterThan(0);
     expect(body.buttons).toBe(buttons);
@@ -138,6 +144,8 @@ describe('POST /api/v1/admin/reset', () => {
     expect(db.getVariable('custom_var_doomed')).toBeNull();
     expect(db.getSetting('custom.key.doomed')).toBeNull();
     expect(db.getSetting('default.dismissed')).toBeNull();
+    expect(db.getSetting('work.dismissed')).toBeNull();
+    expect(db.getSetting('gaming.dismissed')).toBeNull();
     expect(db.getPlugin('custom-plugin-doomed' as string)).toBeNull();
     expect(db.getSetting('current.profile_id')).toBe(DEFAULT_PROFILE_ID);
 
@@ -154,8 +162,10 @@ describe('POST /api/v1/admin/reset', () => {
     const second = await (await postReset({ confirm: true }))!.json();
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
-    expect(db.getProfiles().map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID]);
-    expect(db.getPagesByProfile(DEFAULT_PROFILE_ID)).toHaveLength(5);
+    expect(db.getProfiles().map((p) => p.id).sort()).toEqual(['default', 'gaming', 'work']);
+    for (const pid of ['default', 'work', 'gaming']) {
+      expect(db.getPagesByProfile(pid)).toHaveLength(5);
+    }
     expect(db.getPlugins().length).toBeGreaterThan(10);
   });
 

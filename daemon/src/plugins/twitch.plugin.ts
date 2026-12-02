@@ -36,23 +36,27 @@ export class TwitchPlugin {
                 type: 'string', title: 'Client ID',
                 description: 'Client ID de tu aplicación de Twitch Developers (los parámetros tienen prioridad)',
                 ui: { component: 'input', type: 'text', placeholder: 'Client ID de Twitch' }
-            },
+            ,
+                i18n: { es: { 'title': 'Client ID', 'description': 'Client ID de tu aplicación de Twitch Developers (los parámetros tienen prioridad)', 'placeholder': 'Client ID de Twitch' }, en: { 'title': 'Client ID', 'description': 'Client ID of your Twitch Developers app (parameters take priority)', 'placeholder': 'Twitch Client ID' } },},
             token: {
                 type: 'string', title: 'Token OAuth',
                 description: 'Token OAuth de usuario (Bearer). No se muestra en los registros.',
                 ui: { component: 'input', type: 'password', placeholder: 'Token OAuth (oauth:…)' }
-            },
+            ,
+                i18n: { es: { 'title': 'Token OAuth', 'description': 'Token OAuth de usuario (Bearer). No se muestra en los registros.', 'placeholder': 'Token OAuth (oauth:…)' }, en: { 'title': 'OAuth token', 'description': 'User OAuth token (Bearer). Never shown in logs.', 'placeholder': 'OAuth token (oauth:…)' } },},
             broadcaster: {
                 type: 'string', title: 'Canal (broadcaster)',
                 description: 'ID numérico del canal o nombre de login (los parámetros tienen prioridad)',
                 ui: { component: 'input', type: 'text', placeholder: 'ID o login de tu canal' }
-            }
+            ,
+                i18n: { es: { 'title': 'Canal (broadcaster)', 'description': 'ID numérico del canal o nombre de login (los parámetros tienen prioridad)', 'placeholder': 'ID o login de tu canal' }, en: { 'title': 'Channel (broadcaster)', 'description': 'Numeric channel ID or login name (parameters take priority)', 'placeholder': 'Your channel ID or login' } },}
         }
         return {
             id: 'twitch',
             name: 'Twitch',
-            version: '1.1.1',
+            version: '1.1.3',
             description: 'Controla tu directo de Twitch: título, categoría, clips, marcadores, chat, anuncios y espectadores',
+            i18n: { es: { name: 'Twitch', description: 'Controla tu directo de Twitch: título, categoría, clips, marcadores, chat, anuncios y espectadores', instructions: 'Para conectar con Twitch:\n\n1. Crea una aplicación en dev.twitch.tv/console (tipo "Otro", redirección http://localhost).\n2. Genera un token OAuth de usuario (flujo Authorization Code + PKCE) con los scopes: channel:manage:broadcast, clips:edit, channel:manage:markers, chat:write, channel:read:commercials.\n3. Pega el Client ID, el token y tu canal en los ajustes del plugin (⋯). Los parámetros de cada botón tienen prioridad.' }, en: { name: 'Twitch', description: 'Control your Twitch stream: title, category, clips, markers, chat, ad breaks and viewers', instructions: 'To connect to Twitch:\n\n1. Create an application at dev.twitch.tv/console (type "Other", redirect http://localhost).\n2. Generate a user OAuth token (Authorization Code + PKCE flow) with scopes: channel:manage:broadcast, clips:edit, channel:manage:markers, chat:write, channel:read:commercials.\n3. Paste the Client ID, token and your channel in the plugin settings (⋯). Each button parameters take priority.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -68,17 +72,20 @@ export class TwitchPlugin {
                         type: 'string', title: 'Client ID',
                         description: 'Client ID de tu aplicación de Twitch Developers',
                         ui: { component: 'input', type: 'text', placeholder: 'Client ID de Twitch' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Client ID', 'description': 'Client ID de tu aplicación de Twitch Developers', 'placeholder': 'Client ID de Twitch' }, en: { 'title': 'Client ID', 'description': 'Client ID of your Twitch Developers app', 'placeholder': 'Twitch Client ID' } },},
                     token: {
                         type: 'string', title: 'Token OAuth',
                         description: 'Token OAuth de usuario con los scopes necesarios. No se muestra en los registros.',
                         ui: { component: 'input', type: 'password', placeholder: 'Token OAuth (oauth:…)' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token OAuth', 'description': 'Token OAuth de usuario con los scopes necesarios. No se muestra en los registros.', 'placeholder': 'Token OAuth (oauth:…)' }, en: { 'title': 'OAuth token', 'description': 'User OAuth token with the required scopes. Never shown in logs.', 'placeholder': 'OAuth token (oauth:…)' } },},
                     broadcaster: {
                         type: 'string', title: 'Canal (broadcaster)',
                         description: 'ID numérico de tu canal o tu nombre de login',
                         ui: { component: 'input', type: 'text', placeholder: 'ID o login de tu canal' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Canal (broadcaster)', 'description': 'ID numérico de tu canal o tu nombre de login', 'placeholder': 'ID o login de tu canal' }, en: { 'title': 'Channel (broadcaster)', 'description': 'Numeric ID of your channel or your login name', 'placeholder': 'Your channel ID or login' } },}
                 }
             },
             instructions: 'Para conectar con Twitch:\n\n1. Crea una aplicación en dev.twitch.tv/console (tipo "Otro", redirección http://localhost).\n2. Genera un token OAuth de usuario (flujo Authorization Code + PKCE) con los scopes: channel:manage:broadcast, clips:edit, channel:manage:markers, chat:write, channel:read:commercials.\n3. Pega el Client ID, el token y tu canal en los ajustes del plugin (⋯). Los parámetros de cada botón tienen prioridad.',
@@ -86,48 +93,55 @@ export class TwitchPlugin {
                 {
                     id: 'set-title', name: 'Cambiar título del directo', icon: 'Type',
                     description: 'Actualiza el título de tu canal',
-                    i18n: { es: { name: 'Cambiar título del directo', description: 'Actualiza el título de tu canal' }, en: { name: 'Cambiar título del directo', description: 'Actualiza el título de tu canal' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, title: { type: 'string', title: 'Título', description: 'Nuevo título del directo', ui: { component: 'input', type: 'text', placeholder: 'Jugando ranked con viewers' } } }, required: ['title'] }
+                    i18n: { es: { name: 'Cambiar título del directo', description: 'Actualiza el título de tu canal' }, en: { name: 'Change stream title', description: 'Update your channel title' } },
+                    schema: { type: 'object', properties: { ...creds, title: { type: 'string', title: 'Título', description: 'Nuevo título del directo', ui: { component: 'input', type: 'text', placeholder: 'Jugando ranked con viewers' } ,
+                        i18n: { es: { 'title': 'Título', 'description': 'Nuevo título del directo', 'placeholder': 'Jugando ranked con viewers' }, en: { 'title': 'Title', 'description': 'New stream title', 'placeholder': 'Playing ranked with viewers' } },} }, required: ['title'] }
                 },
                 {
                     id: 'set-category', name: 'Cambiar categoría/juego', icon: 'Gamepad2',
                     description: 'Cambia la categoría buscando por nombre o por ID de juego',
-                    i18n: { es: { name: 'Cambiar categoría/juego', description: 'Cambia la categoría buscando por nombre o por ID de juego' }, en: { name: 'Cambiar categoría/juego', description: 'Cambia la categoría buscando por nombre o por ID de juego' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, gameName: { type: 'string', title: 'Nombre del juego', description: 'Nombre de la categoría (se resuelve a game_id automáticamente)', ui: { component: 'input', type: 'text', placeholder: 'Just Chatting' } }, gameId: { type: 'string', title: 'ID del juego', description: 'ID numérico de la categoría (alternativa a gameName)', ui: { component: 'input', type: 'text', placeholder: '509658' } } }, required: [] }
+                    i18n: { es: { name: 'Cambiar categoría/juego', description: 'Cambia la categoría buscando por nombre o por ID de juego' }, en: { name: 'Change category/game', description: 'Change the category by name or game ID' } },
+                    schema: { type: 'object', properties: { ...creds, gameName: { type: 'string', title: 'Nombre del juego', description: 'Nombre de la categoría (se resuelve a game_id automáticamente)', ui: { component: 'input', type: 'text', placeholder: 'Just Chatting' } ,
+                        i18n: { es: { 'title': 'Nombre del juego', 'description': 'Nombre de la categoría (se resuelve a game_id automáticamente)', 'placeholder': 'Just Chatting' }, en: { 'title': 'Game name', 'description': 'Category name (resolved to game_id automatically)', 'placeholder': 'Just Chatting' } },}, gameId: { type: 'string', title: 'ID del juego', description: 'ID numérico de la categoría (alternativa a gameName)', ui: { component: 'input', type: 'text', placeholder: '509658' } ,
+                        i18n: { es: { 'title': 'ID del juego', 'description': 'ID numérico de la categoría (alternativa a gameName)', 'placeholder': '509658' }, en: { 'title': 'Game ID', 'description': 'Numeric category ID (alternative to gameName)', 'placeholder': '509658' } },} }, required: [] }
                 },
                 {
                     id: 'create-clip', name: 'Crear clip', icon: 'Scissors',
                     description: 'Crea un clip de los últimos momentos del directo',
-                    i18n: { es: { name: 'Crear clip', description: 'Crea un clip de los últimos momentos del directo' }, en: { name: 'Crear clip', description: 'Crea un clip de los últimos momentos del directo' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, hasDelay: { type: 'boolean', title: 'Con retraso', description: 'true añade el retraso habitual del directo al clip', ui: { component: 'switch' } } }, required: [] }
+                    i18n: { es: { name: 'Crear clip', description: 'Crea un clip de los últimos momentos del directo' }, en: { name: 'Create clip', description: 'Clip the last moments of the stream' } },
+                    schema: { type: 'object', properties: { ...creds, hasDelay: { type: 'boolean', title: 'Con retraso', description: 'true añade el retraso habitual del directo al clip', ui: { component: 'switch' } ,
+                        i18n: { es: { 'title': 'Con retraso', 'description': 'true añade el retraso habitual del directo al clip' }, en: { 'title': 'Delayed', 'description': 'true adds the usual stream delay to the clip' } },} }, required: [] }
                 },
                 {
                     id: 'create-marker', name: 'Crear marcador', icon: 'Flag',
                     description: 'Marca un momento del directo para encontrarlo luego en el VOD',
-                    i18n: { es: { name: 'Crear marcador', description: 'Marca un momento del directo para encontrarlo luego en el VOD' }, en: { name: 'Crear marcador', description: 'Marca un momento del directo para encontrarlo luego en el VOD' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, description: { type: 'string', title: 'Descripción', description: 'Texto del marcador (máx. 140 caracteres)', ui: { component: 'input', type: 'text', placeholder: 'Momento épico' } } }, required: [] }
+                    i18n: { es: { name: 'Crear marcador', description: 'Marca un momento del directo para encontrarlo luego en el VOD' }, en: { name: 'Create marker', description: 'Mark a stream moment to find it later in the VOD' } },
+                    schema: { type: 'object', properties: { ...creds, description: { type: 'string', title: 'Descripción', description: 'Texto del marcador (máx. 140 caracteres)', ui: { component: 'input', type: 'text', placeholder: 'Momento épico' } ,
+                        i18n: { es: { 'title': 'Descripción', 'description': 'Texto del marcador (máx. 140 caracteres)', 'placeholder': 'Momento épico' }, en: { 'title': 'Description', 'description': 'Marker text (max 140 characters)', 'placeholder': 'Epic moment' } },} }, required: [] }
                 },
                 {
                     id: 'chat-message', name: 'Enviar mensaje al chat', icon: 'MessageSquare',
                     description: 'Envía un mensaje al chat de tu canal',
-                    i18n: { es: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat de tu canal' }, en: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat de tu canal' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, message: { type: 'string', title: 'Mensaje', description: 'Texto a enviar (máx. 500 caracteres)', ui: { component: 'input', type: 'text', placeholder: '¡Hola a todos!' } } }, required: ['message'] }
+                    i18n: { es: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat de tu canal' }, en: { name: 'Send chat message', description: 'Send a message to your channel chat' } },
+                    schema: { type: 'object', properties: { ...creds, message: { type: 'string', title: 'Mensaje', description: 'Texto a enviar (máx. 500 caracteres)', ui: { component: 'input', type: 'text', placeholder: '¡Hola a todos!' } ,
+                        i18n: { es: { 'title': 'Mensaje', 'description': 'Texto a enviar (máx. 500 caracteres)', 'placeholder': '¡Hola a todos!' }, en: { 'title': 'Message', 'description': 'Text to send (max 500 characters)', 'placeholder': 'Hello everyone!' } },} }, required: ['message'] }
                 },
                 {
                     id: 'ad-break', name: 'Poner anuncio', icon: 'Megaphone',
                     description: 'Inicia una pausa publicitaria en tu canal',
-                    i18n: { es: { name: 'Poner anuncio', description: 'Inicia una pausa publicitaria en tu canal' }, en: { name: 'Poner anuncio', description: 'Inicia una pausa publicitaria en tu canal' } }, // TODO i18n: EN temporal = ES
-                    schema: { type: 'object', properties: { ...creds, length: { type: 'number', title: 'Duración (s)', description: '30, 60, 90, 120, 150 o 180 segundos', default: 30, enum: [30, 60, 90, 120, 150, 180], ui: { component: 'select', options: [{ value: 30, label: '30 s' }, { value: 60, label: '60 s' }, { value: 90, label: '90 s' }, { value: 120, label: '120 s' }, { value: 150, label: '150 s' }, { value: 180, label: '180 s' }] } } }, required: [] }
+                    i18n: { es: { name: 'Poner anuncio', description: 'Inicia una pausa publicitaria en tu canal' }, en: { name: 'Run ad', description: 'Start an ad break on your channel' } },
+                    schema: { type: 'object', properties: { ...creds, length: { type: 'number', title: 'Duración (s)', description: '30, 60, 90, 120, 150 o 180 segundos', default: 30, enum: [30, 60, 90, 120, 150, 180], ui: { component: 'select', options: [{ value: 30, label: '30 s' }, { value: 60, label: '60 s' }, { value: 90, label: '90 s' }, { value: 120, label: '120 s' }, { value: 150, label: '150 s' }, { value: 180, label: '180 s' }] } ,
+                        i18n: { es: { 'title': 'Duración (s)', 'description': '30, 60, 90, 120, 150 o 180 segundos', 'options': { '30': '30 s', '60': '60 s', '90': '90 s', '120': '120 s', '150': '150 s', '180': '180 s' } }, en: { 'title': 'Duration (s)', 'description': '30, 60, 90, 120, 150 or 180 seconds', 'options': { '30': '30 s', '60': '60 s', '90': '90 s', '120': '120 s', '150': '150 s', '180': '180 s' } } },} }, required: [] }
                 },
                 {
                     id: 'viewer-count', name: 'Ver espectadores', icon: 'Users',
                     description: 'Devuelve cuántos espectadores tienes ahora (0 si no estás en directo)',
-                    i18n: { es: { name: 'Ver espectadores', description: 'Devuelve cuántos espectadores tienes ahora (0 si no estás en directo)' }, en: { name: 'Ver espectadores', description: 'Devuelve cuántos espectadores tienes ahora (0 si no estás en directo)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ver espectadores', description: 'Devuelve cuántos espectadores tienes ahora (0 si no estás en directo)' }, en: { name: 'View viewers', description: 'Return how many viewers you have now (0 when offline)' } },
                     dynamic: true, surface: 'control', component: 'stream-studio',
                     pollMs: 60000, timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'live', label: 'En directo', icon: 'Radio' },
-                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower' }
+                        { value: 'live', label: 'En directo', icon: 'Radio', i18n: { es: { label: 'En directo' }, en: { label: 'Live' } } },
+                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower', i18n: { es: { label: 'Fuera de línea' }, en: { label: 'Offline' } } }
                     ],
                     schema: {
                         type: 'object',
@@ -138,7 +152,8 @@ export class TwitchPlugin {
                                 description: 'Cada cuánto rota el dato (espectadores/título) en teclas pequeñas. 0 = sin rotación. Vacío = 4000 ms.',
                                 default: 4000, minimum: 0,
                                 ui: { component: 'input', type: 'number', min: 0, placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuánto rota el dato (espectadores/título) en teclas pequeñas. 0 = sin rotación. Vacío = 4000 ms.', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'How often the datum rotates (viewers/title) on small keys. 0 = no rotation. Empty = 4000 ms.', 'placeholder': '4000' } },}
                         },
                         required: []
                     }

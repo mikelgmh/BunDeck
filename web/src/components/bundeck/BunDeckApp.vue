@@ -3079,8 +3079,6 @@ watch(selectedButton, (newVal, oldVal) => {
       textColor: '#e8e9eb',
       showTitle: true,
       mode: 'seq',
-      longPress: 'none',
-      confirm: false,
       actions: [],
       rules: [],
       looks: [],

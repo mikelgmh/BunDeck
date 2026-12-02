@@ -9,8 +9,6 @@ describe('useKeyShare', () => {
       textColor: '#e8b04e',
       backgroundColor: '#123456',
       mode: 'nonsense',
-      longPress: 'folder',
-      confirm: true,
       actions: Array.from({ length: 50 }, (_, i) => ({
         id: `${i}`,
         type: 'shell',
@@ -21,9 +19,26 @@ describe('useKeyShare', () => {
     expect(cleaned.label.length).toBeLessThanOrEqual(40)
     expect(cleaned.icon.length).toBeLessThanOrEqual(48)
     expect(cleaned.mode).toBe('seq')
+    // Campos legacy por tecla (longPress/confirm): se ignoran, no se exportan.
+    expect(cleaned).not.toHaveProperty('longPress')
+    expect(cleaned).not.toHaveProperty('confirm')
     expect(cleaned.actions).toHaveLength(32)
     expect(cleaned.actions[0]).not.toHaveProperty('waitMs')
     expect(String(cleaned.actions[0].parameters?.command).length).toBeLessThanOrEqual(500)
+  })
+
+  it('ignora longPress/confirm legacy sin romper (tolerancia a datos viejos)', () => {
+    const cleaned = cleanKey({ label: 'Vieja', longPress: 'folder', confirm: true, actions: [] })
+    expect(cleaned.label).toBe('Vieja')
+    expect(cleaned).not.toHaveProperty('longPress')
+    expect(cleaned).not.toHaveProperty('confirm')
+    const r = parseSharedDoc(JSON.stringify({
+      bundeck: 1, type: 'key', key: { label: 'Vieja', longPress: 'mute', confirm: true, actions: [] },
+      pages: [], plugins: [], vars: []
+    }))
+    expect(r.error).toBeUndefined()
+    expect(r.doc?.key).not.toHaveProperty('longPress')
+    expect(r.doc?.key).not.toHaveProperty('confirm')
   })
 
   it('parseSharedDoc rechaza lo que no es una tecla', () => {

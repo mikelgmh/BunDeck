@@ -26,9 +26,10 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
       };
 
       const createdProfile = db.createProfile(profile);
-      // Si el usuario recrea el `default`, se levanta el veto de borrado.
-      if (String(body.name ?? '').toLowerCase() === 'default') {
-        db.deleteSetting('default.dismissed');
+      // Si el usuario recrea un perfil semilla (`default`/`work`/`gaming`),
+      // se levanta su veto de borrado.
+      if (['default', 'work', 'gaming'].includes(String(body.name ?? '').toLowerCase())) {
+        db.deleteSetting(`${String(body.name).toLowerCase()}.dismissed`);
       }
       services.wsManager.broadcastProfileUpdate(profile.id, createdProfile);
 
@@ -56,9 +57,9 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
         );
       }
       db.updateProfile(profileId, body);
-      // Renombrar a `default` lo vuelve a gestionar (levanta el veto).
-      if (String((body as any)?.name ?? '').toLowerCase() === 'default') {
-        db.deleteSetting('default.dismissed');
+      // Renombrar a un perfil semilla lo vuelve a gestionar (levanta el veto).
+      if (['default', 'work', 'gaming'].includes(String((body as any)?.name ?? '').toLowerCase())) {
+        db.deleteSetting(`${String((body as any).name).toLowerCase()}.dismissed`);
       }
 
       const updatedProfile = db.getProfile(profileId);
@@ -68,13 +69,16 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
     }
 
     if (method === 'DELETE') {
-      // El `default` SÍ se puede borrar: se marca el veto para no recrearlo
-      // solo en el arranque (se respeta la decisión del usuario).
+      // Los perfiles semilla SÍ se pueden borrar: se marca el veto para no
+      // recrearlos solo en el arranque (se respeta la decisión del usuario).
       const existing = db.getProfile(profileId);
       const data = (existing as any)?.data;
       const parsed = typeof data === 'string' ? (() => { try { return JSON.parse(data); } catch { return {}; } })() : (data ?? {});
-      if (profileId === 'default' || existing?.name === 'default' || (parsed as any)?.isDefault) {
-        db.setSetting('default.dismissed', '1');
+      const seedName = ['default', 'work', 'gaming'].includes(String(existing?.name ?? '').toLowerCase())
+        ? String(existing!.name).toLowerCase()
+        : null;
+      if (profileId === 'default' || profileId === 'work' || profileId === 'gaming' || seedName || (parsed as any)?.isDefault) {
+        db.setSetting(`${seedName ?? profileId}.dismissed`, '1');
       }
       db.deleteProfile(profileId);
       // Con topic 'profiles': los clientes suscritos lo reciben y recargan;

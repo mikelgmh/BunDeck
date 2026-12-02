@@ -125,6 +125,30 @@ siguen en `%APPDATA%\BunDeck\data`; los backups de `db.sqlite*` se guardan
 ### Checklist de regresión (bug "ya hay instancia" tras actualizar)
 
 - **Self-update con launcher nuevo**: tras aplicar, el helper debe esperar
+- **Desinstalar → verificar → instalar (anti-zombie 1.30 → 1.31)**:
+  1. Desinstala (el `InitializeUninstall` de `installer.iss` pide
+     `POST /api/v1/admin/shutdown` y luego `taskkill /F` de
+     `bundeck-daemon/launcher/updater.exe`).
+  2. Verifica que nada ocupe los puertos:
+     `netstat -ano | findstr "3001 3002 3003"` (Windows),
+     `lsof -i :3001 -i :3002 -i :3003` o `ss -ltnp | grep -E '3001|3002|3003'`
+     (macOS/Linux). Si queda algo, mátalo a mano:
+     `taskkill /F /IM bundeck-daemon.exe` (Windows) o
+     `pkill -x bundeck-daemon` (macOS/Linux).
+  3. Instala la nueva versión (el `InitializeSetup` repite el kill previo).
+  4. Al arrancar, el launcher aplica el gate de versión SIN esperar al
+     update-check ni a red: si `GET /api/v1/version` != `active.json`,
+     apaga el zombie y respawnea `versions/<activa>/` antes de abrir el
+     panel; el panel solo se abre con API Ok (~15s de espera, sin URL ciega
+     a `localhost:3002`); la segunda instancia sale en silencio sin abrir
+     navegador.
+  5. Nota de backup: `%APPDATA%\BunDeck\data\db.sqlite*` (Windows) o
+     `~/.local/share/BunDeck/data/db.sqlite*` (Linux) /
+     `~/Library/...` según SO **no se borra al desinstalar**
+     (`uninsneveruninstall`); aun así, copia `db.sqlite*` antes de
+     desinstalar. Migración pre-rebrand: si existe `LibreDeck/data/db.sqlite`
+     y el canónico está vacío, daemon y launcher la reutilizan (sin DB vacía
+     silenciosa).
   al mutex libre (`wait_for_single_instance_free`) antes de relanzar. Si al
   abrir aparece "Ya hay BunDeck abierto", mirar `launcher-update.log`:
   debe mostrar `Stack detenido` → `handoff` → `Esperando al launcher` →

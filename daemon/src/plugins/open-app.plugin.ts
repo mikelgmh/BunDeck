@@ -22,8 +22,9 @@ export class OpenAppPlugin {
         return {
             id: 'open-app',
             name: 'Abrir Aplicación',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Abre aplicaciones o archivos en el sistema',
+            i18n: { es: { name: 'Abrir Aplicación', description: 'Abre aplicaciones o archivos en el sistema' }, en: { name: 'Open app', description: 'Open apps or files on the system' } },
             author: 'BunDeck',
             permissions: ['filesystem', 'process'],
             actions: [
@@ -31,7 +32,7 @@ export class OpenAppPlugin {
                     id: 'open-app',
                     name: 'Abrir Aplicación/Archivo',
                     description: 'Abre una aplicación o archivo seleccionado',
-                    i18n: { es: { name: 'Abrir Aplicación/Archivo', description: 'Abre una aplicación o archivo seleccionado' }, en: { name: 'Abrir Aplicación/Archivo', description: 'Abre una aplicación o archivo seleccionado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir Aplicación/Archivo', description: 'Abre una aplicación o archivo seleccionado' }, en: { name: 'Open app / file', description: 'Open a selected application or file' } },
                     icon: 'AppWindow',
                     optionsFrom: { field: 'path', sourceAction: 'app-list', cacheMs: 60000, forwardParams: ['q'] },
                     schema: {
@@ -46,7 +47,8 @@ export class OpenAppPlugin {
                                     type: 'text',
                                     placeholder: 'Ruta al archivo/aplicación (ej: C:\\Program Files\\App\\app.exe)'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Ruta del archivo/aplicación', 'description': 'Ruta completa al archivo o aplicación a abrir', 'placeholder': 'Ruta al archivo/aplicación (ej: C:\\Program Files\\App\\app.exe)' }, en: { 'title': 'File/app path', 'description': 'Full path to the file or application to open', 'placeholder': 'Path to the file/app (e.g. C:\\Program Files\\App\\app.exe)' } },}
                         },
                         required: ['path']
                     }
@@ -56,7 +58,7 @@ export class OpenAppPlugin {
                     id: 'app-list',
                     name: 'Listar aplicaciones',
                     description: 'Devuelve las aplicaciones instaladas en el PC anfitrión',
-                    i18n: { es: { name: 'Listar aplicaciones', description: 'Devuelve las aplicaciones instaladas en el PC anfitrión' }, en: { name: 'Listar aplicaciones', description: 'Devuelve las aplicaciones instaladas en el PC anfitrión' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar aplicaciones', description: 'Devuelve las aplicaciones instaladas en el PC anfitrión' }, en: { name: 'List apps', description: 'Return the apps installed on the host PC' } },
                     icon: 'List',
                     hidden: true,
                     schema: {
@@ -67,7 +69,8 @@ export class OpenAppPlugin {
                                 title: 'Filtro',
                                 description: 'Filtra por nombre o ruta (case-insensitive)',
                                 ui: { component: 'input', type: 'text', placeholder: 'notepad' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Filtro', 'description': 'Filtra por nombre o ruta (case-insensitive)', 'placeholder': 'notepad' }, en: { 'title': 'Filter', 'description': 'Filter by name or path (case-insensitive)', 'placeholder': 'notepad' } },}
                         },
                         required: []
                     }

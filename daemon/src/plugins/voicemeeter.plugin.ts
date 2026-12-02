@@ -83,8 +83,9 @@ export class VoicemeeterPlugin {
         return {
             id: 'voicemeeter',
             name: 'VoiceMeeter',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla VoiceMeeter (mute de strips/buses) vía Macro Buttons + atajos — solo Windows',
+            i18n: { es: { name: 'VoiceMeeter', description: 'Controla VoiceMeeter (mute de strips/buses) vía Macro Buttons + atajos — solo Windows', instructions: 'VoiceMeeter no tiene API local pública, así que se controla con Macro Buttons:\n\n1. Abre VoiceMeeter → Macro Buttons, crea un botón con la acción (ej. Strip[0].Mute = 1) y asígnale un atajo de teclado.\n2. Pon ese mismo atajo en los ajustes de este plugin o en cada botón.\n3. Solo funciona en Windows con VoiceMeeter instalado. Usa "Estado" para comprobar la instalación.' }, en: { name: 'VoiceMeeter', description: 'Control VoiceMeeter (strip/bus mute) via Macro Buttons + hotkeys - Windows only', instructions: 'VoiceMeeter has no public local API, so it is controlled with Macro Buttons:\n\n1. Open VoiceMeeter → Macro Buttons, create a button with the action (e.g. Strip[0].Mute = 1) and assign it a keyboard shortcut.\n2. Set that same shortcut in this plugin settings or on each button.\n3. Windows only with VoiceMeeter installed. Use "Status" to check the installation.' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'process', 'filesystem'],
             settingsSchema: {
@@ -94,7 +95,8 @@ export class VoicemeeterPlugin {
                         type: 'string', title: 'Atajo de mute principal',
                         description: 'Atajo asignado en Macro Buttons para mutear tu micro (ej. "ctrl+alt+f13")',
                         ui: { component: 'input', type: 'text', placeholder: 'ctrl+alt+f13' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Atajo de mute principal', 'description': 'Atajo asignado en Macro Buttons para mutear tu micro (ej. "ctrl+alt+f13")', 'placeholder': 'ctrl+alt+f13' }, en: { 'title': 'Main mute hotkey', 'description': 'Shortcut assigned in Macro Buttons to mute your mic (e.g. "ctrl+alt+f13")', 'placeholder': 'ctrl+alt+f13' } },}
                 }
             },
             instructions: 'VoiceMeeter no tiene API local pública, así que se controla con Macro Buttons:\n\n1. Abre VoiceMeeter → Macro Buttons, crea un botón con la acción (ej. Strip[0].Mute = 1) y asígnale un atajo de teclado.\n2. Pon ese mismo atajo en los ajustes de este plugin o en cada botón.\n3. Solo funciona en Windows con VoiceMeeter instalado. Usa "Estado" para comprobar la instalación.',
@@ -102,26 +104,29 @@ export class VoicemeeterPlugin {
                 {
                     id: 'device-info', name: 'Estado de VoiceMeeter', icon: 'Activity',
                     description: 'Comprueba si VoiceMeeter está instalado (y en ejecución)',
-                    i18n: { es: { name: 'Estado de VoiceMeeter', description: 'Comprueba si VoiceMeeter está instalado (y en ejecución)' }, en: { name: 'Estado de VoiceMeeter', description: 'Comprueba si VoiceMeeter está instalado (y en ejecución)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado de VoiceMeeter', description: 'Comprueba si VoiceMeeter está instalado (y en ejecución)' }, en: { name: 'VoiceMeeter status', description: 'Check whether VoiceMeeter is installed (and running)' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 },
                 {
                     id: 'strip-mute', name: 'Mutear strip (micro/línea)', icon: 'MicOff',
                     description: 'Envía el atajo de Macro Buttons que mutea un strip',
-                    i18n: { es: { name: 'Mutear strip (micro/línea)', description: 'Envía el atajo de Macro Buttons que mutea un strip' }, en: { name: 'Mutear strip (micro/línea)', description: 'Envía el atajo de Macro Buttons que mutea un strip' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Mutear strip (micro/línea)', description: 'Envía el atajo de Macro Buttons que mutea un strip' }, en: { name: 'Mute strip (mic/line)', description: 'Send the Macro Buttons hotkey that mutes a strip' } },
                     surface: 'control',
                     component: 'voice-panel',
                     schema: {
                         type: 'object',
                         properties: {
-                            hotkey: { type: 'string', title: 'Atajo', description: 'Atajo asignado en Macro Buttons (si se omite usa el de los ajustes)', ui: { component: 'input', type: 'text', placeholder: 'ctrl+alt+f13' } },
-                            strip: { type: 'number', title: 'Strip', description: 'Solo informativo: qué strip controla ese botón de Macro Buttons', minimum: 0, maximum: 7, ui: { component: 'input', type: 'number', placeholder: '0' } },
+                            hotkey: { type: 'string', title: 'Atajo', description: 'Atajo asignado en Macro Buttons (si se omite usa el de los ajustes)', ui: { component: 'input', type: 'text', placeholder: 'ctrl+alt+f13' } ,
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Atajo asignado en Macro Buttons (si se omite usa el de los ajustes)', 'placeholder': 'ctrl+alt+f13' }, en: { 'title': 'Hotkey', 'description': 'Shortcut assigned in Macro Buttons (if omitted uses the settings one)', 'placeholder': 'ctrl+alt+f13' } },},
+                            strip: { type: 'number', title: 'Strip', description: 'Solo informativo: qué strip controla ese botón de Macro Buttons', minimum: 0, maximum: 7, ui: { component: 'input', type: 'number', placeholder: '0' } ,
+                                i18n: { es: { 'title': 'Strip', 'description': 'Solo informativo: qué strip controla ese botón de Macro Buttons', 'placeholder': '0' }, en: { 'title': 'Strip', 'description': 'Informational only: which strip that Macro Buttons button controls', 'placeholder': '0' } },},
                             carouselMs: {
                                 type: 'number', title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate voice controls every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -129,20 +134,23 @@ export class VoicemeeterPlugin {
                 {
                     id: 'bus-mute', name: 'Mutear bus (salida A/B)', icon: 'VolumeX',
                     description: 'Envía el atajo de Macro Buttons que mutea un bus de salida',
-                    i18n: { es: { name: 'Mutear bus (salida A/B)', description: 'Envía el atajo de Macro Buttons que mutea un bus de salida' }, en: { name: 'Mutear bus (salida A/B)', description: 'Envía el atajo de Macro Buttons que mutea un bus de salida' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Mutear bus (salida A/B)', description: 'Envía el atajo de Macro Buttons que mutea un bus de salida' }, en: { name: 'Mute bus (output A/B)', description: 'Send the Macro Buttons hotkey that mutes an output bus' } },
                     surface: 'control',
                     component: 'voice-panel',
                     schema: {
                         type: 'object',
                         properties: {
-                            hotkey: { type: 'string', title: 'Atajo', description: 'Atajo asignado en Macro Buttons', ui: { component: 'input', type: 'text', placeholder: 'ctrl+alt+f14' } },
-                            bus: { type: 'string', title: 'Bus', description: 'Solo informativo (A1, A2, B1, B2…)', ui: { component: 'input', type: 'text', placeholder: 'A1' } },
+                            hotkey: { type: 'string', title: 'Atajo', description: 'Atajo asignado en Macro Buttons', ui: { component: 'input', type: 'text', placeholder: 'ctrl+alt+f14' } ,
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Atajo asignado en Macro Buttons', 'placeholder': 'ctrl+alt+f14' }, en: { 'title': 'Hotkey', 'description': 'Shortcut assigned in Macro Buttons', 'placeholder': 'ctrl+alt+f14' } },},
+                            bus: { type: 'string', title: 'Bus', description: 'Solo informativo (A1, A2, B1, B2…)', ui: { component: 'input', type: 'text', placeholder: 'A1' } ,
+                                i18n: { es: { 'title': 'Bus', 'description': 'Solo informativo (A1, A2, B1, B2…)', 'placeholder': 'A1' }, en: { 'title': 'Bus', 'description': 'Informational only (A1, A2, B1, B2…)', 'placeholder': 'A1' } },},
                             carouselMs: {
                                 type: 'number', title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate voice controls every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: ['hotkey']
                     }
@@ -150,7 +158,7 @@ export class VoicemeeterPlugin {
                 {
                     id: 'open-voicemeeter', name: 'Abrir VoiceMeeter', icon: 'AppWindow',
                     description: 'Abre la ventana de VoiceMeeter',
-                    i18n: { es: { name: 'Abrir VoiceMeeter', description: 'Abre la ventana de VoiceMeeter' }, en: { name: 'Abrir VoiceMeeter', description: 'Abre la ventana de VoiceMeeter' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir VoiceMeeter', description: 'Abre la ventana de VoiceMeeter' }, en: { name: 'Open VoiceMeeter', description: 'Open the VoiceMeeter window' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 }
             ]

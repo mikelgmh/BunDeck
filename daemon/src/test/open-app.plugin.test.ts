@@ -34,7 +34,7 @@ describe('OpenAppPlugin', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('open-app')
-        expect(manifest.version).toBe('1.0.0')
+        expect(manifest.version).toBe('1.0.1')
         expect(manifest.actions).toHaveLength(2)
         expect(manifest.actions[0].id).toBe('open-app')
         expect(manifest.actions[0].schema.required).toEqual(['path'])

@@ -86,8 +86,9 @@ export class MidiOscPlugin {
         return {
             id: 'midi-osc',
             name: 'MIDI / OSC',
-            version: '1.0.1',
+            version: '1.0.2',
             description: 'Envía mensajes OSC por UDP a consolas, Resolume o DAWs; incluye ayuda MIDI degradada sin librerías extra',
+            i18n: { es: { name: 'MIDI / OSC', description: 'Envía mensajes OSC por UDP a consolas, Resolume o DAWs; incluye ayuda MIDI degradada sin librerías extra' }, en: { name: 'MIDI / OSC', description: 'Send OSC messages over UDP to consoles, Resolume or DAWs; includes degraded MIDI help' } },
             author: 'BunDeck',
             permissions: ['network'],
             actions: [
@@ -95,7 +96,7 @@ export class MidiOscPlugin {
                     id: 'send-osc',
                     name: 'Enviar OSC',
                     description: 'Envía un mensaje OSC (dirección + argumentos) por UDP',
-                    i18n: { es: { name: 'Enviar OSC', description: 'Envía un mensaje OSC (dirección + argumentos) por UDP' }, en: { name: 'Enviar OSC', description: 'Envía un mensaje OSC (dirección + argumentos) por UDP' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Enviar OSC', description: 'Envía un mensaje OSC (dirección + argumentos) por UDP' }, en: { name: 'Send OSC', description: 'Send an OSC message (address + arguments) over UDP' } },
                     icon: 'Radio',
                     surface: 'control',
                     component: 'workflow-control',
@@ -106,30 +107,35 @@ export class MidiOscPlugin {
                                 type: 'string', title: 'Servidor',
                                 description: 'IP o nombre del equipo destino',
                                 ui: { component: 'input', type: 'text', placeholder: '127.0.0.1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Servidor', 'description': 'IP o nombre del equipo destino', 'placeholder': '127.0.0.1' }, en: { 'title': 'Server', 'description': 'Target machine IP or name', 'placeholder': '127.0.0.1' } },},
                             port: {
                                 type: 'number', title: 'Puerto UDP',
                                 description: 'Puerto UDP del receptor OSC',
                                 minimum: 1, maximum: 65535,
                                 ui: { component: 'input', type: 'number', placeholder: '8000' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Puerto UDP', 'description': 'Puerto UDP del receptor OSC', 'placeholder': '8000' }, en: { 'title': 'UDP port', 'description': 'UDP port of the OSC receiver', 'placeholder': '8000' } },},
                             address: {
                                 type: 'string', title: 'Dirección OSC',
                                 description: 'Dirección OSC (debe empezar por /)',
                                 ui: { component: 'input', type: 'text', placeholder: '/fader/1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Dirección OSC', 'description': 'Dirección OSC (debe empezar por /)', 'placeholder': '/fader/1' }, en: { 'title': 'OSC address', 'description': 'OSC address (must start with /)', 'placeholder': '/fader/1' } },},
                             args: {
                                 type: 'array', title: 'Argumentos',
                                 description: 'Argumentos del mensaje (números o textos; enteros → int32, decimales → float32)',
                                 items: {},
                                 ui: { component: 'input', type: 'text', placeholder: '[1, 0.5, "go"]' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Argumentos', 'description': 'Argumentos del mensaje (números o textos; enteros → int32, decimales → float32)', 'placeholder': '[1, 0.5, "go"]' }, en: { 'title': 'Arguments', 'description': 'Message arguments (numbers or strings; integers → int32, decimals → float32)', 'placeholder': '[1, 0.5, "go"]' } },},
                             timeoutMs: {
                                 type: 'number', title: 'Tiempo límite (ms)',
                                 description: 'Tiempo máximo de envío en milisegundos',
                                 default: 5000, minimum: 500, maximum: 30000,
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de envío en milisegundos' }, en: { 'title': 'Timeout (ms)', 'description': 'Max send time in milliseconds' } },},
                         },
                         required: ['host', 'port', 'address'],
                     },
@@ -138,7 +144,7 @@ export class MidiOscPlugin {
                     id: 'send-midi',
                     name: 'Enviar MIDI (próximamente)',
                     description: 'Placeholder: BunDeck aún no incluye salida MIDI nativa; devuelve cómo hacerlo hoy',
-                    i18n: { es: { name: 'Enviar MIDI (próximamente)', description: 'Placeholder: BunDeck aún no incluye salida MIDI nativa; devuelve cómo hacerlo hoy' }, en: { name: 'Enviar MIDI (próximamente)', description: 'Placeholder: BunDeck aún no incluye salida MIDI nativa; devuelve cómo hacerlo hoy' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Enviar MIDI (próximamente)', description: 'Placeholder: BunDeck aún no incluye salida MIDI nativa; devuelve cómo hacerlo hoy' }, en: { name: 'Send MIDI (coming soon)', description: 'Placeholder: BunDeck has no native MIDI output yet; tells you how to do it today' } },
                     icon: 'Music',
                     schema: {
                         type: 'object',
@@ -148,19 +154,22 @@ export class MidiOscPlugin {
                                 description: 'Nota MIDI (0-127)',
                                 minimum: 0, maximum: 127,
                                 ui: { component: 'input', type: 'number', placeholder: '60' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Nota', 'description': 'Nota MIDI (0-127)', 'placeholder': '60' }, en: { 'title': 'Note', 'description': 'MIDI note (0-127)', 'placeholder': '60' } },},
                             velocity: {
                                 type: 'number', title: 'Velocidad',
                                 description: 'Velocidad (0-127)',
                                 minimum: 0, maximum: 127, default: 100,
                                 ui: { component: 'input', type: 'number', placeholder: '100' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Velocidad', 'description': 'Velocidad (0-127)', 'placeholder': '100' }, en: { 'title': 'Speed', 'description': 'Velocity (0-127)', 'placeholder': '100' } },},
                             channel: {
                                 type: 'number', title: 'Canal',
                                 description: 'Canal MIDI (1-16)',
                                 minimum: 1, maximum: 16, default: 1,
                                 ui: { component: 'input', type: 'number', placeholder: '1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Canal', 'description': 'Canal MIDI (1-16)', 'placeholder': '1' }, en: { 'title': 'Channel', 'description': 'MIDI channel (1-16)', 'placeholder': '1' } },},
                         },
                         required: [],
                     },
@@ -169,7 +178,7 @@ export class MidiOscPlugin {
                     id: 'list-ports',
                     name: 'Puertos disponibles',
                     description: 'Informa de las capacidades MIDI/OSC de este equipo',
-                    i18n: { es: { name: 'Puertos disponibles', description: 'Informa de las capacidades MIDI/OSC de este equipo' }, en: { name: 'Puertos disponibles', description: 'Informa de las capacidades MIDI/OSC de este equipo' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Puertos disponibles', description: 'Informa de las capacidades MIDI/OSC de este equipo' }, en: { name: 'Available ports', description: 'Report the MIDI/OSC capabilities of this machine' } },
                     icon: 'List',
                     schema: { type: 'object', properties: {}, required: [] },
                 },

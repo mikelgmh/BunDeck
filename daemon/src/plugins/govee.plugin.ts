@@ -44,23 +44,27 @@ export class GoveePlugin {
         const apiKeyProp = {
             type: 'string', title: 'API key',
             description: 'API key de Govee (app Govee Home → Perfil → Configuración → Solicitar API key)',
+            i18n: { es: { 'title': 'API key', 'description': 'API key de Govee (app Govee Home → Perfil → Configuración → Solicitar API key)', 'placeholder': 'Pega aquí tu API key de Govee' }, en: { 'title': 'API key', 'description': 'Govee API key (Govee Home app → Profile → Settings → Request API key)', 'placeholder': 'Paste your Govee API key here' } },
             ui: { component: 'input', type: 'password', placeholder: 'Pega aquí tu API key de Govee' },
         }
         const deviceProp = {
             type: 'string', title: 'ID de dispositivo',
             description: 'MAC/ID del dispositivo (ej. 22:33:44:AA:BB:CC:DD:EE)',
             ui: { component: 'input', type: 'text', placeholder: 'MAC del dispositivo' },
+            i18n: { es: { 'title': 'ID de dispositivo', 'description': 'MAC/ID del dispositivo (ej. 22:33:44:AA:BB:CC:DD:EE)', 'placeholder': 'MAC del dispositivo' }, en: { 'title': 'Device ID', 'description': 'Device MAC/ID (e.g. 22:33:44:AA:BB:CC:DD:EE)', 'placeholder': 'Device MAC' } },
         }
         const modelProp = {
             type: 'string', title: 'Modelo',
             description: 'Modelo del dispositivo (ej. H6159)',
             ui: { component: 'input', type: 'text', placeholder: 'H6159' },
+            i18n: { es: { 'title': 'Modelo', 'description': 'Modelo del dispositivo (ej. H6159)', 'placeholder': 'H6159' }, en: { 'title': 'Model', 'description': 'Device model (e.g. H6159)', 'placeholder': 'H6159' } },
         }
         return {
             id: 'govee',
             name: 'Govee',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena',
+            i18n: { es: { name: 'Govee', description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena', instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (lo ves en la app o con la acción "Listar dispositivos" si tu red lo permite).' }, en: { name: 'Govee', description: 'Control Govee lights via the cloud: on/off, brightness, color and scene modes', instructions: 'To connect to Govee:\n\n1. In the Govee Home app (Profile → Settings) request your API key.\n2. Paste it in the plugin settings (⋯ menu).\n3. On each button enter the model (e.g. H6159) and the device ID/MAC (find it in the app or with the "List devices" action if your network allows it).' } },
             author: 'BunDeck',
             permissions: ['http', 'network'],
             settingsSchema: {
@@ -70,7 +74,8 @@ export class GoveePlugin {
                         type: 'string', title: 'API key',
                         description: 'API key de Govee. Los parámetros de cada acción tienen prioridad.',
                         ui: { component: 'input', type: 'password', placeholder: 'Pega aquí tu API key de Govee' },
-                    },
+                    
+                        i18n: { es: { 'title': 'Clave API', 'description': 'API key de Govee. Los parámetros de cada acción tienen prioridad.', 'placeholder': 'Pega aquí tu API key de Govee' }, en: { 'title': 'API key', 'description': 'Govee API key. Each action parameters take priority.', 'placeholder': 'Paste your Govee API key here' } },},
                 },
                 required: ['apiKey'],
             },
@@ -80,7 +85,7 @@ export class GoveePlugin {
                     id: 'toggle',
                     name: 'Encender / Apagar',
                     description: 'Enciende o apaga un dispositivo Govee',
-                    i18n: { es: { name: 'Encender / Apagar', description: 'Enciende o apaga un dispositivo Govee' }, en: { name: 'Encender / Apagar', description: 'Enciende o apaga un dispositivo Govee' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Encender / Apagar', description: 'Enciende o apaga un dispositivo Govee' }, en: { name: 'Turn on / off', description: 'Turn a Govee device on or off' } },
                     icon: 'Lightbulb',
                     surface: 'control',
                     component: 'smart-home',
@@ -93,7 +98,8 @@ export class GoveePlugin {
                                 description: 'Qué hacer',
                                 enum: ['on', 'off'], default: 'on',
                                 ui: { component: 'select', options: [{ value: 'on', label: 'Encender' }, { value: 'off', label: 'Apagar' }] },
-                            },
+                            
+                                i18n: { es: { 'title': 'Acción', 'description': 'Qué hacer', 'options': { 'on': 'Encender', 'off': 'Apagar' } }, en: { 'title': 'Action', 'description': 'What to do', 'options': { 'on': 'On', 'off': 'Off' } } },},
                         },
                         required: ['device', 'model', 'action'],
                     },
@@ -102,7 +108,7 @@ export class GoveePlugin {
                     id: 'brightness',
                     name: 'Brillo',
                     description: 'Ajusta el brillo (0-100)',
-                    i18n: { es: { name: 'Brillo', description: 'Ajusta el brillo (0-100)' }, en: { name: 'Brillo', description: 'Ajusta el brillo (0-100)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Brillo', description: 'Ajusta el brillo (0-100)' }, en: { name: 'Brightness', description: 'Set the brightness (0-100)' } },
                     icon: 'Sun',
                     surface: 'control',
                     component: 'smart-home',
@@ -115,7 +121,8 @@ export class GoveePlugin {
                                 description: 'Brillo en porcentaje (0-100)',
                                 minimum: 0, maximum: 100,
                                 ui: { component: 'input', type: 'number', placeholder: '80' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Brillo', 'description': 'Brillo en porcentaje (0-100)', 'placeholder': '80' }, en: { 'title': 'Brightness', 'description': 'Brightness in percent (0-100)', 'placeholder': '80' } },},
                         },
                         required: ['device', 'model', 'brightness'],
                     },
@@ -124,7 +131,7 @@ export class GoveePlugin {
                     id: 'color',
                     name: 'Color',
                     description: 'Cambia el color (RGB 0-255)',
-                    i18n: { es: { name: 'Color', description: 'Cambia el color (RGB 0-255)' }, en: { name: 'Color', description: 'Cambia el color (RGB 0-255)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Color', description: 'Cambia el color (RGB 0-255)' }, en: { name: 'Color', description: 'Change the color (RGB 0-255)' } },
                     icon: 'Palette',
                     surface: 'control',
                     component: 'smart-home',
@@ -132,9 +139,12 @@ export class GoveePlugin {
                         type: 'object',
                         properties: {
                             apiKey: apiKeyProp, device: deviceProp, model: modelProp,
-                            red: { type: 'integer', title: 'Rojo', description: 'Componente rojo (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '255' } },
-                            green: { type: 'integer', title: 'Verde', description: 'Componente verde (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '0' } },
-                            blue: { type: 'integer', title: 'Azul', description: 'Componente azul (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '0' } },
+                            red: { type: 'integer', title: 'Rojo', description: 'Componente rojo (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '255' } ,
+                                i18n: { es: { 'title': 'Rojo', 'description': 'Componente rojo (0-255)', 'placeholder': '255' }, en: { 'title': 'Red', 'description': 'Red component (0-255)', 'placeholder': '255' } },},
+                            green: { type: 'integer', title: 'Verde', description: 'Componente verde (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '0' } ,
+                                i18n: { es: { 'title': 'Verde', 'description': 'Componente verde (0-255)', 'placeholder': '0' }, en: { 'title': 'Green', 'description': 'Green component (0-255)', 'placeholder': '0' } },},
+                            blue: { type: 'integer', title: 'Azul', description: 'Componente azul (0-255)', minimum: 0, maximum: 255, ui: { component: 'input', type: 'number', placeholder: '0' } ,
+                                i18n: { es: { 'title': 'Azul', 'description': 'Componente azul (0-255)', 'placeholder': '0' }, en: { 'title': 'Blue', 'description': 'Blue component (0-255)', 'placeholder': '0' } },},
                         },
                         required: ['device', 'model', 'red', 'green', 'blue'],
                     },
@@ -143,7 +153,7 @@ export class GoveePlugin {
                     id: 'scene',
                     name: 'Escena / Modo',
                     description: 'Activa un modo de escena del dispositivo (requiere que el modelo lo soporte)',
-                    i18n: { es: { name: 'Escena / Modo', description: 'Activa un modo de escena del dispositivo (requiere que el modelo lo soporte)' }, en: { name: 'Escena / Modo', description: 'Activa un modo de escena del dispositivo (requiere que el modelo lo soporte)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Escena / Modo', description: 'Activa un modo de escena del dispositivo (requiere que el modelo lo soporte)' }, en: { name: 'Scene / Mode', description: 'Activate a device scene mode (requires a supporting model)' } },
                     icon: 'Sparkles',
                     surface: 'control',
                     component: 'smart-home',
@@ -155,7 +165,8 @@ export class GoveePlugin {
                                 type: 'string', title: 'Escena',
                                 description: 'Nombre o código de escena del dispositivo (ej. Sunset, Rainbow)',
                                 ui: { component: 'input', type: 'text', placeholder: 'Sunset' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Escena', 'description': 'Nombre o código de escena del dispositivo (ej. Sunset, Rainbow)', 'placeholder': 'Sunset' }, en: { 'title': 'Scene', 'description': 'Device scene name or code (e.g. Sunset, Rainbow)', 'placeholder': 'Sunset' } },},
                         },
                         required: ['device', 'model', 'scene'],
                     },

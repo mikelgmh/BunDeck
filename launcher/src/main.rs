@@ -250,8 +250,26 @@ fn acquire_single_instance_headless() -> Option<instance::InstanceLock> {
     }
 }
 
-/// Abre el panel web en el navegador (best-effort).
+/// Decisión pura (testeable): ¿debe la segunda instancia abrir el navegador?
+/// Nunca: abrir una URL huérfana contra un daemon que no es el nuestro deja
+/// el "navegador abierto pero desconectado". La instancia dueña ya gestiona
+/// el panel; la segunda sale en silencio (enfocar la existente sería ideal,
+/// pero abrir URL ciega está prohibido).
+pub fn second_instance_should_open_browser(_minimized: bool) -> bool {
+    false
+}
+
+/// Abre el panel web (best-effort), pero NUNCA a ciegas: espera a que API +
+/// frontend embebido confirmen Ok (tope ~15s) para no abrir una pestaña
+/// "desconectada" contra un zombie o un daemon a medio arrancar. Si no hay
+/// API, lo registra en launcher-update.log y no abre URL huérfana.
 fn open_dashboard() {
+    if !monitor::wait_for_dashboard_ready(15) {
+        let msg = "Panel no abierto: el daemon no confirmó API Ok en ~15s (¿zombie ocupando puertos? ver launcher-update.log).";
+        eprintln!("[launcher] {msg}");
+        persist_update_log(msg);
+        return;
+    }
     let url = dashboard_url_for_open();
     if let Err(e) = open::that(&url) {
         eprintln!("[launcher] no se pudo abrir el navegador ({url}): {e}");
@@ -466,6 +484,31 @@ fn apply_pending_at_startup() -> bool {
     false
 }
 
+/// Gate de versión en ARRANQUE (sin esperar al update-check diferido ni a red):
+/// si la API responde Ok pero con una versión distinta de la activa
+/// (`active.json`), es un zombie viejo/ajeno ocupando los puertos → shutdown
+/// + respawn inmediato del daemon correcto. Sin esto, desinstalar 1.30 e
+/// instalar 1.31 dejaba la app en "navegador abierto pero desconectado".
+fn reconcile_daemon_version_at_startup() {
+    let expected = monitor::expected_daemon_version();
+    let installed = monitor::installed_version();
+    if monitor::daemon_needs_respawn_for_mismatch(expected.as_deref(), installed.as_deref()) {
+        let msg = format!(
+            "Mismatch al arrancar: API v{} pero activa v{}; apagando zombie y respawneando.",
+            installed.as_deref().unwrap_or("?"),
+            expected.as_deref().unwrap_or("?")
+        );
+        eprintln!("[launcher] {msg}");
+        persist_update_log(&msg);
+        let _ = monitor::shutdown_daemon();
+        monitor::wait_for_api_down();
+        let (lines, _) = monitor::ensure_daemon_spawned();
+        for line in lines {
+            eprintln!("[launcher] {line}");
+            persist_update_log(&line);
+        }
+    }
+}
 /// ¿Arranque minimizado? El autostart del SO registra el exe con `--minimized`
 /// cuando `system.start_minimized` está activo: en ese modo no se abre el
 /// navegador ni se pregunta nada (salida silenciosa si hay otra instancia).
@@ -543,7 +586,9 @@ fn background_loop() {
         }
 
         // 2) Vigilancia del daemon: si debe correr y cayó (y no hay apply en
-        //    curso que explique la caída), re-spawnear.
+        //    curso que explique la caída), re-spawnear. Si la API responde
+        //    pero con versión distinta de la activa (zombie), ensure_daemon_
+        //    spawned ya lo detecta y respawnea el correcto.
         let updating = monitor::UPDATE_IN_PROGRESS.load(Ordering::SeqCst);
         if EXPECT_RUNNING.load(Ordering::SeqCst) && !updating {
             let snap = monitor::snapshot(true);
@@ -552,6 +597,30 @@ fn background_loop() {
                 for line in lines {
                     eprintln!("[launcher] {line}");
                     if spawned {
+                        persist_update_log(&line);
+                    }
+                }
+            } else {
+                // API Ok: gate de versión en cada vuelta (barato: 1 GET local).
+                // Cubre el caso zombie que apareció DESPUÉS del arranque.
+                let expected = monitor::expected_daemon_version();
+                let installed = monitor::installed_version();
+                if monitor::daemon_needs_respawn_for_mismatch(
+                    expected.as_deref(),
+                    installed.as_deref(),
+                ) {
+                    let msg = format!(
+                        "Watchdog: API v{} != activa v{}; apagando zombie y respawneando.",
+                        installed.as_deref().unwrap_or("?"),
+                        expected.as_deref().unwrap_or("?")
+                    );
+                    eprintln!("[launcher] {msg}");
+                    persist_update_log(&msg);
+                    let _ = monitor::shutdown_daemon();
+                    monitor::wait_for_api_down();
+                    let (lines, _) = monitor::ensure_daemon_spawned();
+                    for line in lines {
+                        eprintln!("[launcher] {line}");
                         persist_update_log(&line);
                     }
                 }
@@ -646,13 +715,15 @@ fn main() {
     }
 
     // El mutex vive durante todo el proceso. Sin diálogos y sin matar a otra
-    // instancia: si hay dueño, esta copia sale (abriendo el navegador solo si
-    // fue un arranque manual, nunca en autostart/minimized).
+    // instancia: si hay dueño, esta copia sale EN SILENCIO sin abrir el
+    // navegador (abrir URL huérfana = "navegador abierto pero desconectado").
+    // Ni siquiera en arranque manual: la dueña ya gestiona el panel.
     let Some(_instance_lock) = acquire_single_instance_headless() else {
-        if !minimized {
+        if second_instance_should_open_browser(minimized) {
             open_dashboard();
         } else {
-            eprintln!("[launcher] otra instancia en marcha; salida silenciosa (minimized).");
+            eprintln!("[launcher] otra instancia en marcha; salida silenciosa (sin abrir navegador).");
+            persist_update_log("Segunda instancia: salida silenciosa sin abrir navegador.");
         }
         return;
     };
@@ -691,6 +762,12 @@ fn main() {
     if auto_updates_enabled() && apply_pending_at_startup() {
         return;
     }
+
+    // Gate anti-zombie INMEDIATO (sin esperar al update-check de 30s ni a red):
+    // si quedó un daemon viejo ocupando los puertos (p. ej. desinstalar 1.30
+    // con el proceso vivo e instalar 1.31), se apaga y se respawnea el de
+    // versions/<activa>/ antes de abrir nada.
+    reconcile_daemon_version_at_startup();
 
     // Atajos globales (hilo dedicado; no bloquea el arranque).
     shortcuts::start_shortcuts();
@@ -780,5 +857,13 @@ mod tests {
         // Prefijos o asignaciones no valen: el SO registra el flag exacto.
         assert!(!boot_minimized(&[bin.clone(), "--minimized=yes".to_string()]));
         assert!(!boot_minimized(&[bin, "--Minimized".to_string()]));
+    }
+
+    #[test]
+    fn segunda_instancia_nunca_abre_navegador() {
+        // Anti-zombie: la segunda instancia sale en silencio SIEMPRE (ni en
+        // arranque manual abre URL huérfana contra un daemon que no es suyo).
+        assert!(!second_instance_should_open_browser(false));
+        assert!(!second_instance_should_open_browser(true));
     }
 }

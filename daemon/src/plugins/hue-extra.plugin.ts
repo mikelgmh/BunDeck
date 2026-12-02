@@ -56,18 +56,21 @@ export class HueExtraPlugin {
         const bridgeProp = {
             type: 'string', title: 'IP del puente',
             description: 'IP local del Hue Bridge (ej. 192.168.1.50)',
+            i18n: { es: { 'title': 'IP del puente', 'description': 'IP local del Hue Bridge (ej. 192.168.1.50)', 'placeholder': '192.168.1.50' }, en: { 'title': 'Bridge IP', 'description': 'Local Hue Bridge IP (e.g. 192.168.1.50)', 'placeholder': '192.168.1.50' } },
             ui: { component: 'input', type: 'text', placeholder: '192.168.1.50' },
         }
         const keyProp = {
             type: 'string', title: 'API key (usuario)',
             description: 'Nombre de usuario autorizado del puente (pulsa el botón físico y crea uno en http://<ip>/debug/clip.html)',
             ui: { component: 'input', type: 'password', placeholder: 'Pega aquí tu usuario del puente' },
+            i18n: { es: { 'title': 'API key (usuario)', 'description': 'Nombre de usuario autorizado del puente (pulsa el botón físico y crea uno en http://<ip>/debug/clip.html)', 'placeholder': 'Pega aquí tu usuario del puente' }, en: { 'title': 'API key (user)', 'description': 'Authorized bridge username (press the physical button and create one at http://<ip>/debug/clip.html)', 'placeholder': 'Paste your bridge username here' } },
         }
         return {
             id: 'hue-extra',
             name: 'Philips Hue Extra',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas',
+            i18n: { es: { name: 'Philips Hue Extra', description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas', instructions: 'Para conectar con tu Hue Bridge:\n\n1. Pulsa el botón físico del puente.\n2. Crea un usuario (API key) desde http://<ip-del-puente>/debug/clip.html (POST /api con {"devicetype":"bundeck"}).\n3. Pega la IP y la API key en los ajustes del plugin (menú ⋯).\n4. Usa las acciones indicando el ID de luz (míralo con "Listar luces") o de escena.' }, en: { name: 'Philips Hue Extra', description: 'Control Philips Hue lights on the local network: list, on/off, brightness, color and scenes', instructions: 'To connect to your Hue Bridge:\n\n1. Press the physical button on the bridge.\n2. Create a user (API key) from http://<bridge-ip>/debug/clip.html (POST /api with {"devicetype":"bundeck"}).\n3. Paste the IP and API key in the plugin settings (⋯ menu).\n4. Use the actions with the light ID (see it with "List lights") or scene.' } },
             author: 'BunDeck',
             permissions: ['network'],
             settingsSchema: {
@@ -77,12 +80,14 @@ export class HueExtraPlugin {
                         type: 'string', title: 'IP del puente',
                         description: 'IP local del Hue Bridge. Los parámetros de cada acción tienen prioridad.',
                         ui: { component: 'input', type: 'text', placeholder: '192.168.1.50' },
-                    },
+                    
+                        i18n: { es: { 'title': 'IP del puente', 'description': 'IP local del Hue Bridge. Los parámetros de cada acción tienen prioridad.', 'placeholder': '192.168.1.50' }, en: { 'title': 'Bridge IP', 'description': 'Local Hue Bridge IP. Each action parameters take priority.', 'placeholder': '192.168.1.50' } },},
                     apiKey: {
                         type: 'string', title: 'API key (usuario)',
                         description: 'Usuario autorizado del puente (botón físico → http://<ip>/debug/clip.html)',
                         ui: { component: 'input', type: 'password', placeholder: 'Pega aquí tu usuario del puente' },
-                    },
+                    
+                        i18n: { es: { 'title': 'API key (usuario)', 'description': 'Usuario autorizado del puente (botón físico → http://<ip>/debug/clip.html)', 'placeholder': 'Pega aquí tu usuario del puente' }, en: { 'title': 'API key (user)', 'description': 'Authorized bridge user (physical button → http://<ip>/debug/clip.html)', 'placeholder': 'Paste your bridge username here' } },},
                 },
                 required: ['bridgeIp', 'apiKey'],
             },
@@ -92,7 +97,7 @@ export class HueExtraPlugin {
                     id: 'lights-list',
                     name: 'Listar luces',
                     description: 'Devuelve las luces del puente con su estado',
-                    i18n: { es: { name: 'Listar luces', description: 'Devuelve las luces del puente con su estado' }, en: { name: 'Listar luces', description: 'Devuelve las luces del puente con su estado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar luces', description: 'Devuelve las luces del puente con su estado' }, en: { name: 'List lights', description: 'Return the bridge lights with their state' } },
                     icon: 'List',
                     schema: {
                         type: 'object',
@@ -103,8 +108,10 @@ export class HueExtraPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
-                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: [],
                     },
@@ -113,7 +120,7 @@ export class HueExtraPlugin {
                     id: 'toggle',
                     name: 'Encender / Apagar',
                     description: 'Enciende, apaga o alterna una luz Hue',
-                    i18n: { es: { name: 'Encender / Apagar', description: 'Enciende, apaga o alterna una luz Hue' }, en: { name: 'Encender / Apagar', description: 'Enciende, apaga o alterna una luz Hue' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Encender / Apagar', description: 'Enciende, apaga o alterna una luz Hue' }, en: { name: 'Turn on / off', description: 'Turn a Hue light on, off or toggle it' } },
                     icon: 'Lightbulb',
                     surface: 'control',
                     component: 'smart-home',
@@ -125,14 +132,17 @@ export class HueExtraPlugin {
                                 type: 'string', title: 'ID de luz',
                                 description: 'ID numérico de la luz (míralo con "Listar luces")',
                                 ui: { component: 'input', type: 'text', placeholder: '1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'ID de luz', 'description': 'ID numérico de la luz (míralo con "Listar luces")', 'placeholder': '1' }, en: { 'title': 'Light ID', 'description': 'Numeric light ID (see it with "List lights")', 'placeholder': '1' } },},
                             action: {
                                 type: 'string', title: 'Acción',
                                 description: 'Qué hacer con la luz',
                                 enum: ['on', 'off', 'toggle'], default: 'toggle',
                                 ui: { component: 'select', options: [{ value: 'on', label: 'Encender' }, { value: 'off', label: 'Apagar' }, { value: 'toggle', label: 'Alternar' }] },
-                            },
-                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } },
+                            
+                                i18n: { es: { 'title': 'Acción', 'description': 'Qué hacer con la luz', 'options': { 'on': 'Encender', 'off': 'Apagar', 'toggle': 'Alternar' } }, en: { 'title': 'Action', 'description': 'What to do with the light', 'options': { 'on': 'On', 'off': 'Off', 'toggle': 'Toggle' } } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['lightId'],
                     },
@@ -141,7 +151,7 @@ export class HueExtraPlugin {
                     id: 'brightness',
                     name: 'Brillo',
                     description: 'Ajusta el brillo de una luz (1-254)',
-                    i18n: { es: { name: 'Brillo', description: 'Ajusta el brillo de una luz (1-254)' }, en: { name: 'Brillo', description: 'Ajusta el brillo de una luz (1-254)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Brillo', description: 'Ajusta el brillo de una luz (1-254)' }, en: { name: 'Brightness', description: 'Set a light brightness (1-254)' } },
                     icon: 'Sun',
                     surface: 'control',
                     component: 'smart-home',
@@ -153,14 +163,17 @@ export class HueExtraPlugin {
                                 type: 'string', title: 'ID de luz',
                                 description: 'ID numérico de la luz',
                                 ui: { component: 'input', type: 'text', placeholder: '1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'ID de luz', 'description': 'ID numérico de la luz', 'placeholder': '1' }, en: { 'title': 'Light ID', 'description': 'Numeric light ID', 'placeholder': '1' } },},
                             brightness: {
                                 type: 'integer', title: 'Brillo',
                                 description: 'Brillo Hue (1-254)',
                                 minimum: 1, maximum: 254,
                                 ui: { component: 'input', type: 'number', placeholder: '200' },
-                            },
-                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } },
+                            
+                                i18n: { es: { 'title': 'Brillo', 'description': 'Brillo Hue (1-254)', 'placeholder': '200' }, en: { 'title': 'Brightness', 'description': 'Hue brightness (1-254)', 'placeholder': '200' } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['lightId', 'brightness'],
                     },
@@ -169,7 +182,7 @@ export class HueExtraPlugin {
                     id: 'color',
                     name: 'Color',
                     description: 'Cambia el color de una luz (matiz 0-65535, saturación 0-254)',
-                    i18n: { es: { name: 'Color', description: 'Cambia el color de una luz (matiz 0-65535, saturación 0-254)' }, en: { name: 'Color', description: 'Cambia el color de una luz (matiz 0-65535, saturación 0-254)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Color', description: 'Cambia el color de una luz (matiz 0-65535, saturación 0-254)' }, en: { name: 'Color', description: 'Change a light color (hue 0-65535, saturation 0-254)' } },
                     icon: 'Palette',
                     surface: 'control',
                     component: 'smart-home',
@@ -181,20 +194,24 @@ export class HueExtraPlugin {
                                 type: 'string', title: 'ID de luz',
                                 description: 'ID numérico de la luz',
                                 ui: { component: 'input', type: 'text', placeholder: '1' },
-                            },
+                            
+                                i18n: { es: { 'title': 'ID de luz', 'description': 'ID numérico de la luz', 'placeholder': '1' }, en: { 'title': 'Light ID', 'description': 'Numeric light ID', 'placeholder': '1' } },},
                             hue: {
                                 type: 'integer', title: 'Matiz',
                                 description: 'Matiz (0-65535; 0=rojo, 25500=verde, 46920=azul)',
                                 minimum: 0, maximum: 65535,
                                 ui: { component: 'input', type: 'number', placeholder: '46920' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Matiz', 'description': 'Matiz (0-65535; 0=rojo, 25500=verde, 46920=azul)', 'placeholder': '46920' }, en: { 'title': 'Hue', 'description': 'Hue (0-65535; 0=red, 25500=green, 46920=blue)', 'placeholder': '46920' } },},
                             saturation: {
                                 type: 'integer', title: 'Saturación',
                                 description: 'Saturación (0-254)',
                                 minimum: 0, maximum: 254, default: 254,
                                 ui: { component: 'input', type: 'number', placeholder: '254' },
-                            },
-                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } },
+                            
+                                i18n: { es: { 'title': 'Saturación', 'description': 'Saturación (0-254)', 'placeholder': '254' }, en: { 'title': 'Saturation', 'description': 'Saturation (0-254)', 'placeholder': '254' } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['lightId', 'hue'],
                     },
@@ -203,7 +220,7 @@ export class HueExtraPlugin {
                     id: 'scene',
                     name: 'Activar escena',
                     description: 'Recupera una escena Hue por su ID',
-                    i18n: { es: { name: 'Activar escena', description: 'Recupera una escena Hue por su ID' }, en: { name: 'Activar escena', description: 'Recupera una escena Hue por su ID' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Activar escena', description: 'Recupera una escena Hue por su ID' }, en: { name: 'Activate scene', description: 'Recall a Hue scene by its ID' } },
                     icon: 'Sparkles',
                     surface: 'control',
                     component: 'smart-home',
@@ -215,8 +232,10 @@ export class HueExtraPlugin {
                                 type: 'string', title: 'ID de escena',
                                 description: 'ID de la escena en el puente',
                                 ui: { component: 'input', type: 'text', placeholder: 'Ej. abc123…' },
-                            },
-                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } },
+                            
+                                i18n: { es: { 'title': 'ID de escena', 'description': 'ID de la escena en el puente', 'placeholder': 'Ej. abc123…' }, en: { 'title': 'Scene ID', 'description': 'Scene ID on the bridge', 'placeholder': 'E.g. abc123…' } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['sceneId'],
                     },

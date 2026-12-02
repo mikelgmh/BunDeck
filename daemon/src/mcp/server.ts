@@ -107,7 +107,7 @@ const TOOL_DEFS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        locale: S('string', "'es' o 'en' para nombre/descripción localizados (opcional, por defecto 'en')"),
+        locale: S('string', "'es' o 'en' para campos localizados (nombre, descripción, schema, states y variables; opcional, por defecto 'en')"),
         surface: S('string', "Filtrar por superficie: 'control' solo controles interactivos (opcional)"),
         plugin_id: S('string', 'Solo acciones de este plugin (opcional)'),
       },
@@ -652,9 +652,9 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'get_plugin_settings',
-    description: 'Devuelve schema, valores e instrucciones de los ajustes generales de un plugin.',
+    description: 'Devuelve schema, valores e instrucciones de los ajustes generales de un plugin (schema e instrucciones localizados con locale).',
     scope: 'plugins.manage',
-    inputSchema: { type: 'object', properties: { plugin_id: S('string') }, required: ['plugin_id'] },
+    inputSchema: { type: 'object', properties: { plugin_id: S('string'), locale: S('string', "'es' o 'en' para schema e instrucciones localizados (opcional, por defecto 'en')") }, required: ['plugin_id'] },
   },
   {
     name: 'save_plugin_settings',
@@ -2260,7 +2260,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
   switch (name) {
     // ---- acciones ----
     case 'list_actions': {
-      const { localizeActionField } = await import('../plugins/plugin-i18n');
+      const { localizePluginAction } = await import('../plugins/plugin-i18n');
       const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
       const surfaceFilter = typeof args?.surface === 'string' && args.surface ? args.surface : null;
       const pluginFilter = typeof args?.plugin_id === 'string' && args.plugin_id ? args.plugin_id : null;
@@ -2270,20 +2270,28 @@ async function callTool(name: string, args: any, ctx: McpContext) {
           if (surfaceFilter && (a as any)?.surface !== surfaceFilter) return false;
           return true;
         })
-        .map(([fullId, a]: any) => ({
-          type: fullId,
-          name: (() => { try { return localizeActionField(a, 'name', locale, a.name ?? fullId); } catch { return a.name ?? fullId; } })(),
-          description: (() => { try { return localizeActionField(a, 'description', locale, a.description ?? ''); } catch { return a.description ?? ''; } })(),
-          schema: a.schema ?? null,
-          surface: (a as any)?.surface ?? 'execute',
-          component: (a as any)?.component ?? null,
-          dynamic: !!(a as any)?.dynamic,
-          freeModeOnly: !!(a as any)?.freeModeOnly,
-          states: (a as any)?.states ?? null,
-          variables: (a as any)?.variables ?? null,
-          optionsFrom: (a as any)?.optionsFrom ?? null,
-          i18n: (a as any)?.i18n ?? null,
-        }));
+        .map(([fullId, a]: any) => {
+          // Copia localizada (nombre, descripción, schema con
+          // title/description/placeholder/options, states y variables).
+          // Fallback por campo: locale → en → valor plano, así que los
+          // plugins externos sin dict i18n devuelven sus valores base.
+          let loc: any = a;
+          try { loc = localizePluginAction(a, locale); } catch { loc = a; }
+          return {
+            type: fullId,
+            name: (loc as any)?.name ?? (a as any)?.name ?? fullId,
+            description: (loc as any)?.description ?? (a as any)?.description ?? '',
+            schema: (loc as any)?.schema ?? (a as any)?.schema ?? null,
+            surface: (a as any)?.surface ?? 'execute',
+            component: (a as any)?.component ?? null,
+            dynamic: !!(a as any)?.dynamic,
+            freeModeOnly: !!(a as any)?.freeModeOnly,
+            states: (loc as any)?.states ?? (a as any)?.states ?? null,
+            variables: (loc as any)?.variables ?? (a as any)?.variables ?? null,
+            optionsFrom: (a as any)?.optionsFrom ?? null,
+            i18n: (a as any)?.i18n ?? null,
+          };
+        });
       return { locale, actions };
     }
     case 'execute_action': {
@@ -2371,9 +2379,9 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (args?.gridCols !== undefined) data.gridCols = gridDim(args.gridCols, 'gridCols');
       if (args?.gridRows !== undefined) data.gridRows = gridDim(args.gridRows, 'gridRows');
       const created = db.createProfile({ id: randomUUID(), name: reqStr(args, 'name'), data });
-      // Si el usuario recrea el `default`, se levanta el veto de borrado.
-      if (String(args?.name ?? '').toLowerCase() === 'default') {
-        try { db.deleteSetting('default.dismissed'); } catch { /* noop */ }
+      // Si el usuario recrea un perfil semilla, se levanta su veto de borrado.
+      if (['default', 'work', 'gaming'].includes(String(args?.name ?? '').toLowerCase())) {
+        try { db.deleteSetting(`${String(args?.name).toLowerCase()}.dismissed`); } catch { /* noop */ }
       }
       ctx.ws?.broadcastProfileUpdate(created.id, created);
       recordInverse(ctx, 'create_profile', `crear perfil ${created.name}`, { tool: 'delete_profile', arguments: { id: created.id } });
@@ -2385,9 +2393,9 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (!existing) throw new Error('Perfil no encontrado');
       const updates: any = {};
       if (args?.name !== undefined) updates.name = reqStr(args, 'name');
-      // Renombrar a `default` lo vuelve a gestionar (levanta el veto).
-      if (String(args?.name ?? '').toLowerCase() === 'default') {
-        try { db.deleteSetting('default.dismissed'); } catch { /* noop */ }
+      // Renombrar a un perfil semilla lo vuelve a gestionar (levanta el veto).
+      if (['default', 'work', 'gaming'].includes(String(args?.name ?? '').toLowerCase())) {
+        try { db.deleteSetting(`${String(args?.name).toLowerCase()}.dismissed`); } catch { /* noop */ }
       }
       const merged: any = { ...parseData(existing.data), ...(args?.data !== undefined ? parseData(args.data) : {}) };
       if (args?.gridCols !== undefined) merged.gridCols = gridDim(args.gridCols, 'gridCols');
@@ -2421,10 +2429,13 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const id = reqStr(args, 'id');
       const snap = db.getProfile(id);
       if (!snap) throw new Error('Perfil no encontrado');
-      // El `default` SÍ se puede borrar: se marca el veto para no recrearlo
-      // solo en el arranque (se respeta la decisión del usuario).
-      if (id === 'default' || (snap as any).name === 'default') {
-        try { db.setSetting('default.dismissed', '1'); } catch { /* noop */ }
+      // Los perfiles semilla SÍ se pueden borrar: se marca el veto para no
+      // recrearlos solo en el arranque (se respeta la decisión del usuario).
+      const seedName = ['default', 'work', 'gaming'].includes(String((snap as any).name ?? '').toLowerCase())
+        ? String((snap as any).name).toLowerCase()
+        : null;
+      if (id === 'default' || id === 'work' || id === 'gaming' || seedName) {
+        try { db.setSetting(`${seedName ?? id}.dismissed`, '1'); } catch { /* noop */ }
       }
       const snapPages = db.getPagesByProfile(id).map((pg: any) => ({
         page: { ...pg, data: parseData(pg.data) },
@@ -3156,7 +3167,24 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       return { success: true, pluginId };
     }
     case 'get_plugin_settings': {
-      return pluginLoader.getPluginSettingsBundle(reqStr(args, 'plugin_id'));
+      const pluginId = reqStr(args, 'plugin_id');
+      const bundle = pluginLoader.getPluginSettingsBundle(pluginId);
+      const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
+      try {
+        const { localizeSettingsSchema, localizeTextValue } = await import('../plugins/plugin-i18n');
+        // Las instrucciones se localizan desde el manifiesto (dueño del
+        // dict i18n); el bundle solo trae el texto plano.
+        let manifest: any = null;
+        try { manifest = (pluginLoader as any)?.getPlugin?.(pluginId)?.manifest ?? null; } catch { manifest = null; }
+        return {
+          ...bundle,
+          locale,
+          schema: bundle.schema ? localizeSettingsSchema(bundle.schema, locale) : bundle.schema,
+          instructions: typeof bundle.instructions === 'string' && bundle.instructions
+            ? localizeTextValue(manifest ?? { instructions: bundle.instructions }, 'instructions', locale, bundle.instructions)
+            : bundle.instructions,
+        };
+      } catch { return pluginLoader.getPluginSettingsBundle(pluginId); }
     }
     case 'save_plugin_settings': {
       const pluginId = reqStr(args, 'plugin_id');
@@ -3426,16 +3454,38 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const a = (pluginLoader as any)?.getAction?.(type) ?? pluginLoader.getPluginActions().get(type);
       if (!a) throw new Error(`Tipo de acción desconocido: ${type} (usa list_actions para ver los disponibles)`);
       const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
-      let name = (a as any)?.name ?? type;
-      let description = (a as any)?.description ?? '';
+      // Acción localizada (nombre, descripción, schema con
+      // title/description/placeholder/options, states y variables) +
+      // manifiesto localizado (nombre, descripción, instrucciones y
+      // settingsSchema). Fallback por campo locale → en → valor plano.
+      let loc: any = a;
       try {
-        const { localizeActionField } = await import('../plugins/plugin-i18n');
-        name = localizeActionField(a, 'name', locale, name);
-        description = localizeActionField(a, 'description', locale, description);
-      } catch { /* sin i18n: valores base */ }
+        const { localizePluginAction } = await import('../plugins/plugin-i18n');
+        loc = localizePluginAction(a, locale);
+      } catch { loc = a; }
+      let plugin: any = null;
+      try {
+        const { localizeManifest } = await import('../plugins/plugin-i18n');
+        const dot = type.indexOf('.');
+        const pid = dot > 0 ? type.slice(0, dot) : null;
+        const loaded = pid ? (pluginLoader as any)?.getPlugin?.(pid) : null;
+        const manifest = (loaded as any)?.manifest ?? null;
+        if (manifest && typeof manifest === 'object') {
+          const lm: any = localizeManifest(manifest, locale);
+          plugin = {
+            id: (manifest as any)?.id ?? pid,
+            name: lm?.name ?? (manifest as any)?.name ?? pid,
+            description: lm?.description ?? (manifest as any)?.description ?? '',
+            instructions: typeof lm?.instructions === 'string' ? lm.instructions : ((manifest as any)?.instructions ?? null),
+            settingsSchema: lm?.settingsSchema ?? (manifest as any)?.settingsSchema ?? null,
+          };
+        }
+      } catch { /* sin manifiesto: plugin queda null */ }
       return {
-        type, locale, name, description,
-        schema: (a as any)?.schema ?? null,
+        type, locale,
+        name: (loc as any)?.name ?? (a as any)?.name ?? type,
+        description: (loc as any)?.description ?? (a as any)?.description ?? '',
+        schema: (loc as any)?.schema ?? (a as any)?.schema ?? null,
         surface: (a as any)?.surface ?? 'execute',
         component: (a as any)?.component ?? null,
         dynamic: !!(a as any)?.dynamic,
@@ -3443,10 +3493,11 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         pollMs: (a as any)?.pollMs ?? null,
         timeoutMs: (a as any)?.timeoutMs ?? null,
         cooldownMs: (a as any)?.cooldownMs ?? null,
-        states: (a as any)?.states ?? null,
-        variables: (a as any)?.variables ?? null,
+        states: (loc as any)?.states ?? (a as any)?.states ?? null,
+        variables: (loc as any)?.variables ?? (a as any)?.variables ?? null,
         optionsFrom: (a as any)?.optionsFrom ?? null,
         i18n: (a as any)?.i18n ?? null,
+        plugin,
       };
     }
     case 'get_action_options': {

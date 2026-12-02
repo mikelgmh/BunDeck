@@ -22,8 +22,9 @@ export class TypeTextPlugin {
         return {
             id: 'type-text',
             name: 'Type Text',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Simulate typing text on the keyboard',
+            i18n: { es: { name: 'Escribir texto', description: 'Simula la escritura de texto en el teclado' }, en: { name: 'Type Text', description: 'Simulate typing text on the keyboard' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'input'],
             actions: [
@@ -31,7 +32,7 @@ export class TypeTextPlugin {
                     id: 'type',
                     name: 'Type Text',
                     description: 'Simulate typing text character by character',
-                    i18n: { es: { name: 'Type Text', description: 'Simulate typing text character by character' }, en: { name: 'Type Text', description: 'Simulate typing text character by character' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Escribir texto', description: 'Simula la escritura de texto carácter a carácter' }, en: { name: 'Type Text', description: 'Simulate typing text character by character' } },
                     icon: 'Type',
                     schema: {
                         type: 'object',
@@ -46,7 +47,8 @@ export class TypeTextPlugin {
                                     placeholder: 'Texto a escribir...',
                                     rows: 3
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Texto a escribir', 'description': 'Texto a escribir', 'placeholder': 'Texto a escribir...' }, en: { 'title': 'Text to type', 'description': 'Text to type', 'placeholder': 'Text to type...' } },},
                             delay: {
                                 type: 'number',
                                 title: 'Delay (ms)',
@@ -61,7 +63,8 @@ export class TypeTextPlugin {
                                     max: 1000,
                                     placeholder: '0'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Retraso (ms)', 'description': 'Retraso entre pulsaciones en milisegundos', 'placeholder': '0' }, en: { 'title': 'Delay (ms)', 'description': 'Delay between keystrokes in milliseconds', 'placeholder': '0' } },}
                         },
                         required: ['text']
                     }

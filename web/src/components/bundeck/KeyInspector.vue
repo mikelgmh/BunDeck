@@ -107,14 +107,6 @@
       >
         {{ t('bd.tabAppearance') }}
       </button>
-      <button
-        role="tab"
-        data-cy="bd-tab-behavior"
-        :aria-selected="tab === 'behavior'"
-        @click="tab = 'behavior'"
-      >
-        {{ t('bd.tabBehavior') }}
-      </button>
     </div>
 
     <div class="bd-ibody">
@@ -154,6 +146,20 @@
           </button>
         </div>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.pressKindHint') }}</p>
+        <div class="bd-fld" style="margin: 0 0 12px">
+          <label class="bd-lb" for="bd-exec-mode">{{ t('bd.onPress') }}</label>
+          <select
+            id="bd-exec-mode"
+            class="bd-inp"
+            data-cy="bd-exec-mode"
+            :value="execMode"
+            @change="emit('update-field', 'mode', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="seq">{{ t('bd.execSeq') }}</option>
+            <option value="par">{{ t('bd.execPar') }}</option>
+            <option value="alt">{{ t('bd.execAlt') }}</option>
+          </select>
+        </div>
         <div
           @dragover.prevent="dragOver = true"
           @dragleave="dragOver = false"
@@ -653,59 +659,6 @@
           <Plus :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.addLook') }}
         </button>
       </template>
-
-      <!-- COMPORTAMIENTO -->
-      <template v-else>
-        <template v-if="(buttonConfig.actions?.length ?? 0) > 1">
-          <h3 class="bd-sh" style="margin-top: 0">{{ t('bd.execution') }}</h3>
-          <div class="bd-fld">
-            <label class="bd-lb" for="bd-fm">{{ t('bd.onPress') }}</label>
-            <select
-              id="bd-fm"
-              class="bd-inp"
-              :value="execMode"
-              @change="emit('update-field', 'mode', ($event.target as HTMLSelectElement).value)"
-            >
-              <option value="seq">{{ t('bd.execSeq') }}</option>
-              <option value="par">{{ t('bd.execPar') }}</option>
-              <option value="alt">{{ t('bd.execAlt') }}</option>
-            </select>
-          </div>
-        </template>
-
-        <div class="bd-fld">
-          <label class="bd-lb" for="bd-flp">{{ t('bd.longPress') }}</label>
-          <select
-            id="bd-flp"
-            class="bd-inp"
-            :value="buttonConfig.longPress ?? 'none'"
-            @change="emit('update-field', 'longPress', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="none">{{ t('bd.lpNone') }}</option>
-            <option value="folder">{{ t('bd.lpFolder') }}</option>
-            <option value="repeat">{{ t('bd.lpRepeat') }}</option>
-            <option value="mute">{{ t('bd.lpMute') }}</option>
-          </select>
-        </div>
-
-        <div class="bd-row2">
-          <span>{{ t('bd.confirmExec') }}</span>
-          <label class="bd-sw">
-            <input
-              type="checkbox"
-              :aria-label="t('bd.confirmExec')"
-              :checked="!!buttonConfig.confirm"
-              @change="emit('update-field', 'confirm', ($event.target as HTMLInputElement).checked)"
-            />
-            <span></span>
-          </label>
-        </div>
-
-        <h3 class="bd-sh">{{ t('bd.dangerZone') }}</h3>
-        <button class="bd-btn bd-dng" @click="emit('clear')">
-          <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.clear') }}
-        </button>
-      </template>
     </div>
 
     <div class="bd-ifoot">
@@ -792,7 +745,7 @@ interface Emits {
 const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '' })
 const emit = defineEmits<Emits>()
 
-const tab = ref<'actions' | 'rules' | 'appearance' | 'behavior'>('actions')
+const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
 // Subtab por tipo de pulsación dentro de Acciones.
 const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long']
 const pressKindLabel: Record<PressKind, string> = {

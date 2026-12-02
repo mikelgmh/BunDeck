@@ -18,6 +18,12 @@ echo "  versión $VER"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+echo "→ Deteniendo daemon anterior (anti-zombie: evita puertos ocupados)..."
+curl -fsS -m 3 -X POST http://127.0.0.1:3001/api/v1/admin/shutdown >/dev/null 2>&1 || true
+sleep 2
+pkill -x bundeck-daemon 2>/dev/null || true
+pkill -x libredeck-daemon 2>/dev/null || true
+pkill -x bundeck-launcher 2>/dev/null || true
 echo "→ Descargando bundle..."
 curl -fSL --progress-bar -o "$TMP/bundle.zip" "$URL"
 echo "→ Verificando sha256..."
@@ -35,6 +41,11 @@ if [ ! -f "$DEST/bundeck-daemon" ] && [ ! -f "$DEST/libredeck-daemon" ]; then
   fi
 fi
 chmod +x "$DEST"/bundeck-* "$DEST"/libredeck-* 2>/dev/null || true
+# Gate de versión en arranque (protección universal): el launcher compara
+# active.json con GET /api/v1/version al arrancar y apaga cualquier zombie
+# viejo ocupando 3001/3002/3003 antes de abrir el panel. Verificación manual:
+#   curl -s http://127.0.0.1:3001/api/v1/version
+#   ss -ltnp | grep -E '3001|3002|3003' || netstat -ltnp 2>/dev/null | grep -E '3001|3002|3003'
 echo "{\"version\":\"$VER\"}" > "$ROOT/active.json"
 
 mkdir -p "$BIN"

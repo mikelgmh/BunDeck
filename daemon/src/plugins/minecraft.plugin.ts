@@ -69,8 +69,9 @@ export class MinecraftPlugin {
         return {
             id: 'minecraft',
             name: 'Minecraft',
-            version: '1.0.2',
+            version: '1.0.3',
             description: 'Consulta si un servidor de Minecraft está en línea (jugadores, versión, latencia) y abre el launcher',
+            i18n: { es: { name: 'Minecraft', description: 'Consulta si un servidor de Minecraft está en línea (jugadores, versión, latencia) y abre el launcher' }, en: { name: 'Minecraft', description: 'Check whether a Minecraft server is online (players, version, latency)' } },
             author: 'BunDeck',
             permissions: ['network', 'process'],
             actions: [
@@ -78,7 +79,7 @@ export class MinecraftPlugin {
                     id: 'server-status',
                     name: 'Estado del servidor',
                     description: 'Pregunta a mcsrvstat.us si el servidor está en línea, su versión y jugadores',
-                    i18n: { es: { name: 'Estado del servidor', description: 'Pregunta a mcsrvstat.us si el servidor está en línea, su versión y jugadores' }, en: { name: 'Estado del servidor', description: 'Pregunta a mcsrvstat.us si el servidor está en línea, su versión y jugadores' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado del servidor', description: 'Pregunta a mcsrvstat.us si el servidor está en línea, su versión y jugadores' }, en: { name: 'Server status', description: 'Ask mcsrvstat.us whether the server is online, its version and players' } },
                     icon: 'Server',
                     surface: 'control',
                     component: 'status-cards',
@@ -89,24 +90,28 @@ export class MinecraftPlugin {
                                 type: 'string', title: 'Servidor',
                                 description: 'IP o dominio del servidor (ej. hypixel.net)',
                                 ui: { component: 'input', type: 'text', placeholder: 'hypixel.net' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Servidor', 'description': 'IP o dominio del servidor (ej. hypixel.net)', 'placeholder': 'hypixel.net' }, en: { 'title': 'Server', 'description': 'Server IP or domain (e.g. hypixel.net)', 'placeholder': 'hypixel.net' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
                             apiBase: {
                                 type: 'string', title: 'API de estado',
                                 description: 'Base de la API pública (solo para pruebas; por defecto api.mcsrvstat.us)',
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'API de estado', 'description': 'Base de la API pública (solo para pruebas; por defecto api.mcsrvstat.us)' }, en: { 'title': 'State API', 'description': 'Public API base (for testing only; api.mcsrvstat.us by default)' } },},
                             timeoutMs: {
                                 type: 'number', title: 'Tiempo límite (ms)',
                                 description: 'Tiempo máximo de espera',
                                 default: 15000, minimum: 1000, maximum: 60000,
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['host'],
                     },
@@ -115,7 +120,7 @@ export class MinecraftPlugin {
                     id: 'query-latency',
                     name: 'Latencia del servidor',
                     description: 'Mide el tiempo de respuesta al consultar el estado (ms)',
-                    i18n: { es: { name: 'Latencia del servidor', description: 'Mide el tiempo de respuesta al consultar el estado (ms)' }, en: { name: 'Latencia del servidor', description: 'Mide el tiempo de respuesta al consultar el estado (ms)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Latencia del servidor', description: 'Mide el tiempo de respuesta al consultar el estado (ms)' }, en: { name: 'Server latency', description: 'Measure the response time when querying the status (ms)' } },
                     icon: 'Gauge',
                     surface: 'control',
                     component: 'status-cards',
@@ -126,24 +131,28 @@ export class MinecraftPlugin {
                                 type: 'string', title: 'Servidor',
                                 description: 'IP o dominio del servidor',
                                 ui: { component: 'input', type: 'text', placeholder: 'hypixel.net' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Servidor', 'description': 'IP o dominio del servidor', 'placeholder': 'hypixel.net' }, en: { 'title': 'Server', 'description': 'Server IP or domain', 'placeholder': 'hypixel.net' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
                             apiBase: {
                                 type: 'string', title: 'API de estado',
                                 description: 'Base de la API pública (solo para pruebas)',
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'API de estado', 'description': 'Base de la API pública (solo para pruebas)' }, en: { 'title': 'State API', 'description': 'Public API base (for testing only)' } },},
                             timeoutMs: {
                                 type: 'number', title: 'Tiempo límite (ms)',
                                 description: 'Tiempo máximo de espera',
                                 default: 15000, minimum: 1000, maximum: 60000,
                                 ui: { component: 'hidden' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
                         required: ['host'],
                     },
@@ -152,7 +161,7 @@ export class MinecraftPlugin {
                     id: 'open-launcher',
                     name: 'Abrir launcher',
                     description: 'Abre el launcher de Minecraft (protocolo minecraft:// o ruta personalizada)',
-                    i18n: { es: { name: 'Abrir launcher', description: 'Abre el launcher de Minecraft (protocolo minecraft:// o ruta personalizada)' }, en: { name: 'Abrir launcher', description: 'Abre el launcher de Minecraft (protocolo minecraft:// o ruta personalizada)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir launcher', description: 'Abre el launcher de Minecraft (protocolo minecraft:// o ruta personalizada)' }, en: { name: 'Open launcher', description: 'Open the Minecraft launcher (minecraft:// protocol or custom path)' } },
                     icon: 'Rocket',
                     schema: {
                         type: 'object',
@@ -161,7 +170,8 @@ export class MinecraftPlugin {
                                 type: 'string', title: 'Destino',
                                 description: 'URI o ruta del launcher (vacío = minecraft://)',
                                 ui: { component: 'input', type: 'text', placeholder: 'Vacío = minecraft://' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Destino', 'description': 'URI o ruta del launcher (vacío = minecraft://)', 'placeholder': 'Vacío = minecraft://' }, en: { 'title': 'Destination', 'description': 'Launcher URI or path (empty = minecraft://)', 'placeholder': 'Empty = minecraft://' } },},
                         },
                         required: [],
                     },

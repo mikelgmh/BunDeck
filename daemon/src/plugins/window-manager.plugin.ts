@@ -37,19 +37,20 @@ export class WindowManagerPlugin {
 
     public getManifest() {
         const actionOptions = [
-            { value: 'maximize', label: 'Maximizar' },
-            { value: 'minimize', label: 'Minimizar' },
-            { value: 'restore', label: 'Restaurar' },
-            { value: 'snap-left', label: 'Acoplar izquierda' },
-            { value: 'snap-right', label: 'Acoplar derecha' },
-            { value: 'center', label: 'Centrar' },
-            { value: 'move-to-monitor', label: 'Mover de monitor' },
+            { value: 'maximize', label: 'Maximizar', i18n: { es: { label: 'Maximizar' }, en: { label: 'Maximize' } } },
+            { value: 'minimize', label: 'Minimizar', i18n: { es: { label: 'Minimizar' }, en: { label: 'Minimize' } } },
+            { value: 'restore', label: 'Restaurar', i18n: { es: { label: 'Restaurar' }, en: { label: 'Restore' } } },
+            { value: 'snap-left', label: 'Acoplar izquierda', i18n: { es: { label: 'Acoplar izquierda' }, en: { label: 'Snap left' } } },
+            { value: 'snap-right', label: 'Acoplar derecha', i18n: { es: { label: 'Acoplar derecha' }, en: { label: 'Snap right' } } },
+            { value: 'center', label: 'Centrar', i18n: { es: { label: 'Centrar' }, en: { label: 'Center' } } },
+            { value: 'move-to-monitor', label: 'Mover de monitor', i18n: { es: { label: 'Mover de monitor' }, en: { label: 'Move to monitor' } } },
         ]
         return {
             id: 'window-manager',
             name: 'Gestor de ventanas',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Coloca la ventana activa y guarda/restaura layouts de posición',
+            i18n: { es: { name: 'Gestor de ventanas', description: 'Coloca la ventana activa y guarda/restaura layouts de posición', instructions: 'Actúa sobre la ventana activa.\n\n· Windows: usa PowerShell + user32 (sin dependencias).\n· Linux: necesita wmctrl o xdotool (sesión X11; en Wayland hay restricciones).\n· macOS: usa System Events (la app necesita permiso de Accesibilidad).\nLos layouts se guardan en los ajustes del plugin (geometría opcional x/y/w/h).' }, en: { name: 'Window manager', description: 'Arrange the active window and save/restore position layouts', instructions: 'Acts on the active window.\n\n· Windows: uses PowerShell + user32 (no dependencies).\n· Linux: needs wmctrl or xdotool (X11 session; restricted on Wayland).\n· macOS: uses System Events (the app needs Accessibility permission).\nLayouts are stored in the plugin settings (optional x/y/w/h geometry).' } },
             author: 'BunDeck',
             permissions: ['system'],
             instructions:
@@ -63,7 +64,7 @@ export class WindowManagerPlugin {
                     id: 'window-action',
                     name: 'Acción de ventana',
                     description: 'Maximiza, minimiza, acopla o mueve la ventana activa',
-                    i18n: { es: { name: 'Acción de ventana', description: 'Maximiza, minimiza, acopla o mueve la ventana activa' }, en: { name: 'Acción de ventana', description: 'Maximiza, minimiza, acopla o mueve la ventana activa' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Acción de ventana', description: 'Maximiza, minimiza, acopla o mueve la ventana activa' }, en: { name: 'Window action', description: 'Maximize, minimize, snap or move the active window' } },
                     icon: 'AppWindow',
                     schema: {
                         type: 'object',
@@ -73,14 +74,16 @@ export class WindowManagerPlugin {
                                 title: 'Acción',
                                 enum: ACTIONS,
                                 ui: { component: 'select', options: actionOptions }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acción', 'options': { 'maximize': 'Maximizar', 'minimize': 'Minimizar', 'restore': 'Restaurar', 'snap-left': 'Acoplar izquierda', 'snap-right': 'Acoplar derecha', 'center': 'Centrar', 'move-to-monitor': 'Mover de monitor' } }, en: { 'title': 'Action', 'options': { 'maximize': 'Maximize', 'minimize': 'Minimize', 'restore': 'Restore', 'snap-left': 'Snap left', 'snap-right': 'Snap right', 'center': 'Center', 'move-to-monitor': 'Move to monitor' } } },},
                             monitor: {
                                 type: 'number',
                                 title: 'Monitor',
                                 description: 'Índice del monitor destino (solo para "Mover de monitor", empieza en 0)',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', min: 0, placeholder: '0' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Monitor', 'description': 'Índice del monitor destino (solo para "Mover de monitor", empieza en 0)', 'placeholder': '0' }, en: { 'title': 'Monitor', 'description': 'Target monitor index (only for "Move to monitor", starts at 0)', 'placeholder': '0' } },}
                         },
                         required: ['action']
                     }
@@ -89,7 +92,7 @@ export class WindowManagerPlugin {
                     id: 'layout-save',
                     name: 'Guardar layout',
                     description: 'Guarda un layout con nombre (geometría opcional)',
-                    i18n: { es: { name: 'Guardar layout', description: 'Guarda un layout con nombre (geometría opcional)' }, en: { name: 'Guardar layout', description: 'Guarda un layout con nombre (geometría opcional)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar layout', description: 'Guarda un layout con nombre (geometría opcional)' }, en: { name: 'Save layout', description: 'Save a named layout (optional geometry)' } },
                     icon: 'Save',
                     schema: {
                         type: 'object',
@@ -98,16 +101,22 @@ export class WindowManagerPlugin {
                                 type: 'string',
                                 title: 'Nombre del layout',
                                 ui: { component: 'input', type: 'text', placeholder: 'streaming' }
-                            },
-                            x: { type: 'number', title: 'X', ui: { component: 'input', type: 'number' } },
-                            y: { type: 'number', title: 'Y', ui: { component: 'input', type: 'number' } },
-                            w: { type: 'number', title: 'Ancho', ui: { component: 'input', type: 'number' } },
-                            h: { type: 'number', title: 'Alto', ui: { component: 'input', type: 'number' } },
+                            ,
+                                i18n: { es: { 'title': 'Nombre del layout', 'placeholder': 'streaming' }, en: { 'title': 'Layout name', 'placeholder': 'streaming' } },},
+                            x: { type: 'number', title: 'X', ui: { component: 'input', type: 'number' } ,
+                                i18n: { es: { 'title': 'X' }, en: { 'title': 'X' } },},
+                            y: { type: 'number', title: 'Y', ui: { component: 'input', type: 'number' } ,
+                                i18n: { es: { 'title': 'Y' }, en: { 'title': 'Y' } },},
+                            w: { type: 'number', title: 'Ancho', ui: { component: 'input', type: 'number' } ,
+                                i18n: { es: { 'title': 'Ancho' }, en: { 'title': 'Width' } },},
+                            h: { type: 'number', title: 'Alto', ui: { component: 'input', type: 'number' } ,
+                                i18n: { es: { 'title': 'Alto' }, en: { 'title': 'Height' } },},
                             note: {
                                 type: 'string',
                                 title: 'Nota',
                                 ui: { component: 'input', type: 'text', placeholder: '(opcional)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Nota', 'placeholder': '(opcional)' }, en: { 'title': 'Note', 'placeholder': '(optional)' } },}
                         },
                         required: ['name']
                     }
@@ -116,7 +125,7 @@ export class WindowManagerPlugin {
                     id: 'layout-restore',
                     name: 'Restaurar layout',
                     description: 'Aplica la geometría guardada de un layout a la ventana activa',
-                    i18n: { es: { name: 'Restaurar layout', description: 'Aplica la geometría guardada de un layout a la ventana activa' }, en: { name: 'Restaurar layout', description: 'Aplica la geometría guardada de un layout a la ventana activa' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Restaurar layout', description: 'Aplica la geometría guardada de un layout a la ventana activa' }, en: { name: 'Restore layout', description: 'Apply a saved layout geometry to the active window' } },
                     icon: 'FolderOpen',
                     schema: {
                         type: 'object',
@@ -125,7 +134,8 @@ export class WindowManagerPlugin {
                                 type: 'string',
                                 title: 'Nombre del layout',
                                 ui: { component: 'input', type: 'text', placeholder: 'streaming' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Nombre del layout', 'placeholder': 'streaming' }, en: { 'title': 'Layout name', 'placeholder': 'streaming' } },}
                         },
                         required: ['name']
                     }
@@ -134,7 +144,7 @@ export class WindowManagerPlugin {
                     id: 'layout-list',
                     name: 'Listar layouts',
                     description: 'Muestra los layouts guardados',
-                    i18n: { es: { name: 'Listar layouts', description: 'Muestra los layouts guardados' }, en: { name: 'Listar layouts', description: 'Muestra los layouts guardados' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar layouts', description: 'Muestra los layouts guardados' }, en: { name: 'List layouts', description: 'Show the saved layouts' } },
                     icon: 'List',
                     surface: 'control',
                     component: 'workflow-control',
@@ -146,7 +156,8 @@ export class WindowManagerPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         }
                     }
                 }

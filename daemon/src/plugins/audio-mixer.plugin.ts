@@ -39,8 +39,9 @@ export class AudioMixerPlugin {
         return {
             id: 'audio-mixer',
             name: 'Mezclador de audio',
-            version: '1.1.1',
+            version: '1.1.3',
             description: 'Volumen por aplicación, dispositivo de salida, silencio de micro y niveles',
+            i18n: { es: { name: 'Mezclador de audio', description: 'Volumen por aplicación, dispositivo de salida, silencio de micro y niveles', instructions: 'Control de audio del sistema.\n\n· Windows: el volumen maestro funciona sin dependencias; el volumen por app necesita nircmd.exe en el PATH (listar/salidas usa AudioDeviceCmdlets).\n· Linux: necesita pactl (PipeWire/PulseAudio).\n· macOS: soporta volumen maestro y micro con osascript; el volumen por app y el cambio de salida no están soportados por el sistema.' }, en: { name: 'Audio mixer', description: 'Per-app volume, output device, mic mute and levels', instructions: 'System audio control.\n\n· Windows: master volume works with no dependencies; per-app volume needs nircmd.exe on the PATH (list/outputs use AudioDeviceCmdlets).\n· Linux: needs pactl (PipeWire/PulseAudio).\n· macOS: supports master volume and mic via osascript; per-app volume and output switching are not supported by the system.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -56,7 +57,7 @@ export class AudioMixerPlugin {
                     id: 'app-volume',
                     name: 'Volumen de app',
                     description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)',
-                    i18n: { es: { name: 'Volumen de app', description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)' }, en: { name: 'Volumen de app', description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Volumen de app', description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)' }, en: { name: 'App volume', description: 'Set the volume (0-100) or mute of an app (or master if omitted)' } },
                     icon: 'SlidersHorizontal',
                     schema: {
                         type: 'object',
@@ -66,7 +67,8 @@ export class AudioMixerPlugin {
                                 title: 'Aplicación',
                                 description: 'Nombre del proceso (ej. spotify.exe, firefox). Si se omite, se usa el volumen maestro.',
                                 ui: { component: 'input', type: 'text', placeholder: 'spotify.exe' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Aplicación', 'description': 'Nombre del proceso (ej. spotify.exe, firefox). Si se omite, se usa el volumen maestro.', 'placeholder': 'spotify.exe' }, en: { 'title': 'Application', 'description': 'Process name (e.g. spotify.exe, firefox). If omitted, the master volume is used.', 'placeholder': 'spotify.exe' } },},
                             volume: {
                                 type: 'number',
                                 title: 'Volumen (0-100)',
@@ -74,7 +76,8 @@ export class AudioMixerPlugin {
                                 minimum: 0,
                                 maximum: 100,
                                 ui: { component: 'input', type: 'number', min: 0, max: 100, placeholder: '50' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Volumen (0-100)', 'description': 'Nivel de volumen deseado', 'placeholder': '50' }, en: { 'title': 'Volume (0-100)', 'description': 'Desired volume level', 'placeholder': '50' } },},
                             mute: {
                                 type: 'string',
                                 title: 'Silencio',
@@ -88,7 +91,8 @@ export class AudioMixerPlugin {
                                         { value: 'toggle', label: 'Alternar' }
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Silencio', 'description': 'true silencia, false reactiva, toggle alterna. Si se omite no se toca el silencio.', 'options': { 'true': 'Silenciar', 'false': 'Reactivar', 'toggle': 'Alternar' } }, en: { 'title': 'Mute', 'description': 'true mutes, false unmutes, toggle switches. If omitted mute is untouched.', 'options': { 'true': 'Mute', 'false': 'Unmute', 'toggle': 'Toggle' } } },}
                         }
                     }
                 },
@@ -96,7 +100,7 @@ export class AudioMixerPlugin {
                     id: 'output-switch',
                     name: 'Cambiar salida',
                     description: 'Lista los dispositivos de salida o fija el predeterminado',
-                    i18n: { es: { name: 'Cambiar salida', description: 'Lista los dispositivos de salida o fija el predeterminado' }, en: { name: 'Cambiar salida', description: 'Lista los dispositivos de salida o fija el predeterminado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cambiar salida', description: 'Lista los dispositivos de salida o fija el predeterminado' }, en: { name: 'Switch output', description: 'List output devices or set the default one' } },
                     icon: 'Speaker',
                     surface: 'control',
                     component: 'audio-control',
@@ -108,14 +112,16 @@ export class AudioMixerPlugin {
                                 title: 'Dispositivo',
                                 description: 'Nombre o ID del dispositivo a usar. Si se omite, solo se listan los disponibles.',
                                 ui: { component: 'input', type: 'text', placeholder: '(vacío = listar)' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Dispositivo', 'description': 'Nombre o ID del dispositivo a usar. Si se omite, solo se listan los disponibles.', 'placeholder': '(vacío = listar)' }, en: { 'title': 'Device', 'description': 'Name or ID of the device to use. If omitted, only the available ones are listed.', 'placeholder': '(empty = list)' } },},
                             carouselMs: {
                                 type: 'number',
                                 title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los dispositivos cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los dispositivos cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate devices every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         }
                     }
                 },
@@ -123,11 +129,11 @@ export class AudioMixerPlugin {
                     id: 'mic-mute',
                     name: 'Silenciar micro',
                     description: 'Silencia, reactiva o alterna el micrófono predeterminado',
-                    i18n: { es: { name: 'Silenciar micro', description: 'Silencia, reactiva o alterna el micrófono predeterminado' }, en: { name: 'Silenciar micro', description: 'Silencia, reactiva o alterna el micrófono predeterminado' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Silenciar micro', description: 'Silencia, reactiva o alterna el micrófono predeterminado' }, en: { name: 'Mute mic', description: 'Mute, unmute or toggle the default microphone' } },
                     icon: 'MicOff',
                     surface: 'control',
                     component: 'audio-control',
-                    variables: [{ name: 'audioMicMuted', type: 'bool', label: 'Micro silenciado' }],
+                    variables: [{ name: 'audioMicMuted', type: 'bool', label: 'Micro silenciado', i18n: { es: { label: 'Micro silenciado' }, en: { label: 'Muted mic' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -136,7 +142,8 @@ export class AudioMixerPlugin {
                                 title: 'Silenciado',
                                 description: 'Estado deseado. Si se omite, se alterna.',
                                 ui: { component: 'switch' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Silenciado', 'description': 'Estado deseado. Si se omite, se alterna.' }, en: { 'title': 'Muted', 'description': 'Desired state. If omitted, it is toggled.' } },}
                         }
                     }
                 },
@@ -144,7 +151,7 @@ export class AudioMixerPlugin {
                     id: 'get-levels',
                     name: 'Ver niveles',
                     description: 'Devuelve los niveles actuales (reales si el sistema lo permite)',
-                    i18n: { es: { name: 'Ver niveles', description: 'Devuelve los niveles actuales (reales si el sistema lo permite)' }, en: { name: 'Ver niveles', description: 'Devuelve los niveles actuales (reales si el sistema lo permite)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ver niveles', description: 'Devuelve los niveles actuales (reales si el sistema lo permite)' }, en: { name: 'View levels', description: 'Return the current levels (real ones when the system allows it)' } },
                     icon: 'Activity',
                     schema: { type: 'object', properties: {} }
                 },
@@ -152,7 +159,7 @@ export class AudioMixerPlugin {
                     id: 'volume-control',
                     name: 'Control de volumen',
                     description: 'Muestra un control de volumen en la tecla (arco en 1×1, sliders al redimensionar). Solo se representa en modo libre; en modo Fija la tecla se ve normal.',
-                    i18n: { es: { name: 'Control de volumen', description: 'Muestra un control de volumen en la tecla (arco en 1×1, sliders al redimensionar). Solo se representa en modo libre; en modo Fija la tecla se ve normal.' }, en: { name: 'Control de volumen', description: 'Muestra un control de volumen en la tecla (arco en 1×1, sliders al redimensionar). Solo se representa en modo libre; en modo Fija la tecla se ve normal.' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Control de volumen', description: 'Muestra un control de volumen en la tecla (arco en 1×1, sliders al redimensionar). Solo se representa en modo libre; en modo Fija la tecla se ve normal.' }, en: { name: 'Volume control', description: 'Show a volume control on the key (arc on 1x1, sliders when resized). Only rendered in free mode; on a Fixed key it looks like a normal key.' } },
                     icon: 'SlidersHorizontal',
                     surface: 'control',
                     component: 'volume-range',

@@ -214,10 +214,10 @@ class BunDeckDaemon {
       const db = new DatabaseService();
       const r = ensureDefaultProfile(db);
       if (!r) {
-        console.log('ℹ️ Default profile dismissed by user, skipping');
+        console.log('ℹ️ Seed profiles dismissed by user, skipping');
         return;
       }
-      console.log(`✅ Default profile ready: ${r.profileId} (deck=${r.deckPageId}, mini=${r.miniPageId}, neo=${r.neoPageId}, xl=${r.xlPageId}, libre=${r.freePageId}${r.seeded ? ', seeded' : ''})`);
+      console.log(`✅ Seed profiles ready: ${r.profileIds.join(', ')} (default deck=${r.deckPageId}, mini=${r.miniPageId}, neo=${r.neoPageId}, xl=${r.xlPageId}, libre=${r.freePageId}${r.seeded ? ', seeded' : ''})`);
     } catch (error) {
       console.error('❌ Failed to initialize default profile:', error);
     }

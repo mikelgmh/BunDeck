@@ -66,8 +66,9 @@ export class ShadowplayPlugin {
         return {
             id: 'shadowplay',
             name: 'ShadowPlay (NVIDIA)',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Guarda la repetición instantánea y controla la grabación de NVIDIA Share con sus atajos',
+            i18n: { es: { name: 'ShadowPlay (NVIDIA)', description: 'Guarda la repetición instantánea y controla la grabación de NVIDIA Share con sus atajos', instructions: 'Para usar ShadowPlay:\n\n1. Abre NVIDIA App/GeForce Experience → Ajustes → Superposición dentro del juego (activada) y repetición instantánea (activada).\n2. Comprueba los atajos en Ajustes → Atajos de teclado (por defecto Alt+F9 grabar, Alt+F10 guardar repetición, Alt+Z overlay).\n3. Copia esos atajos en los ajustes de este plugin. Solo funciona en Windows con GPU NVIDIA y NVIDIA Share en ejecución.' }, en: { name: 'ShadowPlay (NVIDIA)', description: 'Save instant replay and control NVIDIA Share recording with its hotkeys', instructions: 'To use ShadowPlay:\n\n1. Open NVIDIA App/GeForce Experience → Settings → In-game overlay (on) and instant replay (on).\n2. Check the shortcuts in Settings → Keyboard shortcuts (default Alt+F9 record, Alt+F10 save replay, Alt+Z overlay).\n3. Copy those shortcuts into this plugin settings. Windows only with NVIDIA GPU and NVIDIA Share running.' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'process'],
             settingsSchema: {
@@ -78,19 +79,22 @@ export class ShadowplayPlugin {
                         description: 'Atajo de "Guardar repetición instantánea" en GeForce Experience/NVIDIA App',
                         default: 'alt+f10',
                         ui: { component: 'input', type: 'text', placeholder: 'alt+f10' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Atajo de guardar repetición', 'description': 'Atajo de "Guardar repetición instantánea" en GeForce Experience/NVIDIA App', 'placeholder': 'alt+f10' }, en: { 'title': 'Save replay hotkey', 'description': '"Save instant replay" shortcut in GeForce Experience/NVIDIA App', 'placeholder': 'alt+f10' } },},
                     recordHotkey: {
                         type: 'string', title: 'Atajo de grabar',
                         description: 'Atajo de "Iniciar/detener grabación"',
                         default: 'alt+f9',
                         ui: { component: 'input', type: 'text', placeholder: 'alt+f9' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Atajo de grabar', 'description': 'Atajo de "Iniciar/detener grabación"', 'placeholder': 'alt+f9' }, en: { 'title': 'Record hotkey', 'description': '"Start/stop recording" shortcut', 'placeholder': 'alt+f9' } },},
                     overlayHotkey: {
                         type: 'string', title: 'Atajo del overlay',
                         description: 'Atajo para abrir el overlay (Alt+Z por defecto)',
                         default: 'alt+z',
                         ui: { component: 'input', type: 'text', placeholder: 'alt+z' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Atajo del overlay', 'description': 'Atajo para abrir el overlay (Alt+Z por defecto)', 'placeholder': 'alt+z' }, en: { 'title': 'Overlay hotkey', 'description': 'Shortcut to open the overlay (Alt+Z by default)', 'placeholder': 'alt+z' } },}
                 }
             },
             instructions: 'Para usar ShadowPlay:\n\n1. Abre NVIDIA App/GeForce Experience → Ajustes → Superposición dentro del juego (activada) y repetición instantánea (activada).\n2. Comprueba los atajos en Ajustes → Atajos de teclado (por defecto Alt+F9 grabar, Alt+F10 guardar repetición, Alt+Z overlay).\n3. Copia esos atajos en los ajustes de este plugin. Solo funciona en Windows con GPU NVIDIA y NVIDIA Share en ejecución.',
@@ -98,11 +102,12 @@ export class ShadowplayPlugin {
                 {
                     id: 'instant-replay-save', name: 'Guardar repetición', icon: 'History',
                     description: 'Guarda los últimos minutos (repetición instantánea)',
-                    i18n: { es: { name: 'Guardar repetición', description: 'Guarda los últimos minutos (repetición instantánea)' }, en: { name: 'Guardar repetición', description: 'Guarda los últimos minutos (repetición instantánea)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar repetición', description: 'Guarda los últimos minutos (repetición instantánea)' }, en: { name: 'Save replay', description: 'Save the last minutes (instant replay)' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+f10' } }
+                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+f10' } ,
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'alt+f10' }, en: { 'title': 'Hotkey', 'description': 'If omitted uses the settings one', 'placeholder': 'alt+f10' } },}
                         },
                         required: []
                     }
@@ -110,11 +115,12 @@ export class ShadowplayPlugin {
                 {
                     id: 'toggle-record', name: 'Iniciar / detener grabación', icon: 'CircleDot',
                     description: 'Alterna la grabación de NVIDIA Share',
-                    i18n: { es: { name: 'Iniciar / detener grabación', description: 'Alterna la grabación de NVIDIA Share' }, en: { name: 'Iniciar / detener grabación', description: 'Alterna la grabación de NVIDIA Share' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Iniciar / detener grabación', description: 'Alterna la grabación de NVIDIA Share' }, en: { name: 'Start / stop recording', description: 'Toggle NVIDIA Share recording' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+f9' } }
+                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+f9' } ,
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'alt+f9' }, en: { 'title': 'Hotkey', 'description': 'If omitted uses the settings one', 'placeholder': 'alt+f9' } },}
                         },
                         required: []
                     }
@@ -122,11 +128,12 @@ export class ShadowplayPlugin {
                 {
                     id: 'toggle-overlay', name: 'Abrir overlay', icon: 'Layers',
                     description: 'Abre el overlay de NVIDIA Share',
-                    i18n: { es: { name: 'Abrir overlay', description: 'Abre el overlay de NVIDIA Share' }, en: { name: 'Abrir overlay', description: 'Abre el overlay de NVIDIA Share' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir overlay', description: 'Abre el overlay de NVIDIA Share' }, en: { name: 'Open overlay', description: 'Open the NVIDIA Share overlay' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+z' } }
+                            hotkey: { type: 'string', title: 'Atajo', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'text', placeholder: 'alt+z' } ,
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'alt+z' }, en: { 'title': 'Hotkey', 'description': 'If omitted uses the settings one', 'placeholder': 'alt+z' } },}
                         },
                         required: []
                     }
@@ -134,7 +141,7 @@ export class ShadowplayPlugin {
                 {
                     id: 'check-status', name: 'Comprobar NVIDIA Share', icon: 'Activity',
                     description: 'Comprueba si NVIDIA Share está en ejecución',
-                    i18n: { es: { name: 'Comprobar NVIDIA Share', description: 'Comprueba si NVIDIA Share está en ejecución' }, en: { name: 'Comprobar NVIDIA Share', description: 'Comprueba si NVIDIA Share está en ejecución' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Comprobar NVIDIA Share', description: 'Comprueba si NVIDIA Share está en ejecución' }, en: { name: 'Check NVIDIA Share', description: 'Check whether NVIDIA Share is running' } },
                     surface: 'control',
                     component: 'stream-studio',
                     schema: { type: 'object', properties: {}, required: [] }

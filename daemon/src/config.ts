@@ -1,4 +1,5 @@
 import { join } from 'path';
+import { existsSync } from 'fs';
 
 function parsePort(value: string | undefined, fallback: number): number {
   const n = Number(value);
@@ -55,6 +56,20 @@ if (process.env.BUNDECK_LOG_BIND === '1' || process.env.DEV_MODE === 'true') {
 //
 // Canónico: %APPDATA%/BunDeck/data (instalado).
 // En dev (<repo>/data) la ruta deriva del checkout.
+// Migración pre-rebrand: si el dir canónico aún no tiene db.sqlite pero existe
+// %APPDATA%/LibreDeck/data/db.sqlite (instalaciones anteriores al rename), se
+// reutiliza ese dir para no arrancar con una DB vacía silenciosa.
+function libreDeckLegacyDataDir(): string | null {
+  try {
+    let base: string | undefined;
+    if (process.platform === 'win32') base = process.env.APPDATA || process.env.LOCALAPPDATA;
+    else base = process.env.HOME ? join(process.env.HOME, '.local', 'share') : undefined;
+    if (!base) return null;
+    const dir = join(base, 'LibreDeck', 'data');
+    return dir;
+  } catch { return null; }
+}
+
 export function resolveDataDir(): string {
   const custom = envCompat('DATA_DIR');
   if (custom) return custom;
@@ -64,7 +79,18 @@ export function resolveDataDir(): string {
   const isInstalled = execPath.includes('Program Files') || execPath.includes('Program Files (x86)') || execPath.includes('bundeck');
   if (isInstalled) {
     const base = process.env.APPDATA || process.env.LOCALAPPDATA || process.cwd();
-    return join(base, 'BunDeck', 'data');
+    const canonical = join(base, 'BunDeck', 'data');
+    // Solo si el canónico está vacío de DB y hay legado con datos: reutilizar
+    // el legado evita la "DB vacía silenciosa" tras el rebrand.
+    try {
+      const legacy = libreDeckLegacyDataDir();
+      if (
+        legacy &&
+        !existsSync(join(canonical, 'db.sqlite')) &&
+        existsSync(join(legacy, 'db.sqlite'))
+      ) return legacy;
+    } catch { /* sin fs: canónico */ }
+    return canonical;
   }
   // Dev: daemon/src -> ../../data (projectRoot/data) absoluto, no relativo
   return join(import.meta.dir, '..', '..', 'data');

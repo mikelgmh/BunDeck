@@ -43,8 +43,9 @@ export class SoundboardPlugin {
         return {
             id: 'soundboard',
             name: 'Soundboard',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Reproduce efectos de sonido locales (wav/mp3) para tu directo',
+            i18n: { es: { name: 'Soundboard', description: 'Reproduce efectos de sonido locales (wav/mp3) para tu directo', instructions: 'Cómo usar la soundboard:\n\n1. Copia tus audios (.wav recomendado, también .mp3/.ogg) en la carpeta de sonidos (por defecto <datos>/sounds; la crea la acción "Listar sonidos" si no existe).\n2. En el botón usa "Reproducir sonido" con el nombre del archivo (ej. "aplausos.wav").\n3. Consejo: .wav funciona en todos los sistemas sin instalar nada; para .mp3 en Windows se abre tu reproductor habitual.' }, en: { name: 'Soundboard', description: 'Play local sound effects (wav/mp3) for your stream', instructions: 'How to use the soundboard:\n\n1. Copy your audio files (.wav recommended, also .mp3/.ogg) into the sounds folder (default <data>/sounds; the "List sounds" action creates it if missing).\n2. On the button use "Play sound" with the file name (e.g. "applause.wav").\n3. Tip: .wav works on every system with nothing to install; for .mp3 on Windows your default player opens.' } },
             author: 'BunDeck',
             permissions: ['filesystem', 'process'],
             settingsSchema: {
@@ -54,13 +55,15 @@ export class SoundboardPlugin {
                         type: 'string', title: 'Carpeta de sonidos',
                         description: 'Carpeta con tus audios (por defecto <datos>/sounds). Los parámetros tienen prioridad.',
                         ui: { component: 'input', type: 'text', placeholder: '<datos>/sounds' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Carpeta de sonidos', 'description': 'Carpeta con tus audios (por defecto <datos>/sounds). Los parámetros tienen prioridad.', 'placeholder': '<datos>/sounds' }, en: { 'title': 'Sounds folder', 'description': 'Folder with your audio files (default <data>/sounds). Parameters take priority.', 'placeholder': '<data>/sounds' } },},
                     defaultVolume: {
                         type: 'number', title: 'Volumen por defecto (%)',
                         description: '0–100. Solo se aplica en reproductores que lo soporten (Linux/macOS).',
                         default: 100, minimum: 0, maximum: 100,
                         ui: { component: 'input', type: 'number', placeholder: '100' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Volumen por defecto (%)', 'description': '0–100. Solo se aplica en reproductores que lo soporten (Linux/macOS).', 'placeholder': '100' }, en: { 'title': 'Default volume (%)', 'description': '0–100. Only applies to players that support it (Linux/macOS).', 'placeholder': '100' } },}
                 }
             },
             instructions: 'Cómo usar la soundboard:\n\n1. Copia tus audios (.wav recomendado, también .mp3/.ogg) en la carpeta de sonidos (por defecto <datos>/sounds; la crea la acción "Listar sonidos" si no existe).\n2. En el botón usa "Reproducir sonido" con el nombre del archivo (ej. "aplausos.wav").\n3. Consejo: .wav funciona en todos los sistemas sin instalar nada; para .mp3 en Windows se abre tu reproductor habitual.',
@@ -68,21 +71,25 @@ export class SoundboardPlugin {
                 {
                     id: 'play', name: 'Reproducir sonido', icon: 'Play',
                     description: 'Reproduce un archivo de audio local',
-                    i18n: { es: { name: 'Reproducir sonido', description: 'Reproduce un archivo de audio local' }, en: { name: 'Reproducir sonido', description: 'Reproduce un archivo de audio local' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Reproducir sonido', description: 'Reproduce un archivo de audio local' }, en: { name: 'Play sound', description: 'Play a local audio file' } },
                     surface: 'control',
                     component: 'soundboard',
                     schema: {
                         type: 'object',
                         properties: {
-                            file: { type: 'string', title: 'Archivo', description: 'Nombre (dentro de la carpeta de sonidos) o ruta completa', ui: { component: 'input', type: 'text', placeholder: 'aplausos.wav' } },
-                            volume: { type: 'number', title: 'Volumen (%)', description: '0–100 (Linux/macOS; en Windows se ignora)', minimum: 0, maximum: 100, ui: { component: 'input', type: 'number', placeholder: '100' } },
-                            soundsDir: { type: 'string', title: 'Carpeta de sonidos', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'text', placeholder: '(la de los ajustes)' } },
+                            file: { type: 'string', title: 'Archivo', description: 'Nombre (dentro de la carpeta de sonidos) o ruta completa', ui: { component: 'input', type: 'text', placeholder: 'aplausos.wav' } ,
+                                i18n: { es: { 'title': 'Archivo', 'description': 'Nombre (dentro de la carpeta de sonidos) o ruta completa', 'placeholder': 'aplausos.wav' }, en: { 'title': 'File', 'description': 'Name (inside the sounds folder) or full path', 'placeholder': 'aplausos.wav' } },},
+                            volume: { type: 'number', title: 'Volumen (%)', description: '0–100 (Linux/macOS; en Windows se ignora)', minimum: 0, maximum: 100, ui: { component: 'input', type: 'number', placeholder: '100' } ,
+                                i18n: { es: { 'title': 'Volumen (%)', 'description': '0–100 (Linux/macOS; en Windows se ignora)', 'placeholder': '100' }, en: { 'title': 'Volume (%)', 'description': '0–100 (Linux/macOS; ignored on Windows)', 'placeholder': '100' } },},
+                            soundsDir: { type: 'string', title: 'Carpeta de sonidos', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'text', placeholder: '(la de los ajustes)' } ,
+                                i18n: { es: { 'title': 'Carpeta de sonidos', 'description': 'Si se omite usa la de los ajustes', 'placeholder': '(la de los ajustes)' }, en: { 'title': 'Sounds folder', 'description': 'If omitted uses the settings one', 'placeholder': '(the one in settings)' } },},
                             carouselMs: {
                                 type: 'number', title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los sonidos cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los sonidos cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate sounds every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: ['file']
                     }
@@ -90,23 +97,24 @@ export class SoundboardPlugin {
                 {
                     id: 'stop', name: 'Detener sonido', icon: 'Square',
                     description: 'Detiene la reproducción iniciada por este plugin',
-                    i18n: { es: { name: 'Detener sonido', description: 'Detiene la reproducción iniciada por este plugin' }, en: { name: 'Detener sonido', description: 'Detiene la reproducción iniciada por este plugin' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Detener sonido', description: 'Detiene la reproducción iniciada por este plugin' }, en: { name: 'Stop sound', description: 'Stop playback started by this plugin' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 },
                 {
                     id: 'set-output', name: 'Ver salida de audio', icon: 'Speaker',
                     description: 'Muestra qué salida de audio usa el sistema (informativo)',
-                    i18n: { es: { name: 'Ver salida de audio', description: 'Muestra qué salida de audio usa el sistema (informativo)' }, en: { name: 'Ver salida de audio', description: 'Muestra qué salida de audio usa el sistema (informativo)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ver salida de audio', description: 'Muestra qué salida de audio usa el sistema (informativo)' }, en: { name: 'View audio output', description: 'Show which audio output the system uses (informational)' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 },
                 {
                     id: 'list-sounds', name: 'Listar sonidos', icon: 'ListMusic',
                     description: 'Lista los audios disponibles en la carpeta de sonidos',
-                    i18n: { es: { name: 'Listar sonidos', description: 'Lista los audios disponibles en la carpeta de sonidos' }, en: { name: 'Listar sonidos', description: 'Lista los audios disponibles en la carpeta de sonidos' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar sonidos', description: 'Lista los audios disponibles en la carpeta de sonidos' }, en: { name: 'List sounds', description: 'List the audio files available in the sounds folder' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            soundsDir: { type: 'string', title: 'Carpeta de sonidos', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'text', placeholder: '(la de los ajustes)' } }
+                            soundsDir: { type: 'string', title: 'Carpeta de sonidos', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'text', placeholder: '(la de los ajustes)' } ,
+                                i18n: { es: { 'title': 'Carpeta de sonidos', 'description': 'Si se omite usa la de los ajustes', 'placeholder': '(la de los ajustes)' }, en: { 'title': 'Sounds folder', 'description': 'If omitted uses the settings one', 'placeholder': '(the one in settings)' } },}
                         },
                         required: []
                     }

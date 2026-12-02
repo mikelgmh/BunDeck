@@ -943,9 +943,29 @@ export class StreamDeckDriver {
     this.keyWriteMsTotal += ms;
   }
 
-  async testStreamDeck(): Promise<void> {    if (!this.streamDeck) {
+  async testStreamDeck(): Promise<void> {
+    if (!this.streamDeck) {
       console.log('❌ StreamDeck not connected, cannot run test');
       return;
+    }
+
+    // Página previa al test (sesión HW; fallback al global si aún no hay
+    // sesión): el test pinta colores planos por HID y DEBE restaurarla al
+    // terminar, falle o no a mitad (try/finally).
+    let restorePageId: string | null = null;
+    try {
+      restorePageId = this.getSessionView().pageId;
+    } catch {
+      restorePageId = null;
+    }
+    if (!restorePageId) {
+      try {
+        const { DatabaseService } = await import('../db');
+        const raw = new DatabaseService().getSetting('current.page_id');
+        restorePageId = raw && raw !== 'null' && raw !== '' ? raw : null;
+      } catch {
+        restorePageId = null;
+      }
     }
 
     console.log('🧪 Running StreamDeck color test...');
@@ -963,17 +983,22 @@ export class StreamDeckDriver {
         await new Promise<void>((resolve) => setTimeout(resolve, 350));
       }
       console.log('✅ StreamDeck color test completed, restoring page...');
-    } catch (error) {
-      console.error('❌ Error during StreamDeck test:', error);
-    }
-    // Restaurar la página actual tras el test
-    try {
-      const view = this.getSessionView();
-      if (view.pageId) {
-        await this.updateFromPage(view.pageId);
+    } finally {
+      // Restaurar la página original: los colores planos del test no pasan
+      // por `paintedKeySigs`, así que sin invalidar el diff el repintado
+      // posterior omitiría todas las teclas (firmas "sin cambios") y el deck
+      // se quedaría de un solo color. Se fuerza repintado completo.
+      try {
+        this.paintedKeySigs.clear();
+        this.lastPaintedPageId = null;
+        if (restorePageId) {
+          await this.updateFromPage(restorePageId, { force: true });
+        } else {
+          console.warn('⚠️ StreamDeck test: sin página previa que restaurar');
+        }
+      } catch (error) {
+        console.error('❌ Failed to restore StreamDeck after test:', error);
       }
-    } catch (error) {
-      console.error('❌ Failed to restore StreamDeck after test:', error);
     }
   }
 

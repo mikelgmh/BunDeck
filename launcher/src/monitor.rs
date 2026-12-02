@@ -248,11 +248,78 @@ fn hide_console(cmd: &mut std::process::Command) {
 /// No bloquea: devuelve inmediatamente tras lanzar el hijo detached.
 /// Devuelve líneas de registro para la UI y si se intentó un arranque
 /// (para que la UI marque "arrancando" en vez de "detenido" durante el boot).
+/// Versión que DEBERÍA estar en línea según `active.json` (con recovery ante
+/// fichero corrupto). None = instalación legacy sin layout gestionado: no se
+/// puede juzgar mismatch (cualquier daemon vale).
+pub fn expected_daemon_version() -> Option<String> {
+    let root = super::updater::install_root();
+    super::updater::active_version_or_recover(&root)
+        .or_else(|| super::updater::active_version(&root))
+}
+
+/// Decisión pura (testeable): ¿hay que reiniciar el daemon porque la API
+/// responde una versión distinta de la esperada (zombie viejo/ajeno ocupando
+/// los puertos)? `installed=None` = API caída o sin versión: no es mismatch,
+/// es arranque normal.
+pub fn daemon_needs_respawn_for_mismatch(
+    expected: Option<&str>,
+    installed: Option<&str>,
+) -> bool {
+    match (expected, installed) {
+        (Some(exp), Some(inst)) => exp != inst,
+        _ => false,
+    }
+}
+
+/// Espera a que API + frontend embebido respondan Ok (para no abrir el
+/// navegador a ciegas contra un zombie o un daemon a medio arrancar).
+/// Devuelve true si quedó listo antes del timeout.
+pub fn wait_for_dashboard_ready(timeout_secs: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    while Instant::now() < deadline {
+        let api_ok = check_api(api_port()).state == State::Ok;
+        let front_ok = check_managed_frontend(frontend_port()).state == State::Ok;
+        if api_ok && front_ok {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    check_api(api_port()).state == State::Ok
+        && check_managed_frontend(frontend_port()).state == State::Ok
+}
+
+/// Decisión pura (testeable): ¿se puede abrir el panel ya?
+/// Solo con API Ok (+ frontend embebido Ok, salvo dev donde vale Astro).
+pub fn dashboard_ready_to_open(api_ok: bool, frontend_ok: bool, dev_mode: bool) -> bool {
+    if dev_mode {
+        api_ok && frontend_ok
+    } else {
+        api_ok && frontend_ok
+    }
+}
+
 pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
     let mut log = Vec::new();
     if check_api(api_port()).state == State::Ok {
-        log.push("Daemon ya en línea, no se spawnea.".to_string());
-        return (log, false);
+        // Anti-zombie: la API responde, pero ¿es la versión correcta? Un daemon
+        // viejo (tras desinstalar 1.30 e instalar 1.31) o ajeno (dev en los
+        // mismos puertos) responde /health igual. Si la versión no coincide
+        // con active.json, se apaga y se respawnea el correcto AQUÍ (sin
+        // esperar al update-check diferido ni a tener red).
+        let expected = expected_daemon_version();
+        let installed = installed_version();
+        if daemon_needs_respawn_for_mismatch(expected.as_deref(), installed.as_deref()) {
+            log.push(format!(
+                "Zombie detectado: la API responde v{} pero la activa es v{}; reiniciando daemon correcto.",
+                installed.as_deref().unwrap_or("?"),
+                expected.as_deref().unwrap_or("?")
+            ));
+            let _ = shutdown_daemon();
+            wait_for_api_down();
+        } else {
+            log.push("Daemon ya en línea, no se spawnea.".to_string());
+            return (log, false);
+        }
     }
     // OJO: el launcher instalado/gestionado NUNCA spawnea `bun run
     // server.ts`. Un cwd heredado del repo (terminal, helper del updater
@@ -954,6 +1021,38 @@ mod tests {
     fn update_flag_is_off_by_default() {
         use std::sync::atomic::Ordering;
         assert!(!UPDATE_IN_PROGRESS.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn mismatch_solo_con_versiones_distintas_conocidas() {
+        // Zombie viejo/ajeno: respawn.
+        assert!(daemon_needs_respawn_for_mismatch(
+            Some("1.31.0"),
+            Some("1.30.0")
+        ));
+        // Al día: no tocar.
+        assert!(!daemon_needs_respawn_for_mismatch(
+            Some("1.31.0"),
+            Some("1.31.0")
+        ));
+        // API caída o instalación legacy sin activa: arranque normal, no mismatch.
+        assert!(!daemon_needs_respawn_for_mismatch(
+            Some("1.31.0"),
+            None
+        ));
+        assert!(!daemon_needs_respawn_for_mismatch(None, Some("1.30.0")));
+        assert!(!daemon_needs_respawn_for_mismatch(None, None));
+    }
+
+    #[test]
+    fn dashboard_solo_se_abre_con_api_y_frontend_ok() {
+        // Anti-zombie: sin API Ok no se abre el navegador (nada de URL ciega
+        // a localhost:3002 que deje "navegador abierto pero desconectado").
+        assert!(!dashboard_ready_to_open(false, false, false));
+        assert!(!dashboard_ready_to_open(true, false, false));
+        assert!(!dashboard_ready_to_open(false, true, false));
+        assert!(dashboard_ready_to_open(true, true, false));
+        assert!(dashboard_ready_to_open(true, true, true));
     }
 
     /// El fallback por cwd nunca debe colar el repo del desarrollador en

@@ -132,8 +132,9 @@ export class CalendarPlugin {
         return {
             id: 'calendar',
             name: 'Calendario',
-            version: '1.1.1',
+            version: '1.1.3',
             description: 'Próximo evento, cuenta atrás y apertura (ICS local o Google Calendar)',
+            i18n: { es: { name: 'Calendario', description: 'Próximo evento, cuenta atrás y apertura (ICS local o Google Calendar)', instructions: 'Muestra tu próximo evento.\n\n· Opción A (sin internet): pon la ruta de un .ics local en los ajustes (o en cada acción).\n· Opción B: crea una API Key en Google Cloud con Calendar API activada y ponla junto al ID del calendario.\n· "Cuenta atrás" devuelve el tiempo restante en texto ("en 2 h y 15 min") para mostrarlo en el botón.' }, en: { name: 'Calendar', description: 'Next event, countdown and opening (local ICS or Google Calendar)', instructions: 'Show your next event.\n\n· Option A (offline): set a local .ics path in the settings (or on each action).\n· Option B: create an API Key in Google Cloud with the Calendar API enabled and set it next to the calendar ID.\n· "Countdown" returns the remaining time as text ("in 2 h 15 min") to show on the key.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -150,19 +151,22 @@ export class CalendarPlugin {
                         title: 'Archivo .ics',
                         description: 'Ruta a un calendario local en formato ICS (tiene prioridad sobre Google)',
                         ui: { component: 'input', type: 'text', placeholder: '/ruta/a/calendario.ics' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Archivo .ics', 'description': 'Ruta a un calendario local en formato ICS (tiene prioridad sobre Google)', 'placeholder': '/ruta/a/calendario.ics' }, en: { 'title': '.ics file', 'description': 'Path to a local calendar in ICS format (takes priority over Google)', 'placeholder': '/path/to/calendar.ics' } },},
                     googleApiKey: {
                         type: 'string',
                         title: 'Google API Key',
                         description: 'Clave de API de Google Cloud (Calendar API activada). Solo lee calendarios públicos o compartidos.',
                         ui: { component: 'input', type: 'password', placeholder: 'AIza…' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Clave API de Google', 'description': 'Clave de API de Google Cloud (Calendar API activada). Solo lee calendarios públicos o compartidos.', 'placeholder': 'AIza…' }, en: { 'title': 'Google API Key', 'description': 'Google Cloud API key (Calendar API enabled). Only reads public or shared calendars.', 'placeholder': 'AIza…' } },},
                     googleCalendarId: {
                         type: 'string',
                         title: 'ID de calendario Google',
                         description: 'Normalmente tu email de Google',
                         ui: { component: 'input', type: 'text', placeholder: 'tucorreo@gmail.com' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'ID de calendario Google', 'description': 'Normalmente tu email de Google', 'placeholder': 'tucorreo@gmail.com' }, en: { 'title': 'Google calendar ID', 'description': 'Normally your Google email', 'placeholder': 'youremail@gmail.com' } },}
                 }
             },
             instructions:
@@ -175,7 +179,7 @@ export class CalendarPlugin {
                     id: 'next-event',
                     name: 'Próximo evento',
                     description: 'Devuelve el próximo evento del calendario',
-                    i18n: { es: { name: 'Próximo evento', description: 'Devuelve el próximo evento del calendario' }, en: { name: 'Próximo evento', description: 'Devuelve el próximo evento del calendario' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Próximo evento', description: 'Devuelve el próximo evento del calendario' }, en: { name: 'Next event', description: 'Return the next calendar event' } },
                     icon: 'CalendarClock',
                     dynamic: true,
                     surface: 'control',
@@ -190,7 +194,8 @@ export class CalendarPlugin {
                                 title: 'Archivo .ics',
                                 description: 'Si se omite se usa el de los ajustes',
                                 ui: { component: 'input', type: 'text', placeholder: '(usa el de ajustes)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Archivo .ics', 'description': 'Si se omite se usa el de los ajustes', 'placeholder': '(usa el de ajustes)' }, en: { 'title': '.ics file', 'description': 'If omitted the settings one is used', 'placeholder': '(uses the settings one)' } },}
                         }
                     }
                 },
@@ -198,7 +203,7 @@ export class CalendarPlugin {
                     id: 'countdown',
                     name: 'Cuenta atrás',
                     description: 'Tiempo restante hasta el próximo evento (o el N-ésimo)',
-                    i18n: { es: { name: 'Cuenta atrás', description: 'Tiempo restante hasta el próximo evento (o el N-ésimo)' }, en: { name: 'Cuenta atrás', description: 'Tiempo restante hasta el próximo evento (o el N-ésimo)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cuenta atrás', description: 'Tiempo restante hasta el próximo evento (o el N-ésimo)' }, en: { name: 'Countdown', description: 'Time left until the next event (or the Nth one)' } },
                     icon: 'Hourglass',
                     dynamic: true,
                     pollMs: 60000,
@@ -213,12 +218,14 @@ export class CalendarPlugin {
                                 default: 0,
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', min: 0, placeholder: '0' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Nº de evento', 'description': '0 = próximo, 1 = siguiente, …', 'placeholder': '0' }, en: { 'title': 'Event number', 'description': '0 = upcoming, 1 = next, …', 'placeholder': '0' } },},
                             icsPath: {
                                 type: 'string',
                                 title: 'Archivo .ics',
                                 ui: { component: 'input', type: 'text', placeholder: '(usa el de ajustes)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Archivo .ics', 'placeholder': '(usa el de ajustes)' }, en: { 'title': '.ics file', 'placeholder': '(uses the settings one)' } },}
                         }
                     }
                 },
@@ -226,7 +233,7 @@ export class CalendarPlugin {
                     id: 'open-event',
                     name: 'Abrir evento',
                     description: 'Abre el enlace del próximo evento (o la URL indicada)',
-                    i18n: { es: { name: 'Abrir evento', description: 'Abre el enlace del próximo evento (o la URL indicada)' }, en: { name: 'Abrir evento', description: 'Abre el enlace del próximo evento (o la URL indicada)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir evento', description: 'Abre el enlace del próximo evento (o la URL indicada)' }, en: { name: 'Open event', description: 'Open the next event link (or the given URL)' } },
                     icon: 'ExternalLink',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
@@ -237,7 +244,8 @@ export class CalendarPlugin {
                                 title: 'URL',
                                 description: 'Si se omite se usa el enlace del próximo evento (hangout/URL del ICS)',
                                 ui: { component: 'input', type: 'text', placeholder: '(próximo evento)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'URL', 'description': 'Si se omite se usa el enlace del próximo evento (hangout/URL del ICS)', 'placeholder': '(próximo evento)' }, en: { 'title': 'URL', 'description': 'If omitted the next event link is used (hangout/ICS URL)', 'placeholder': '(next event)' } },}
                         }
                     }
                 },
@@ -245,7 +253,7 @@ export class CalendarPlugin {
                     id: 'today-count',
                     name: 'Eventos de hoy',
                     description: 'Cuántos eventos hay hoy (widget/contador, sin abrir nada)',
-                    i18n: { es: { name: 'Eventos de hoy', description: 'Cuántos eventos hay hoy (widget/contador, sin abrir nada)' }, en: { name: 'Eventos de hoy', description: 'Cuántos eventos hay hoy (widget/contador, sin abrir nada)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Eventos de hoy', description: 'Cuántos eventos hay hoy (widget/contador, sin abrir nada)' }, en: { name: 'Events today', description: 'How many events there are today (widget/counter, opens nothing)' } },
                     icon: 'CalendarDays',
                     dynamic: true,
                     pollMs: 300000,
@@ -257,7 +265,8 @@ export class CalendarPlugin {
                                 type: 'string',
                                 title: 'Archivo .ics',
                                 ui: { component: 'input', type: 'text', placeholder: '(usa el de ajustes)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Archivo .ics', 'placeholder': '(usa el de ajustes)' }, en: { 'title': '.ics file', 'placeholder': '(uses the settings one)' } },}
                         }
                     }
                 }

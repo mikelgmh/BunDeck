@@ -22,8 +22,9 @@ export class BrowserPlugin {
         return {
             id: 'browser',
             name: 'Browser Navigation',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Open URLs in the default system browser',
+            i18n: { es: { name: 'Navegación web', description: 'Abre URLs en el navegador predeterminado del sistema' }, en: { name: 'Browser Navigation', description: 'Open URLs in the default system browser' } },
             author: 'BunDeck',
             permissions: ['system', 'browser'],
             actions: [
@@ -31,7 +32,7 @@ export class BrowserPlugin {
                     id: 'open-url',
                     name: 'Open URL',
                     description: 'Open a URL in the default browser',
-                    i18n: { es: { name: 'Open URL', description: 'Open a URL in the default browser' }, en: { name: 'Open URL', description: 'Open a URL in the default browser' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir URL', description: 'Abre una URL en el navegador predeterminado' }, en: { name: 'Open URL', description: 'Open a URL in the default browser' } },
                     icon: 'Globe',
                     schema: {
                         type: 'object',
@@ -46,7 +47,8 @@ export class BrowserPlugin {
                                     type: 'url',
                                     placeholder: 'https://example.com'
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'URL', 'description': 'La URL a abrir', 'placeholder': 'https://example.com' }, en: { 'title': 'URL', 'description': 'The URL to open', 'placeholder': 'https://example.com' } },}
                         },
                         required: ['url']
                     }

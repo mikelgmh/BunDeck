@@ -122,8 +122,9 @@ export class MeetingsPlugin {
         return {
             id: 'meetings',
             name: 'Reuniones',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla Zoom, Teams y Meet: micro, cámara, compartir, salir y unirse',
+            i18n: { es: { name: 'Reuniones', description: 'Controla Zoom, Teams y Meet: micro, cámara, compartir, salir y unirse', instructions: 'Controla tu app de reuniones con hotkeys.\n\n1. Lleva la ventana de la reunión al frente (el hotkey se envía a la app activa).\n2. Usa "Control de reunión" con app (zoom/teams/meet) y comando (mute, camera, share, leave…).\n3. Si un comando no tiene preset, indica "hotkey" explícito o guárdalo como ajuste hotkey.<app>.<comando>.\n4. "Unirse a reunión" abre la URL de invitación en el navegador/app.' }, en: { name: 'Meetings', description: 'Control Zoom, Teams and Meet: mic, camera, share, leave and join', instructions: 'Control your meeting app with hotkeys.\n\n1. Bring the meeting window to the front (the hotkey is sent to the active app).\n2. Use "Meeting control" with app (zoom/teams/meet) and command (mute, camera, share, leave...).\n3. If a command has no preset, set an explicit "hotkey" or save it as hotkey.<app>.<command> setting.\n4. "Join meeting" opens the invite URL in the browser/app.' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'system', 'network'],
             instructions:
@@ -137,7 +138,7 @@ export class MeetingsPlugin {
                     id: 'control',
                     name: 'Control de reunión',
                     description: 'Envía un hotkey a Zoom/Teams/Meet (micro, cámara, compartir, salir…)',
-                    i18n: { es: { name: 'Control de reunión', description: 'Envía un hotkey a Zoom/Teams/Meet (micro, cámara, compartir, salir…)' }, en: { name: 'Control de reunión', description: 'Envía un hotkey a Zoom/Teams/Meet (micro, cámara, compartir, salir…)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Control de reunión', description: 'Envía un hotkey a Zoom/Teams/Meet (micro, cámara, compartir, salir…)' }, en: { name: 'Meeting control', description: 'Send a hotkey to Zoom/Teams/Meet (mic, camera, share, leave...)' } },
                     icon: 'Video',
                     surface: 'control',
                     component: 'voice-panel',
@@ -156,7 +157,8 @@ export class MeetingsPlugin {
                                         { value: 'meet', label: 'Google Meet' },
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Aplicación', 'options': { 'zoom': 'Zoom', 'teams': 'Microsoft Teams', 'meet': 'Google Meet' } }, en: { 'title': 'Application', 'options': { 'zoom': 'Zoom', 'teams': 'Microsoft Teams', 'meet': 'Google Meet' } } },},
                             command: {
                                 type: 'string',
                                 title: 'Comando',
@@ -175,26 +177,30 @@ export class MeetingsPlugin {
                                         { value: 'hand', label: 'Levantar mano' },
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Comando', 'options': { 'mute': 'Silenciar micro', 'unmute': 'Reactivar micro', 'camera': 'Cámara on/off', 'share': 'Compartir pantalla', 'leave': 'Salir de la reunión', 'join': 'Unirse (abre URL si se indica)', 'chat': 'Abrir chat', 'record': 'Grabar', 'hand': 'Levantar mano' } }, en: { 'title': 'Command', 'options': { 'mute': 'Mute mic', 'unmute': 'Unmute mic', 'camera': 'Camera on/off', 'share': 'Share screen', 'leave': 'Leave meeting', 'join': 'Join (opens URL if given)', 'chat': 'Open chat', 'record': 'Record', 'hand': 'Raise hand' } } },},
                             hotkey: {
                                 type: 'string',
                                 title: 'Hotkey personalizado',
                                 description: 'Si se indica, tiene prioridad sobre el preset (ej. "Ctrl+Shift+M")',
                                 ui: { component: 'input', type: 'text', placeholder: 'Ctrl+Shift+M' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Hotkey personalizado', 'description': 'Si se indica, tiene prioridad sobre el preset (ej. "Ctrl+Shift+M")', 'placeholder': 'Ctrl+Shift+M' }, en: { 'title': 'Custom hotkey', 'description': 'When given, takes priority over the preset (e.g. "Ctrl+Shift+M")', 'placeholder': 'Ctrl+Shift+M' } },},
                             url: {
                                 type: 'string',
                                 title: 'URL de invitación',
                                 description: 'Solo para "join": se abre antes de enviar el hotkey',
                                 ui: { component: 'input', type: 'text', placeholder: 'https://…' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'URL de invitación', 'description': 'Solo para "join": se abre antes de enviar el hotkey', 'placeholder': 'https://…' }, en: { 'title': 'Invite URL', 'description': 'Only for "join": opened before sending the hotkey', 'placeholder': 'https://…' } },},
                             carouselMs: {
                                 type: 'number',
                                 title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los comandos cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los comandos cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate commands every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: ['app', 'command']
                     }
@@ -203,7 +209,7 @@ export class MeetingsPlugin {
                     id: 'join',
                     name: 'Unirse a reunión',
                     description: 'Abre la URL de invitación en el navegador o la app',
-                    i18n: { es: { name: 'Unirse a reunión', description: 'Abre la URL de invitación en el navegador o la app' }, en: { name: 'Unirse a reunión', description: 'Abre la URL de invitación en el navegador o la app' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Unirse a reunión', description: 'Abre la URL de invitación en el navegador o la app' }, en: { name: 'Join meeting', description: 'Open the invite URL in the browser or app' } },
                     icon: 'PhoneIncoming',
                     schema: {
                         type: 'object',
@@ -212,7 +218,8 @@ export class MeetingsPlugin {
                                 type: 'string',
                                 title: 'URL de invitación',
                                 ui: { component: 'input', type: 'text', placeholder: 'https://zoom.us/j/… / https://teams.microsoft.com/… / https://meet.google.com/…' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'URL de invitación', 'placeholder': 'https://zoom.us/j/… / https://teams.microsoft.com/… / https://meet.google.com/…' }, en: { 'title': 'Invite URL', 'placeholder': 'https://zoom.us/j/… / https://teams.microsoft.com/… / https://meet.google.com/…' } },},
                             app: {
                                 type: 'string',
                                 title: 'Aplicación',
@@ -226,7 +233,8 @@ export class MeetingsPlugin {
                                         { value: 'meet', label: 'Google Meet' },
                                     ]
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Aplicación', 'description': 'Solo informativo (para el registro)', 'options': { 'zoom': 'Zoom', 'teams': 'Microsoft Teams', 'meet': 'Google Meet' } }, en: { 'title': 'Application', 'description': 'Informational only (for the log)', 'options': { 'zoom': 'Zoom', 'teams': 'Microsoft Teams', 'meet': 'Google Meet' } } },}
                         },
                         required: ['url']
                     }

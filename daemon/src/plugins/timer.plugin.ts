@@ -61,8 +61,9 @@ export class TimerPlugin {
         return {
             id: 'timer',
             name: 'Temporizador',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Pomodoro: inicia, detiene y consulta un temporizador de trabajo/descanso',
+            i18n: { es: { name: 'Temporizador', description: 'Pomodoro: inicia, detiene y consulta un temporizador de trabajo/descanso', instructions: 'Temporizador tipo Pomodoro.\n\n· "start" con mode work/break (usa los minutos de ajustes) o custom con "minutes".\n· "stop" lo detiene y guarda lo restante; "status" devuelve el tiempo restante.\n· Mientras corre emite "timer.tick" por WebSocket cada segundo (topic "timers") y "timer.finished" al terminar.' }, en: { name: 'Timer', description: 'Pomodoro: start, stop and check a work/break timer', instructions: 'Pomodoro-style timer.\n\n· "start" with mode work/break (uses the settings minutes) or custom with "minutes".\n· "stop" stops it and saves what is left; "status" returns the remaining time.\n· While running it emits "timer.tick" over WebSocket every second ("timers" topic) and "timer.finished" when done.' } },
             author: 'BunDeck',
             permissions: ['system'],
             settingsSchema: {
@@ -71,11 +72,13 @@ export class TimerPlugin {
                     workMinutes: {
                         type: 'number', title: 'Minutos de trabajo', default: 25, minimum: 1, maximum: 480,
                         ui: { component: 'input', type: 'number', min: 1, max: 480, placeholder: '25' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Minutos de trabajo', 'placeholder': '25' }, en: { 'title': 'Work minutes', 'placeholder': '25' } },},
                     breakMinutes: {
                         type: 'number', title: 'Minutos de descanso', default: 5, minimum: 1, maximum: 180,
                         ui: { component: 'input', type: 'number', min: 1, max: 180, placeholder: '5' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Minutos de descanso', 'placeholder': '5' }, en: { 'title': 'Break minutes', 'placeholder': '5' } },}
                 }
             },
             instructions:
@@ -88,7 +91,7 @@ export class TimerPlugin {
                     id: 'start',
                     name: 'Iniciar',
                     description: 'Inicia el temporizador (trabajo, descanso o personalizado)',
-                    i18n: { es: { name: 'Iniciar', description: 'Inicia el temporizador (trabajo, descanso o personalizado)' }, en: { name: 'Iniciar', description: 'Inicia el temporizador (trabajo, descanso o personalizado)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Iniciar', description: 'Inicia el temporizador (trabajo, descanso o personalizado)' }, en: { name: 'Start', description: 'Start the timer (work, break or custom)' } },
                     icon: 'Play',
                     surface: 'control',
                     component: 'pomodoro',
@@ -107,29 +110,34 @@ export class TimerPlugin {
                                         { value: 'custom', label: 'Personalizado' },
                                     ]
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Modo', 'options': { 'work': 'Trabajo', 'break': 'Descanso', 'custom': 'Personalizado' } }, en: { 'title': 'Mode', 'options': { 'work': 'Work', 'break': 'Break', 'custom': 'Custom' } } },},
                             workMinutes: {
                                 type: 'number', title: 'Minutos de trabajo',
                                 description: 'Si se omite se usa el de ajustes',
                                 minimum: 1, maximum: 480,
                                 ui: { component: 'input', type: 'number', min: 1, max: 480, placeholder: '25' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Minutos de trabajo', 'description': 'Si se omite se usa el de ajustes', 'placeholder': '25' }, en: { 'title': 'Work minutes', 'description': 'If omitted the settings one is used', 'placeholder': '25' } },},
                             breakMinutes: {
                                 type: 'number', title: 'Minutos de descanso',
                                 description: 'Si se omite se usa el de ajustes',
                                 minimum: 1, maximum: 180,
                                 ui: { component: 'input', type: 'number', min: 1, max: 180, placeholder: '5' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Minutos de descanso', 'description': 'Si se omite se usa el de ajustes', 'placeholder': '5' }, en: { 'title': 'Break minutes', 'description': 'If omitted the settings one is used', 'placeholder': '5' } },},
                             minutes: {
                                 type: 'number', title: 'Minutos (custom)',
                                 description: 'Duración para mode=custom',
                                 minimum: 1, maximum: 480,
                                 ui: { component: 'input', type: 'number', min: 1, max: 480, placeholder: '15' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Minutos (custom)', 'description': 'Duración para mode=custom', 'placeholder': '15' }, en: { 'title': 'Minutes (custom)', 'description': 'Duration for mode=custom', 'placeholder': '15' } },},
                             label: {
                                 type: 'string', title: 'Etiqueta',
                                 ui: { component: 'input', type: 'text', placeholder: 'Enfoque profundo' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Etiqueta', 'placeholder': 'Enfoque profundo' }, en: { 'title': 'Label', 'placeholder': 'Deep focus' } },}
                         }
                     }
                 },
@@ -137,7 +145,7 @@ export class TimerPlugin {
                     id: 'stop',
                     name: 'Detener',
                     description: 'Detiene el temporizador (guarda lo restante)',
-                    i18n: { es: { name: 'Detener', description: 'Detiene el temporizador (guarda lo restante)' }, en: { name: 'Detener', description: 'Detiene el temporizador (guarda lo restante)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Detener', description: 'Detiene el temporizador (guarda lo restante)' }, en: { name: 'Stop', description: 'Stop the timer (saves what is left)' } },
                     icon: 'Square',
                     surface: 'control',
                     component: 'pomodoro',
@@ -147,7 +155,7 @@ export class TimerPlugin {
                     id: 'status',
                     name: 'Estado',
                     description: 'Devuelve el estado y el tiempo restante',
-                    i18n: { es: { name: 'Estado', description: 'Devuelve el estado y el tiempo restante' }, en: { name: 'Estado', description: 'Devuelve el estado y el tiempo restante' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado', description: 'Devuelve el estado y el tiempo restante' }, en: { name: 'Status', description: 'Return the state and the remaining time' } },
                     icon: 'Hourglass',
                     surface: 'control',
                     component: 'pomodoro',

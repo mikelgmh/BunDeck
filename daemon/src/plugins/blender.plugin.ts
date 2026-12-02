@@ -84,17 +84,23 @@ export class BlenderPlugin {
     }
 
     public getManifest() {
+        const HOTKEY_EN: Record<string, string> = {
+            'Atajo personalizado para esta vista': 'Custom hotkey for this view',
+            'Atajo personalizado': 'Custom hotkey',
+        };
         const hotkeyProp = (description: string) => ({
             type: 'string',
             title: 'Atajo personalizado',
             description,
             ui: { component: 'input', type: 'text', placeholder: 'Vacío = usar preset' },
+            i18n: { es: { title: 'Atajo personalizado', description, placeholder: 'Vacío = usar preset' }, en: { title: 'Custom hotkey', description: HOTKEY_EN[description] ?? description, placeholder: 'Empty = use preset' } },
         })
         return {
             id: 'blender',
             name: 'Blender',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla Blender: vistas del viewport, render y guardado vía atajos configurables',
+            i18n: { es: { name: 'Blender', description: 'Controla Blender: vistas del viewport, render y guardado vía atajos configurables' }, en: { name: 'Blender', description: 'Control Blender: viewport views, render and save via configurable hotkeys' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'input'],
             actions: [
@@ -102,7 +108,7 @@ export class BlenderPlugin {
                     id: 'viewport',
                     name: 'Vista del viewport',
                     description: 'Cambia la vista 3D (frontal, cenital, cámara, sombreado…)',
-                    i18n: { es: { name: 'Vista del viewport', description: 'Cambia la vista 3D (frontal, cenital, cámara, sombreado…)' }, en: { name: 'Vista del viewport', description: 'Cambia la vista 3D (frontal, cenital, cámara, sombreado…)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Vista del viewport', description: 'Cambia la vista 3D (frontal, cenital, cámara, sombreado…)' }, en: { name: 'Viewport view', description: 'Change the 3D view (front, top, camera, shading...)' } },
                     icon: 'Box',
                     surface: 'control',
                     component: 'creative-tools',
@@ -128,7 +134,8 @@ export class BlenderPlugin {
                                         { value: 'shade-solid', label: 'Menú de sombreado (Z)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Vista', 'description': 'Vista a mostrar', 'options': { 'front': 'Frontal (Numpad 1)', 'back': 'Trasera (Ctrl+Numpad 1)', 'top': 'Cenital (Numpad 7)', 'bottom': 'Inferior (Ctrl+Numpad 7)', 'right': 'Derecha (Numpad 3)', 'left': 'Izquierda (Ctrl+Numpad 3)', 'camera': 'Cámara (Numpad 0)', 'toggle-perspective': 'Perspectiva/Orto (Numpad 5)', 'frame-all': 'Encuadrar todo (Inicio)', 'shade-solid': 'Menú de sombreado (Z)' } }, en: { 'title': 'View', 'description': 'View to show', 'options': { 'front': 'Front (Numpad 1)', 'back': 'Rear (Ctrl+Numpad 1)', 'top': 'Top (Numpad 7)', 'bottom': 'Bottom (Ctrl+Numpad 7)', 'right': 'Right (Numpad 3)', 'left': 'Left (Ctrl+Numpad 3)', 'camera': 'Camera (Numpad 0)', 'toggle-perspective': 'Perspective/Ortho (Numpad 5)', 'frame-all': 'Fit all (Home)', 'shade-solid': 'Shading menu (Z)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado para esta vista'),
                         },
                         required: ['view'],
@@ -138,7 +145,7 @@ export class BlenderPlugin {
                     id: 'render',
                     name: 'Renderizar',
                     description: 'Lanza o cancela un render (F12, Ctrl+F12)',
-                    i18n: { es: { name: 'Renderizar', description: 'Lanza o cancela un render (F12, Ctrl+F12)' }, en: { name: 'Renderizar', description: 'Lanza o cancela un render (F12, Ctrl+F12)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Renderizar', description: 'Lanza o cancela un render (F12, Ctrl+F12)' }, en: { name: 'Render', description: 'Start or cancel a render (F12, Ctrl+F12)' } },
                     icon: 'Image',
                     schema: {
                         type: 'object',
@@ -155,7 +162,8 @@ export class BlenderPlugin {
                                         { value: 'cancel-render', label: 'Cancelar render (Esc)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de render', 'options': { 'render-image': 'Renderizar imagen (F12)', 'render-animation': 'Renderizar animación (Ctrl+F12)', 'cancel-render': 'Cancelar render (Esc)' } }, en: { 'title': 'Operation', 'description': 'Render operation', 'options': { 'render-image': 'Render image (F12)', 'render-animation': 'Render animation (Ctrl+F12)', 'cancel-render': 'Cancel render (Esc)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -165,7 +173,7 @@ export class BlenderPlugin {
                     id: 'save',
                     name: 'Guardar',
                     description: 'Guarda el blend actual (Ctrl+S, incremental…)',
-                    i18n: { es: { name: 'Guardar', description: 'Guarda el blend actual (Ctrl+S, incremental…)' }, en: { name: 'Guardar', description: 'Guarda el blend actual (Ctrl+S, incremental…)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar', description: 'Guarda el blend actual (Ctrl+S, incremental…)' }, en: { name: 'Save', description: 'Save the current blend (Ctrl+S, incremental...)' } },
                     icon: 'Save',
                     schema: {
                         type: 'object',
@@ -182,7 +190,8 @@ export class BlenderPlugin {
                                         { value: 'save-incremental', label: 'Guardado incremental (Ctrl+Alt+S)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de guardado', 'options': { 'save': 'Guardar (Ctrl+S)', 'save-as': 'Guardar como (Mayús+Ctrl+S)', 'save-incremental': 'Guardado incremental (Ctrl+Alt+S)' } }, en: { 'title': 'Operation', 'description': 'Save operation', 'options': { 'save': 'Save (Ctrl+S)', 'save-as': 'Save as (Shift+Ctrl+S)', 'save-incremental': 'Incremental save (Ctrl+Alt+S)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -192,7 +201,7 @@ export class BlenderPlugin {
                     id: 'custom',
                     name: 'Atajo libre',
                     description: 'Envía cualquier atajo a Blender (para tus keymaps personalizados)',
-                    i18n: { es: { name: 'Atajo libre', description: 'Envía cualquier atajo a Blender (para tus keymaps personalizados)' }, en: { name: 'Atajo libre', description: 'Envía cualquier atajo a Blender (para tus keymaps personalizados)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Atajo libre', description: 'Envía cualquier atajo a Blender (para tus keymaps personalizados)' }, en: { name: 'Free shortcut', description: 'Send any shortcut to Blender (for your custom keymaps)' } },
                     icon: 'Keyboard',
                     schema: {
                         type: 'object',
@@ -201,7 +210,8 @@ export class BlenderPlugin {
                                 type: 'string', title: 'Atajo',
                                 description: 'Combinación a enviar (ej. shift+a, ctrl+alt+q)',
                                 ui: { component: 'input', type: 'text', placeholder: 'shift+a' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Atajo', 'description': 'Combinación a enviar (ej. shift+a, ctrl+alt+q)', 'placeholder': 'shift+a' }, en: { 'title': 'Hotkey', 'description': 'Combination to send (e.g. shift+a, ctrl+alt+q)', 'placeholder': 'shift+a' } },},
                         },
                         required: ['hotkey'],
                     },

@@ -51,8 +51,9 @@ export class MultiactionPlugin {
         return {
             id: 'multiaction',
             name: 'Multi-acción',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Ejecuta una secuencia de acciones de cualquier plugin, con pausas y dry-run',
+            i18n: { es: { name: 'Multi-acción', description: 'Ejecuta una secuencia de acciones de cualquier plugin, con pausas y dry-run' }, en: { name: 'Multi-action', description: 'Run a sequence of actions from any plugin, with pauses and dry-run' } },
             author: 'BunDeck',
             permissions: ['system', 'utility'],
             actions: [
@@ -60,7 +61,7 @@ export class MultiactionPlugin {
                     id: 'run-sequence',
                     name: 'Ejecutar secuencia',
                     description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos',
-                    i18n: { es: { name: 'Ejecutar secuencia', description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos' }, en: { name: 'Ejecutar secuencia', description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ejecutar secuencia', description: 'Secuencia de acciones de cualquier plugin con pausas entre pasos' }, en: { name: 'Run sequence', description: 'Sequence of actions from any plugin with pauses between steps' } },
                     icon: 'Layers',
                     hidden: true,
                     deprecated: true,
@@ -83,69 +84,80 @@ export class MultiactionPlugin {
                                             title: 'Plugin',
                                             description: 'ID del plugin (ej. "utility", "obs", "hotkey")',
                                             examples: ['utility', 'obs', 'hotkey']
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Plugin', 'description': 'ID del plugin (ej. "utility", "obs", "hotkey")' }, en: { 'title': 'Plugin', 'description': 'Plugin ID (e.g. "utility", "obs", "hotkey")' } },},
                                         actionId: {
                                             type: 'string',
                                             title: 'Acción',
                                             description: 'ID de la acción dentro del plugin (ej. "delay", "scene")',
                                             examples: ['delay', 'scene', 'hotkey']
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Acción', 'description': 'ID de la acción dentro del plugin (ej. "delay", "scene")' }, en: { 'title': 'Action', 'description': 'Action ID inside the plugin (e.g. "delay", "scene")' } },},
                                         type: {
                                             type: 'string',
                                             title: 'Tipo compacto',
                                             description: 'Alternativa a pluginId+actionId: "plugin.accion" (ej. "utility.delay")'
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Tipo compacto', 'description': 'Alternativa a pluginId+actionId: "plugin.accion" (ej. "utility.delay")' }, en: { 'title': 'Compact type', 'description': 'Alternative to pluginId+actionId: "plugin.action" (e.g. "utility.delay")' } },},
                                         params: {
                                             type: 'object',
                                             title: 'Parámetros',
                                             description: 'Parámetros de la acción',
                                             default: {}
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Parámetros', 'description': 'Parámetros de la acción' }, en: { 'title': 'Parameters', 'description': 'Action parameters' } },},
                                         delayMs: {
                                             type: 'number',
                                             title: 'Pausa previa (ms)',
                                             description: 'Espera antes de ejecutar este paso (0-60000)',
                                             minimum: 0,
                                             maximum: MAX_DELAY_MS
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Pausa previa (ms)', 'description': 'Espera antes de ejecutar este paso (0-60000)' }, en: { 'title': 'Pre-pause (ms)', 'description': 'Wait before running this step (0-60000)' } },},
                                         timeout: {
                                             type: 'number',
                                             title: 'Tiempo límite (ms)',
                                             description: 'Límite para este paso; si se supera, falla',
                                             minimum: 0,
                                             maximum: 120000
-                                        },
+                                        ,
+                                            i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Límite para este paso; si se supera, falla' }, en: { 'title': 'Timeout (ms)', 'description': 'Limit for this step; it fails when exceeded' } },},
                                         continueOnError: {
                                             type: 'boolean',
                                             title: 'Seguir si falla',
                                             description: 'Si está activado, el fallo de este paso no detiene la secuencia',
                                             default: false
-                                        }
+                                        ,
+                                            i18n: { es: { 'title': 'Seguir si falla', 'description': 'Si está activado, el fallo de este paso no detiene la secuencia' }, en: { 'title': 'Continue on failure', 'description': 'When enabled, this step failing does not stop the sequence' } },}
                                     }
                                 },
                                 ui: { component: 'list', addLabel: 'Añadir acción', placeholder: 'Añade al menos una acción' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Acciones', 'description': 'Pasos a ejecutar en orden (mínimo 1, máximo 50). No se permiten secuencias anidadas.', 'placeholder': 'Añade al menos una acción' }, en: { 'title': 'Actions', 'description': 'Steps to run in order (1 to 50). Nested sequences are not allowed.', 'placeholder': 'Add at least one action' } },},
                             stopOnError: {
                                 type: 'boolean',
                                 title: 'Detener si hay error',
                                 description: 'Detiene la secuencia al primer fallo (salvo pasos con "Seguir si falla")',
                                 default: true,
                                 ui: { component: 'switch' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Detener si hay error', 'description': 'Detiene la secuencia al primer fallo (salvo pasos con "Seguir si falla")' }, en: { 'title': 'Stop on error', 'description': 'Stop the sequence on first failure (except steps with "Continue on fail")' } },},
                             dryRun: {
                                 type: 'boolean',
                                 title: 'Simular (dry-run)',
                                 description: 'Valida y muestra el plan sin ejecutar nada',
                                 default: false,
                                 ui: { component: 'switch' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Simular (dry-run)', 'description': 'Valida y muestra el plan sin ejecutar nada' }, en: { 'title': 'Simulate (dry-run)', 'description': 'Validate and show the plan without running anything' } },},
                             context: {
                                 type: 'object',
                                 title: 'Contexto extra',
                                 description: 'Campos adicionales para el contexto de cada paso',
                                 default: {},
                                 ui: { component: 'textarea', placeholder: '{"pressType": "short"}' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Contexto extra', 'description': 'Campos adicionales para el contexto de cada paso', 'placeholder': '{"pressType": "short"}' }, en: { 'title': 'Extra context', 'description': 'Extra fields for each step context', 'placeholder': '{"pressType": "short"}' } },}
                         }
                     }
                 }

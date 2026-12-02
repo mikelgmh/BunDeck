@@ -34,7 +34,7 @@ describe('BrowserPlugin', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('browser')
-        expect(manifest.version).toBe('1.0.0')
+        expect(manifest.version).toBe('1.0.1')
         expect(manifest.actions).toHaveLength(1)
         expect(manifest.actions[0].id).toBe('open-url')
         expect(manifest.actions[0].schema.required).toEqual(['url'])

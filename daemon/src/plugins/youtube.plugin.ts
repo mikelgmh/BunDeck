@@ -30,8 +30,9 @@ export class YoutubePlugin {
         return {
             id: 'youtube',
             name: 'YouTube',
-            version: '1.1.1',
+            version: '1.1.3',
             description: 'YouTube para creadores: espectadores del directo, chat en vivo, control de emisión y panel',
+            i18n: { es: { name: 'YouTube', description: 'YouTube para creadores: espectadores del directo, chat en vivo, control de emisión y panel', instructions: 'Para usar YouTube:\n\n1. Crea una clave en Google Cloud Console con "YouTube Data API v3" activada y pégala en API key: ya puedes ver espectadores.\n2. Para chat y control de emisión necesitas además un token OAuth (scope youtube.force-ssl).\n3. Puedes fijar el ID de vídeo habitual en los ajustes o pasarlo en cada botón.' }, en: { name: 'YouTube', description: 'YouTube for creators: live viewers, live chat, broadcast control', instructions: 'To use YouTube:\n\n1. Create a key in Google Cloud Console with "YouTube Data API v3" enabled and paste it as the API key: you can already see viewers.\n2. For chat and broadcast control you also need an OAuth token (youtube.force-ssl scope).\n3. You can pin the usual video ID in the settings or pass it on each button.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -47,17 +48,20 @@ export class YoutubePlugin {
                         type: 'string', title: 'API key (Data API v3)',
                         description: 'Clave de Google Cloud con YouTube Data API v3 activada. Sirve para espectadores y datos públicos.',
                         ui: { component: 'input', type: 'password', placeholder: 'AIza…' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Clave API (Data API v3)', 'description': 'Clave de Google Cloud con YouTube Data API v3 activada. Sirve para espectadores y datos públicos.', 'placeholder': 'AIza…' }, en: { 'title': 'API key (Data API v3)', 'description': 'Google Cloud key with YouTube Data API v3 enabled. Used for viewers and public data.', 'placeholder': 'AIza…' } },},
                     oauthToken: {
                         type: 'string', title: 'Token OAuth',
                         description: 'Token OAuth con scopes youtube.force-ssl. Solo necesario para chat y control de emisión.',
                         ui: { component: 'input', type: 'password', placeholder: 'ya29.…' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token OAuth', 'description': 'Token OAuth con scopes youtube.force-ssl. Solo necesario para chat y control de emisión.', 'placeholder': 'ya29.…' }, en: { 'title': 'OAuth token', 'description': 'OAuth token with youtube.force-ssl scopes. Only needed for chat and broadcast control.', 'placeholder': 'ya29.…' } },},
                     videoId: {
                         type: 'string', title: 'ID de vídeo por defecto',
                         description: 'ID del directo habitual (lo que va tras watch?v=). Los parámetros tienen prioridad.',
                         ui: { component: 'input', type: 'text', placeholder: 'dQw4w9WgXcQ' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'ID de vídeo por defecto', 'description': 'ID del directo habitual (lo que va tras watch?v=). Los parámetros tienen prioridad.', 'placeholder': 'dQw4w9WgXcQ' }, en: { 'title': 'Default video ID', 'description': 'Usual live ID (what goes after watch?v=). Parameters take priority.', 'placeholder': 'dQw4w9WgXcQ' } },}
                 }
             },
             instructions: 'Para usar YouTube:\n\n1. Crea una clave en Google Cloud Console con "YouTube Data API v3" activada y pégala en API key: ya puedes ver espectadores.\n2. Para chat y control de emisión necesitas además un token OAuth (scope youtube.force-ssl).\n3. Puedes fijar el ID de vídeo habitual en los ajustes o pasarlo en cada botón.',
@@ -65,24 +69,27 @@ export class YoutubePlugin {
                 {
                     id: 'viewer-count', name: 'Ver espectadores', icon: 'Users',
                     description: 'Devuelve espectadores actuales del directo y si sigue en vivo',
-                    i18n: { es: { name: 'Ver espectadores', description: 'Devuelve espectadores actuales del directo y si sigue en vivo' }, en: { name: 'Ver espectadores', description: 'Devuelve espectadores actuales del directo y si sigue en vivo' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Ver espectadores', description: 'Devuelve espectadores actuales del directo y si sigue en vivo' }, en: { name: 'View viewers', description: 'Return the current live viewers and whether it is still live' } },
                     dynamic: true, surface: 'control', component: 'stream-studio',
                     pollMs: 60000, timeoutMs: REQUEST_TIMEOUT_MS,
                     states: [
-                        { value: 'live', label: 'En directo', icon: 'Radio' },
-                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower' }
+                        { value: 'live', label: 'En directo', icon: 'Radio', i18n: { es: { label: 'En directo' }, en: { label: 'Live' } } },
+                        { value: 'offline', label: 'Fuera de línea', icon: 'RadioTower', i18n: { es: { label: 'Fuera de línea' }, en: { label: 'Offline' } } }
                     ],
                     schema: {
                         type: 'object',
                         properties: {
-                            apiKey: { type: 'string', title: 'API key', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'AIza…' } },
-                            videoId: { type: 'string', title: 'ID del vídeo', description: 'ID del directo (tras watch?v=). Si se omite usa el de los ajustes.', ui: { component: 'input', type: 'text', placeholder: 'ID del directo' } },
+                            apiKey: { type: 'string', title: 'API key', description: 'Si se omite usa la de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'AIza…' } ,
+                                i18n: { es: { 'title': 'Clave API', 'description': 'Si se omite usa la de los ajustes', 'placeholder': 'AIza…' }, en: { 'title': 'API key', 'description': 'If omitted uses the settings one', 'placeholder': 'AIza…' } },},
+                            videoId: { type: 'string', title: 'ID del vídeo', description: 'ID del directo (tras watch?v=). Si se omite usa el de los ajustes.', ui: { component: 'input', type: 'text', placeholder: 'ID del directo' } ,
+                                i18n: { es: { 'title': 'ID del vídeo', 'description': 'ID del directo (tras watch?v=). Si se omite usa el de los ajustes.', 'placeholder': 'ID del directo' }, en: { 'title': 'Video ID', 'description': 'Live ID (after watch?v=). If omitted uses the settings one.', 'placeholder': 'Live ID' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuánto rota el dato (espectadores/título) en teclas pequeñas. 0 = sin rotación. Vacío = 4000 ms.',
                                 default: 4000, minimum: 0,
                                 ui: { component: 'input', type: 'number', min: 0, placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuánto rota el dato (espectadores/título) en teclas pequeñas. 0 = sin rotación. Vacío = 4000 ms.', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'How often the datum rotates (viewers/title) on small keys. 0 = no rotation. Empty = 4000 ms.', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -90,15 +97,20 @@ export class YoutubePlugin {
                 {
                     id: 'post-chat', name: 'Enviar mensaje al chat', icon: 'MessageSquare',
                     description: 'Envía un mensaje al chat en vivo (requiere token OAuth)',
-                    i18n: { es: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat en vivo (requiere token OAuth)' }, en: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat en vivo (requiere token OAuth)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Enviar mensaje al chat', description: 'Envía un mensaje al chat en vivo (requiere token OAuth)' }, en: { name: 'Send chat message', description: 'Send a message to the live chat (OAuth token required)' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } },
-                            apiKey: { type: 'string', title: 'API key', description: 'Para resolver el liveChatId si no lo indicas', ui: { component: 'input', type: 'password', placeholder: 'AIza…' } },
-                            videoId: { type: 'string', title: 'ID del vídeo', description: 'Directo al que enviar el mensaje', ui: { component: 'input', type: 'text', placeholder: 'ID del directo' } },
-                            liveChatId: { type: 'string', title: 'ID del chat en vivo', description: 'Si lo conoces (si no, se resuelve desde el vídeo)', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } },
-                            message: { type: 'string', title: 'Mensaje', description: 'Texto a enviar', ui: { component: 'input', type: 'text', placeholder: '¡Hola a todos!' } }
+                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'ya29.…' }, en: { 'title': 'OAuth token', 'description': 'If omitted uses the settings one', 'placeholder': 'ya29.…' } },},
+                            apiKey: { type: 'string', title: 'API key', description: 'Para resolver el liveChatId si no lo indicas', ui: { component: 'input', type: 'password', placeholder: 'AIza…' } ,
+                                i18n: { es: { 'title': 'Clave API', 'description': 'Para resolver el liveChatId si no lo indicas', 'placeholder': 'AIza…' }, en: { 'title': 'API key', 'description': 'To resolve the liveChatId when you do not give it', 'placeholder': 'AIza…' } },},
+                            videoId: { type: 'string', title: 'ID del vídeo', description: 'Directo al que enviar el mensaje', ui: { component: 'input', type: 'text', placeholder: 'ID del directo' } ,
+                                i18n: { es: { 'title': 'ID del vídeo', 'description': 'Directo al que enviar el mensaje', 'placeholder': 'ID del directo' }, en: { 'title': 'Video ID', 'description': 'Live to send the message to', 'placeholder': 'Live ID' } },},
+                            liveChatId: { type: 'string', title: 'ID del chat en vivo', description: 'Si lo conoces (si no, se resuelve desde el vídeo)', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } ,
+                                i18n: { es: { 'title': 'ID del chat en vivo', 'description': 'Si lo conoces (si no, se resuelve desde el vídeo)', 'placeholder': '(opcional)' }, en: { 'title': 'Live chat ID', 'description': 'If you know it (otherwise it is resolved from the video)', 'placeholder': '(optional)' } },},
+                            message: { type: 'string', title: 'Mensaje', description: 'Texto a enviar', ui: { component: 'input', type: 'text', placeholder: '¡Hola a todos!' } ,
+                                i18n: { es: { 'title': 'Mensaje', 'description': 'Texto a enviar', 'placeholder': '¡Hola a todos!' }, en: { 'title': 'Message', 'description': 'Text to send', 'placeholder': 'Hello everyone!' } },}
                         },
                         required: ['message']
                     }
@@ -106,12 +118,14 @@ export class YoutubePlugin {
                 {
                     id: 'start-broadcast', name: 'Pasar emisión a directo', icon: 'Radio',
                     description: 'Transiciona una emisión a "live" (requiere token OAuth + ID de emisión)',
-                    i18n: { es: { name: 'Pasar emisión a directo', description: 'Transiciona una emisión a "live" (requiere token OAuth + ID de emisión)' }, en: { name: 'Pasar emisión a directo', description: 'Transiciona una emisión a "live" (requiere token OAuth + ID de emisión)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Pasar emisión a directo', description: 'Transiciona una emisión a "live" (requiere token OAuth + ID de emisión)' }, en: { name: 'Go live', description: 'Transition a broadcast to live (OAuth token + broadcast ID required)' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } },
-                            broadcastId: { type: 'string', title: 'ID de emisión', description: 'ID de la liveBroadcast de YouTube Studio', ui: { component: 'input', type: 'text', placeholder: 'ID de la emisión' } }
+                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'ya29.…' }, en: { 'title': 'OAuth token', 'description': 'If omitted uses the settings one', 'placeholder': 'ya29.…' } },},
+                            broadcastId: { type: 'string', title: 'ID de emisión', description: 'ID de la liveBroadcast de YouTube Studio', ui: { component: 'input', type: 'text', placeholder: 'ID de la emisión' } ,
+                                i18n: { es: { 'title': 'ID de emisión', 'description': 'ID de la liveBroadcast de YouTube Studio', 'placeholder': 'ID de la emisión' }, en: { 'title': 'Broadcast ID', 'description': 'YouTube Studio liveBroadcast ID', 'placeholder': 'Broadcast ID' } },}
                         },
                         required: ['broadcastId']
                     }
@@ -119,12 +133,14 @@ export class YoutubePlugin {
                 {
                     id: 'stop-broadcast', name: 'Terminar emisión', icon: 'Square',
                     description: 'Transiciona una emisión a "complete" (requiere token OAuth + ID de emisión)',
-                    i18n: { es: { name: 'Terminar emisión', description: 'Transiciona una emisión a "complete" (requiere token OAuth + ID de emisión)' }, en: { name: 'Terminar emisión', description: 'Transiciona una emisión a "complete" (requiere token OAuth + ID de emisión)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Terminar emisión', description: 'Transiciona una emisión a "complete" (requiere token OAuth + ID de emisión)' }, en: { name: 'End broadcast', description: 'Transition a broadcast to complete (OAuth token + broadcast ID required)' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } },
-                            broadcastId: { type: 'string', title: 'ID de emisión', description: 'ID de la liveBroadcast de YouTube Studio', ui: { component: 'input', type: 'text', placeholder: 'ID de la emisión' } }
+                            oauthToken: { type: 'string', title: 'Token OAuth', description: 'Si se omite usa el de los ajustes', ui: { component: 'input', type: 'password', placeholder: 'ya29.…' } ,
+                                i18n: { es: { 'title': 'Token OAuth', 'description': 'Si se omite usa el de los ajustes', 'placeholder': 'ya29.…' }, en: { 'title': 'OAuth token', 'description': 'If omitted uses the settings one', 'placeholder': 'ya29.…' } },},
+                            broadcastId: { type: 'string', title: 'ID de emisión', description: 'ID de la liveBroadcast de YouTube Studio', ui: { component: 'input', type: 'text', placeholder: 'ID de la emisión' } ,
+                                i18n: { es: { 'title': 'ID de emisión', 'description': 'ID de la liveBroadcast de YouTube Studio', 'placeholder': 'ID de la emisión' }, en: { 'title': 'Broadcast ID', 'description': 'YouTube Studio liveBroadcast ID', 'placeholder': 'Broadcast ID' } },}
                         },
                         required: ['broadcastId']
                     }
@@ -132,11 +148,12 @@ export class YoutubePlugin {
                 {
                     id: 'open-dashboard', name: 'Abrir panel de YouTube Studio', icon: 'LayoutDashboard',
                     description: 'Abre el panel de control del directo en el navegador',
-                    i18n: { es: { name: 'Abrir panel de YouTube Studio', description: 'Abre el panel de control del directo en el navegador' }, en: { name: 'Abrir panel de YouTube Studio', description: 'Abre el panel de control del directo en el navegador' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir panel de YouTube Studio', description: 'Abre el panel de control del directo en el navegador' }, en: { name: 'Open YouTube Studio', description: 'Open the live control panel in the browser' } },
                     schema: {
                         type: 'object',
                         properties: {
-                            videoId: { type: 'string', title: 'ID del vídeo', description: 'Si se indica abre directamente ese directo', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } }
+                            videoId: { type: 'string', title: 'ID del vídeo', description: 'Si se indica abre directamente ese directo', ui: { component: 'input', type: 'text', placeholder: '(opcional)' } ,
+                                i18n: { es: { 'title': 'ID del vídeo', 'description': 'Si se indica abre directamente ese directo', 'placeholder': '(opcional)' }, en: { 'title': 'Video ID', 'description': 'When given, open that live directly', 'placeholder': '(optional)' } },}
                         },
                         required: []
                     }

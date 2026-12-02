@@ -115,8 +115,9 @@ export class ClipboardPlugin {
         return {
             id: 'clipboard',
             name: 'Portapapeles',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Slots de portapapeles: guarda, pega, lista e historial',
+            i18n: { es: { name: 'Portapapeles', description: 'Slots de portapapeles: guarda, pega, lista e historial', instructions: 'Varios portapapeles con nombre.\n\n· "save-slot": guarda texto en un slot (si no indicas texto, captura el portapapeles actual).\n· "paste-slot": copia el contenido del slot al portapapeles del sistema (listo para pegar con Ctrl+V).\n· "history": últimos textos guardados/pegados (máx. 50).\nEn Linux necesitas xclip, xsel o wl-clipboard.' }, en: { name: 'Clipboard', description: 'Clipboard slots: save, paste, list and history', instructions: 'Named clipboards.\n\n· "save-slot": save text into a slot (without text, it captures the current clipboard).\n· "paste-slot": copy the slot content to the system clipboard (ready to paste with Ctrl+V).\n· "history": latest saved/pasted texts (max 50).\nOn Linux you need xclip, xsel or wl-clipboard.' } },
             author: 'BunDeck',
             permissions: ['system'],
             instructions:
@@ -130,7 +131,7 @@ export class ClipboardPlugin {
                     id: 'save-slot',
                     name: 'Guardar slot',
                     description: 'Guarda texto en un slot (o captura el portapapeles actual)',
-                    i18n: { es: { name: 'Guardar slot', description: 'Guarda texto en un slot (o captura el portapapeles actual)' }, en: { name: 'Guardar slot', description: 'Guarda texto en un slot (o captura el portapapeles actual)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar slot', description: 'Guarda texto en un slot (o captura el portapapeles actual)' }, en: { name: 'Save slot', description: 'Save text into a slot (or capture the current clipboard)' } },
                     icon: 'ClipboardCopy',
                     surface: 'control',
                     component: 'workflow-control',
@@ -140,12 +141,14 @@ export class ClipboardPlugin {
                             slot: {
                                 type: 'string', title: 'Slot',
                                 ui: { component: 'input', type: 'text', placeholder: '1, firma, snippet-sql…' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Slot', 'placeholder': '1, firma, snippet-sql…' }, en: { 'title': 'Slot', 'placeholder': '1, signature, snippet-sql…' } },},
                             text: {
                                 type: 'string', title: 'Texto',
                                 description: 'Si se omite, se captura el portapapeles actual del sistema',
                                 ui: { component: 'textarea', placeholder: '(vacío = capturar portapapeles)' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Texto', 'description': 'Si se omite, se captura el portapapeles actual del sistema', 'placeholder': '(vacío = capturar portapapeles)' }, en: { 'title': 'Text', 'description': 'If omitted, the current system clipboard is captured', 'placeholder': '(empty = capture clipboard)' } },}
                         },
                         required: ['slot']
                     }
@@ -154,7 +157,7 @@ export class ClipboardPlugin {
                     id: 'paste-slot',
                     name: 'Pegar slot',
                     description: 'Copia el slot al portapapeles del sistema',
-                    i18n: { es: { name: 'Pegar slot', description: 'Copia el slot al portapapeles del sistema' }, en: { name: 'Pegar slot', description: 'Copia el slot al portapapeles del sistema' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Pegar slot', description: 'Copia el slot al portapapeles del sistema' }, en: { name: 'Paste slot', description: 'Copy the slot to the system clipboard' } },
                     icon: 'ClipboardPaste',
                     surface: 'control',
                     component: 'workflow-control',
@@ -164,7 +167,8 @@ export class ClipboardPlugin {
                             slot: {
                                 type: 'string', title: 'Slot',
                                 ui: { component: 'input', type: 'text', placeholder: '1, firma, snippet-sql…' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Slot', 'placeholder': '1, firma, snippet-sql…' }, en: { 'title': 'Slot', 'placeholder': '1, signature, snippet-sql…' } },}
                         },
                         required: ['slot']
                     }
@@ -173,7 +177,7 @@ export class ClipboardPlugin {
                     id: 'list-slots',
                     name: 'Listar slots',
                     description: 'Muestra los slots guardados (vista previa)',
-                    i18n: { es: { name: 'Listar slots', description: 'Muestra los slots guardados (vista previa)' }, en: { name: 'Listar slots', description: 'Muestra los slots guardados (vista previa)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar slots', description: 'Muestra los slots guardados (vista previa)' }, en: { name: 'List slots', description: 'Show the saved slots (preview)' } },
                     icon: 'List',
                     surface: 'control',
                     component: 'workflow-control',
@@ -185,7 +189,8 @@ export class ClipboardPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         }
                     }
                 },
@@ -193,7 +198,7 @@ export class ClipboardPlugin {
                     id: 'history',
                     name: 'Historial',
                     description: 'Últimos textos guardados o pegados',
-                    i18n: { es: { name: 'Historial', description: 'Últimos textos guardados o pegados' }, en: { name: 'Historial', description: 'Últimos textos guardados o pegados' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Historial', description: 'Últimos textos guardados o pegados' }, en: { name: 'History', description: 'Latest saved or pasted texts' } },
                     icon: 'History',
                     surface: 'control',
                     component: 'workflow-control',
@@ -205,12 +210,14 @@ export class ClipboardPlugin {
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
                             limit: {
                                 type: 'number', title: 'Límite',
                                 default: 10, minimum: 1, maximum: 50,
                                 ui: { component: 'input', type: 'number', min: 1, max: 50, placeholder: '10' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Límite', 'placeholder': '10' }, en: { 'title': 'Limit', 'placeholder': '10' } },}
                         }
                     }
                 }

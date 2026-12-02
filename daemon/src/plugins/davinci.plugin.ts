@@ -90,17 +90,25 @@ export class DavinciPlugin {
     }
 
     public getManifest() {
+        const HOTKEY_EN: Record<string, string> = {
+            'Atajo personalizado para esta operación': 'Custom hotkey for this operation',
+            'Atajo personalizado': 'Custom hotkey',
+            'Atajo personalizado de guardado': 'Custom save hotkey',
+            'Atajo personalizado para esta página': 'Custom hotkey for this page',
+        };
         const hotkeyProp = (description: string) => ({
             type: 'string',
             title: 'Atajo personalizado',
             description,
             ui: { component: 'input', type: 'text', placeholder: 'Vacío = usar preset' },
+            i18n: { es: { title: 'Atajo personalizado', description, placeholder: 'Vacío = usar preset' }, en: { title: 'Custom hotkey', description: HOTKEY_EN[description] ?? description, placeholder: 'Empty = use preset' } },
         })
         return {
             id: 'davinci',
             name: 'DaVinci Resolve',
-            version: '1.0.1',
+            version: '1.0.3',
             description: 'Controla DaVinci Resolve: transporte, edición, marcadores, render, guardado y cambio de página',
+            i18n: { es: { name: 'DaVinci Resolve', description: 'Controla DaVinci Resolve: transporte, edición, marcadores, render, guardado y cambio de página' }, en: { name: 'DaVinci Resolve', description: 'Control DaVinci Resolve: transport, editing, markers, render, saving and page switching' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'input'],
             actions: [
@@ -108,7 +116,7 @@ export class DavinciPlugin {
                     id: 'transport',
                     name: 'Transporte',
                     description: 'Reproduce, pausa, detiene y navega (Espacio, JKL, flechas, Inicio/Fin)',
-                    i18n: { es: { name: 'Transporte', description: 'Reproduce, pausa, detiene y navega (Espacio, JKL, flechas, Inicio/Fin)' }, en: { name: 'Transporte', description: 'Reproduce, pausa, detiene y navega (Espacio, JKL, flechas, Inicio/Fin)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Transporte', description: 'Reproduce, pausa, detiene y navega (Espacio, JKL, flechas, Inicio/Fin)' }, en: { name: 'Transport', description: 'Play, pause, stop and navigate (Space, JKL, arrows, Home/End)' } },
                     icon: 'Play',
                     surface: 'control',
                     component: 'creative-tools',
@@ -132,7 +140,8 @@ export class DavinciPlugin {
                                         { value: 'go-end', label: 'Ir al final (Fin)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de transporte', 'options': { 'play-pause': 'Reproducir / Pausar (Espacio)', 'play-reverse': 'Reproducir atrás (J)', 'stop': 'Detener (K)', 'play-forward': 'Reproducir adelante (L)', 'frame-back': 'Fotograma atrás (←)', 'frame-forward': 'Fotograma adelante (→)', 'go-start': 'Ir al inicio (Inicio)', 'go-end': 'Ir al final (Fin)' } }, en: { 'title': 'Operation', 'description': 'Transport operation', 'options': { 'play-pause': 'Play / Pause (Space)', 'play-reverse': 'Play reverse (J)', 'stop': 'Stop (K)', 'play-forward': 'Play forward (L)', 'frame-back': 'Previous frame (←)', 'frame-forward': 'Next frame (→)', 'go-start': 'Go to start (Home)', 'go-end': 'Go to end (End)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado para esta operación'),
                         },
                         required: ['operation'],
@@ -142,7 +151,7 @@ export class DavinciPlugin {
                     id: 'edit',
                     name: 'Cortar / Copiar / Pegar',
                     description: 'Edita clips en la línea de tiempo (cortar, copiar, pegar, eliminar, cuchilla)',
-                    i18n: { es: { name: 'Cortar / Copiar / Pegar', description: 'Edita clips en la línea de tiempo (cortar, copiar, pegar, eliminar, cuchilla)' }, en: { name: 'Cortar / Copiar / Pegar', description: 'Edita clips en la línea de tiempo (cortar, copiar, pegar, eliminar, cuchilla)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cortar / Copiar / Pegar', description: 'Edita clips en la línea de tiempo (cortar, copiar, pegar, eliminar, cuchilla)' }, en: { name: 'Cut / Copy / Paste', description: 'Edit timeline clips (cut, copy, paste, delete, blade)' } },
                     icon: 'Scissors',
                     schema: {
                         type: 'object',
@@ -163,7 +172,8 @@ export class DavinciPlugin {
                                         { value: 'blade', label: 'Cuchilla (Ctrl+\\)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de edición', 'options': { 'cut': 'Cortar (Ctrl+X)', 'copy': 'Copiar (Ctrl+C)', 'paste': 'Pegar (Ctrl+V)', 'paste-insert': 'Pegar e insertar (Mayús+Ctrl+V)', 'delete': 'Eliminar (Retroceso)', 'ripple-delete': 'Eliminar con ripple (Mayús+Retroceso)', 'blade': 'Cuchilla (Ctrl+\\)' } }, en: { 'title': 'Operation', 'description': 'Edit operation', 'options': { 'cut': 'Cut (Ctrl+X)', 'copy': 'Copy (Ctrl+C)', 'paste': 'Paste (Ctrl+V)', 'paste-insert': 'Paste and insert (Shift+Ctrl+V)', 'delete': 'Delete (Backspace)', 'ripple-delete': 'Ripple delete (Shift+Backspace)', 'blade': 'Blade (Ctrl+\\)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -173,7 +183,7 @@ export class DavinciPlugin {
                     id: 'marker',
                     name: 'Marcador',
                     description: 'Añade un marcador en el cabezal (M)',
-                    i18n: { es: { name: 'Marcador', description: 'Añade un marcador en el cabezal (M)' }, en: { name: 'Marcador', description: 'Añade un marcador en el cabezal (M)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Marcador', description: 'Añade un marcador en el cabezal (M)' }, en: { name: 'Marker', description: 'Add a marker at the playhead (M)' } },
                     icon: 'Flag',
                     schema: {
                         type: 'object',
@@ -183,7 +193,8 @@ export class DavinciPlugin {
                                 description: 'Operación de marcador',
                                 enum: ['add-marker'],
                                 ui: { component: 'select', options: [{ value: 'add-marker', label: 'Añadir marcador (M)' }] },
-                            },
+                            
+                                i18n: { es: { 'title': 'Operación', 'description': 'Operación de marcador', 'options': { 'add-marker': 'Añadir marcador (M)' } }, en: { 'title': 'Operation', 'description': 'Marker operation', 'options': { 'add-marker': 'Add marker (M)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado'),
                         },
                         required: ['operation'],
@@ -193,7 +204,7 @@ export class DavinciPlugin {
                     id: 'render-start',
                     name: 'Iniciar render',
                     description: 'Inicia la cola de render en la página Deliver (requiere configurar el atajo en DaVinci si no usa el indicado)',
-                    i18n: { es: { name: 'Iniciar render', description: 'Inicia la cola de render en la página Deliver (requiere configurar el atajo en DaVinci si no usa el indicado)' }, en: { name: 'Iniciar render', description: 'Inicia la cola de render en la página Deliver (requiere configurar el atajo en DaVinci si no usa el indicado)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Iniciar render', description: 'Inicia la cola de render en la página Deliver (requiere configurar el atajo en DaVinci si no usa el indicado)' }, en: { name: 'Start render', description: 'Start the render queue on the Deliver page (requires setting the shortcut in DaVinci unless it uses the stated one)' } },
                     icon: 'Clapperboard',
                     schema: {
                         type: 'object',
@@ -202,7 +213,8 @@ export class DavinciPlugin {
                                 type: 'string', title: 'Atajo de render',
                                 description: 'Atajo que inicia el render en tu DaVinci (sin atajo global por defecto: configúralo en Preferencias → Atajos)',
                                 ui: { component: 'input', type: 'text', placeholder: 'Ej. ctrl+f12' },
-                            },
+                            
+                                i18n: { es: { 'title': 'Atajo de render', 'description': 'Atajo que inicia el render en tu DaVinci (sin atajo global por defecto: configúralo en Preferencias → Atajos)', 'placeholder': 'Ej. ctrl+f12' }, en: { 'title': 'Render hotkey', 'description': 'Shortcut that starts the render in your DaVinci (no default global shortcut: set it in Preferences → Shortcuts)', 'placeholder': 'E.g. ctrl+f12' } },},
                         },
                         required: ['hotkey'],
                     },
@@ -211,7 +223,7 @@ export class DavinciPlugin {
                     id: 'save-project',
                     name: 'Guardar proyecto',
                     description: 'Guarda el proyecto actual (Ctrl+S)',
-                    i18n: { es: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' }, en: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Guardar proyecto', description: 'Guarda el proyecto actual (Ctrl+S)' }, en: { name: 'Save project', description: 'Save the current project (Ctrl+S)' } },
                     icon: 'Save',
                     schema: {
                         type: 'object',
@@ -223,7 +235,7 @@ export class DavinciPlugin {
                     id: 'switch-page',
                     name: 'Cambiar de página',
                     description: 'Salta a Media, Edit, Fusion, Color, Fairlight o Deliver',
-                    i18n: { es: { name: 'Cambiar de página', description: 'Salta a Media, Edit, Fusion, Color, Fairlight o Deliver' }, en: { name: 'Cambiar de página', description: 'Salta a Media, Edit, Fusion, Color, Fairlight o Deliver' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Cambiar de página', description: 'Salta a Media, Edit, Fusion, Color, Fairlight o Deliver' }, en: { name: 'Switch page', description: 'Jump to Media, Edit, Fusion, Color, Fairlight or Deliver' } },
                     icon: 'LayoutGrid',
                     schema: {
                         type: 'object',
@@ -243,7 +255,8 @@ export class DavinciPlugin {
                                         { value: 'deliver', label: 'Deliver (Mayús+7)' },
                                     ],
                                 },
-                            },
+                            
+                                i18n: { es: { 'title': 'Página', 'description': 'Página de DaVinci a la que cambiar', 'options': { 'media': 'Media (Mayús+2)', 'edit': 'Edit (Mayús+3)', 'fusion': 'Fusion (Mayús+4)', 'color': 'Color (Mayús+5)', 'fairlight': 'Fairlight (Mayús+6)', 'deliver': 'Deliver (Mayús+7)' } }, en: { 'title': 'Page', 'description': 'DaVinci page to switch to', 'options': { 'media': 'Media (Shift+2)', 'edit': 'Edit (Shift+3)', 'fusion': 'Fusion (Shift+4)', 'color': 'Color (Shift+5)', 'fairlight': 'Fairlight (Shift+6)', 'deliver': 'Deliver (Shift+7)' } } },},
                             hotkey: hotkeyProp('Atajo personalizado para esta página'),
                         },
                         required: ['page'],

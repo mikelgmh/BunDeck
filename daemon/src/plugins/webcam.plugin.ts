@@ -37,8 +37,9 @@ export class WebcamPlugin {
         return {
             id: 'webcam',
             name: 'Webcam',
-            version: '1.0.2',
+            version: '1.0.4',
             description: 'Utilidades de cámara: listar cámaras, foto rápida y ajustes del sistema',
+            i18n: { es: { name: 'Webcam', description: 'Utilidades de cámara: listar cámaras, foto rápida y ajustes del sistema', instructions: 'Para usar la webcam:\n\n1. "Listar cámaras" muestra qué cámaras ve el sistema (no necesita nada instalado salvo los drivers).\n2. "Foto rápida" necesita ffmpeg instalado (ffmpeg.org) y guarda un JPG.\n3. "Abrir ajustes" lleva a los ajustes de cámara/privacidad del sistema.' }, en: { name: 'Webcam', description: 'Camera utilities: list cameras, quick photo and system settings', instructions: 'To use the webcam:\n\n1. "List cameras" shows which cameras the system sees (nothing to install except drivers).\n2. "Quick photo" needs ffmpeg installed (ffmpeg.org) and saves a JPG.\n3. "Open settings" takes you to the system camera/privacy settings.' } },
             author: 'BunDeck',
             permissions: ['process', 'filesystem'],
             settingsSchema: {
@@ -48,7 +49,8 @@ export class WebcamPlugin {
                         type: 'string', title: 'Carpeta de fotos',
                         description: 'Dónde guardar las fotos rápidas (por defecto <datos>/snapshots)',
                         ui: { component: 'input', type: 'text', placeholder: '<datos>/snapshots' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Carpeta de fotos', 'description': 'Dónde guardar las fotos rápidas (por defecto <datos>/snapshots)', 'placeholder': '<datos>/snapshots' }, en: { 'title': 'Photos folder', 'description': 'Where to save quick photos (default <data>/snapshots)', 'placeholder': '<data>/snapshots' } },}
                 }
             },
             instructions: 'Para usar la webcam:\n\n1. "Listar cámaras" muestra qué cámaras ve el sistema (no necesita nada instalado salvo los drivers).\n2. "Foto rápida" necesita ffmpeg instalado (ffmpeg.org) y guarda un JPG.\n3. "Abrir ajustes" lleva a los ajustes de cámara/privacidad del sistema.',
@@ -56,26 +58,29 @@ export class WebcamPlugin {
                 {
                     id: 'list-cameras', name: 'Listar cámaras', icon: 'Camera',
                     description: 'Muestra las cámaras detectadas por el sistema',
-                    i18n: { es: { name: 'Listar cámaras', description: 'Muestra las cámaras detectadas por el sistema' }, en: { name: 'Listar cámaras', description: 'Muestra las cámaras detectadas por el sistema' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Listar cámaras', description: 'Muestra las cámaras detectadas por el sistema' }, en: { name: 'List cameras', description: 'Show the cameras detected by the system' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 },
                 {
                     id: 'snapshot', name: 'Foto rápida', icon: 'ImagePlus',
                     description: 'Captura un fotograma de la cámara (requiere ffmpeg)',
-                    i18n: { es: { name: 'Foto rápida', description: 'Captura un fotograma de la cámara (requiere ffmpeg)' }, en: { name: 'Foto rápida', description: 'Captura un fotograma de la cámara (requiere ffmpeg)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Foto rápida', description: 'Captura un fotograma de la cámara (requiere ffmpeg)' }, en: { name: 'Quick photo', description: 'Capture a frame from the camera (requires ffmpeg)' } },
                     surface: 'control',
                     component: 'status-cards',
                     schema: {
                         type: 'object',
                         properties: {
-                            device: { type: 'string', title: 'Dispositivo', description: 'Nombre/índice de la cámara (si se omite, la predeterminada)', ui: { component: 'input', type: 'text', placeholder: '(predeterminada)' } },
-                            outputPath: { type: 'string', title: 'Guardar en', description: 'Ruta del JPG (si se omite, carpeta de fotos + fecha)', ui: { component: 'input', type: 'text', placeholder: '(automático)' } },
+                            device: { type: 'string', title: 'Dispositivo', description: 'Nombre/índice de la cámara (si se omite, la predeterminada)', ui: { component: 'input', type: 'text', placeholder: '(predeterminada)' } ,
+                                i18n: { es: { 'title': 'Dispositivo', 'description': 'Nombre/índice de la cámara (si se omite, la predeterminada)', 'placeholder': '(predeterminada)' }, en: { 'title': 'Device', 'description': 'Camera name/index (if omitted, the default one)', 'placeholder': '(default)' } },},
+                            outputPath: { type: 'string', title: 'Guardar en', description: 'Ruta del JPG (si se omite, carpeta de fotos + fecha)', ui: { component: 'input', type: 'text', placeholder: '(automático)' } ,
+                                i18n: { es: { 'title': 'Guardar en', 'description': 'Ruta del JPG (si se omite, carpeta de fotos + fecha)', 'placeholder': '(automático)' }, en: { 'title': 'Save to', 'description': 'JPG path (if omitted, photos folder + date)', 'placeholder': '(automatic)' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
                                 minimum: 0, default: 4000,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -83,7 +88,7 @@ export class WebcamPlugin {
                 {
                     id: 'open-settings', name: 'Abrir ajustes de cámara', icon: 'Settings',
                     description: 'Abre los ajustes de cámara/privacidad del sistema',
-                    i18n: { es: { name: 'Abrir ajustes de cámara', description: 'Abre los ajustes de cámara/privacidad del sistema' }, en: { name: 'Abrir ajustes de cámara', description: 'Abre los ajustes de cámara/privacidad del sistema' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir ajustes de cámara', description: 'Abre los ajustes de cámara/privacidad del sistema' }, en: { name: 'Open camera settings', description: 'Open the system camera/privacy settings' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 }
             ]

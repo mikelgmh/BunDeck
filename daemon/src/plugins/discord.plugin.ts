@@ -267,8 +267,9 @@ export class DiscordPlugin {
         return {
             id: 'discord',
             name: 'Discord',
-            version: '1.2.1',
+            version: '1.2.3',
             description: 'Controla Discord en background vía RPC (mute/deafen/pulsar-para-hablar sin foco), con fallback a atajos globales. Conexión en 1 clic: solo pulsa Autorizar.',
+            i18n: { es: { name: 'Discord', description: 'Controla Discord en background vía RPC (mute/deafen/pulsar-para-hablar sin foco), con fallback a atajos globales. Conexión en 1 clic: solo pulsa Autorizar.', instructions: 'MODO RPC (recomendado: funciona con el juego en primer plano, sin foco ni teclas). UN SOLO CLIC:\n1. Pulsa "Autorizar con Discord" (o ejecuta la acción discord.connect): se abre el navegador.\n2. Discord te pedirá permiso EXPLÍCITO una vez (popup "Authorize"): acepta. Sin ese clic, nada funciona — así debe ser.\n3. Listo: mute/deafen/pulsar-para-hablar van por RPC en background. El token se renueva solo vía BunDeck.\n   No necesitas crear ninguna app ni copiar ningún Client ID/Secret.\n\nMODO HOTKEY (fallback sin autorización):\n1. En Discord ve a Ajustes → Atajos de teclado y crea atajos GLOBALES para Silenciar, Ensordecerse y Pulsar para hablar.\n2. OJO: deben ser globales (funcionan con Discord en segundo plano), no atajos normales de ventana.\n3. Copia esos mismos atajos en los ajustes de este plugin (o en cada botón).\n4. Discord debe estar en ejecución para que los atajos globales funcionen.\n\nAVANZADO (solo power-users con app propia): crea una app en https://discord.com/developers/applications, pega su Client ID + Client Secret + Redirect en los ajustes y el intercambio será directo con discord.com sin pasar por el relay.' }, en: { name: 'Discord', description: 'Control Discord in the background via RPC (mute/deafen/push-to-talk without focus)', instructions: 'RPC MODE (recommended: works with the game in the foreground, no focus or keys needed). ONE CLICK:\n1. Press "Authorize with Discord" (or run the discord.connect action): the browser opens.\n2. Discord will ask for EXPLICIT permission once ("Authorize" popup): accept. Without that click nothing works — by design.\n3. Done: mute/deafen/push-to-talk go over background RPC. The token renews itself via BunDeck.\n   You do not need to create any app or copy any Client ID/Secret.\n\nHOTKEY MODE (fallback without authorization):\n1. In Discord go to Settings → Keybinds and create GLOBAL keybinds for Mute, Deafen and Push to Talk.\n2. NOTE: they must be global (they work with Discord in the background), not regular window keybinds.\n3. Copy those same keybinds into this plugin settings (or on each button).\n4. Discord must be running for global keybinds to work.\n\nADVANCED (power-users with their own app only): create an app at https://discord.com/developers/applications, paste its Client ID + Client Secret + Redirect in the settings and the exchange will go directly to discord.com without the relay.' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'process', 'network'],
             // Zero-config: el dialog muestra "Autorizar con Discord" y el
@@ -290,60 +291,71 @@ export class DiscordPlugin {
                         default: 'auto',
                         enum: ['auto', 'rpc', 'hotkey'],
                         ui: { component: 'select', options: [{ value: 'auto', label: 'Auto (RPC + fallback)' }, { value: 'rpc', label: 'Solo RPC (background)' }, { value: 'hotkey', label: 'Solo atajos globales' }] }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Modo de control', 'description': 'auto: intenta RPC en background y cae a atajos solo si no hay autorización. rpc: solo RPC (error claro si falta algo). hotkey: solo atajos globales.', 'options': { 'auto': 'Auto (RPC + alternativa)', 'rpc': 'Solo RPC (background)', 'hotkey': 'Solo atajos globales' } }, en: { 'title': 'Control mode', 'description': 'auto: try background RPC and fall back to hotkeys only without authorization. rpc: RPC only (clear error if anything is missing). hotkey: global hotkeys only.', 'options': { 'auto': 'Auto (RPC + fallback)', 'rpc': 'RPC only (background)', 'hotkey': 'Global hotkeys only' } } },},
                     clientId: {
                         type: 'string', title: 'Client ID (avanzado: solo app propia)',
                         description: 'Opcional. Por defecto se usa el Client ID de BunDeck (cero-config, 1 clic). Solo si usas TU propia app de Discord, pega su Client ID (discord.com/developers/applications → OAuth2 → General).',
                         ui: { component: 'input', type: 'text', placeholder: 'Vacío = app de BunDeck' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Client ID (avanzado: solo app propia)', 'description': 'Opcional. Por defecto se usa el Client ID de BunDeck (cero-config, 1 clic). Solo si usas TU propia app de Discord, pega su Client ID (discord.com/developers/applications → OAuth2 → General).', 'placeholder': 'Vacío = app de BunDeck' }, en: { 'title': 'Client ID (advanced: own app only)', 'description': 'Optional. BunDeck Client ID is used by default (zero-config, 1 click). Only if you use YOUR own Discord app, paste its Client ID (discord.com/developers/applications → OAuth2 → General).', 'placeholder': 'Empty = BunDeck app' } },},
                     clientSecret: {
                         type: 'string', title: 'Client Secret (avanzado: solo app propia)',
                         description: 'Opcional. Solo para app propia: su Client Secret. Sin Secret propio el intercambio va por el relay de BunDeck. Ningún secret va embebido en la app: el de BunDeck vive solo en el relay.',
                         ui: { component: 'input', type: 'password', placeholder: '••••••' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Client Secret (avanzado: solo app propia)', 'description': 'Opcional. Solo para app propia: su Client Secret. Sin Secret propio el intercambio va por el relay de BunDeck. Ningún secret va embebido en la app: el de BunDeck vive solo en el relay.', 'placeholder': '••••••' }, en: { 'title': 'Client secret (advanced: own app only)', 'description': 'Optional. Only for your own app: its Client Secret. Without your own secret the exchange goes through the BunDeck relay. No secret is embedded in the app: BunDeck’s lives only in the relay.', 'placeholder': '••••••' } },},
                     redirectUri: {
                         type: 'string', title: 'Redirect URI (avanzado: solo app propia)',
                         description: 'Opcional. Por defecto el redirect de BunDeck. Solo para app propia: debe ser EXACTAMENTE el registrado en OAuth2 → Redirects.',
                         default: DISCORD_DEFAULT_REDIRECT_URI,
                         ui: { component: 'input', type: 'text', placeholder: DISCORD_DEFAULT_REDIRECT_URI }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Redirect URI (avanzado: solo app propia)', 'description': 'Opcional. Por defecto el redirect de BunDeck. Solo para app propia: debe ser EXACTAMENTE el registrado en OAuth2 → Redirects.', 'placeholder': DISCORD_DEFAULT_REDIRECT_URI }, en: { 'title': 'Redirect URI (advanced: own app only)', 'description': 'Optional. BunDeck redirect by default. Only for your own app: it must EXACTLY match the one registered in OAuth2 → Redirects.', 'placeholder': DISCORD_DEFAULT_REDIRECT_URI } },},
                     proxyUrl: {
                         type: 'string', title: 'Relay URL (avanzado)',
                         description: 'Opcional. Endpoint que intercambia el code por el token custodiando el secret en servidor. Por defecto el relay de BunDeck (o BUNDECK_DISCORD_PROXY_URL por env).',
                         ui: { component: 'input', type: 'text', placeholder: 'Vacío = relay de BunDeck' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Relay URL (avanzado)', 'description': 'Opcional. Endpoint que intercambia el code por el token custodiando el secret en servidor. Por defecto el relay de BunDeck (o BUNDECK_DISCORD_PROXY_URL por env).', 'placeholder': 'Vacío = relay de BunDeck' }, en: { 'title': 'Relay URL (advanced)', 'description': 'Optional. Endpoint that swaps the code for the token keeping the secret server-side. Defaults to the BunDeck relay (or BUNDECK_DISCORD_PROXY_URL from env).', 'placeholder': 'Empty = BunDeck relay' } },},
                     accessToken: {
                         type: 'string', title: 'Access token',
                         description: 'Se rellena solo con "Autorizar con Discord" (o pega el code en la acción connect). No lo edites a mano.',
                         ui: { component: 'input', type: 'password', placeholder: 'Se obtiene con "Conectar"' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Token de acceso', 'description': 'Se rellena solo con "Autorizar con Discord" (o pega el code en la acción connect). No lo edites a mano.', 'placeholder': 'Se obtiene con "Conectar"' }, en: { 'title': 'Access token', 'description': 'Filled automatically with "Authorize with Discord" (or paste the code in the connect action). Do not edit by hand.', 'placeholder': 'Obtained with "Connect"' } },},
                     refreshToken: {
                         type: 'string', title: 'Refresh token',
                         description: 'Se guarda solo junto al access token; sirve para renovarlo sin volver a autorizar.',
                         ui: { component: 'hidden' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Refresh token', 'description': 'Se guarda solo junto al access token; sirve para renovarlo sin volver a autorizar.' }, en: { 'title': 'Refresh token', 'description': 'Stored automatically next to the access token; used to renew it without re-authorizing.' } },},
                     tokenExpiresAt: {
                         type: 'string', title: 'Caducidad del token',
                         description: 'Timestamp (ms) de caducidad; se guarda solo.',
                         ui: { component: 'hidden' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Caducidad del token', 'description': 'Timestamp (ms) de caducidad; se guarda solo.' }, en: { 'title': 'Token expiry', 'description': 'Expiry timestamp (ms); stored automatically.' } },},
                     muteHotkey: {
                         type: 'string', title: 'Atajo de silenciar (fallback)',
                         description: 'Atajo GLOBAL de "Silenciar" en Discord (Ajustes → Atajos de teclado). Solo se usa si no hay autorización RPC o el modo es hotkey.',
                         default: 'ctrl+shift+m',
                         ui: { component: 'input', type: 'text', placeholder: 'ctrl+shift+m' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Atajo de silenciar (fallback)', 'description': 'Atajo GLOBAL de "Silenciar" en Discord (Ajustes → Atajos de teclado). Solo se usa si no hay autorización RPC o el modo es hotkey.', 'placeholder': 'ctrl+shift+m' }, en: { 'title': 'Mute hotkey (fallback)', 'description': 'Discord GLOBAL "Mute" shortcut (Settings → Keybinds). Only used without RPC authorization or in hotkey mode.', 'placeholder': 'ctrl+shift+m' } },},
                     deafenHotkey: {
                         type: 'string', title: 'Atajo de ensordecer (fallback)',
                         description: 'Atajo GLOBAL de "Ensordecerse" en Discord. Solo se usa sin autorización RPC o en modo hotkey.',
                         default: 'ctrl+shift+d',
                         ui: { component: 'input', type: 'text', placeholder: 'ctrl+shift+d' }
-                    },
+                    ,
+                        i18n: { es: { 'title': 'Atajo de ensordecer (fallback)', 'description': 'Atajo GLOBAL de "Ensordecerse" en Discord. Solo se usa sin autorización RPC o en modo hotkey.', 'placeholder': 'ctrl+shift+d' }, en: { 'title': 'Deafen hotkey (fallback)', 'description': 'Discord GLOBAL "Deafen" shortcut. Only used without RPC authorization or in hotkey mode.', 'placeholder': 'ctrl+shift+d' } },},
                     pushToTalkHotkey: {
                         type: 'string', title: 'Atajo de pulsar-para-hablar (fallback)',
                         description: 'Atajo de "Pulsar para hablar" de Discord (se mantiene pulsado holdMs). Solo sin RPC.',
                         ui: { component: 'input', type: 'text', placeholder: 'ej. ctrl+shift+p' }
-                    }
+                    ,
+                        i18n: { es: { 'title': 'Atajo de pulsar-para-hablar (fallback)', 'description': 'Atajo de "Pulsar para hablar" de Discord (se mantiene pulsado holdMs). Solo sin RPC.', 'placeholder': 'ej. ctrl+shift+p' }, en: { 'title': 'Push-to-talk hotkey (fallback)', 'description': 'Discord "Push to Talk" shortcut (held for holdMs). Only without RPC.', 'placeholder': 'e.g. ctrl+shift+p' } },}
                 }
             },
             instructions: [
@@ -366,10 +378,10 @@ export class DiscordPlugin {
                 {
                     id: 'toggle-mute', name: 'Silenciar / reactivar micro', icon: 'MicOff',
                     description: 'Alterna el micrófono en Discord (RPC en background si hay autorización; si no, tu atajo global)',
-                    i18n: { es: { name: 'Silenciar / reactivar micro', description: 'Alterna el micrófono en Discord (RPC en background si hay autorización; si no, tu atajo global)' }, en: { name: 'Silenciar / reactivar micro', description: 'Alterna el micrófono en Discord (RPC en background si hay autorización; si no, tu atajo global)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Silenciar / reactivar micro', description: 'Alterna el micrófono en Discord (RPC en background si hay autorización; si no, tu atajo global)' }, en: { name: 'Mute / unmute mic', description: 'Toggle the mic in Discord (background RPC when authorized; otherwise your global hotkey)' } },
                     surface: 'control',
                     component: 'voice-panel',
-                    variables: [{ name: 'discordMuted', type: 'bool', label: 'Micro silenciado' }],
+                    variables: [{ name: 'discordMuted', type: 'bool', label: 'Micro silenciado', i18n: { es: { label: 'Micro silenciado' }, en: { label: 'Muted mic' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -377,13 +389,15 @@ export class DiscordPlugin {
                                 type: 'string', title: 'Atajo (fallback)',
                                 description: 'Atajo global de Silenciar en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.',
                                 ui: { component: 'input', type: 'text', placeholder: 'ctrl+shift+m' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Atajo (fallback)', 'description': 'Atajo global de Silenciar en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.', 'placeholder': 'ctrl+shift+m' }, en: { 'title': 'Hotkey (fallback)', 'description': 'Discord global Mute shortcut (if omitted uses the settings one). Only used without RPC.', 'placeholder': 'ctrl+shift+m' } },},
                             carouselMs: {
                                 type: 'number', title: 'Carrusel (ms)',
                                 description: 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate voice controls every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -391,8 +405,8 @@ export class DiscordPlugin {
                 {
                     id: 'toggle-deafen', name: 'Ensordecerse / volver', icon: 'Headphones',
                     description: 'Alterna ensordecer en Discord (RPC en background si hay autorización; si no, tu atajo global)',
-                    i18n: { es: { name: 'Ensordecerse / volver', description: 'Alterna ensordecer en Discord (RPC en background si hay autorización; si no, tu atajo global)' }, en: { name: 'Ensordecerse / volver', description: 'Alterna ensordecer en Discord (RPC en background si hay autorización; si no, tu atajo global)' } }, // TODO i18n: EN temporal = ES
-                    variables: [{ name: 'discordDeafened', type: 'bool', label: 'Ensordecido' }],
+                    i18n: { es: { name: 'Ensordecerse / volver', description: 'Alterna ensordecer en Discord (RPC en background si hay autorización; si no, tu atajo global)' }, en: { name: 'Deafen / undeafen', description: 'Toggle deafen in Discord (background RPC when authorized; otherwise your global hotkey)' } },
+                    variables: [{ name: 'discordDeafened', type: 'bool', label: 'Ensordecido', i18n: { es: { label: 'Ensordecido' }, en: { label: 'Deafened' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -400,7 +414,8 @@ export class DiscordPlugin {
                                 type: 'string', title: 'Atajo (fallback)',
                                 description: 'Atajo global de Ensordecerse en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.',
                                 ui: { component: 'input', type: 'text', placeholder: 'ctrl+shift+d' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Atajo (fallback)', 'description': 'Atajo global de Ensordecerse en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.', 'placeholder': 'ctrl+shift+d' }, en: { 'title': 'Hotkey (fallback)', 'description': 'Discord global Deafen shortcut (if omitted uses the settings one). Only used without RPC.', 'placeholder': 'ctrl+shift+d' } },}
                         },
                         required: []
                     }
@@ -408,7 +423,7 @@ export class DiscordPlugin {
                 {
                     id: 'push-to-talk', name: 'Pulsar para hablar', icon: 'Radio',
                     description: 'Abre el micro mientras se mantiene (RPC en background si hay autorización; si no, tu atajo global durante holdMs)',
-                    i18n: { es: { name: 'Pulsar para hablar', description: 'Abre el micro mientras se mantiene (RPC en background si hay autorización; si no, tu atajo global durante holdMs)' }, en: { name: 'Pulsar para hablar', description: 'Abre el micro mientras se mantiene (RPC en background si hay autorización; si no, tu atajo global durante holdMs)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Pulsar para hablar', description: 'Abre el micro mientras se mantiene (RPC en background si hay autorización; si no, tu atajo global durante holdMs)' }, en: { name: 'Push to talk', description: 'Open the mic while held (background RPC when authorized; otherwise your global hotkey for holdMs)' } },
                     schema: {
                         type: 'object',
                         properties: {
@@ -416,19 +431,22 @@ export class DiscordPlugin {
                                 type: 'string', title: 'Atajo (fallback)',
                                 description: 'Atajo de Pulsar para hablar en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.',
                                 ui: { component: 'input', type: 'text', placeholder: 'ej. ctrl+shift+p' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Atajo (fallback)', 'description': 'Atajo de Pulsar para hablar en Discord (si se omite usa el de los ajustes). Solo se usa sin RPC.', 'placeholder': 'ej. ctrl+shift+p' }, en: { 'title': 'Hotkey (fallback)', 'description': 'Discord Push to Talk shortcut (if omitted uses the settings one). Only used without RPC.', 'placeholder': 'e.g. ctrl+shift+p' } },},
                             holdMs: {
                                 type: 'number', title: 'Duración (ms)',
                                 description: 'Tiempo que se mantiene abierto el micro (máx. 30000 ms)',
                                 default: 1000, minimum: 100, maximum: 30000,
                                 ui: { component: 'input', type: 'number', placeholder: '1000' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Duración (ms)', 'description': 'Tiempo que se mantiene abierto el micro (máx. 30000 ms)', 'placeholder': '1000' }, en: { 'title': 'Duration (ms)', 'description': 'How long the mic stays open (max 30000 ms)', 'placeholder': '1000' } },},
                             phase: {
                                 type: 'string', title: 'Fase',
                                 description: 'press: abre el micro. release: lo cierra. Sin fase: abre, espera holdMs y cierra.',
                                 enum: ['press', 'release'],
                                 ui: { component: 'select', options: [{ value: 'press', label: 'Press (abrir)' }, { value: 'release', label: 'Release (cerrar)' }] }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Fase', 'description': 'press: abre el micro. release: lo cierra. Sin fase: abre, espera holdMs y cierra.', 'options': { 'press': 'Press (abrir)', 'release': 'Release (cerrar)' } }, en: { 'title': 'Phase', 'description': 'press: open the mic. release: close it. No phase: open, wait holdMs and close.', 'options': { 'press': 'Press (open)', 'release': 'Release (close)' } } },}
                         },
                         required: []
                     }
@@ -436,7 +454,7 @@ export class DiscordPlugin {
                 {
                     id: 'open-channel', name: 'Abrir canal de Discord', icon: 'MessageCircle',
                     description: 'Abre un canal, mensaje o invitación de Discord en el navegador/app (o salta a un canal de voz por RPC)',
-                    i18n: { es: { name: 'Abrir canal de Discord', description: 'Abre un canal, mensaje o invitación de Discord en el navegador/app (o salta a un canal de voz por RPC)' }, en: { name: 'Abrir canal de Discord', description: 'Abre un canal, mensaje o invitación de Discord en el navegador/app (o salta a un canal de voz por RPC)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Abrir canal de Discord', description: 'Abre un canal, mensaje o invitación de Discord en el navegador/app (o salta a un canal de voz por RPC)' }, en: { name: 'Open Discord channel', description: 'Open a Discord channel, message or invite in the browser/app (or jump to a voice channel via RPC)' } },
                     schema: {
                         type: 'object',
                         properties: {
@@ -444,17 +462,20 @@ export class DiscordPlugin {
                                 type: 'string', title: 'URL del canal',
                                 description: 'URL https://discord.com/channels/... o https://discord.gg/... (opcional si usas canal de voz por RPC)',
                                 ui: { component: 'input', type: 'text', placeholder: 'https://discord.com/channels/123/456' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'URL del canal', 'description': 'URL https://discord.com/channels/... o https://discord.gg/... (opcional si usas canal de voz por RPC)', 'placeholder': 'https://discord.com/channels/123/456' }, en: { 'title': 'Channel URL', 'description': 'URL https://discord.com/channels/... or https://discord.gg/... (optional when using RPC voice channel)', 'placeholder': 'https://discord.com/channels/123/456' } },},
                             voiceChannelId: {
                                 type: 'string', title: 'ID de canal de voz (RPC)',
                                 description: 'Si se indica (y hay autorización RPC), salta a ese canal de voz sin abrir el navegador',
                                 ui: { component: 'input', type: 'text', placeholder: '1234567890' }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'ID de canal de voz (RPC)', 'description': 'Si se indica (y hay autorización RPC), salta a ese canal de voz sin abrir el navegador', 'placeholder': '1234567890' }, en: { 'title': 'Voice channel ID (RPC)', 'description': 'When given (and RPC is authorized), jump to that voice channel without opening the browser', 'placeholder': '1234567890' } },},
                             guildId: {
                                 type: 'string', title: 'ID del servidor (opcional)',
                                 description: 'Servidor del canal de voz (recomendado para saltos por RPC)',
                                 ui: { component: 'input', type: 'text', placeholder: '1234567890' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'ID del servidor (opcional)', 'description': 'Servidor del canal de voz (recomendado para saltos por RPC)', 'placeholder': '1234567890' }, en: { 'title': 'Server ID (optional)', 'description': 'Voice channel server (recommended for RPC jumps)', 'placeholder': '1234567890' } },}
                         },
                         required: []
                     }
@@ -462,7 +483,7 @@ export class DiscordPlugin {
                 {
                     id: 'connect', name: 'Autorizar con Discord (1 clic)', icon: 'Link',
                     description: 'Abre el navegador con el permiso explícito (cero-config) o canjea el code por el token vía relay',
-                    i18n: { es: { name: 'Autorizar con Discord (1 clic)', description: 'Abre el navegador con el permiso explícito (cero-config) o canjea el code por el token vía relay' }, en: { name: 'Autorizar con Discord (1 clic)', description: 'Abre el navegador con el permiso explícito (cero-config) o canjea el code por el token vía relay' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Autorizar con Discord (1 clic)', description: 'Abre el navegador con el permiso explícito (cero-config) o canjea el code por el token vía relay' }, en: { name: 'Connect with Discord (1 click)', description: 'Open the browser with explicit permission (zero-config) or redeem the code for the token via relay' } },
                     schema: {
                         type: 'object',
                         properties: {
@@ -470,7 +491,8 @@ export class DiscordPlugin {
                                 type: 'string', title: 'Código de autorización',
                                 description: 'Code que devuelve Discord en el redirect (?code=...). Si se omite, devuelve la URL de autorización.',
                                 ui: { component: 'input', type: 'text', placeholder: 'Pégalo si el navegador no volvió solo' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Código de autorización', 'description': 'Code que devuelve Discord en el redirect (?code=...). Si se omite, devuelve la URL de autorización.', 'placeholder': 'Pégalo si el navegador no volvió solo' }, en: { 'title': 'Authorization code', 'description': 'Code Discord returns in the redirect (?code=...). If omitted, returns the authorization URL.', 'placeholder': 'Paste it if the browser did not return alone' } },}
                         },
                         required: []
                     }
@@ -478,7 +500,7 @@ export class DiscordPlugin {
                 {
                     id: 'status', name: 'Estado de conexión Discord', icon: 'Activity',
                     description: 'Muestra si el RPC está conectado, si falta autorización o si Discord está cerrado (sin lanzar errores)',
-                    i18n: { es: { name: 'Estado de conexión Discord', description: 'Muestra si el RPC está conectado, si falta autorización o si Discord está cerrado (sin lanzar errores)' }, en: { name: 'Estado de conexión Discord', description: 'Muestra si el RPC está conectado, si falta autorización o si Discord está cerrado (sin lanzar errores)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Estado de conexión Discord', description: 'Muestra si el RPC está conectado, si falta autorización o si Discord está cerrado (sin lanzar errores)' }, en: { name: 'Discord connection status', description: 'Show whether RPC is connected, authorization is missing, or Discord is closed (never throws)' } },
                     surface: 'control',
                     component: 'voice-panel',
                     schema: {
@@ -489,7 +511,8 @@ export class DiscordPlugin {
                                 description: 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).',
                                 minimum: 0,
                                 ui: { component: 'input', type: 'number', placeholder: '4000' }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Carrusel (ms)', 'description': 'En teclas pequeñas rota los controles de voz cada N ms (>0; ausente = 4000; <=0 = desactivado).', 'placeholder': '4000' }, en: { 'title': 'Carousel (ms)', 'description': 'On small keys rotate voice controls every N ms (>0; missing = 4000; <=0 = disabled).', 'placeholder': '4000' } },}
                         },
                         required: []
                     }
@@ -497,7 +520,7 @@ export class DiscordPlugin {
                 {
                     id: 'disconnect', name: 'Desconectar Discord', icon: 'Unlink',
                     description: 'Borra el token guardado y cierra la conexión RPC (revoca el acceso local)',
-                    i18n: { es: { name: 'Desconectar Discord', description: 'Borra el token guardado y cierra la conexión RPC (revoca el acceso local)' }, en: { name: 'Desconectar Discord', description: 'Borra el token guardado y cierra la conexión RPC (revoca el acceso local)' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Desconectar Discord', description: 'Borra el token guardado y cierra la conexión RPC (revoca el acceso local)' }, en: { name: 'Disconnect Discord', description: 'Delete the saved token and close the RPC connection (revoke local access)' } },
                     schema: { type: 'object', properties: {}, required: [] }
                 }
             ]

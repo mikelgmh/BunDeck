@@ -22,8 +22,9 @@ export class HotkeyPlugin {
         return {
             id: 'hotkey',
             name: 'Keyboard Shortcuts',
-            version: '1.0.0',
+            version: '1.0.1',
             description: 'Simulate keyboard shortcuts and key presses',
+            i18n: { es: { name: 'Atajos de teclado', description: 'Simula atajos de teclado y pulsaciones' }, en: { name: 'Keyboard Shortcuts', description: 'Simulate keyboard shortcuts and key presses' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'input'],
             actions: [
@@ -31,7 +32,7 @@ export class HotkeyPlugin {
                     id: 'hotkey',
                     name: 'Hotkey',
                     description: 'Simulate a keyboard shortcut',
-                    i18n: { es: { name: 'Hotkey', description: 'Simulate a keyboard shortcut' }, en: { name: 'Hotkey', description: 'Simulate a keyboard shortcut' } }, // TODO i18n: EN temporal = ES
+                    i18n: { es: { name: 'Atajo de teclado', description: 'Simula un atajo de teclado' }, en: { name: 'Hotkey', description: 'Simulate a keyboard shortcut' } },
                     icon: 'Keyboard',
                     schema: {
                         type: 'object',
@@ -45,7 +46,8 @@ export class HotkeyPlugin {
                                     type: 'text',
                                     placeholder: 'ctrl+c, alt+tab, etc'
                                 }
-                            },
+                            ,
+                                i18n: { es: { 'title': 'Teclas', 'description': 'Tecla a pulsar (ej. "c", "v", "tab", "f5", "enter")', 'placeholder': 'ctrl+c, alt+tab, etc' }, en: { 'title': 'Keys', 'description': 'Key to press (e.g., "c", "v", "tab", "f5", "enter")', 'placeholder': 'ctrl+c, alt+tab, etc' } },},
                             modifiers: {
                                 type: 'array',
                                 title: 'Modificadores',
@@ -58,7 +60,8 @@ export class HotkeyPlugin {
                                 ui: {
                                     component: 'hidden' // Simplified UI - modifiers are parsed from the keys field
                                 }
-                            }
+                            ,
+                                i18n: { es: { 'title': 'Modificadores', 'description': 'Teclas modificadoras (usa "meta"/"cmd" para Comando de Mac, "win"/"super" para tecla Windows)' }, en: { 'title': 'Modifiers', 'description': 'Modifier keys (use "meta"/"cmd" for Mac Command, "win"/"super" for Windows key)' } },}
                         },
                         required: ['keys']
                     }

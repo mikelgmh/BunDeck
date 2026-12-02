@@ -23,8 +23,6 @@ function toEditorDraftFixed(buttonData: any) {
     textColor: buttonData?.textColor || '#f1f5f9',
     showTitle: buttonData?.showTitle !== false,
     mode: buttonData?.mode || 'seq',
-    longPress: buttonData?.longPress || 'none',
-    confirm: !!buttonData?.confirm,
     actions: buttonData?.actions ? JSON.parse(JSON.stringify(buttonData.actions)) : [],
     rules: buttonData?.rules ? JSON.parse(JSON.stringify(buttonData.rules)) : [],
     looks: buttonData?.looks ? JSON.parse(JSON.stringify(buttonData.looks)) : [],

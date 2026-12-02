@@ -1245,15 +1245,16 @@ export interface FactoryResetResult {
  * Vacía TODO el contenido (perfiles, páginas, botones/widgets, flows,
  * automatizaciones, variables, plugins, assets, sesiones, logs y ajustes)
  * y vuelve a ejecutar la semilla de instalación fresca: ajustes por
- * defecto + plugins built-in + perfil/páginas por defecto
- * (`ensureDefaultProfile`). El veto `default.dismissed` se ignora: un
- * reseteo de fábrica siempre recrea el perfil por defecto.
+ * defecto + plugins built-in + perfiles/páginas por defecto
+ * (`ensureDefaultProfile`: `default`, `work` y `gaming`). Los vetos
+ * `<perfil>.dismissed` se ignoran: un reseteo de fábrica siempre recrea
+ * los perfiles semilla.
  *
  * Todo el borrado+reseed corre en UNA transacción: o queda como una
  * instalación fresca, o no toca nada (nunca deja la BD vacía).
  */
 export async function resetDatabaseToDefaults(): Promise<FactoryResetResult> {
-  const { ensureDefaultProfile, DEFAULT_DISMISSED_KEY } = await import('./default-profile');
+  const { ensureDefaultProfile, SEED_PROFILE_IDS } = await import('./default-profile');
   const entries = await loadBuiltInPluginEntries();
   const svc = new DatabaseService();
 
@@ -1310,8 +1311,10 @@ export async function resetDatabaseToDefaults(): Promise<FactoryResetResult> {
     // Plugins built-in frescos (todos activados, como instalación nueva).
     seedBuiltInPlugins(raw, entries);
 
-    // El reseteo ignora el veto de borrado del perfil default.
-    try { raw.prepare('DELETE FROM settings WHERE key = ?').run(DEFAULT_DISMISSED_KEY); } catch { /* noop */ }
+    // El reseteo ignora los vetos de borrado de los perfiles semilla.
+    for (const pid of SEED_PROFILE_IDS) {
+      try { raw.prepare('DELETE FROM settings WHERE key = ?').run(`${pid}.dismissed`); } catch { /* noop */ }
+    }
     const r = ensureDefaultProfile(svc);
     if (!r) throw new Error('No se pudo recrear el perfil por defecto');
     return r;
