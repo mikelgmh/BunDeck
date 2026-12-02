@@ -1,3 +1,10 @@
+# [1.33.0](https://github.com/mikelgmh/BunDeck/compare/v1.32.0...v1.33.0) (2026-12-02)
+
+
+### Features
+
+* 3 seed profiles, full plugin EN/ES i18n, Behaviour cleanup, Devices UX fix, anti-zombie startup guard ([d482485](https://github.com/mikelgmh/BunDeck/commit/d482485a091a2482d9c964bbc552a9086ef04c9b))
+
 # [1.32.0](https://github.com/mikelgmh/BunDeck/compare/v1.31.0...v1.32.0) (2026-12-02)
 
 
