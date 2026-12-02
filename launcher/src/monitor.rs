@@ -271,6 +271,26 @@ pub fn daemon_needs_respawn_for_mismatch(
     }
 }
 
+/// Tope de respawns silenciosos ante un mismatch que NO se resuelve (el exe
+/// en disco no es el de `active.json`: p. ej. el instalador no pudo
+/// reemplazarlo). Sin tope, el watchdog respawnea el MISMO exe viejo en bucle
+/// cada 5s sin decir nada (el "1.33 instalada muestra 1.30" eterno).
+pub const MAX_MISMATCH_RESPAWNS: u32 = 3;
+
+/// Decisión pura (testeable): ¿se permite otro respawn con esta racha?
+/// `streak` = respawns ya intentados sin que el mismatch se resolviera.
+pub fn mismatch_respawn_allowed(streak: u32) -> bool {
+    streak < MAX_MISMATCH_RESPAWNS
+}
+
+/// Mensaje al agotar los respawns (va a `launcher-update.log`): literal
+/// exigido más current/active para el diagnóstico.
+pub fn stale_binary_message(expected: &str, installed: &str) -> String {
+    format!(
+        "el binario en disco no corresponde a active.json — reinstalar (en uso v{installed}, activa v{expected})"
+    )
+}
+
 /// Espera a que API + frontend embebido respondan Ok (para no abrir el
 /// navegador a ciegas contra un zombie o un daemon a medio arrancar).
 /// Devuelve true si quedó listo antes del timeout.
@@ -1024,8 +1044,7 @@ mod tests {
     }
 
     #[test]
-    fn mismatch_solo_con_versiones_distintas_conocidas() {
-        // Zombie viejo/ajeno: respawn.
+    fn mismatch_solo_con_versiones_distintas_conocidas() {        // Zombie viejo/ajeno: respawn.
         assert!(daemon_needs_respawn_for_mismatch(
             Some("1.31.0"),
             Some("1.30.0")
@@ -1042,6 +1061,26 @@ mod tests {
         ));
         assert!(!daemon_needs_respawn_for_mismatch(None, Some("1.30.0")));
         assert!(!daemon_needs_respawn_for_mismatch(None, None));
+    }
+
+    #[test]
+    fn gate_frena_respawns_tras_n_rachas_y_pide_reinstalar() {
+        // Racha 0..MAX: se permite respawnear (el zombie puede ser
+        // transitorio: apply a medias, shutdown diferido…).
+        assert!(mismatch_respawn_allowed(0));
+        assert!(mismatch_respawn_allowed(1));
+        assert!(mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS - 1));
+        // Al llegar al tope: basta de respawnear en silencio.
+        assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS));
+        assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS + 10));
+        // El mensaje lleva el literal exigido más current/active.
+        let msg = stale_binary_message("1.33.0", "1.30.0");
+        assert!(
+            msg.contains("el binario en disco no corresponde a active.json — reinstalar"),
+            "mensaje literal: {msg}"
+        );
+        assert!(msg.contains("1.33.0"), "activa: {msg}");
+        assert!(msg.contains("1.30.0"), "en uso: {msg}");
     }
 
     #[test]

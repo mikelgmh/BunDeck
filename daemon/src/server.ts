@@ -402,7 +402,18 @@ installSignalHandlers(() => ({
   wsManager: (daemon as any).wsManager,
 }));
 
+import { getUpdateChannel, getVersion, isVersionFlag, formatVersionLine } from './version';
+
 // Iniciar daemon solo si este archivo es el entrypoint (Bun --watch / bun run)
 if (import.meta.main) {
+  // `--version` / `-V`: imprime la versión horneada y sale SIN arrancar
+  // servidores ni tocar la DB (lo usa el gate fail-fast de CI: un binario
+  // que mienta sobre su versión no debe publicarse nunca más).
+  // `process.argv` en dev = [bun, server.ts, ...flags]; en binario
+  // compilado = [exe, ...flags]: mirar desde el índice 1 cubre ambos.
+  if (isVersionFlag(process.argv.slice(1))) {
+    console.log(formatVersionLine('bundeck-daemon', getVersion(), getUpdateChannel()));
+    process.exit(0);
+  }
   daemon.start().catch(console.error);
 }

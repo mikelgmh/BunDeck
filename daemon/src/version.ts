@@ -21,3 +21,21 @@ export function getUpdateChannel(): string {
   const env = (process.env.BUNDECK_UPDATE_CHANNEL || '').trim();
   return env || 'beta';
 }
+
+/**
+ * ¿Pide el usuario la versión y salir? (`--version` / `-V`).
+ * Recibe `process.argv` completo (o un slice): ignora el exe/script.
+ * Testeable sin arrancar servidores ni tocar la DB.
+ */
+export function isVersionFlag(argv: readonly string[]): boolean {
+  return argv.some((a) => a === '--version' || a === '-V');
+}
+
+/** Línea `--version`: versión + canal (barato, sin I/O). */
+export function formatVersionLine(
+  name = 'bundeck-daemon',
+  version: string = getVersion(),
+  channel: string = getUpdateChannel(),
+): string {
+  return `${name} ${version} (channel: ${channel})`;
+}

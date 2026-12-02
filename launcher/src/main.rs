@@ -50,6 +50,21 @@ fn launcher_version() -> Option<String> {
         .map(str::to_string)
 }
 
+/// ¿Pide el usuario la versión y salir? (`--version` / `-V`).
+/// Lo usa el gate fail-fast de CI igual que `bundeck-daemon --version`:
+/// un binario que mienta sobre su versión no debe publicarse.
+pub fn is_version_flag(args: &[String]) -> bool {
+    args.iter().skip(1).any(|a| a == "--version" || a == "-V")
+}
+
+/// Línea `--version`: versión horneada (build.rs) o "dev".
+pub fn launcher_version_line() -> String {
+    match launcher_version() {
+        Some(v) => format!("bundeck-launcher {v}"),
+        None => "bundeck-launcher dev".to_string(),
+    }
+}
+
 /// Log persistente: en release no hay consola y el log en memoria se pierde
 /// cuando el launcher es reemplazado por el self-update.
 fn persist_update_log(message: &str) {
@@ -563,6 +578,12 @@ fn background_loop() {
     let mut last_update_check = Instant::now();
     let mut first_update_check_done = false;
     let mut spotify_served: Option<String> = None;
+    // Racha de respawns por mismatch sin resolver + si ya se avisó del gate.
+    // Si el exe en disco no es el de active.json, respawnear no sirve de
+    // nada: tras MAX_MISMATCH_RESPAWNS se deja de insistir en silencio y se
+    // pide reinstalar (ver stale_binary_message).
+    let mut mismatch_streak: u32 = 0;
+    let mut mismatch_gate_logged = false;
 
     // Asegura el daemon al arrancar (salvo que el tray pidiera detenerlo).
     if EXPECT_RUNNING.load(Ordering::SeqCst) {
@@ -609,20 +630,42 @@ fn background_loop() {
                     expected.as_deref(),
                     installed.as_deref(),
                 ) {
-                    let msg = format!(
-                        "Watchdog: API v{} != activa v{}; apagando zombie y respawneando.",
-                        installed.as_deref().unwrap_or("?"),
-                        expected.as_deref().unwrap_or("?")
-                    );
-                    eprintln!("[launcher] {msg}");
-                    persist_update_log(&msg);
-                    let _ = monitor::shutdown_daemon();
-                    monitor::wait_for_api_down();
-                    let (lines, _) = monitor::ensure_daemon_spawned();
-                    for line in lines {
-                        eprintln!("[launcher] {line}");
-                        persist_update_log(&line);
+                    if !monitor::mismatch_respawn_allowed(mismatch_streak) {
+                        // Gate: el exe en disco no cambia por más que se
+                        // respawnee (instalador sin reemplazar). Un aviso en
+                        // launcher-update.log y silencio hasta que converja.
+                        if !mismatch_gate_logged {
+                            mismatch_gate_logged = true;
+                            let msg = monitor::stale_binary_message(
+                                expected.as_deref().unwrap_or("?"),
+                                installed.as_deref().unwrap_or("?"),
+                            );
+                            eprintln!("[launcher] {msg}");
+                            persist_update_log(&msg);
+                        }
+                    } else {
+                        mismatch_streak += 1;
+                        let msg = format!(
+                            "Watchdog: API v{} != activa v{}; apagando zombie y respawneando (intento {mismatch_streak}/{}).",
+                            installed.as_deref().unwrap_or("?"),
+                            expected.as_deref().unwrap_or("?"),
+                            monitor::MAX_MISMATCH_RESPAWNS,
+                        );
+                        eprintln!("[launcher] {msg}");
+                        persist_update_log(&msg);
+                        let _ = monitor::shutdown_daemon();
+                        monitor::wait_for_api_down();
+                        let (lines, _) = monitor::ensure_daemon_spawned();
+                        for line in lines {
+                            eprintln!("[launcher] {line}");
+                            persist_update_log(&line);
+                        }
                     }
+                } else {
+                    // Converge (o instalación legacy sin activa que juzgar):
+                    // la racha se resetea y el gate se rearma.
+                    mismatch_streak = 0;
+                    mismatch_gate_logged = false;
                 }
             }
             // 3) Spotify bajo demanda (solo con API en línea y sin host vivo).
@@ -706,6 +749,12 @@ fn background_loop() {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // `--version` / `-V`: imprime la versión horneada y sale sin tocar
+    // mutex, daemon ni red (gate fail-fast de CI).
+    if is_version_flag(&args) {
+        println!("{}", launcher_version_line());
+        return;
+    }
     let minimized = boot_minimized(&args);
     let replace = args.iter().skip(1).any(|a| a == "--replace");
 
@@ -865,5 +914,25 @@ mod tests {
         // arranque manual abre URL huérfana contra un daemon que no es suyo).
         assert!(!second_instance_should_open_browser(false));
         assert!(!second_instance_should_open_browser(true));
+    }
+
+    #[test]
+    fn version_flag_solo_con_flag_exacta() {
+        let bin = "bundeck-launcher".to_string();
+        assert!(!is_version_flag(&[bin.clone()]));
+        assert!(is_version_flag(&[bin.clone(), "--version".to_string()]));
+        assert!(is_version_flag(&[bin.clone(), "-V".to_string()]));
+        // Prefijos o asignaciones no valen.
+        assert!(!is_version_flag(&[bin.clone(), "--version=1.2.3".to_string()]));
+        assert!(!is_version_flag(&[bin, "--minimized".to_string()]));
+    }
+
+    #[test]
+    fn version_line_lleva_nombre_y_version() {
+        // Con BUNDECK_VERSION horneada (CI) la línea la contiene; en dev
+        // dice "dev" en vez de mentir con una versión vieja.
+        let line = launcher_version_line();
+        assert!(line.starts_with("bundeck-launcher "));
+        assert!(line.len() > "bundeck-launcher ".len());
     }
 }

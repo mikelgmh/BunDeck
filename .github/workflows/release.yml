@@ -278,6 +278,34 @@ jobs:
         fi
         mv bundeck-daemon${{ matrix.ext }} ../bundeck-daemon-v${{ steps.version.outputs.version }}-${{ matrix.target }}${{ matrix.ext }}
 
+    - name: Verify baked versions (fail-fast: no binary may lie)
+      shell: bash
+      env:
+        EXPECTED: ${{ steps.version.outputs.version }}
+      run: |
+        set -e
+        echo "Esperado: $EXPECTED"
+        # El --define de los builds hornea BUNDECK_VERSION; sin esto, el binario
+        # reportaría el package.json previo al bump de semantic-release y el
+        # updater haría rollback ("1.33 instalada muestra 1.30").
+        # --version sale sin arrancar servidores ni tocar DB.
+        DAEMON_BIN="bundeck-daemon-v${EXPECTED}-${{ matrix.target }}${{ matrix.ext }}"
+        CLI_BIN="bundeck-cli-v${EXPECTED}-${{ matrix.target }}${{ matrix.ext }}"
+        echo "--- daemon: $DAEMON_BIN --version"
+        DAEMON_OUT="$(./"$DAEMON_BIN" --version)"
+        echo "$DAEMON_OUT"
+        echo "$DAEMON_OUT" | grep -qF "$EXPECTED" || { echo "❌ el daemon no reporta $EXPECTED" >&2; exit 1; }
+        echo "--- cli: $CLI_BIN --version"
+        CLI_OUT="$(./"$CLI_BIN" --version)"
+        echo "$CLI_OUT"
+        echo "$CLI_OUT" | grep -qF "$EXPECTED" || { echo "❌ el cli no reporta $EXPECTED" >&2; exit 1; }
+        LAUNCHER_BIN="launcher/target/release/bundeck-launcher${{ matrix.ext }}"
+        echo "--- launcher: $LAUNCHER_BIN --version"
+        LAUNCHER_OUT="$("$LAUNCHER_BIN" --version)"
+        echo "$LAUNCHER_OUT"
+        echo "$LAUNCHER_OUT" | grep -qF "$EXPECTED" || { echo "❌ el launcher no reporta $EXPECTED" >&2; exit 1; }
+        echo "✅ los tres binarios reportan $EXPECTED"
+
     - name: Assemble managed bundle (daemon+cli+launcher+updater+web)
       shell: bash
       run: |

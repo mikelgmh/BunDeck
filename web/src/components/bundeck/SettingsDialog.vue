@@ -563,7 +563,23 @@
         <h2>{{ t('bd.secAbout') }}</h2>
         <div class="bd-srow">
           <div><b>{{ t('bd.aboutTitle') }}</b><p>{{ t('bd.aboutText') }}</p></div>
-          <div class="bd-ctl"><span class="bd-mono">{{ versionLine }}</span></div>
+          <div class="bd-ctl"><span class="bd-mono" data-cy="bd-version">{{ versionLine }}</span></div>
+        </div>
+        <!-- Diagnóstico anti "1.33 instalada muestra 1.30": en uso (lo que
+          responde el daemon en :3001) vs instalada (active.json del launcher)
+          vs pendiente de aplicar. Si en uso ≠ instalada hay un zombie o un
+          exe sin reemplazar: se ve a simple vista. -->
+        <div class="bd-srow" data-setting="about-versions">
+          <div><b>{{ t('bd.aboutVersionsTitle') }}</b><p>{{ t('bd.aboutVersionsHint') }}</p></div>
+          <div class="bd-ctl">
+            <dl class="bd-verstack">
+              <div><dt>{{ t('bd.sysUpdateInUse') }}</dt><dd class="bd-mono" data-cy="bd-version-running">{{ runningTag }}</dd></div>
+              <div><dt>{{ t('bd.sysUpdateActive') }}</dt><dd class="bd-mono" data-cy="bd-version-active">{{ activeTag }}</dd></div>
+              <div><dt>{{ t('bd.sysUpdatePending') }}</dt><dd class="bd-mono" data-cy="bd-version-pending">{{ pendingTag }}</dd></div>
+            </dl>
+            <p v-if="versionMismatch" class="bd-err" role="alert" data-cy="bd-version-mismatch">{{ t('bd.versionMismatch', { running: runningTag, active: activeTag }) }}</p>
+            <p v-else-if="updateUnmanaged" class="bd-hint" data-cy="bd-version-unmanaged">{{ t('bd.sysUpdateUnmanaged') }}</p>
+          </div>
         </div>
         <div class="bd-srow">
           <div><b>{{ t('bd.aboutGuideTitle') }}</b><p>{{ t('bd.aboutGuideHint') }}</p></div>
@@ -1165,6 +1181,9 @@ const devices = ref<any[]>([])
 const selectedDevice = ref('')
 const deviceStatus = ref('')
 const versionLine = ref('')
+// Estado del update gestionado (mismo GET /api/v1/update/status que
+// SystemUpdateDialog): instalada (active.json) y pendiente de aplicar.
+const updateStatus = ref<{ managed: boolean; current?: string | null; active?: string | null; pending?: string | null } | null>(null)
 const exportingProfileId = ref<string | null>(null)
 const exportingBackup = ref(false)
 
@@ -1380,6 +1399,43 @@ const loadVersion = async () => {
     }
   } catch { /* noop */ }
 }
+// En uso / instalada / pendiente para el diagnóstico de versión.
+// `current` lo responde el daemon en 3001 (igual que /version);
+// `active` es active.json del launcher; si difieren hay zombie o exe
+// sin reemplazar (el caso "1.33 instalada muestra 1.30").
+const loadUpdateStatus = async () => {
+  try {
+    const res = await fetch(`${apiBase()}/update/status`)
+    if (res.ok) {
+      updateStatus.value = await res.json()
+    }
+  } catch { /* noop */ }
+}
+const plainVersion = (v: unknown): string | null => {
+  const s = String(v ?? '').trim()
+  return s ? s.replace(/^[vV]+/, '') : null
+}
+const runningTag = computed(() => {
+  const fromStatus = plainVersion(updateStatus.value?.current)
+  if (fromStatus) return `v${fromStatus}`
+  return versionLine.value || '—'
+})
+const activeTag = computed(() => {
+  const v = plainVersion(updateStatus.value?.active)
+  return v ? `v${v}` : '—'
+})
+const pendingTag = computed(() => {
+  const v = plainVersion(updateStatus.value?.pending)
+  return v ? `v${v}` : '—'
+})
+const updateUnmanaged = computed(() => updateStatus.value != null && updateStatus.value.managed === false)
+// current≠active a simple vista: el diagnóstico del zombie/exe sin reemplazar.
+const versionMismatch = computed(() => {
+  if (!updateStatus.value?.managed) return false
+  const running = plainVersion(updateStatus.value?.current) ?? plainVersion(versionLine.value)
+  const active = plainVersion(updateStatus.value?.active)
+  return !!running && !!active && running !== active
+})
 const handleDeviceChange = async () => {
   const path = selectedDevice.value
   try {
@@ -1504,6 +1560,7 @@ const show = (at?: Section, pluginTab?: PluginsTab) => {
     loadStartMinimizedState().catch(() => {})
   })
   loadVersion()
+  loadUpdateStatus()
 }
 const close = () => dialog.value?.close()
 

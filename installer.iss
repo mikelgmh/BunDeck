@@ -44,11 +44,15 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "dist\bundeck-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\bundeck-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\bundeck-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\bundeck-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+; restartreplace: si un exe está bloqueado (zombie 1.30 ocupando puertos), no
+; se omite en silencio dejando el exe viejo (ese era el "1.33 muestra 1.30");
+; se reemplaza al reiniciar. Mantiene ignoreversion (el versionado lo lleva
+; active.json, no el recurso del exe).
+Source: "dist\bundeck-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-cli.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
 Source: "dist\active.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\web-dist\*"; DestDir: "{app}\web-dist"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -101,6 +105,7 @@ begin
   Exec('taskkill.exe', '/F /IM bundeck-daemon.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM bundeck-launcher.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM bundeck-updater.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM bundeck-spotify-auth.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // Nombres pre-rebrand, por si quedó algo antiguo ocupando los puertos.
   Exec('taskkill.exe', '/F /IM libredeck-daemon.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM libredeck-launcher.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
