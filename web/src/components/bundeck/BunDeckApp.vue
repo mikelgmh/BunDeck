@@ -3127,6 +3127,20 @@ const refreshUpdateAvailable = async () => {
 const openSystemUpdateFromNav = () => {
   settingsDialog.value?.openSystemUpdate()
 }
+// Sincronía reactiva con el diálogo: SystemUpdateDialog escribe el estado
+// compartido (useUpdateState) en su propio sondeo de 2 s. Sin estos watchers
+// el nav solo se enteraba en su sondeo de 60 s (o nunca armaba el poll
+// rápido porque el primer GET tras encolar aún devuelve download:null).
+watch(sharedDownloading, (v) => {
+  updateDownloading.value = v
+  armDownloadPolling(v)
+})
+watch(sharedDownloadPct, (v) => {
+  updateDownloadPct.value = v
+})
+watch(sharedAvailableVersion, (v) => {
+  updateAvailableVersion.value = v
+})
 
 // Pantalla encendida en kiosco: ver `useKioskWakeLock` (Wake Lock API con
 // fallback de vídeo para iPads antiguos / HTTP local). Sin bloque propio aquí.

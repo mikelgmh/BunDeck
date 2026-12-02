@@ -94,7 +94,7 @@
         v-else-if="canDownload"
         class="bd-btn bd-pri"
         type="button"
-        :disabled="busy"
+        :disabled="busy || downloading"
         data-cy="bd-sysupdate-download"
         @click="download"
       >
@@ -166,6 +166,12 @@ const applyTarget = ref<string | null>(null)
 const applyStartedAt = ref(0)
 const applyDone = ref<string | null>(null)
 const daemonDark = ref(false)
+// True cuando el daemon ha estado inalcanzable al menos una vez desde que se
+// lanzó el apply: solo entonces un `current !== target` significa rollback/
+// apply ajeno. Sin esto, el primer sondeo tras encolar el apply (daemon aún
+// con la versión vieja, launcher sin consumir el request) limpiaba el spinner
+// en ~2 s aunque el reinicio aún no había empezado.
+const sawRestart = ref(false)
 const APPLY_TIMEOUT_MS = 180000
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -206,6 +212,7 @@ const logTail = computed(() => status.value?.logTail ?? [])
 
 const canDownload = computed(() => {
   if (!status.value?.managed || busy.value || applyTarget.value) return false
+  if (downloading.value) return false
   if (status.value.pending) return false
   return hasUpdate.value
 })
@@ -226,7 +233,10 @@ const refreshStatus = async () => {
     const res = await fetch(`${props.apiBase}/update/status`)
     if (!res.ok) {
       // Daemon caído a mitad de apply: spinner de reconexión, no error.
-      if (applyTarget.value) daemonDark.value = true
+      if (applyTarget.value) {
+        daemonDark.value = true
+        sawRestart.value = true
+      }
       return
     }
     const next = (await res.json()) as UpdateStatus
@@ -239,28 +249,40 @@ const refreshStatus = async () => {
         // El daemon volvió con la versión objetivo: éxito confirmado.
         applyDone.value = target
         applyTarget.value = null
+        sawRestart.value = false
         setApplyTarget(null)
         check.value = null
         checked.value = true
         emit('status-changed')
       } else if (next.current && next.current !== target) {
-        // Volvió pero con otra versión (rollback o apply ajeno): no es éxito.
-        applyTarget.value = null
-        setApplyTarget(null)
-        emit('status-changed')
+        // Volvió pero con otra versión (rollback o apply ajeno): solo es
+        // fallo si ya vimos caer al daemon (reinicio observado). Si aún no
+        // cayó, el launcher todavía no actuó: seguir esperando.
+        if (sawRestart.value) {
+          applyTarget.value = null
+          sawRestart.value = false
+          setApplyTarget(null)
+          emit('status-changed')
+        }
       } else if (next.download?.error) {
         // El apply falló (ver applyError en la UI).
         applyTarget.value = null
+        sawRestart.value = false
         setApplyTarget(null)
         emit('status-changed')
       }
     }
   } catch {
-    if (applyTarget.value) daemonDark.value = true
+    if (applyTarget.value) {
+      daemonDark.value = true
+      sawRestart.value = true
+    }
     /* sin daemon: se conserva lo último */
   }
   if (applyTarget.value && Date.now() - applyStartedAt.value > APPLY_TIMEOUT_MS) {
     applyTarget.value = null
+    sawRestart.value = false
+    setApplyTarget(null)
     error.value = t('bd.sysUpdateTimeout')
     emit('status-changed')
   }
@@ -297,7 +319,18 @@ const download = async () => {
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+    // Optimista: el POST solo encola (el launcher lo consume en ~5 s y hasta
+    // entonces `download` sigue a null). Marcar descarga activa ya para que
+    // el botón se deshabilite y el badge del nav entre en modo descargando.
+    if (status.value && !status.value.download) {
+      status.value = {
+        ...status.value,
+        download: { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
+      }
+      setFromUpdateStatus(status.value)
+    }
     emit('notify', t('bd.sysUpdateDownloadStarted'))
+    await refreshStatus()
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -323,6 +356,7 @@ const apply = async () => {
     applyTarget.value = version
     setApplyTarget(version)
     applyStartedAt.value = Date.now()
+    sawRestart.value = false
     daemonDark.value = false
     emit('notify', t('bd.sysUpdateApplyStarted'))
   } catch (e) {
