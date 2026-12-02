@@ -351,13 +351,27 @@ onMounted(() => {
   .output-picker { flex: 1.4; min-width: 0; }
   .m-apply { flex: none; }
 }
-/* Filas bajas con anchura M+ (p. ej. 2×1/3×1): héroe compacto con carrusel
-   (dispositivo actual + aplicar), sin parrilla recortada ni scroll. */
+/* Filas bajas con anchura M+ (p. ej. 3×1, 4×1…): héroe compacto en fila
+   (dispositivo actual con marquee + aplicar) o botonera de iconos, sin
+   cabecera ni parrilla recortada ni scroll. Nada a medias. */
 @container audio-mixer (min-width: 200px) and (max-height: 150px) {
-  .am-main { flex-direction: column; justify-content: center; }
-  .output-picker, .m-apply, .control-heading small, .audio-mixer .refresh,
-  .feedback, .readonly-note { display: none; }
-  .xs-hero { display: flex; }
+  .control-heading { display: none; }
+  .output-picker, .m-apply, .feedback, .readonly-note { display: none; }
+  .xs-hero { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+  .xs-device { flex: 1; text-align: left; font-size: clamp(11px, 5cqi, 13px); }
+  .xs-apply { flex: none; min-height: 34px; }
+  .mic-actions { gap: 6px; }
+  .mic-actions button { min-height: 34px; }
+}
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin cabecera; iconos esenciales (mute/unmute) o dispositivo
+   (marquee) + aplicar a 38px. */
+@container audio-mixer (max-width: 199px) and (max-height: 150px) {
+  .am-main { gap: 4px; padding: 5px; justify-content: center; }
+  .control-heading { display: none; }
+  .mic-actions button, .xs-apply { min-height: 38px; }
+  .xs-hero { gap: 4px; }
+  .xs-device { font-size: clamp(11px, 9cqi, 13px); }
 }
 /* Alta: columna compacta. */
 @container audio-mixer (max-aspect-ratio: 77/100) {

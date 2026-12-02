@@ -440,7 +440,21 @@ async function run(actionId: string, overrides: Record<string, unknown> = {}) {
 .pager-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: currentcolor; opacity: .3; cursor: pointer; }
 .pager-dot.is-active { width: 16px; opacity: .9; }
 .group-pager small { color: var(--bd-mu, #a3a5a8); font-size: 10px; font-variant-numeric: tabular-nums; }
-/* Baja altura con anchura M/L (p. ej. filas 2×1/3×1 anchas): 4 esenciales
+/* Tiras bajas (≤150px, cualquier ancho): sin cabecera; los esenciales
+   mandan (a 1×1 solo los 2 primeros, ver banda ultra). Nada a medias. */
+@container creative-tools (max-height: 150px) {
+  .creative-head { display: none; }
+}
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   2 esenciales icono (los demás vuelven a 1×2); sin error largo
+   (texto completo en `title`). */
+@container creative-tools (max-width: 199px) and (max-height: 150px) {
+  .xs-essentials { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 6px; }
+  .xs-essentials > .tool-btn { min-height: 40px; height: auto; max-height: none; }
+  .xs-essentials > .tool-btn:nth-child(n + 3) { display: none; }
+  .creative-error { display: none; }
+}
+/* Baja altura con anchura M/L (p. ej. filas 3×1 anchas): 4 esenciales
    sin scroll en lugar de grupos recortados. */
 @container creative-tools (min-width: 200px) and (max-height: 189px) {
   .xs-essentials { display: grid !important; }

@@ -511,12 +511,18 @@ onUnmounted(() => {
   button.l-only { display: inline-flex !important; }
   .stream-note.l-only { display: block !important; }
 }
-/* Tecla baja (p. ej. 2×1, 3×1): compactar para que quepan píldoras + acciones. */
+/* Tecla baja (p. ej. 1×1, 2×1, 3×1: ≤150px de alto): sin cabecera; héroe
+   en una fila (icono + palabra, sin caption) + 1 acción a 30px. El refresh
+   manual sobra (el widget ya hace poll silencioso). Nada a medias. */
 @container stream-studio (max-height: 150px) {
-  .stream-studio { gap: 4px; padding: 7px; }
+  .ss-head { display: none; }
+  .ss-hero { flex-direction: row; gap: 6px; }
+  .ss-hero > span { display: none; }
+  .ss-hero strong { font-size: clamp(13px, 7cqi, 20px); }
+  .ss-hero svg { width: 14px; height: 14px; }
+  .ss-xs-action > .stream-btn { min-height: 30px; font-size: 11px; }
+  .stream-error { display: none; }
   .ss-mark { width: 24px; height: 24px; }
-  .ss-caption { display: none; }
-  .stream-btn { min-height: 30px; padding: 4px 7px; }
   .status-pill { padding: 3px 7px; }
   .viewer-readout { min-height: 30px; }
   .ss-hero strong { font-size: clamp(13px, 7cqi, 20px); }

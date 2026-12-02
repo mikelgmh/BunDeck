@@ -522,13 +522,17 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .m-grid { display: none; }
   .xs-pages { display: block; }
 }
-/* XS y baja (≤150px): cabe en 1×1 recortando cromo, no controles. */
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin cromo (cabecera, chip, notas, paginador); en Discord sin PTT
+   (vuelve a 1×2); solo iconos esenciales a 38–40px. Nada a medias. */
 @container voice-panel (max-width: 199px) and (max-height: 150px) {
-  .voice-head .eyebrow, .connection-line { display: none; }
-  .voice-main { gap: 4px; }
-  .voice-control { min-height: 30px; }
-  .discord-controls .ptt-control { min-height: 32px; }
-  .single-control { min-height: 36px; }
+  .voice-main { gap: 4px; padding: 6px; justify-content: center; }
+  .voice-head, .connection-line, .context-chip, .voice-pager { display: none; }
+  .voice-control { min-height: 38px; padding: 4px; }
+  .discord-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discord-controls .ptt-control { display: none; }
+  .xs-pages .voice-control { min-height: 40px; }
+  .single-control { min-height: 38px; }
 }
 /* Ancha: cabecera + controles en fila. */
 @container voice-panel (min-aspect-ratio: 13/10) {
@@ -550,18 +554,19 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .discord-controls .ptt-control { min-height: 36px; }
   .neutral-note { font-size: 8px; }
 }
-/* Filas bajas y anchas (p. ej. 2×1/3×1): Discord/Voicemod compactos (iconos
-   + PTT con etiqueta, sin cromo). En último lugar para imponerse a la
+/* Filas bajas con anchura M+ (p. ej. 2×1/3×1): Discord/Voicemod compactos
+   (iconos + PTT con etiqueta, sin cromo). En último lugar para imponerse a la
    distribución apaisada. */
 @container voice-panel (min-width: 200px) and (max-height: 150px) and (min-aspect-ratio: 13/10) {
-  .voice-head, .connection-line, .neutral-note, .widget-error { display: none; }
-  .voice-main { display: flex; flex-direction: column; }
+  .voice-head, .connection-line, .context-chip, .neutral-note, .widget-error, .voice-pager { display: none; }
+  .voice-main { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
   .voice-control span { display: none; }
   .voice-control { min-height: 40px; padding: 4px; }
-  .discord-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .discord-controls .ptt-control { grid-column: 1 / -1; min-height: 38px; }
-  .discord-controls .ptt-control span { display: inline; font-size: 10px; }
+  /* Una sola fila de 3 iconos (mute/sordera/PTT): a 72px de alto dos filas
+     recortarían la segunda a medias. */
+  .discord-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .discord-controls .ptt-control { grid-column: auto; min-height: 40px; }
+  .xs-pages .voice-control { min-height: 40px; }
   .voicemod-controls .m-extra, .m-form { display: none; }
-  .context-chip .chip-label { display: none; }
 }
 </style>

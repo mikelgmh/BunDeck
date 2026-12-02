@@ -1036,4 +1036,39 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .clipboard-form input { min-height: 29px; padding: 4px 6px; }
   .clipboard-form .primary-button { min-height: 29px; }
 }
+
+/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤150px): una sola fila con
+   dato (marquee) + acción esencial; sin cabecera, listas ni formularios.
+   Nada a medias. */
+@container workflow (min-width: 200px) and (max-height: 150px) {
+  .workflow-head { display: none; }
+  .wf-body { flex-direction: row; align-items: center; gap: 8px; }
+  .wf-body > .field-label { display: none; }
+  .page-name-xs { display: block; flex: 1; }
+  .value-card, .status-card { flex: 1; min-height: 34px; }
+  .hero-action { flex: none; min-height: 34px; }
+  .workflow-scroll, .pager { display: none !important; }
+  .xs-carousel { display: flex !important; flex: 1; min-width: 0; }
+  .carousel-slot { flex-direction: row; gap: 8px; min-height: 34px; }
+  .carousel-slot .bd-marquee { flex: 1; min-width: 0; }
+  .carousel-slot small { display: none; }
+  .osc-address { display: none; }
+  .osc-pad { flex: 1; min-height: 34px; }
+  .workflow-error .err-text { display: none; }
+  .workflow-error .err-short { display: inline; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin cabecera ni dirección OSC; nombre (marquee) + acción a 34px. */
+@container workflow (max-width: 199px) and (max-height: 150px) {
+  .wf-body { gap: 3px; padding: 4px; justify-content: center; }
+  .workflow-head { display: none; }
+  .hero-action { min-height: 34px; padding: 4px 6px; font-size: 11px; }
+  .value-card, .status-card { min-height: 26px; padding: 3px 6px; font-size: 11px; }
+  .page-name-xs { font-size: 11px; }
+  .osc-address { display: none; }
+  .osc-pad { min-height: 38px; }
+  .carousel-slot { gap: 2px; font-size: 11px; }
+  .pager { display: none; }
+}
 </style>

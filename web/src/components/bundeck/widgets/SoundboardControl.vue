@@ -320,8 +320,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .m-refresh { display: inline-flex; }
 }
 /* Ancha: cabecera + select + acciones en fila. */
-@container soundboard (min-aspect-ratio: 13/10) {
-  .sb-main { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 1.5fr) auto; grid-template-rows: auto auto 1fr auto; align-items: center; gap: 7px 12px; }
+@container soundboard (min-aspect-ratio: 13/10) {  .sb-main { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 1.5fr) auto; grid-template-rows: auto auto 1fr auto; align-items: center; gap: 7px 12px; }
   .sound-head { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
   .sound-select-label { grid-column: 2; grid-row: 1; }
   select { grid-column: 2; grid-row: 2; }
@@ -333,5 +332,34 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @container soundboard (max-aspect-ratio: 77/100) {
   .sb-main { gap: 6px; }
   .sound-actions button { min-height: 32px; }
+}
+
+/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤150px): una sola fila
+   (cabecera compacta + select + reproducir/detener); sin volumen,
+   refresh, contador ni textos de error. Nada a medias. */
+@container soundboard (min-width: 200px) and (max-height: 150px) {
+  .sb-main { flex-direction: row; align-items: center; gap: 8px; }
+  .sound-head { flex: 0 1 auto; min-width: 0; }
+  .sound-head > div { min-width: 0; }
+  .sound-head strong { font-size: 12px; }
+  .m-refresh, .sound-count, .m-volume, .empty-full { display: none; }
+  .widget-error .err-text { display: none; }
+  .m-select { flex: 1 1 auto; min-width: 0; margin: 0; }
+  select { min-height: 34px; }
+  .sound-select-label { display: none; }
+  .m-actions { flex: none; }
+  .sound-actions .play-button, .sound-actions .stop-button { min-height: 34px; }
+  .empty-note { margin: 0; }
+  .xs-hero { display: none; }
+}
+
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin cabecera; nombre (marquee) + reproducir/detener a 40px. */
+@container soundboard (max-width: 199px) and (max-height: 150px) {
+  .sb-main { gap: 4px; padding: 6px; justify-content: center; }
+  .sound-head { display: none; }
+  .xs-hero { gap: 4px; }
+  .xs-actions .play-button, .xs-actions .stop-button { min-height: 40px; }
+  .empty-note, .widget-error { margin: 0; }
 }
 </style>

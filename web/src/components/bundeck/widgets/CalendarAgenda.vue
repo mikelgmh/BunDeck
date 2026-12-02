@@ -187,6 +187,16 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .inline-error.m-plus { display: block; }
 }
 .spin { animation: spin 1s linear infinite; }
+/* Tiras bajas (≤150px, cualquier ancho: 1×1, 2×1, 3×1…): sin cabecera;
+   título (marquee) + cuenta atrás. Nada a medias. */
+@container calendar-agenda (max-height: 150px) {
+  .head { display: none; }
+  .event { gap: 4px; justify-content: center; }
+  .event-title { font-size: 15px; }
+  .countdown { font-size: 12px; }
+  .state { gap: 6px; font-size: 11px; }
+  .state svg { width: 18px; height: 18px; }
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>

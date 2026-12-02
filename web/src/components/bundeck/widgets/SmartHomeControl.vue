@@ -766,6 +766,29 @@ onMounted(() => {
   .button-row button { gap: 4px; padding: 7px 5px; font-size: 11px; }
 }
 
+/* Tiras bajas (≤150px, cualquier ancho: 1×1, 2×1, 3×1…): sin cabecera
+   ni dots; botonera a 34px. Nada a medias. */
+@container smart-home (max-height: 150px) {
+  .control-heading { display: none; }
+  .lights-carousel :deep(.bd-carousel-dots) { display: none; }
+  .button-row button, .action-button { min-height: 34px; }
+}
+
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   lectura compacta (solo valor) + 1–2 botones icono a 34px. */
+@container smart-home (max-width: 199px) and (max-height: 150px) {
+  .sh-body { gap: 3px; padding: 4px; justify-content: center; }
+  .reading { padding: 4px 6px; }
+  .reading span { display: none; }
+  .reading strong { font-size: clamp(14px, 11cqi, 17px); }
+  .button-row button, .action-button { min-height: 34px; padding: 4px 3px; }
+  .scene-name { font-size: 11px; }
+  .light-hero { gap: 2px; }
+  .feedback { display: none; }
+  .error { font-size: 10px; }
+  .empty-xs { font-size: 10px; }
+}
+
 /* L (≥340px): clima en 2 columnas, textos largos. */
 @container smart-home (min-width: 340px) {
   .climate-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }

@@ -902,15 +902,15 @@
   .bundeck .grid-stack-item > .ui-resizable-se { opacity: 1; }
 }
 .bundeck .bd-deck-cell.bd-over { outline: 2px dashed var(--bd-ac); outline-offset: 2px; }
-.bundeck .bd-widget { border: 1px solid var(--bd-ln); border-radius: 10px; background: var(--bd-k1); padding: 8px; display: flex; min-height: 72px; }
+.bundeck .bd-widget { border: 1px solid var(--bd-ln); border-radius: 10px; background: var(--bd-k1); padding: 8px; display: flex; min-height: 72px; min-width: 0; overflow: hidden; }
 .bundeck .bd-widget--sel { outline: 2px solid var(--bd-ac); outline-offset: 1px; }
 .bundeck .bd-widget .bd-key { width: 100%; }
-.bundeck .bd-widget-label { font-weight: 600; }
-.bundeck .bd-widget-sub { color: var(--bd-mu); font-size: 12px; }
-.bundeck .bd-widget-slider, .bundeck .bd-widget-clock, .bundeck .bd-widget-timer { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: stretch; justify-content: center; }
+.bundeck .bd-widget-label { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundeck .bd-widget-sub { color: var(--bd-mu); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundeck .bd-widget-slider, .bundeck .bd-widget-clock, .bundeck .bd-widget-timer { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; align-items: stretch; justify-content: center; overflow: hidden; }
 .bundeck .bd-widget-clock, .bundeck .bd-widget-timer { align-items: center; text-align: center; }
-.bundeck .bd-widget-clock time, .bundeck .bd-widget-timer .bd-mono { font-size: 22px; font-weight: 600; }
-.bundeck .bd-widget-timer-btns { display: flex; gap: 8px; }
+.bundeck .bd-widget-clock time, .bundeck .bd-widget-timer .bd-mono { font-size: 22px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundeck .bd-widget-timer-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .bundeck .bd-btn-sm { padding: 4px 10px; font-size: 12px; }
 .bundeck .bd-deck-sel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px dashed var(--bd-ln); padding-top: 12px; }
 .bundeck .bd-deck-inspector { border-top: 1px solid var(--bd-ln); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }

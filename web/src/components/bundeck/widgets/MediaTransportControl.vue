@@ -202,6 +202,14 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
   .transport-heading { flex: 1; min-width: 0; }
   .transport-actions { flex: 2; }
 }
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin cabecera; solo play/pausa + siguiente a 42px. Nada a medias. */
+@container media-transport (max-width: 199px) and (max-height: 150px) {
+  .mt-main { gap: 6px; padding: 6px; justify-content: center; }
+  .transport-heading { display: none; }
+  .transport-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: none; }
+  .transport-actions button { min-height: 42px; }
+}
 /* Alta: botones más altos. */
 @container media-transport (max-aspect-ratio: 77/100) {
   .transport-actions { grid-template-columns: repeat(2, minmax(40px, 1fr)); }

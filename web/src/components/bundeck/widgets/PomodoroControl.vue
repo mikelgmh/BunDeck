@@ -216,6 +216,20 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .controls { flex-wrap: wrap; }
   .time strong { font-size: clamp(18px, 7cqi, 30px); }
 }
+/* Tiras bajas (≤150px, cualquier ancho): sin cabecera; el cuerpo manda. */
+@container pomodoro (max-height: 150px) {
+  .pomodoro > header { display: none; }
+  .controls button { min-height: 32px; }
+}
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin etiquetas; tiempo + 1 botón a 28–32px. Nada a medias. */
+@container pomodoro (max-width: 199px) and (max-height: 150px) {
+  .body { gap: 2px; justify-content: center; }
+  .time strong { font-size: 20px; }
+  .dial-label, .dial-status, .note { display: none; }
+  .controls button { min-height: 28px; font-size: 11px; }
+  .state { font-size: 11px; gap: 6px; }
+}
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } .progress { transition: none; } }

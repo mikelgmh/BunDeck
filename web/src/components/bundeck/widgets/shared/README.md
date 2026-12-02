@@ -204,6 +204,8 @@ Ancho (bandas unificadas; en uso: spotify 165px, workflow 230px, creative 240px)
 | Rango | Guía | Contenido |
 |---|---|---|
 | XS `< 200px` (≈1×1, `--bd-ks` 76–128 + kiosco 96) | `@container (max-width: 199px)` | **Solo dato relevante** + `Marquee`/`AutoCarousel`. Sin botones secundarios, sin refresh, sin dots. |
+| ULTRA `< 200px` y `≤ 150px` (1×1, 2×1 ≈ 72px útiles) | `@container (max-width: 199px) and (max-height: 150px)` | **Solo iconos esenciales** (1–2 botones a 34–42px). Sin cabecera/chip/notas/paginador; texto largo → `Marquee` o fuera. Nada a medias: lo que no entra, no se pinta. |
+| TIRA BAJA `≤ 150px` (3×1, 4×1…) | `@container (max-height: 150px)` o `(min-width: 200px) and (max-height: 150px)` | Una sola fila: dato (marquee) + acción esencial; reutilizar el compacto XS cuando exista. Sin cabecera ni listas. |
 | M `200–339px` | `@container (min-width: 200px)` | Dato + 1 acción principal o dots. Refresh permitido solo si cabe (≥ ~260px). |
 | L `≥ 340px` | `@container (min-width: 340px)` | Lista completa, acciones, refresh, textos largos. |
 

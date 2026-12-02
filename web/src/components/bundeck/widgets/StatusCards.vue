@@ -864,10 +864,19 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .xs-only { display: flex; }
   .status-cards .hide-xs { display: none; }
   .status-cards .sc-head { display: none; }
+  /* El icono decorativo junto al botón duplica el del propio botón y a
+     1×1 lo empuja fuera ( Overflow horizontal): el botón lo conserva. */
+  .xs-action > svg { display: none; }
   .sc-err { color: var(--bd-mu, #999da5); }
   .sc-err .err-short { display: inline; }
   .sc-err .err-full { display: none; }
   .sc-dots { display: none; }
+}
+/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤129px): reutilizar el compacto
+   XS (héroe + marquee + 1 acción); sin cabecera. Nada a medias. */
+@container status-cards (min-width: 200px) and (max-height: 129px) {
+  .status-cards .xs-only { display: flex; }
+  .status-cards .hide-xs { display: none; }
 }
 /* Dots del carrusel solo con altura suficiente (nunca en 1×1 bajo). */
 @container status-cards (max-width: 199px) and (min-height: 140px) {

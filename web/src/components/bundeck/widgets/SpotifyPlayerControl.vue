@@ -308,6 +308,16 @@ button:focus-visible { outline: 2px solid #1ed760; outline-offset: 2px; }
   .widget-error .err-text { display: none; }
   .spotify-controls button { min-width: 36px; min-height: 36px; }
 }
+/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
+   sin arte, firma ni artista; título (marquee) + 3 esenciales a 32px. */
+@container spotify (max-width: 199px) and (max-height: 150px) {
+  .spotify-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 4px; }
+  .spotify-art, .eyebrow, .track-artist { display: none; }
+  .spotify-info { grid-column: 1; grid-row: 1; justify-content: center; }
+  .spotify-info :deep(.bd-marquee) { font-size: clamp(11px, 9cqi, 14px); }
+  .spotify-controls { grid-column: 1; grid-row: 2; }
+  .spotify-controls button { min-width: 32px; min-height: 32px; }
+}
 @container spotify (min-width: 165px) and (max-aspect-ratio: 13/10) {
   .spotify-controls .m-only { display: inline-grid; }
 }
