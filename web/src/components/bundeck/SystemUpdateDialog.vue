@@ -52,8 +52,15 @@
           <p class="bd-hint">{{ downloadStage }}</p>
         </div>
 
-        <div v-if="applying || applyError" class="bd-hint" data-cy="bd-sysupdate-applying">
-          {{ applyError ? t('bd.sysUpdateError', { msg: applyError }) : t('bd.sysUpdateApplying') }}
+        <div v-if="applying" class="bd-hint" data-cy="bd-sysupdate-applying">
+          <LoaderCircle :size="14" class="bd-spin" aria-hidden="true" />
+          {{ daemonDark ? t('bd.sysUpdateReconnecting') : t('bd.sysUpdateApplying') }}
+        </div>
+        <div v-if="applyDone" class="bd-sysupdate-done" role="status" data-cy="bd-sysupdate-done">
+          <p>{{ t('bd.sysUpdateDone', { v: 'v' + applyDone }) }}</p>
+        </div>
+        <div v-if="!applying && applyError" class="bd-hint" data-cy="bd-sysupdate-apply-error">
+          {{ t('bd.sysUpdateError', { msg: applyError }) }}
         </div>
 
         <details v-if="logTail.length" class="bd-hp" data-cy="bd-sysupdate-log">
@@ -66,7 +73,7 @@
     </div>
 
     <div class="bd-remote-approval__actions">
-      <button class="bd-btn" type="button" :disabled="busy" data-cy="bd-sysupdate-check" @click="checkNow">
+      <button class="bd-btn" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-check" @click="checkNow">
         {{ t('bd.sysUpdateCheck') }}
       </button>
       <button
@@ -98,7 +105,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
-import { RefreshCw } from 'lucide-vue-next'
+import { RefreshCw, LoaderCircle } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 
 const { t } = useI18nStore()
@@ -143,6 +150,14 @@ const checked = ref(false)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
+// Seguimiento del apply forzado desde aquí: al aplicarse, el daemon cae y
+// el front se desconecta; el spinner sigue y al reconectar se confirma la
+// versión (o el rollback/error). Nada de esto bloquea el diálogo.
+const applyTarget = ref<string | null>(null)
+const applyStartedAt = ref(0)
+const applyDone = ref<string | null>(null)
+const daemonDark = ref(false)
+const APPLY_TIMEOUT_MS = 180000
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const latestTag = computed(() => {
@@ -171,20 +186,22 @@ const progressPct = computed(() => {
   return Math.min(100, Math.round((done / total) * 100))
 })
 const downloadStage = computed(() => status.value?.download?.stage || '')
-const applying = computed(() => {
-  const s = (status.value?.download?.stage ?? '').toLowerCase()
-  return s.includes('aplicando') || s.includes('activando') || s.includes('backup')
+// Aplicando = hay un apply en curso lanzado desde aquí (estado propio, no
+// inferido del texto del stage: durante el reinicio no hay stage que leer).
+const applying = computed(() => applyTarget.value != null)
+const applyError = computed(() => {
+  if (applyTarget.value) return ''
+  return status.value?.download?.error || ''
 })
-const applyError = computed(() => status.value?.download?.error || '')
 const logTail = computed(() => status.value?.logTail ?? [])
 
 const canDownload = computed(() => {
-  if (!status.value?.managed || busy.value) return false
+  if (!status.value?.managed || busy.value || applyTarget.value) return false
   if (status.value.pending) return false
   return hasUpdate.value
 })
 const canApply = computed(() => {
-  if (!status.value?.managed || busy.value) return false
+  if (!status.value?.managed || busy.value || applyTarget.value) return false
   return !!status.value.pending
 })
 
@@ -198,8 +215,42 @@ const stopPoll = () => {
 const refreshStatus = async () => {
   try {
     const res = await fetch(`${props.apiBase}/update/status`)
-    if (res.ok) status.value = (await res.json()) as UpdateStatus
-  } catch { /* sin daemon: se conserva lo último */ }
+    if (!res.ok) {
+      // Daemon caído a mitad de apply: spinner de reconexión, no error.
+      if (applyTarget.value) daemonDark.value = true
+      return
+    }
+    const next = (await res.json()) as UpdateStatus
+    status.value = next
+    daemonDark.value = false
+    if (applyTarget.value) {
+      const target = applyTarget.value
+      if (next.current === target) {
+        // El daemon volvió con la versión objetivo: éxito confirmado.
+        applyDone.value = target
+        applyTarget.value = null
+        check.value = null
+        checked.value = true
+        emit('status-changed')
+      } else if (next.current && next.current !== target) {
+        // Volvió pero con otra versión (rollback o apply ajeno): no es éxito.
+        applyTarget.value = null
+        emit('status-changed')
+      } else if (next.download?.error) {
+        // El apply falló (ver applyError en la UI).
+        applyTarget.value = null
+        emit('status-changed')
+      }
+    }
+  } catch {
+    if (applyTarget.value) daemonDark.value = true
+    /* sin daemon: se conserva lo último */
+  }
+  if (applyTarget.value && Date.now() - applyStartedAt.value > APPLY_TIMEOUT_MS) {
+    applyTarget.value = null
+    error.value = t('bd.sysUpdateTimeout')
+    emit('status-changed')
+  }
 }
 
 const checkNow = async () => {
@@ -242,16 +293,21 @@ const download = async () => {
 
 const apply = async () => {
   const version = status.value?.pending ?? check.value?.latest
+  if (!version) return
   busy.value = true
   error.value = ''
+  applyDone.value = null
   try {
     const res = await fetch(`${props.apiBase}/update/apply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(version ? { version } : {}),
+      body: JSON.stringify({ version }),
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+    applyTarget.value = version
+    applyStartedAt.value = Date.now()
+    daemonDark.value = false
     emit('notify', t('bd.sysUpdateApplyStarted'))
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -299,5 +355,21 @@ pre.bd-diag-logs {
   overflow-y: auto;
   white-space: pre-wrap;
   font-size: 11px;
+}
+.bd-sysupdate-done {
+  border: 1px solid #6fcf97;
+  background: rgba(111, 207, 151, 0.12);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.bd-sysupdate-done p {
+  margin: 0;
+  color: #6fcf97;
+  font-weight: 600;
+}
+div[data-cy="bd-sysupdate-applying"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>
