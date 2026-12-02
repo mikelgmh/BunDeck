@@ -1,55 +1,33 @@
-# BunDeck Launcher (Rust + GPUI)
+# BunDeck Launcher (Rust, tray ligero headless)
 
-Ventanita de estado al abrir la app: muestra API (`:3001`), WebSocket (`:3003`)
-y Frontend (`:3002`, o `:4321` en dev) con el lenguaje visual de bundeck
-(`web/src/styles/bundeck.css`, tema automático dark: fondo `#121315`,
-acento amarillo `#e0a84a`, primario invertido claro, pestañas con subrayado).
-La cabecera muestra el logo a todo color (`web/public/apple-touch-icon.png`
-vía `img()` con ruta de disco; reserva: cuadrado ámbar si no se encuentra).
+Sin ventana propia: asegura el daemon, expone el icono de bandeja (Windows),
+aplica el autostart del SO según los settings del daemon, registra hotkeys
+globales, abre el login de Spotify bajo demanda y gestiona el auto-update.
+El panel visual vive en la web (`SettingsDialog` → Acerca de →
+`SystemUpdateDialog`, endpoints `GET/POST /api/v1/update/*` del daemon).
 
-Es la puerta de entrada en todos los flujos: al pulsar **Abrir panel** abre el
-navegador y **se auto-cierra** (solo si API y frontend están en línea; si no,
-se queda abierta con el motivo en el registro).
-
-La ventana no usa el marco nativo de Windows: la barra de título es propia
-(40 px, estilo `TitleBar` de bundeck: logo, arrastre para mover, doble clic
-para maximizar, botones de minimizar / maximizar-restaurar / cerrar).
+Arranque manual: abre el panel web en el navegador y queda en tray.
+Arranque minimizado (`--minimized`, lo registra el autostart cuando
+`system.start_minimized` está activo): solo tray, sin navegador ni diálogos.
 
 El icono de bandeja (system tray, solo Windows, ver `src/tray.rs`) es
-propiedad del launcher, no del host Electrobun: al hacer clic se abre esta
-ventana (o se trae al frente si ya existe). Cerrar la ventana con la X NO
-cierra la app: la ventana se oculta y una ventana ancla invisible mantiene
-vivo el proceso para que el tray siga respondiendo (minimizar al tray).
-El menú del tray ofrece Abrir panel (esta ventana GPUI), Abrir en la web
-(navegador), Abrir en Electrobun (ventana nativa del host, con fallback al
-navegador si no hay host) y Salir (cierra el launcher; el daemon sigue en
-marcha y se detiene con Detener). "Abrir en la web" auto-cierra la ventana
-igual que el botón.
-El icono de la ventana (barra de tareas / Alt-Tab) va incrustado en el exe
-(`build.rs` + `app.rc` → `icon.ico` de la raíz) y se asigna además por HWND
-(`WM_SETICON`), porque el marco es propio (`appears_transparent`).
+propiedad del launcher, no del host Electrobun: al hacer clic abre el panel
+en el navegador. El menú ofrece Abrir en la web, Iniciar / Detener /
+Reiniciar daemon, Buscar actualizaciones y Salir (cierra el launcher; el
+daemon sigue en marcha y se detiene con Detener).
 
-## Panel de control (estilo XAMPP)
+## Panel de control (era XAMPP, ahora web)
 
-Dos pestañas:
+Antes había pestañas GPUI (Estado + Registro + Ajustes). Ahora el panel vive en la web:
 
-- **Estado**: servicios API (`:3001`), WebSocket (`:3003`) y Frontend (`:3002`,
-  o `:4321` en dev) con sondeo cada 2 s; Iniciar (reintenta hasta que la API
-  sube), Detener (`POST /api/v1/admin/shutdown`) y Reiniciar del daemon;
-  versión instalada (`GET /api/v1/version`) vs última (manifiesto
-  versionado `bundeck-update-manifest.json`); las versiones nuevas se
-  descargan automáticamente en segundo plano con barra de progreso y
-  verificación (sha256 + firma ed25519). Al completar, **Reiniciar para
-  actualizar** activa la versión con backup, health-check y rollback; si se
-  deja pendiente, se aplica en la próxima apertura. El helper
-  `bundeck-updater` reemplaza el launcher al salir; Abrir panel web (auto-cierra si
-  todo está en línea) y ventana Electrobun (handoff con cierre, solo dev); Salir.
-- **Registro**: historial amplio (200 líneas, muestra las 30 últimas) con
-  Limpiar. Los sondeos ya no ensucian la vista de Estado.
+- **Estado / Registro**: `DiagnosticsPane.vue` (Ajustes → Registros).
+- **Ajustes** (idioma, autostart, iniciar minimizado): siguen en la web
+  (`SettingsDialog` → General); la web guarda `system.autostart` /
+  `system.start_minimized` en el daemon y este launcher los aplica al SO.
 
-Todo lo clicable tiene hover (borde apagado en fantasmas, gris claro en el
-primario); los botones contextuales se atenúan (Iniciar con API en línea,
-Detener con API caída; Detener en rojo bundeck).
+- **Actualización**: `SystemUpdateDialog.vue` (Ajustes → Acerca de → Actualizaciones).
+  Muestra versión en uso / instalada / última, barra de descarga, log del
+  actualizador y botón de aplicar (habla con `GET/POST /api/v1/update/*`).
 
 ## Actualización gestionada (este launcher es el dueño)
 

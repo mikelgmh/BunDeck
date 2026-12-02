@@ -1,37 +1,50 @@
 //! Icono de bandeja (system tray) del launcher — SOLO Windows.
 //!
-//! El tray es propiedad única del launcher (el daemon no tiene tray propio):
-//! al hacer clic se abre la ventana del launcher, y el menú ofrece Abrir panel
-//! (ventana GPUI), Abrir en la web (navegador) y Salir (apaga el daemon y cierra
-//! el launcher).
+//! El tray es propiedad única del launcher (el daemon no tiene tray propio).
+//! Al hacer clic se abre el panel web en el navegador. El menú permite
+//! gestionar el daemon (iniciar/detener/reiniciar), buscar actualizaciones
+//! y salir (apaga el daemon y cierra el launcher).
 //!
 //! Implementación Win32 directa (`Shell_NotifyIconW`) sobre un HWND oculto
 //! con su propio bucle de mensajes en un hilo dedicado. Los eventos viajan
-//! al hilo de GPUI por un `mpsc` que la vista ancla sondea cada ~100ms.
+//! al hilo principal por un `mpsc` que este sondea de forma bloqueante.
+//!
+//! Sin ventana GPUI: este tray es toda la UI del launcher. El panel visual
+//! vive en la web (`SettingsDialog` → sección Sistema + `SystemUpdateDialog`).
 
 use std::sync::mpsc::{self, Receiver};
 
 const MENU_OPEN: usize = 1;
-const MENU_WEB: usize = 2;
-const MENU_QUIT: usize = 3;
+const MENU_START: usize = 2;
+const MENU_STOP: usize = 3;
+const MENU_RESTART: usize = 4;
+const MENU_UPDATE: usize = 5;
+const MENU_QUIT: usize = 6;
 
-/// Eventos del tray hacia el hilo de GPUI.
+/// Eventos del tray hacia el hilo principal.
 #[derive(Debug, Clone, Copy)]
 pub enum TrayEvent {
-    /// Clic izquierdo (o doble clic) en el icono, o "Abrir panel".
-    ShowLauncher,
-    /// "Abrir en la web": abrir el dashboard en el navegador.
+    /// Clic izquierdo o "Abrir en la web": abrir el dashboard en el navegador.
     OpenPanel,
+    /// "Iniciar": arrancar el daemon gestionado (reintenta hasta que suba).
+    StartDaemon,
+    /// "Detener": pedir al daemon que se apague.
+    StopDaemon,
+    /// "Reiniciar": apagar y volver a arrancar el daemon.
+    RestartDaemon,
+    /// "Buscar actualizaciones": chequeo + descarga en segundo plano.
+    CheckUpdates,
     /// "Salir": apaga el daemon y cierra el launcher.
     Quit,
-    /// Reinicio del launcher para self-update: conserva el daemon actualizado.
-    Restart,
 }
 
 fn menu_event(command: usize) -> Option<TrayEvent> {
     match command {
-        MENU_OPEN => Some(TrayEvent::ShowLauncher),
-        MENU_WEB => Some(TrayEvent::OpenPanel),
+        MENU_OPEN => Some(TrayEvent::OpenPanel),
+        MENU_START => Some(TrayEvent::StartDaemon),
+        MENU_STOP => Some(TrayEvent::StopDaemon),
+        MENU_RESTART => Some(TrayEvent::RestartDaemon),
+        MENU_UPDATE => Some(TrayEvent::CheckUpdates),
         MENU_QUIT => Some(TrayEvent::Quit),
         _ => None,
     }
@@ -175,10 +188,17 @@ mod imp {
             };
             // Textos localizados: el `w!` estático no sirve para tablas
             // dinámicas; el Vec vive hasta el fin de la llamada.
-            let open_label = strings::wide("tray.open_panel");
+            let open_label = strings::wide("tray.open_web");
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_OPEN, PCWSTR(open_label.as_ptr()));
-            let web_label = strings::wide("tray.open_web");
-            let _ = AppendMenuW(menu, MF_STRING, super::MENU_WEB, PCWSTR(web_label.as_ptr()));
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            let start_label = strings::wide("tray.start");
+            let _ = AppendMenuW(menu, MF_STRING, super::MENU_START, PCWSTR(start_label.as_ptr()));
+            let stop_label = strings::wide("tray.stop");
+            let _ = AppendMenuW(menu, MF_STRING, super::MENU_STOP, PCWSTR(stop_label.as_ptr()));
+            let restart_label = strings::wide("tray.restart_daemon");
+            let _ = AppendMenuW(menu, MF_STRING, super::MENU_RESTART, PCWSTR(restart_label.as_ptr()));
+            let update_label = strings::wide("tray.check_updates");
+            let _ = AppendMenuW(menu, MF_STRING, super::MENU_UPDATE, PCWSTR(update_label.as_ptr()));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             let quit_label = strings::wide("tray.quit");
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_QUIT, PCWSTR(quit_label.as_ptr()));
@@ -217,7 +237,7 @@ mod imp {
             if !state.is_null() {
                 let low = (lparam.0 & 0xffff) as u32;
                 if low == WM_LBUTTONUP || low == WM_LBUTTONDBLCLK {
-                    let _ = (*state).tx.send(TrayEvent::ShowLauncher);
+                    let _ = (*state).tx.send(TrayEvent::OpenPanel);
                 } else if low == WM_RBUTTONUP {
                     show_menu(hwnd, &(*state).tx);
                 }
@@ -308,9 +328,12 @@ mod tests {
 
     #[test]
     fn tray_menu_commands_map_to_the_expected_events() {
-        assert!(matches!(menu_event(1), Some(TrayEvent::ShowLauncher)));
-        assert!(matches!(menu_event(2), Some(TrayEvent::OpenPanel)));
-        assert!(matches!(menu_event(3), Some(TrayEvent::Quit)));
+        assert!(matches!(menu_event(1), Some(TrayEvent::OpenPanel)));
+        assert!(matches!(menu_event(2), Some(TrayEvent::StartDaemon)));
+        assert!(matches!(menu_event(3), Some(TrayEvent::StopDaemon)));
+        assert!(matches!(menu_event(4), Some(TrayEvent::RestartDaemon)));
+        assert!(matches!(menu_event(5), Some(TrayEvent::CheckUpdates)));
+        assert!(matches!(menu_event(6), Some(TrayEvent::Quit)));
         assert!(menu_event(0).is_none());
         assert!(menu_event(99).is_none());
     }
@@ -322,8 +345,6 @@ pub fn start_tray() -> (Receiver<TrayEvent>, TrayCtl) {
     #[cfg(windows)]
     {
         let (tx, rx) = mpsc::channel::<TrayEvent>();
-        // "Salir" de la ventana pasa por aquí (limpia el icono al terminar).
-        let _ = super::TRAY_TX.set(tx.clone());
         let (ready_rx, thread) = imp::spawn(tx);
         // El HWND ya existe cuando el hilo avisa (o 0 si falló).
         let hwnd_raw = ready_rx.recv().unwrap_or(0);

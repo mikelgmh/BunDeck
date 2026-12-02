@@ -567,6 +567,10 @@
           <div><b>{{ t('bd.aboutGuideTitle') }}</b><p>{{ t('bd.aboutGuideHint') }}</p></div>
           <div class="bd-ctl"><button class="bd-btn" data-cy="bd-open-welcome" @click="emit('open-welcome')"><Sparkles :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.aboutGuideBtn') }}</button></div>
         </div>
+        <div class="bd-srow" data-setting="system-update">
+          <div><b>{{ t('bd.sysUpdateTitle') }}</b><p>{{ t('bd.sysUpdateHint') }}</p></div>
+          <div class="bd-ctl"><button class="bd-btn bd-pri" data-cy="bd-open-sysupdate" @click="openSystemUpdate"><RefreshCw :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.sysUpdateBtn') }}</button></div>
+        </div>
         <div class="bd-srow">
           <div><b>{{ t('bd.secAbout') }}</b><p>{{ t('bd.aboutReview') }}</p></div>
         </div>
@@ -585,12 +589,17 @@
     @activate-profile="(id) => emit('activate-profile', id)"
     @notify="(msg) => emit('notify', msg)"
   />
+  <SystemUpdateDialog
+    ref="sysUpdateDialog"
+    :api-base="apiBase()"
+    @notify="(msg) => emit('notify', msg)"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import {
-  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, Palette, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook
+  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, Palette, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook, RefreshCw
 } from 'lucide-vue-next'
 import PluginsPane, { type PluginsTab } from './PluginsPane.vue'
 import FactoryResetSection from './FactoryResetSection.vue'
@@ -601,6 +610,7 @@ const WebhooksPane = defineAsyncComponent(() => import('./WebhooksPane.vue'))
 const RemotePane = defineAsyncComponent(() => import('./RemotePane.vue'))
 const DiagnosticsPane = defineAsyncComponent(() => import('./DiagnosticsPane.vue'))
 const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog.vue'))
+const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
   bdPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations, bdLongPressMs, bdClickSound, bdHaptic,
@@ -1081,6 +1091,19 @@ const ruleCountLabel = (profileId: string) => {
   return t('bd.windowCount', { n })
 }
 const autoDialog = ref<InstanceType<typeof AutoProfileDialog> | null>(null)
+const sysUpdateDialog = ref<InstanceType<typeof SystemUpdateDialog> | null>(null)
+const openSystemUpdate = () => {
+  // Async chunk: reintentar unos ticks si aún está cargando (igual que autoDialog).
+  let tries = 5
+  const attempt = () => {
+    if (sysUpdateDialog.value?.show) {
+      void sysUpdateDialog.value.show()
+      return
+    }
+    if (--tries > 0) nextTick(attempt)
+  }
+  attempt()
+}
 const openAuto = (focusProfileId?: string) => {
   // AutoProfileDialog es async: si su chunk aún está cargando, reintentar
   // unos ticks antes de rendirse (evita el clic "muerto" en arranque frío).

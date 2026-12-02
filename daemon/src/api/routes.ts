@@ -30,6 +30,7 @@ import { handleSessions } from './sessions';
 import { handleShortcuts } from './shortcuts';
 import { handleWebhooks } from './webhooks';
 import { handleJobs } from './jobs';
+import { handleUpdates } from './updates';
 import { handleAdmin } from './admin';
 import { handleRemote } from './remote';
 
@@ -58,6 +59,7 @@ const HANDLERS: ApiHandler[] = [
   handleShortcuts, // /api/v1/shortcuts/* (atajos globales: trigger + lista)
   handleWebhooks, // /api/v1/webhooks/* (CRUD local + disparo por token, SOLO LAN: relay→403)
   handleJobs,
+  handleUpdates, // /api/v1/update/status|check|download|apply (estado para el front)
   handleAdmin, // /admin/shutdown + /admin/reset + /update (501)
   handleRemote, // /api/v1/remote/* (E2E relay client)
 ];
