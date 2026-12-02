@@ -182,6 +182,7 @@
                   :plugins="plugins"
                   :available-pages="availablePages"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
+                  @update-params="(idx, p) => updPressParams(idx, p)"
                   @remove="(idx) => rmPressAction(idx)"
                   @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
                 >
@@ -305,6 +306,7 @@
                 :plugins="plugins"
                 :available-pages="availablePages"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'then', idx, k, v)"
+                @update-params="(idx, p) => updRuleParams(ri, 'then', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
@@ -322,6 +324,7 @@
                 :plugins="plugins"
                 :available-pages="availablePages"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'else', idx, k, v)"
+                @update-params="(idx, p) => updRuleParams(ri, 'else', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
@@ -781,6 +784,13 @@ const updPressParam = (i: number, k: string, v: any) => {
   list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), [k]: v } }
   setPressList(list)
 }
+/** Variante atómica (SchemaForm): aplica el objeto completo en una sola
+ * escritura para no pisarse con lecturas rancias entre eventos. */
+const updPressParams = (i: number, params: Record<string, any>) => {
+  const list = [...pressList.value]
+  list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), ...(params ?? {}) } }
+  setPressList(list)
+}
 // Sin tecla no hay reglas/aspecto que mostrar: volver a acciones evita
 // que las pestaÃ±as parezcan "no clicables" (mismo empty-state en todas).
 watch(
@@ -1042,6 +1052,15 @@ const updRuleParam = (ri: number, side: 'then' | 'else', i: number, k: string, v
   const cur = Array.isArray(next[ri]?.[side]) ? next[ri][side] : []
   const list = [...cur]
   list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), [k]: v } }
+  next[ri] = { ...next[ri], [side]: list }
+  setRules(next)
+}
+/** Variante atómica (SchemaForm): ver updPressParams. */
+const updRuleParams = (ri: number, side: 'then' | 'else', i: number, params: Record<string, any>) => {
+  const next = [...ruleList.value]
+  const cur = Array.isArray(next[ri]?.[side]) ? next[ri][side] : []
+  const list = [...cur]
+  list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), ...(params ?? {}) } }
   next[ri] = { ...next[ri], [side]: list }
   setRules(next)
 }

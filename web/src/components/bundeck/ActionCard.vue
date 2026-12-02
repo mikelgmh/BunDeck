@@ -75,6 +75,10 @@
   </template>
 
   <!-- Parámetros: esquema del plugin si existe, controles nativos si no -->
+  <!-- update-params es ATÓMICO (objeto completo en un solo evento): emitir
+       un update-param por clave en el mismo tick pisa porque cada handler
+       relee props.buttonConfig antes del re-render del padre (el último
+       gana con datos rancios y revierte lo anterior). -->
   <SchemaForm
     v-else-if="hasSchemaFields"
     :schema="actionSchema(action.type)"
@@ -83,7 +87,7 @@
     :plugin-id="actionMeta(action.type).pluginId"
     :action-id="actionMeta(action.type).actionId"
     :dynamic-options="actionMeta(action.type).dynamicOptions"
-    @update:model-value="(params: any) => emitParams(params)"
+    @update:model-value="(params: any) => emit('update-params', props.index, params)"
   />
   <div v-else-if="showConfigNotice" class="bd-action-config-note" data-cy="bd-action-config-note">
     <p class="bd-hint">{{ t('bd.actionNoParams') }}</p>
@@ -196,6 +200,8 @@ interface Props {
 
 interface Emits {
   (e: 'update-param', index: number, paramKey: string, value: any): void
+  /** Actualización atómica de parámetros (SchemaForm): objeto completo. */
+  (e: 'update-params', index: number, params: Record<string, any>): void
   (e: 'remove', index: number): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
@@ -315,10 +321,6 @@ function paramKey(type: string): string {
   return 'command'
 }
 const coerce = (raw: string, prev: any) => (typeof prev === 'number' ? +raw || 0 : raw)
-
-const emitParams = (params: Record<string, any>) => {
-  for (const [k, v] of Object.entries(params)) emit('update-param', props.index, k, v)
-}
 </script>
 
 <style scoped>

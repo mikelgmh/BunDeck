@@ -45,6 +45,7 @@ import { HueExtraPlugin } from './hue-extra.plugin'
 import { GoveePlugin } from './govee.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
+import { NotifyPlugin } from './notify.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -110,6 +111,7 @@ export function getNativeManifests(): any[] {
     new GoveePlugin(noop),
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
+    new NotifyPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -165,5 +167,6 @@ export {
     HueExtraPlugin,
     GoveePlugin,
     WeatherPlugin,
-    EmailPlugin
+    EmailPlugin,
+    NotifyPlugin
 }

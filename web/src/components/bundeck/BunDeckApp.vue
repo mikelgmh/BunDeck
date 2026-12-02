@@ -1850,6 +1850,22 @@ const onActionErrorMsg = (e: Event) => {
   lastActionErrorAt = now
   bdShowToast(msg)
 }
+// Notificación del sistema con el panel abierto (el SO ya avisó por su
+// cuenta): eco in-app con el mismo dedupe de 2 s que los errores.
+let lastNotificationMsg = ''
+let lastNotificationAt = 0
+const onNotificationMsg = (e: Event) => {
+  const d = (e as CustomEvent).detail
+  const message = typeof d?.message === 'string' ? d.message : ''
+  if (!message) return
+  const title = typeof d?.title === 'string' ? d.title : ''
+  const msg = title ? `${title}: ${message}` : message
+  const now = Date.now()
+  if (msg === lastNotificationMsg && now - lastNotificationAt < 2000) return
+  lastNotificationMsg = msg
+  lastNotificationAt = now
+  bdShowToast(msg)
+}
 
 const onPageDelete = async (page: PageData | null) => {
   if (!page || currentPages.value.length < 2) return
@@ -3269,6 +3285,7 @@ onMounted(async () => {
   window.addEventListener('bundeck:devices-changed', onDevicesChanged)
   window.addEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.addEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
+  window.addEventListener('bundeck:notification', onNotificationMsg as EventListener)
   // Widgets de superficie (NeedsConfig vía useOpenActionSettings): en modo uso
   // los clics dentro del widget no seleccionan la tecla (ControlSurface los
   // detiene), así que piden aquí selección + drawer derecho con los ajustes
@@ -3372,6 +3389,7 @@ onUnmounted(() => {
   window.removeEventListener('bundeck:devices-changed', onDevicesChanged)
   window.removeEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.removeEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
+  window.removeEventListener('bundeck:notification', onNotificationMsg as EventListener)
   window.removeEventListener(OPEN_ACTION_SETTINGS_EVENT, onOpenActionSettings as EventListener)
   document.removeEventListener('visibilitychange', onAppearanceVisibility)
   window.removeEventListener('focus', resyncAppearance)

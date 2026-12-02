@@ -1134,6 +1134,15 @@ export function useStreamDeck() {
         }
         break
       }
+      case 'notification.show': {
+        // Mensaje del sistema (notify.show / local.toast desde hardware o
+        // remoto): el SO ya avisó; esto pinta además el toast in-app si el
+        // panel está abierto. Mismo desacople por evento que action-error.
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:notification', { detail: message.payload }))
+        }
+        break
+      }
       case 'variable.changed':
       case 'variable.deleted': {
         // Valores en vivo del daemon (las acciones publican su estado tras
@@ -2256,6 +2265,8 @@ export function useStreamDeck() {
         return { name: '' }
       case 'local.toast':
         return { text: '' }
+      case 'notify.show':
+        return { title: '', message: '' }
       default:
         return {}
     }

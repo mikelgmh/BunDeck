@@ -43,6 +43,7 @@ import {
   ProfileAutoPlugin,
   WeatherPlugin,
   EmailPlugin,
+  NotifyPlugin,
   FlowControlPlugin,
   type NativePlugin
 } from './plugins';
@@ -269,6 +270,7 @@ export class ActionRunner {
     const profileAutoPlugin = new ProfileAutoPlugin(this.makePluginContext('profile-auto'));
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
+    const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -322,7 +324,8 @@ export class ActionRunner {
       multiactionPlugin,
       profileAutoPlugin,
       weatherPlugin,
-      emailPlugin
+      emailPlugin,
+      notifyPlugin
     );
 
     // Register all action handlers from native plugins
@@ -458,6 +461,18 @@ export class ActionRunner {
         try {
           const { applyExposedResult } = await import('./variables/exposed');
           await applyExposedResult(this.varStore, action.type, (result as any)?.result, action.parameters);
+        } catch { /* mejor esfuerzo */ }
+      }
+
+      // Mensajes para la web abierta: el toast del SO ya salió (o la fila
+      // quedó en Registros); este eco pinta además el toast in-app para que
+      // una tecla de hardware se vea también en el panel abierto.
+      if (result.success !== false && (action.type === 'notify.show' || action.type === 'local.toast')) {
+        try {
+          const r = (result as any)?.result ?? {};
+          const message = typeof r?.message === 'string' ? r.message : '';
+          const title = typeof r?.title === 'string' ? r.title : '';
+          if (message) this.emitFlowEvent('notification.show', { title, message, source: action.type, ts: Date.now() });
         } catch { /* mejor esfuerzo */ }
       }
 

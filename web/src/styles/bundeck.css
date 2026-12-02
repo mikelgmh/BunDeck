@@ -432,6 +432,14 @@
 .bundeck .bd-srch { position: relative; margin-bottom: 8px; }
 .bundeck .bd-srch svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--bd-mu); pointer-events: none; display: flex; flex: none; }
 .bundeck .bd-srch input.bd-inp:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { padding-left: 38px; }
+/* Cabecera sticky del drawer "Actions": el input de búsqueda y la ayuda
+   quedan fijos arriba al hacer scroll en la lista. El scroll vive en el
+   ancestro `aside.bd-side > div` (overflow:auto); sin overflow intermedio,
+   el sticky funciona. Márgenes negativos compensan el padding del contenedor
+   con scroll para que el fondo cubra todo el ancho al pegar arriba. */
+.bundeck .bd-lib-head { position: sticky; top: -24px; z-index: 5; margin: -24px -20px 12px; padding: 24px 20px 12px; background: var(--bd-bg); border-bottom: 1px solid var(--bd-ln); box-shadow: 0 8px 16px -12px rgba(0, 0, 0, 0.45); }
+.bundeck .bd-lib-head .bd-ttl { margin-top: 0; }
+.bundeck .bd-lib-head .bd-hint:last-child { margin-bottom: 0; }
 /* Fila input + botÃ³n (marketplace, tokens, ajustes de plugin): el input
    ocupa el espacio libre y el botÃ³n conserva su ancho. Sin esto el input
    (width:100%) empuja el botÃ³n a la lÃ­nea siguiente. */

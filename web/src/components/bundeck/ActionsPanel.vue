@@ -1,21 +1,23 @@
 <template>
   <div>
-    <h1 class="bd-ttl">{{ t('bd.actionsTitle') }}</h1>
-    <div class="bd-srch">
-      <Search :size="16" stroke-width="1.75" aria-hidden="true" />
-      <label class="bd-sr" for="bd-q">{{ t('bd.searchActions') }}</label>
-      <input
-        ref="searchInput"
-        type="text"
-        id="bd-q"
-        class="bd-inp"
-        :placeholder="t('bd.searchActions')"
-        autocomplete="off"
-        v-model="query"
-        @input="onQueryInput"
-      />
+    <div class="bd-lib-head" data-cy="bd-actions-head">
+      <h1 class="bd-ttl">{{ t('bd.actionsTitle') }}</h1>
+      <div class="bd-srch">
+        <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+        <label class="bd-sr" for="bd-q">{{ t('bd.searchActions') }}</label>
+        <input
+          ref="searchInput"
+          type="text"
+          id="bd-q"
+          class="bd-inp"
+          :placeholder="t('bd.searchActions')"
+          autocomplete="off"
+          v-model="query"
+          @input="onQueryInput"
+        />
+      </div>
+      <p class="bd-hint">{{ t('bd.actionsHint') }}</p>
     </div>
-    <p class="bd-hint">{{ t('bd.actionsHint') }}</p>
     <div>
       <template v-for="group in groups" :key="group.name">
         <div v-if="group.items.length" class="bd-grp">
