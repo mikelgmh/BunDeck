@@ -72,19 +72,13 @@
       <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
     </div>
 
-    <div class="bd-remote-approval__actions">
-      <button class="bd-btn" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-check" @click="checkNow">
+    <div class="bd-remote-approval__actions bd-sysupdate-actions">
+      <button class="bd-btn bd-quiet" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-check" @click="checkNow">
         {{ t('bd.sysUpdateCheck') }}
       </button>
-      <button
-        v-if="canDownload"
-        class="bd-btn bd-pri"
-        type="button"
-        :disabled="busy"
-        data-cy="bd-sysupdate-download"
-        @click="download"
-      >
-        {{ t('bd.sysUpdateDownload') }}
+      <span class="bd-spacer" aria-hidden="true"></span>
+      <button class="bd-btn" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-close" @click="close">
+        {{ t('bd.done') }}
       </button>
       <button
         v-if="canApply"
@@ -96,8 +90,15 @@
       >
         {{ t('bd.sysUpdateApply') }}
       </button>
-      <button class="bd-btn" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-close" @click="close">
-        {{ t('bd.done') }}
+      <button
+        v-else-if="canDownload"
+        class="bd-btn bd-pri"
+        type="button"
+        :disabled="busy"
+        data-cy="bd-sysupdate-download"
+        @click="download"
+      >
+        {{ t('bd.sysUpdateDownload') }}
       </button>
     </div>
   </dialog>
