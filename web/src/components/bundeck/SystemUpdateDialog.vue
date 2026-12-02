@@ -1,7 +1,7 @@
 <template>
   <dialog
     ref="dialog"
-    class="bd-dlg bd-remote-approval"
+    class="bd-dlg bd-remote-approval bd-sysupdate"
     role="dialog"
     aria-modal="true"
     aria-labelledby="bd-sysupdate-title"
@@ -10,7 +10,7 @@
   >
     <div class="bd-remote-approval__body">
       <span class="bd-remote-approval__mark" aria-hidden="true"><RefreshCw :size="20" /></span>
-      <div>
+      <div class="bd-sysupdate-head">
         <h2 id="bd-sysupdate-title">{{ t('bd.sysUpdateTitle') }}</h2>
         <p class="bd-sub">{{ t('bd.sysUpdateHint') }}</p>
       </div>
@@ -67,9 +67,9 @@
           <summary>{{ t('bd.sysUpdateLog') }}</summary>
           <pre class="bd-mono bd-diag-logs">{{ logTail.join('\n') }}</pre>
         </details>
-
-        <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
       </template>
+
+      <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
     </div>
 
     <div class="bd-remote-approval__actions">
@@ -96,7 +96,7 @@
       >
         {{ t('bd.sysUpdateApply') }}
       </button>
-      <button class="bd-btn" type="button" data-cy="bd-sysupdate-close" @click="close">
+      <button class="bd-btn" type="button" :disabled="busy || applying" data-cy="bd-sysupdate-close" @click="close">
         {{ t('bd.done') }}
       </button>
     </div>
@@ -107,8 +107,16 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { RefreshCw, LoaderCircle } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
+import { useUpdateState } from '../../composables/useUpdateState'
 
 const { t } = useI18nStore()
+const {
+  setFromUpdateStatus,
+  setFromUpdateCheck,
+  setUpdateAvailable,
+  getApplyTarget,
+  setApplyTarget
+} = useUpdateState()
 
 interface Props {
   apiBase: string
@@ -223,22 +231,26 @@ const refreshStatus = async () => {
     const next = (await res.json()) as UpdateStatus
     status.value = next
     daemonDark.value = false
+    setFromUpdateStatus(next)
     if (applyTarget.value) {
       const target = applyTarget.value
       if (next.current === target) {
         // El daemon volvió con la versión objetivo: éxito confirmado.
         applyDone.value = target
         applyTarget.value = null
+        setApplyTarget(null)
         check.value = null
         checked.value = true
         emit('status-changed')
       } else if (next.current && next.current !== target) {
         // Volvió pero con otra versión (rollback o apply ajeno): no es éxito.
         applyTarget.value = null
+        setApplyTarget(null)
         emit('status-changed')
       } else if (next.download?.error) {
         // El apply falló (ver applyError en la UI).
         applyTarget.value = null
+        setApplyTarget(null)
         emit('status-changed')
       }
     }
@@ -262,6 +274,8 @@ const checkNow = async () => {
     if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
     check.value = data as UpdateCheck
     checked.value = true
+    if (data.hasUpdate) setFromUpdateCheck(data as UpdateCheck)
+    else setUpdateAvailable(null)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -306,6 +320,7 @@ const apply = async () => {
     const data = await res.json().catch(() => null)
     if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
     applyTarget.value = version
+    setApplyTarget(version)
     applyStartedAt.value = Date.now()
     daemonDark.value = false
     emit('notify', t('bd.sysUpdateApplyStarted'))
@@ -320,6 +335,16 @@ const apply = async () => {
 const show = async () => {
   loading.value = true
   error.value = ''
+  // Reanudar un apply en curso si la página se recargó a mitad del reinicio:
+  // el spinner de "reconectando" sigue hasta confirmar la versión o agotar
+  // el timeout (ver refreshStatus).
+  if (!applyTarget.value) {
+    const resumed = getApplyTarget()
+    if (resumed) {
+      applyTarget.value = resumed
+      applyStartedAt.value = Date.now()
+    }
+  }
   const el = dialog.value
   if (el && !el.open) {
     try {

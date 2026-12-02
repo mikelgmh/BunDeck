@@ -216,11 +216,11 @@
         </div>
       </div>
       <button
-        v-if="updatePendingVersion"
+        v-if="updatePendingVersion || updateAvailableVersion"
         class="bd-ibtn"
         style="position: relative"
-        :title="t('bd.sysUpdateAvailable', { v: 'v' + updatePendingVersion })"
-        :aria-label="t('bd.sysUpdateAvailable', { v: 'v' + updatePendingVersion })"
+        :title="updateBadgeTitle"
+        :aria-label="updateBadgeTitle"
         @click="openSystemUpdateFromNav"
         data-cy="bd-update-badge"
       >
@@ -3041,11 +3041,28 @@ const startUpdate = async () => {
   }
 }
 
-// Insignia de actualización pendiente en la nav superior. Política: la
-// descarga queda staged y SOLO se aplica al reiniciar la app o cuando el
-// usuario la fuerza (Actualizaciones → Reiniciar para actualizar); nunca
-// auto-aplica. El badge abre el diálogo del sistema.
+import { useUpdateState } from '../../composables/useUpdateState'
+
+// Insignia de actualización en la nav superior. Política: la descarga queda
+// staged y SOLO se aplica al reiniciar la app o cuando el usuario la fuerza
+// (Actualizaciones → Reiniciar para actualizar); nunca auto-aplica. El badge
+// abre el diálogo del sistema. Avisa de dos cosas: staged pendiente de
+// reinicio (update/status, sondeo 60 s) y versión nueva detectada
+// (update/check, sondeo 30 min + lo que detecte el diálogo). Estado
+// compartido con SystemUpdateDialog (persiste en localStorage).
+const {
+  availableVersion: sharedAvailableVersion,
+  setFromUpdateStatus,
+  setFromUpdateCheck,
+  setUpdateAvailable
+} = useUpdateState()
 const updatePendingVersion = ref<string | null>(null)
+const updateAvailableVersion = ref<string | null>(null)
+const updateBadgeTitle = computed(() =>
+  updatePendingVersion.value
+    ? `${t('bd.sysUpdateApply')}: v${updatePendingVersion.value}`
+    : t('bd.sysUpdateAvailable', { v: `v${updateAvailableVersion.value ?? ''}` })
+)
 const updateBadgeTimer = ref<ReturnType<typeof setInterval> | null>(null)
 const refreshUpdateBadge = async () => {
   try {
@@ -3054,7 +3071,24 @@ const refreshUpdateBadge = async () => {
     const st = await res.json()
     updatePendingVersion.value =
       st?.managed && st?.pending && st?.stagedComplete ? String(st.pending) : null
+    setFromUpdateStatus(st)
+    updateAvailableVersion.value = sharedAvailableVersion.value
   } catch { /* sin daemon: sin insignia */ }
+}
+// Detección de versión nueva sin abrir el diálogo. Solo con la pestaña
+// visible (en tests/jsdom document.hidden la salta) y con try/catch para no
+// ensuciar nunca la UI si no hay red o daemon.
+const updateAvailableTimer = ref<ReturnType<typeof setInterval> | null>(null)
+const refreshUpdateAvailable = async () => {
+  try {
+    if (typeof document !== 'undefined' && document.hidden) return
+    const res = await fetch(`${API_BASE.value}/update/check`, { method: 'POST' })
+    if (!res.ok) return
+    const data = await res.json()
+    if (data && data.hasUpdate) setFromUpdateCheck(data)
+    else setUpdateAvailable(null)
+    updateAvailableVersion.value = sharedAvailableVersion.value
+  } catch { /* sin red/daemon: se conserva lo último */ }
 }
 const openSystemUpdateFromNav = () => {
   settingsDialog.value?.openSystemUpdate()
@@ -3164,6 +3198,10 @@ onMounted(async () => {
   // Insignia de update pendiente: estado inicial + sondeo cada 60 s.
   void refreshUpdateBadge()
   updateBadgeTimer.value = setInterval(() => void refreshUpdateBadge(), 60000)
+  // Detección de versión nueva en segundo plano: primer chequeo + cada 30 min
+  // (refreshUpdateAvailable se salta solo si la pestaña está oculta o no hay red).
+  void refreshUpdateAvailable()
+  updateAvailableTimer.value = setInterval(() => void refreshUpdateAvailable(), 30 * 60 * 1000)
   // Re-sync de apariencia al recuperar foco/visibilidad/red: cubre el caso
   // en que el WS no llegó a caer pero se perdieron broadcasts (suspensión,
   // pestaña congelada). El throttle interno (2 s) y el solo-avance por
@@ -3310,6 +3348,10 @@ onUnmounted(() => {
   if (updateBadgeTimer.value) {
     clearInterval(updateBadgeTimer.value)
     updateBadgeTimer.value = null
+  }
+  if (updateAvailableTimer.value) {
+    clearInterval(updateAvailableTimer.value)
+    updateAvailableTimer.value = null
   }
 })
 </script>

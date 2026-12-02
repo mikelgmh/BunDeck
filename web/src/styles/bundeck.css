@@ -677,6 +677,14 @@
 .bundeck .bd-remote-approval__body > .bd-err { grid-column: 1 / -1; margin: 0; }
 .bundeck .bd-remote-approval__actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px 20px; border-top: 1px solid var(--bd-ln); }
 .bundeck .bd-remote-approval__actions .bd-btn { min-width: 112px; }
+/* Diálogo de actualización: una sola columna legible (el layout base de
+   remote-approval es icono + columna estrecha y aquí apelotonaba el aviso
+   contra la consola). Cabecera arriba, todo lo demás a ancho completo. */
+.bundeck dialog.bd-dlg.bd-remote-approval.bd-sysupdate { width: min(640px, calc(100vw - 32px)); }
+.bundeck .bd-sysupdate .bd-remote-approval__body > .bd-sysupdate-head { min-width: 0; }
+.bundeck .bd-sysupdate .bd-remote-approval__body > *:not(.bd-remote-approval__mark):not(.bd-sysupdate-head) { grid-column: 1 / -1; }
+.bundeck .bd-sysupdate .bd-backup-warning, .bundeck .bd-sysupdate details.bd-hp { margin: 12px 0 0; }
+.bundeck .bd-sysupdate .bd-remote-approval__details { margin-top: 12px; }
 
 /* â Toast â */
 .bundeck .bd-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 16px); background: var(--bd-ink); color: var(--bd-bg); padding: 12px 16px; border-radius: 12px; display: flex; gap: 16px; align-items: center; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 50; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); max-width: 92vw; }

@@ -18,7 +18,9 @@
     "test:e2e": "playwright test",
     "test:e2e:cleanup": "bun ../cleanup-e2e.ts",
     "test:e2e:headed": "playwright test --headed",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@astrojs/vue": "^7.1.6",
@@ -39,6 +41,8 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.65.1",
+    "@storybook/addon-docs": "^11.0.1",
+    "@storybook/vue3-vite": "^11.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/vue": "^8.1.0",
@@ -56,6 +60,7 @@
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
     "start-server-and-test": "^3.0.13",
+    "storybook": "^11.0.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
