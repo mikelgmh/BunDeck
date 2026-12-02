@@ -1,3 +1,10 @@
+## [1.36.1](https://github.com/mikelgmh/BunDeck/compare/v1.36.0...v1.36.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **web:** update dialog download button, nav progress ring and restart spinner ([37aaba3](https://github.com/mikelgmh/BunDeck/commit/37aaba389f8ff314f124a41c3a0d14c333d87f05))
+
 # [1.36.0](https://github.com/mikelgmh/BunDeck/compare/v1.35.0...v1.36.0) (2026-12-02)
 
 
