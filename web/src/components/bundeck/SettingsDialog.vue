@@ -593,6 +593,7 @@
     ref="sysUpdateDialog"
     :api-base="apiBase()"
     @notify="(msg) => emit('notify', msg)"
+    @status-changed="emit('update-status-changed')"
   />
 </template>
 
@@ -692,6 +693,7 @@ interface Emits {
   (e: 'revoke-mcp-token', id: string): void
   (e: 'dismiss-install-progress'): void
   (e: 'open-welcome'): void
+  (e: 'update-status-changed'): void
 }
 
 const props = defineProps<Props>()
@@ -1503,5 +1505,5 @@ const show = (at?: Section, pluginTab?: PluginsTab) => {
 }
 const close = () => dialog.value?.close()
 
-defineExpose({ show, close })
+defineExpose({ show, close, openSystemUpdate })
 </script>

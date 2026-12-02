@@ -67,9 +67,12 @@ Si el binario no existe, cada flujo cae a su comportamiento anterior
   si la API no responde, espejo de `spawnDaemon()` en `src/bun/index.ts`).
 - Instalado: `bundeck-daemon(.exe)` en `versions/<activa>/` (gestionado)
   o junto al launcher (legacy plano, se migra solo al primer update).
-- Actualizaciones: el launcher descarga el bundle del manifiesto con
-  progreso, verifica sha256+firma, hace stage en `versions/<ver>/` y aplica
-  con backup + rollback. Sin internet, Buscar informa y sugiere descarga manual.
+- Actualizaciones: el launcher comprueba el manifiesto cada 6 h (o a petición),
+  descarga el bundle con progreso, verifica sha256+firma y lo deja staged en
+  `versions/<ver>/`. NUNCA auto-aplica: se instala al próximo arranque del
+  launcher o cuando el usuario lo fuerza (web → Actualizaciones → Reiniciar
+  para actualizar, o `POST /api/v1/update/apply`). El apply lleva backup de
+  DB + health-check + rollback. Sin internet, Buscar informa y sugiere descarga manual.
 
 ## Uso
 

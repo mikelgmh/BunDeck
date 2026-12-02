@@ -131,7 +131,10 @@ interface UpdateCheck {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ (e: 'notify', message: string): void }>()
+const emit = defineEmits<{
+  (e: 'notify', message: string): void
+  (e: 'status-changed'): void
+}>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const status = ref<UpdateStatus | null>(null)
@@ -233,6 +236,7 @@ const download = async () => {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
     busy.value = false
+    emit('status-changed')
   }
 }
 
@@ -253,6 +257,7 @@ const apply = async () => {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
     busy.value = false
+    emit('status-changed')
   }
 }
 
@@ -269,6 +274,7 @@ const show = async () => {
   }
   await Promise.all([refreshStatus(), checkNow().catch(() => {})])
   loading.value = false
+  emit('status-changed')
   stopPoll()
   pollTimer = setInterval(() => void refreshStatus(), 2000)
 }

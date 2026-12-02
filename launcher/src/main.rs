@@ -605,17 +605,27 @@ fn background_loop() {
         if due && auto_updates_enabled() {
             last_update_check = Instant::now();
             first_update_check_done = true;
+            // Política de actualizaciones: NUNCA auto-aplicar. Se comprueba y
+            // descarga en segundo plano y se deja staged: se aplica al
+            // próximo arranque del launcher (`apply_pending_at_startup`) o
+            // cuando el usuario lo fuerza (web → `update-request.json`).
             if let Some(check) = run_update_check() {
                 let root = updater::install_root();
-                if updater::staged_update_is_complete(&root, &check.latest) {
-                    // Ya descargado de una sesión anterior: aplicar directo.
-                    run_update_apply(&check.latest);
-                } else {
+                if !updater::staged_update_is_complete(&root, &check.latest) {
                     run_update_download(&check);
-                    // Auto-aplicar tras descargar (comportamiento histórico:
-                    // la descarga verificada no espera reinicio manual).
-                    if pending_complete_version().as_deref() == Some(check.latest.as_str()) {
-                        run_update_apply(&check.latest);
+                }
+                if let Some(staged) = pending_complete_version() {
+                    if staged == check.latest {
+                        persist_update_log(&format!(
+                            "v{staged} lista: se aplicará al reiniciar o desde Actualizaciones del panel."
+                        ));
+                        write_update_status(&serde_json::json!({
+                            "stage": format!("Lista la versión {staged}"),
+                            "done": true,
+                            "error": null,
+                            "staged_version": staged,
+                            "latest": check.latest,
+                        }));
                     }
                 }
             }

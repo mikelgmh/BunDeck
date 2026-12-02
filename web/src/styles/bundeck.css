@@ -605,6 +605,7 @@
 .bundeck .bd-mcp .bd-r2 { display: flex; gap: 8px; }
 .bundeck .bd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bd-mu); display: inline-block; margin-right: 8px; }
 .bundeck .bd-dot.bd-ok { background: #6fcf97; }
+.bundeck .bd-dot.bd-warn { background: #e0a84a; }
 .bundeck .bd-chat { display: flex; flex-direction: column; gap: 12px; flex: 1; }
 .bundeck .bd-msg { max-width: 88%; padding: 12px 16px; border-radius: 16px; background: var(--bd-bg); border: 1px solid var(--bd-ln); }
 .bundeck .bd-msg.bd-me { align-self: flex-end; background: var(--bd-as); border-color: transparent; }
