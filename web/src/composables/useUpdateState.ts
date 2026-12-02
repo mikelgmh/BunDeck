@@ -141,6 +141,14 @@ export function setApplyTarget(version: string | null | undefined): void {
   }
 }
 
+/** Geometría del anillo de progreso del badge (r=11 en viewBox 28). */
+export const RING_R = 11
+export const RING_C = 2 * Math.PI * RING_R
+export function ringOffset(pct: number): number {
+  const p = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0
+  return RING_C * (1 - p / 100)
+}
+
 export function useUpdateState() {
   hydrate()
   return {

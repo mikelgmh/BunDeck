@@ -225,9 +225,17 @@
         @click="openSystemUpdateFromNav"
         data-cy="bd-update-badge"
       >
-        <LoaderCircle v-if="updateDownloading" :size="16" class="bd-spin" aria-hidden="true" />
+        <svg v-if="updateDownloading && updateDownloadPct !== null" class="bd-ring" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+          <circle cx="14" cy="14" r="11" fill="none" stroke="var(--bd-ln)" stroke-width="3.5" />
+          <circle
+            cx="14" cy="14" r="11" fill="none" stroke="var(--bd-ac)" stroke-width="3.5"
+            stroke-linecap="round" :stroke-dasharray="RING_C" :stroke-dashoffset="ringOffset(updateDownloadPct)"
+            transform="rotate(-90 14 14)"
+          />
+          <text x="14" y="14.5" text-anchor="middle" dominant-baseline="central" class="bd-ring-pct">{{ updateDownloadPct }}%</text>
+        </svg>
+        <LoaderCircle v-else-if="updateDownloading" :size="16" class="bd-spin" aria-hidden="true" />
         <Download v-else :size="20" stroke-width="1.75" aria-hidden="true" />
-        <span v-if="updateDownloading && updateDownloadPct !== null" class="bd-badge-pct" aria-hidden="true">{{ updateDownloadPct }}%</span>
         <i v-if="!updateDownloading" class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true"></i>
       </button>
       <button class="bd-ibtn" :title="t('bd.settings')" :aria-label="t('bd.settings')" @click="settingsDialog?.show()" data-cy="bd-open-settings">
@@ -3044,7 +3052,7 @@ const startUpdate = async () => {
   }
 }
 
-import { useUpdateState } from '../../composables/useUpdateState'
+import { useUpdateState, RING_C, ringOffset } from '../../composables/useUpdateState'
 
 // Insignia de actualización en la nav superior. Política: la descarga queda
 // staged y SOLO se aplica al reiniciar la app o cuando el usuario la fuerza

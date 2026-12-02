@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   useUpdateState,
+  RING_C,
+  ringOffset,
   setUpdatePending,
   setUpdateAvailable,
   setFromUpdateStatus,
@@ -66,6 +68,14 @@ describe('useUpdateState', () => {
     setFromUpdateStatus({ managed: true, pending: '1.35.0', stagedComplete: true } as never)
     expect(downloading.value).toBe(false)
     expect(downloadPct.value).toBeNull()
+  })
+
+  it('ringOffset: 0 → anillo vacío, 100 → completo, recorta fuera de rango', () => {
+    expect(ringOffset(0)).toBeCloseTo(RING_C, 6)
+    expect(ringOffset(100)).toBeCloseTo(0, 6)
+    expect(ringOffset(50)).toBeCloseTo(RING_C / 2, 6)
+    expect(ringOffset(-5)).toBeCloseTo(RING_C, 6)
+    expect(ringOffset(250)).toBeCloseTo(0, 6)
   })
 
   it('persiste en localStorage y sobrevive (hydrata al usar)', () => {

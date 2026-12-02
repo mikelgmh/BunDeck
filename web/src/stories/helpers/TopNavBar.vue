@@ -63,9 +63,17 @@
       type="button"
       @click="emit('open-updates')"
     >
-      <LoaderCircle v-if="downloading" :size="16" class="bd-spin" aria-hidden="true" />
+      <svg v-if="downloading && downloadPct !== null && downloadPct !== undefined" class="bd-ring" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+        <circle cx="14" cy="14" r="11" fill="none" stroke="var(--bd-ln)" stroke-width="3.5" />
+        <circle
+          cx="14" cy="14" r="11" fill="none" stroke="var(--bd-ac)" stroke-width="3.5"
+          stroke-linecap="round" :stroke-dasharray="RING_C" :stroke-dashoffset="ringOffset(downloadPct)"
+          transform="rotate(-90 14 14)"
+        />
+        <text x="14" y="14.5" text-anchor="middle" dominant-baseline="central" class="bd-ring-pct">{{ downloadPct }}%</text>
+      </svg>
+      <LoaderCircle v-else-if="downloading" :size="16" class="bd-spin" aria-hidden="true" />
       <Download v-else :size="20" :stroke-width="1.75" aria-hidden="true" />
-      <span v-if="downloading && downloadPct !== null && downloadPct !== undefined" class="bd-badge-pct" aria-hidden="true">{{ downloadPct }}%</span>
       <i v-if="!downloading" class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true" />
     </button>
     <button class="bd-ibtn" :title="t('bd.settings')" :aria-label="t('bd.settings')" data-cy="bd-open-settings" type="button" @click="emit('open-settings')">
@@ -81,6 +89,7 @@
 import { computed } from 'vue'
 import { Download, LoaderCircle, Monitor, Puzzle, Settings } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
+import { RING_C, ringOffset } from '../../composables/useUpdateState'
 
 const props = withDefaults(
   defineProps<{
