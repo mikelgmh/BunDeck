@@ -659,7 +659,7 @@
         "resetBusy": "Restableciendo…",
         "resetDone": "BunDeck restablecido a valores de fábrica",
         "resetFailed": "No se pudo restablecer: {msg}",
-        "aboutTitle": "BunDeck 2.0",
+        "aboutTitle": "BunDeck",
         "aboutText": "Un panel de teclas físicas hecho en pantalla. Local, rápido y sin cuenta.",
         "aboutReview": "Interfaz revisada con la skill unslop de Damir Sokolovsky (X: heydamir), licencia CC BY 4.0.",
         "aboutGuideTitle": "Guía de bienvenida",

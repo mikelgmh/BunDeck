@@ -659,7 +659,7 @@
         "resetBusy": "Resetting…",
         "resetDone": "BunDeck reset to factory defaults",
         "resetFailed": "Could not reset: {msg}",
-        "aboutTitle": "BunDeck 2.0",
+        "aboutTitle": "BunDeck",
         "aboutText": "A physical key panel made on screen. Local, fast and account-free.",
         "aboutReview": "Interface reviewed with the unslop skill by Damir Sokolovsky (X: heydamir), CC BY 4.0 licence.",
         "aboutGuideTitle": "Welcome guide",
