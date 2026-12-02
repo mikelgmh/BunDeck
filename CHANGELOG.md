@@ -1,3 +1,17 @@
+# [1.32.0](https://github.com/mikelgmh/BunDeck/compare/v1.31.0...v1.32.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **launcher:** apply gate waits for managed API+WS+embedded, never :4321 ([e3c1261](https://github.com/mikelgmh/BunDeck/commit/e3c12611cd0162c5a9827b2ce32a8eedd892ed2f))
+* **launcher:** managed apply must not wait on dev Astro :4321 ([3974131](https://github.com/mikelgmh/BunDeck/commit/39741312c8c1c8ec6a950b94d4c7e5d96d3b3bfb))
+
+
+### Features
+
+* **updates:** never auto-apply, badge in top nav ([c12bb3f](https://github.com/mikelgmh/BunDeck/commit/c12bb3f1f9ac01042272f9d4a8f61e2cffa6f0fa))
+* **web:** track forced update with spinner until reconnect confirms version ([87b9d4e](https://github.com/mikelgmh/BunDeck/commit/87b9d4e3222152f7f9ffefd5c1330b3602ce547c))
+
 # [1.31.0](https://github.com/mikelgmh/BunDeck/compare/v1.30.2...v1.31.0) (2026-12-02)
 
 
