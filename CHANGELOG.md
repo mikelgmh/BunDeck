@@ -1,3 +1,20 @@
+# [1.36.0](https://github.com/mikelgmh/BunDeck/compare/v1.35.0...v1.36.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **storybook:** wrap stories in .bundeck scope so component styles apply ([996844f](https://github.com/mikelgmh/BunDeck/commit/996844f6a0c56b855f662d1ebe8008caf919e79e))
+* **web:** update dialog footer with quiet check left and single contextual primary right ([68d6ebb](https://github.com/mikelgmh/BunDeck/commit/68d6ebbe41a27b7b91ae808b30cfbf1c68758967))
+* **web:** update modal single-column layout, nav badge for available updates, restart spinner that survives reload ([57a8e20](https://github.com/mikelgmh/BunDeck/commit/57a8e20e0d048c26c106739c1edc85d3abbe346e))
+
+
+### Features
+
+* **storybook:** TopNavBar with update badge in context, two-state badge stories ([97d5fd1](https://github.com/mikelgmh/BunDeck/commit/97d5fd12afb7f8c980eb5dd91343b70c5b100fb7))
+* **web:** circular download progress ring with centered percentage in nav badge ([f06eca6](https://github.com/mikelgmh/BunDeck/commit/f06eca602d31572f9d16b9516ff3aef4267ed451))
+* **web:** nav update badge shows download spinner with percentage until staged ([ac88730](https://github.com/mikelgmh/BunDeck/commit/ac887305caa5f1db104a407757be3777097e3f3d))
+* **web:** storybook with update dialog, nav badge, about versions and widget states ([5acf7a2](https://github.com/mikelgmh/BunDeck/commit/5acf7a2c3af59ec77fc912e425812b478ea14cf8))
+
 # [1.35.0](https://github.com/mikelgmh/BunDeck/compare/v1.34.1...v1.35.0) (2026-12-02)
 
 
