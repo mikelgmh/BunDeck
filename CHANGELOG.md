@@ -1,3 +1,15 @@
+# [1.35.0](https://github.com/mikelgmh/BunDeck/compare/v1.34.1...v1.35.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **web:** free-mode widgets never clip at 1x1, marquee for long text, tiered disclosure ([380df18](https://github.com/mikelgmh/BunDeck/commit/380df18fb1be4b73373980068429994a04509c98))
+
+
+### Features
+
+* localized seed profiles (ES/EN) honoring user language, never overwriting customizations ([d3ba231](https://github.com/mikelgmh/BunDeck/commit/d3ba2316944a39f8d52048af0774bcbfe6069837))
+
 ## [1.34.1](https://github.com/mikelgmh/BunDeck/compare/v1.34.0...v1.34.1) (2026-12-02)
 
 
