@@ -216,16 +216,19 @@
         </div>
       </div>
       <button
-        v-if="updatePendingVersion || updateAvailableVersion"
-        class="bd-ibtn"
+        v-if="updatePendingVersion || updateAvailableVersion || updateDownloading"
+        class="bd-ibtn bd-update-badge"
+        :class="{ 'bd-downloading': updateDownloading }"
         style="position: relative"
         :title="updateBadgeTitle"
         :aria-label="updateBadgeTitle"
         @click="openSystemUpdateFromNav"
         data-cy="bd-update-badge"
       >
-        <Download :size="20" stroke-width="1.75" aria-hidden="true" />
-        <i class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true"></i>
+        <LoaderCircle v-if="updateDownloading" :size="16" class="bd-spin" aria-hidden="true" />
+        <Download v-else :size="20" stroke-width="1.75" aria-hidden="true" />
+        <span v-if="updateDownloading && updateDownloadPct !== null" class="bd-badge-pct" aria-hidden="true">{{ updateDownloadPct }}%</span>
+        <i v-if="!updateDownloading" class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true"></i>
       </button>
       <button class="bd-ibtn" :title="t('bd.settings')" :aria-label="t('bd.settings')" @click="settingsDialog?.show()" data-cy="bd-open-settings">
         <Settings :size="20" stroke-width="1.75" aria-hidden="true" />
@@ -660,7 +663,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, defineAsyncComponent } from 'vue'
-import { Plus, Puzzle, Webhook, Maximize2, Minimize2, ChevronLeft, ChevronRight, QrCode, Settings, Monitor, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Ellipsis, FileUp, FileDown, Pencil, Copy, Trash2, Download, Upload, LogOut } from 'lucide-vue-next'
+import { Plus, Puzzle, Webhook, Maximize2, Minimize2, ChevronLeft, ChevronRight, QrCode, Settings, Monitor, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Ellipsis, FileUp, FileDown, Pencil, Copy, Trash2, Download, Upload, LogOut, LoaderCircle } from 'lucide-vue-next'
 import { useStreamDeck, ensureDefaultIcon } from '../../composables/useStreamDeck'
 import { useI18nStore } from '../../composables/useI18n'
 import {
@@ -3052,18 +3055,38 @@ import { useUpdateState } from '../../composables/useUpdateState'
 // compartido con SystemUpdateDialog (persiste en localStorage).
 const {
   availableVersion: sharedAvailableVersion,
+  downloading: sharedDownloading,
+  downloadPct: sharedDownloadPct,
   setFromUpdateStatus,
   setFromUpdateCheck,
   setUpdateAvailable
 } = useUpdateState()
 const updatePendingVersion = ref<string | null>(null)
 const updateAvailableVersion = ref<string | null>(null)
-const updateBadgeTitle = computed(() =>
-  updatePendingVersion.value
+const updateDownloading = ref<boolean>(false)
+const updateDownloadPct = ref<number | null>(null)
+const updateBadgeTitle = computed(() => {
+  if (updateDownloading.value) {
+    return updateDownloadPct.value !== null
+      ? t('bd.sysUpdateDownloading', { p: updateDownloadPct.value })
+      : t('bd.sysUpdateDownload')
+  }
+  return updatePendingVersion.value
     ? `${t('bd.sysUpdateApply')}: v${updatePendingVersion.value}`
     : t('bd.sysUpdateAvailable', { v: `v${updateAvailableVersion.value ?? ''}` })
-)
+})
 const updateBadgeTimer = ref<ReturnType<typeof setInterval> | null>(null)
+// Sondeo rápido mientras descarga (2 s) para que el % del badge se mueva;
+// en reposo el sondeo de 60 s basta.
+const downloadPollTimer = ref<ReturnType<typeof setInterval> | null>(null)
+const armDownloadPolling = (active: boolean) => {
+  if (active && !downloadPollTimer.value) {
+    downloadPollTimer.value = setInterval(() => void refreshUpdateBadge(), 2000)
+  } else if (!active && downloadPollTimer.value) {
+    clearInterval(downloadPollTimer.value)
+    downloadPollTimer.value = null
+  }
+}
 const refreshUpdateBadge = async () => {
   try {
     const res = await fetch(`${API_BASE.value}/update/status`)
@@ -3073,6 +3096,9 @@ const refreshUpdateBadge = async () => {
       st?.managed && st?.pending && st?.stagedComplete ? String(st.pending) : null
     setFromUpdateStatus(st)
     updateAvailableVersion.value = sharedAvailableVersion.value
+    updateDownloading.value = sharedDownloading.value
+    updateDownloadPct.value = sharedDownloadPct.value
+    armDownloadPolling(sharedDownloading.value)
   } catch { /* sin daemon: sin insignia */ }
 }
 // Detección de versión nueva sin abrir el diálogo. Solo con la pestaña
@@ -3348,6 +3374,10 @@ onUnmounted(() => {
   if (updateBadgeTimer.value) {
     clearInterval(updateBadgeTimer.value)
     updateBadgeTimer.value = null
+  }
+  if (downloadPollTimer.value) {
+    clearInterval(downloadPollTimer.value)
+    downloadPollTimer.value = null
   }
   if (updateAvailableTimer.value) {
     clearInterval(updateAvailableTimer.value)

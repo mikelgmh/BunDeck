@@ -14,6 +14,8 @@ const meta: Meta<typeof TopNavBar> = {
   argTypes: {
     pendingVersion: { control: 'text' },
     availableVersion: { control: 'text' },
+    downloading: { control: 'boolean' },
+    downloadPct: { control: 'number' },
     selectedProfile: { control: 'text' },
     deviceConnected: { control: 'boolean' },
     isConnected: { control: 'boolean' },
@@ -44,8 +46,23 @@ export const ConStagedPendiente: Story = {
   args: {
     pendingVersion: '1.35.0',
     availableVersion: null,
+    downloading: false,
+    downloadPct: null,
     selectedProfile: 'Work',
     deviceConnected: false,
+    isConnected: true,
+  },
+}
+
+export const Descargando42: Story = {
+  name: 'Descargando (spinner + 42%)',
+  args: {
+    pendingVersion: null,
+    availableVersion: null,
+    downloading: true,
+    downloadPct: 42,
+    selectedProfile: 'Default',
+    deviceConnected: true,
     isConnected: true,
   },
 }

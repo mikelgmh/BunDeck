@@ -26,6 +26,9 @@ const APPLY_FLAG_KEY = 'bd-update-applying'
 
 const pendingVersion = ref<string | null>(null)
 const availableVersion = ref<string | null>(null)
+/** Descarga en curso (transitorio: no se persiste, el sondeo lo restaura). */
+const downloading = ref<boolean>(false)
+const downloadPct = ref<number | null>(null)
 let hydrated = false
 
 function readStored(): { pending?: string; available?: string } {
@@ -90,6 +93,23 @@ export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): 
   if (!st) return
   const pending = st.managed && st.pending && st.stagedComplete ? String(st.pending) : null
   setUpdatePending(pending)
+  // Progreso de descarga para el badge del nav (spinner + %).
+  const d = (st as { download?: {
+    stage?: string | null
+    downloaded?: number | null
+    total?: number | null
+    done?: boolean
+    error?: string | null
+  } | null }).download
+  const active = !!d && !d.done && !d.error && (d.downloaded != null || (d.stage ?? '') !== '')
+  downloading.value = active
+  if (active) {
+    const total = typeof d.total === 'number' ? d.total : 0
+    const done = typeof d.downloaded === 'number' ? d.downloaded : 0
+    downloadPct.value = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null
+  } else {
+    downloadPct.value = null
+  }
 }
 
 export function setFromUpdateCheck(check: SharedUpdateCheck | null | undefined): void {
@@ -126,6 +146,8 @@ export function useUpdateState() {
   return {
     pendingVersion,
     availableVersion,
+    downloading,
+    downloadPct,
     setUpdatePending,
     setUpdateAvailable,
     setFromUpdateStatus,

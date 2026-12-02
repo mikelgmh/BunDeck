@@ -53,8 +53,9 @@
       <i class="bd-dot" :class="{ 'bd-ok': deviceConnected }" style="position: absolute; top: 4px; right: 4px" aria-hidden="true"></i>
     </button>
     <button
-      v-if="pendingVersion || availableVersion"
-      class="bd-ibtn"
+      v-if="pendingVersion || availableVersion || downloading"
+      class="bd-ibtn bd-update-badge"
+      :class="{ 'bd-downloading': downloading }"
       style="position: relative"
       :title="badgeTitle"
       :aria-label="badgeTitle"
@@ -62,27 +63,31 @@
       type="button"
       @click="emit('open-updates')"
     >
-      <Download :size="20" :stroke-width="1.75" aria-hidden="true" />
-      <i class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true" />
+      <LoaderCircle v-if="downloading" :size="16" class="bd-spin" aria-hidden="true" />
+      <Download v-else :size="20" :stroke-width="1.75" aria-hidden="true" />
+      <span v-if="downloading && downloadPct !== null && downloadPct !== undefined" class="bd-badge-pct" aria-hidden="true">{{ downloadPct }}%</span>
+      <i v-if="!downloading" class="bd-dot bd-warn" style="position: absolute; top: 4px; right: 4px" aria-hidden="true" />
     </button>
     <button class="bd-ibtn" :title="t('bd.settings')" :aria-label="t('bd.settings')" data-cy="bd-open-settings" type="button" @click="emit('open-settings')">
       <Settings :size="20" :stroke-width="1.75" aria-hidden="true" />
     </button>
   </header>
-  <p v-if="!pendingVersion && !availableVersion" class="sb-note">
-    Sin versión nueva ni pendiente: el badge está oculto (v-if).
+  <p v-if="!pendingVersion && !availableVersion && !downloading" class="sb-note">
+    Sin versión nueva, descarga ni pendiente: el badge está oculto (v-if).
   </p>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Download, Monitor, Puzzle, Settings } from 'lucide-vue-next'
+import { Download, LoaderCircle, Monitor, Puzzle, Settings } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 
 const props = withDefaults(
   defineProps<{
     pendingVersion?: string | null
     availableVersion?: string | null
+    downloading?: boolean
+    downloadPct?: number | null
     profiles?: string[]
     selectedProfile?: string
     deviceConnected?: boolean
@@ -91,6 +96,8 @@ const props = withDefaults(
   {
     pendingVersion: null,
     availableVersion: null,
+    downloading: false,
+    downloadPct: null,
     profiles: () => ['Default', 'Work', 'Gaming'],
     selectedProfile: 'Default',
     deviceConnected: false,
@@ -104,11 +111,16 @@ const emit = defineEmits<{
 
 const { t } = useI18nStore()
 
-const badgeTitle = computed(() =>
-  props.pendingVersion
+const badgeTitle = computed(() => {
+  if (props.downloading) {
+    return props.downloadPct !== null && props.downloadPct !== undefined
+      ? t('bd.sysUpdateDownloading', { p: props.downloadPct })
+      : t('bd.sysUpdateDownload')
+  }
+  return props.pendingVersion
     ? `${t('bd.sysUpdateApply')}: v${props.pendingVersion}`
     : t('bd.sysUpdateAvailable', { v: `v${props.availableVersion ?? ''}` })
-)
+})
 </script>
 
 <style scoped>

@@ -53,6 +53,21 @@ describe('useUpdateState', () => {
     expect(useUpdateState().availableVersion.value).toBeNull()
   })
 
+  it('setFromUpdateStatus refleja descarga en curso con % y la limpia al terminar', () => {
+    const { downloading, downloadPct } = useUpdateState()
+    setFromUpdateStatus({
+      managed: true,
+      pending: null,
+      stagedComplete: false,
+      download: { stage: 'descargando', downloaded: 420, total: 1000, done: false, error: null }
+    } as never)
+    expect(downloading.value).toBe(true)
+    expect(downloadPct.value).toBe(42)
+    setFromUpdateStatus({ managed: true, pending: '1.35.0', stagedComplete: true } as never)
+    expect(downloading.value).toBe(false)
+    expect(downloadPct.value).toBeNull()
+  })
+
   it('persiste en localStorage y sobrevive (hydrata al usar)', () => {
     setUpdateAvailable('1.35.0')
     const raw = localStorage.getItem('bd-update-state')

@@ -681,6 +681,7 @@
         "sysUpdateUpToDate": "Estás al día.",
         "sysUpdateUnmanaged": "Instalación no gestionada (dev): solo se muestra la última release, sin descargar ni instalar.",
         "sysUpdateDownload": "Descargar",
+        "sysUpdateDownloading": "Descargando actualización… {p}%",
         "sysUpdateApply": "Reiniciar para actualizar",
         "sysUpdateApplying": "Aplicando la actualización; el panel volverá a abrirse solo.",
         "sysUpdateDownloadStarted": "Descarga solicitada: el launcher la hará en segundo plano.",
