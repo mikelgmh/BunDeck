@@ -12,6 +12,7 @@ import {
 import { getUpdateChannel, getVersion } from '../version';
 import { jsonResponse } from './http-helpers';
 import { isRelaySecretSetting } from '../remote/public-relay';
+import { normalizeSeedLocale } from '../default-profile';
 import type { ApiHandler } from './types';
 
 /** Degradado honesto: nulls + motivo, nunca datos aleatorios. */
@@ -338,6 +339,15 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
       if (key === 'system.autostart' || key === 'system.start_minimized') {
         const { parseAutostart, formatAutostart } = await import('../system-autostart');
         value = formatAutostart(parseAutostart(typeof value === 'string' ? value : JSON.stringify(value)));
+      }
+
+      // Idioma de la UI (`ui.language`, con `ui.locale` heredado): el front
+      // lo persiste aquí al cambiar el idioma en Ajustes y el seed lo lee
+      // para sembrar en ES/EN. Normaliza 'es-ES'→'es'; otros valores se
+      // guardan tal cual (el seed los ignora con fallback al SO).
+      if (key === 'ui.language' || key === 'ui.locale') {
+        const normalized = normalizeSeedLocale(value);
+        if (normalized) value = normalized;
       }
 
       db.setSetting(key, value);

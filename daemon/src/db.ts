@@ -1250,13 +1250,25 @@ export interface FactoryResetResult {
  * `<perfil>.dismissed` se ignoran: un reseteo de fábrica siempre recrea
  * los perfiles semilla.
  *
+ * Idioma: el ajuste `ui.language` (o `ui.locale` heredado) se preserva
+ * durante el borrado para que el seed se recree en el idioma del usuario
+ * (ver `resolveSeedLocale` en `default-profile.ts`). `opts.locale`
+ * (`'es'`/`'en'`, p. ej. desde `POST /api/v1/admin/reset { locale }`)
+ * tiene prioridad sobre el guardado.
+ *
  * Todo el borrado+reseed corre en UNA transacción: o queda como una
  * instalación fresca, o no toca nada (nunca deja la BD vacía).
  */
-export async function resetDatabaseToDefaults(): Promise<FactoryResetResult> {
-  const { ensureDefaultProfile, SEED_PROFILE_IDS } = await import('./default-profile');
+export async function resetDatabaseToDefaults(opts?: { locale?: string | null }): Promise<FactoryResetResult> {
+  const { ensureDefaultProfile, SEED_PROFILE_IDS, normalizeSeedLocale } = await import('./default-profile');
   const entries = await loadBuiltInPluginEntries();
   const svc = new DatabaseService();
+  let preservedLocale: string | null = null;
+  try {
+    preservedLocale = normalizeSeedLocale(opts?.locale)
+      ?? normalizeSeedLocale(svc.getSetting('ui.language'))
+      ?? normalizeSeedLocale(svc.getSetting('ui.locale'));
+  } catch { /* sin lectura: el seed resuelve su fallback */ }
 
   const summary = svc.transaction(() => {
     const raw = getDatabase();
@@ -1303,6 +1315,10 @@ export async function resetDatabaseToDefaults(): Promise<FactoryResetResult> {
     const insertSetting = raw.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
     for (const setting of defaultSettings) {
       insertSetting.run(setting.key, setting.value);
+    }
+    // El idioma del usuario sobrevive al reset para resembrar en su locale.
+    if (preservedLocale) {
+      try { insertSetting.run('ui.language', preservedLocale); } catch { /* mejor esfuerzo */ }
     }
     try {
       raw.prepare('UPDATE settings SET value = ? WHERE key = ?').run(getVersion(), 'app.version');

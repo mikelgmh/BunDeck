@@ -20,6 +20,28 @@
  *
  * Reset local: `./dev.sh clean` (borra `data/db.sqlite*`) o
  * `POST /api/v1/admin/reset` (factory reset: recrea los 3 perfiles).
+ *
+ * Idioma del seed (ES/EN):
+ * - El locale efectivo sale de `resolveSeedLocale`: ajuste
+ *   `ui.language` (que el front persiste vía `POST /api/v1/settings` al
+ *   cambiar el idioma en Ajustes; se acepta también `ui.locale` heredado)
+ *   → locale del SO (`LANG`/`Intl`) → `'es'` (legado: el seed siempre fue
+ *   español). `ensureDefaultProfile(db, { locale })` permite forzarlo
+ *   (tests y reseteo).
+ * - Los specs se construyen en español (fuente) y `buildSeedSpecs(locale)`
+ *   los traduce al inglés con el dict `SEED_EN` (coincidencia exacta de
+ *   cadena: nombres de páginas, descripciones, labels, textTop/Bottom,
+ *   textos demo de `type-text`/pomodoro y nombres de escenas/fuentes OBS de
+ *   ejemplo). Ids de perfiles/páginas, iconos, URLs, hotkeys y tipos de
+ *   acción NO cambian.
+ * - Nunca se re-traduce ni se pisa: las páginas/botones existentes se
+ *   conservan tal cual (solo se rellenan páginas vacías) y el cambio de
+ *   idioma en Ajustes NO reescribe los perfiles ya creados. Para obtener el
+ *   seed en otro idioma: cambiar el idioma (queda guardado en
+ *   `ui.language`) y hacer factory reset (el reset preserva `ui.language`).
+ * - Los perfiles creados frescos llevan `data.seed = { v, locale }`
+ *   (versión de `SEED_I18N_VERSION`): marca para no re-traducir ni
+ *   duplicar en DBs existentes (las heredadas, sin marca, se respetan).
  */
 import type { DatabaseService } from './db';
 
@@ -52,6 +74,185 @@ export const SEED_PROFILE_IDS = [DEFAULT_PROFILE_ID, WORK_PROFILE_ID, GAMING_PRO
 
 /** Ajuste que marca la migración de marcas heredadas a `si:` (una sola vez). */
 export const DEFAULT_BRANDICONS_MIGRATION_KEY = 'default.brandicons_si_v1';
+
+// ---------------------------------------------------------------------------
+// Idioma del seed (ES/EN). Ver cabecera del fichero para el contrato.
+// ---------------------------------------------------------------------------
+
+/** Locales soportados por el seed. Inglés por dict, español = fuente. */
+export type SeedLocale = 'es' | 'en';
+export const SUPPORTED_SEED_LOCALES: ReadonlyArray<SeedLocale> = ['es', 'en'];
+
+/** Versión del seed i18n: se estampa en `profile.data.seed` al crear. */
+export const SEED_I18N_VERSION = 2;
+
+/** Ajustes (en orden de prioridad) de los que se lee el locale del seed. */
+export const SEED_LOCALE_SETTING_KEYS = ['ui.language', 'ui.locale'] as const;
+
+/** Normaliza un tag BCP-47 («es-ES» → «es») si está soportado. */
+export function normalizeSeedLocale(raw: unknown): SeedLocale | null {
+  if (typeof raw !== 'string') return null;
+  const base = raw.split('-')[0]?.trim().toLowerCase();
+  return base === 'es' || base === 'en' ? base : null;
+}
+
+type SettingReader = { getSetting(key: string): string | null | undefined };
+
+/**
+ * Resuelve el locale del seed: ajuste `ui.language`/`ui.locale` → locale
+ * del SO (`LANG`/`LC_ALL`/`Intl`) → `'es'` (legado).
+ */
+export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
+  try {
+    for (const key of SEED_LOCALE_SETTING_KEYS) {
+      const hit = normalizeSeedLocale(db?.getSetting(key));
+      if (hit) return hit;
+    }
+  } catch { /* sin DB: sigue al SO */ }
+  try {
+    const env = (globalThis as any)?.process?.env as Record<string, string | undefined> | undefined;
+    const tag = env?.LC_ALL ?? env?.LC_MESSAGES ?? env?.LANG ?? null;
+    const hit = normalizeSeedLocale(tag);
+    if (hit) return hit;
+  } catch { /* noop */ }
+  try {
+    const hit = normalizeSeedLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+    if (hit) return hit;
+  } catch { /* sin Intl: legado */ }
+  return 'es';
+}
+
+/**
+ * Dict ES→EN del seed (coincidencia exacta de cadena completa). Solo
+ * textos visibles/demos; ids, iconos, URLs, hotkeys y tipos de acción
+ * quedan intactos (no son claves del dict).
+ */
+const SEED_EN: Record<string, string> = {
+  // Perfiles: descripciones (los nombres son los ids, invariantes).
+  'Perfil por defecto de BunDeck': 'Default BunDeck profile',
+  'Perfil de trabajo: pomodoro, reuniones y productividad': 'Work profile: pomodoro, meetings and productivity',
+  'Perfil gaming: OBS, Discord, capturas y Steam': 'Gaming profile: OBS, Discord, captures and Steam',
+  // Páginas: nombre + descripciones.
+  'Panel libre': 'Free Panel',
+  'Pantalla para Stream Deck de 5×3: multimedia y streaming': '5×3 Stream Deck screen: multimedia and streaming',
+  'Pantalla para Stream Deck Mini (3×2): esencial audio': 'Stream Deck Mini (3×2) screen: audio essentials',
+  'Pantalla para Stream Deck Neo (4×2): productividad': 'Stream Deck Neo (4×2) screen: productivity',
+  'Pantalla para Stream Deck XL (8×4): centro de control': 'Stream Deck XL (8×4) screen: control center',
+  'Panel libre con demos y widgets grandes': 'Free panel with demos and large widgets',
+  'Pantalla de trabajo 5×3: pomodoro, reuniones y atajos': 'Work 5×3 screen: pomodoro, meetings and shortcuts',
+  'Pantalla de trabajo Mini (3×2): foco y reuniones': 'Work Mini (3×2) screen: focus and meetings',
+  'Pantalla de trabajo Neo (4×2): foco y correo': 'Work Neo (4×2) screen: focus and mail',
+  'Pantalla de trabajo XL (8×4): centro de productividad': 'Work XL (8×4) screen: productivity hub',
+  'Panel libre de trabajo con widgets grandes': 'Work free panel with large widgets',
+  'Pantalla gaming 5×3: directo, voz y juegos': 'Gaming 5×3 screen: live, voice and games',
+  'Pantalla gaming Mini (3×2): voz y directo': 'Gaming Mini (3×2) screen: voice and live',
+  'Pantalla gaming Neo (4×2): escenas y voz': 'Gaming Neo (4×2) screen: scenes and voice',
+  'Pantalla gaming XL (8×4): centro de control del stream': 'Gaming XL (8×4) screen: stream control center',
+  'Panel libre gaming con widgets grandes': 'Gaming free panel with large widgets',
+  // Botones: labels.
+  Siguiente: 'Next',
+  Anterior: 'Previous',
+  Mutear: 'Mute',
+  Copiar: 'Copy',
+  Pegar: 'Paste',
+  Deshacer: 'Undo',
+  Recorte: 'Snip',
+  Bloquear: 'Lock',
+  Cortar: 'Cut',
+  Rehacer: 'Redo',
+  Calendario: 'Calendar',
+  Detener: 'Stop',
+  Escribe: 'Type',
+  Correo: 'Mail',
+  'El tiempo': 'Weather',
+  Buscar: 'Search',
+  'Copia+Pega': 'Copy+Paste',
+  Escritorio: 'Desktop',
+  Ventanas: 'Windows',
+  'Silenciar micro': 'Mute mic',
+  'Ver Twitch': 'Watch Twitch',
+  'Panel Twitch': 'Twitch Panel',
+  Sig: 'Next',
+  Ant: 'Prev',
+  'Volver al Deck': 'Back to Deck',
+  'Foco 25’': 'Focus 25’',
+  Descanso: 'Break',
+  Silenciar: 'Mute',
+  Cámara: 'Camera',
+  Compartir: 'Share',
+  'Nota rápida': 'Quick note',
+  'Mutear Teams': 'Mute Teams',
+  'Cámara Teams': 'Teams Camera',
+  'Salir Teams': 'Leave Teams',
+  'Mutear Zoom': 'Mute Zoom',
+  'Cámara Zoom': 'Zoom Camera',
+  'Entrar Zoom': 'Join Zoom',
+  'Mano arriba': 'Raise hand',
+  Documentos: 'Docs',
+  'Escena Juego': 'Game Scene',
+  'Escena Pausa': 'Break Scene',
+  'Escena Inicio': 'Starting Scene',
+  Directo: 'Go Live',
+  Grabar: 'Record',
+  'Mutear Discord': 'Mute Discord',
+  Ensordecer: 'Deafen',
+  'Replay NV': 'NV Replay',
+  'Grabar NV': 'NV Record',
+  'Overlay NV': 'NV Overlay',
+  'Jugar CS2': 'Play CS2',
+  'Jugar Dota 2': 'Play Dota 2',
+  'Abrir Discord': 'Open Discord',
+  'Micro OBS': 'OBS Mic',
+  'Cámara OBS': 'OBS Camera',
+  'Play/Pausa': 'Play/Pause',
+  'Me gusta': 'Like',
+  FOCO: 'FOCUS',
+  DIRECTO: 'LIVE',
+  // Botones: textTop/textBottom y textos demo (parámetros de ejemplo).
+  'EN VIVO': 'LIVE',
+  '¡Hola!': 'Hi!',
+  Hablar: 'Talk',
+  '¡Hola desde BunDeck!': 'Hello from BunDeck!',
+  'Seguimiento: ': 'Follow-up: ',
+  'GG ¡Buena partida!': 'GG Great game!',
+  'Foco profundo': 'Deep focus',
+  GRABANDO: 'RECORDING',
+  // Escenas/fuentes OBS de ejemplo (valores demo del seed).
+  Juego: 'Game',
+  Pausa: 'Break',
+  Inicio: 'Starting',
+  Micrófono: 'Microphone',
+};
+
+/** Lee `profile.data` tanto en objeto (recién creado) como en TEXT (leído de SQLite). */
+function readProfileData(profile: { data: any } | null | undefined): Record<string, any> {
+  const raw = profile?.data;
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw) as Record<string, any>; } catch { return {}; }
+  }
+  return (raw ?? {}) as Record<string, any>;
+}
+
+/** Marca `data.seed` de un perfil semilla (`{ v, locale }`) o `null` si no la tiene (DB heredada). */
+export function getSeedStamp(profile: { data: any } | null | undefined): { v: number; locale: SeedLocale } | null {
+  const seed = readProfileData(profile)?.seed;
+  if (!seed || typeof seed !== 'object') return null;
+  const locale = normalizeSeedLocale((seed as any).locale);
+  if (!locale || typeof (seed as any).v !== 'number') return null;
+  return { v: (seed as any).v, locale };
+}
+
+/** Traduce un valor del seed (recursivo; solo cadenas exactas del dict). */
+function localizeSeedValue(locale: SeedLocale, value: any): any {
+  if (typeof value === 'string') return locale === 'en' ? (SEED_EN[value] ?? value) : value;
+  if (Array.isArray(value)) return value.map((v) => localizeSeedValue(locale, v));
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = localizeSeedValue(locale, v);
+    return out;
+  }
+  return value;
+}
 
 /** Paleta Default: tonos apagados de la misma familia (pizarra/índigo). */
 export const DEFAULT_PALETTE = {
@@ -635,7 +836,15 @@ const GAMING_SPEC: SeedProfileSpec = {
   ],
 };
 
-const SEED_SPECS: SeedProfileSpec[] = [DEFAULT_SPEC, WORK_SPEC, GAMING_SPEC];
+/**
+ * Specs semilla en el locale pedido. La fuente es español; `'en'` aplica el
+ * dict `SEED_EN` sobre una copia (los consts base nunca se mutan).
+ */
+export function buildSeedSpecs(locale: SeedLocale): SeedProfileSpec[] {
+  const base = [DEFAULT_SPEC, WORK_SPEC, GAMING_SPEC];
+  if (locale === 'es') return base;
+  return base.map((s) => localizeSeedValue(locale, s) as SeedProfileSpec);
+}
 
 function ensurePage(
   db: DatabaseService,
@@ -702,7 +911,7 @@ function seedGridstack(
 }
 
 /** Siembra un perfil semilla (respeta su veto `<id>.dismissed`). */
-function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec): { profileId: string; pageIds: string[]; seeded: boolean } | null {
+function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec, locale: SeedLocale): { profileId: string; pageIds: string[]; seeded: boolean } | null {
   let profile = db.getProfile(spec.profileId)
     ?? db.getProfiles().find((p) => p.name.toLowerCase() === spec.name)
     ?? null;
@@ -716,17 +925,17 @@ function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec): { profil
         description: spec.description,
         gridCols: spec.gridCols,
         gridRows: spec.gridRows,
+        seed: { v: SEED_I18N_VERSION, locale },
       },
     });
   } else if (db.getSetting(spec.dismissedKey) === '1') {
     // El usuario lo trajo de vuelta (o lo renombró): levantar el veto.
     db.deleteSetting(spec.dismissedKey);
   }
-  // El perfil canónico (por id) siempre conserva su nombre.
-  if (profile.id === spec.profileId && profile.name !== spec.name) {
-    db.updateProfile(profile.id, { name: spec.name });
-    profile = db.getProfile(profile.id)!;
-  }
+  // El nombre del perfil canónico NO se impone: si el usuario lo renombró
+  // (tenga o no marca `data.seed`), se respeta. La semilla solo crea lo que
+  // falta y rellena páginas vacías; nunca re-traduce ni pisa
+  // personalizaciones. Las páginas se localizan por id estable.
   const profileId = profile.id;
   let seeded = false;
   const pageIds: string[] = [];
@@ -759,14 +968,16 @@ function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec): { profil
   return { profileId, pageIds, seeded };
 }
 
-export function ensureDefaultProfile(db: DatabaseService): {
+export function ensureDefaultProfile(db: DatabaseService, opts?: { locale?: string | null }): {
   profileId: string; deckPageId: string; miniPageId: string; neoPageId: string; xlPageId: string; freePageId: string; profileIds: string[]; seeded: boolean;
 } | null {
+  const locale = normalizeSeedLocale(opts?.locale) ?? resolveSeedLocale(db);
+  const specs = buildSeedSpecs(locale);
   let seeded = false;
   const profileIds: string[] = [];
-  for (const spec of SEED_SPECS) {
+  for (const spec of specs) {
     try {
-      const r = ensureSeedProfile(db, spec);
+      const r = ensureSeedProfile(db, spec, locale);
       if (r) {
         profileIds.push(r.profileId);
         seeded = seeded || r.seeded;
@@ -788,7 +999,9 @@ export function ensureDefaultProfile(db: DatabaseService): {
         Twitch: 'si:twitch',
         'Twitch Studio': 'si:twitch',
         'Ver Twitch': 'si:twitch',
+        'Watch Twitch': 'si:twitch',
         'Panel Twitch': 'si:twitch',
+        'Twitch Panel': 'si:twitch',
         Spotify: 'si:spotify',
         'Spotify Play': 'si:spotify',
         Steam: 'si:steam',

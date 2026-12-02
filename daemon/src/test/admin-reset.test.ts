@@ -6,6 +6,8 @@
  *  - Con confirmación → borra perfiles/páginas/botones/variables/ajustes/
  *    plugins externos y restaura la instalación fresca (perfiles semilla
  *    `default`, `work` y `gaming` con 5 páginas cada uno + plugins built-in).
+ *  - Respeta el idioma: preserva `ui.language` en el borrado y resiembra en
+ *    ese locale; `locale` en el body tiene prioridad sobre el guardado.
  *  - Idempotente: dos resets seguidos nunca dejan la BD vacía.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
@@ -167,6 +169,24 @@ describe('POST /api/v1/admin/reset', () => {
       expect(db.getPagesByProfile(pid)).toHaveLength(5);
     }
     expect(db.getPlugins().length).toBeGreaterThan(10);
+  });
+
+  it.skipIf(!hasRealDb)('el reset respeta el idioma guardado (ui.language)', async () => {
+    db.setSetting('ui.language', 'en');
+    const res = await postReset({ confirm: true });
+    expect(res).not.toBeNull();
+    expect(res!.status).toBe(200);
+    // El idioma sobrevive al borrado total y el seed sale en inglés.
+    expect(db.getSetting('ui.language')).toBe('en');
+    expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.name)).toContain('Free Panel');
+    const deck = db.getPage('default-page-deck')!;
+    expect(db.getButtonsByPage(deck.id).map((b) => (b.data as any)?.label)).toContain('Next');
+    // Y `locale` explícito en el body tiene prioridad sobre el guardado.
+    db.setSetting('ui.language', 'en');
+    const resEs = await postReset({ confirm: true, locale: 'es' });
+    expect(resEs!.status).toBe(200);
+    expect(db.getSetting('ui.language')).toBe('es');
+    expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.name)).toContain('Panel libre');
   });
 
   it('invitado LAN (via invite) recibe 403 sin tocar la BD', async () => {

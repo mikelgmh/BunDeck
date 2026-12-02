@@ -39,6 +39,9 @@ beforeAll(async () => {
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
+  // Locale fijado: los nombres/labels del seed dependen de `ui.language`
+  // (ver seed-i18n.test.ts para ES/EN); aquí se afirma el contenido español.
+  try { db.setSetting('ui.language', 'es'); } catch { /* mock: noop */ }
 }, 120_000);
 
 const EXPECTED_PAGES: Array<[string, number, number]> = [

@@ -12,6 +12,7 @@
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
 import { resetDatabaseToDefaults } from '../db';
+import { normalizeSeedLocale } from '../default-profile';
 import { getLanContext } from '../http/lan-guard';
 
 /**
@@ -56,7 +57,11 @@ export const handleAdmin: ApiHandler = async (_req, { method, path, services }) 
         );
       }
       try {
-        const result = await resetDatabaseToDefaults();
+        // `locale` opcional ('es'/'en'): idioma del seed recreado. Sin él se
+        // respeta el `ui.language` guardado (el front lo persiste al cambiar
+        // el idioma en Ajustes).
+        const locale = normalizeSeedLocale((body as any)?.locale) ?? undefined;
+        const result = await resetDatabaseToDefaults(locale ? { locale } : undefined);
         try {
           services.wsManager?.broadcast('profile.updated', { profileId: result.profileId, reset: true }, 'profiles');
         } catch { /* noop: el frontend recarga tras el reset */ }
