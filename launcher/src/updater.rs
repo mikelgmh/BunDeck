@@ -986,18 +986,17 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
 
     log("Deteniendo daemon actual…".to_string());
     let _ = super::monitor::shutdown_daemon();
-    // Orden estricto: no se toca active.json hasta que TODO el stack
-    // (API + WS + frontend embebido) esté caído. Antes solo se avisaba y se
-    // seguía, y el health-check posterior veía al daemon VIEJO aún con el
-    // puerto ocupado → rollback falso y `active.json` apuntando a una versión
-    // que nunca arrancó (bucle "abre y se cierra").
-    super::monitor::wait_for_stack_down();
-    if !super::monitor::stack_down() {
+    // Orden estricto: no se toca active.json hasta que el DAEMON (API + WS)
+    // esté caído. A propósito NO se espera al frontend: en :4321 puede haber
+    // un Astro de desarrollo ajeno al daemon gestionado y no debe bloquear
+    // el update (el embebido muere con el propio proceso del daemon).
+    super::monitor::wait_for_daemon_down();
+    if !super::monitor::daemon_ports_down() {
         return Err(
             "el daemon anterior sigue ocupando los puertos tras 20s; abortado sin tocar active.json (reintenta en unos segundos)".to_string(),
         );
     }
-    log("Stack detenido (API + WS + frontend caídos).".to_string());
+    log("Daemon detenido (API + WS caídos).".to_string());
 
     log(format!("Activando versión {version}…"));
 

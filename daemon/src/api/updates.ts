@@ -49,7 +49,16 @@ function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
 /** Raíz de instalación gestionada o null (dev / standalone sin layout). */
 export function resolveInstallRoot(): string | null {
   const custom = (process.env.BUNDECK_INSTALL_DIR || '').trim();
-  if (custom) return custom;
+  if (custom) {
+    // BUNDECK_INSTALL_DIR apunta al layout gestionado (active.json +
+    // versions/): si no hay rastro del layout (dir vacío/inexistente de un
+    // test o de un standalone), se trata como no gestionado para no afirmar
+    // `managed:true` ni escribir `update-request.json` en un dir arbitrario.
+    try {
+      if (existsSync(join(custom, ACTIVE_FILE)) || existsSync(join(custom, 'versions'))) return custom;
+    } catch { /* noop */ }
+    return null;
+  }
   // El daemon gestionado vive en `<root>/versions/<ver>/bundeck-daemon(.exe)`
   // o junto al launcher en `<root>/`. Se sube buscando `active.json` o `versions/`.
   try {

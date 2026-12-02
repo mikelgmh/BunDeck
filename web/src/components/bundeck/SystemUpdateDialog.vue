@@ -1,89 +1,104 @@
 <template>
-  <dialog ref="dialog" class="bd-dlg" :aria-label="t('bd.sysUpdateTitle')" data-cy="bd-sysupdate">
-    <h2>{{ t('bd.sysUpdateTitle') }}</h2>
-    <p class="bd-sub">{{ t('bd.sysUpdateHint') }}</p>
-
-    <div v-if="loading && !status" class="bd-hint">{{ t('bd.sysUpdateChecking') }}</div>
-
-    <template v-else-if="status">
-      <div class="bd-srow" data-setting="sysupdate-current">
-        <div><b>{{ t('bd.sysUpdateInUse') }}</b></div>
-        <div class="bd-ctl"><span class="bd-mono">v{{ status.current ?? '?' }}</span></div>
-      </div>
-      <div v-if="status.managed" class="bd-srow" data-setting="sysupdate-active">
-        <div><b>{{ t('bd.sysUpdateActive') }}</b></div>
-        <div class="bd-ctl"><span class="bd-mono">{{ status.active ? `v${status.active}` : '—' }}</span></div>
-      </div>
-      <div class="bd-srow" data-setting="sysupdate-latest">
-        <div><b>{{ t('bd.sysUpdateLatest') }}</b></div>
-        <div class="bd-ctl"><span class="bd-mono">{{ latestTag }}</span></div>
+  <dialog
+    ref="dialog"
+    class="bd-dlg bd-remote-approval"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="bd-sysupdate-title"
+    data-cy="bd-sysupdate"
+    @cancel.prevent="close"
+  >
+    <div class="bd-remote-approval__body">
+      <span class="bd-remote-approval__mark" aria-hidden="true"><RefreshCw :size="20" /></span>
+      <div>
+        <h2 id="bd-sysupdate-title">{{ t('bd.sysUpdateTitle') }}</h2>
+        <p class="bd-sub">{{ t('bd.sysUpdateHint') }}</p>
       </div>
 
-      <div v-if="!status.managed" class="bd-hint" data-cy="bd-sysupdate-unmanaged">
-        {{ t('bd.sysUpdateUnmanaged') }}
-      </div>
+      <div v-if="loading && !status" class="bd-hint">{{ t('bd.sysUpdateChecking') }}</div>
 
-      <div v-if="hasUpdate" class="bd-backup-warning" role="note" data-cy="bd-sysupdate-available">
-        <p>{{ t('bd.sysUpdateAvailable', { v: latestTag }) }}</p>
-      </div>
-      <div v-else-if="checked" class="bd-hint" data-cy="bd-sysupdate-uptodate">
-        {{ t('bd.sysUpdateUpToDate') }}
-      </div>
+      <template v-else-if="status">
+        <dl class="bd-remote-approval__details">
+          <div data-setting="sysupdate-current">
+            <dt>{{ t('bd.sysUpdateInUse') }}</dt>
+            <dd class="bd-mono">v{{ status.current ?? '?' }}</dd>
+          </div>
+          <div v-if="status.managed" data-setting="sysupdate-active">
+            <dt>{{ t('bd.sysUpdateActive') }}</dt>
+            <dd class="bd-mono">{{ status.active ? `v${status.active}` : '—' }}</dd>
+          </div>
+          <div data-setting="sysupdate-latest">
+            <dt>{{ t('bd.sysUpdateLatest') }}</dt>
+            <dd class="bd-mono">{{ latestTag }}</dd>
+          </div>
+        </dl>
 
-      <div v-if="downloading" data-cy="bd-sysupdate-progress">
-        <div class="bd-rg">
-          <progress class="bd-inp" :max="progressTotal" :value="progressDone">{{ progressPct }}%</progress>
-          <output>{{ progressPct }}%</output>
+        <div v-if="!status.managed" class="bd-hint" data-cy="bd-sysupdate-unmanaged">
+          {{ t('bd.sysUpdateUnmanaged') }}
         </div>
-        <p class="bd-hint">{{ downloadStage }}</p>
-      </div>
 
-      <div v-if="applying || applyError" class="bd-hint" data-cy="bd-sysupdate-applying">
-        {{ applyError ? t('bd.sysUpdateError', { msg: applyError }) : t('bd.sysUpdateApplying') }}
-      </div>
+        <div v-if="hasUpdate" class="bd-backup-warning" role="note" data-cy="bd-sysupdate-available">
+          <p>{{ t('bd.sysUpdateAvailable', { v: latestTag }) }}</p>
+        </div>
+        <div v-else-if="checked" class="bd-hint" data-cy="bd-sysupdate-uptodate">
+          {{ t('bd.sysUpdateUpToDate') }}
+        </div>
 
-      <details v-if="logTail.length" class="bd-hp" data-cy="bd-sysupdate-log">
-        <summary>{{ t('bd.sysUpdateLog') }}</summary>
-        <pre class="bd-mono bd-diag-logs">{{ logTail.join('\n') }}</pre>
-      </details>
+        <div v-if="downloading" data-cy="bd-sysupdate-progress">
+          <div class="bd-rg">
+            <progress class="bd-inp" :max="progressTotal" :value="progressDone">{{ progressPct }}%</progress>
+            <output>{{ progressPct }}%</output>
+          </div>
+          <p class="bd-hint">{{ downloadStage }}</p>
+        </div>
 
-      <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
-    </template>
+        <div v-if="applying || applyError" class="bd-hint" data-cy="bd-sysupdate-applying">
+          {{ applyError ? t('bd.sysUpdateError', { msg: applyError }) : t('bd.sysUpdateApplying') }}
+        </div>
 
-    <div class="bd-dfoot">
-      <span>{{ t('bd.instantSave') }}</span>
-      <div style="display: flex; gap: 8px">
-        <button class="bd-btn" :disabled="busy" data-cy="bd-sysupdate-check" @click="checkNow">
-          {{ t('bd.sysUpdateCheck') }}
-        </button>
-        <button
-          v-if="canDownload"
-          class="bd-btn bd-pri"
-          :disabled="busy"
-          data-cy="bd-sysupdate-download"
-          @click="download"
-        >
-          {{ t('bd.sysUpdateDownload') }}
-        </button>
-        <button
-          v-if="canApply"
-          class="bd-btn bd-pri"
-          :disabled="busy"
-          data-cy="bd-sysupdate-apply"
-          @click="apply"
-        >
-          {{ t('bd.sysUpdateApply') }}
-        </button>
-        <button class="bd-btn bd-pri" data-cy="bd-sysupdate-close" @click="close">
-          {{ t('bd.done') }}
-        </button>
-      </div>
+        <details v-if="logTail.length" class="bd-hp" data-cy="bd-sysupdate-log">
+          <summary>{{ t('bd.sysUpdateLog') }}</summary>
+          <pre class="bd-mono bd-diag-logs">{{ logTail.join('\n') }}</pre>
+        </details>
+
+        <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
+      </template>
+    </div>
+
+    <div class="bd-remote-approval__actions">
+      <button class="bd-btn" type="button" :disabled="busy" data-cy="bd-sysupdate-check" @click="checkNow">
+        {{ t('bd.sysUpdateCheck') }}
+      </button>
+      <button
+        v-if="canDownload"
+        class="bd-btn bd-pri"
+        type="button"
+        :disabled="busy"
+        data-cy="bd-sysupdate-download"
+        @click="download"
+      >
+        {{ t('bd.sysUpdateDownload') }}
+      </button>
+      <button
+        v-if="canApply"
+        class="bd-btn bd-pri"
+        type="button"
+        :disabled="busy"
+        data-cy="bd-sysupdate-apply"
+        @click="apply"
+      >
+        {{ t('bd.sysUpdateApply') }}
+      </button>
+      <button class="bd-btn" type="button" data-cy="bd-sysupdate-close" @click="close">
+        {{ t('bd.done') }}
+      </button>
     </div>
   </dialog>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
+import { RefreshCw } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 
 const { t } = useI18nStore()
@@ -244,7 +259,14 @@ const apply = async () => {
 const show = async () => {
   loading.value = true
   error.value = ''
-  dialog.value?.showModal()
+  const el = dialog.value
+  if (el && !el.open) {
+    try {
+      el.showModal()
+    } catch {
+      el.setAttribute('open', '')
+    }
+  }
   await Promise.all([refreshStatus(), checkNow().catch(() => {})])
   loading.value = false
   stopPoll()

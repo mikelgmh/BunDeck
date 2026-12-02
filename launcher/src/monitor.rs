@@ -451,6 +451,27 @@ pub fn stack_down() -> bool {
         && snap.frontend.state == State::Down
 }
 
+/// ¿Sigue el DAEMON levantado (API o WS)? A diferencia de `stack_down`, NO
+/// mira el frontend: en el puesto del usuario puede haber un Astro de
+/// desarrollo en :4321 que no tiene nada que ver con el daemon gestionado y
+/// que nunca debe bloquear un apply (antes lo bloqueaba: el update se
+/// descargaba, mataba al daemon con shutdown, abortaba "sin tocar
+/// active.json" y dejaba todo caído hasta el respawn).
+pub fn daemon_ports_down() -> bool {
+    let snap = snapshot(false);
+    snap.api.state == State::Down && snap.ws.state == State::Down
+}
+
+/// Espera a que caiga el daemon (API + WS). Acotado: 20s como el stack.
+pub fn wait_for_daemon_down() {
+    for _ in 0..200 {
+        if daemon_ports_down() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// Espera a que TODO el stack caiga (no solo /health): el apply no debe
 /// cambiar `active.json` con el frontend embebido aún sirviendo.
 pub fn wait_for_stack_down() {

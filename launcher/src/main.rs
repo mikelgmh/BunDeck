@@ -252,11 +252,33 @@ fn acquire_single_instance_headless() -> Option<instance::InstanceLock> {
 
 /// Abre el panel web en el navegador (best-effort).
 fn open_dashboard() {
-    let snap = monitor::snapshot(false);
-    let url = snap.dashboard_url.clone();
+    let url = dashboard_url_for_open();
     if let Err(e) = open::that(&url) {
         eprintln!("[launcher] no se pudo abrir el navegador ({url}): {e}");
+    } else {
+        persist_update_log(&format!("Panel abierto en {url}."));
     }
+}
+
+/// URL del panel a abrir. En producción es SIEMPRE el embebido del daemon
+/// gestionado: un Astro de desarrollo en :4321 no debe secuestrar la
+/// apertura (al usuario le mostraba la UI dev apuntando a un daemon ajeno).
+/// Solo en DEV_MODE se prefiere :4321; si el embebido está caído pero hay
+/// Astro vivo, se abre este como fallback.
+fn dashboard_url_for_open() -> String {
+    let snap = monitor::snapshot(false);
+    if autostart::dev_mode() {
+        return snap.dashboard_url.clone();
+    }
+    let embedded = format!("http://localhost:{}", monitor::frontend_port());
+    if snap.frontend.state == monitor::State::Ok && snap.frontend.detail != ":4321" {
+        return snap.dashboard_url.clone();
+    }
+    if snap.frontend.state == monitor::State::Ok {
+        persist_update_log("Embebido caído: abriendo Astro de desarrollo (:4321).");
+        return snap.dashboard_url.clone();
+    }
+    embedded
 }
 
 /// Chequeo de updates contra el manifiesto oficial. Devuelve el chequeo si
@@ -501,9 +523,14 @@ fn background_loop() {
 
     // Asegura el daemon al arrancar (salvo que el tray pidiera detenerlo).
     if EXPECT_RUNNING.load(Ordering::SeqCst) {
-        let (lines, _) = monitor::ensure_daemon_spawned();
+        let (lines, spawned) = monitor::ensure_daemon_spawned();
         for line in lines {
             eprintln!("[launcher] {line}");
+            // Solo se persiste lo relevante (un spawn): el sondeo cada 5s
+            // no debe inundar el log cuando el daemon está caído.
+            if spawned {
+                persist_update_log(&line);
+            }
         }
     }
 
@@ -521,9 +548,12 @@ fn background_loop() {
         if EXPECT_RUNNING.load(Ordering::SeqCst) && !updating {
             let snap = monitor::snapshot(true);
             if snap.api.state != monitor::State::Ok {
-                let (lines, _) = monitor::ensure_daemon_spawned();
+                let (lines, spawned) = monitor::ensure_daemon_spawned();
                 for line in lines {
                     eprintln!("[launcher] {line}");
+                    if spawned {
+                        persist_update_log(&line);
+                    }
                 }
             }
             // 3) Spotify bajo demanda (solo con API en línea y sin host vivo).
