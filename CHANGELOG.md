@@ -1,3 +1,10 @@
+## [1.34.1](https://github.com/mikelgmh/BunDeck/compare/v1.34.0...v1.34.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **installer:** close outer quote in cmd /c version check so output file is created ([4e4c4a9](https://github.com/mikelgmh/BunDeck/commit/4e4c4a90522c7b7b0419b9491fc171e75fd24add))
+
 # [1.34.0](https://github.com/mikelgmh/BunDeck/compare/v1.33.0...v1.34.0) (2026-12-02)
 
 
