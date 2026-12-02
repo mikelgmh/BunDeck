@@ -1,3 +1,16 @@
+# [1.31.0](https://github.com/mikelgmh/BunDeck/compare/v1.30.2...v1.31.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **launcher:** harden self-update against active.json corruption and double-click races ([3f1525f](https://github.com/mikelgmh/BunDeck/commit/3f1525fcb2b330528f65857f0b1069cffb072805))
+* remote reorder wiping buttons, duplicate pages on create ([16d1c62](https://github.com/mikelgmh/BunDeck/commit/16d1c62d680695c698e421308e3a09fad0437598))
+
+
+### Features
+
+* **launcher:** replace GPUI panel with headless tray, updates move to web ([88263b9](https://github.com/mikelgmh/BunDeck/commit/88263b9099bc1786fe97c86ff22f0359b6891e56))
+
 ## [1.30.2](https://github.com/mikelgmh/BunDeck/compare/v1.30.1...v1.30.2) (2026-12-01)
 
 
