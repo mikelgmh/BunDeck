@@ -230,10 +230,10 @@ end;
 // --define). Si no coincide, se avisa en vez de declarar éxito silencioso.
 function VerifyInstalledVersion(): Boolean;
 var
-  Out: AnsiString;
+  VersionOut: AnsiString;
 begin
-  Out := DaemonVersionOutput(ExpandConstant('{app}\versions\{#AppVersion}\bundeck-daemon.exe'));
-  Result := Pos('{#AppVersion}', Out) > 0;
+  VersionOut := DaemonVersionOutput(ExpandConstant('{app}\versions\{#AppVersion}\bundeck-daemon.exe'));
+  Result := Pos('{#AppVersion}', VersionOut) > 0;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
