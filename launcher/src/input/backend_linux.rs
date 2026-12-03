@@ -222,16 +222,18 @@ fn transport_of(dev: &evdev::Device) -> Transport {
 /// teclado del mismo vid:pid)? Botones de ratón o ejes relativos.
 /// Best-effort: solo se usa dentro de `enumerate` (con el `Device` abierto).
 fn is_mouse_candidate(dev: &evdev::Device) -> bool {
-    use evdev::EvdevEnum as _;
     if let Some(keys) = dev.supported_keys() {
-        // BTN_MOUSE (0x110) cubre LEFT/RIGHT/MIDDLE (0x110-0x112).
-        if keys.contains(evdev::Key::BTN_MOUSE) {
+        // BTN_LEFT (0x110) == antiguo BTN_MOUSE: cubre LEFT/RIGHT/MIDDLE.
+        if keys.contains(evdev::Key::BTN_LEFT)
+            || keys.contains(evdev::Key::BTN_RIGHT)
+            || keys.contains(evdev::Key::BTN_MIDDLE)
+        {
             return true;
         }
     }
     if let Some(rel) = dev.supported_relative_axes() {
-        if rel.contains(evdev::RelativeAxis::REL_X)
-            || rel.contains(evdev::RelativeAxis::REL_Y)
+        if rel.contains(evdev::RelativeAxisType::REL_X)
+            || rel.contains(evdev::RelativeAxisType::REL_Y)
         {
             return true;
         }
