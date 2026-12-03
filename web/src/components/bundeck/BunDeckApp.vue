@@ -333,6 +333,7 @@
         @button-logs="(pos) => onButtonLogs(pos)"
         @device-assign="onDeviceAssign"
         @device-add-screen="onDeviceAddScreen"
+        @device-add-page="onDeviceAddPage"
         @preview-device-change="onPreviewDeviceChange"
         @manage-devices="() => settingsDialog?.show('devices')"
       />
@@ -717,6 +718,7 @@ import { vars, onVarChange, getVar, importVar, removeVar } from '../../composabl
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks } from '../../composables/useExposedVariables'
 import {
   useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize, resolveKeypadSize, pageLockedBy,
+  buildDeviceScreenPage,
   type LogicalDevice,
 } from '../../composables/useDevices'
 import StageBoard from './StageBoard.vue'
@@ -1838,24 +1840,38 @@ const onPreviewDeviceChange = async (deviceId: string | null) => {
 //   wizard vía `keypadPageKeys` (mismo nº de botones, misma posición y
 //   tamaño, p. ej. 4×5 con anchas): con mapa vacío, rejilla completa.
 // - Resto: página clásica de su tamaño (deck) o por defecto, y asignar.
+// El cuerpo POST sale de `buildDeviceScreenPage` (mismo tamaño que el
+// botón "+" por fila reutiliza); aquí solo se ramifica el clon de teclas.
 const onDeviceAddScreen = async (deviceId: string) => {
   const pid = selectedProfile.value
   if (!pid) return
   const device = devStore.devices.value.find((d) => d.id === deviceId)
   if (!device || devStore.assignments.value[deviceId]) return
+  await createAndAssignScreen(pid, device as any)
+}
+// Botón "+" por fila (keypad/deck ya asignado): crea OTRA página para ese
+// device (mismo tamaño, nombre único) y la asigna en este perfil vía delta
+// PUT assignments. La anterior sigue disponible en el select; no se toca
+// la lista de devices (sin filas duplicadas).
+const onDeviceAddPage = async (deviceId: string) => {
+  const pid = selectedProfile.value
+  if (!pid) return
+  const device = devStore.devices.value.find((d) => d.id === deviceId)
+  if (!device) return
+  await createAndAssignScreen(pid, device as any)
+}
+const createAndAssignScreen = async (pid: string, device: LogicalDevice) => {
   await withPageOp(async () => {
     const order = (currentPages.value ?? []).length
+    const payload = buildDeviceScreenPage(
+      device as any,
+      (currentPages.value ?? []).map((p) => p.name),
+      order,
+      device.kind === 'deck' ? (devStore.hwStatus.value.grid ?? null) : null,
+    )
     if (device.kind === 'keypad') {
       const size = resolveKeypadSize(device as any)
-      const created = await apiPost('/pages', {
-        profile_id: pid,
-        name: uniquePageName(device.name?.trim() ? String(device.name) : 'Keypad'),
-        order_idx: order,
-        is_folder: 0,
-        grid_cols: size.cols,
-        grid_rows: size.rows,
-        data: { layoutMode: 'gridstack', lockedByDevice: device.id },
-      })
+      const created = await apiPost('/pages', { profile_id: pid, ...payload })
       const cells = size.cols * size.rows
       // Clon 1:1 del layout del device (posición + tamaño de cada tecla).
       // Sin mapa grabado: rejilla completa densa como fallback.
@@ -1874,24 +1890,14 @@ const onDeviceAddScreen = async (deviceId: string) => {
           await apiPost('/buttons', { page_id: created.id, position: k.position, x: k.x, y: k.y, w: k.w, h: k.h, data: {} })
         } catch { /* una tecla fallida no tumba la pantalla */ }
       }
-      await devStore.saveAssignments(pid, { [deviceId]: created.id })
+      await devStore.saveAssignments(pid, { [device.id]: created.id })
       await loadProfile()
       await selectPage(created.id)
       navTrail.value = currentPage.value ? [currentPage.value.name] : []
       bdShowToast(t('bd.deviceAssigned', { page: created.name ?? device.name, device: device.name }))
     } else {
-      const size = device.kind === 'deck'
-        ? (resolveDeckSize(device as any) ?? devStore.hwStatus.value.grid)
-        : null
-      const created = await apiPost('/pages', {
-        profile_id: pid,
-        name: uniquePageName(device.name?.trim() ? String(device.name) : 'Pantalla'),
-        order_idx: order,
-        is_folder: 0,
-        ...(size ? { grid_cols: size.cols, grid_rows: size.rows } : {}),
-        data: {},
-      })
-      await devStore.saveAssignments(pid, { [deviceId]: created.id })
+      const created = await apiPost('/pages', { profile_id: pid, ...payload })
+      await devStore.saveAssignments(pid, { [device.id]: created.id })
       await loadProfile()
       await selectPage(created.id)
       navTrail.value = currentPage.value ? [currentPage.value.name] : []

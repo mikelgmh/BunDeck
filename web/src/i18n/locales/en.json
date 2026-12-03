@@ -1315,6 +1315,8 @@
         "deviceNoScreenHint": "{name} has no screen in the “{profile}” profile. Assign one under Hardware.",
         "deviceAddScreen": "Add screen",
         "deviceAddScreenHint": "Create a screen for {device} in this profile",
+        "deviceAddPage": "Add page",
+        "deviceAddPageHint": "Create another page for {device} in this profile",
         "hardwareLockedNote": "Layout locked: set by the layout chosen in the hardware device settings for “{device}”. You can only assign actions.",
         "deviceAssigned": "“{page}” assigned to {device}",
         "deviceUnassigned": "{device} with no screen",

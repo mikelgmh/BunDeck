@@ -1315,6 +1315,8 @@
         "deviceNoScreenHint": "{name} no tiene ninguna pantalla en el perfil «{profile}». Asígnale una en Hardware.",
         "deviceAddScreen": "Añadir pantalla",
         "deviceAddScreenHint": "Crear una pantalla para {device} en este perfil",
+        "deviceAddPage": "Añadir página",
+        "deviceAddPageHint": "Crear otra página para {device} en este perfil",
         "hardwareLockedNote": "Disposición bloqueada: la fija el diseño elegido en los ajustes del dispositivo «{device}». Solo puedes asignar acciones.",
         "deviceAssigned": "«{page}» asignada a {device}",
         "deviceUnassigned": "{device} sin pantalla",

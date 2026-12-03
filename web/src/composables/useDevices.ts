@@ -193,6 +193,58 @@ export function guessDeckModel(grid: { cols: number; rows: number } | null | und
   return DECK_MODELS.find((m) => m.cols === grid.cols && m.rows === grid.rows)?.id ?? null
 }
 
+/** Nombre único para una página nueva ("Base", "Base 2", ...). */
+export function uniqueScreenName(base: string, taken: Iterable<string>): string {
+  const set = new Set(taken)
+  if (!set.has(base)) return base
+  let i = 2
+  while (set.has(`${base} ${i}`)) i++
+  return `${base} ${i}`
+}
+
+export interface DeviceScreenPagePayload {
+  name: string
+  order_idx: number
+  is_folder: 0
+  grid_cols?: number
+  grid_rows?: number
+  data: Record<string, unknown>
+}
+
+/**
+ * Cuerpo POST /pages para una pantalla nueva de un device (mismo tamaño que
+ * el flujo "add screen"): keypad → libre bloqueada a ese device con su
+ * tamaño; deck → clásica de su tamaño; resto → clásica por defecto.
+ * Puro y testeable: la unicidad del nombre sale de `takenNames`.
+ */
+export function buildDeviceScreenPage(
+  device: Pick<LogicalDevice, 'id' | 'name' | 'kind' | 'cols' | 'rows' | 'model' | 'layout_model'>,
+  takenNames: Iterable<string>,
+  order: number,
+  hwGrid?: { cols: number; rows: number } | null,
+): DeviceScreenPagePayload {
+  const fallbackBase = device.kind === 'keypad' ? 'Keypad' : 'Pantalla'
+  const raw = typeof device.name === 'string' ? device.name.trim() : ''
+  const name = uniqueScreenName(raw || fallbackBase, takenNames)
+  if (device.kind === 'keypad') {
+    const size = resolveKeypadSize(device as any)
+    return {
+      name, order_idx: order, is_folder: 0,
+      grid_cols: size.cols, grid_rows: size.rows,
+      data: { layoutMode: 'gridstack', lockedByDevice: (device as any).id },
+    }
+  }
+  if (device.kind === 'deck') {
+    const size = resolveDeckSize(device as unknown as LogicalDevice) ?? hwGrid ?? null
+    return {
+      name, order_idx: order, is_folder: 0,
+      ...(size ? { grid_cols: size.cols, grid_rows: size.rows } : {}),
+      data: {},
+    }
+  }
+  return { name, order_idx: order, is_folder: 0, data: {} }
+}
+
 /** Primera página raíz (no carpeta, sin padre) compatible para un dispositivo. */
 export function firstCompatibleRoot(
   pages: CompatView[],

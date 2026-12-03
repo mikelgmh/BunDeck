@@ -82,10 +82,15 @@
           <div class="bd-dvpop-list">
             <label v-for="d in visibleDevices" :key="d.id" class="bd-dv" :class="{ 'bd-warn2': !assignments[d.id] }" :data-cy="`bd-device-row-${d.id}`">
               <span class="bd-dv-info"><span class="bd-dvi"><i class="bd-dot" :class="{ 'bd-ok': !!d.online }" :title="d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')" aria-hidden="true"></i><component :is="deviceIcon(d.kind)" :size="18" stroke-width="1.75" aria-hidden="true" /></span><span class="bd-dvn"><span>{{ displayName(d) }}</span><small>{{ deviceSub(d) }}</small></span></span>
-              <select v-if="assignments[d.id]" :value="assignments[d.id] ?? ''" :aria-label="displayName(d)" :data-cy="`bd-device-page-${d.id}`" :title="noCompatibleTitle(d)" @change="$emit('device-assign', d.id, ($event.target as HTMLSelectElement).value || null)">
-                <option value="">{{ t('bd.deviceNoScreen') }}</option>
-                <option v-for="p in currentPages" :key="p.id" :value="p.id" :disabled="!compatOf(p, d).ok">{{ pageOptionLabel(p, d) }}</option>
-              </select>
+              <span v-if="assignments[d.id]" class="bd-dv-ctl">
+                <select :value="assignments[d.id] ?? ''" :aria-label="displayName(d)" :data-cy="`bd-device-page-${d.id}`" :title="noCompatibleTitle(d)" @change="$emit('device-assign', d.id, ($event.target as HTMLSelectElement).value || null)">
+                  <option value="">{{ t('bd.deviceNoScreen') }}</option>
+                  <option v-for="p in currentPages" :key="p.id" :value="p.id" :disabled="!compatOf(p, d).ok">{{ pageOptionLabel(p, d) }}</option>
+                </select>
+                <button v-if="mode === 'edit' && canAddPage(d)" type="button" class="bd-btn bd-dv-add" :data-cy="`bd-device-add-page-${d.id}`" :title="t('bd.deviceAddPageHint', { device: displayName(d) })" :aria-label="`${t('bd.deviceAddPage')}: ${displayName(d)}`" @click.stop="$emit('device-add-page', d.id)">
+                  <Plus :size="16" stroke-width="1.75" aria-hidden="true" />
+                </button>
+              </span>
               <button v-else type="button" class="bd-btn" :data-cy="`bd-device-add-${d.id}`" :title="t('bd.deviceAddScreenHint', { device: displayName(d) })" @click.stop="$emit('device-add-screen', d.id)">
                 {{ t('bd.deviceAddScreen') }}
               </button>
@@ -484,6 +489,8 @@ interface Emits {
   (e: 'device-assign', deviceId: string, pageId: string | null): void
   /** Crear una pantalla nueva para un dispositivo sin asignar ("add screen"). */
   (e: 'device-add-screen', deviceId: string): void
+  /** Crear OTRA página para un device ya asignado (mismo tamaño) y asignarla. */
+  (e: 'device-add-page', deviceId: string): void
   (e: 'preview-device-change', deviceId: string | null): void
   (e: 'manage-devices'): void
 }
@@ -733,6 +740,10 @@ const pageTitle = (p: PageData): string | undefined => {
   }
   return parts.length ? parts.join(' — ') : undefined
 }
+/** Botón "+" por fila: solo keypad/deck online (el popover ya solo lista
+ *  online). En modo uso no se muestra (el padre filtra por mode). */
+const canAddPage = (d: LogicalDevice): boolean =>
+  (d.kind === 'keypad' || d.kind === 'deck') && !!d.online
 const noCompatibleTitle = (d: LogicalDevice): string | undefined => {
   if (d.kind !== 'deck' && d.kind !== 'keypad') return undefined
   const anyOk = props.currentPages.some((p) => compatOf(p, d).ok)

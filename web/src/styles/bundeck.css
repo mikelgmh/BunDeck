@@ -1009,6 +1009,9 @@
 .bundeck .bd-dvn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bundeck .bd-dvn small { font: 11px var(--bd-mono); color: var(--bd-mu); }
 .bundeck .bd-dv select { border: 1px solid var(--bd-ln); background: var(--bd-sf); color: var(--bd-ink); width: 158px; flex: none; min-height: 32px; padding: 4px 8px; font-size: 12px; border-radius: 8px; }
+.bundeck .bd-dv-ctl { display: flex; align-items: center; gap: 6px; flex: none; }
+.bundeck .bd-dv-ctl select { width: 124px; }
+.bundeck .bd-dv-add { padding: 6px 8px; line-height: 1; }
 .bundeck .bd-dvpop-ft { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--bd-ln); font-size: 12px; color: var(--bd-mu); }
 .bundeck .bd-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .bundeck .bd-dvs { display: inline-flex; gap: 3px; margin-left: 4px; color: var(--bd-ac); align-items: center; }
