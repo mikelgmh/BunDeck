@@ -1,3 +1,10 @@
+## [1.37.1](https://github.com/mikelgmh/BunDeck/compare/v1.37.0...v1.37.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **web:** hide hook perm pill and use theme accent for keypad pills ([09e7d87](https://github.com/mikelgmh/BunDeck/commit/09e7d8744fcaff560f95d5755b1fc680ceb5815d))
+
 # [1.37.0](https://github.com/mikelgmh/BunDeck/compare/v1.36.1...v1.37.0) (2026-12-03)
 
 
