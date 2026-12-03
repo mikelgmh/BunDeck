@@ -68,6 +68,7 @@ if command -v cargo &> /dev/null; then
     cp launcher/target/release/bundeck-launcher dist/ 2>/dev/null || cp launcher/target/release/bundeck-launcher.exe dist/ 2>/dev/null || echo "⚠️ Launcher compilado pero no copiado a dist/"
     cp launcher/target/release/bundeck-updater dist/ 2>/dev/null || cp launcher/target/release/bundeck-updater.exe dist/ 2>/dev/null || echo "⚠️ Updater compilado pero no copiado a dist/"
     cp launcher/target/release/bundeck-spotify-auth dist/ 2>/dev/null || cp launcher/target/release/bundeck-spotify-auth.exe dist/ 2>/dev/null || echo "⚠️ Spotify-auth compilado pero no copiado a dist (el login usará el navegador del sistema)"
+    cp launcher/target/release/bundeck-input dist/ 2>/dev/null || cp launcher/target/release/bundeck-input.exe dist/ 2>/dev/null || echo "⚠️ Input compilado pero no copiado a dist (el daemon irá sin captura por dispositivo)"
 else
     echo "⚠️ cargo no encontrado: se omite el launcher (instala Rust o usa bun run dev:launcher)"
 fi
@@ -89,6 +90,7 @@ if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     cp dist/bundeck-launcher* "dist/versions/$APP_VERSION/" 2>/dev/null || true
     cp dist/bundeck-updater* "dist/versions/$APP_VERSION/" 2>/dev/null || true
     cp dist/bundeck-spotify-auth* "dist/versions/$APP_VERSION/" 2>/dev/null || true
+    cp dist/bundeck-input* "dist/versions/$APP_VERSION/" 2>/dev/null || true
     cp -r dist/web-dist "dist/versions/$APP_VERSION/" 2>/dev/null || true
     [ -d dist/hid ] && cp -r dist/hid "dist/versions/$APP_VERSION/" || true
     cp icon.ico "dist/versions/$APP_VERSION/" 2>/dev/null || true

@@ -795,7 +795,7 @@ export function useStreamDeck() {
     }))
     ws.send(JSON.stringify({
       type: 'subscribe',
-      payload: { topics: ['profiles', 'buttons', 'actions', 'plugins', 'pages', 'devices', 'remote', 'settings', 'shortcuts', 'logs', 'variables'] }
+      payload: { topics: ['profiles', 'buttons', 'actions', 'plugins', 'pages', 'devices', 'remote', 'settings', 'shortcuts', 'logs', 'variables', 'input'] }
     }))
     return true
   }
@@ -1131,6 +1131,34 @@ export function useStreamDeck() {
         // Actividad en vivo para el menú Registros (DiagnosticsPane escucha).
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:log-created', { detail: message.payload }))
+        }
+        break
+      }
+      // Entrada de keypads/numpads (ver useKeypads.ts): se reemiten por
+      // ventana para KeypadsPane (lista, permisos), KeyLearnWizard (grab +
+      // flash) y el toast de "tecla sin asignar" en BunDeckApp.
+      // TODO(daemon): eventos `input.key/input.devices/input.learn/input.perm`.
+      case 'input.key': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:input-key', { detail: message.payload }))
+        }
+        break
+      }
+      case 'input.devices': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:input-devices', { detail: message.payload }))
+        }
+        break
+      }
+      case 'input.learn': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:input-learn', { detail: message.payload }))
+        }
+        break
+      }
+      case 'input.perm': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:input-perm', { detail: message.payload }))
         }
         break
       }

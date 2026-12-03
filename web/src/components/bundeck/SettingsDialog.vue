@@ -17,25 +17,32 @@
     </nav>
 
     <div class="bd-dbody" ref="bodyEl">
-      <div class="bd-dsearch">
-        <Search :size="16" stroke-width="1.75" aria-hidden="true" />
-        <input
-          v-model="query"
-          type="search"
-          class="bd-inp"
-          :placeholder="t('bd.settingsSearch')"
-          :aria-label="t('bd.settingsSearch')"
-          data-cy="bd-settings-search"
-          @keydown.escape="query = ''"
-        />
-        <button v-if="query" class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="query = ''">
-          <X :size="14" stroke-width="1.75" aria-hidden="true" />
-        </button>
-      </div>
       <!-- Resultados de búsqueda: filtra el menú y salta al ajuste concreto -->
       <template v-if="isSearching">
-        <h2>{{ t('bd.settingsResults', { n: searchResults.length }) }}</h2>
-        <p class="bd-sub">{{ t('bd.settingsResultsHint') }}</p>
+        <div class="bd-sec-head is-open">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.settingsResults', { n: searchResults.length }) }}</h2>
+            <p class="bd-sub">{{ t('bd.settingsResultsHint') }}</p>
+          </div>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div v-if="searchResults.length" class="bd-sres-list">
           <button
             v-for="r in searchResults"
@@ -53,8 +60,40 @@
       </template>
       <!-- General -->
       <template v-else-if="section === 'general'">
-        <h2>{{ t('bd.secGeneral') }}</h2>
-        <p class="bd-sub">{{ t('bd.generalSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secGeneral') }}</h2>
+            <p class="bd-sub">{{ t('bd.generalSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="bd-srow" data-setting="autostart">
           <div><b>{{ t('bd.startWithSystem') }}</b><p>{{ t('bd.startWithSystemHint') }}</p></div>
           <div class="bd-ctl"><label class="bd-sw"><input type="checkbox" :checked="autostartEnabled" :disabled="autostartLoading" :aria-label="t('bd.startWithSystem')" @change="toggleAutostart(($event.target as HTMLInputElement).checked)" /><span></span></label></div>
@@ -73,104 +112,87 @@
 
       <!-- Dispositivos: hardware conectado y pantallas por dispositivo -->
       <template v-else-if="section === 'devices'">
-        <h2>{{ t('bd.secDevices') }}</h2>
-        <p class="bd-sub">{{ t('bd.devicesIntro') }}</p>
-
-        <section class="bd-settings-group" aria-labelledby="bd-device-hardware-title" data-cy="bd-device-hardware">
-          <h3 id="bd-device-hardware-title" class="bd-settings-group__title">{{ t('bd.deviceHardware') }}</h3>
-          <p class="bd-settings-group__sub">{{ t('bd.deviceHardwareSub') }}</p>
-
-          <div class="bd-fld" data-setting="device">
-            <label class="bd-lb" for="bd-device-select">{{ t('bd.streamdeckDevice') }}</label>
-            <div class="bd-row2 bd-device-row">
-              <select
-                id="bd-device-select"
-                class="bd-inp bd-device-select"
-                v-model="selectedDevice"
-                @change="handleDeviceChange"
-                :aria-label="t('bd.selectStreamdeck')"
-                :title="selectedDeviceTitle"
-                data-cy="bd-device-select"
-              >
-                <option value="">{{ t('bd.selectStreamdeck') }}</option>
-                <option v-for="(d, i) in devices" :key="d.path" :value="d.path" :title="deviceTitle(d)">{{ deviceShortLabel(d, i) }}</option>
-              </select>
-              <button class="bd-btn" :disabled="!selectedDevice" data-cy="bd-device-test" @click="testDevice">
-                <Palette :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.testStreamdeck') }}
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secDevices') }}</h2>
+            <p class="bd-sub">{{ t('bd.devicesIntro') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
               </button>
             </div>
-            <p class="bd-hint">{{ t('bd.streamdeckDeviceHint') }}</p>
-            <p v-if="deviceStatus" class="bd-hint bd-device-status" :title="deviceStatus" aria-live="polite">{{ deviceStatusShort }}</p>
           </div>
+        </div>
 
-          <div class="bd-srow" data-setting="hwbrightness">
-            <div><b>{{ t('bd.hwBrightness') }}</b><p>{{ t('bd.hwBrightnessHint') }}</p></div>
-            <div class="bd-ctl">
-              <div class="bd-rg">
-                <input type="range" class="bd-inp" min="0" max="100" step="1" :value="hwBrightness" :disabled="!selectedDevice" :aria-label="t('bd.hwBrightness')" data-cy="bd-hw-brightness" @input="onHwBrightnessInput(+($event.target as HTMLInputElement).value)" />
-                <output>{{ hwBrightness }}%</output>
-              </div>
-              <p v-if="!selectedDevice" class="bd-hint">{{ t('bd.noHwSelected') }}</p>
-            </div>
-          </div>
-
-          <div class="bd-srow" data-setting="dim">
-            <div><b>{{ t('bd.dimAfterMin') }}</b><p>{{ t('bd.dimAfterMinHint') }}</p></div>
-            <div class="bd-ctl">
-              <div class="bd-rg">
-                <input type="number" class="bd-inp" min="0" max="1440" step="1" :value="hwDimMin" :disabled="!selectedDevice || hwDisplayLoading" :aria-label="t('bd.dimAfterMin')" data-cy="bd-hw-dim-min" @change="onHwDimMinChange(+($event.target as HTMLInputElement).value)" />
-                <output>{{ t('bd.minutesUnit') }}</output>
-              </div>
-            </div>
-          </div>
-
-          <div class="bd-srow" data-setting="idle">
-            <div><b>{{ t('bd.idleAction') }}</b><p>{{ t('bd.idleActionHint') }}</p></div>
-            <div class="bd-ctl">
-              <select class="bd-inp" :value="hwIdleAction" :disabled="!selectedDevice || hwDisplayLoading" :aria-label="t('bd.idleAction')" data-cy="bd-hw-idle-action" @change="onHwIdleActionChange(($event.target as HTMLSelectElement).value)">
-                <option value="off">{{ t('bd.idleOff') }}</option>
-                <option value="dim">{{ t('bd.idleDim') }}</option>
-                <option value="clock">{{ t('bd.idleClock') }}</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="bd-srow" data-setting="idlemin">
-            <div><b>{{ t('bd.idleMinutes') }}</b><p>{{ t('bd.idleMinutesHint') }}</p></div>
-            <div class="bd-ctl">
-              <div class="bd-rg">
-                <input type="number" class="bd-inp" min="0" max="1440" step="1" :value="hwIdleMin" :disabled="!selectedDevice || hwDisplayLoading" :aria-label="t('bd.idleMinutes')" data-cy="bd-hw-idle-min" @change="onHwIdleMinChange(+($event.target as HTMLInputElement).value)" />
-                <output>{{ t('bd.minutesUnit') }}</output>
-              </div>
-            </div>
-          </div>
-
-          <div class="bd-srow" data-setting="longpress">
-            <div><b>{{ t('bd.longPressTime') }}</b><p>{{ t('bd.longPressTimeHint') }}</p></div>
-            <div class="bd-ctl">
-              <div class="bd-rg">
-                <input type="range" class="bd-inp" min="200" max="1200" step="50" :value="bdLongPressMs" :aria-label="t('bd.longPressTime')" @input="bdSetLongPressMs(+($event.target as HTMLInputElement).value)" />
-                <output>{{ bdLongPressMs }} ms</output>
-              </div>
-            </div>
-          </div>
-
-          <div class="bd-srow" data-setting="haptic">
-            <div><b>{{ t('bd.haptic') }}</b><p>{{ t('bd.hapticHint') }}</p></div>
-            <div class="bd-ctl"><label class="bd-sw"><input type="checkbox" :checked="bdHaptic" :aria-label="t('bd.haptic')" @change="bdSetHaptic(($event.target as HTMLInputElement).checked)" /><span></span></label></div>
-          </div>
-
-          <div class="bd-srow" data-setting="sound">
-            <div><b>{{ t('bd.clickSound') }}</b><p>{{ t('bd.clickSoundHint') }}</p></div>
-            <div class="bd-ctl"><label class="bd-sw"><input type="checkbox" :checked="bdClickSound" :aria-label="t('bd.clickSound')" @change="bdSetClickSound(($event.target as HTMLInputElement).checked)" /><span></span></label></div>
-          </div>
-        </section>
+        <!-- Dispositivos: lista unificada (Stream Decks + keypads + detectados).
+             Los ajustes por dispositivo viven en DeviceSettingsDialog (rueda
+             de cada fila vinculada); la adopción solo vía wizard. -->
+        <KeypadsPane
+          ref="keypadsPane"
+          :api-base="apiBase()"
+          @notify="(msg) => emit('notify', msg)"
+        />
       </template>
 
       <!-- Perfiles (cableado a datos reales) -->
       <template v-else-if="section === 'profiles'">
-        <h2>{{ t('bd.secProfiles') }}</h2>
-        <p class="bd-sub">{{ t('bd.profilesSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secProfiles') }}</h2>
+            <p class="bd-sub">{{ t('bd.profilesSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="bd-pauto-banner" data-setting="streamdeck-import">
           <div class="bd-pauto-info">
             <div class="bd-tile"><Import :size="20" stroke-width="1.75" aria-hidden="true" /></div>
@@ -269,8 +291,40 @@
 
       <!-- Exportación de la configuración -->
       <template v-else-if="section === 'backup'">
-        <h2>{{ t('bd.secBackup') }}</h2>
-        <p class="bd-sub">{{ t('bd.backupSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secBackup') }}</h2>
+            <p class="bd-sub">{{ t('bd.backupSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <section class="bd-settings-group" aria-labelledby="bd-backup-export-title" data-cy="bd-backup-export">
           <h3 id="bd-backup-export-title" class="bd-settings-group__title">{{ t('bd.backupExportTitle') }}</h3>
           <p class="bd-settings-group__sub">{{ t('bd.backupExportSub') }}</p>
@@ -315,8 +369,40 @@
 
       <!-- Apariencia (funcional) -->
       <template v-else-if="section === 'appearance'">
-        <h2>{{ t('bd.secAppearance') }}</h2>
-        <p class="bd-sub">{{ t('bd.appearanceSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secAppearance') }}</h2>
+            <p class="bd-sub">{{ t('bd.appearanceSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="bd-srow" data-setting="language">
           <div><b>{{ t('bd.language') }}</b><p>{{ t('bd.interfaceLang') }}</p></div>
           <div class="bd-ctl">
@@ -386,8 +472,40 @@
 
       <!-- Variables (globales: condiciones y textos {{}}) -->
       <template v-else-if="section === 'vars'">
-        <h2>{{ t('bd.secVars') }}</h2>
-        <p class="bd-sub">{{ t('bd.varsSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secVars') }}</h2>
+            <p class="bd-sub">{{ t('bd.varsSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div>
           <div v-for="(v, i) in varRows" :key="v.n" class="bd-vr">
             <div>
@@ -440,8 +558,40 @@
 
       <!-- Plugins -->
       <template v-else-if="section === 'plugins'">
-        <h2>{{ t('bd.secPlugins') }}</h2>
-        <p class="bd-sub">{{ t('bd.pluginsSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secPlugins') }}</h2>
+            <p class="bd-sub">{{ t('bd.pluginsSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <PluginsPane
           ref="pluginsPane"
           :plugins="props.plugins"
@@ -465,8 +615,40 @@
 
       <!-- MCP -->
       <template v-else-if="section === 'mcp'">
-        <h2>{{ t('bd.secMcp') }}</h2>
-        <p class="bd-sub">{{ t('bd.mcpSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secMcp') }}</h2>
+            <p class="bd-sub">{{ t('bd.mcpSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <McpPane
           :mcp-url="props.mcpUrl"
           :mcp-tokens="props.mcpTokens"
@@ -481,8 +663,40 @@
 
       <!-- Webhooks (solo LAN) -->
       <template v-else-if="section === 'webhooks'">
-        <h2>{{ t('bd.secWebhooks') }}</h2>
-        <p class="bd-sub">{{ t('bd.webhooksSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secWebhooks') }}</h2>
+            <p class="bd-sub">{{ t('bd.webhooksSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <WebhooksPane
           :api-base="apiBase()"
           :plugins="props.plugins"
@@ -491,15 +705,78 @@
         />
       </template>
 
-      <!-- Acceso remoto E2E -->
+      <!-- Acceso remoto E2E (el título vive en RemotePane: barra de herramientas) -->
       <template v-else-if="section === 'remote'">
+        <div class="bd-sec-head bd-sec-head--tool" :class="{ 'is-open': searchOpen || !!query }">
+          <span class="bd-sp"></span>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <RemotePane />
       </template>
 
       <!-- Atajos (capturables, con listener global in-app) -->
       <template v-else-if="section === 'shortcuts'">
-        <h2>{{ t('bd.secShortcuts') }}</h2>
-        <p class="bd-sub">{{ t('bd.shortcutsSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secShortcuts') }}</h2>
+            <p class="bd-sub">{{ t('bd.shortcutsSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <p class="bd-hint">{{ t('bd.shortcutGlobalHint') }}</p>
         <div v-if="shortcutConflicts.length" class="bd-backup-warning" role="alert" data-cy="bd-shortcut-conflicts">
           <b>{{ t('bd.shortcutConflict') }}:</b>
@@ -539,8 +816,40 @@
 
       <!-- Avanzado -->
       <template v-else-if="section === 'advanced'">
-        <h2>{{ t('bd.secAdvanced') }}</h2>
-        <p class="bd-sub">{{ t('bd.advancedSub') }}</p>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secAdvanced') }}</h2>
+            <p class="bd-sub">{{ t('bd.advancedSub') }}</p>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <FactoryResetSection
           :api-base="apiBase()"
           @notify="(msg) => emit('notify', msg)"
@@ -548,8 +857,39 @@
         />
       </template>
 
-      <!-- Registros: estado de servicios + logs del daemon (diagnóstico multi-dispositivo) -->
+      <!-- Registros: estado de servicios + logs del daemon (el título vive en DiagnosticsPane: barra de herramientas) -->
       <template v-else-if="section === 'logs'">
+        <div class="bd-sec-head bd-sec-head--tool" :class="{ 'is-open': searchOpen || !!query }">
+          <span class="bd-sp"></span>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <DiagnosticsPane
           :api-base="apiBase()"
           :ws-url="props.wsUrl"
@@ -560,7 +900,39 @@
 
       <!-- Acerca de -->
       <template v-else>
-        <h2>{{ t('bd.secAbout') }}</h2>
+        <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
+          <div class="bd-sec-head__txt">
+            <h2>{{ t('bd.secAbout') }}</h2>
+          </div>
+          <button
+            v-if="!searchOpen && !query"
+            class="bd-ibtn bd-sec-search-btn"
+            :aria-label="t('bd.settingsSearch')"
+            :title="t('bd.settingsSearch')"
+            data-cy="bd-settings-search-btn"
+            @click="openSearch"
+          >
+            <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <div class="bd-sec-searchrow">
+            <div class="bd-sec-searchrow__in">
+              <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="search"
+                class="bd-inp"
+                :placeholder="t('bd.settingsSearch')"
+                :aria-label="t('bd.settingsSearch')"
+                data-cy="bd-settings-search"
+                @keydown.escape="closeSearch"
+              />
+              <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
+                <X :size="14" stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="bd-srow">
           <div><b>{{ t('bd.aboutTitle') }}</b><p>{{ t('bd.aboutText') }}</p></div>
           <div class="bd-ctl"><span class="bd-mono" data-cy="bd-version">{{ versionLine }}</span></div>
@@ -617,9 +989,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, nextTick, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import {
-  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, Palette, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook, RefreshCw
+  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook, RefreshCw
 } from 'lucide-vue-next'
 import PluginsPane, { type PluginsTab } from './PluginsPane.vue'
 import FactoryResetSection from './FactoryResetSection.vue'
@@ -631,22 +1003,14 @@ const RemotePane = defineAsyncComponent(() => import('./RemotePane.vue'))
 const DiagnosticsPane = defineAsyncComponent(() => import('./DiagnosticsPane.vue'))
 const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog.vue'))
 const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
+const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
-  bdPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations, bdLongPressMs, bdClickSound, bdHaptic,
-  bdSetPalette, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations, bdSetLongPressMs, bdSetClickSound, bdSetHaptic,
+  bdPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
+  bdSetPalette, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
   bdShowLeft, bdShowRight, bdSetPanels
 } from '../../composables/useBunDeckUi'
 import { useAutoProfile } from '../../composables/useAutoProfile'
-import {
-  DEVICE_DISPLAY_DEFAULTS,
-  clampHwBrightness,
-  clampIdleMinutes,
-  fetchDeviceDisplay,
-  saveDeviceDisplay,
-  webIdleMinutes,
-  type DeviceIdleAction,
-} from '../../composables/useDeviceDisplay'
 import { loadAutostart, saveAutostart } from '../../composables/useAutostart'
 import { loadStartMinimized, saveStartMinimized } from '../../composables/useStartMinimized'
 import { getTunnelToken, tunnelApiBase, tunnelConfigUrl } from '../../composables/useTunnel'
@@ -722,6 +1086,7 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
 const section = ref<Section>('general')
 const pluginsPane = ref<InstanceType<typeof PluginsPane> | null>(null)
+const keypadsPane = ref<{ refresh: () => void; openById: (id?: string | null, usage?: number | null) => void } | null>(null)
 
 const navItems = computed(() => [
   { id: 'general' as const, label: t('bd.secGeneral'), icon: SlidersHorizontal },
@@ -740,8 +1105,25 @@ const navItems = computed(() => [
   { id: 'about' as const, label: t('bd.secAbout'), icon: Info }
 ])
 
-// Buscador: filtra el menú lateral y ofrece salto directo al ajuste concreto.
+// Buscador: la lupa vive a la derecha de cada cabecera sticky de sección.
+// Al pulsarla, la parte superior se expande con animación mostrando la fila
+// del input; autofocus al expandir. Escape lo repliega y limpia; X limpia
+// primero y, si ya está vacío, repliega.
 const query = ref('')
+const searchOpen = ref(false)
+const searchInput = ref<HTMLInputElement | null>(null)
+const openSearch = () => {
+  searchOpen.value = true
+  nextTick(() => searchInput.value?.focus())
+}
+const closeSearch = () => {
+  query.value = ''
+  searchOpen.value = false
+}
+const clearOrCollapse = () => {
+  if (query.value) query.value = ''
+  else searchOpen.value = false
+}
 const norm = (s: string) =>
   (s ?? '')
     .toLowerCase()
@@ -768,7 +1150,10 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('general', 'autostart', t('bd.startWithSystem'), t('bd.startWithSystemHint')),
     L('general', 'start-minimized', t('bd.startMinimized'), t('bd.startMinimizedHint')),
     L('general', 'autoswitch', t('bd.autoSwitch'), t('bd.autoSwitchHint')),
-    // Dispositivos
+    // Dispositivos: la sección es la lista unificada (KeypadsPane); los
+    // ajustes finos (brillo, dim, idle, háptica…) viven en el diálogo por
+    // dispositivo (rueda de cada fila). Se conservan las entradas para no
+    // romper el buscador: al navegar, caen al inicio de la sección.
     L('devices', 'device', t('bd.streamdeckDevice'), t('bd.streamdeckDeviceHint')),
     L('devices', 'hwbrightness', t('bd.hwBrightness'), t('bd.hwBrightnessHint')),
     L('devices', 'dim', t('bd.dimAfterMin'), t('bd.dimAfterMinHint')),
@@ -777,6 +1162,9 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('devices', 'longpress', t('bd.longPressTime'), t('bd.longPressTimeHint')),
     L('devices', 'haptic', t('bd.haptic'), t('bd.hapticHint')),
     L('devices', 'sound', t('bd.clickSound'), t('bd.clickSoundHint')),
+    L('devices', 'keypads', t('keypad.title'), t('keypad.intro')),
+    L('devices', 'keypad-wizard', t('keypad.wizardTitle'), t('keypad.wizardSub', { name: '' })),
+    L('devices', 'keypad-capture', t('keypad.captureMode'), t('keypad.captureHint')),
     // Copias
     L('backup', 'backup-export', t('bd.backupExportTitle'), t('bd.backupExportSub')),
     L('backup', 'backup-streamdeck', t('bd.sdImportTitle'), t('bd.sdFromBackup')),
@@ -812,6 +1200,11 @@ const searchIndex = computed<SearchEntry[]>(() => {
   })
 })
 const isSearching = computed(() => query.value.trim().length > 0)
+// Cada cabecera monta su propio input: al pasar de sección a resultados (o
+// al revés) el foco se pierde; si la búsqueda sigue abierta, se recupera.
+watch(isSearching, () => {
+  if (searchOpen.value) nextTick(() => searchInput.value?.focus())
+})
 const searchResults = computed(() => {
   const q = norm(query.value.trim())
   if (!q) return []
@@ -821,13 +1214,13 @@ const searchResults = computed(() => {
 })
 const selectSection = (id: Section) => {
   section.value = id
-  query.value = ''
+  closeSearch()
   nextTick(() => bodyEl.value?.scrollTo(0, 0))
 }
 const goToResult = (r: SearchEntry) => {
   section.value = r.section
   const target = r.id.startsWith('sec-') ? null : r.id
-  query.value = ''
+  closeSearch()
   nextTick(() => {
     bodyEl.value?.scrollTo(0, 0)
     if (!target || !bodyEl.value) return
@@ -1079,12 +1472,16 @@ onMounted(() => {
   )
   window.addEventListener('bundeck:shortcut', onRemoteShortcut)
   window.addEventListener('keydown', onCaptureKeydown, true)
+  // Toast "tecla sin asignar → asignar ahora": abre Ajustes en Dispositivos
+  // y delega el wizard a KeypadsPane (ya montado aunque la sección cambie).
+  window.addEventListener('bundeck:open-keylearn', onOpenKeylearn as EventListener)
 })
 onUnmounted(() => {
   uninstallShortcuts?.()
   uninstallShortcuts = null
   window.removeEventListener('bundeck:shortcut', onRemoteShortcut)
   window.removeEventListener('keydown', onCaptureKeydown, true)
+  window.removeEventListener('bundeck:open-keylearn', onOpenKeylearn as EventListener)
   if (shortcutSyncTimer) {
     clearTimeout(shortcutSyncTimer)
     shortcutSyncTimer = null
@@ -1177,10 +1574,9 @@ const delVar = (i: number) => {
   persistVars()
 }
 
-// Stream Deck real (misma lógica que antes)
-const devices = ref<any[]>([])
-const selectedDevice = ref('')
-const deviceStatus = ref('')
+// (Los ajustes de dispositivo —Stream Deck y keypads— viven ahora en la
+// lista unificada de KeypadsPane + DeviceSettingsDialog; aquí solo queda
+// la versión para el diagnóstico "Acerca de".)
 const versionLine = ref('')
 // Estado del update gestionado (mismo GET /api/v1/update/status que
 // SystemUpdateDialog): instalada (active.json) y pendiente de aplicar.
@@ -1188,31 +1584,6 @@ const updateStatus = ref<{ managed: boolean; current?: string | null; active?: s
 const exportingProfileId = ref<string | null>(null)
 const exportingBackup = ref(false)
 
-// Etiqueta corta para el <select>: solo el modelo (el path HID es larguísimo
-// y desborda el ajuste). El path completo queda en `title` como tooltip.
-const deviceShortLabel = (d: any, index: number) => {
-  const model = String(d?.model ?? '').trim() || 'Stream Deck'
-  const sameModelCount = devices.value.filter((x) => String(x?.model ?? '').trim() === String(d?.model ?? '').trim()).length
-  return sameModelCount > 1 ? `${model} · ${index + 1}` : model
-}
-const deviceTitle = (d: any) => {
-  const model = String(d?.model ?? '').trim() || 'Stream Deck'
-  return d?.path ? `${model} (${d.path})` : model
-}
-const selectedDeviceTitle = computed(() => {
-  const found = devices.value.find((d) => d.path === selectedDevice.value)
-  if (found) return deviceTitle(found)
-  return selectedDevice.value || ''
-})
-const deviceStatusShort = computed(() => {
-  if (!deviceStatus.value) return ''
-  const found = devices.value.find((d) => d.path === deviceStatus.value)
-  if (found) return deviceShortLabel(found, devices.value.indexOf(found))
-  // Sin lista (o path desconocido): recorta el path para que no rompa el layout
-  return deviceStatus.value.length > 40
-    ? `…${deviceStatus.value.slice(-36)}`
-    : deviceStatus.value
-})
 const apiPort = ref(3001)
 const apiBase = () => {
   if (typeof window !== 'undefined') {
@@ -1370,27 +1741,6 @@ const syncApiPort = async () => {
     }
   } catch { /* puerto por defecto */ }
 }
-const loadStatus = async () => {
-  try {
-    const res = await fetch(`${apiBase()}/devices/streamdeck/status`)
-    if (res.ok) {
-      const st = await res.json()
-      if (st.isConnected && st.connectedDevice) {
-        selectedDevice.value = st.connectedDevice
-        deviceStatus.value = st.connectedDevice
-      }
-    }
-  } catch { /* sin daemon */ }
-}
-const loadDevices = async () => {
-  try {
-    const res = await fetch(`${apiBase()}/devices/streamdeck`)
-    devices.value = res.ok ? (await res.json() ?? []) : []
-    if (!Array.isArray(devices.value)) devices.value = []
-  } catch {
-    devices.value = []
-  }
-}
 const loadVersion = async () => {
   try {
     const res = await fetch(`${apiBase()}/version`)
@@ -1443,115 +1793,31 @@ const versionMismatch = computed(() => {
   const active = plainVersion(updateStatus.value?.active)
   return !!running && !!active && running !== active
 })
-const handleDeviceChange = async () => {
-  const path = selectedDevice.value
-  try {
-    if (path) {
-      const res = await fetch(`${apiBase()}/devices/streamdeck/connect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ devicePath: path })
-      })
-      const result = await res.json()
-      if (result.success) {
-        deviceStatus.value = result.connectedDevice ?? ''
-        emit('streamdeck-connected')
-        void loadHwDisplay()
-      } else {
-        selectedDevice.value = ''
-        deviceStatus.value = ''
-      }
-    } else {
-      await fetch(`${apiBase()}/devices/streamdeck/disconnect`, { method: 'POST' })
-      deviceStatus.value = ''
-      emit('streamdeck-disconnected')
-    }
-  } catch {
-    selectedDevice.value = ''
-    deviceStatus.value = ''
-  }
-}
-// ---- Pantalla HW por dispositivo (brillo + dim + idle, ver daemon) ----
-const hwBrightness = ref<number>(DEVICE_DISPLAY_DEFAULTS.brightness)
-const hwDimMin = ref<number>(Math.round(DEVICE_DISPLAY_DEFAULTS.dimAfterSec / 60))
-const hwIdleMin = ref<number>(DEVICE_DISPLAY_DEFAULTS.idleMinutes)
-const hwIdleAction = ref<DeviceIdleAction>(DEVICE_DISPLAY_DEFAULTS.idleAction)
-const hwDisplayLoading = ref(false)
-let hwSaveTimer: ReturnType<typeof setTimeout> | null = null
-
-const loadHwDisplay = async () => {
-  if (!selectedDevice.value) return
-  hwDisplayLoading.value = true
-  try {
-    const s = await fetchDeviceDisplay(apiBase(), selectedDevice.value)
-    hwBrightness.value = s.brightness
-    hwDimMin.value = Math.round(s.dimAfterSec / 60)
-    hwIdleMin.value = s.idleMinutes
-    hwIdleAction.value = s.idleAction
-    // El velo web/remoto sigue estos mismos minutos de reposo.
-    webIdleMinutes.value = s.idleMinutes
-  } catch {
-    /* sin daemon o sin ajustes: se mantienen los defaults */
-  } finally {
-    hwDisplayLoading.value = false
-  }
-}
-const pushHwDisplay = async (patch: Record<string, unknown>) => {
-  if (!selectedDevice.value || hwDisplayLoading.value) return
-  try {
-    const s = await saveDeviceDisplay(apiBase(), selectedDevice.value, patch as any)
-    hwBrightness.value = s.brightness
-    hwDimMin.value = Math.round(s.dimAfterSec / 60)
-    hwIdleMin.value = s.idleMinutes
-    hwIdleAction.value = s.idleAction
-    webIdleMinutes.value = s.idleMinutes
-  } catch (e) {
-    emit('notify', String((e as Error)?.message ?? e))
-    // Releer para no dejar el control en un valor no guardado.
-    void loadHwDisplay()
-  }
-}
-const scheduleHwSave = (patch: Record<string, unknown>) => {
-  if (hwSaveTimer) clearTimeout(hwSaveTimer)
-  hwSaveTimer = setTimeout(() => {
-    hwSaveTimer = null
-    void pushHwDisplay(patch)
-  }, 400)
-}
-const onHwBrightnessInput = (v: number) => {
-  hwBrightness.value = clampHwBrightness(v)
-  scheduleHwSave({ brightness: hwBrightness.value })
-}
-const onHwDimMinChange = (v: number) => {
-  hwDimMin.value = clampIdleMinutes(v)
-  void pushHwDisplay({ dimAfterSec: hwDimMin.value * 60 })
-}
-const onHwIdleMinChange = (v: number) => {
-  hwIdleMin.value = clampIdleMinutes(v)
-  void pushHwDisplay({ idleMinutes: hwIdleMin.value })
-}
-const onHwIdleActionChange = (v: string) => {
-  const a = (['off', 'dim', 'clock'] as DeviceIdleAction[]).includes(v as DeviceIdleAction)
-    ? (v as DeviceIdleAction)
-    : DEVICE_DISPLAY_DEFAULTS.idleAction
-  hwIdleAction.value = a
-  void pushHwDisplay({ idleAction: a })
-}
-const testDevice = async () => {
-  try {
-    await fetch(`${apiBase()}/devices/streamdeck/test`, { method: 'POST' })
-  } catch { /* noop */ }
-}
-
 const handleFactoryResetDone = () => {
   // El daemon ya restauró la instalación fresca y se limpió el
   // localStorage: recargar deja la UI en el estado por defecto.
   window.location.reload()
 }
 
+/** Toast "asignar ahora": abre la sección y el wizard con el usage preseleccionado. */
+const onOpenKeylearn = (ev: Event) => {
+  const p = (ev as CustomEvent).detail ?? {}
+  const id = typeof p.deviceId === 'string' ? p.deviceId : null
+  const usage = Number.isFinite(+p.usage) ? +p.usage : null
+  show('devices')
+  nextTick(() => {
+    try {
+      keypadsPane.value?.openById(id, usage)
+    } catch {
+      /* el chunk aún carga: el usuario abre el asistente a mano */
+    }
+  })
+}
+
 const show = (at?: Section, pluginTab?: PluginsTab) => {
   section.value = at ?? 'general'
   query.value = ''
+  searchOpen.value = false
   if (at === 'plugins') {
     nextTick(() => pluginsPane.value?.setTab(pluginTab ?? 'inst'))
   }
@@ -1561,8 +1827,8 @@ const show = (at?: Section, pluginTab?: PluginsTab) => {
   bodyEl.value?.scrollTo(0, 0)
   dialog.value?.showModal()
   void syncApiPort().then(() => {
-    loadDevices()
-    loadStatus().then(() => loadHwDisplay()).catch(() => {})
+    // Los dispositivos los carga la lista unificada (KeypadsPane.refresh):
+    // aquí solo quedan los toggles de arranque.
     loadAutostartState().catch(() => {})
     loadStartMinimizedState().catch(() => {})
   })

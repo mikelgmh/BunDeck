@@ -68,3 +68,16 @@ export function isGatedActionType(type: unknown): boolean {
   const t = type.toLowerCase();
   return !SAFE_PREFIXES.some((p) => t.startsWith(p));
 }
+
+/**
+ * Captura de entrada de bajo nivel (grab exclusivo de teclados, hooks
+ * globales) en modo seguro: desactivada. El keypad-manager la consulta
+ * antes de enviar `grab` al helper `bundeck-input`: en E2E el daemon no
+ * debe aislar el teclado del SO ni inyectar hooks (el runner ya neutraliza
+ * las acciones con efectos fuera de la app).
+ */
+export function isInputCaptureBlocked(
+  db?: { getSetting?: (key: string) => string | null } | null,
+): boolean {
+  return isSafeModeEnabled(db);
+}

@@ -396,10 +396,20 @@ export function validateBackup(obj: any): ValidationResult {
         if (!isObj(d) || !d.id || !d.name) { errors.push(`devices[${i}]: id y name requeridos`); return; }
         if (seen.has(d.id)) errors.push(`devices[${i}]: id duplicado ${JSON.stringify(d.id)}`);
         seen.add(d.id);
-        if (!['deck', 'phone', 'tablet', 'browser'].includes(d.kind)) errors.push(`devices[${i}]: kind debe ser deck|phone|tablet|browser`);
+        if (!['deck', 'phone', 'tablet', 'browser', 'keypad'].includes(d.kind)) errors.push(`devices[${i}]: kind debe ser deck|phone|tablet|browser|keypad`);
         for (const k of ['cols', 'rows'] as const) {
           if (d[k] !== undefined && d[k] !== null && (!Number.isInteger(d[k]) || d[k] < 1 || d[k] > 12)) {
             errors.push(`devices[${i}]: ${k} debe estar entre 1 y 12`);
+          }
+        }
+        if (d.kind === 'keypad') {
+          for (const k of ['hw_vid', 'hw_pid'] as const) {
+            if (d[k] !== undefined && d[k] !== null && (!Number.isInteger(d[k]) || d[k] < 0 || d[k] > 65535)) {
+              errors.push(`devices[${i}]: ${k} debe estar entre 0 y 65535`);
+            }
+          }
+          if (d.capture_mode !== undefined && d.capture_mode !== null && !['exclusive', 'shared', 'hotkey'].includes(d.capture_mode)) {
+            errors.push(`devices[${i}]: capture_mode debe ser exclusive|shared|hotkey`);
           }
         }
       });
@@ -634,6 +644,13 @@ export function restoreBackup(
           cols: d.cols ?? null,
           rows: d.rows ?? null,
           hw_path: d.hw_path ?? null,
+          hw_vid: d.hw_vid ?? null,
+          hw_pid: d.hw_pid ?? null,
+          hw_serial: d.hw_serial ?? null,
+          capture_mode: d.capture_mode ?? null,
+          swallow: d.swallow ?? null,
+          layout_model: d.layout_model ?? null,
+          layout_map: d.layout_map ?? null,
         };
         if (db.getDevice(d.id)) db.updateDevice(d.id, payload);
         else {
@@ -664,8 +681,10 @@ export function restoreBackup(
             data: page.data,
           },
           {
-            id: device.id, name: device.name, kind: device.kind as 'deck' | 'phone' | 'tablet' | 'browser',
+            id: device.id, name: device.name, kind: device.kind as 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad',
             model: device.model, cols: device.cols, rows: device.rows,
+            layout_model: (device as any).layout_model ?? null,
+            layout_map: (device as any).layout_map ?? null,
           },
           profile?.data,
         );

@@ -306,7 +306,7 @@ jobs:
         echo "$LAUNCHER_OUT" | grep -qF "$EXPECTED" || { echo "❌ el launcher no reporta $EXPECTED" >&2; exit 1; }
         echo "✅ los tres binarios reportan $EXPECTED"
 
-    - name: Assemble managed bundle (daemon+cli+launcher+updater+web)
+    - name: Assemble managed bundle (daemon+cli+launcher+updater+input+web)
       shell: bash
       run: |
         rm -rf dist
@@ -319,6 +319,8 @@ jobs:
         # Helper de login de Spotify (webview con sniffer); opcional con
         # fallback al navegador (instalaciones antiguas sin él).
         cp launcher/target/release/bundeck-spotify-auth${LAUNCHER_EXT} "dist/bundeck-spotify-auth${LAUNCHER_EXT}"
+        # Helper de captura por dispositivo (protocolo NDJSON por stdio).
+        cp launcher/target/release/bundeck-input${LAUNCHER_EXT} "dist/bundeck-input${LAUNCHER_EXT}"
         mkdir -p dist/web-dist
         cp -r web/dist/* dist/web-dist/
         echo "{\"version\":\"${{ steps.version.outputs.version }}\"}" > dist/active.json

@@ -30,38 +30,38 @@
       </div>
       <div class="bd-tgrp bd-mid">
         <div v-if="mode === 'edit'" class="bd-seg" role="group" aria-label="layout">
-          <button :aria-pressed="(layoutMode ?? 'classic') === 'classic'" data-cy="bd-layout-classic" :disabled="!currentPage" :title="!currentPage ? t('bd.layoutLoadingPage') : ''" @click="$emit('layout-mode-change', 'classic')">
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'classic'" data-cy="bd-layout-classic" :disabled="!currentPage || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : '')" @click="$emit('layout-mode-change', 'classic')">
             {{ t('bd.layoutClassic') }}
           </button>
-          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage" :title="!currentPage ? t('bd.layoutLoadingPage') : ''" @click="$emit('layout-mode-change', 'gridstack')">
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : '')" @click="$emit('layout-mode-change', 'gridstack')">
             {{ t('bd.layoutGridstack') }}
           </button>
         </div>
 
         <div class="bd-step" v-if="mode === 'edit'" data-cy="bd-grid-rows">
           <span>{{ t('bd.rows') }}</span>
-          <button data-d="r-1" :aria-label="t('bd.decreaseRow')" :disabled="!canDecRow" :title="decRowBlocked ? t('bd.gridShrinkBlocked') : undefined" @click="$emit('grid-size-change', 0, -1)">−</button>
+          <button data-d="r-1" :aria-label="t('bd.decreaseRow')" :disabled="!canDecRow || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (decRowBlocked ? t('bd.gridShrinkBlocked') : undefined)" @click="$emit('grid-size-change', 0, -1)">−</button>
           <output>{{ gridRows }}</output>
-          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= GRID_ROWS_MAX" @click="$emit('grid-size-change', 0, 1)">+</button>
+          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= GRID_ROWS_MAX || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined" @click="$emit('grid-size-change', 0, 1)">+</button>
         </div>
         <div class="bd-step" v-if="mode === 'edit'" data-cy="bd-grid-cols">
           <span>{{ t('bd.columns') }}</span>
-          <button data-d="c-1" :aria-label="t('bd.decreaseCol')" :disabled="!canDecCol" :title="decColBlocked ? t('bd.gridShrinkBlocked') : undefined" @click="$emit('grid-size-change', -1, 0)">−</button>
+          <button data-d="c-1" :aria-label="t('bd.decreaseCol')" :disabled="!canDecCol || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (decColBlocked ? t('bd.gridShrinkBlocked') : undefined)" @click="$emit('grid-size-change', -1, 0)">−</button>
           <output>{{ gridCols }}</output>
-          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= GRID_COLS_MAX" @click="$emit('grid-size-change', 1, 0)">+</button>
+          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= GRID_COLS_MAX || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined" @click="$emit('grid-size-change', 1, 0)">+</button>
         </div>
         <button
           v-if="isGsMode && mode === 'edit'"
           type="button"
           class="bd-btn bd-pri bd-gs-add-tool"
           data-cy="bd-gs-add-tool"
-          :disabled="!currentPage || busy"
-          :title="!currentPage ? t('bd.layoutLoadingPage') : t('bd.gsAddHint')"
+          :disabled="!currentPage || busy || isLayoutLocked"
+          :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : t('bd.gsAddHint'))"
           @click="$emit('gs-add')"
         >
           <Plus :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.gsAddKey') }}
         </button>
-        <label v-if="mode === 'use'" class="bd-usel" data-cy="bd-preview-dev"><span>{{ t('bd.previewAs') }}</span><select :value="previewDeviceId ?? ''" :aria-label="t('bd.previewAs')" @change="$emit('preview-device-change', ($event.target as HTMLSelectElement).value || null)"><option value="">{{ t('bd.deviceNoScreen') }}…</option><option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
+        <label v-if="mode === 'use'" class="bd-usel" data-cy="bd-preview-dev"><span>{{ t('bd.previewAs') }}</span><select :value="previewDeviceId ?? ''" :aria-label="t('bd.previewAs')" @change="$emit('preview-device-change', ($event.target as HTMLSelectElement).value || null)"><option value="">{{ t('bd.deviceNoScreen') }}…</option><option v-for="d in devices" :key="d.id" :value="d.id">{{ displayName(d) }}</option></select></label>
       </div>
 
       <div class="bd-tgrp">
@@ -81,12 +81,19 @@
           <div class="bd-dvpop-hd"><b>{{ t('bd.devicesTitle', { name: profileName }) }}</b><button class="bd-btn" data-cy="bd-devices-manage" @click="devOpen = false; $emit('manage-devices')">{{ t('bd.devicesManage') }}</button></div>
           <div class="bd-dvpop-list">
             <label v-for="d in visibleDevices" :key="d.id" class="bd-dv" :class="{ 'bd-warn2': !assignments[d.id] }" :data-cy="`bd-device-row-${d.id}`">
-              <span class="bd-dv-info"><span class="bd-dvi"><i class="bd-dot" :class="{ 'bd-ok': !!d.online }" :title="d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')" aria-hidden="true"></i><component :is="deviceIcon(d.kind)" :size="18" stroke-width="1.75" aria-hidden="true" /></span><span class="bd-dvn"><span>{{ d.name }}</span><small>{{ deviceSub(d) }}</small></span></span>
-              <select :value="assignments[d.id] ?? ''" :aria-label="d.name" :data-cy="`bd-device-page-${d.id}`" :title="noCompatibleTitle(d)" @change="$emit('device-assign', d.id, ($event.target as HTMLSelectElement).value || null)">
+              <span class="bd-dv-info"><span class="bd-dvi"><i class="bd-dot" :class="{ 'bd-ok': !!d.online }" :title="d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')" aria-hidden="true"></i><component :is="deviceIcon(d.kind)" :size="18" stroke-width="1.75" aria-hidden="true" /></span><span class="bd-dvn"><span>{{ displayName(d) }}</span><small>{{ deviceSub(d) }}</small></span></span>
+              <select v-if="assignments[d.id]" :value="assignments[d.id] ?? ''" :aria-label="displayName(d)" :data-cy="`bd-device-page-${d.id}`" :title="noCompatibleTitle(d)" @change="$emit('device-assign', d.id, ($event.target as HTMLSelectElement).value || null)">
                 <option value="">{{ t('bd.deviceNoScreen') }}</option>
                 <option v-for="p in currentPages" :key="p.id" :value="p.id" :disabled="!compatOf(p, d).ok">{{ pageOptionLabel(p, d) }}</option>
               </select>
+              <button v-else type="button" class="bd-btn" :data-cy="`bd-device-add-${d.id}`" :title="t('bd.deviceAddScreenHint', { device: displayName(d) })" @click.stop="$emit('device-add-screen', d.id)">
+                {{ t('bd.deviceAddScreen') }}
+              </button>
             </label>
+          </div>
+          <div v-if="externalGroups.length" class="bd-dvpop-ft" data-cy="bd-devices-external-hint">
+            <span>{{ t('bd.devicesExternalHint', { n: externalGroups.length }) }}</span>
+            <button class="bd-btn" data-cy="bd-devices-add-external" @click="devOpen = false; $emit('manage-devices')">{{ t('bd.devicesAddExternal') }}</button>
           </div>
         </div>
         </div>
@@ -98,10 +105,11 @@
      <div class="bd-stack">
       <div v-if="showNoScreen" class="bd-gs-empty-state" data-cy="bd-no-screen">
         <p><b>{{ t('bd.deviceNoScreen') }}</b></p>
-        <p class="bd-hint">{{ t('bd.deviceNoScreenHint', { name: previewDevice?.name ?? '', profile: profileName }) }}</p>
+        <p class="bd-hint">{{ t('bd.deviceNoScreenHint', { name: previewDevice ? displayName(previewDevice) : '', profile: profileName }) }}</p>
       </div>
       <template v-else>
       <div v-if="showFreeNote" class="bd-freenote" data-cy="bd-free-note"><Smartphone :size="15" stroke-width="1.75" aria-hidden="true" /><span><b>{{ t('bd.freeNote') }}</b></span></div>
+      <div v-if="showLockedNote" class="bd-locknote" data-cy="bd-locked-note"><Lock :size="15" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.hardwareLockedNote', { device: lockedDeviceName }) }}</span></div>
       <div v-if="navTrail.length > 1" class="bd-crumb">
         <button class="bd-btn" @click="$emit('nav-back')">
           <ArrowLeft :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.back') }}
@@ -318,7 +326,7 @@
               :data-cy="`bd-page-${page.id}`"
               @click="$emit('page-select', page.id)"
             >
-              <Folder v-if="page.is_folder === 1" :size="14" stroke-width="1.75" aria-hidden="true" /><Move v-else-if="pageLayoutOf(page) === 'gridstack'" :size="14" stroke-width="1.75" aria-hidden="true" />{{ page.name }}<span v-if="pageDevices(page).length" class="bd-dvs" :title="t('bd.shownOn', { devices: pageDevices(page).map((d) => d.name).join(', ') })"><component v-for="d in pageDevices(page).slice(0, 1)" :key="d.id" :is="deviceIcon(d.kind)" :size="12" stroke-width="1.75" aria-hidden="true" /></span>
+              <Folder v-if="page.is_folder === 1" :size="14" stroke-width="1.75" aria-hidden="true" /><Move v-else-if="pageLayoutOf(page) === 'gridstack'" :size="14" stroke-width="1.75" aria-hidden="true" />{{ page.name }}<span v-if="pageDevices(page).length" class="bd-dvs" :title="t('bd.shownOn', { devices: pageDevices(page).map((d) => displayName(d)).join(', ') })"><component v-for="d in pageDevices(page).slice(0, 1)" :key="d.id" :is="deviceIcon(d.kind)" :size="12" stroke-width="1.75" aria-hidden="true" /></span>
             </button>
             <button
               v-if="mode === 'edit'"
@@ -379,7 +387,7 @@ import 'gridstack/dist/gridstack.min.css'
 // imports estáticos engordan el chunk inicial y gridstack rompe el SSR
 // de Astro (gridstack-engine sin extensión).
 import {
-  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText
+  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import { findControlAction } from '../../composables/useActionPresentation'
@@ -397,7 +405,8 @@ import { bdAnimations, bdLongPressMs } from '../../composables/useBunDeckUi'
 import { createPressFx, playPressFx, clearHoldFx } from '../../composables/usePressFx'
 import { pressFeedback } from '../../composables/useFeedback'
 import { hasLongContent } from '../../composables/usePressActions'
-import { checkPageCompatibility, parseLayoutMode, resolvePageSize, resolveDeckSize, type LogicalDevice, type CompatView } from '../../composables/useDevices'
+import { checkPageCompatibility, parseLayoutMode, resolvePageSize, resolveDeckSize, pageLockedBy, type LogicalDevice, type CompatView } from '../../composables/useDevices'
+import { fetchKeyboards, groupKeyboards, baseHwPath, hasHwBinding, liveNameForKeypad, type InputKeyboard } from '../../composables/useKeypads'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import type { ButtonEntity, PageData } from '../../types/streamdeck'
 
@@ -473,6 +482,8 @@ interface Emits {
   (e: 'nav-back'): void
   (e: 'action-drop', position: number, actionType: string): void
   (e: 'device-assign', deviceId: string, pageId: string | null): void
+  /** Crear una pantalla nueva para un dispositivo sin asignar ("add screen"). */
+  (e: 'device-add-screen', deviceId: string): void
   (e: 'preview-device-change', deviceId: string | null): void
   (e: 'manage-devices'): void
 }
@@ -548,9 +559,102 @@ const showFreeNote = computed(
   () => isGsMode.value && props.mode === 'edit' && hasDeckDetected.value
 )
 
+/** Página libre bloqueada por hardware ("add screen" en un keypad): el
+ *  layout lo manda el diseño de sus ajustes, sin drag ni resize (solo
+ *  asignar acciones). `lockedByDevice` vive en `page.data`. */
+const lockedDeviceId = computed(() =>
+  pageLockedBy((props.currentPage as any)?.data)
+)
+const isLayoutLocked = computed(() => isGsMode.value && !!lockedDeviceId.value)
+const lockedDeviceName = computed(() => {
+  const d = deviceList.value.find((x) => x.id === lockedDeviceId.value)
+  return d ? displayName(d) : (lockedDeviceId.value ?? '')
+})
+/** Aviso visible en el propio panel (también en modo uso). */
+const showLockedNote = computed(() => !props.kiosk && isLayoutLocked.value)
+
 // ---- Dispositivos y pantallas por perfil ----
 const devOpen = ref(false)
 const deviceList = computed(() => props.devices ?? [])
+/** Teclados vivos del helper (GET /input/keyboards): solo para mostrar el
+ *  nombre real en keypads adoptados con fallback (`Teclado HID (vid:pid)`).
+ *  Reutiliza `liveNameForKeypad`, igual que Ajustes > Hardware. */
+const liveKeyboards = ref<InputKeyboard[]>([])
+const loadLiveKeyboards = async (): Promise<void> => {
+  try {
+    if (!props.apiBase) return
+    const res = await fetch(`${props.apiBase}/input/keyboards`, {
+      headers: { 'Content-Type': 'application/json' },
+    })
+    if (!res.ok) return
+    const body = await res.json().catch(() => null)
+    const list = Array.isArray(body?.keyboards) ? body.keyboards : []
+    liveKeyboards.value = list as InputKeyboard[]
+  } catch { /* sin helper: se muestra el nombre guardado */ }
+}
+const onLiveKeyboards = (): void => {
+  void loadLiveKeyboards()
+}
+watch(() => props.apiBase, () => {
+  void loadLiveKeyboards()
+})
+/** Nº de interfaces HID del grupo físico (para el subtítulo). Mismo criterio
+ *  que `linkedKeypadIdFor` de Ajustes > Hardware: serie, VID:PID y —para
+ *  filas vinculadas solo por path— base del `hw_path` (sin `#handle:`). */
+const ifaceCountOf = (d: LogicalDevice): number => {
+  if (d.kind !== 'keypad' || !liveKeyboards.value.length) return 0
+  const hw = d as LogicalDevice & { hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown; hw_path?: unknown }
+  for (const g of groupKeyboards(liveKeyboards.value)) {
+    const hit = g.members.some((kb) => {
+      if (kb.serial && hw.hw_serial && String(hw.hw_serial) === String(kb.serial)) return true
+      if (kb.vid != null && kb.pid != null && hw.hw_vid != null && hw.hw_pid != null) {
+        return String(hw.hw_vid).toLowerCase() === String(kb.vid).toLowerCase()
+          && String(hw.hw_pid).toLowerCase() === String(kb.pid).toLowerCase()
+      }
+      const hwBase = baseHwPath(hw.hw_path)
+      if (hwBase && baseHwPath((kb as { path?: unknown }).path) === hwBase) return true
+      return false
+    })
+    if (hit) return g.members.length
+  }
+  return 0
+}
+/** Nombre a mostrar: keypads con fallback usan el producto vivo. */
+const displayName = (d: LogicalDevice): string =>
+  d.kind === 'keypad' ? liveNameForKeypad(d as any, liveKeyboards.value) : d.name
+/** Keypads con enlace HW (mismo criterio que Ajustes > Hardware: una fila
+ *  huérfana tras unlink no cuenta como vinculada). */
+const boundKeypads = computed(() =>
+  deviceList.value.filter((d) => d.kind === 'keypad' && hasHwBinding(d as any))
+)
+/** ¿Alguna interfaz del grupo ya está enlazada? Serie → VID:PID → base del
+ *  path. Idéntico a `linkedKeypadIdFor` de KeypadsPane. */
+const linkedKeypadIdForGroups = (members: InputKeyboard[]): string | null => {
+  for (const kb of members) {
+    const found = boundKeypads.value.find((d) => {
+      const hw = d as LogicalDevice & { hw_serial?: unknown; hw_vid?: unknown; hw_pid?: unknown; hw_path?: unknown }
+      if (kb.serial && hw.hw_serial && String(hw.hw_serial) === String(kb.serial)) return true
+      if (kb.vid != null && kb.pid != null && hw.hw_vid != null && hw.hw_pid != null) {
+        return String(hw.hw_vid).toLowerCase() === String(kb.vid).toLowerCase()
+          && String(hw.hw_pid).toLowerCase() === String(kb.pid).toLowerCase()
+      }
+      const kbBase = baseHwPath((kb as { path?: unknown }).path)
+      const hwBase = baseHwPath(hw.hw_path)
+      if (kbBase && hwBase && kbBase === hwBase) return true
+      return false
+    })
+    if (found) return found.id
+  }
+  return null
+}
+/** Grupos físicos detectados sin keypad vinculado ("Not linked" en
+ *  Ajustes > Hardware). Sin helper o sin libres → vacío (sin sección). */
+const externalGroups = computed(() => {
+  if (!liveKeyboards.value.length) return []
+  try {
+    return groupKeyboards(liveKeyboards.value).filter((g) => !linkedKeypadIdForGroups(g.members))
+  } catch { return [] }
+})
 /** El desplegable solo gestiona pantallas: únicamente lo que está en línea.
  *  Los desconectados (otro origen, invitados idos, hardware apagado) se
  *  gestionan en Acceso remoto y no ensucian la asignación. */
@@ -579,16 +683,18 @@ const pageLayoutOf = (p: PageData) => parseLayoutMode((p as any).data)
 const pageDevices = (p: PageData) =>
   deviceList.value.filter((d) => props.assignments?.[d.id] === p.id)
 const deviceIcon = (kind: string) =>
-  kind === 'deck' ? Monitor : kind === 'tablet' ? Tablet : Smartphone
+  kind === 'deck' ? Monitor : kind === 'keypad' ? Keyboard : kind === 'tablet' ? Tablet : Smartphone
 const deckSizeOf = (d: LogicalDevice) => {
   const s = resolveDeckSize(d)
   return s ? `${s.cols}×${s.rows}` : ''
 }
 const deviceSub = (d: LogicalDevice) => {
-  const base = d.kind === 'deck'
+  const base = d.kind === 'deck' || d.kind === 'keypad'
     ? t('bd.deviceDeckView', { size: deckSizeOf(d) })
     : t('bd.deviceAnyView')
-  return `${base} · ${d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')}`
+  const ifaces = ifaceCountOf(d)
+  const extra = ifaces > 1 ? ` · ${t('keypad.ifacesN', { n: ifaces })}` : ''
+  return `${base}${extra} · ${d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')}`
 }
 /** Motivo legible de incompatibilidad (o null si es compatible). */
 const reasonText = (p: PageData, d: LogicalDevice): string | null => {
@@ -620,7 +726,7 @@ const pageBlocked = (p: PageData): boolean => {
 const pageTitle = (p: PageData): string | undefined => {
   const parts: string[] = []
   const devs = pageDevices(p)
-  if (devs.length) parts.push(t('bd.shownOn', { devices: devs.map((d) => d.name).join(', ') }))
+  if (devs.length) parts.push(t('bd.shownOn', { devices: devs.map((d) => displayName(d)).join(', ') }))
   if (props.mode === 'use' && previewDevice.value) {
     const reason = reasonText(p, previewDevice.value)
     if (reason) parts.push(reason)
@@ -628,7 +734,7 @@ const pageTitle = (p: PageData): string | undefined => {
   return parts.length ? parts.join(' — ') : undefined
 }
 const noCompatibleTitle = (d: LogicalDevice): string | undefined => {
-  if (d.kind !== 'deck') return undefined
+  if (d.kind !== 'deck' && d.kind !== 'keypad') return undefined
   const anyOk = props.currentPages.some((p) => compatOf(p, d).ok)
   return anyOk ? undefined : t('bd.deviceNoCompatible', { size: deckSizeOf(d) })
 }
@@ -700,7 +806,7 @@ const initGs = async (retries = 2) => {
         // (column ya acota el ancho; las columnas heredadas fuera de rango
         // las reubica el propio GridStack al adoptar.)
         maxRow: gsMaxRow.value,
-        staticGrid: props.mode !== 'edit',
+        staticGrid: props.mode !== 'edit' || isLayoutLocked.value,
         resizable: { handles: 'se' },
         // El agarre es la propia tecla (.bd-key): GridStack omite el mousedown
         // en <button>, salvo cuando el botón ES el handle (el handle forma
@@ -824,10 +930,16 @@ watch([() => props.layoutMode, () => props.mode], () => {
   try { swapy.value?.destroy() } catch { /* noop */ }
   swapy.value = null
   if (gs) {
-    try { gs.setStatic(props.mode !== 'edit') } catch { /* noop */ }
+    try { gs.setStatic(props.mode !== 'edit' || isLayoutLocked.value) } catch { /* noop */ }
     return
   }
   void nextTick().then(initGs)
+})
+/** Al bloquear/desbloquear la página, GridStack congela o libera el
+ *  drag/resize sin re-crearse (el clic sigue seleccionando la tecla). */
+watch(isLayoutLocked, (locked) => {
+  if (!isGsMode.value || !gs) return
+  try { gs.setStatic(props.mode !== 'edit' || locked) } catch { /* noop */ }
 })
 watch(() => props.gridCols, (cols) => {
   if (!isGsMode.value) return
@@ -1644,6 +1756,11 @@ watch(gridSignature, () => {
 onMounted(() => {
   void initializeSwapy()
   void nextTick().then(initGs)
+  void loadLiveKeyboards()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('bundeck:input-devices', onLiveKeyboards)
+    window.addEventListener('bundeck:devices-changed', onLiveKeyboards)
+  }
   if (props.kiosk) startKioskFit()
   document.addEventListener('keydown', onEsc)
   document.addEventListener('click', onDocClick)
@@ -1666,6 +1783,8 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onEsc)
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('bundeck:swapy-resync', resyncSwapy)
+  window.removeEventListener('bundeck:input-devices', onLiveKeyboards)
+  window.removeEventListener('bundeck:devices-changed', onLiveKeyboards)
 })
 const onEsc = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {

@@ -9,6 +9,8 @@ let profileId = '';
 // Sin seed de dispositivos: cada spec aprovisiona los suyos por API.
 let phoneId = '';
 let deckId = '';
+// Pantallas creadas por el flujo "add screen" (limpieza en afterEach).
+let createdScreenIds: string[] = [];
 
 async function dismissWelcome(page: any) {
   // En contextos frescos aparece el diálogo de bienvenida (modal nativo):
@@ -87,6 +89,7 @@ test.beforeEach(async ({ page, request }) => {
   testPageId = '';
   phoneId = '';
   deckId = '';
+  createdScreenIds = [];
   await currentProfileAndPage(request, page);
 });
 
@@ -139,6 +142,9 @@ test.afterEach(async ({ request }) => {
   if (testPageId) {
     await request.delete(`${API}/pages/${testPageId}`, { failOnStatusCode: false });
   }
+  for (const sid of createdScreenIds) {
+    await request.delete(`${API}/pages/${sid}`, { failOnStatusCode: false });
+  }
   // Restaurar asignaciones iniciales para no contaminar otros specs.
   if (profileId) {
     await request.put(`${API}/profiles/${profileId}/assignments`, {
@@ -162,6 +168,19 @@ test('asignar una página a un dispositivo persiste tras recargar', async ({ pag
   // el desplegable (solo lista lo online).
   const pid = await ensurePhoneDevice(request, page);
   await openDevicesPopover(page);
+
+  // Nuevo flujo: sin pantalla muestra "add screen", que crea y asigna una.
+  const addBtn = page.locator(`[data-cy=bd-device-add-${pid}]`);
+  await expect(addBtn).toBeVisible({ timeout: 5000 });
+  const screenPromise = page.waitForResponse(
+    (res: any) => res.url().includes('/api/v1/pages') && res.request().method() === 'POST',
+    { timeout: 15000 },
+  );
+  await addBtn.click();
+  const screenRes = await screenPromise;
+  expect(screenRes.status()).toBe(201);
+  const screen = await screenRes.json();
+  createdScreenIds.push(screen.id);
 
   const select = page.locator(`[data-cy=bd-device-page-${pid}]`);
   await expect(select).toBeVisible({ timeout: 5000 });
@@ -208,10 +227,22 @@ test('una página libre no se puede asignar a un deck (solo fijas compatibles)',
 
   // En el desplegable del deck la opción de la página libre está deshabilitada.
   // Deck aprovisionado por API + WS efímero (kind hardware) para que salga
-  // online en el desplegable (solo lista lo online).
+  // online en el desplegable (solo lista lo online). Sin pantalla muestra
+  // "add screen": se le crea una clásica de su tamaño y luego se comprueba
+  // que la libre sigue vetada para él.
   const did = await ensureDeckDevice(request, page);
   await dismissWelcome(page);
   await openDevicesPopover(page);
+  const addBtn = page.locator(`[data-cy=bd-device-add-${did}]`);
+  await expect(addBtn).toBeVisible({ timeout: 5000 });
+  const screenPromise = page.waitForResponse(
+    (res: any) => res.url().includes('/api/v1/pages') && res.request().method() === 'POST',
+    { timeout: 15000 },
+  );
+  await addBtn.click();
+  const screenRes = await screenPromise;
+  expect(screenRes.status()).toBe(201);
+  createdScreenIds.push((await screenRes.json()).id);
   const option = page.locator(
     `[data-cy=bd-device-page-${did}] option[value="${created.id}"]`,
   );

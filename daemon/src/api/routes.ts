@@ -13,6 +13,7 @@ import { jsonResponse, errorResponse } from './http-helpers';
 import type { APIServices, ApiHandler } from './types';
 import { handleProfiles } from './profiles';
 import { handleDevices } from './devices';
+import { handleInput } from './input';
 import { handlePages } from './pages';
 import { handleButtons } from './buttons';
 import { handleActions } from './actions';
@@ -40,6 +41,7 @@ const HANDLERS: ApiHandler[] = [
   handleSystem, // /api/v1/test, /config, assets, logs, settings, windows, metrics, version, devices, network
   handleFiles, // /api/v1/files/select (diálogo nativo, solo sesión local)
   handleDevices, // ANTES que perfiles: /profiles/:id/assignments matchea su prefijo
+  handleInput, // /api/v1/input/* (keypads externos: keyboards/learn/status)
   handleProfiles,
   handlePages,
   // press-logs ANTES que buttons: el prefijo `/api/v1/buttons/:id`

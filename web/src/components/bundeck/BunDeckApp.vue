@@ -332,6 +332,7 @@
         @button-import="(pos) => openImport(pos)"
         @button-logs="(pos) => onButtonLogs(pos)"
         @device-assign="onDeviceAssign"
+        @device-add-screen="onDeviceAddScreen"
         @preview-device-change="onPreviewDeviceChange"
         @manage-devices="() => settingsDialog?.show('devices')"
       />
@@ -689,6 +690,7 @@ import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction
 } from '../../composables/useActionPresentation'
 import { createKeyEngine, keyUsedVars } from '../../composables/useKeyEngine'
+import { loadUnassignedToastPref, shouldShowUnassignedToast, keypadPageKeys } from '../../composables/useKeypads'
 import {
   parseKioskFromLocation,
   withKioskParam,
@@ -714,7 +716,7 @@ import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSetti
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks } from '../../composables/useExposedVariables'
 import {
-  useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize,
+  useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize, resolveKeypadSize, pageLockedBy,
   type LogicalDevice,
 } from '../../composables/useDevices'
 import StageBoard from './StageBoard.vue'
@@ -1024,6 +1026,12 @@ const compatPageOf = (p: any) => ({
 const profileDataOf = computed(() => (currentProfile.value as any)?.data)
 const compatOf = (p: any, d: LogicalDevice) =>
   checkPageCompatibility(compatPageOf(p), d, profileDataOf.value, devStore.hwStatus.value.grid)
+/** Nombre del hardware que bloquea una página (para el aviso visible). */
+const lockedDeviceNameOf = (page: any): string => {
+  const id = pageLockedBy((page as any)?.data)
+  if (!id) return ''
+  return devStore.devices.value.find((d) => d.id === id)?.name ?? id
+}
 /** Decks que muestran la página actual (o sus carpetas padre). */
 const decksOfCurrentChain = computed(() => {
   const chain = new Set<string>()
@@ -1034,7 +1042,7 @@ const decksOfCurrentChain = computed(() => {
     cur = cur.parent_id ? byId.get(cur.parent_id) : null
   }
   return devStore.devices.value.filter(
-    (d) => d.kind === 'deck' && chain.has(devStore.assignments.value[d.id])
+    (d) => (d.kind === 'deck' || d.kind === 'keypad') && chain.has(devStore.assignments.value[d.id])
   )
 })
 /** Páginas que ningún deck de la cadena actual puede mostrar (selector de carpeta). */
@@ -1822,6 +1830,75 @@ const onPreviewDeviceChange = async (deviceId: string | null) => {
     }
   }
 }
+// "Add screen" del desplegable Devices: crea una pantalla nueva para un
+// dispositivo sin asignar y se la asigna en este perfil.
+// - Keypad hardware: página en modo libre BLOQUEADA a ese device
+//   (`data.lockedByDevice`): sin drag ni resize, solo asignar acciones. El
+//   layout inicial (tamaño + teclas) clona 1:1 el diseño de sus ajustes/
+//   wizard vía `keypadPageKeys` (mismo nº de botones, misma posición y
+//   tamaño, p. ej. 4×5 con anchas): con mapa vacío, rejilla completa.
+// - Resto: página clásica de su tamaño (deck) o por defecto, y asignar.
+const onDeviceAddScreen = async (deviceId: string) => {
+  const pid = selectedProfile.value
+  if (!pid) return
+  const device = devStore.devices.value.find((d) => d.id === deviceId)
+  if (!device || devStore.assignments.value[deviceId]) return
+  await withPageOp(async () => {
+    const order = (currentPages.value ?? []).length
+    if (device.kind === 'keypad') {
+      const size = resolveKeypadSize(device as any)
+      const created = await apiPost('/pages', {
+        profile_id: pid,
+        name: uniquePageName(device.name?.trim() ? String(device.name) : 'Keypad'),
+        order_idx: order,
+        is_folder: 0,
+        grid_cols: size.cols,
+        grid_rows: size.rows,
+        data: { layoutMode: 'gridstack', lockedByDevice: device.id },
+      })
+      const cells = size.cols * size.rows
+      // Clon 1:1 del layout del device (posición + tamaño de cada tecla).
+      // Sin mapa grabado: rejilla completa densa como fallback.
+      const keys = keypadPageKeys(
+        (device as any)?.layout_map, size.cols, size.rows,
+        (device as any)?.layout_model ?? null,
+      )
+      const specs = keys.length ? keys : Array.from({ length: cells }, (_, pos) => ({
+        position: pos, x: pos % size.cols, y: Math.floor(pos / size.cols), w: 1, h: 1,
+      }))
+      for (const k of specs) {
+        try {
+          // Con geometría: se crea como widget GridStack (x/y/w/h), no como
+          // tecla clásica sin coords (todas colapsaban a 1×1 y se perdían
+          // las anchas del layout del device).
+          await apiPost('/buttons', { page_id: created.id, position: k.position, x: k.x, y: k.y, w: k.w, h: k.h, data: {} })
+        } catch { /* una tecla fallida no tumba la pantalla */ }
+      }
+      await devStore.saveAssignments(pid, { [deviceId]: created.id })
+      await loadProfile()
+      await selectPage(created.id)
+      navTrail.value = currentPage.value ? [currentPage.value.name] : []
+      bdShowToast(t('bd.deviceAssigned', { page: created.name ?? device.name, device: device.name }))
+    } else {
+      const size = device.kind === 'deck'
+        ? (resolveDeckSize(device as any) ?? devStore.hwStatus.value.grid)
+        : null
+      const created = await apiPost('/pages', {
+        profile_id: pid,
+        name: uniquePageName(device.name?.trim() ? String(device.name) : 'Pantalla'),
+        order_idx: order,
+        is_folder: 0,
+        ...(size ? { grid_cols: size.cols, grid_rows: size.rows } : {}),
+        data: {},
+      })
+      await devStore.saveAssignments(pid, { [deviceId]: created.id })
+      await loadProfile()
+      await selectPage(created.id)
+      navTrail.value = currentPage.value ? [currentPage.value.name] : []
+      bdShowToast(t('bd.deviceAssigned', { page: created.name ?? device.name, device: device.name }))
+    }
+  })
+}
 const onDevicesChanged = async () => {
   try {
     await devStore.loadDevices()
@@ -1865,6 +1942,38 @@ const onNotificationMsg = (e: Event) => {
   lastNotificationMsg = msg
   lastNotificationAt = now
   bdShowToast(msg)
+}
+
+// Tecla sin asignar en un keypad DEDICADO: toast configurable que abre el
+// asistente de grabación con ese usage preseleccionado. `primary:true`
+// (solo lo traen payloads viejos del helper, que ya no auto-marca) nunca
+// dispara este aviso. Reutiliza el toast existente (su acción hace de
+// "Asignar ahora") y respeta la preferencia
+// `bundeck:keypad-unassigned-toast` (ver KeypadsPane + useKeypads.ts).
+// Sin `primary` se trata como no-primario (comportamiento de siempre).
+let lastUnassignedAt = 0
+const onInputKeyMsg = (e: Event) => {
+  const d = (e as CustomEvent).detail ?? {}
+  if (!shouldShowUnassignedToast(d)) return
+  // Preferencia con default OFF (ver loadUnassignedToastPref): respeta lo
+  // ya guardado; quien no la tocó no recibe el aviso.
+  if (!loadUnassignedToastPref()) return
+  const now = Date.now()
+  if (now - lastUnassignedAt < 4000) return
+  lastUnassignedAt = now
+  const raw = (d as any).code ?? (d as any).usage
+  const code = typeof raw === 'number'
+    ? `0x${raw.toString(16).toUpperCase().padStart(2, '0')}`
+    : String(raw ?? '?')
+  const usage = Number((d as any).usage ?? (d as any).code)
+  const deviceId = typeof (d as any).dev === 'string' ? (d as any).dev : null
+  bdShowToast(t('keypad.unassignedFound', { code }), () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bundeck:open-keylearn', {
+        detail: { deviceId, usage: Number.isFinite(usage) ? usage : null },
+      }))
+    }
+  })
 }
 
 const onPageDelete = async (page: PageData | null) => {
@@ -2248,6 +2357,12 @@ const pageLayoutMode = computed<'classic' | 'gridstack'>(() => {
 })
 const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
   if (!currentPage.value || pageLayoutMode.value === mode) return
+  // Página bloqueada por hardware: la disposición la manda el diseño de sus
+  // ajustes, no se puede pasar a fija (el aviso visible está en el panel).
+  if (pageLockedBy((currentPage.value as any)?.data)) {
+    bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
+    return
+  }
   // Pasar a libre una página asignada a un deck pide confirmación y la desasigna.
   if (mode === 'gridstack') {
     const hw = decksOfCurrentChain.value.filter((d) =>
@@ -2293,6 +2408,12 @@ const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
 /** Cambio de filas/columnas con guarda: si un deck muestra esta página y el
  *  nuevo tamaño no le cabe, pide confirmación y la desasigna. */
 const onGridSizeChange = async (dx: number, dy: number) => {
+  // Página bloqueada por hardware: el tamaño lo manda el diseño de sus
+  // ajustes, no se redimensiona (el aviso visible está en el panel).
+  if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) {
+    bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
+    return
+  }
   const nextCols = gridCols.value + dx
   const nextRows = gridRows.value + dy
   // Guarda de contenido (los steppers ya la aplican en la UI): reducir no
@@ -2358,6 +2479,9 @@ const onGridSizeChange = async (dx: number, dy: number) => {
  *  duplicados/optimistas, ecos tardíos tras borrar) se ignoran en vez de
  *  acribillar al daemon con PUTs que solo devuelven 404. */
 const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number; w: number; h: number }>) => {
+  // Página bloqueada por hardware: GridStack ya va en estático, pero si llega
+  // un eco tardío no se persiste nada (el layout lo mandan sus ajustes).
+  if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) return
   const known = new Set((currentButtons.value ?? []).map((b: any) => b?.id).filter((id) => typeof id === 'string'))
   const targets = (items ?? []).filter((it) => it?.id && known.has(String(it.id)))
   if (!targets.length) {
@@ -2404,6 +2528,12 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
 const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string } = {}) => {
   if (!currentPage.value || pageBusy.value) {
     if (pageBusy.value) bdShowToast(t('bd.pageBusyRetry'))
+    return
+  }
+  // Página bloqueada por hardware: no se crean teclas nuevas (el layout lo
+  // manda el diseño de sus ajustes); las acciones se asignan a las que hay.
+  if (pageLockedBy((currentPage.value as any)?.data)) {
+    bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
   }
   try {
@@ -3286,6 +3416,7 @@ onMounted(async () => {
   window.addEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.addEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
   window.addEventListener('bundeck:notification', onNotificationMsg as EventListener)
+  window.addEventListener('bundeck:input-key', onInputKeyMsg as EventListener)
   // Widgets de superficie (NeedsConfig vía useOpenActionSettings): en modo uso
   // los clics dentro del widget no seleccionan la tecla (ControlSurface los
   // detiene), así que piden aquí selección + drawer derecho con los ajustes
@@ -3390,6 +3521,7 @@ onUnmounted(() => {
   window.removeEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.removeEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
   window.removeEventListener('bundeck:notification', onNotificationMsg as EventListener)
+  window.removeEventListener('bundeck:input-key', onInputKeyMsg as EventListener)
   window.removeEventListener(OPEN_ACTION_SETTINGS_EVENT, onOpenActionSettings as EventListener)
   document.removeEventListener('visibilitychange', onAppearanceVisibility)
   window.removeEventListener('focus', resyncAppearance)

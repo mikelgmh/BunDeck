@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseService } from '../db';
 import { resolveAssignedPageForDevice } from '../devices';
 import type { PressType } from '../flow/types';
+import { PressTracker } from '../flow/press-tracker';
 import { buttonHasTrigger } from '../flow/migrate';
 import type { Env } from '../variables/expressions';
 import {
@@ -593,15 +594,30 @@ export class StreamDeckDriver {
   // El daemon ejecuta cada pressType como flujo (acciones + reglas `when`).
   // Sin UI abierta esto sustituye al motor cliente (useKeyEngine): la
   // semántica vive en `flow/migrate.ts` y la ejecuta POST /buttons/press.
+  // El temporizado down/up → short/long/double vive en el PressTracker
+  // compartido (`flow/press-tracker.ts`), reutilizado por el keypad-manager.
 
-  private keyDownAt = new Map<number, number>();
-  private longTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  private longFired = new Set<number>();
-  private pendingShort = new Map<number, ReturnType<typeof setTimeout>>();
-  private lastUpAt = new Map<number, number>();
+  /** Tracker perezoso (el umbral long se relee de settings en cada down). */
+  private pressTracker: PressTracker<number> | null = null;
 
-  private static readonly LONG_MS = 500;
-  private static readonly DOUBLE_GAP_MS = 350;
+  private getPressTracker(): PressTracker<number> {
+    if (!this.pressTracker) {
+      this.pressTracker = new PressTracker<number>(
+        (key, type) => {
+          void this.handleButtonPress(key, type);
+        },
+        (key) => {
+          try {
+            const target = this.resolvePressTarget(key);
+            return !!target && buttonHasTrigger(target.button.data, 'double');
+          } catch {
+            return false;
+          }
+        },
+      );
+    }
+    return this.pressTracker;
+  }
 
   private getLongPressMs(): number {
     try {
@@ -610,20 +626,11 @@ export class StreamDeckDriver {
       const n = raw ? parseInt(raw, 10) : NaN;
       if (Number.isFinite(n) && n >= 150 && n <= 3000) return n;
     } catch { /* umbral por defecto */ }
-    return StreamDeckDriver.LONG_MS;
+    return 500;
   }
 
   private async handleKeyDown(keyIndex: number): Promise<void> {
-    this.keyDownAt.set(keyIndex, Date.now());
-    this.longFired.delete(keyIndex);
     void this.noteHwActivity();
-    // Si había un short pendiente (posible doble), se cancela: la segunda
-    // pulsación decide (double), no se ejecuta el short anterior.
-    const pending = this.pendingShort.get(keyIndex);
-    if (pending) {
-      clearTimeout(pending);
-      this.pendingShort.delete(keyIndex);
-    }
     // touch-start: solo si la tecla tiene reglas para ello (evita POSTs inútiles).
     try {
       const target = this.resolvePressTarget(keyIndex);
@@ -631,63 +638,23 @@ export class StreamDeckDriver {
         void this.postPress(target, 'touch-start');
       }
     } catch { /* mejor esfuerzo */ }
-    // Armar long-press.
-    const longMs = this.getLongPressMs();
-    const timer = setTimeout(() => {
-      this.longTimers.delete(keyIndex);
-      const downAt = this.keyDownAt.get(keyIndex);
-      if (downAt === undefined) return; // ya se soltó
-      this.longFired.add(keyIndex);
-      void this.handleButtonPress(keyIndex, 'long');
-    }, longMs);
-    if (typeof (timer as any).unref === 'function') (timer as any).unref();
-    this.longTimers.set(keyIndex, timer);
+    // Temporizado compartido (cancela un short pendiente y arma el long).
+    const tracker = this.getPressTracker();
+    tracker.longMs = this.getLongPressMs();
+    tracker.down(keyIndex);
   }
 
   private async handleKeyUp(keyIndex: number): Promise<void> {
-    const timer = this.longTimers.get(keyIndex);
-    if (timer) {
-      clearTimeout(timer);
-      this.longTimers.delete(keyIndex);
-    }
-    this.keyDownAt.delete(keyIndex);
     void this.noteHwActivity();
-    // touch-end (best-effort, solo con reglas).
+    // touch-end (best-effort, solo con reglas; también tras un long).
     try {
       const target = this.resolvePressTarget(keyIndex);
       if (target && buttonHasTrigger(target.button.data, 'touch-end')) {
         void this.postPress(target, 'touch-end');
       }
-      if (this.longFired.has(keyIndex)) {
-        this.longFired.delete(keyIndex);
-        return; // el long ya se ejecutó al cumplirse el umbral
-      }
-      // ¿Doble pulsación? (misma tecla, gap corto desde el último `up`)
-      const now = Date.now();
-      const lastUp = this.lastUpAt.get(keyIndex) ?? 0;
-      this.lastUpAt.set(keyIndex, now);
-      if (now - lastUp <= StreamDeckDriver.DOUBLE_GAP_MS && target && buttonHasTrigger(target.button.data, 'double')) {
-        // Cancelar el short pendiente de la primera pulsación, si lo hay.
-        const pending = this.pendingShort.get(keyIndex);
-        if (pending) {
-          clearTimeout(pending);
-          this.pendingShort.delete(keyIndex);
-        }
-        await this.handleButtonPress(keyIndex, 'double');
-        return;
-      }
-      // Si la tecla distingue double, retrasar el short para no ejecutarlo
-      // antes de saber si viene la segunda pulsación; si no, inmediato.
-      if (target && buttonHasTrigger(target.button.data, 'double')) {
-        const t = setTimeout(() => {
-          this.pendingShort.delete(keyIndex);
-          void this.handleButtonPress(keyIndex, 'short');
-        }, StreamDeckDriver.DOUBLE_GAP_MS);
-        if (typeof (t as any).unref === 'function') (t as any).unref();
-        this.pendingShort.set(keyIndex, t);
-        return;
-      }
-      await this.handleButtonPress(keyIndex, 'short');
+    } catch { /* mejor esfuerzo */ }
+    try {
+      this.getPressTracker().up(keyIndex);
     } catch (error) {
       console.error(`❌ Error handling StreamDeck button release ${keyIndex}:`, error);
     }

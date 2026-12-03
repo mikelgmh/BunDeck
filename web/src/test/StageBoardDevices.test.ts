@@ -77,13 +77,23 @@ describe('StageBoard: dispositivos y pantallas', () => {
     const opts = sel.findAll('option')
     const free = opts.find((o) => (o.element as HTMLOptionElement).value === 'g2')
     expect((free!.element as HTMLOptionElement).disabled).toBe(true)
-    // …pero no para el móvil.
-    const msel = wrapper.find('[data-cy=bd-device-page-m1]')
+    // …pero no para el móvil (asignado: conserva su selector).
+    const assigned = mount(StageBoard, {
+      props: { ...baseProps, devices: [deck, mobile], assignments: { d1: 'g1', m1: 'g1' } },
+    })
+    await assigned.find('[data-cy=bd-devices-btn]').trigger('click')
+    const msel = assigned.find('[data-cy=bd-device-page-m1]')
     const mfree = msel.findAll('option').find((o) => (o.element as HTMLOptionElement).value === 'g2')
     expect((mfree!.element as HTMLOptionElement).disabled).toBe(false)
+    assigned.unmount()
     // Asignar emite device-assign.
     await sel.setValue('g1')
     expect(wrapper.emitted('device-assign')).toEqual([[ 'd1', 'g1' ]])
+    // …y el móvil sin pantalla muestra "add screen" en vez del select.
+    expect(wrapper.find('[data-cy=bd-device-page-m1]').exists()).toBe(false)
+    expect(wrapper.find('[data-cy=bd-device-add-m1]').exists()).toBe(true)
+    await wrapper.find('[data-cy=bd-device-add-m1]').trigger('click')
+    expect(wrapper.emitted('device-add-screen')).toEqual([[ 'm1' ]])
     wrapper.unmount()
   })
 
@@ -130,7 +140,7 @@ describe('StageBoard: dispositivos y pantallas', () => {
   it('navegador acepta modo libre y muestra presencia online', async () => {
     const browser = { id: 'b1', name: 'Navegador', kind: 'browser', model: null, cols: null, rows: null, hw_path: null, online: true, source: 'browser' }
     const wrapper = mount(StageBoard, {
-      props: { ...baseProps, devices: [deck, browser], assignments: { d1: 'g1' } },
+      props: { ...baseProps, devices: [deck, browser], assignments: { d1: 'g1', b1: 'g1' } },
     })
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
     // El navegador sí puede mostrar la página libre.

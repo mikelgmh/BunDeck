@@ -99,7 +99,7 @@ export function writeActiveAtomic(root: string, version: string): void {
 }
 
 /** Binarios planos legacy que una instalación fresca versionada archiva. */
-const LEGACY_FLAT_BINS = ['bundeck-daemon', 'libredeck-daemon', 'bundeck-cli', 'bundeck-updater', 'bundeck-spotify-auth'];
+const LEGACY_FLAT_BINS = ['bundeck-daemon', 'libredeck-daemon', 'bundeck-cli', 'bundeck-updater', 'bundeck-spotify-auth', 'bundeck-input'];
 
 /**
  * Migra una instalación plana legacy (`bundeck-daemon` suelto en `root`,

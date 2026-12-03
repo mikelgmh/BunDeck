@@ -4,7 +4,8 @@
 #   target: windows-x64 | linux-x64 | darwin-x64
 # Requiere que dist/ contenga: bundeck-daemon*, bundeck-cli*,
 # bundeck-launcher*, bundeck-updater*, bundeck-spotify-auth* (opcional,
-# con fallback al navegador) y web-dist/.
+# con fallback al navegador), bundeck-input* (opcional, el daemon degrada
+# sin captura por dispositivo) y web-dist/.
 set -e
 VER="${1:?falta version}"
 TARGET="${2:?falta target}"

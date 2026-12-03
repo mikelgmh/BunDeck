@@ -244,11 +244,11 @@ export interface DeviceSession {
   updated_at: number;
 }
 
-/** Dispositivo lógico: Stream Deck físico/lógico, móvil o tablet. */
+/** Dispositivo lógico: Stream Deck físico/lógico, móvil, tablet o keypad. */
 export interface LogicalDevice {
   id: string;
   name: string;
-  kind: string; // 'deck' | 'phone' | 'tablet'
+  kind: string; // 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad'
   /** Modelo DPRE para deck (mini|mk2|neo|xl). NULL en phone/tablet. */
   model: string | null;
   /** Tamaño efectivo del deck (NULL = el del modelo). */
@@ -256,8 +256,32 @@ export interface LogicalDevice {
   rows: number | null;
   /** Path HID del HW enlazado (opcional, informativo). */
   hw_path: string | null;
+  /** Identidad USB del HW enlazado (solo keypad; para re-matching). */
+  hw_vid?: number | null;
+  hw_pid?: number | null;
+  hw_serial?: string | null;
+  /** Cómo se captura el keypad: 'exclusive'|'shared'|'hotkey'. */
+  capture_mode?: string | null;
+  /** Tragar la tecla en el SO (1 = sí, 0 = no). */
+  swallow?: number | null;
+  /** Modelo de layout del keypad (p. ej. 'generic-17'). */
+  layout_model?: string | null;
+  /** Mapa usage/code → posición (JSON-as-TEXT). */
+  layout_map?: string | null;
   created_at: number;
   updated_at: number;
+}
+
+/** Modelo de keypad conocido (semilla `keypad_models`, migración 12). */
+export interface KeypadModelRow {
+  id: string;
+  name: string;
+  cols: number;
+  rows: number;
+  vid: number | null;
+  pid: number | null;
+  layout_map: any; // JSON: usage/code → posición por defecto
+  note: string | null;
 }
 
 /** Qué pantalla de un perfil muestra un dispositivo (page_id NULL = sin pantalla). */
@@ -503,13 +527,32 @@ const SQL_SCHEMA = `
   CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'phone', -- 'deck' | 'phone' | 'tablet'
+    kind TEXT NOT NULL DEFAULT 'phone', -- 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad'
     model TEXT, -- modelo DPRE para deck (mini|mk2|neo|xl), NULL en phone/tablet
     cols INTEGER, -- tamaño efectivo del deck (NULL = del modelo)
     rows INTEGER,
     hw_path TEXT, -- path HID del HW enlazado (opcional, informativo)
+    hw_vid INTEGER, -- identidad USB del keypad (migración 12, NULL = sin enlazar)
+    hw_pid INTEGER,
+    hw_serial TEXT,
+    capture_mode TEXT, -- 'exclusive'|'shared'|'hotkey' (solo keypad)
+    swallow INTEGER, -- 1 = tragar la tecla en el SO (solo keypad)
+    layout_model TEXT, -- modelo de layout del keypad (p. ej. 'generic-17')
+    layout_map TEXT, -- JSON usage/code → posición (solo keypad, NULL = defecto)
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
+  );
+  -- Catálogo de modelos de keypad conocidos (migración 12; semilla de
+  -- genéricos documentados). layout_map es JSON usage → posición.
+  CREATE TABLE IF NOT EXISTS keypad_models (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    cols INTEGER NOT NULL,
+    rows INTEGER NOT NULL,
+    vid INTEGER,
+    pid INTEGER,
+    layout_map TEXT,
+    note TEXT
   );
   CREATE TABLE IF NOT EXISTS profile_assignments (
     profile_id TEXT NOT NULL,
@@ -1087,6 +1130,67 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 11 failed (indexes):', error);
   }
 
+  // Migration 12: keypads externos ("Stream Deck sin pantallas").
+  // - Columnas nuevas en `devices` (identidad USB, captura, layout).
+  //   En DBs nuevas ya las crea el schema base; aquí solo faltantes.
+  // - Tabla `keypad_models` + semilla de genéricos documentados.
+  // Todo idempotente (ALTER por columna con try/catch, INSERT OR IGNORE).
+  try {
+    const devSql = (db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='devices'"
+    ).get() as { sql: string } | undefined)?.sql ?? '';
+    const ensureCol = (col: string, ddl: string) => {
+      if (!devSql.includes(col)) {
+        try { db.exec(`ALTER TABLE devices ADD COLUMN ${ddl}`); console.log(`📝 Migration 12: added devices.${col}`); }
+        catch (e) { console.error(`❌ Migration 12 failed for devices.${col}:`, e); }
+      }
+    };
+    ensureCol('hw_vid', 'hw_vid INTEGER');
+    ensureCol('hw_pid', 'hw_pid INTEGER');
+    ensureCol('hw_serial', 'hw_serial TEXT');
+    ensureCol('capture_mode', 'capture_mode TEXT');
+    ensureCol('swallow', 'swallow INTEGER');
+    ensureCol('layout_model', 'layout_model TEXT');
+    ensureCol('layout_map', 'layout_map TEXT');
+
+    db.exec(`CREATE TABLE IF NOT EXISTS keypad_models (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      cols INTEGER NOT NULL,
+      rows INTEGER NOT NULL,
+      vid INTEGER,
+      pid INTEGER,
+      layout_map TEXT,
+      note TEXT
+    )`);
+    console.log('✅ Migration 12: keypad_models table');
+
+    const seed = db.prepare(
+      'INSERT OR IGNORE INTO keypad_models (id, name, cols, rows, vid, pid, layout_map, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const seeds: Array<[string, string, number, number, null, null, string, string]> = [
+      ['generic-17', 'Numpad genérico 17 teclas', 4, 5, null, null,
+        JSON.stringify({ '83': 0, '84': 1, '85': 2, '86': 3, '95': 4, '96': 5, '97': 6, '87': 7, '92': 8, '93': 9, '94': 10, '89': 12, '90': 13, '91': 14, '88': 15, '98': 16, '99': 18 }),
+        'genérico documentado: cualquier numpad USB de 17 teclas (NumLock + 16)'],
+      ['generic-18', 'Numpad genérico 18 teclas', 3, 6, null, null,
+        JSON.stringify({}),
+        'genérico documentado: numpad compacto de 18 teclas en 3 columnas'],
+      ['macropad-12', 'Macropad 12 teclas', 3, 4, null, null,
+        JSON.stringify({}),
+        'genérico documentado: macropad 3×4 (sin pantallas)'],
+      ['macropad-6', 'Macropad 6 teclas', 3, 2, null, null,
+        JSON.stringify({}),
+        'genérico documentado: macropad 3×2 (sin pantallas)'],
+      ['fpad-12', 'Pad F13–F24 (12 teclas)', 4, 3, null, null,
+        JSON.stringify({ '104': 0, '105': 1, '106': 2, '107': 3, '108': 4, '109': 5, '110': 6, '111': 7, '112': 8, '113': 9, '114': 10, '115': 11 }),
+        'genérico documentado: pad de función F13–F24 en 4×3'],
+    ];
+    for (const s of seeds) seed.run(...s);
+    console.log('✅ Migration 12 completed: columnas keypad + semilla de modelos');
+  } catch (error) {
+    console.error('❌ Migration 12 failed:', error);
+  }
+
   console.log('✅ Database migrations completed');
 }
 
@@ -1102,6 +1206,9 @@ export function purgeManualDevices(svc: DatabaseService): string[] {
     for (const d of svc.listDevices()) {
       if (backed.has(d.id)) continue;
       if ((d as any).hw_path) continue;
+      // Los keypads tienen respaldo HW (helper bundeck-input), no sesión WS:
+      // no son semilla heredada; el manager los mantiene.
+      if ((d as any).kind === 'keypad') continue;
       try {
         svc.deleteDevice(d.id);
         removed.push(d.id);
@@ -1423,6 +1530,53 @@ function normalizeFlowRow(r: any): Flow {
   };
 }
 
+/**
+ * Normaliza una fila `devices` (DBs antiguas/migración parcial pueden no
+ * traer las columnas keypad: se coaccionan a null en vez de undefined).
+ */
+function normalizeDeviceRow(r: any): LogicalDevice {
+  return {
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    model: r.model ?? null,
+    cols: r.cols ?? null,
+    rows: r.rows ?? null,
+    hw_path: r.hw_path ?? null,
+    hw_vid: r.hw_vid ?? null,
+    hw_pid: r.hw_pid ?? null,
+    hw_serial: r.hw_serial ?? null,
+    capture_mode: r.capture_mode ?? null,
+    swallow: r.swallow ?? null,
+    layout_model: r.layout_model ?? null,
+    layout_map: r.layout_map ?? null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  };
+}
+
+/**
+ * Normaliza `layout_map` antes de guardar (JSON-as-TEXT, como `data` en
+ * profiles/pages/buttons): acepta objeto o string, guarda un TEXT con una
+ * sola capa de serialización (o NULL).
+ */
+function normalizeLayoutMapParam(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (!t) return null;
+    try {
+      const parsed = JSON.parse(t);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return JSON.stringify(parsed);
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v)) return JSON.stringify(v);
+  return null;
+}
+
 function normalizeAutomationRow(r: any): Automation {
   return {
     id: r.id,
@@ -1446,8 +1600,7 @@ function normalizeWidgetRow(r: any): Widget {
   };
 }
 
-function normalizeWebhookRow(r: any): Webhook {
-  let actions: any[] = [];
+function normalizeWebhookRow(r: any): Webhook {  let actions: any[] = [];
   try {
     const parsed = typeof r.actions === 'string' ? JSON.parse(r.actions) : r.actions;
     if (Array.isArray(parsed)) actions = parsed;
@@ -1753,7 +1906,7 @@ export class DatabaseService {
   // ---- Dispositivos lógicos + asignaciones por perfil ----
 
   listDevices(): LogicalDevice[] {
-    return this.db.prepare('SELECT * FROM devices ORDER BY created_at').all() as LogicalDevice[];
+    return (this.db.prepare('SELECT * FROM devices ORDER BY created_at').all() as any[]).map(normalizeDeviceRow);
   }
 
   /** Todas las asignaciones con pantalla (para backups). */
@@ -1764,28 +1917,33 @@ export class DatabaseService {
   }
 
   getDevice(id: string): LogicalDevice | null {
-    return this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id) as LogicalDevice || null;
+    const r = this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id) as any;
+    return r ? normalizeDeviceRow(r) : null;
   }
 
   createDevice(device: Omit<LogicalDevice, 'created_at' | 'updated_at'>): LogicalDevice {
     const now = Date.now();
     this.db.prepare(`
-      INSERT INTO devices (id, name, kind, model, cols, rows, hw_path, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO devices (id, name, kind, model, cols, rows, hw_path, hw_vid, hw_pid, hw_serial, capture_mode, swallow, layout_model, layout_map, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       device.id, device.name, device.kind, device.model ?? null,
-      device.cols ?? null, device.rows ?? null, device.hw_path ?? null, now, now,
+      device.cols ?? null, device.rows ?? null, device.hw_path ?? null,
+      (device as any).hw_vid ?? null, (device as any).hw_pid ?? null, (device as any).hw_serial ?? null,
+      (device as any).capture_mode ?? null, (device as any).swallow ?? null,
+      (device as any).layout_model ?? null, normalizeLayoutMapParam((device as any).layout_map),
+      now, now,
     );
-    return { ...device, created_at: now, updated_at: now } as LogicalDevice;
+    return { ...normalizeDeviceRow(device), created_at: now, updated_at: now } as LogicalDevice;
   }
 
-  updateDevice(id: string, updates: Partial<Pick<LogicalDevice, 'name' | 'kind' | 'model' | 'cols' | 'rows' | 'hw_path'>>): LogicalDevice | null {
+  updateDevice(id: string, updates: Partial<Pick<LogicalDevice, 'name' | 'kind' | 'model' | 'cols' | 'rows' | 'hw_path' | 'hw_vid' | 'hw_pid' | 'hw_serial' | 'capture_mode' | 'swallow' | 'layout_model' | 'layout_map'>>): LogicalDevice | null {
     const setParts: string[] = [];
     const values: any[] = [];
-    for (const k of ['name', 'kind', 'model', 'cols', 'rows', 'hw_path'] as const) {
+    for (const k of ['name', 'kind', 'model', 'cols', 'rows', 'hw_path', 'hw_vid', 'hw_pid', 'hw_serial', 'capture_mode', 'swallow', 'layout_model', 'layout_map'] as const) {
       if (updates[k] !== undefined) {
         setParts.push(`${k} = ?`);
-        values.push(updates[k]);
+        values.push(k === 'layout_map' ? normalizeLayoutMapParam(updates[k]) : updates[k]);
       }
     }
     if (setParts.length > 0) {
@@ -1825,6 +1983,35 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM profile_assignments WHERE profile_id = ? AND device_id = ?').run(profileId, deviceId);
   }
 
+  // ---- Catálogo de modelos de keypad (semilla, migración 12) ----
+
+  listKeypadModels(): KeypadModelRow[] {
+    try {
+      const rows = this.db.prepare('SELECT * FROM keypad_models ORDER BY id').all() as any[];
+      return rows.map((r) => ({
+        id: r.id, name: r.name, cols: r.cols, rows: r.rows,
+        vid: r.vid ?? null, pid: r.pid ?? null,
+        layout_map: parseJsonSafe(r.layout_map), note: r.note ?? null,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  getKeypadModel(id: string): KeypadModelRow | null {
+    try {
+      const r = this.db.prepare('SELECT * FROM keypad_models WHERE id = ?').get(id) as any;
+      if (!r) return null;
+      return {
+        id: r.id, name: r.name, cols: r.cols, rows: r.rows,
+        vid: r.vid ?? null, pid: r.pid ?? null,
+        layout_map: parseJsonSafe(r.layout_map), note: r.note ?? null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Repara las asignaciones de un perfil: quita las inválidas (dispositivo
    * o página inexistente, página incompatible) y auto-asigna la primera
@@ -1846,10 +2033,17 @@ export class DatabaseService {
     const devices = this.listDevices().map((d) => ({
       id: d.id,
       name: d.name,
-      kind: d.kind as 'deck' | 'phone' | 'tablet' | 'browser',
+      kind: d.kind as 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad',
       model: d.model,
       cols: d.cols,
       rows: d.rows,
+      hw_vid: (d as any).hw_vid ?? null,
+      hw_pid: (d as any).hw_pid ?? null,
+      hw_serial: (d as any).hw_serial ?? null,
+      capture_mode: (d as any).capture_mode ?? null,
+      swallow: (d as any).swallow ?? null,
+      layout_model: (d as any).layout_model ?? null,
+      layout_map: (d as any).layout_map ?? null,
     }));
     const current = this.getAssignments(profileId);
     const fixed = fixAssignments({ pages, devices, assignments: current, profileData: profile?.data });

@@ -29,7 +29,7 @@ bun run dev           # daemon (DEV_MODE) + Astro panel (:4321) + launcher
   Use `apiRequest()` + `useStreamDeck.ts` composable. Add `data-cy` for Cypress/Playwright.
 - **Package managers:** `daemon/` + `cli/` with **bun**, `web/` with **npm**.
 - **Env:** canonical prefix is `BUNDECK_*`. New code: read `BUNDECK_X`.
-  Binaries: `bundeck-daemon`, `bundeck-cli`, `bundeck-launcher`, `bundeck-updater`.
+  Binaries: `bundeck-daemon`, `bundeck-cli`, `bundeck-launcher`, `bundeck-updater`, `bundeck-input`.
 
 ## Tests
 

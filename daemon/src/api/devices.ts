@@ -16,20 +16,66 @@ import type { ApiHandler } from './types';
 import {
   checkPageCompatibility,
   resolveDeckSize,
+  resolveKeypadSize,
   pickHwDeckForRepaint,
   diagnoseHwPickMiss,
   guessDeckModel,
   isHardwareDeviceId,
+  isKeypadCaptureMode,
+  validateKeypadLayout,
+  KEYPAD_MODELS,
   DECK_MODELS,
   DEFAULT_DECK_MODEL,
   type DeviceKind,
+  type KeypadCaptureMode,
 } from '../devices';
 import { unbindDevice, boundPrefixForDevice } from '../remote/device-bindings';
 import { revokeUiSessionByPrefix, notifyTunnelUiUnbind, queueUiUnbind } from '../remote/ui-policy';
 import { revokeLanSessionByPrefix } from '../remote/lan-invites';
 import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
+import { keypadManager } from '../input/keypad-manager';
 
-const KINDS: DeviceKind[] = ['deck', 'phone', 'tablet', 'browser'];
+const KINDS: DeviceKind[] = ['deck', 'phone', 'tablet', 'browser', 'keypad'];
+
+/** Comparación numérica laxa de VID/PID (la columna es INTEGER pero un
+ *  respaldo antiguo puede traerlos como TEXT: `'5426'`). */
+function numIdEqLoose(a: unknown, b: unknown): boolean {
+  if (a === null || a === undefined || b === null || b === undefined) return false;
+  const x = typeof a === 'number' ? a : Number(String(a).trim());
+  const y = typeof b === 'number' ? b : Number(String(b).trim());
+  return Number.isFinite(x) && Number.isFinite(y) && x === y;
+}
+
+function serialKeyLoose(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+/**
+ * Idempotencia de adopt: si ya existe una fila keypad vinculada a la misma
+ * identidad USB, se reutiliza en vez de crear un duplicado (doble-click,
+ * reapertura del wizard o reintento de red). Misma prioridad que
+ * `matchLogicalDevice` (serie exacta > vid+pid sin serie); con serie no se
+ * cae al loose: son aparatos distintos.
+ */
+function findDuplicateKeypad(rows: any[], hw: { hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown }): any | null {
+  const vid = hw?.hw_vid ?? null;
+  const pid = hw?.hw_pid ?? null;
+  if (vid == null || pid == null) return null;
+  const serial = serialKeyLoose(hw?.hw_serial);
+  const keypads = (rows ?? []).filter((r) => r?.kind === 'keypad');
+  if (serial) {
+    return keypads.find((r) =>
+      numIdEqLoose((r as any).hw_vid, vid)
+      && numIdEqLoose((r as any).hw_pid, pid)
+      && serialKeyLoose((r as any).hw_serial) === serial,
+    ) ?? null;
+  }
+  return keypads.find((r) =>
+    numIdEqLoose((r as any).hw_vid, vid)
+    && numIdEqLoose((r as any).hw_pid, pid)
+    && !serialKeyLoose((r as any).hw_serial),
+  ) ?? null;
+}
 
 /** Igualdad superficial de mapas deviceId → pageId (para no re-emitir). */
 function assignmentsChanged(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -160,13 +206,17 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
   const withMeta = rows.map((d: any) => {
     const id = String(d.id);
     const hw = isHardwareDeviceId(id) || !!d.hw_path;
+    const isKeypad = d.kind === 'keypad';
     let session: any = null;
     try {
       session = db.getDeviceSession(id) ?? null;
     } catch { session = null; }
-    const isOnline = hw ? (hwConnected || online.has(id)) : online.has(id);
-    const source: 'hardware' | 'browser' | 'manual' =
-      hw ? 'hardware' : (session || d.kind === 'browser') ? 'browser' : 'manual';
+    let isOnline = hw ? (hwConnected || online.has(id)) : online.has(id);
+    try {
+      if (isKeypad && (globalThis as any).__bundeckKeypad?.isPresent?.(id)) isOnline = true;
+    } catch { /* sin manager: offline salvo WS */ }
+    const source: 'hardware' | 'browser' | 'keypad' | 'manual' =
+      hw ? 'hardware' : isKeypad ? 'keypad' : (session || d.kind === 'browser') ? 'browser' : 'manual';
     return {
       ...d,
       online: isOnline,
@@ -174,8 +224,8 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
       lastSeen: session?.updated_at ?? d.updated_at ?? null,
     };
   });
-  // Orden estable para la UI: hardware, online, resto (por actividad).
-  const rank = (d: any) => (d.source === 'hardware' ? 0 : d.online ? 1 : d.source === 'browser' ? 2 : 3);
+  // Orden estable para la UI: hardware, keypads, online, resto (por actividad).
+  const rank = (d: any) => (d.source === 'hardware' ? 0 : d.source === 'keypad' ? 1 : d.online ? 2 : d.source === 'browser' ? 3 : 4);
   withMeta.sort((a: any, b: any) => rank(a) - rank(b) || (b.lastSeen ?? 0) - (a.lastSeen ?? 0));
   return withMeta;
 }
@@ -247,7 +297,7 @@ export function forgetDeviceEverywhere(
   return { forgotten: true };
 }
 
-function cleanDeviceInput(body: any, isCreate: boolean): { ok: boolean; error?: string; value?: any } {
+function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: boolean; error?: string; value?: any } {
   const kind = body?.kind ?? (isCreate ? 'phone' : undefined);
   if (kind !== undefined && !KINDS.includes(kind)) {
     return { ok: false, error: `kind debe ser uno de: ${KINDS.join(', ')}` };
@@ -273,9 +323,86 @@ function cleanDeviceInput(body: any, isCreate: boolean): { ok: boolean; error?: 
     }
   }
   if (body?.hw_path !== undefined) out.hw_path = body.hw_path === null ? null : String(body.hw_path).slice(0, 300);
+  // ---- Keypad (numpad/macropad externo, helper bundeck-input) ----
+  // En keypad `model` no se usa (el layout lo manda `layout_model`).
+  const targetKind = (body?.kind ?? (isCreate ? 'phone' : existing?.kind)) as DeviceKind | undefined;
+  if (targetKind === 'keypad') {
+    if (body?.model !== undefined && body.model !== null) {
+      return { ok: false, error: 'en kind=keypad usa layout_model (model queda reservado a deck)' };
+    }
+    // Transición deck→keypad: el model DPRE residual no pinta nada en un
+    // keypad (el tamaño lo manda layout_model); se limpia para no confundir.
+    if (body?.kind === 'keypad' && existing && (existing as any).model != null && body?.model === undefined) {
+      out.model = null;
+    }
+    for (const k of ['hw_vid', 'hw_pid'] as const) {
+      if (body?.[k] !== undefined) {
+        if (body[k] === null) {
+          out[k] = null;
+        } else {
+          const n = Math.floor(Number(body[k]));
+          if (!Number.isInteger(n) || n < 0 || n > 65535) {
+            return { ok: false, error: `${k} debe estar entre 0 y 65535` };
+          }
+          out[k] = n;
+        }
+      }
+    }
+    if (body?.hw_serial !== undefined) out.hw_serial = body.hw_serial === null ? null : String(body.hw_serial).slice(0, 128);
+    if (body?.capture_mode !== undefined) {
+      if (body.capture_mode === null) {
+        out.capture_mode = null;
+      } else if (!isKeypadCaptureMode(body.capture_mode)) {
+        return { ok: false, error: 'capture_mode debe ser uno de: exclusive, shared, hotkey' };
+      } else {
+        out.capture_mode = body.capture_mode as KeypadCaptureMode;
+      }
+    }
+    if (body?.swallow !== undefined) {
+      if (body.swallow === null) {
+        out.swallow = null;
+      } else if (body.swallow === true || body.swallow === 1) {
+        out.swallow = 1;
+      } else if (body.swallow === false || body.swallow === 0) {
+        out.swallow = 0;
+      } else {
+        return { ok: false, error: 'swallow debe ser booleano (o 0/1/null)' };
+      }
+    }
+    if (body?.layout_model !== undefined) {
+      if (body.layout_model === null) {
+        out.layout_model = null;
+      } else {
+        const id = String(body.layout_model).slice(0, 32);
+        if (!KEYPAD_MODELS.some((m) => m.id === id)) {
+          return { ok: false, error: `layout_model debe ser uno de: ${KEYPAD_MODELS.map((m) => m.id).join(', ')}` };
+        }
+        out.layout_model = id;
+      }
+    }
+    if (body?.layout_map !== undefined) {
+      if (body.layout_map === null) {
+        out.layout_map = null;
+      } else if (typeof body.layout_map !== 'object' || Array.isArray(body.layout_map)) {
+        return { ok: false, error: 'layout_map debe ser un objeto usage/code → posición (o null)' };
+      } else {
+        // Tamaño efectivo: override del body/existente > modelo del body/existente.
+        const effCols = out.cols ?? body?.cols ?? existing?.cols ?? null;
+        const effRows = out.rows ?? body?.rows ?? existing?.rows ?? null;
+        const effModel = out.layout_model ?? body?.layout_model ?? existing?.layout_model ?? existing?.model ?? null;
+        const size = Number.isFinite(effCols) && Number.isFinite(effRows)
+          ? { cols: Number(effCols), rows: Number(effRows) }
+          : resolveKeypadSize({ cols: null, rows: null, layout_model: effModel, model: null });
+        const v = validateKeypadLayout(body.layout_map, size);
+        if (!v.ok) {
+          return { ok: false, error: `layout_map inválido: ${v.errors.map((e) => `${e.key || '∅'}: ${e.problem}`).join('; ')}` };
+        }
+        out.layout_map = v.parsed;
+      }
+    }
+  }
   // Normalizar deck: modelo válido + tamaño efectivo resuelto del modelo
   // salvo override explícito de cols/rows.
-  const targetKind = (body?.kind ?? (isCreate ? 'phone' : undefined)) as DeviceKind | undefined;
   if (targetKind === 'deck' && (isCreate || body?.kind === 'deck' || body?.model !== undefined)) {
     const model = (body?.model ?? out.model ?? DEFAULT_DECK_MODEL) as string;
     const preset = DECK_MODELS.find((m) => m.id === model);
@@ -357,6 +484,8 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
             model: device.model,
             cols: device.cols,
             rows: device.rows,
+            layout_model: (device as any).layout_model ?? null,
+            layout_map: (device as any).layout_map ?? null,
           },
           profile.data,
         );
@@ -511,6 +640,21 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const body = (await _req.json()) as any ?? {};
       const cleaned = cleanDeviceInput(body, true);
       if (!cleaned.ok) return jsonResponse({ error: cleaned.error }, 400);
+      // Defensa en profundidad: adopt repetido (doble-click, reapertura,
+      // reintento de red) con la misma identidad USB reutiliza la fila en
+      // vez de crear un duplicado. No se pisa layout_map: el frontend hace
+      // PUT de nombre/geometría tras el `reused:true`.
+      if ((cleaned.value as any)?.kind === 'keypad'
+        && (cleaned.value as any).hw_vid != null
+        && (cleaned.value as any).hw_pid != null) {
+        let dupe: any = null;
+        try {
+          dupe = findDuplicateKeypad(db.listDevices(), cleaned.value as any);
+        } catch { dupe = null; }
+        if (dupe) {
+          return jsonResponse({ ...dupe, reused: true }, 200);
+        }
+      }
       // Se acepta id explícito (deshacer borrado); si está en uso se ignora.
       let id = uuidv4();
       if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64 && !db.getDevice(body.id)) {
@@ -529,7 +673,10 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
     if (method === 'GET') {
       const device = db.getDevice(id);
       if (!device) return jsonResponse({ error: 'Device not found' }, 404);
-      return jsonResponse({ ...device, effectiveSize: device.kind === 'deck' ? resolveDeckSize(device as any) : null });
+      const effectiveSize = device.kind === 'keypad'
+        ? resolveKeypadSize(device as any)
+        : device.kind === 'deck' ? resolveDeckSize(device as any) : null;
+      return jsonResponse({ ...device, effectiveSize });
     }
     if (method === 'PUT') {
       const existing = db.getDevice(id);
@@ -543,7 +690,7 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           return jsonResponse({ error: `El hardware solo admite renombrar (campos bloqueados: ${forbidden.join(', ')})` }, 400);
         }
       }
-      const cleaned = cleanDeviceInput(body, false);
+      const cleaned = cleanDeviceInput(body, false, existing);
       if (!cleaned.ok) return jsonResponse({ error: cleaned.error }, 400);
       const updated = db.updateDevice(id, cleaned.value);
       // El cambio de kind/tamaño puede invalidar asignaciones en todos los perfiles.
@@ -554,6 +701,19 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       }
       services.wsManager.broadcast('device.updated', { device: updated }, 'pages');
       services.wsManager.broadcast('assignment.updated', { repaired }, 'pages');
+      // El mapeo manda en el grab selectivo: si cambió layout_map /
+      // capture_mode / swallow / hw_* de un keypad, re-emitir el grab con
+      // la allowlist actual sin esperar reconexión. Best-effort: jamás
+      // tumba el PUT.
+      try {
+        if ((existing as any)?.kind === 'keypad') {
+          const touched = (cleaned.value ?? {}) as Record<string, unknown>;
+          if (['layout_map', 'capture_mode', 'swallow', 'hw_vid', 'hw_pid', 'hw_serial', 'hw_path']
+            .some((k) => k in touched)) {
+            try { keypadManager.refreshGrab(id); } catch { /* noop */ }
+          }
+        }
+      } catch { /* noop */ }
       return jsonResponse({ device: updated, repaired });
     }
     if (method === 'DELETE') {

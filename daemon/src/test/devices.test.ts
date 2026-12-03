@@ -21,6 +21,7 @@ import {
   guessDeckModel,
   resolvePageSize,
   parseLayoutMode,
+  pageLockedBy,
   fixAssignments,
   pickHwDeckForRepaint,
   DECK_MODELS,
@@ -96,6 +97,56 @@ describe('compatibilidad página ↔ dispositivo (pura)', () => {
   });
   it('DECK_MODELS cubre los 4 tamaños del prototipo', () => {
     expect(DECK_MODELS.map((m) => m.id).sort()).toEqual(['mini', 'mk2', 'neo', 'xl']);
+  });
+});
+
+describe('páginas libres bloqueadas por keypad ("add screen")', () => {
+  const keypad = (patch?: Partial<LogicalDevice>): LogicalDevice => ({
+    id: 'k1', name: 'Numpad', kind: 'keypad', model: null, cols: 4, rows: 5,
+    hw_path: null, created_at: 0, updated_at: 0, ...patch,
+  });
+  const locked = (patch?: Partial<PageView>): PageView => ({
+    id: 'lk', profile_id: 'prof', name: 'Numpad', is_folder: 0,
+    parent_id: null, grid_cols: 4, grid_rows: 5,
+    data: { layoutMode: 'gridstack', lockedByDevice: 'k1' }, ...patch,
+  });
+
+  it('pageLockedBy lee el device también serializado', () => {
+    expect(pageLockedBy({ lockedByDevice: 'k1' })).toBe('k1');
+    expect(pageLockedBy(JSON.stringify({ layoutMode: 'gridstack', lockedByDevice: 'k1' }))).toBe('k1');
+    expect(pageLockedBy({})).toBeNull();
+    expect(pageLockedBy(null)).toBeNull();
+  });
+  it('keypad acepta la libre bloqueada a él con su tamaño', () => {
+    expect(checkPageCompatibility(locked(), keypad()).ok).toBe(true);
+  });
+  it('keypad rechaza la libre bloqueada a otro device', () => {
+    expect(checkPageCompatibility(locked(), keypad({ id: 'k2' })).ok).toBe(false);
+  });
+  it('deck rechaza cualquier libre aunque esté bloqueada', () => {
+    const r = checkPageCompatibility(locked(), deck());
+    expect(r.ok).toBe(false);
+    expect(r.short).toBe('modo libre');
+  });
+  it('keypad rechaza la bloqueada si cambia el tamaño', () => {
+    const r = checkPageCompatibility(locked({ grid_cols: 8, grid_rows: 4 }), keypad());
+    expect(r.ok).toBe(false);
+    expect(r.short).toBe('tamaño 8×4');
+  });
+  it('libre sin bloqueo sigue incompatible con keypad', () => {
+    const free = locked({ data: { layoutMode: 'gridstack' } });
+    const r = checkPageCompatibility(free, keypad());
+    expect(r.ok).toBe(false);
+    expect(r.short).toBe('modo libre');
+  });
+  it('fixAssignments conserva la bloqueada de su keypad', () => {
+    const fixed = fixAssignments({
+      pages: [locked()],
+      devices: [keypad()],
+      assignments: { k1: 'lk' },
+    });
+    expect(fixed.assignments['k1']).toBe('lk');
+    expect(fixed.dropped).toEqual([]);
   });
 });
 

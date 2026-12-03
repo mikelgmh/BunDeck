@@ -32,7 +32,7 @@ if [ ! -d "$ROOT/versions" ] && [ -f "$ROOT/bundeck-daemon" ]; then
   if [ -n "$OLD_VER" ]; then
     echo "→ Migrando instalación plana a versions/$OLD_VER..."
     mkdir -p "$ROOT/versions/$OLD_VER"
-    for f in bundeck-daemon bundeck-cli bundeck-updater bundeck-spotify-auth libredeck-daemon; do
+    for f in bundeck-daemon bundeck-cli bundeck-updater bundeck-spotify-auth bundeck-input libredeck-daemon; do
       [ -f "$ROOT/$f" ] && mv -f "$ROOT/$f" "$ROOT/versions/$OLD_VER/$f" || true
     done
     [ -d "$ROOT/web-dist" ] && [ ! -e "$ROOT/versions/$OLD_VER/web-dist" ] && mv -f "$ROOT/web-dist" "$ROOT/versions/$OLD_VER/web-dist" || true

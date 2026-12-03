@@ -7,11 +7,14 @@
  */
 import { ref } from 'vue'
 
-export type DeviceKind = 'deck' | 'phone' | 'tablet' | 'browser'
+export type DeviceKind = 'deck' | 'keypad' | 'phone' | 'tablet' | 'browser'
 export type DevicePageLayout = 'classic' | 'gridstack'
 
 /** Origen del dispositivo (la UI ya no crea dispositivos a mano). */
 export type DeviceSource = 'hardware' | 'browser' | 'manual'
+
+/** Modos de captura de un keypad (ver useKeypads.ts). */
+export type KeypadCaptureMode = 'exclusive' | 'shared' | 'hotkey'
 
 export interface LogicalDevice {
   id: string
@@ -30,6 +33,15 @@ export interface LogicalDevice {
   /** Origen: hardware detectado, navegador aceptado o fila heredada. */
   source?: DeviceSource
   lastSeen?: number | null
+  // ---- Keypads (kind 'keypad'; ver contrato en useKeypads.ts) ----
+  hw_vid?: string | null
+  hw_pid?: string | null
+  hw_serial?: string | null
+  capture_mode?: KeypadCaptureMode | null
+  swallow?: boolean | null
+  layout_model?: string | null
+  /** Mapa usage("0x..")→posición; el daemon lo guarda como JSON. */
+  layout_map?: Record<string, number> | null
 }
 
 export interface DeckModel {
@@ -47,6 +59,33 @@ export const DECK_MODELS: DeckModel[] = [
 ]
 
 export const DEFAULT_DECK_MODEL = 'mk2'
+
+/** Modelo de keypad conocido (tamaño fijo en teclas). Espejo de daemon/src/devices.ts. */
+export interface KeypadModel {
+  id: string
+  cols: number
+  rows: number
+}
+
+export const KEYPAD_MODELS: KeypadModel[] = [
+  { id: 'generic-17', cols: 4, rows: 5 },
+  { id: 'generic-18', cols: 3, rows: 6 },
+  { id: 'macropad-12', cols: 3, rows: 4 },
+  { id: 'macropad-6', cols: 3, rows: 2 },
+  { id: 'fpad-12', cols: 4, rows: 3 },
+]
+
+export const DEFAULT_KEYPAD_MODEL = 'generic-17'
+
+/** Tamaño efectivo de un keypad (override cols/rows > modelo > 4×5). */
+export function resolveKeypadSize(device: Pick<LogicalDevice, 'cols' | 'rows' | 'layout_model'>): { cols: number; rows: number } {
+  if (Number.isFinite(device.cols as number) && Number.isFinite(device.rows as number)) {
+    return { cols: Number(device.cols), rows: Number(device.rows) }
+  }
+  const model = KEYPAD_MODELS.find((m) => m.id === (device as any)?.layout_model)
+    ?? KEYPAD_MODELS.find((m) => m.id === DEFAULT_KEYPAD_MODEL)!
+  return { cols: model.cols, rows: model.rows }
+}
 
 export interface CompatView {
   id: string
@@ -88,6 +127,17 @@ export function parseLayoutMode(pageData: any): DevicePageLayout {
   return parseData(pageData)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic'
 }
 
+/**
+ * Dispositivo hardware que bloquea la disposición de una página libre
+ * (`data.lockedByDevice = deviceId`): sin drag ni resize, el layout lo
+ * manda el diseño elegido en sus ajustes (espejo de daemon/src/devices.ts).
+ */
+export function pageLockedBy(pageData: any): string | null {
+  const d = parseData(pageData)
+  const v = (d as any)?.lockedByDevice
+  return typeof v === 'string' && v ? v : null
+}
+
 export function resolvePageSize(
   page: Pick<CompatView, 'grid_cols' | 'grid_rows'>,
   profileData?: any
@@ -100,10 +150,11 @@ export function resolvePageSize(
 }
 
 export function resolveDeckSize(device: LogicalDevice): { cols: number; rows: number } | null {
-  if (device.kind !== 'deck') return null
+  if (device.kind !== 'deck' && device.kind !== 'keypad') return null
   if (Number.isFinite(device.cols as number) && Number.isFinite(device.rows as number)) {
     return { cols: Number(device.cols), rows: Number(device.rows) }
   }
+  if (device.kind === 'keypad') return { cols: 4, rows: 5 }
   const model = DECK_MODELS.find((m) => m.id === device.model)
     ?? DECK_MODELS.find((m) => m.id === DEFAULT_DECK_MODEL)!
   return { cols: model.cols, rows: model.rows }
@@ -115,8 +166,18 @@ export function checkPageCompatibility(
   profileData?: any,
   hwGrid?: { cols: number; rows: number } | null
 ): CompatResult {
-  if (device.kind !== 'deck') return { ok: true }
+  if (device.kind !== 'deck' && device.kind !== 'keypad') return { ok: true }
   if (parseLayoutMode(page.data) !== 'classic') {
+    // Página libre bloqueada por hardware ("add screen" en un keypad): solo
+    // vale para el dispositivo que la bloquea y con su tamaño exacto.
+    if (device.kind === 'keypad' && pageLockedBy(page.data) === device.id) {
+      const view = resolvePageSize(page, profileData)
+      const want = hwGrid ?? resolveKeypadSize(device)
+      if (want && (view.cols !== want.cols || view.rows !== want.rows)) {
+        return { ok: false, why: 'size', short: `size ${view.cols}×${view.rows}` }
+      }
+      return { ok: true }
+    }
     return { ok: false, why: 'free-mode', short: 'free-mode' }
   }
   const view = resolvePageSize(page, profileData)
@@ -223,13 +284,13 @@ export function useDevices(apiBase: () => string) {
     return body
   }
 
-  const createDevice = async (input: { name: string; kind: DeviceKind; model?: string | null; cols?: number | null; rows?: number | null }) => {
+  const createDevice = async (input: { name: string; kind: DeviceKind; model?: string | null; cols?: number | null; rows?: number | null } & Partial<Pick<LogicalDevice, 'hw_path' | 'hw_vid' | 'hw_pid' | 'hw_serial' | 'capture_mode' | 'swallow' | 'layout_model' | 'layout_map'>>) => {
     const created = await req('/devices', { method: 'POST', body: JSON.stringify(input) })
     devices.value = [...devices.value, created]
     return created as LogicalDevice
   }
 
-  const updateDevice = async (id: string, patch: Partial<Pick<LogicalDevice, 'name' | 'kind' | 'model' | 'cols' | 'rows' | 'hw_path'>>) => {
+  const updateDevice = async (id: string, patch: Partial<Pick<LogicalDevice, 'name' | 'kind' | 'model' | 'cols' | 'rows' | 'hw_path' | 'hw_vid' | 'hw_pid' | 'hw_serial' | 'capture_mode' | 'swallow' | 'layout_model' | 'layout_map'>>) => {
     const body = await req(`/devices/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(patch) })
     await loadDevices()
     return body

@@ -143,6 +143,19 @@ class BunDeckDaemon {
         console.error('⚠️ Flow engine failed to init (sigue sin flujos):', e);
       }
 
+      // Keypads externos ("Stream Deck sin pantallas"): helper bundeck-input
+      // por stdio. Sin binario queda degradado con estado claro (la API
+      // /input/status lo informa); nunca tumba el arranque.
+      try {
+        const { keypadManager } = await import('./input/keypad-manager');
+        keypadManager.attachWs(this.wsManager!);
+        (globalThis as any).__bundeckKeypad = keypadManager;
+        keypadManager.start();
+        console.log('✓ Keypad manager initialized');
+      } catch (e) {
+        console.error('⚠️ Keypad manager failed to init (sigue sin keypads):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -389,6 +402,9 @@ class BunDeckDaemon {
   }
 
   public async stop() {
+    try {
+      (globalThis as any).__bundeckKeypad?.stop?.();
+    } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }
 }

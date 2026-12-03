@@ -895,7 +895,7 @@
 .bundeck .bd-gs-viewport { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: visible; padding: 4px; }
 /* Libre: ancho fijo (columnas Ã 96px + padding 48px), misma mÃ©trica que la
    altura de celda; asÃ­ cada 1Ã1 queda cuadrado en desktop y mÃ³vil. */
-.bundeck .bd-gs-wrap { position: relative; width: calc(var(--bd-c, 5) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) + 48px); max-width: none; min-width: 0; flex: none; display: flex; flex-direction: column; padding: 24px; border-radius: calc(var(--bd-rk) + 12px); background: linear-gradient(180deg, var(--bd-p1), var(--bd-p2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 32px 48px -28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.bundeck .bd-gs-wrap { position: relative; width: calc(var(--bd-c, 5) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) + 48px); max-width: none; min-width: 0; flex: none; margin: 0 auto; display: flex; flex-direction: column; padding: 24px; border-radius: calc(var(--bd-rk) + 12px); background: linear-gradient(180deg, var(--bd-p1), var(--bd-p2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 32px 48px -28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .bundeck .bd-gs-add { display: inline-flex; align-items: center; gap: 6px; }
 .bundeck .bd-gs { width: 100%; min-width: 0; min-height: calc(var(--bd-r, 3) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px))); background-color: transparent; background-image: radial-gradient(circle, rgba(255, 255, 255, 0.2) 1.2px, transparent 1.8px); background-size: var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) var(--bd-gs-unit, calc(var(--bd-ks) + 12px)); background-position: left top; border: 0; border-radius: 12px; padding: 0; }
 .bundeck .bd-gs .grid-stack-item-content { overflow: visible; }
@@ -984,6 +984,9 @@
 .bundeck .bd-stage { position: relative; }
 .bundeck .bd-freenote { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--bd-as); border: 1px solid var(--bd-ac); font-size: 12px; color: var(--bd-ink); }
 .bundeck .bd-freenote svg { color: var(--bd-ac); flex: none; }
+/* Panel libre bloqueado por hardware: disposición fijada en sus ajustes. */
+.bundeck .bd-locknote { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--bd-as); border: 1px dashed var(--bd-ac); font-size: 12px; color: var(--bd-ink); }
+.bundeck .bd-locknote svg { color: var(--bd-ac); flex: none; }
 .bundeck .bd-usel { display: inline-flex; align-items: center; gap: 8px; background: var(--bd-sf); border: 1px solid var(--bd-ln); border-radius: 12px; padding: 2px 4px 2px 12px; min-height: 40px; color: var(--bd-mu); font-size: 13px; }
 .bundeck .bd-usel select { border: 0; background: transparent; color: var(--bd-ink); min-height: 32px; }
 .bundeck .bd-dvwrap { position: relative; }
@@ -1006,6 +1009,7 @@
 .bundeck .bd-dvn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bundeck .bd-dvn small { font: 11px var(--bd-mono); color: var(--bd-mu); }
 .bundeck .bd-dv select { border: 1px solid var(--bd-ln); background: var(--bd-sf); color: var(--bd-ink); width: 158px; flex: none; min-height: 32px; padding: 4px 8px; font-size: 12px; border-radius: 8px; }
+.bundeck .bd-dvpop-ft { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--bd-ln); font-size: 12px; color: var(--bd-mu); }
 .bundeck .bd-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .bundeck .bd-dvs { display: inline-flex; gap: 3px; margin-left: 4px; color: var(--bd-ac); align-items: center; }
 
@@ -1675,3 +1679,91 @@
 .bundeck .bd-dyn-opt:hover { background: var(--bd-bg); }
 .bundeck .bd-dyn-val { font-family: monospace; font-size: 12px; }
 .bundeck .bd-dyn-label, .bundeck .bd-dyn-state { font-size: 11px; color: var(--bd-mu); }
+
+/* — Devices/keypads: fidelidad al mockup (solo interior de la sección) —
+   Acento = el del tema activo (--bd-ac, p. ej. ámbar), SOLO en elementos
+   no-botón (badges, anillos de foco, progreso, punto en vivo).
+   Los .bd-btn.bd-pri siguen blancos (tema). */
+.bundeck {
+  --bd-kb-ac: var(--bd-ac);
+  --bd-kb-ac-soft: var(--bd-as);
+  --bd-kb-ok: #34d399;
+  --bd-kb-ok-soft: rgba(52, 211, 153, 0.12);
+}
+/* Cabecera sticky de sección: [título + descripción | lupa] arriba del área
+   de scroll, con fondo sólido + blur + border-bottom como la barra del
+   mockup. Al pulsar la lupa, la parte superior se expande con animación
+   (grid-rows + opacidad) mostrando la fila del input de búsqueda. */
+.bundeck .bd-sec-head {
+  position: sticky;
+  top: -24px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  /* Sin row-gap: la fila de búsqueda colapsada debe ocupar EXACTAMENTE 0px.
+     El espaciado vertical con ella solo existe cuando está abierta
+     (margin-top en .is-open), para no sumar hueco arriba/abajo en reposo. */
+  row-gap: 0;
+  flex-wrap: wrap;
+  margin: -24px -32px 16px;
+  padding: 14px 32px;
+  background: color-mix(in srgb, var(--bd-sf) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--bd-ln);
+  box-shadow: 0 8px 16px -12px rgba(0, 0, 0, 0.45);
+}
+.bundeck .bd-sec-head__txt { flex: 1 1 auto; min-width: 0; }
+.bundeck .bd-sec-head h2 { font-size: 18px; line-height: 26px; font-weight: 600; margin: 0; }
+.bundeck .bd-sec-head .bd-sub { margin: 2px 0 0; font-size: 12px; }
+.bundeck .bd-sec-head .bd-sec-search-btn { flex: none; }
+.bundeck .bd-sec-head--tool { padding-top: 10px; padding-bottom: 10px; }
+.bundeck .bd-sec-searchrow {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  /* Colapsada = 0px exactos: sin margen, sin padding, sin borde. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  transition: grid-template-rows 0.3s ease, opacity 0.25s ease, margin-top 0.3s ease, visibility 0s linear 0.3s;
+}
+.bundeck .bd-sec-head.is-open .bd-sec-searchrow {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  /* El aire vertical solo cuando está abierta (anima junto al despliegue). */
+  margin-top: 12px;
+  transition: grid-template-rows 0.3s ease, opacity 0.25s ease, margin-top 0.3s ease;
+}
+/* Cinturón y tirantes: ni la fila ni su hijo aportan altura colapsados. */
+.bundeck .bd-sec-head:not(.is-open) .bd-sec-searchrow,
+.bundeck .bd-sec-head:not(.is-open) .bd-sec-searchrow__in {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+}
+.bundeck .bd-sec-searchrow__in {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bd-mu);
+}
+.bundeck .bd-sec-searchrow__in:focus-within { color: var(--bd-ink); }
+.bundeck .bd-sec-searchrow__in svg { flex: none; }
+.bundeck .bd-sec-searchrow__in .bd-inp { flex: 1; min-width: 0; }
+.bundeck .bd-sec-searchrow__in .bd-ibtn { flex: none; }
+/* (La antigua tarjeta separada "Stream Deck Hardware" desapareció: la lista
+   unificada vive en KeypadsPane y los ajustes por dispositivo en
+   DeviceSettingsDialog, cada uno con sus estilos propios.) */
+@media (max-width: 700px) {
+  .bundeck .bd-sec-head { margin: -16px -16px 12px; padding: 12px 16px; top: -16px; }
+}

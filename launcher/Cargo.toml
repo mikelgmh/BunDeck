@@ -17,6 +17,10 @@ path = "src/updater_bin.rs"
 name = "bundeck-spotify-auth"
 path = "src/spotify_auth_bin.rs"
 
+[[bin]]
+name = "bundeck-input"
+path = "src/input_main.rs"
+
 [dependencies]
 ureq = { version = "3", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
@@ -42,6 +46,10 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Backend del helper `bundeck-input` en Linux (solo se compila/enlaza allí).
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.12"
 
 [build-dependencies]
 # Incrusta icon.ico en el exe (barra de tareas / Alt-Tab / marco nativo).
