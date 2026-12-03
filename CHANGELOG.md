@@ -1,3 +1,17 @@
+# [1.37.0](https://github.com/mikelgmh/BunDeck/compare/v1.36.1...v1.37.0) (2026-12-03)
+
+
+### Bug Fixes
+
+* **launcher:** adapt evdev 0.12 API in linux mouse detection ([e973f02](https://github.com/mikelgmh/BunDeck/commit/e973f02fee1c2d2237fa495994cd01df2da3c4a3))
+
+
+### Features
+
+* **devices:** per-device add page button for hardware keypads ([6927625](https://github.com/mikelgmh/BunDeck/commit/692762594ac60549e2574b9813b93f55dbdbb524))
+* **keypads:** hardware keypad support via bundeck-input helper ([7b9aee5](https://github.com/mikelgmh/BunDeck/commit/7b9aee5f3df5df93678d90c3c0d66243cec30b6d))
+* system notifications, atomic schema params, sticky Actions header ([33d0228](https://github.com/mikelgmh/BunDeck/commit/33d0228e37639a9230c40c22c5341b2bfb14330c))
+
 ## [1.36.1](https://github.com/mikelgmh/BunDeck/compare/v1.36.0...v1.36.1) (2026-12-02)
 
 
