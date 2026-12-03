@@ -266,7 +266,11 @@ const keypads = computed(() => {
   return [...seen.values()]
 })
 const permEntries = computed(() =>
-  Object.entries(permissions.value ?? {}).map(([area, status]) => ({ area, status })),
+  // El estado interno del hook WH_KEYBOARD_LL del helper no se muestra:
+  // es ruido en Ajustes > Hardware (solo importan los permisos del SO).
+  Object.entries(permissions.value ?? {})
+    .filter(([area]) => String(area ?? '').toLowerCase() !== 'hook')
+    .map(([area, status]) => ({ area, status })),
 )
 
 const transportName = (tr: unknown): string => {
@@ -868,7 +872,7 @@ defineExpose({ refresh, openById })
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--bd-kb-ac-soft, rgba(99, 102, 241, 0.14));
-  color: #a5b4fc;
+  color: var(--bd-kb-ac, #6366f1);
   white-space: nowrap;
 }
 .bd-kp-tag {

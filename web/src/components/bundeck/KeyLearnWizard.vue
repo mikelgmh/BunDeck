@@ -1466,7 +1466,7 @@ defineExpose({ show })
   font-weight: 600;
   border-color: color-mix(in srgb, var(--bd-kb-ac, #6366f1) 45%, transparent);
   background: var(--bd-kb-ac-soft, rgba(99, 102, 241, 0.1));
-  color: #a5b4fc;
+  color: var(--bd-kb-ac, #6366f1);
 }
 .bd-keylearn-steps li.is-active span {
   background: var(--bd-kb-ac, #6366f1);
@@ -1751,7 +1751,7 @@ defineExpose({ show })
   padding: 4px 10px;
   border-radius: 8px;
   background: var(--bd-kb-ac-soft, rgba(99, 102, 241, 0.14));
-  color: #a5b4fc;
+  color: var(--bd-kb-ac, #6366f1);
   white-space: nowrap;
 }
 .bd-keylearn-wait {
@@ -1884,7 +1884,7 @@ defineExpose({ show })
   font-size: 11px;
   opacity: 0.55;
 }
-.bd-keylearn-cell.is-selected .bd-keylearn-empty { opacity: 1; color: #a5b4fc; }
+.bd-keylearn-cell.is-selected .bd-keylearn-empty { opacity: 1; color: var(--bd-kb-ac, #6366f1); }
 .bd-keylearn-size {
   font-size: 10px;
   opacity: 0.6;
