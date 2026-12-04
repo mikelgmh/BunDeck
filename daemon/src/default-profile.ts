@@ -25,8 +25,9 @@
  * - El locale efectivo sale de `resolveSeedLocale`: ajuste
  *   `ui.language` (que el front persiste vía `POST /api/v1/settings` al
  *   cambiar el idioma en Ajustes; se acepta también `ui.locale` heredado)
- *   → locale del SO (`LANG`/`Intl`) → `'es'` (legado: el seed siempre fue
- *   español). `ensureDefaultProfile(db, { locale })` permite forzarlo
+ *   → locale del SO (`LANG`/`Intl`) → `'en'` (por defecto; issue #3: en
+ *   instalaciones en inglés el seed ya no sale en español).
+ *   `ensureDefaultProfile(db, { locale })` permite forzarlo
  *   (tests y reseteo).
  * - Los specs se construyen en español (fuente) y `buildSeedSpecs(locale)`
  *   los traduce al inglés con el dict `SEED_EN` (coincidencia exacta de
@@ -100,7 +101,7 @@ type SettingReader = { getSetting(key: string): string | null | undefined };
 
 /**
  * Resuelve el locale del seed: ajuste `ui.language`/`ui.locale` → locale
- * del SO (`LANG`/`LC_ALL`/`Intl`) → `'es'` (legado).
+ * del SO (`LANG`/`LC_ALL`/`Intl`) → `'en'` (por defecto, issue #3).
  */
 export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
   try {
@@ -118,8 +119,8 @@ export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
   try {
     const hit = normalizeSeedLocale(Intl.DateTimeFormat().resolvedOptions().locale);
     if (hit) return hit;
-  } catch { /* sin Intl: legado */ }
-  return 'es';
+  } catch { /* sin Intl: inglés por defecto */ }
+  return 'en';
 }
 
 /**

@@ -2,8 +2,9 @@
 //!
 //! Idioma efectivo: ① `ui.language` del daemon si la API responde →
 //! ② fichero local junto a `launcher-update.log` → ③ locale del SO.
-//! Los logs internos quedan en inglés/español fijos según cada módulo
-//! (no se duplican): aquí solo viven textos visibles para el usuario.
+//! Los logs de `monitor`/`shortcuts` que se muestran en el panel y en
+//! stderr también usan estas claves (`log.*`): antes estaban fijos en
+//! español (issue #3).
 
 use std::sync::OnceLock;
 
@@ -416,6 +417,70 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "dlg.dev_no_close") => {
             "Se detuvo el daemon, pero no se pudo cerrar el servidor de desarrollo en :4321. El panel seguirá disponible y usará los servicios que respondan."
         }
+        // Logs de arranque/sondeo (panel + stderr). Issue #3: antes fijos
+        // en español; ahora siguen el idioma efectivo.
+        (Lang::En, "log.zombie_mismatch") => {
+            "Zombie detected: the API answers v{installed} but the active one is v{expected}; restarting the correct daemon."
+        }
+        (Lang::Es, "log.zombie_mismatch") => {
+            "Zombie detectado: la API responde v{installed} pero la activa es v{expected}; reiniciando daemon correcto."
+        }
+        (Lang::En, "log.daemon_online") => "Daemon already online, not spawning.",
+        (Lang::Es, "log.daemon_online") => "Daemon ya en línea, no se spawnea.",
+        (Lang::En, "log.starting_daemon_dev") => "Starting daemon: {bun} run {entry} (cwd {cwd})",
+        (Lang::Es, "log.starting_daemon_dev") => "Arrancando daemon: {bun} run {entry} (cwd {cwd})",
+        (Lang::En, "log.daemon_spawned") => "Daemon spawned (pid {pid}).",
+        (Lang::Es, "log.daemon_spawned") => "Daemon spawneado (pid {pid}).",
+        (Lang::En, "log.daemon_spawn_failed") => "Could not spawn the daemon with {bun}: {error}",
+        (Lang::Es, "log.daemon_spawn_failed") => "No se pudo spawnear el daemon con {bun}: {error}",
+        (Lang::En, "log.starting_daemon_installed") => "Starting installed daemon: {exe}",
+        (Lang::Es, "log.starting_daemon_installed") => "Arrancando daemon instalado: {exe}",
+        (Lang::En, "log.daemon_start_failed") => "Could not start {exe}: {error}",
+        (Lang::Es, "log.daemon_start_failed") => "No se pudo arrancar {exe}: {error}",
+        (Lang::En, "log.no_daemon") => {
+            "No daemon in sight: neither sources (daemon/src/server.ts) nor bundeck-daemon next to the launcher."
+        }
+        (Lang::Es, "log.no_daemon") => {
+            "Sin daemon a la vista: ni fuentes (daemon/src/server.ts) ni bundeck-daemon junto al launcher."
+        }
+        (Lang::En, "log.frontend_dev_online") => "Dev frontend already online (:4321), not spawning.",
+        (Lang::Es, "log.frontend_dev_online") => "Frontend dev ya en línea (:4321), no se spawnea.",
+        (Lang::En, "log.frontend_embedded_online") => "Embedded frontend already online, not spawning.",
+        (Lang::Es, "log.frontend_embedded_online") => "Frontend embebido ya en línea, no se spawnea.",
+        (Lang::En, "log.no_dev_root") => "No dev-root: the embedded frontend comes back with the daemon.",
+        (Lang::Es, "log.no_dev_root") => "Sin dev-root: el frontend embebido vuelve con el daemon.",
+        (Lang::En, "log.no_web_package") => "No web/package.json in dev-root: cannot start Astro.",
+        (Lang::Es, "log.no_web_package") => "Sin web/package.json en el dev-root: no se puede arrancar Astro.",
+        (Lang::En, "log.starting_frontend_dev") => "Starting dev frontend: {bun} run dev:web (cwd {cwd})",
+        (Lang::Es, "log.starting_frontend_dev") => "Arrancando frontend dev: {bun} run dev:web (cwd {cwd})",
+        (Lang::En, "log.frontend_dev_spawned") => "Dev frontend spawned (pid {pid}).",
+        (Lang::Es, "log.frontend_dev_spawned") => "Frontend dev spawneado (pid {pid}).",
+        (Lang::En, "log.frontend_dev_spawn_failed") => "Could not spawn the dev frontend with {bun}: {error}",
+        (Lang::Es, "log.frontend_dev_spawn_failed") => "No se pudo spawnear el frontend dev con {bun}: {error}",
+        (Lang::En, "log.shortcuts_unsupported") => {
+            "[shortcuts] global shortcuts not supported on this OS; in-app web shortcuts still work while the window is focused."
+        }
+        (Lang::Es, "log.shortcuts_unsupported") => {
+            "[shortcuts] atajos globales no soportados en este SO; los atajos in-app de la web siguen funcionando con la ventana enfocada."
+        }
+        (Lang::En, "log.shortcut_hotkey_window_failed") => "[shortcuts] could not create the hotkey window",
+        (Lang::Es, "log.shortcut_hotkey_window_failed") => "[shortcuts] no se pudo crear la ventana de hotkeys",
+        (Lang::En, "log.shortcut_register_failed") => "[shortcuts] could not register {id} (in use by another app?)",
+        (Lang::Es, "log.shortcut_register_failed") => "[shortcuts] no se pudo registrar {id} (¿en uso por otra app?)",
+        (Lang::En, "log.shortcut_trigger_rejected") => "[shortcuts] the daemon rejected the trigger for {id}",
+        (Lang::Es, "log.shortcut_trigger_rejected") => "[shortcuts] el daemon no aceptó el trigger de {id}",
+        (Lang::En, "log.stale_binary") => {
+            "binary on disk does not match active.json — reinstall (running v{installed}, active v{expected})"
+        }
+        (Lang::Es, "log.stale_binary") => {
+            "el binario en disco no corresponde a active.json — reinstalar (en uso v{installed}, activa v{expected})"
+        }
+        (Lang::En, "log.stale_status") => {
+            "ghost version: {msg} — not opening the panel against an old daemon. Reinstall BunDeck."
+        }
+        (Lang::Es, "log.stale_status") => {
+            "versión fantasma: {msg} — no se abre el panel contra un daemon viejo. Reinstala BunDeck."
+        }
         _ => "",
     }
 }
@@ -536,6 +601,27 @@ mod tests {
             "dlg.dev_no_astro",
             "dlg.dev_not_bundeck",
             "dlg.dev_no_close",
+            "log.zombie_mismatch",
+            "log.daemon_online",
+            "log.starting_daemon_dev",
+            "log.daemon_spawned",
+            "log.daemon_spawn_failed",
+            "log.starting_daemon_installed",
+            "log.daemon_start_failed",
+            "log.no_daemon",
+            "log.frontend_dev_online",
+            "log.frontend_embedded_online",
+            "log.no_dev_root",
+            "log.no_web_package",
+            "log.starting_frontend_dev",
+            "log.frontend_dev_spawned",
+            "log.frontend_dev_spawn_failed",
+            "log.shortcuts_unsupported",
+            "log.shortcut_hotkey_window_failed",
+            "log.shortcut_register_failed",
+            "log.shortcut_trigger_rejected",
+            "log.stale_binary",
+            "log.stale_status",
         ];
         for key in keys {
             let en = get_in(Lang::En, key);
