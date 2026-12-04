@@ -179,10 +179,7 @@ pub fn start_shortcuts() {
         imp::run();
         #[cfg(not(windows))]
         {
-            eprintln!(
-                "[shortcuts] atajos globales no soportados en este SO; \
-                 los atajos in-app de la web siguen funcionando con la ventana enfocada."
-            );
+            eprintln!("{}", crate::strings::get("log.shortcuts_unsupported"));
         }
     });
 }
@@ -239,7 +236,7 @@ mod imp {
             )
             .unwrap_or(HWND(null_mut()));
             if hwnd.0.is_null() {
-                eprintln!("[shortcuts] no se pudo crear la ventana de hotkeys");
+                eprintln!("{}", crate::strings::get("log.shortcut_hotkey_window_failed"));
                 return;
             }
 
@@ -273,7 +270,11 @@ mod imp {
                                 registered.insert(id.to_string(), *hk);
                             } else {
                                 eprintln!(
-                                    "[shortcuts] no se pudo registrar {id} (¿en uso por otra app?)"
+                                    "{}",
+                                    crate::strings::format(
+                                        "log.shortcut_register_failed",
+                                        &[("id", id)]
+                                    )
                                 );
                             }
                         }
@@ -292,7 +293,13 @@ mod imp {
                             .map(|s| s.to_string());
                         if let Some(id) = hit {
                             if registered.contains_key(&id) && !super::post_trigger(&id) {
-                                eprintln!("[shortcuts] el daemon no aceptó el trigger de {id}");
+                                eprintln!(
+                                    "{}",
+                                    crate::strings::format(
+                                        "log.shortcut_trigger_rejected",
+                                        &[("id", &id)]
+                                    )
+                                );
                             }
                         }
                     } else {

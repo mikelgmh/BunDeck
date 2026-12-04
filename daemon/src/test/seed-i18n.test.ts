@@ -4,7 +4,7 @@
  * - `buildSeedSpecs('es'|'en')`: nombres de páginas, descripciones,
  *   labels, textTop/Bottom y textos demo salen en el locale pedido.
  * - `resolveSeedLocale`: ajuste `ui.language` (y `ui.locale` heredado) →
- *   locale del SO → `'es'`.
+ *   locale del SO → `'en'`.
  * - `ensureDefaultProfile`: respeta el locale guardado; cambiar el idioma
  *   NO re-traduce ni duplica páginas ni pisa personalizaciones (labels
  *   custom, perfiles propios, renombres manuales).

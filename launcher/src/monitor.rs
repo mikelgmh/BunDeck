@@ -284,10 +284,12 @@ pub fn mismatch_respawn_allowed(streak: u32) -> bool {
 }
 
 /// Mensaje al agotar los respawns (va a `launcher-update.log`): literal
-/// exigido más current/active para el diagnóstico.
+/// de diagnóstico más current/active. Localizado (issue #3); los tests
+/// solo exigen las versiones, no el idioma.
 pub fn stale_binary_message(expected: &str, installed: &str) -> String {
-    format!(
-        "el binario en disco no corresponde a active.json — reinstalar (en uso v{installed}, activa v{expected})"
+    crate::strings::format(
+        "log.stale_binary",
+        &[("installed", installed), ("expected", expected)],
     )
 }
 
@@ -309,12 +311,10 @@ pub fn dashboard_open_allowed(expected: Option<&str>, installed: Option<&str>) -
 
 /// Error para `update-status.json` cuando el gate fail-loud está activo:
 /// el front (`/api/v1/update/status` → `download.error`) lo muestra en vez
-/// de declarar éxito silencioso contra un daemon viejo.
+/// de declarar éxito silencioso contra un daemon viejo. Localizado.
 pub fn stale_status_error(expected: &str, installed: &str) -> String {
-    format!(
-        "versión fantasma: {} — no se abre el panel contra un daemon viejo. Reinstala BunDeck.",
-        stale_binary_message(expected, installed)
-    )
+    let msg = stale_binary_message(expected, installed);
+    crate::strings::format("log.stale_status", &[("msg", &msg)])
 }
 
 /// Espera a que API + frontend embebido respondan Ok (para no abrir el
@@ -355,15 +355,17 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         let expected = expected_daemon_version();
         let installed = installed_version();
         if daemon_needs_respawn_for_mismatch(expected.as_deref(), installed.as_deref()) {
-            log.push(format!(
-                "Zombie detectado: la API responde v{} pero la activa es v{}; reiniciando daemon correcto.",
-                installed.as_deref().unwrap_or("?"),
-                expected.as_deref().unwrap_or("?")
+            log.push(crate::strings::format(
+                "log.zombie_mismatch",
+                &[
+                    ("installed", installed.as_deref().unwrap_or("?")),
+                    ("expected", expected.as_deref().unwrap_or("?")),
+                ],
             ));
             let _ = shutdown_daemon();
             wait_for_api_down();
         } else {
-            log.push("Daemon ya en línea, no se spawnea.".to_string());
+            log.push(crate::strings::get("log.daemon_online").to_string());
             return (log, false);
         }
     }
@@ -379,11 +381,13 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         let entry = root.join("daemon").join("src").join("server.ts");
         if entry.exists() {
             let bun = host_bun();
-            log.push(format!(
-                "Arrancando daemon: {} run {} (cwd {})",
-                bun,
-                entry.display(),
-                root.display()
+            log.push(crate::strings::format(
+                "log.starting_daemon_dev",
+                &[
+                    ("bun", &bun),
+                    ("entry", &entry.display().to_string()),
+                    ("cwd", &root.display().to_string()),
+                ],
             ));
             let mut cmd = std::process::Command::new(&bun);
             cmd.arg("run")
@@ -405,18 +409,27 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
             match cmd.spawn()
             {
                 Ok(child) => {
-                    log.push(format!("Daemon spawneado (pid {}).", child.id()));
+                    log.push(crate::strings::format(
+                        "log.daemon_spawned",
+                        &[("pid", &child.id().to_string())],
+                    ));
                     return (log, true);
                 }
                 Err(e) => {
-                    log.push(format!("No se pudo spawnear el daemon con {bun}: {e}"));
+                    log.push(crate::strings::format(
+                        "log.daemon_spawn_failed",
+                        &[("bun", &bun), ("error", &e.to_string())],
+                    ));
                     return (log, false);
                 }
             }
         }
     }
     if let Some(exe) = find_installed_daemon() {
-        log.push(format!("Arrancando daemon instalado: {}", exe.display()));
+        log.push(crate::strings::format(
+            "log.starting_daemon_installed",
+            &[("exe", &exe.display().to_string())],
+        ));
         let mut cmd = std::process::Command::new(&exe);
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -432,16 +445,22 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         match cmd.spawn()
         {
             Ok(child) => {
-                log.push(format!("Daemon spawneado (pid {}).", child.id()));
+                log.push(crate::strings::format(
+                    "log.daemon_spawned",
+                    &[("pid", &child.id().to_string())],
+                ));
                 return (log, true);
             }
             Err(e) => {
-                log.push(format!("No se pudo arrancar {}: {e}", exe.display()));
+                log.push(crate::strings::format(
+                    "log.daemon_start_failed",
+                    &[("exe", &exe.display().to_string()), ("error", &e.to_string())],
+                ));
                 return (log, false);
             }
         }
     }
-    log.push("Sin daemon a la vista: ni fuentes (daemon/src/server.ts) ni bundeck-daemon junto al launcher.".to_string());
+    log.push(crate::strings::get("log.no_daemon").to_string());
     (log, false)
 }
 
@@ -454,24 +473,24 @@ pub fn ensure_frontend_dev_spawned() -> (Vec<String>, bool) {
     let (snap, is_astro) = check_frontend(frontend_port());
     if snap.state == State::Ok {
         if is_astro {
-            log.push("Frontend dev ya en línea (:4321), no se spawnea.".to_string());
+            log.push(crate::strings::get("log.frontend_dev_online").to_string());
         } else {
-            log.push("Frontend embebido ya en línea, no se spawnea.".to_string());
+            log.push(crate::strings::get("log.frontend_embedded_online").to_string());
         }
         return (log, false);
     }
     let Some(root) = find_dev_root() else {
-        log.push("Sin dev-root: el frontend embebido vuelve con el daemon.".to_string());
+        log.push(crate::strings::get("log.no_dev_root").to_string());
         return (log, false);
     };
     if !root.join("web").join("package.json").exists() {
-        log.push("Sin web/package.json en el dev-root: no se puede arrancar Astro.".to_string());
+        log.push(crate::strings::get("log.no_web_package").to_string());
         return (log, false);
     }
     let bun = host_bun();
-    log.push(format!(
-        "Arrancando frontend dev: {bun} run dev:web (cwd {})",
-        root.display()
+    log.push(crate::strings::format(
+        "log.starting_frontend_dev",
+        &[("bun", &bun), ("cwd", &root.display().to_string())],
     ));
     let mut cmd = std::process::Command::new(&bun);
     cmd.arg("run")
@@ -484,12 +503,16 @@ pub fn ensure_frontend_dev_spawned() -> (Vec<String>, bool) {
     hide_console(&mut cmd);
     match cmd.spawn() {
         Ok(child) => {
-            log.push(format!("Frontend dev spawneado (pid {}).", child.id()));
+            log.push(crate::strings::format(
+                "log.frontend_dev_spawned",
+                &[("pid", &child.id().to_string())],
+            ));
             (log, true)
         }
         Err(e) => {
-            log.push(format!(
-                "No se pudo spawnear el frontend dev con {bun}: {e}"
+            log.push(crate::strings::format(
+                "log.frontend_dev_spawn_failed",
+                &[("bun", &bun), ("error", &e.to_string())],
             ));
             (log, false)
         }
@@ -1099,14 +1122,19 @@ mod tests {
         // Al llegar al tope: basta de respawnear en silencio.
         assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS));
         assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS + 10));
-        // El mensaje lleva el literal exigido más current/active.
+        // El mensaje es localizado (issue #3): solo se exige que lleve
+        // current/active más la frase del idioma efectivo o de ambos.
         let msg = stale_binary_message("1.33.0", "1.30.0");
-        assert!(
-            msg.contains("el binario en disco no corresponde a active.json — reinstalar"),
-            "mensaje literal: {msg}"
-        );
         assert!(msg.contains("1.33.0"), "activa: {msg}");
         assert!(msg.contains("1.30.0"), "en uso: {msg}");
+        assert!(
+            msg.contains("active.json"),
+            "menciona active.json: {msg}"
+        );
+        // Paridad EN/ES de la plantilla.
+        let en = crate::strings::get_in(crate::strings::Lang::En, "log.stale_binary");
+        let es = crate::strings::get_in(crate::strings::Lang::Es, "log.stale_binary");
+        assert!(en.contains("active.json") && es.contains("active.json"));
     }
 
     #[test]
@@ -1126,12 +1154,9 @@ mod tests {
         // Mismatch = API rancia: no abrir ni servir como conectada.
         assert!(!dashboard_open_allowed(Some("1.33.0"), Some("1.30.0")));
 
-        // El error de estado lleva el literal del gate más el contexto.
+        // El error de estado es localizado (issue #3): lleva el contexto
+        // del gate más las versiones.
         let err = stale_status_error("1.33.0", "1.30.0");
-        assert!(
-            err.contains("el binario en disco no corresponde a active.json — reinstalar"),
-            "literal del gate: {err}"
-        );
         assert!(err.contains("1.33.0"), "activa: {err}");
         assert!(err.contains("1.30.0"), "en uso: {err}");
     }
