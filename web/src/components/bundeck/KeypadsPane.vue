@@ -47,7 +47,7 @@
         <span class="bd-kp-live-dot" aria-hidden="true"></span>
         <b>{{ t('keypad.connectedLive') }}</b>
         <span class="bd-kp-count">{{ t('keypad.devicesN', { n: unifiedRows.length }) }}</span>
-        <button class="bd-btn bd-kp-refresh" data-cy="keypad-refresh" :disabled="loadingKb" @click="refresh">
+        <button class="bd-btn bd-kp-refresh" data-cy="keypad-refresh" :disabled="loadingKb" @click="() => refresh({ reconnect: true })">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           {{ t('keypad.refresh') }}
         </button>
@@ -200,6 +200,7 @@ import {
   type PermStatus,
   type ReqFn,
 } from '../../composables/useKeypads'
+import { conflictKind } from '../../composables/useStreamDeckConflict'
 import type { LogicalDevice } from '../../composables/useDevices'
 
 const DeviceSettingsDialog = defineAsyncComponent(() => import('./DeviceSettingsDialog.vue'))
@@ -501,7 +502,7 @@ const notifyDevicesChanged = () => {
   }
 }
 
-const refresh = async (): Promise<void> => {
+const refresh = async (opts?: { reconnect?: boolean }): Promise<void> => {
   loadingKb.value = true
   kbError.value = ''
   try {
@@ -535,6 +536,27 @@ const refresh = async (): Promise<void> => {
     keyboards.value = kb.keyboards
     helper.value = kb.helper
     permissions.value = kb.permissions ?? {}
+    // Refresco manual (botón Re-escanear): si ya no hay app oficial que
+    // bloquee pero el deck sigue desconectado (HID ocupado / USB aún no
+    // listo), reintentar POST /connect una vez y releer el status. Solo
+    // manual (opts.reconnect): los refrescos de fondo/WS no reconectan.
+    if (opts?.reconnect && sdStatus && typeof sdStatus === 'object') {
+      try {
+        const kind = conflictKind(sdStatus as any)
+        if ((kind === 'none' || kind === 'hid-busy') && !(sdStatus as any).isConnected) {
+          await req('/devices/streamdeck/connect', {
+            method: 'POST',
+            body: JSON.stringify({}),
+          }).catch(() => null)
+          const st2 = await req('/devices/streamdeck/status').catch(() => null)
+          if (st2 && typeof st2 === 'object') {
+            const anySt2 = st2 as any
+            if (typeof anySt2.connectedDevice === 'string') connectedSdPath.value = anySt2.connectedDevice
+            notifyDevicesChanged()
+          }
+        }
+      } catch { /* el siguiente refresco lo reintenta */ }
+    }
   } catch (e) {
     kbError.value = e instanceof Error ? e.message : String(e)
   } finally {

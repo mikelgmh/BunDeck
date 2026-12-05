@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest'
-import { shouldShowConflictDialog } from './useStreamDeckConflict'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import {
+  shouldShowConflictDialog,
+  shouldShowHidBusyNotice,
+  conflictKind,
+  requestReconnectDevice,
+} from './useStreamDeckConflict'
 
 describe('useStreamDeckConflict', () => {
   it('muestra el diálogo solo cuando hay proceso oficial vivo', () => {
@@ -30,5 +35,88 @@ describe('useStreamDeckConflict', () => {
         conflict: { processes: [{ name: 'Stream Deck', pid: null }] } as any,
       })
     ).toBe(true)
+  })
+
+  it('aviso HID solo sin proceso oficial (mutuamente excluyente con el diálogo)', () => {
+    expect(shouldShowHidBusyNotice(null)).toBe(false)
+    expect(shouldShowHidBusyNotice({})).toBe(false)
+    expect(
+      shouldShowHidBusyNotice({ conflict: { detected: false, processes: [], hidBusyHint: false, reason: 'none' } })
+    ).toBe(false)
+    // HID ocupado sin proceso → aviso no bloqueante.
+    expect(
+      shouldShowHidBusyNotice({ conflict: { detected: false, processes: [], hidBusyHint: true, reason: 'hid-busy' } })
+    ).toBe(true)
+    // Basta el reason aunque el hint falte (payload parcial).
+    expect(shouldShowHidBusyNotice({ conflict: { reason: 'hid-busy' } } as any)).toBe(true)
+    // Con proceso oficial no hay aviso HID (manda el diálogo bloqueante).
+    expect(
+      shouldShowHidBusyNotice({
+        conflict: {
+          detected: true,
+          processes: [{ name: 'StreamDeck.exe', pid: 1 }],
+          hidBusyHint: true,
+          reason: 'both',
+        },
+      })
+    ).toBe(false)
+    expect(
+      shouldShowHidBusyNotice({ conflict: { processes: [{ name: 'Stream Deck', pid: null }] } } as any)
+    ).toBe(false)
+  })
+
+  it('conflictKind clasifica para la UI', () => {
+    expect(conflictKind(null)).toBe('none')
+    expect(conflictKind({ conflict: { detected: false, processes: [], hidBusyHint: false, reason: 'none' } })).toBe(
+      'none'
+    )
+    expect(
+      conflictKind({ conflict: { detected: false, processes: [], hidBusyHint: true, reason: 'hid-busy' } })
+    ).toBe('hid-busy')
+    expect(
+      conflictKind({ conflict: { detected: true, processes: [{ name: 'StreamDeck.exe', pid: 7 }] } } as any)
+    ).toBe('process')
+    expect(
+      conflictKind({
+        conflict: {
+          detected: true,
+          processes: [{ name: 'StreamDeck.exe', pid: 7 }],
+          hidBusyHint: true,
+          reason: 'both',
+        },
+      })
+    ).toBe('both')
+  })
+
+  describe('requestReconnectDevice', () => {
+    const fetchMock = vi.fn()
+    beforeEach(() => {
+      fetchMock.mockReset()
+      vi.stubGlobal('fetch', fetchMock)
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('hace POST /connect y devuelve el estado', async () => {
+      fetchMock.mockImplementation(async (url: string) => {
+        const u = String(url)
+        if (u.endsWith('/config')) return { ok: false, status: 404, json: async () => ({}) } as any
+        if (u.endsWith('/devices/streamdeck/connect')) {
+          return { ok: true, status: 200, json: async () => ({ success: true, connectedDevice: 'hid-1' }) } as any
+        }
+        throw new Error(`fetch inesperado: ${u}`)
+      })
+      // Módulo fresco para no heredar el cachedApiBase de otros tests.
+      vi.resetModules()
+      const mod = await import('./useStreamDeckConflict')
+      const res = await mod.requestReconnectDevice()
+      expect(res).toEqual({ success: true, connectedDevice: 'hid-1' })
+      const connectCall = fetchMock.mock.calls.find(([u, init]: any[]) =>
+        String(u).endsWith('/devices/streamdeck/connect')
+      )
+      expect(connectCall).toBeDefined()
+      expect(connectCall![1]?.method).toBe('POST')
+    })
   })
 })

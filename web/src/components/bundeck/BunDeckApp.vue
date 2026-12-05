@@ -612,7 +612,7 @@
 
     <IosWarningDialog />
 
-    <StreamDeckConflictDialog />
+    <StreamDeckConflictDialog ref="sdConflictDialog" />
 
     <WelcomeDialog ref="welcomeDialog" @imported="loadProfiles().catch(() => {})" />
 
@@ -864,6 +864,7 @@ const {
   removeAction, reorderActions, updateActionParameter, createProfile, updateProfile, deleteProfile,
   selectPage, createPage, deletePage, updatePage, changeGridSize, handleSwap,
   debouncedSave, cleanup, updateStreamDeckButtons, connectWebSocket,
+  apiRequest,
   isChangingButton, isSaving, loadPlugins,
   pluginsDetailed, marketplace, pluginsLoading, loadMarketplace,
   setPluginEnabled, removePlugin, reloadPlugin, rollbackPlugin, updatePlugin,
@@ -1150,9 +1151,16 @@ const onIconPick = async (name: string) => {
       }
     }
     // El icono Lucide sustituye a la imagen personalizada (la imagen manda
-    // en el pintado, así que convivir confundiría).
-    if (buttonConfig.value.iconImage) onUpdateField('iconImage', '')
-    onUpdateField('icon', name)
+    // en el pintado, así que convivir confundiría). Mutación única + bump +
+    // guardado inmediato: sin esto el icono dependía del autoguardado
+    // (800 ms) y re-clicar la tecla/cambiar antes perdía el icono (stale).
+    buttonConfig.value = {
+      ...buttonConfig.value,
+      ...(buttonConfig.value.iconImage ? { iconImage: '' } : {}),
+      icon: name,
+    }
+    bumpConfigVersion()
+    await saveButtonConfig()
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
   }
@@ -1909,6 +1917,14 @@ const onDevicesChanged = async () => {
   try {
     await devStore.loadDevices()
     if (selectedProfile.value) await devStore.loadAssignments(selectedProfile.value)
+  } catch { /* noop */ }
+  try {
+    await refreshDeviceStatus()
+  } catch { /* noop */ }
+  // El diálogo de conflicto es autónomo (sondeo 5 s), pero ante un cambio de
+  // dispositivos se re-sondea ya para mostrar/ocultar sin esperar al tick.
+  try {
+    await sdConflictDialog.value?.refresh()
   } catch { /* noop */ }
 }
 const onPageBlockedMsg = (e: Event) => {
@@ -3128,13 +3144,14 @@ const onRevokeMcpToken = async (id: string) => {
 
 // Estado del StreamDeck físico (selector + repintado viven en Ajustes → Dispositivo)
 const deviceConnected = ref(false)
+// Diálogo de conflicto con la app oficial: se sondea solo y se muestra en
+// cuanto el daemon ve el proceso (o el HID ocupado); aquí se guarda la ref
+// para re-sondear tras montar y ante `bundeck:devices-changed`.
+const sdConflictDialog = ref<{ refresh: () => Promise<void> } | null>(null)
 const refreshDeviceStatus = async () => {
   try {
-    const res = await fetch(`${API_BASE.value}/devices/streamdeck/status`)
-    if (res.ok) {
-      const st = await res.json()
-      deviceConnected.value = !!st.isConnected
-    }
+    const st = await apiRequest('/devices/streamdeck/status')
+    deviceConnected.value = !!st.isConnected
   } catch {
     deviceConnected.value = false
   }
@@ -3434,6 +3451,12 @@ onMounted(async () => {
   loadMcpTokens().catch(() => {})
   loadMcpScopes().catch(() => {})
   refreshDeviceStatus().catch(() => {})
+  // El diálogo de conflicto se auto-muestra al montar (sondea el status);
+  // este re-sondeo explícito cubre el caso en que el status del arranque ya
+  // traía conflicto y el diálogo aún no había pintado su primer tick.
+  try {
+    await sdConflictDialog.value?.refresh()
+  } catch { /* el diálogo reintenta en su siguiente tick */ }
   connectWebSocket()
   // WebRTC P2P en túnel: intenta en background sin bloquear la carga (el
   // transporte relay sigue funcionando aunque P2P falle por NAT).

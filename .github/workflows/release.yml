@@ -169,8 +169,17 @@ jobs:
   build:
     needs: [test, launcher-tests, release-version]
     strategy:
+      # fail-fast:false como en launcher-tests: si un runner falla de forma
+      # transitoria (p.ej. macOS arm64 con "capacity constraints", run
+      # 47403810091: el job nunca adquirió runner → cancelado → release
+      # skipped), los otros dos publican sus artefactos igual y basta con
+      # re-ejecutar el job fallido en vez de reconstruir todo.
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-15 pineado en vez del flotante macos-latest: evita
+        # migraciones sorpresa de imagen en mitad de una ventana de
+        # capacidad justa de los runners arm64 de GitHub.
+        os: [ubuntu-latest, windows-latest, macos-15]
         include:
           - os: ubuntu-latest
             target: linux-x64
@@ -180,7 +189,7 @@ jobs:
             target: windows-x64
             ext: .exe
             installer: true
-          - os: macos-latest
+          - os: macos-15
             target: darwin-x64
             ext: ""
             installer: false
