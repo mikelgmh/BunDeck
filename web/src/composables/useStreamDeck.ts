@@ -1830,7 +1830,10 @@ export function useStreamDeck() {
     // Save current button before switching (solo si el usuario editó el
     // draft desde la última selección/guardado; comparar contra la fila de
     // BD era inválido porque el draft está normalizado y la BD no).
-    if (selectedButton.value !== null && selectedButton.value !== position) {
+    // Incluye re-seleccionar la MISMA posición: el icono base ahora se
+    // guarda inmediato, pero si quedara un draft sucio (<800 ms) debe
+    // persistir también al re-clicar la tecla, no solo al cambiar.
+    if (selectedButton.value !== null) {
       const currentButton = getButton(selectedButton.value)
       if (currentButton) {
         if (isButtonConfigDirty()) {
@@ -3342,6 +3345,7 @@ export function useStreamDeck() {
     getButtonStyle,
 
     // Functions
+    apiRequest,
     connectWebSocket,
     loadProfiles,
     loadProfile,
