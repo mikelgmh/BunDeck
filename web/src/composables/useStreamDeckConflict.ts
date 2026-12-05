@@ -36,6 +36,36 @@ export function shouldShowConflictDialog(
   return Array.isArray(c.processes) && c.processes.length > 0
 }
 
+/** Aviso no bloqueante HID ocupado: sin proceso oficial pero el HID no
+ *  enumera nada (USB aún no listo / app oficial recién cerrada). Puro y
+ *  testeable. Excluye el caso con proceso (ese lo cubre el diálogo). */
+export function shouldShowHidBusyNotice(
+  status: StreamDeckStatusWithConflict | null | undefined
+): boolean {
+  const c = status?.conflict
+  if (!c) return false
+  if (c.detected === true) return false
+  if (Array.isArray(c.processes) && c.processes.length > 0) return false
+  if ((c as { reason?: unknown }).reason === 'hid-busy') return true
+  return (c as { hidBusyHint?: unknown }).hidBusyHint === true
+}
+
+/** Clasificación del estado de conflicto para la UI (pura y testeable):
+ *  'process' → diálogo bloqueante; 'hid-busy' → aviso no bloqueante con
+ *  reintento; 'both' → proceso + pista HID; 'none' → sin conflicto. */
+export type ConflictKind = 'none' | 'process' | 'hid-busy' | 'both'
+export function conflictKind(
+  status: StreamDeckStatusWithConflict | null | undefined
+): ConflictKind {
+  if (shouldShowConflictDialog(status)) {
+    const c = status?.conflict as { hidBusyHint?: unknown; reason?: unknown } | undefined
+    if (c?.hidBusyHint === true || c?.reason === 'both') return 'both'
+    return 'process'
+  }
+  if (shouldShowHidBusyNotice(status)) return 'hid-busy'
+  return 'none'
+}
+
 async function resolveApiBase(): Promise<string> {
   if (typeof window === 'undefined') return 'http://localhost:3001/api/v1'
   try {
@@ -95,4 +125,24 @@ export async function requestCloseOfficialApp(): Promise<{
     remaining: ConflictProcessInfo[]
     detected: boolean
   }
+}
+
+/** Reintento de apertura del HID tras cerrar la app oficial o al arrancar:
+ *  `POST /api/v1/devices/streamdeck/connect`. El daemon restaura la sesión
+ *  del HW (asignación del perfil actual). No lanza si el daemon responde
+ *  error de negocio: propaga el mensaje para el toast de la UI. */
+export async function requestReconnectDevice(devicePath?: string): Promise<{
+  success: boolean
+  connectedDevice?: string | null
+}> {
+  if (!cachedApiBase) cachedApiBase = await resolveApiBase()
+  const body = devicePath ? { devicePath } : {}
+  const res = await fetch(`${cachedApiBase}/devices/streamdeck/connect`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!res.ok) throw new Error(`connect ${res.status}`)
+  return (await res.json()) as { success: boolean; connectedDevice?: string | null }
 }
