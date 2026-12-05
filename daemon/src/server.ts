@@ -34,6 +34,40 @@ export function shouldAutoOpenBrowser(env: NodeJS.ProcessEnv = process.env): boo
   return !managed && !noAutoOpen;
 }
 
+/**
+ * Backoff del retry de StreamDeck en autostart (testeable sin timers).
+ *
+ * El USB/HID puede no estar listo cuando el launcher arranca el daemon
+ * (Elgato abierto en exclusiva, hub sin enumerar): un solo intento dejaba
+ * el deck desconectado para siempre. Secuencia: intento inmediato tras el
+ * boot-delay, luego 5s, 15s, 30s y cada 60s indefinido hasta conectar.
+ * `BUNDECK_HW_RETRY_DELAY_MS` (>=1000) fija un intervalo único (tests/lab).
+ */
+export function hwRetryDelayMsForAttempt(
+  attempt: number,
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const override = Number(env.BUNDECK_HW_RETRY_DELAY_MS);
+  if (Number.isFinite(override) && override >= 1000) return Math.floor(override);
+  if (attempt <= 1) return 0;
+  if (attempt === 2) return 5_000;
+  if (attempt === 3) return 15_000;
+  if (attempt === 4) return 30_000;
+  return 60_000;
+}
+
+/**
+ * Delay inicial solo para autostart/minimizado (`BUNDECK_BOOT_DELAY_SECS`,
+ * tope 120s). En arranque manual vale 0: el intento 1 es inmediato.
+ */
+export function hwBootDelayMs(env: NodeJS.ProcessEnv = process.env): number {
+  const secs = Number(env.BUNDECK_BOOT_DELAY_SECS ?? 0);
+  if (!Number.isFinite(secs) || secs <= 0) return 0;
+  return Math.min(Math.floor(secs * 1000), 120_000);
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 class BunDeckDaemon {
   private httpServer?: any;
   private frontendServer?: any;
@@ -207,17 +241,85 @@ class BunDeckDaemon {
     }
   }
 
-  private async initializeStreamDeck() {
+  private streamDeckRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private streamDeckRetryStopped = false;
+
+  /** Detiene el loop de reintento (tests / shutdown). */
+  public stopStreamDeckRetry(): void {
+    this.streamDeckRetryStopped = true;
+    if (this.streamDeckRetryTimer) {
+      clearTimeout(this.streamDeckRetryTimer);
+      this.streamDeckRetryTimer = null;
+    }
+  }
+
+  private scheduleStreamDeckAttempt(attempt: number): void {
+    if (this.streamDeckRetryStopped) return;
+    const delay = hwRetryDelayMsForAttempt(attempt);
+    this.streamDeckRetryTimer = setTimeout(() => {
+      this.streamDeckRetryTimer = null;
+      void this.attemptStreamDeckConnect(attempt);
+    }, delay);
+    if (typeof (this.streamDeckRetryTimer as unknown as { unref?: () => void }).unref === 'function') {
+      (this.streamDeckRetryTimer as unknown as { unref: () => void }).unref();
+    }
+  }
+
+  private async attemptStreamDeckConnect(attempt: number): Promise<void> {
+    if (this.streamDeckRetryStopped) return;
+    if (streamDeckDriver.isConnected()) return;
+    console.log(`🔌 StreamDeck: intento de conexión ${attempt}...`);
     try {
-      // Intentar conectar automáticamente al primer StreamDeck disponible
-      const connected = await streamDeckDriver.connect();
-      if (connected) {
-        console.log('✓ StreamDeck driver initialized');
-      } else {
-        console.log('ℹ️ No StreamDeck devices found');
+      // tryReconnectIfNeeded = load real del binding + list ligero dentro
+      // de connect() (devuelve false sin abrir si no hay dispositivos).
+      const ok = await streamDeckDriver.tryReconnectIfNeeded();
+      if (ok || streamDeckDriver.isConnected()) {
+        console.log(`✓ StreamDeck conectado en el intento ${attempt}`);
+        try {
+          (globalThis as any).__bundeckWs?.broadcast?.(
+            'device.online',
+            { deviceId: streamDeckDriver.getDeviceId(), online: true, late: attempt > 1, attempt },
+            'devices',
+          );
+        } catch { /* best-effort: la UI refresca por polling de status */ }
+        return;
+      }
+      // Fallo: pista de conflicto (cacheada 30s, no spawnea de más) o USB
+      // aún no listo. Solo se loguea; el siguiente intento ya está en cola.
+      try {
+        const { getConflictProcessesCached } = await import('./hw-driver/streamdeck-conflict');
+        const conflicts = await getConflictProcessesCached();
+        if (conflicts.length > 0) {
+          console.warn(
+            `⚠️ StreamDeck intento ${attempt}: app oficial en uso (${conflicts.map((c) => c.name).join(', ')}) — cierra Elgato o usa POST /api/v1/devices/streamdeck/close-official y reintenta`,
+          );
+        } else {
+          console.log(`ℹ️ StreamDeck intento ${attempt}: sin dispositivos (USB aún no listo o sin HW; reintento programado)`);
+        }
+      } catch {
+        console.log(`ℹ️ StreamDeck intento ${attempt}: sin dispositivos (reintento programado)`);
       }
     } catch (error) {
+      console.error(`❌ StreamDeck intento ${attempt} falló:`, error);
+    }
+    this.scheduleStreamDeckAttempt(attempt + 1);
+  }
+
+  private async initializeStreamDeck() {
+    try {
+      // Delay inicial solo en autostart/minimizado: da tiempo al SO a
+      // enumerar el USB antes del primer intento (en manual es 0).
+      const bootDelay = hwBootDelayMs();
+      if (bootDelay > 0) {
+        console.log(`⏳ StreamDeck: esperando ${Math.round(bootDelay / 1000)}s (BUNDECK_BOOT_DELAY_SECS) antes del primer intento`);
+        await sleep(bootDelay);
+      }
+      // Loop con backoff 0/5s/15s/30s y luego cada 60s indefinido hasta
+      // conectar. No bloquea el arranque (se llama con void).
+      this.scheduleStreamDeckAttempt(1);
+    } catch (error) {
       console.error('❌ Failed to initialize StreamDeck driver:', error);
+      this.scheduleStreamDeckAttempt(1);
     }
   }
 

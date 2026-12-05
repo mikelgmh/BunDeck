@@ -44,6 +44,24 @@ import {
 // `--compile` no incrusta `.node` y no resuelve bare specifiers).
 let elgatoMod: any = null;
 let elgatoFailed = false;
+/** Cuándo se marcó el fallo (para reintentar load real tras un cooldown). */
+let elgatoFailedAt = 0;
+/**
+ * Cooldown del cache de "sin binding": evita re-importar en cada poll de
+ * status, pero NO es permanente (el USB puede no estar listo en autostart).
+ * `connect()` / `tryReconnectIfNeeded()` lo puentean vía resetElgatoCache().
+ */
+const ELGATO_FAILED_RETRY_MS = 30_000;
+/** Reintenta el load real del binding en el próximo getElgato/list/connect. */
+export function resetElgatoCache(): void {
+  elgatoMod = null;
+  elgatoFailed = false;
+  elgatoFailedAt = 0;
+}
+/** Solo tests/diagnóstico: estado del caché del módulo Elgato. */
+export function __getElgatoCacheStateForTests(): { hasMod: boolean; failed: boolean } {
+  return { hasMod: !!elgatoMod, failed: elgatoFailed };
+}
 /** Re-export del estado HID para la API (`/health`, status). Sin SQL. */
 export function getHidSupportStatus(): HidStatus {
   return getHidStatus();
@@ -81,7 +99,14 @@ async function probeElgato(mod: any): Promise<'ok' | 'missing-binding' | 'usb-er
 }
 async function getElgato(): Promise<any | null> {
   if (elgatoMod) return elgatoMod;
-  if (elgatoFailed) return null;
+  if (elgatoFailed) {
+    // Fallo cacheado con TTL: el USB puede no estar listo en autostart
+    // (Elgato abierto, hub sin enumerar). Tras el cooldown se reintenta
+    // el load real en vez de devolver null para siempre.
+    if (Date.now() - elgatoFailedAt < ELGATO_FAILED_RETRY_MS) return null;
+    elgatoFailed = false;
+    elgatoMod = null;
+  }
   // 1) Import empaquetado (dev: node_modules en su ruta original).
   // OJO: el JS puede importar bien pero traer un binding roto (el `.node`
   // apunta a la ruta ABSOLUTA de la máquina de build). Por eso se verifica
@@ -113,6 +138,7 @@ async function getElgato(): Promise<any | null> {
     return elgatoMod;
   } catch (fallbackErr) {
     elgatoFailed = true;
+    elgatoFailedAt = Date.now();
     const kind = classifyHidModuleError(fallbackErr);
     const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
     setHidStatus({ available: false, origin: 'none', error: kind, detail: msg.slice(0, 300) });
@@ -471,6 +497,9 @@ export class StreamDeckDriver {
   }
 
   async connect(devicePath?: string): Promise<boolean> {
+    // POST /connect y el retry de autostart siempre reintentan el load
+    // real: el USB puede aparecer tarde (hub sin enumerar, Elgato abierto).
+    resetElgatoCache();
     try {
       console.log('🔌 Attempting to connect to StreamDeck...');
 
@@ -587,6 +616,22 @@ export class StreamDeckDriver {
     this.streamDeck.on('error', (error) => {
       console.error('StreamDeck error:', error);
     });
+  }
+
+  /**
+   * Reintento condicional para el loop de autostart y POST /connect:
+   * si ya hay conexión devuelve true sin tocar el HID; si no, fuerza
+   * load real del binding (resetea el caché) y hace un connect() completo
+   * (list ligero → open solo si hay dispositivos). Nunca lanza.
+   */
+  async tryReconnectIfNeeded(): Promise<boolean> {
+    try {
+      if (this.isConnected()) return true;
+      return await this.connect();
+    } catch (e) {
+      console.warn('⚠️ StreamDeck tryReconnectIfNeeded falló:', e instanceof Error ? e.message : e);
+      return false;
+    }
   }
 
   // ---- Detección de pressType (short/long/double/touch-start/touch-end) ----

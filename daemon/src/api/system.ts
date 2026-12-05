@@ -3,7 +3,7 @@
  * system/metrics, version (+check 501), devices/streamdeck y network/ips.
  */
 import { getSystemMetricsScript } from '../scripts/system-metrics.ps1';
-import { streamDeckDriver, getHidSupportStatus } from '../hw-driver/streamdeck-driver';
+import { streamDeckDriver, getHidSupportStatus, resetElgatoCache } from '../hw-driver/streamdeck-driver';
 import {
   getConflictProcessesCached,
   closeConflictProcesses,
@@ -797,10 +797,20 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         const body = await _req.json();
         const { devicePath } = body;
 
+        // Siempre load real del binding: el caché de "sin HID" no puede
+        // bloquear un reintento manual (autostart con USB no listo).
+        resetElgatoCache();
         const success = await streamDeckDriver.connect(devicePath);
 
         if (success) {
           console.log('🎛️ StreamDeck connected successfully, restoring hardware session...');
+          try {
+            services.wsManager?.broadcast?.(
+              'device.online',
+              { deviceId: streamDeckDriver.getDeviceId(), online: true, via: 'connect' },
+              'devices',
+            );
+          } catch { /* best-effort */ }
 
           // La asignación del perfil actual manda: el deck muestra SU página
           // asignada (validada + fallback a la primera del perfil). Solo si
