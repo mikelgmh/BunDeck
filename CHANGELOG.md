@@ -1,3 +1,18 @@
+# [1.38.0](https://github.com/mikelgmh/BunDeck/compare/v1.37.1...v1.38.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* **ci:** build matrix fail-fast false y pinear macos-15 ante capacity de runners arm64 ([d085ca2](https://github.com/mikelgmh/BunDeck/commit/d085ca281b96b7b95e0e5c6bb3751278663a4f90))
+* **daemon:** retry StreamDeck autostart con backoff y reset de cache Elgato ([910d3e3](https://github.com/mikelgmh/BunDeck/commit/910d3e3bea8ba46d87dbdd3e7362e9bd05c2abc0))
+* **i18n:** localize launcher logs and default seed to English (fixes [#3](https://github.com/mikelgmh/BunDeck/issues/3)) ([2a870f9](https://github.com/mikelgmh/BunDeck/commit/2a870f90b3366bdd51716ab2c6edf373278bb3a6))
+* **web:** icon picker base guarda inmediato para no perder icono ([648da42](https://github.com/mikelgmh/BunDeck/commit/648da427269d70cf3a2c8ba07fa9e6d534fd3b46))
+
+
+### Features
+
+* **web:** aviso HID ocupado no bloqueante y reconexion StreamDeck tras cerrar app oficial ([0c7eda0](https://github.com/mikelgmh/BunDeck/commit/0c7eda051e35914d785daa7894a29ea6374b661d))
+
 ## [1.37.1](https://github.com/mikelgmh/BunDeck/compare/v1.37.0...v1.37.1) (2026-12-03)
 
 
