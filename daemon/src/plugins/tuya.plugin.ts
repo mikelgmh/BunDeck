@@ -343,9 +343,9 @@ export class TuyaPlugin {
                                 type: 'string',
                                 title: 'Color',
                                 description: 'Elige el color con el selector. Equivale a tono/saturación/valor (si lo usas, ignora H/S/V). Solo con acción Color.',
-                                ui: { component: 'color', placeholder: '#ff8800' },
+                                ui: { component: 'color' },
                                 visibleWhen: { field: 'action', values: ['color'] },
-                                i18n: { es: { 'title': 'Color', 'description': 'Elige el color con el selector. Equivale a tono/saturación/valor (si lo usas, ignora H/S/V). Solo con acción Color.', 'placeholder': '#ff8800' }, en: { 'title': 'Color', 'description': 'Pick the color with the selector. Same as hue/saturation/value (if set, H/S/V are ignored). Color action only.', 'placeholder': '#ff8800' } },
+                                i18n: { es: { 'title': 'Color', 'description': 'Elige el color con el selector. Equivale a tono/saturación/valor (si lo usas, ignora H/S/V). Solo con acción Color.' }, en: { 'title': 'Color', 'description': 'Pick the color with the selector. Same as hue/saturation/value (if set, H/S/V are ignored). Color action only.' } },
                             },
                             colorH: {
                                 type: 'integer',
