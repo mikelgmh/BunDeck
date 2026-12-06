@@ -1,3 +1,15 @@
+# [1.39.0](https://github.com/mikelgmh/BunDeck/compare/v1.38.1...v1.39.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **tests:** aislar DB por fichero frente al mock global compartido ([9a4a71f](https://github.com/mikelgmh/BunDeck/commit/9a4a71f89aebe92a01c22139b991ec9612709683))
+
+
+### Features
+
+* **tuya:** vinculacion por QR estilo HA (Device Sharing) sin proyecto IoT ([f573251](https://github.com/mikelgmh/BunDeck/commit/f573251a3440103ec930d5d35ad9437e0f9624ce))
+
 ## [1.38.1](https://github.com/mikelgmh/BunDeck/compare/v1.38.0...v1.38.1) (2026-12-06)
 
 
