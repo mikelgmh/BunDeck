@@ -1,3 +1,10 @@
+# [1.42.0](https://github.com/mikelgmh/BunDeck/compare/v1.41.0...v1.42.0) (2026-12-06)
+
+
+### Features
+
+* **tapo:** integracion Tapo local estilo HA (email+password, sin QR) + tests ([f369d99](https://github.com/mikelgmh/BunDeck/commit/f369d991bc16e85f3f73f70906a3fad6c6abf151))
+
 # [1.41.0](https://github.com/mikelgmh/BunDeck/compare/v1.40.0...v1.41.0) (2026-12-06)
 
 
