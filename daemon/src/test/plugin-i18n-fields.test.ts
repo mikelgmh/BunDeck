@@ -37,7 +37,7 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'Twitch', 'YouTube', 'Soundboard', 'Voicemod', 'VoiceMeeter',
   'ShadowPlay (NVIDIA)', 'Webcam', 'Adobe Photoshop', 'Adobe Premiere Pro',
   'DaVinci Resolve', 'Blender', 'MIDI / OSC', 'Steam', 'Minecraft',
-  'Philips Hue Extra', 'Govee', 'BunDeck',
+  'Philips Hue Extra', 'Govee', 'Tuya', 'BunDeck',
   // Tokens de ejemplo en minúsculas (apps/hosts/comandos).
   'obs', 'notepad', 'streaming', 'localhost',
 ]);

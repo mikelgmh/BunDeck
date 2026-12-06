@@ -1,7 +1,7 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 43 built-in pero solo 22
+ * Contrato: instalaciones frescas registran los 44 built-in pero solo 22
  * habilitados (núcleo + populares). Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
  */
@@ -17,9 +17,9 @@ const TIER1_2 = [
 ];
 
 describe('builtin defaults Tier 1+2', () => {
-  it('desactiva exactamente 21 de nicho/pro', () => {
-    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(21);
-    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto']) {
+  it('desactiva exactamente 22 de nicho/pro', () => {
+    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(22);
+    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto']) {
       expect(DEFAULT_DISABLED_BUILTINS.has(id)).toBe(true);
     }
   });
@@ -30,13 +30,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (22+21=43)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (22+22=44)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(43);
+    expect(ids.length).toBe(44);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
-    expect(disabled.length).toBe(21);
+    expect(disabled.length).toBe(22);
     expect(enabled.length).toBe(22);
-    expect(new Set([...disabled, ...enabled]).size).toBe(43);
+    expect(new Set([...disabled, ...enabled]).size).toBe(44);
   });
 });

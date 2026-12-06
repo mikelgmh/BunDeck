@@ -32,6 +32,7 @@ import {
   MinecraftPlugin,
   HueExtraPlugin,
   GoveePlugin,
+  TuyaPlugin,
   AudioMixerPlugin,
   WindowManagerPlugin,
   MeetingsPlugin,
@@ -258,6 +259,7 @@ export class ActionRunner {
     const minecraftPlugin = new MinecraftPlugin(this.makePluginContext('minecraft'));
     const hueExtraPlugin = new HueExtraPlugin(this.makePluginContext('hue-extra'));
     const goveePlugin = new GoveePlugin(this.makePluginContext('govee'));
+    const tuyaPlugin = new TuyaPlugin(this.makePluginContext('tuya'));
     const audioMixerPlugin = new AudioMixerPlugin(this.makePluginContext('audio-mixer'));
     const windowManagerPlugin = new WindowManagerPlugin(this.makePluginContext('window-manager'));
     const meetingsPlugin = new MeetingsPlugin(this.makePluginContext('meetings'));
@@ -313,6 +315,7 @@ export class ActionRunner {
       minecraftPlugin,
       hueExtraPlugin,
       goveePlugin,
+      tuyaPlugin,
       audioMixerPlugin,
       windowManagerPlugin,
       meetingsPlugin,

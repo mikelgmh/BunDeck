@@ -43,6 +43,7 @@ import { SteamPlugin } from './steam.plugin'
 import { MinecraftPlugin } from './minecraft.plugin'
 import { HueExtraPlugin } from './hue-extra.plugin'
 import { GoveePlugin } from './govee.plugin'
+import { TuyaPlugin } from './tuya.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
 import { NotifyPlugin } from './notify.plugin'
@@ -109,6 +110,7 @@ export function getNativeManifests(): any[] {
     new MinecraftPlugin(noop),
     new HueExtraPlugin(noop),
     new GoveePlugin(noop),
+    new TuyaPlugin(noop),
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
     new NotifyPlugin(noop),
@@ -166,6 +168,7 @@ export {
     MinecraftPlugin,
     HueExtraPlugin,
     GoveePlugin,
+    TuyaPlugin,
     WeatherPlugin,
     EmailPlugin,
     NotifyPlugin
