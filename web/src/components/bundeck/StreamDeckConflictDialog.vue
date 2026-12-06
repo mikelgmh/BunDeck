@@ -90,6 +90,14 @@ const POLL_MS = 5000
 let timer: ReturnType<typeof setInterval> | null = null
 let inFlight = false
 let msgTimer: ReturnType<typeof setTimeout> | null = null
+/** Hubo proceso oficial en esta sesión: permite la transición
+ *  process → hid (USB aún no listo tras cerrar la app). Sin esto, un
+ *  equipo sin Stream Deck (lista HID vacía de serie) vería el aviso
+ *  "USB aún no listo" en cada instalación fresca. */
+let seenProcess = false
+/** Modo real del <dialog> abierto: permite degradar modal → no-modal
+ *  (process → hid) sin que showModal()/show() lancen por estar abierto. */
+let lastMode: 'modal' | 'modeless' | null = null
 
 const processLabel = computed(() => {
   if (processes.value.length === 0) return ''
@@ -123,23 +131,41 @@ function syncDialog(show: 'process' | 'hid' | null) {
     if (show === 'process') {
       // Bloqueante de verdad: sin cierre por backdrop ni por Escape
       // (@cancel.prevent). Solo se cierra cuando el proceso desaparece.
+      // Si venía abierto como no-modal (transición hid → process), hay
+      // que cerrarlo antes: showModal() con el diálogo abierto lanza.
       if (!el.open) el.showModal()
+      else if (lastMode === 'modeless') {
+        el.close()
+        el.showModal()
+      }
+      lastMode = 'modal'
     } else if (show === 'hid') {
       // No bloqueante: el usuario puede seguir usando el panel mientras
-      // el HID se libera (show() en vez de showModal()).
+      // el HID se libera (show() en vez de showModal()). Si venía como
+      // modal (transición process → hid tras cerrar la app), se degrada
+      // a no-modal para no seguir bloqueando la interfaz.
       if (!el.open) {
         if (typeof el.show === 'function') el.show()
         else el.showModal()
+        lastMode = typeof el.show === 'function' ? 'modeless' : 'modal'
+      } else if (lastMode === 'modal') {
+        el.close()
+        if (typeof el.show === 'function') el.show()
+        else el.showModal()
+        lastMode = typeof el.show === 'function' ? 'modeless' : 'modal'
       }
     } else if (el.open) {
       el.close()
+      lastMode = null
+    } else {
+      lastMode = null
     }
   } catch {
     /* diálogo aún no montado */
   }
 }
 
-async function refresh() {
+async function refresh(opts?: { allowHid?: boolean }) {
   if (inFlight) return
   inFlight = true
   checking.value = true
@@ -151,14 +177,20 @@ async function refresh() {
     processes.value = list
     const kind = conflictKind(status)
     if (kind === 'process' || kind === 'both') {
+      seenProcess = true
       syncDialog('process')
     } else if (kind === 'hid-busy') {
-      // Sin proceso oficial pero HID ocupado: aviso distinto, sin bloquear.
+      // Aviso HID solo en flujo de conflicto (tras ver proceso) o tras
+      // acción manual (recheck/reconectar): el sondeo automático de una
+      // instalación sin USB nunca lo muestra (sería un falso positivo que
+      // tapa la interfaz en equipos sin hardware).
       closeError.value = ''
-      syncDialog('hid')
+      if (opts?.allowHid || seenProcess) syncDialog('hid')
+      else syncDialog(null)
     } else {
       // El usuario la cerró a mano (o el botón la mató): liberar la UI.
       closeError.value = ''
+      seenProcess = false
       syncDialog(null)
     }
   } catch {
@@ -187,7 +219,7 @@ async function connectAndRefresh(): Promise<boolean> {
   } finally {
     reconnecting.value = false
   }
-  await refresh()
+  await refresh({ allowHid: true })
   if (variant.value === null) {
     flashMessage(t('bd.sdConflictReconnected'))
     notifyDevicesChanged()
@@ -199,7 +231,7 @@ async function connectAndRefresh(): Promise<boolean> {
 async function recheck() {
   closeError.value = ''
   actionMsg.value = ''
-  await refresh()
+  await refresh({ allowHid: true })
   if (variant.value !== 'process') {
     // Sin proceso oficial (limpio o solo HID ocupado): reintentar la
     // apertura del HID automáticamente.

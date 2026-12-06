@@ -884,12 +884,15 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         } catch {
           conflictProcesses = [];
         }
-        // Heurístico HID: la app oficial suele dejar el HID ocupado aunque el
-        // proceso ya muriera (o al revés). Si no estamos conectados y el HID
-        // no lista nada, se marca como pista adicional — nunca como prueba.
+        // HID ocupado: SOLO con proceso oficial vivo y lista HID vacía
+        // (la app lo tiene en exclusiva y no lo enumera). Una lista vacía
+        // SIN proceso es lo normal en equipos sin Stream Deck (instalación
+        // fresca, web/app como deck): no es pista de nada y no debe
+        // generar el aviso "USB aún no listo". Antes `devs.length === 0`
+        // marcaba hid-busy a todos los usuarios sin USB.
         try {
           const devs = await streamDeckDriver.listDevices();
-          hidBusyHint = devs.length === 0;
+          hidBusyHint = conflictProcesses.length > 0 && devs.length === 0;
         } catch {
           hidBusyHint = false;
         }

@@ -128,10 +128,25 @@ describe('StreamDeckConflictDialog', () => {
     expect(reconnect.text()).toBe('bd.sdConflictReconnect')
   })
 
-  it('hid-busy sin proceso → aviso no bloqueante distinto (HID ocupado / USB aún no listo)', async () => {
+  it('hid-busy sin proceso NI flujo previo → NO se muestra (instalación sin USB)', async () => {
     statusQueue = [hidStatus]
     const w = await mountDialog()
     expect(showModalMock).not.toHaveBeenCalled()
+    // Sin proceso previo ni acción manual, el sondeo automático no molesta:
+    // equipos sin hardware no ven ningún aviso.
+    expect(showMock).not.toHaveBeenCalled()
+    expect(w.vm.variant).toBe(null)
+  })
+
+  it('transición proceso → hid-busy sí muestra el aviso no bloqueante', async () => {
+    statusQueue = [processStatus, hidStatus]
+    const w = await mountDialog()
+    expect(showModalMock).toHaveBeenCalled()
+    // Segundo tick: proceso ya muerto pero HID aún no listo → aviso hid.
+    await (w.vm as any).refresh()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 10))
+    await flushPromises()
     expect(showMock).toHaveBeenCalled()
     expect(w.text()).toContain('bd.sdConflictHidBusyTitle')
     expect(w.text()).toContain('bd.sdConflictHidBusyMessage')
