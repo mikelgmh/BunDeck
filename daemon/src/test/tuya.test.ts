@@ -1,4 +1,4 @@
-/**
+﻿/**
  * tuya.test.ts — Plugin nativo Tuya (Device Sharing por QR, como HA).
  * Sin red real: gateway + API móvil simulados, verificando firma y
  * cifrado AES-GCM con la misma derivación que el SDK oficial.
@@ -148,9 +148,18 @@ describe('tuya sharing: manifest y contrato', () => {
             ['device', 'device-list', 'login-confirm', 'login-qr', 'login-unlink'],
         )
         expect(m.settingsSchema.required).toEqual(['userCode'])
-        const loginQr = m.actions.find((a: any) => a.id === 'login-qr')
-        expect(loginQr.surface).toBe('control')
-        expect(loginQr.component).toBe('tuya-login')
+        expect(m.permissions).toEqual(expect.arrayContaining(['http', 'network']))
+        expect(m.oauth).toMatchObject({ provider: 'tuya' })
+        const device = m.actions.find((a: any) => a.id === 'device')
+        expect(device.surface).toBe('control')
+        expect(device.component).toBe('smart-home')
+        // El login vive en el dialogo de ajustes: acciones ocultas, sin superficie.
+        for (const id of ['login-qr', 'login-confirm', 'login-unlink']) {
+            const a = m.actions.find((x: any) => x.id === id)
+            expect(a.hidden).toBe(true)
+            expect(a.surface).toBeUndefined()
+            expect(a.component).toBeUndefined()
+        }
     })
 })
 

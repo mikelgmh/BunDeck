@@ -1,4 +1,4 @@
-/**
+﻿/**
  * plugin-settings.test.ts — ajustes generales por plugin (menú ⋯):
  * get/save con validación contra settingsSchema + fallback en handlers.
  */
@@ -80,5 +80,19 @@ describe('Ajustes por plugin', () => {
 
   it('plugin desconocido lanza', () => {
     expect(() => loader.getPluginSettingsBundle('no-existe')).toThrow();
+  });
+
+  it('tuya expone tuyaStatus linked/needs-auth en el bundle', () => {
+    loader.savePluginSettings('tuya', { userCode: 'eu999' });
+    const plain = loader.getPluginSettingsBundle('tuya') as any;
+    expect(plain.configured).toBe(false);
+    expect(plain.missing).toEqual([]);
+    expect(plain.tuyaStatus).toBe('needs-auth');
+    expect(plain.oauth).toMatchObject({ provider: 'tuya' });
+    loader.savePluginSettings('tuya', { accessToken: 'tok', refreshToken: 'ref', uid: 'UID-1', endpoint: 'https://fake.tuya', terminalId: 't' });
+    const linked = loader.getPluginSettingsBundle('tuya') as any;
+    expect(linked.configured).toBe(true);
+    expect(linked.missing).toEqual([]);
+    expect(linked.tuyaStatus).toBe('linked');
   });
 });

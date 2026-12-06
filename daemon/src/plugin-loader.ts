@@ -13,6 +13,7 @@ import { ensureActionI18n } from './plugins/plugin-i18n';
 import { isVersionRangeRef, pickBestTag, invalidateCatalog } from './catalog';
 import { getPluginConfiguredStatus } from './plugins/connection-status';
 import { isDiscordTokenExpired, resolveDiscordClientId } from './plugins/discord-rpc';
+import { getTuyaLinkStatus } from './plugins/tuya.plugin';
 import { ensureShimBridge, isShimEnabled, SHIM_IDLE_MS } from './elgato/shim/loader-shim';
 
 // Re-export para compatibilidad
@@ -37,6 +38,9 @@ export interface PluginEventBroadcaster {
  *   lo distingue la acción `discord.status`).
  */
 export type DiscordBundleStatus = 'not-configured' | 'needs-auth' | 'token-expired' | 'authorized';
+
+/** Estado de vinculación Tuya (solo lectura de ajustes guardados, sin red). */
+export type TuyaBundleStatus = 'linked' | 'needs-auth';
 
 export function getDiscordBundleStatus(values: Record<string, any> | null | undefined): {
   configured: boolean;
@@ -1252,7 +1256,7 @@ export class PluginLoader {
   }
 
   /** Ajustes generales del plugin: schema + instrucciones + valores actuales. */
-  public getPluginSettingsBundle(pluginId: string): { schema: any | null; values: Record<string, string>; instructions: string | null; configured: boolean; missing: string[]; requiresConfiguration: boolean; oauth: any | null; secretFields: string[]; discordStatus?: DiscordBundleStatus | null } {
+  public getPluginSettingsBundle(pluginId: string): { schema: any | null; values: Record<string, string>; instructions: string | null; configured: boolean; missing: string[]; requiresConfiguration: boolean; oauth: any | null; secretFields: string[]; discordStatus?: DiscordBundleStatus | null; tuyaStatus?: TuyaBundleStatus | null } {
     const id = this.resolveCanonicalId(pluginId);
     const loaded = this.loadedPlugins.get(id);
     let manifest: any = loaded?.manifest;
@@ -1284,6 +1288,7 @@ export class PluginLoader {
     let missing = st.missing;
     let requiresConfiguration = st.requiresConfiguration;
     let discordStatus: DiscordBundleStatus | null = null;
+    let tuyaStatus: TuyaBundleStatus | null = null;
     try {
       if (manifest?.id === 'discord' || manifest?.oauth?.provider === 'discord') {
         const ds = getDiscordBundleStatus(values);
@@ -1291,6 +1296,15 @@ export class PluginLoader {
         missing = ds.missing;
         requiresConfiguration = ds.requiresConfiguration;
         discordStatus = ds.status;
+      } else if (manifest?.id === 'tuya' || manifest?.oauth?.provider === 'tuya') {
+        // Tuya: vinculado = sesión guardada (access+refresh+endpoint). Sin
+        // userCode falta el ajuste; con userCode pero sin sesión hay que
+        // vincular con QR (el diálogo muestra la sección propia).
+        const ts = getTuyaLinkStatus(values);
+        const userCode = typeof values?.userCode === 'string' ? values.userCode.trim() : '';
+        tuyaStatus = ts.status;
+        missing = userCode ? [] : ['userCode'];
+        configured = ts.linked && userCode.length > 0;
       }
     } catch { /* mejor esfuerzo: cae al genérico */ }
     // Config flows seguros: la UI usa `secretFields` para pintar inputs
@@ -1309,6 +1323,7 @@ export class PluginLoader {
       oauth: manifest?.oauth ?? null,
       secretFields,
       ...(discordStatus !== null ? { discordStatus } : {}),
+      ...(tuyaStatus !== null ? { tuyaStatus } : {}),
     };
   }
 

@@ -59,7 +59,6 @@ const components: Record<string, any> = {
   'spotify-player': defineAsyncComponent(() => import('./widgets/SpotifyPlayerControl.vue')),
   'voice-panel': defineAsyncComponent(() => import('./widgets/VoicePanelControl.vue')),
   soundboard: defineAsyncComponent(() => import('./widgets/SoundboardControl.vue')),
-  'tuya-login': defineAsyncComponent(() => import('./widgets/TuyaLoginControl.vue')),
   'stream-studio': defineAsyncComponent(() => import('./widgets/StreamStudioControl.vue')),
   'creative-tools': defineAsyncComponent(() => import('./widgets/CreativeToolsControl.vue')),
   'calendar-agenda': defineAsyncComponent(() => import('./widgets/CalendarAgenda.vue')),

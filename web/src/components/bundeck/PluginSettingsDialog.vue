@@ -14,7 +14,51 @@
     <div class="bd-pb" style="display: flex; flex-direction: column; gap: 12px">
       <p v-if="loadError" class="bd-err" role="alert">{{ loadError }}</p>
       <template v-else-if="tab === 'settings' || !hasInstructions">
-        <div v-if="oauth" class="bd-fld" data-cy="bd-oauth-box">
+        <div v-if="isTuya" class="bd-fld" data-cy="bd-tuya-box">
+          <label><b>{{ t('bd.tuyaConnectTitle') }}</b></label>
+          <p class="bd-hint">{{ t('bd.tuyaConnectHint') }}</p>
+          <p v-if="tuyaLinked" class="bd-hint" data-cy="bd-tuya-status">✓ {{ t('bd.tuyaLinked') }}<span v-if="tuyaUid"> ({{ tuyaUid }})</span></p>
+          <p v-else class="bd-hint" data-cy="bd-tuya-status">{{ t('bd.tuyaNotLinked') }}</p>
+          <p class="bd-hint">{{ t('bd.tuyaUserCodeHint') }}</p>
+          <div v-if="tuyaQrPayload" class="bd-tuya-qr">
+            <QrcodeVue :value="tuyaQrPayload" :size="200" level="M" render-as="svg" :margin="2" />
+            <p class="bd-hint">{{ t('bd.tuyaScanHint') }}</p>
+          </div>
+          <div class="bd-r2">
+            <button
+              v-if="!tuyaQrPayload"
+              class="bd-btn bd-pri"
+              :disabled="tuyaBusy"
+              data-cy="bd-tuya-qr"
+              @click="tuyaMakeQr"
+            >
+              {{ tuyaBusy ? t('bd.tuyaChecking') : t('bd.tuyaGenerateQr') }}
+            </button>
+            <button
+              v-else
+              class="bd-btn bd-pri"
+              :disabled="tuyaBusy"
+              data-cy="bd-tuya-confirm"
+              @click="tuyaConfirm"
+            >
+              {{ tuyaBusy ? t('bd.tuyaChecking') : t('bd.tuyaScanned') }}
+            </button>
+            <button v-if="tuyaQrPayload" class="bd-btn" :disabled="tuyaBusy" @click="tuyaResetQr">
+              {{ t('bd.tuyaRegenerateQr') }}
+            </button>
+            <button
+              v-if="tuyaLinked"
+              class="bd-btn"
+              :disabled="tuyaBusy"
+              data-cy="bd-tuya-unlink"
+              @click="tuyaUnlink"
+            >
+              {{ t('bd.tuyaUnlink') }}
+            </button>
+          </div>
+          <p v-if="tuyaError" class="bd-err" role="alert">{{ tuyaError }}</p>
+        </div>
+        <div v-if="oauth && !isTuya" class="bd-fld" data-cy="bd-oauth-box">
           <label><b>{{ oauthTitle }}</b></label>
           <p class="bd-hint">{{ oauth.notes ?? oauthHint }}</p>
           <p v-if="isDiscordOauth && discordChecking" class="bd-hint" role="status" data-cy="bd-discord-checking">
@@ -220,6 +264,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { X, LoaderCircle } from 'lucide-vue-next'
+import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
 
 const { t } = useI18nStore()
@@ -265,6 +310,15 @@ let loginGen = 0
 let loginResolve: (() => void) | null = null
 const form = ref<Record<string, any>>({})
 const revealed = ref<Record<string, boolean>>({})
+/** Vinculación Tuya por QR (sección propia, como el OAuth de Discord). */
+const tuyaStatus = ref<'linked' | 'needs-auth' | null>(null)
+const tuyaUid = ref<string | null>(null)
+const tuyaQrPayload = ref('')
+const tuyaQrToken = ref('')
+const tuyaBusy = ref(false)
+const tuyaError = ref('')
+const isTuya = computed(() => (oauth.value as any)?.provider === 'tuya')
+const tuyaLinked = computed(() => tuyaStatus.value === 'linked')
 /** Campos secretos según el daemon (contrato v2.2); [] si el daemon es antiguo. */
 const secretFields = ref<string[]>([])
 const loadError = ref('')
@@ -347,6 +401,12 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
   stopDiscordAutoRetry()
   form.value = {}
   secretFields.value = []
+  tuyaStatus.value = null
+  tuyaUid.value = null
+  tuyaQrPayload.value = ''
+  tuyaQrToken.value = ''
+  tuyaBusy.value = false
+  tuyaError.value = ''
   try {
     const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/settings`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -356,6 +416,9 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
     instructions.value = data.instructions ?? ''
     oauth.value = data.oauth ?? null
     configured.value = data.configured ?? false
+    tuyaStatus.value = (data as any)?.tuyaStatus === 'linked' ? 'linked' : ((data as any)?.oauth?.provider === 'tuya' ? 'needs-auth' : null)
+    if (typeof data?.values?.uid === 'string' && data.values.uid) tuyaUid.value = data.values.uid
+    else tuyaUid.value = null
     pluginName.value = pid
     for (const [k, v] of Object.entries<any>(data.values ?? {})) {
       const prop = schema.value?.properties?.[k]
@@ -482,6 +545,104 @@ const disconnectDiscord = async () => {
     configured.value = false
   } finally {
     discordDisconnecting.value = false
+  }
+}
+
+/** Llama a una acción del plugin abierto vía POST .../key (con params). */
+const tuyaCall = async (action: string, params: Record<string, unknown> = {}): Promise<any> => {
+  const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/key`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, params }),
+  })
+  const data = await res.json().catch(() => ({} as any))
+  if (!res.ok || (data as any)?.success === false) {
+    throw new Error((data as any)?.error ?? `HTTP ${res.status}`)
+  }
+  return (data as any)?.result ?? data
+}
+
+/** Relee el bundle de ajustes (vale tras vincular/desvincular). */
+const refreshTuyaBundle = async (): Promise<void> => {
+  try {
+    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings`)
+    if (!res.ok) return
+    const data = await res.json().catch(() => ({} as any))
+    schema.value = (data as any)?.schema ?? schema.value
+    instructions.value = (data as any)?.instructions ?? instructions.value
+    oauth.value = (data as any)?.oauth ?? oauth.value
+    configured.value = !!(data as any)?.configured
+    tuyaStatus.value = (data as any)?.tuyaStatus === 'linked' ? 'linked' : 'needs-auth'
+    const uid = (data as any)?.values?.uid
+    tuyaUid.value = typeof uid === 'string' && uid ? uid : null
+    for (const [k, v] of Object.entries<any>((data as any)?.values ?? {})) {
+      const prop = schema.value?.properties?.[k]
+      form.value[k] = prop?.type === 'number' || prop?.type === 'integer' ? Number(v) : prop?.type === 'boolean' ? v === 'true' : v
+    }
+  } catch { /* vista conserva el último estado conocido */ }
+}
+
+const tuyaMakeQr = async () => {
+  tuyaError.value = ''
+  const code = String((form.value as any)?.userCode ?? '').trim()
+  if (!code) {
+    tuyaError.value = t('bd.tuyaQrMissingUserCode')
+    return
+  }
+  tuyaBusy.value = true
+  try {
+    const r = await tuyaCall('login-qr', { userCode: code })
+    const payload = String(r?.qrPayload ?? '')
+    const token = String(r?.qrToken ?? '')
+    if (!payload || !token) throw new Error('QR vacío')
+    tuyaQrPayload.value = payload
+    tuyaQrToken.value = token
+  } catch (e) {
+    tuyaError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    tuyaBusy.value = false
+  }
+}
+
+const tuyaResetQr = () => {
+  tuyaQrPayload.value = ''
+  tuyaQrToken.value = ''
+  tuyaError.value = ''
+}
+
+const tuyaConfirm = async () => {
+  tuyaError.value = ''
+  if (!tuyaQrToken.value) {
+    tuyaError.value = t('bd.tuyaQrMissingUserCode')
+    return
+  }
+  tuyaBusy.value = true
+  try {
+    await tuyaCall('login-confirm', { userCode: String((form.value as any)?.userCode ?? '').trim(), qrToken: tuyaQrToken.value })
+    tuyaResetQr()
+    await refreshTuyaBundle()
+    emit('saved', pluginId.value)
+    emit('notify', t('bd.pluginSettingsSaved'))
+  } catch (e) {
+    tuyaError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    tuyaBusy.value = false
+  }
+}
+
+const tuyaUnlink = async () => {
+  tuyaError.value = ''
+  tuyaBusy.value = true
+  try {
+    await tuyaCall('login-unlink', {})
+    tuyaResetQr()
+    await refreshTuyaBundle()
+    emit('saved', pluginId.value)
+    emit('notify', t('bd.pluginSettingsSaved'))
+  } catch (e) {
+    tuyaError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    tuyaBusy.value = false
   }
 }
 const close = () => {

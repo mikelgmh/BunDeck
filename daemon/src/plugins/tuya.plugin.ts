@@ -30,6 +30,19 @@ export interface ActionHandler {
 
 const REQUEST_TIMEOUT_MS = 15000
 
+/** Estado de vinculación leído SOLO de ajustes guardados (sin red). */
+export type TuyaLinkStatus = 'linked' | 'needs-auth'
+
+export function getTuyaLinkStatus(values: Record<string, any> | null | undefined): { linked: boolean; uid: string | null; status: TuyaLinkStatus } {
+    const v = values ?? {}
+    const accessToken = typeof v.accessToken === 'string' ? v.accessToken.trim() : ''
+    const refreshToken = typeof v.refreshToken === 'string' ? v.refreshToken.trim() : ''
+    const endpoint = typeof v.endpoint === 'string' ? v.endpoint.trim() : ''
+    const linked = accessToken.length > 0 && refreshToken.length > 0 && endpoint.length > 0
+    const uid = typeof v.uid === 'string' && v.uid.trim() ? v.uid.trim() : null
+    return { linked, uid, status: linked ? 'linked' : 'needs-auth' }
+}
+
 /** Gateway público de login compartido (igual que `tuya_sharing.user.LoginControl`). */
 const SHARE_GATEWAY = 'https://apigw.iotbing.com'
 /**
@@ -137,12 +150,20 @@ export class TuyaPlugin {
             name: 'Tuya',
             version: '1.1.0',
             description: 'Controla luces y dispositivos Tuya con login por QR: escanea con la app y listo, sin proyecto de desarrollador',
-            i18n: { es: { name: 'Tuya', description: 'Controla luces y dispositivos Tuya con login por QR: escanea con la app y listo, sin proyecto de desarrollador', instructions: 'Para conectar con Tuya (igual que la integración oficial de Home Assistant):\n\n1. Abre la app Tuya Smart / Smart Life → Ajustes → Cuenta y seguridad y copia tu Código de usuario (user code).\n2. Pégalo en el ajuste «Código de usuario» del plugin (menú ⋯).\n3. Crea un botón con la acción «Vincular con QR»: pulsa Generar QR y escanéalo con la app.\n4. Pulsa «Ya lo escaneé»: el plugin guarda la sesión y ya puedes usar «Dispositivo» y «Listar dispositivos».' }, en: { name: 'Tuya', description: 'Control Tuya lights and devices with QR login: scan with the app and done, no developer project', instructions: 'To connect to Tuya (same as the official Home Assistant integration):\n\n1. Open the Tuya Smart / Smart Life app → Settings → Account and Security and copy your User Code.\n2. Paste it in the plugin “User code” setting (⋯ menu).\n3. Create a button with the “Link with QR” action: press Generate QR and scan it with the app.\n4. Press “I scanned it”: the plugin stores the session and you can use “Device” and “List devices”.' } },
+            i18n: { es: { name: 'Tuya', description: 'Controla luces y dispositivos Tuya con login por QR: escanea con la app y listo, sin proyecto de desarrollador', instructions: 'Para conectar con Tuya (igual que la integración oficial de Home Assistant):\n\n1. Abre la app Tuya Smart / Smart Life → Ajustes → Cuenta y seguridad y copia tu Código de usuario (user code).\n2. Pégalo en el ajuste «Código de usuario» del plugin (menú ⋯).\n3. Pulsa «Generar QR» y escanéalo con la app.\n4. Pulsa «Ya lo escaneé»: el plugin guarda la sesión y ya puedes usar «Dispositivo» y «Listar dispositivos».' }, en: { name: 'Tuya', description: 'Control Tuya lights and devices with QR login: scan with the app and done, no developer project', instructions: 'To connect to Tuya (same as the official Home Assistant integration):\n\n1. Open the Tuya Smart / Smart Life app → Settings → Account and Security and copy your User Code.\n2. Paste it in the plugin “User code” setting (⋯ menu).\n3. Press “Generate QR” and scan it with the app.\n4. Press “I scanned it”: the plugin stores the session and you can use “Device” and “List devices”.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
             category: 'integrations',
             permissions: ['http', 'network'],
+            // Vinculación QR desde el diálogo de ajustes (como el OAuth de
+            // Discord): el diálogo muestra la sección propia de Tuya cuando
+            // ve oauth.provider === 'tuya' (ver PluginSettingsDialog).
+            oauth: {
+                provider: 'tuya',
+                method: 'qr',
+                notes: 'Escanea el QR con la app Tuya Smart / Smart Life para vincular tu hogar. Sin proyectos de desarrollador ni claves: solo tu código de usuario y un escaneo.',
+            },
             settingsSchema: {
                 type: 'object',
                 properties: {
@@ -170,16 +191,15 @@ export class TuyaPlugin {
                 },
                 required: ['userCode'],
             },
-            instructions: 'Para conectar con Tuya (igual que la integración oficial de Home Assistant):\n\n1. Abre la app Tuya Smart / Smart Life → Ajustes → Cuenta y seguridad y copia tu Código de usuario (user code).\n2. Pégalo en el ajuste «Código de usuario» del plugin (menú ⋯).\n3. Crea un botón con la acción «Vincular con QR»: pulsa Generar QR y escanéalo con la app.\n4. Pulsa «Ya lo escaneé»: el plugin guarda la sesión y ya puedes usar «Dispositivo» y «Listar dispositivos».',
+            instructions: 'Para conectar con Tuya (igual que la integración oficial de Home Assistant), todo desde el diálogo de ajustes de este plugin (menú ⋯):\n\n1. Abre la app Tuya Smart / Smart Life → Ajustes → Cuenta y seguridad y copia tu Código de usuario (user code).\n2. Pégalo en el ajuste «Código de usuario» y guarda.\n3. Pulsa «Generar QR» y escanéalo con la app.\n4. Pulsa «Ya lo escaneé»: el plugin guarda la sesión y ya puedes usar «Dispositivo» y «Listar dispositivos».',
             actions: [
                 {
                     id: 'login-qr',
-                    name: 'Vincular con QR',
-                    description: 'Genera el QR de vinculación: escanéalo con la app Tuya Smart / Smart Life y confirma',
-                    i18n: { es: { name: 'Vincular con QR', description: 'Genera el QR de vinculación: escanéalo con la app Tuya Smart / Smart Life y confirma' }, en: { name: 'Link with QR', description: 'Generate the linking QR: scan it with the Tuya Smart / Smart Life app and confirm' } },
+                    name: 'Generar QR de vinculación',
+                    description: 'Genera el QR de vinculación (lo usa el diálogo de ajustes: no hace falta como botón)',
+                    i18n: { es: { name: 'Generar QR de vinculación', description: 'Genera el QR de vinculación (lo usa el diálogo de ajustes: no hace falta como botón)' }, en: { name: 'Generate linking QR', description: 'Generate the linking QR (used by the settings dialog: not needed as a button)' } },
                     icon: 'QrCode',
-                    surface: 'control',
-                    component: 'tuya-login',
+                    hidden: true,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
                         type: 'object',
@@ -198,9 +218,10 @@ export class TuyaPlugin {
                 {
                     id: 'login-confirm',
                     name: 'Confirmar vinculación',
-                    description: 'Confirma el QR ya escaneado y guarda la sesión (lo usa el botón de vinculación)',
-                    i18n: { es: { name: 'Confirmar vinculación', description: 'Confirma el QR ya escaneado y guarda la sesión (lo usa el botón de vinculación)' }, en: { name: 'Confirm linking', description: 'Confirm the scanned QR and store the session (used by the linking button)' } },
+                    description: 'Confirma el QR ya escaneado y guarda la sesión (lo usa el diálogo de ajustes)',
+                    i18n: { es: { name: 'Confirmar vinculación', description: 'Confirma el QR ya escaneado y guarda la sesión (lo usa el diálogo de ajustes)' }, en: { name: 'Confirm linking', description: 'Confirm the scanned QR and store the session (used by the settings dialog)' } },
                     icon: 'Check',
+                    hidden: true,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
                         type: 'object',
@@ -226,9 +247,10 @@ export class TuyaPlugin {
                 {
                     id: 'login-unlink',
                     name: 'Desvincular',
-                    description: 'Cierra la sesión de Tuya en este daemon y borra los tokens guardados',
-                    i18n: { es: { name: 'Desvincular', description: 'Cierra la sesión de Tuya en este daemon y borra los tokens guardados' }, en: { name: 'Unlink', description: 'Sign out of Tuya on this daemon and delete the stored tokens' } },
+                    description: 'Cierra la sesión de Tuya en este daemon y borra los tokens guardados (lo usa el diálogo de ajustes)',
+                    i18n: { es: { name: 'Desvincular', description: 'Cierra la sesión de Tuya en este daemon y borra los tokens guardados (lo usa el diálogo de ajustes)' }, en: { name: 'Unlink', description: 'Sign out of Tuya on this daemon and delete the stored tokens (used by the settings dialog)' } },
                     icon: 'LogOut',
+                    hidden: true,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
                         type: 'object',

@@ -533,8 +533,11 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         const fullId = action.includes('.') ? action : `${pluginId}.${action}`;
         const pt = pressType === 'long' ? 'long' : 'short';
         const hold = Number(holdMs) > 0 ? Math.min(Number(holdMs), 10_000) : undefined;
+        // Parámetros opcionales (el diálogo de ajustes los usa para login QR
+        // con userCode/token; los pulsos Elgato y discord.status no los mandan).
+        const parameters = (body?.params ?? body?.parameters ?? {}) as Record<string, unknown>;
         const res = await services.actionRunner.executeAction(
-          { type: fullId, parameters: {} },
+          { type: fullId, parameters },
           { buttonId: typeof context === 'string' ? context : undefined, timestamp: Date.now(), pressType: pt, ...(hold !== undefined ? { holdMs: hold } : {}) } as any
         );
         return jsonResponse({ success: res.success, result: res.result, error: res.error });
