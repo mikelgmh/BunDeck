@@ -218,6 +218,52 @@ describe('tapo: validación y errores legibles', () => {
     })
 })
 
+describe('tapo: diagnóstico KLAP (firmware nuevo)', () => {
+    const KLAP_1003 = 'Device supports KLAP protocol - Legacy login not supported'
+    function pluginWithLogin(loginByIp: (e: string, p: string, ip: string) => Promise<any>) {
+        const { ctx } = ctxWithSettings(CREDS)
+        return new TapoPlugin(ctx, { loginByIp: loginByIp as any }).getActionHandlers()
+    }
+    async function loginError(h: Map<string, any>): Promise<string> {
+        const err = await h.get('device')!({ deviceIp: '192.168.1.50', action: 'on' }, {}).catch((e: unknown) => e)
+        return err instanceof Error ? err.message : String(err)
+    }
+
+    it('1003 con KLAP "email or password incorrect" distingue auth de red', async () => {
+        const h = pluginWithLogin(async () => {
+            console.warn('Failed to login due to Error: email or password incorrect\nFalling back to legacy login method')
+            throw new Error(KLAP_1003)
+        })
+        const msg = await loginError(h)
+        expect(msg).toMatch(/Tapo exige KLAP/)
+        expect(msg).toMatch(/rechazó el email\/contraseña/)
+        expect(msg).toMatch(/Third-Party Compatibility/)
+        expect(msg).toMatch(/TPAP/)
+    })
+
+    it('1003 con handshake caído apunta a IP/red', async () => {
+        const h = pluginWithLogin(async () => {
+            console.warn('Failed to login due to Error: handshake1 failed: Error: connect ETIMEDOUT\nFalling back to legacy login method')
+            throw new Error(KLAP_1003)
+        })
+        const msg = await loginError(h)
+        expect(msg).toMatch(/Tapo exige KLAP/)
+        expect(msg).toMatch(/misma red/)
+        expect(msg).toMatch(/Third-Party Compatibility/)
+    })
+
+    it('1003 sin detalle KLAP sigue siendo accionable y restaura console.warn', async () => {
+        const before = console.warn
+        const h = pluginWithLogin(async () => { throw new Error(KLAP_1003) })
+        const msg = await loginError(h)
+        expect(msg).toMatch(/Tapo exige KLAP/)
+        expect(msg).toMatch(/legacy está desactivado/)
+        expect(msg).toMatch(/Third-Party Compatibility/)
+        expect(msg).toMatch(/TPAP/)
+        expect(console.warn).toBe(before)
+    })
+})
+
 describe('tapo: device-list y resolución por ID', () => {
     const CLOUD_DEVICES = [
         { deviceId: 'id-bulb', alias: 'Salón', deviceModel: 'L530E', deviceType: 'SMART.TAPOBULB', ip: '192.168.1.51' },

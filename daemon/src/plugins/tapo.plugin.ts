@@ -11,7 +11,7 @@
  * 3. Usa «Dispositivo» con alternar/encender/apagar/brillo/color/temperatura.
  *
  * Si el login falla con credenciales correctas, activa en la app Tapo
- * `Tapo Lab → Third-Party Compatibility` (firmwares nuevos lo exigen).
+ * `Me → Third-Party Services → Third-Party Compatibility` (firmwares nuevos lo exigen; en versiones antiguas: Tapo Lab).
  *
  * Transporte: `tp-link-tapo-connect` (ISC) con login por IP (rápido, sin
  * depender de ARP) y resolución por ID vía cloud cuando `device-list`
@@ -106,7 +106,7 @@ export class TapoPlugin {
             name: 'Tapo',
             version: '1.0.0',
             description: 'Controla enchufes y bombillas Tapo en tu red local con tu cuenta Tapo: sin proyecto de desarrollador ni claves',
-            i18n: { es: { name: 'Tapo', description: 'Controla enchufes y bombillas Tapo en tu red local con tu cuenta Tapo: sin proyecto de desarrollador ni claves', instructions: 'Para conectar con Tapo (igual que la integración TP-Link de Home Assistant):\n\n1. Apunta tus dispositivos en la app Tapo y anota sus IPs (o usa «Listar dispositivos»).\n2. Pon tu email y contraseña de la app Tapo en los ajustes de este plugin (menú ⋯): valen para todos tus dispositivos.\n3. En cada botón elige el dispositivo (IP o ID) y la acción: alternar, encender, apagar, brillo, color, temperatura o leer estado.\n\nSi falla con credenciales correctas, activa en la app Tapo Lab → Third-Party Compatibility y reintenta. Los dispositivos deben estar en la misma red local que este daemon (si están en otra subred, pon la IP a mano y usa IPs fijas).' }, en: { name: 'Tapo', description: 'Control Tapo plugs and bulbs on your local network with your Tapo account: no developer project or keys', instructions: 'To connect Tapo (same as the Home Assistant TP-Link integration):\n\n1. Set up your devices in the Tapo app and note their IPs (or use “List devices”).\n2. Set your Tapo app email and password in this plugin settings (⋯ menu): they work for all your devices.\n3. On each button pick the device (IP or ID) and the action: toggle, on, off, brightness, color, temperature or read state.\n\nIf it fails with correct credentials, enable Tapo Lab → Third-Party Compatibility in the app and retry. Devices must be on the same local network as this daemon (if on another subnet, type the IP manually and use static IPs).' } },
+            i18n: { es: { name: 'Tapo', description: 'Controla enchufes y bombillas Tapo en tu red local con tu cuenta Tapo: sin proyecto de desarrollador ni claves', instructions: 'Para conectar con Tapo (igual que la integración TP-Link de Home Assistant):\n\n1. Apunta tus dispositivos en la app Tapo y anota sus IPs (o usa «Listar dispositivos»).\n2. Pon tu email y contraseña de la app Tapo en los ajustes de este plugin (menú ⋯): valen para todos tus dispositivos.\n3. En cada botón elige el dispositivo (IP o ID) y la acción: alternar, encender, apagar, brillo, color, temperatura o leer estado.\n\nSi falla con credenciales correctas, activa en la app Me → Third-Party Services → Third-Party Compatibility (en versiones antiguas: Tapo Lab) y reintenta. Los dispositivos deben estar en la misma red local que este daemon (si están en otra subred, pon la IP a mano y usa IPs fijas).' }, en: { name: 'Tapo', description: 'Control Tapo plugs and bulbs on your local network with your Tapo account: no developer project or keys', instructions: 'To connect Tapo (same as the Home Assistant TP-Link integration):\n\n1. Set up your devices in the Tapo app and note their IPs (or use “List devices”).\n2. Set your Tapo app email and password in this plugin settings (⋯ menu): they work for all your devices.\n3. On each button pick the device (IP or ID) and the action: toggle, on, off, brightness, color, temperature or read state.\n\nIf it fails with correct credentials, enable Me → Third-Party Services → Third-Party Compatibility in the app (on older versions: Tapo Lab) and retry. Devices must be on the same local network as this daemon (if on another subnet, type the IP manually and use static IPs).' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
@@ -308,24 +308,69 @@ export class TapoPlugin {
         }
     }
 
+    /**
+     * Login local con diagnóstico KLAP (igual que HA/python-kasa: KLAP
+     * clásico primero, legacy después). La lib traga el motivo del fallo
+     * KLAP en un `console.warn` y el legacy falla con 1003 («Device
+     * supports KLAP protocol»): se captura ese aviso para decirle al
+     * usuario SI falló el handshake (red/IP) o la auth (creds/compat).
+     * Best-effort: si no hay aviso, se mapea el error final tal cual.
+     */
+    private async loginWithKlapDiagnostics(login: () => Promise<TapoDeviceHandle>, label: string): Promise<TapoDeviceHandle> {
+        const warned: string[] = []
+        const origWarn = console.warn
+        console.warn = (...args: any[]) => {
+            try { warned.push(args.map((a) => String(a)).join(' ')) } catch { /* noop */ }
+        }
+        try {
+            return await login()
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error)
+            if (/KLAP protocol - Legacy login not supported|error_code.*1003|1003/i.test(msg)) {
+                throw this.toKlapError(warned.join('\n'), label)
+            }
+            throw this.toConnectionError(error, label)
+        } finally {
+            console.warn = origWarn
+        }
+    }
+
+    /** Error accionable cuando el KLAP clásico falla y el legacy es rechazado (firmware nuevo). */
+    private toKlapError(klapWarn: string, label: string): Error {
+        const w = String(klapWarn ?? '')
+        const badCreds = /email or password incorrect/i.test(w)
+        const noKlap = /Klap protocol not supported|404/i.test(w)
+        const handshakeNet = /handshake[12] failed/i.test(w)
+        const cause = badCreds
+            ? 'el dispositivo rechazó el email/contraseña en el handshake KLAP'
+            : noKlap
+                ? 'el dispositivo no ofrece KLAP clásico en esta IP'
+                : handshakeNet
+                    ? `el handshake KLAP no completó (red o IP): ${w.slice(0, 140)}`
+                    : 'el handshake KLAP clásico falló y el modo legacy está desactivado en el dispositivo'
+        return new Error(
+            `Tapo exige KLAP moderno en ${label} y falló el login local (${cause}). ` +
+            `Pasos (igual que la integración de Home Assistant): ` +
+            `1) usa la IP local del dispositivo (no el ID de nube) con IP fija y en la misma red que el daemon; ` +
+            `2) confirma que email/contraseña son EXACTAMENTE los de la app Tapo (distinguen mayúsculas); ` +
+            `3) en la app Tapo activa Me → Third-Party Services → Third-Party Compatibility (en versiones antiguas: Tapo Lab), espera ~1 min y reintenta; ` +
+            `4) si tu firmware usa cifrado TPAP (modelos/firmwares muy nuevos), ni siquiera Home Assistant lo soporta aún: no actualices el firmware o controla desde la app.`,
+        )
+    }
+
     private async connectDevice(email: string, password: string, target: string): Promise<TapoDeviceHandle> {
         if (looksLikeHost(target)) {
+            const label = `conectar con ${target.trim()}`
             if (this.deps.loginByIp) {
-                try {
-                    return await this.deps.loginByIp(email, password, target.trim())
-                } catch (error) {
-                    throw this.toConnectionError(error, `conectar con ${target.trim()}`)
-                }
+                const loginByIp = this.deps.loginByIp
+                return this.loginWithKlapDiagnostics(() => loginByIp(email, password, target.trim()), label)
             }
-            try {
-                const mod = await import('tp-link-tapo-connect')
-                return await mod.loginDeviceByIp(email, password, target.trim())
-            } catch (error) {
-                throw this.toConnectionError(error, `conectar con ${target.trim()}`)
-            }
+            const mod = await import('tp-link-tapo-connect')
+            return this.loginWithKlapDiagnostics(() => mod.loginDeviceByIp(email, password, target.trim()), label)
         }
         // ID de la nube: resolver vía listado (como `try_connect_all` de HA).
         const id = target.trim()
+        const label = `conectar con ${id}`
         const cloud = await this.realCloudLogin(email, password)
         let devices: any[] = []
         try {
@@ -336,18 +381,11 @@ export class TapoPlugin {
         const found = devices.find((d: any) => String(d?.deviceId ?? '') === id)
         if (!found) throw new Error(`Dispositivo "${id}" no encontrado en tu cuenta Tapo (míralo con "Listar dispositivos")`)
         if (this.deps.loginDevice) {
-            try {
-                return await this.deps.loginDevice(email, password, found)
-            } catch (error) {
-                throw this.toConnectionError(error, `conectar con ${id}`)
-            }
+            const loginDevice = this.deps.loginDevice
+            return this.loginWithKlapDiagnostics(() => loginDevice(email, password, found), label)
         }
-        try {
-            const mod = await import('tp-link-tapo-connect')
-            return await mod.loginDevice(email, password, found)
-        } catch (error) {
-            throw this.toConnectionError(error, `conectar con ${id}`)
-        }
+        const mod = await import('tp-link-tapo-connect')
+        return this.loginWithKlapDiagnostics(() => mod.loginDevice(email, password, found), label)
     }
 
     private toConnectionError(error: any, label: string): Error {
@@ -357,7 +395,7 @@ export class TapoPlugin {
         }
         if (/invalid|auth|credential|password|login|unauthori[sz]ed|forbidden|token/i.test(msg)) {
             return new Error(
-                `Tapo no aceptó las credenciales (${label}): revisa email/contraseña (distinguen mayúsculas) y activa en la app Tapo Lab → Third-Party Compatibility. Detalle: ${msg.slice(0, 160)}`,
+                `Tapo no aceptó las credenciales (${label}): revisa email/contraseña (distinguen mayúsculas) y activa en la app Me → Third-Party Services → Third-Party Compatibility. Detalle: ${msg.slice(0, 160)}`,
             )
         }
         if (/ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ECONNREFUSED|ETIMEDOUT|fetch failed|network/i.test(msg)) {
