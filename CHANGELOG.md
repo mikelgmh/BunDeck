@@ -1,3 +1,10 @@
+## [1.39.1](https://github.com/mikelgmh/BunDeck/compare/v1.39.0...v1.39.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **plugins:** el toggle de instalados vuelve a funcionar en builtins ([bb09b50](https://github.com/mikelgmh/BunDeck/commit/bb09b50fd124a5898a97933ef65389144488e768))
+
 # [1.39.0](https://github.com/mikelgmh/BunDeck/compare/v1.38.1...v1.39.0) (2026-12-06)
 
 
