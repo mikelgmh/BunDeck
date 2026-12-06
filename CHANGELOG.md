@@ -1,3 +1,15 @@
+# [1.41.0](https://github.com/mikelgmh/BunDeck/compare/v1.40.0...v1.41.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **tuya:** quitar placeholder del selector de color (rompia plugin-i18n-fields en==es) ([cbe9bfb](https://github.com/mikelgmh/BunDeck/commit/cbe9bfbca25e1d8e5fb598ed4ae8a0ea041fd206))
+
+
+### Features
+
+* **smart-home:** apilar controles repetidos, sliders/color en Tuya y variables on/off (tuya/hue/govee/HA) ([fb15e73](https://github.com/mikelgmh/BunDeck/commit/fb15e739d1c5e55b94473315ba29c2881408e8a8)), closes [#rrggbb](https://github.com/mikelgmh/BunDeck/issues/rrggbb)
+
 # [1.40.0](https://github.com/mikelgmh/BunDeck/compare/v1.39.1...v1.40.0) (2026-12-06)
 
 
