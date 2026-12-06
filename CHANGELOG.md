@@ -1,3 +1,10 @@
+## [1.38.1](https://github.com/mikelgmh/BunDeck/compare/v1.38.0...v1.38.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **streamdeck:** no mostrar aviso USB/HID en equipos sin hardware ([9c7fd63](https://github.com/mikelgmh/BunDeck/commit/9c7fd630d360d5a23477f4467617857224ca159d))
+
 # [1.38.0](https://github.com/mikelgmh/BunDeck/compare/v1.37.1...v1.38.0) (2026-12-05)
 
 
