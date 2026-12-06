@@ -101,6 +101,7 @@ function errText(res: any): string {
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   stubCtx.db = db;

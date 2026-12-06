@@ -46,6 +46,7 @@ function dbOf(runner: ActionRunner): any {
 const ctx = { timestamp: Date.now() }
 
 beforeAll(async () => {
+    process.env.BUNDECK_DATA_DIR = TMP;
     await initDatabase()
 })
 

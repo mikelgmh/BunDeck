@@ -105,6 +105,7 @@ describe('discord: error RPC aplana a success:false vía executeAction', () => {
     let runner: InstanceType<typeof ActionRunner>
 
     beforeAll(async () => {
+        setDataDir(CLAIM.dir);
         await initDatabase()
         db = new DatabaseService()
         runner = new ActionRunner({ setActionCallbacks: () => {} } as any)

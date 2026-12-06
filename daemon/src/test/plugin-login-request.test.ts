@@ -19,6 +19,7 @@ import { handlePlugins } from '../api/plugins'
 let db: DatabaseService
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase()
   db = new DatabaseService()
 })

@@ -17,6 +17,7 @@ let db: DatabaseService;
 const services: any = { wsManager: { broadcast: (..._a: any[]) => {} } };
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
 });

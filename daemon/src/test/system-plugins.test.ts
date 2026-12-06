@@ -39,6 +39,7 @@ function memContext() {
 }
 
 beforeAll(async () => {
+    process.env.BUNDECK_DATA_DIR = TMP;
     await initDatabase()
 })
 

@@ -62,15 +62,19 @@ export function getDbPath(): string {
 }
 
 /**
- * Ensure all data directories exist
+ * Ensure all data directories exist with proper permissions.
+ * Acepta un dir base explícito para no depender del env global en el
+ * momento de la llamada (tests: BUNDECK_DATA_DIR es global al proceso).
+ * Sin argumento conserva el comportamiento anterior.
  */
-export async function ensureDataDirectories(): Promise<void> {
+export async function ensureDataDirectories(baseDir?: string): Promise<void> {
   const fs = await import('fs');
+  const root = baseDir ?? getDataDir();
   const dirs = [
-    getDataDir(),
-    getPluginsDir(),
-    getAssetsDir(),
-    getLogsDir()
+    root,
+    join(root, 'plugins'),
+    join(root, 'assets'),
+    join(root, 'logs')
   ];
 
   for (const dir of dirs) {

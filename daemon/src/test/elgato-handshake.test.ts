@@ -78,6 +78,7 @@ let prevDevice: unknown;
 let prevView: { profileId: string | null; pageId: string | null };
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   prevStreamDeck = (streamDeckDriver as any).streamDeck;
   prevDevice = (streamDeckDriver as any).connectedDevice;

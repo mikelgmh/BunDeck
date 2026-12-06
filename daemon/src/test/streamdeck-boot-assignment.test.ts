@@ -53,6 +53,7 @@ let otherProfId = '';
 let otherPage = '';
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   const prof = db.createProfile({ id: uid('prof'), name: 'HW', data: {} });

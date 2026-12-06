@@ -46,6 +46,7 @@ function track(w: ExternalPluginWorker): ExternalPluginWorker {
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
 });
 

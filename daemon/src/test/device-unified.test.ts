@@ -39,6 +39,7 @@ const svc = (sessions: any[] = []) => ({
 });
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
 });

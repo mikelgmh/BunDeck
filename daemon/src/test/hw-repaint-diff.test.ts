@@ -72,6 +72,7 @@ let prevStreamDeck: unknown;
 let prevSession: { profileId: string | null; pageId: string | null };
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   const tag = Date.now();

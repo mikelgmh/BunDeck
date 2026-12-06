@@ -20,6 +20,7 @@ let db: DatabaseService;
 let loader: PluginLoader;
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   loader = new PluginLoader();

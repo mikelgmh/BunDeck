@@ -57,6 +57,7 @@ function isErr(res: any): boolean {
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   stubCtx.db = db;

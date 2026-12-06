@@ -87,6 +87,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 12000, stepMs = 100): Pr
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
 });

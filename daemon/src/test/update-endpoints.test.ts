@@ -21,6 +21,7 @@ let db: DatabaseService;
 const services: any = {};
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
 });

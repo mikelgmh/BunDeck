@@ -57,6 +57,7 @@ function receivedOf(kind: string): any[] {
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = ROOT;
   await initDatabase();
 
   relay = Bun.serve({

@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { join } from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { getVersion } from './version';
 import { fixAssignments } from './devices';
@@ -589,11 +590,17 @@ const SQL_SCHEMA = `
 `;
 
 export async function initDatabase() {
-  // Ensure all data directories exist with proper permissions
-  await ensureDataDirectories();
-  
+  // Snapshot SINCRÓNICO del data-dir ANTES de cualquier await: process.env es
+  // global al proceso y `bun test` comparte proceso entre ficheros (el orden
+  // de descubrimiento depende del SO: alfabético en Windows/NTFS, hash en
+  // Linux/ext4). Leerlo después del primer await podía inicializar la DB en
+  // el TMP de otro fichero y mezclar filas entre suites (flakes solo-CI en
+  // backups/devices).
   const dataDir = getDataDir();
-  const dbPath = getDbPath();
+  const dbPath = join(dataDir, 'db.sqlite');
+
+  // Ensure all data directories exist with proper permissions
+  await ensureDataDirectories(dataDir);
 
   db = new Database(dbPath);
 

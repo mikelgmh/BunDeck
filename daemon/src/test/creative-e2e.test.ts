@@ -31,6 +31,7 @@ import { initDatabase } from '../db'
 import { ActionRunner } from '../action-runner'
 
 beforeAll(async () => {
+    process.env.BUNDECK_DATA_DIR = TMP;
     await initDatabase()
 })
 

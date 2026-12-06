@@ -76,6 +76,7 @@ function lastOfType(inbox: any[], type: string): any {
 }
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   const prof = db.createProfile({ id: uid('prof'), name: 'Principal', data: {} });

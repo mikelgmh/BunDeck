@@ -33,6 +33,7 @@ const P = { a: '', b: '' }; // profileIds
 const PG: Record<string, string> = {}; // page keys
 
 beforeAll(async () => {
+  process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
   P.a = uid('profA'); P.b = uid('profB');
