@@ -75,6 +75,7 @@ export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
   'govee.color': 'smart-home',
   'govee.scene': 'smart-home',
   'tuya.device': 'smart-home',
+  'tapo.device': 'smart-home',
   'spotify.now-playing': 'spotify-player',
   'discord.toggle-mute': 'voice-panel',
   'discord.status': 'voice-panel',

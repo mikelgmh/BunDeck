@@ -54,6 +54,7 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
   ],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
+  'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
   'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],
   'hue-extra.brightness': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.brightness' }],
   'hue-extra.color': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.color' }],
@@ -128,11 +129,12 @@ export function extractExposedValues(
       if (a === 'playpause') return { multimediaPlaying: !asBool(prev('multimediaPlaying')) };
       return null;
     }
-    case 'tuya.device': {
+    case 'tuya.device':
+    case 'tapo.device': {
       // Estado real en `state` ('on'/'off'); `read` además trae `on` bool|null.
-      if (r.state === 'on') return { tuyaOn: true };
-      if (r.state === 'off') return { tuyaOn: false };
-      if (typeof r.on === 'boolean') return { tuyaOn: r.on };
+      if (r.state === 'on') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: true };
+      if (r.state === 'off') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: false };
+      if (typeof r.on === 'boolean') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: r.on };
       return null;
     }
     case 'hue-extra.toggle': {

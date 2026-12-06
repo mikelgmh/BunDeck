@@ -27,6 +27,7 @@ import { ObsPlugin } from '../plugins/obs.plugin';
 import { AudioMixerPlugin } from '../plugins/audio-mixer.plugin';
 import { MultimediaPlugin } from '../plugins/multimedia.plugin';
 import { TuyaPlugin } from '../plugins/tuya.plugin';
+import { TapoPlugin } from '../plugins/tapo.plugin';
 import { HueExtraPlugin } from '../plugins/hue-extra.plugin';
 import { GoveePlugin } from '../plugins/govee.plugin';
 import { HomeAssistantPlugin } from '../plugins/homeassistant.plugin';
@@ -69,6 +70,7 @@ describe('contrato: manifiesto ↔ EXPOSED_ACTION_VARS', () => {
       ...manifestVars(new AudioMixerPlugin(stubCtx() as any)),
       ...manifestVars(new MultimediaPlugin(stubCtx() as any)),
       ...manifestVars(new TuyaPlugin(stubCtx() as any)),
+      ...manifestVars(new TapoPlugin(stubCtx() as any)),
       ...manifestVars(new HueExtraPlugin(stubCtx() as any)),
       ...manifestVars(new GoveePlugin(stubCtx() as any)),
       ...manifestVars(new HomeAssistantPlugin(stubCtx() as any)),
@@ -115,10 +117,13 @@ describe('extractExposedValues: estado real vs toggle optimista', () => {
     expect(extractExposedValues('multimedia.multimedia', { action: 'playpause' }, {}, prev(true))).toEqual({ multimediaPlaying: false });
     expect(extractExposedValues('multimedia.multimedia', { action: 'volumeup' }, {}, prev(false))).toBeNull();
   });
-  it('7b. smart-home: tuya/hue/govee/HA publican su estado real', () => {
+  it('7b. smart-home: tuya/tapo/hue/govee/HA publican su estado real', () => {
     expect(extractExposedValues('tuya.device', { state: 'on' }, {}, prev(false))).toEqual({ tuyaOn: true });
     expect(extractExposedValues('tuya.device', { state: 'off' }, {}, prev(true))).toEqual({ tuyaOn: false });
     expect(extractExposedValues('tuya.device', { state: 'unknown', on: true }, {}, prev(false))).toEqual({ tuyaOn: true });
+    expect(extractExposedValues('tapo.device', { state: 'on' }, {}, prev(false))).toEqual({ tapoOn: true });
+    expect(extractExposedValues('tapo.device', { state: 'off' }, {}, prev(true))).toEqual({ tapoOn: false });
+    expect(extractExposedValues('tapo.device', { state: 'unknown', on: true }, {}, prev(false))).toEqual({ tapoOn: true });
     expect(extractExposedValues('hue-extra.toggle', { on: false }, {}, prev(true))).toEqual({ hueOn: false });
     expect(extractExposedValues('hue-extra.brightness', {}, {}, prev(false))).toEqual({ hueOn: true });
     expect(extractExposedValues('hue-extra.color', {}, {}, prev(false))).toEqual({ hueOn: true });

@@ -1229,7 +1229,7 @@ type BuiltInPluginEntry = { id: string; class: any };
 
 async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   // Import estático para evitar problemas de dynamic import
-  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, GoveePlugin, TuyaPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin } = await import('./plugins/index');
+  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin } = await import('./plugins/index');
 
   return [
     { id: 'shell', class: ShellPlugin },
@@ -1263,6 +1263,7 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
     { id: 'hue-extra', class: HueExtraPlugin },
     { id: 'govee', class: GoveePlugin },
     { id: 'tuya', class: TuyaPlugin },
+    { id: 'tapo', class: TapoPlugin },
     { id: 'audio-mixer', class: AudioMixerPlugin },
     { id: 'window-manager', class: WindowManagerPlugin },
     { id: 'meetings', class: MeetingsPlugin },
@@ -1301,6 +1302,7 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'slack',
   'soundboard',
   'tuya',
+  'tapo',
   'voicemeeter',
   'voicemod',
   'weather',

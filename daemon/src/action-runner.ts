@@ -33,6 +33,7 @@ import {
   HueExtraPlugin,
   GoveePlugin,
   TuyaPlugin,
+  TapoPlugin,
   AudioMixerPlugin,
   WindowManagerPlugin,
   MeetingsPlugin,
@@ -260,6 +261,7 @@ export class ActionRunner {
     const hueExtraPlugin = new HueExtraPlugin(this.makePluginContext('hue-extra'));
     const goveePlugin = new GoveePlugin(this.makePluginContext('govee'));
     const tuyaPlugin = new TuyaPlugin(this.makePluginContext('tuya'));
+    const tapoPlugin = new TapoPlugin(this.makePluginContext('tapo'));
     const audioMixerPlugin = new AudioMixerPlugin(this.makePluginContext('audio-mixer'));
     const windowManagerPlugin = new WindowManagerPlugin(this.makePluginContext('window-manager'));
     const meetingsPlugin = new MeetingsPlugin(this.makePluginContext('meetings'));
@@ -316,6 +318,7 @@ export class ActionRunner {
       hueExtraPlugin,
       goveePlugin,
       tuyaPlugin,
+      tapoPlugin,
       audioMixerPlugin,
       windowManagerPlugin,
       meetingsPlugin,
