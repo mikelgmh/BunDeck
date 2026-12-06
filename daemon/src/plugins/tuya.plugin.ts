@@ -137,6 +137,28 @@ interface SharingTokens {
     expireAt: number
 }
 
+/** Convierte `#rrggbb` a HSV Tuya (h 0-360, s/v 0-1000). Null si no es hex válido. */
+function hexToTuyaHsv(hex: string): { h: number; s: number; v: number } | null {
+    const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex ?? '').trim())
+    if (!m) return null
+    const r = parseInt(m[1].slice(0, 2), 16) / 255
+    const g = parseInt(m[1].slice(2, 4), 16) / 255
+    const b = parseInt(m[1].slice(4, 6), 16) / 255
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const d = max - min
+    let h = 0
+    if (d !== 0) {
+        if (max === r) h = 60 * (((g - b) / d) % 6)
+        else if (max === g) h = 60 * ((b - r) / d + 2)
+        else h = 60 * ((r - g) / d + 4)
+        if (h < 0) h += 360
+    }
+    const s = max === 0 ? 0 : (d / max) * 1000
+    const v = max * 1000
+    return { h: Math.round(h), s: Math.round(s), v: Math.round(v) }
+}
+
 export class TuyaPlugin {
     private context: PluginContext
 
@@ -148,7 +170,7 @@ export class TuyaPlugin {
         return {
             id: 'tuya',
             name: 'Tuya',
-            version: '1.1.0',
+            version: '1.2.0',
             description: 'Controla luces y dispositivos Tuya con login por QR: escanea con la app y listo, sin proyecto de desarrollador',
             i18n: { es: { name: 'Tuya', description: 'Controla luces y dispositivos Tuya con login por QR: escanea con la app y listo, sin proyecto de desarrollador', instructions: 'Para conectar con Tuya (igual que la integración oficial de Home Assistant):\n\n1. Abre la app Tuya Smart / Smart Life → Ajustes → Cuenta y seguridad y copia tu Código de usuario (user code).\n2. Pégalo en el ajuste «Código de usuario» del plugin (menú ⋯).\n3. Pulsa «Generar QR» y escanéalo con la app.\n4. Pulsa «Ya lo escaneé»: el plugin guarda la sesión y ya puedes usar «Dispositivo» y «Listar dispositivos».' }, en: { name: 'Tuya', description: 'Control Tuya lights and devices with QR login: scan with the app and done, no developer project', instructions: 'To connect to Tuya (same as the official Home Assistant integration):\n\n1. Open the Tuya Smart / Smart Life app → Settings → Account and Security and copy your User Code.\n2. Paste it in the plugin “User code” setting (⋯ menu).\n3. Press “Generate QR” and scan it with the app.\n4. Press “I scanned it”: the plugin stores the session and you can use “Device” and “List devices”.' } },
             author: 'BunDeck',
@@ -269,6 +291,7 @@ export class TuyaPlugin {
                     dynamic: true,
                     pollMs: 15000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
+                    variables: [{ name: 'tuyaOn', type: 'bool', label: 'Luz Tuya encendida', i18n: { es: { label: 'Luz Tuya encendida' }, en: { label: 'Tuya light on' } } }],
                     states: [
                         { value: 'on', label: 'Encendido', icon: 'ToggleRight', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
                         { value: 'off', label: 'Apagado', icon: 'ToggleLeft', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } },
@@ -312,17 +335,27 @@ export class TuyaPlugin {
                                 description: 'Brillo en porcentaje 0-100 (0 apaga). Solo con Brillo o Blanco.',
                                 minimum: 0,
                                 maximum: 100,
-                                ui: { component: 'input', type: 'number', placeholder: '80' },
+                                ui: { component: 'slider', min: 0, max: 100, step: 1 },
+                                visibleWhen: { field: 'action', values: ['brightness', 'white'] },
                                 i18n: { es: { 'title': 'Brillo', 'description': 'Brillo en porcentaje 0-100 (0 apaga). Solo con Brillo o Blanco.', 'placeholder': '80' }, en: { 'title': 'Brightness', 'description': 'Brightness in percent 0-100 (0 turns off). Brightness or White action only.', 'placeholder': '80' } },
+                            },
+                            colorHex: {
+                                type: 'string',
+                                title: 'Color',
+                                description: 'Elige el color con el selector. Equivale a tono/saturación/valor (si lo usas, ignora H/S/V). Solo con acción Color.',
+                                ui: { component: 'color', placeholder: '#ff8800' },
+                                visibleWhen: { field: 'action', values: ['color'] },
+                                i18n: { es: { 'title': 'Color', 'description': 'Elige el color con el selector. Equivale a tono/saturación/valor (si lo usas, ignora H/S/V). Solo con acción Color.', 'placeholder': '#ff8800' }, en: { 'title': 'Color', 'description': 'Pick the color with the selector. Same as hue/saturation/value (if set, H/S/V are ignored). Color action only.', 'placeholder': '#ff8800' } },
                             },
                             colorH: {
                                 type: 'integer',
                                 title: 'Tono (H)',
-                                description: 'Tono de color 0-360. Solo con acción Color.',
+                                description: 'Tono de color 0-360. Solo con acción Color (avanzado: el selector de color lo rellena solo).',
                                 minimum: 0,
                                 maximum: 360,
-                                ui: { component: 'input', type: 'number', placeholder: '210' },
-                                i18n: { es: { 'title': 'Tono (H)', 'description': 'Tono de color 0-360. Solo con acción Color.', 'placeholder': '210' }, en: { 'title': 'Hue (H)', 'description': 'Color hue 0-360. Color action only.', 'placeholder': '210' } },
+                                ui: { component: 'slider', min: 0, max: 360, step: 1 },
+                                visibleWhen: { field: 'action', values: ['color'] },
+                                i18n: { es: { 'title': 'Tono (H)', 'description': 'Tono de color 0-360. Solo con acción Color (avanzado: el selector de color lo rellena solo).', 'placeholder': '210' }, en: { 'title': 'Hue (H)', 'description': 'Color hue 0-360. Color action only (advanced: the color picker fills it).', 'placeholder': '210' } },
                             },
                             colorS: {
                                 type: 'integer',
@@ -330,7 +363,8 @@ export class TuyaPlugin {
                                 description: 'Saturación 0-1000 (por defecto 1000). Solo con acción Color.',
                                 minimum: 0,
                                 maximum: 1000,
-                                ui: { component: 'input', type: 'number', placeholder: '1000' },
+                                ui: { component: 'slider', min: 0, max: 1000, step: 1 },
+                                visibleWhen: { field: 'action', values: ['color'] },
                                 i18n: { es: { 'title': 'Saturación (S)', 'description': 'Saturación 0-1000 (por defecto 1000). Solo con acción Color.', 'placeholder': '1000' }, en: { 'title': 'Saturation (S)', 'description': 'Saturation 0-1000 (defaults to 1000). Color action only.', 'placeholder': '1000' } },
                             },
                             colorV: {
@@ -339,7 +373,8 @@ export class TuyaPlugin {
                                 description: 'Luminosidad del color 0-1000 (por defecto 1000). Solo con acción Color.',
                                 minimum: 0,
                                 maximum: 1000,
-                                ui: { component: 'input', type: 'number', placeholder: '1000' },
+                                ui: { component: 'slider', min: 0, max: 1000, step: 1 },
+                                visibleWhen: { field: 'action', values: ['color'] },
                                 i18n: { es: { 'title': 'Valor (V)', 'description': 'Luminosidad del color 0-1000 (por defecto 1000). Solo con acción Color.', 'placeholder': '1000' }, en: { 'title': 'Value (V)', 'description': 'Color value 0-1000 (defaults to 1000). Color action only.', 'placeholder': '1000' } },
                             },
                             temperature: {
@@ -348,7 +383,8 @@ export class TuyaPlugin {
                                 description: 'Temperatura de blanco 0-1000 (frío-cálido según modelo). Solo con Temperatura o Blanco.',
                                 minimum: 0,
                                 maximum: 1000,
-                                ui: { component: 'input', type: 'number', placeholder: '500' },
+                                ui: { component: 'slider', min: 0, max: 1000, step: 1 },
+                                visibleWhen: { field: 'action', values: ['temperature', 'white'] },
                                 i18n: { es: { 'title': 'Temperatura de blanco', 'description': 'Temperatura de blanco 0-1000 (frío-cálido según modelo). Solo con Temperatura o Blanco.', 'placeholder': '500' }, en: { 'title': 'White temperature', 'description': 'White temperature 0-1000 (cool-warm depends on the model). Temperature or White action only.', 'placeholder': '500' } },
                             },
                         },
@@ -824,13 +860,20 @@ export class TuyaPlugin {
         }
 
         if (action === 'color') {
-            const hRaw = params?.colorH
+            // El selector de color (colorHex) tiene prioridad: equivale a H/S/V.
+            const hexHsv = typeof params?.colorHex === 'string' && params.colorHex.trim() !== ''
+                ? hexToTuyaHsv(params.colorHex)
+                : null
+            if (typeof params?.colorHex === 'string' && params.colorHex.trim() !== '' && !hexHsv) {
+                throw new Error(`Color no válido: "${params?.colorHex}". Usa formato #rrggbb (ej. #ff8800)`)
+            }
+            const hRaw = hexHsv ? hexHsv.h : params?.colorH
             const h = hRaw === undefined || hRaw === '' ? null : Number(hRaw)
             if (h === null || !Number.isInteger(h) || h < 0 || h > 360) {
-                throw new Error(`Tono no válido: "${params?.colorH}". Debe ser un entero entre 0 y 360`)
+                throw new Error(`Tono no válido: "${params?.colorH}". Debe ser un entero entre 0 y 360 (o elige un color en el selector)`)
             }
-            const s = params?.colorS === undefined || params?.colorS === '' ? 1000 : Number(params.colorS)
-            const v = params?.colorV === undefined || params?.colorV === '' ? 1000 : Number(params.colorV)
+            const s = hexHsv ? hexHsv.s : (params?.colorS === undefined || params?.colorS === '' ? 1000 : Number(params.colorS))
+            const v = hexHsv ? hexHsv.v : (params?.colorV === undefined || params?.colorV === '' ? 1000 : Number(params.colorV))
             for (const [k, val] of [['colorS', s], ['colorV', v]] as const) {
                 if (!Number.isInteger(val) || val < 0 || val > 1000) {
                     throw new Error(`Componente no válido (${k}): debe ser un entero entre 0 y 1000`)

@@ -110,7 +110,7 @@ export class HomeAssistantPlugin {
         return {
             id: 'homeassistant',
             name: 'Home Assistant',
-            version: '2.2.2',
+            version: '2.2.3',
             description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia',
             i18n: { es: { name: 'Home Assistant', description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia', instructions: 'Para conectar con Home Assistant:\n\n1. En Home Assistant abre tu perfil de usuario y crea un "Token de acceso de larga duración".\n2. Pega la URL base (ej. http://homeassistant.local:8123) y el token en los ajustes del plugin (menú ⋯).\n3. Añade la acción «Entidad», indica cualquier entity_id (ej. light.salon, cover.salon, climate.salon) y elige la acción.' }, en: { name: 'Home Assistant', description: 'Control any Home Assistant entity with a single action; the entity list comes from your instance', instructions: 'To connect to Home Assistant:\n\n1. In Home Assistant open your user profile and create a "Long-lived access token".\n2. Paste the base URL (e.g. http://homeassistant.local:8123) and the token in the plugin settings (⋯ menu).\n3. Add the "Entity" action, enter any entity_id (e.g. light.living_room, cover.living_room, climate.living_room) and pick the action.' } },
             author: 'BunDeck',
@@ -157,6 +157,7 @@ export class HomeAssistantPlugin {
                         { value: 'on', label: 'Encendido', icon: 'ToggleRight', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
                         { value: 'off', label: 'Apagado', icon: 'ToggleLeft', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } }
                     ],
+                    variables: [{ name: 'homeassistantOn', type: 'bool', label: 'Entidad encendida', i18n: { es: { label: 'Entidad encendida' }, en: { label: 'Entity on' } } }],
                     optionsFrom: { field: 'entityId', sourceAction: 'entity-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
                         type: 'object',
@@ -281,6 +282,7 @@ export class HomeAssistantPlugin {
                         { value: 'on', label: 'Encendida', icon: 'Lightbulb', i18n: { es: { label: 'Encendida' }, en: { label: 'On' } } },
                         { value: 'off', label: 'Apagada', icon: 'LightbulbOff', i18n: { es: { label: 'Apagada' }, en: { label: 'Off' } } }
                     ],
+                    variables: [{ name: 'homeassistantOn', type: 'bool', label: 'Entidad encendida', i18n: { es: { label: 'Entidad encendida' }, en: { label: 'Entity on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -366,6 +368,7 @@ export class HomeAssistantPlugin {
                         { value: 'on', label: 'Encendido', icon: 'Plug', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
                         { value: 'off', label: 'Apagado', icon: 'PlugZap', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } }
                     ],
+                    variables: [{ name: 'homeassistantOn', type: 'bool', label: 'Entidad encendida', i18n: { es: { label: 'Entidad encendida' }, en: { label: 'Entity on' } } }],
                     schema: {
                         type: 'object',
                         properties: {

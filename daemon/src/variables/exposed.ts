@@ -25,6 +25,10 @@
  * - audioMicMuted    ← audio-mixer.mic-mute  (`muted` real en linux/mac; 'toggle' en win → toggle optimista)
  * - multimediaMuted  ← multimedia.multimedia (solo `mute`: sin lectura real → toggle optimista)
  * - multimediaPlaying← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→toggle optimista)
+ * - tuyaOn           ← tuya.device               (`state` real 'on'/'off'; `read` trae `on` bool|null)
+ * - hueOn            ← hue-extra.toggle          (`on` real) + brightness/color (éxito ⇒ encendida)
+ * - goveeOn          ← govee.toggle              (`state` real) + brightness/color (éxito ⇒ encendida)
+ * - homeassistantOn  ← homeassistant.entity/light/switch (`discreteState` o `rawState` 'on'/'off' reales)
  *
  * Nombres sin puntos: el validador (daemon `validateVarName` y web `IDRE`)
  * solo admite letras/números/`_` (sin empezar por número).
@@ -49,6 +53,16 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
   ],
+  'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
+  'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],
+  'hue-extra.brightness': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.brightness' }],
+  'hue-extra.color': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.color' }],
+  'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
+  'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
+  'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
+  'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
+  'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
 };
 
 /** Decl listada para una acción (vacío si no expone nada). */
@@ -112,6 +126,44 @@ export function extractExposedValues(
       if (a === 'play') return { multimediaPlaying: true };
       if (a === 'pause' || a === 'stop') return { multimediaPlaying: false };
       if (a === 'playpause') return { multimediaPlaying: !asBool(prev('multimediaPlaying')) };
+      return null;
+    }
+    case 'tuya.device': {
+      // Estado real en `state` ('on'/'off'); `read` además trae `on` bool|null.
+      if (r.state === 'on') return { tuyaOn: true };
+      if (r.state === 'off') return { tuyaOn: false };
+      if (typeof r.on === 'boolean') return { tuyaOn: r.on };
+      return null;
+    }
+    case 'hue-extra.toggle': {
+      if (typeof r.on === 'boolean') return { hueOn: r.on };
+      return null;
+    }
+    case 'hue-extra.brightness':
+    case 'hue-extra.color': {
+      // El PUT fuerza `on: true`: éxito implica encendida.
+      return { hueOn: true };
+    }
+    case 'govee.toggle': {
+      if (r.state === 'on') return { goveeOn: true };
+      if (r.state === 'off') return { goveeOn: false };
+      return null;
+    }
+    case 'govee.brightness':
+    case 'govee.color': {
+      // El comando implica encendido (sin lectura real del dispositivo).
+      return { goveeOn: true };
+    }
+    case 'homeassistant.entity':
+    case 'homeassistant.light':
+    case 'homeassistant.switch': {
+      // `discreteState` ('on'/'off') tras actuar; `read` trae `rawState`.
+      const d = typeof r.discreteState === 'string' ? r.discreteState : '';
+      if (d === 'on') return { homeassistantOn: true };
+      if (d === 'off') return { homeassistantOn: false };
+      const raw = typeof r.rawState === 'string' ? r.rawState : '';
+      if (raw === 'on') return { homeassistantOn: true };
+      if (raw === 'off') return { homeassistantOn: false };
       return null;
     }
     default:

@@ -131,6 +131,64 @@
         />
       </template>
 
+      <!-- Slider (range + number for precision) -->
+      <template v-else-if="property.ui?.component === 'slider'">
+        <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }} <output class="bd-mono">{{ sliderVal(propKey, property) }}</output></label>
+        <div class="bd-r2">
+          <input
+            :id="`sf-${propKey}`"
+            :value="sliderVal(propKey, property)"
+            @input="updateValue(propKey, sliderCoerce(($event.target as HTMLInputElement).value, property))"
+            type="range"
+            :min="sliderMin(property)"
+            :max="sliderMax(property)"
+            :step="sliderStep(property)"
+            class="bd-inp bd-range"
+            data-swapy-no-drag
+            :aria-label="property.title || propKey"
+          />
+          <input
+            :value="sliderVal(propKey, property)"
+            @input="updateValue(propKey, sliderCoerce(($event.target as HTMLInputElement).value, property))"
+            type="number"
+            :min="sliderMin(property)"
+            :max="sliderMax(property)"
+            :step="sliderStep(property)"
+            class="bd-inp bd-range-num"
+            data-swapy-no-drag
+            :aria-label="(property.title || propKey) + ' (valor)'"
+          />
+        </div>
+      </template>
+
+      <!-- Color picker (hex #rrggbb + text for manual entry) -->
+      <template v-else-if="property.ui?.component === 'color'">
+        <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
+        <div class="bd-r2">
+          <input
+            :id="`sf-${propKey}`"
+            :value="colorVal(propKey)"
+            @input="updateValue(propKey, ($event.target as HTMLInputElement).value)"
+            type="color"
+            class="bd-inp bd-color"
+            data-swapy-no-drag
+            :aria-label="property.title || propKey"
+          />
+          <input
+            :value="modelValue[propKey] ?? property.default ?? ''"
+            @input="updateValue(propKey, ($event.target as HTMLInputElement).value)"
+            type="text"
+            :placeholder="property.ui.placeholder || '#ff8800'"
+            class="bd-inp bd-mono"
+            data-swapy-no-drag
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="7"
+            :aria-label="(property.title || propKey) + ' (hex)'"
+          />
+        </div>
+      </template>
+
       <!-- Textarea -->
       <template v-else-if="property.ui?.component === 'textarea'">
         <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
@@ -257,6 +315,8 @@ interface SchemaProperty {
   description?: string
   default?: any
   enum?: string[]
+  minimum?: number
+  maximum?: number
   ui?: {
     component: string
     type?: string
@@ -264,6 +324,7 @@ interface SchemaProperty {
     options?: Array<{ value: any; label: string }>
     min?: number
     max?: number
+    step?: number
     rows?: number
   }
   visibleWhen?: { field: string; domains?: string[]; values?: string[] }
@@ -580,6 +641,35 @@ const selectedPageName = computed(() => {
   return page ? page.name : ''
 })
 
+/** Helpers del control deslizante: el rango sale del schema (minimum/
+ *  maximum) con fallback a ui.min/max; el valor respeta enteros. */
+const sliderMin = (p: SchemaProperty): number =>
+  (typeof p.minimum === 'number' ? p.minimum : undefined)
+  ?? (typeof p.ui?.min === 'number' ? p.ui.min : undefined) ?? 0
+const sliderMax = (p: SchemaProperty): number =>
+  (typeof p.maximum === 'number' ? p.maximum : undefined)
+  ?? (typeof p.ui?.max === 'number' ? p.ui.max : undefined) ?? 100
+const sliderStep = (p: SchemaProperty): number =>
+  (typeof p.ui?.step === 'number' && p.ui.step > 0 ? p.ui.step : undefined)
+  ?? (String(p.type) === 'number' && !Number.isInteger(sliderMin(p)) ? 0.5 : 1)
+const sliderVal = (key: string, p: SchemaProperty): number => {
+  const raw = props.modelValue?.[key]
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(n)) return (typeof p.default === 'number' ? p.default : sliderMin(p))
+  return Math.min(sliderMax(p), Math.max(sliderMin(p), n))
+}
+const sliderCoerce = (raw: string, p: SchemaProperty): number => {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return sliderMin(p)
+  const clamped = Math.min(sliderMax(p), Math.max(sliderMin(p), n))
+  return String(p.type) === 'integer' ? Math.round(clamped) : clamped
+}
+/** Valor hex válido para el <input type="color"> (fallback blanco). */
+const colorVal = (key: string): string => {
+  const v = String(props.modelValue?.[key] ?? '')
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#ffffff'
+}
+
 const updateValue = (key: string, value: any) => {
   // If updating pageId, also update pageName for display
   if (key === 'pageId' && props.availablePages) {
@@ -678,3 +768,23 @@ const openFileDialog = async (propKey: string) => {
   }
 }
 </script>
+
+<style scoped>
+.bd-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--bd-ac, #e0a84a);
+  padding: 0;
+}
+.bd-range-num {
+  flex: none;
+  width: 84px;
+}
+.bd-color {
+  flex: none;
+  width: 56px;
+  height: 40px;
+  padding: 3px;
+  cursor: pointer;
+}
+</style>

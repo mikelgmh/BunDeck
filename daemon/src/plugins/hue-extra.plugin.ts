@@ -68,7 +68,7 @@ export class HueExtraPlugin {
         return {
             id: 'hue-extra',
             name: 'Philips Hue Extra',
-            version: '1.0.4',
+            version: '1.0.5',
             description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas',
             i18n: { es: { name: 'Philips Hue Extra', description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas', instructions: 'Para conectar con tu Hue Bridge:\n\n1. Pulsa el botón físico del puente.\n2. Crea un usuario (API key) desde http://<ip-del-puente>/debug/clip.html (POST /api con {"devicetype":"bundeck"}).\n3. Pega la IP y la API key en los ajustes del plugin (menú ⋯).\n4. Usa las acciones indicando el ID de luz (míralo con "Listar luces") o de escena.' }, en: { name: 'Philips Hue Extra', description: 'Control Philips Hue lights on the local network: list, on/off, brightness, color and scenes', instructions: 'To connect to your Hue Bridge:\n\n1. Press the physical button on the bridge.\n2. Create a user (API key) from http://<bridge-ip>/debug/clip.html (POST /api with {"devicetype":"bundeck"}).\n3. Paste the IP and API key in the plugin settings (⋯ menu).\n4. Use the actions with the light ID (see it with "List lights") or scene.' } },
             author: 'BunDeck',
@@ -124,6 +124,7 @@ export class HueExtraPlugin {
                     icon: 'Lightbulb',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'hueOn', type: 'bool', label: 'Luz Hue encendida', i18n: { es: { label: 'Luz Hue encendida' }, en: { label: 'Hue light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -155,6 +156,7 @@ export class HueExtraPlugin {
                     icon: 'Sun',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'hueOn', type: 'bool', label: 'Luz Hue encendida', i18n: { es: { label: 'Luz Hue encendida' }, en: { label: 'Hue light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -186,6 +188,7 @@ export class HueExtraPlugin {
                     icon: 'Palette',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'hueOn', type: 'bool', label: 'Luz Hue encendida', i18n: { es: { label: 'Luz Hue encendida' }, en: { label: 'Hue light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {

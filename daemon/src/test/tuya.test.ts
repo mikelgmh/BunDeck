@@ -232,6 +232,17 @@ describe('tuya sharing: dispositivos y comandos cifrados', () => {
         expect(cmds[1].decrypted).toEqual({ commands: [{ code: 'bright_value_v2', value: 802 }] })
     })
 
+    it('colorHex #ff0000 equivale a H/S/V rojo puro', async () => {
+        const fake = fakeSharing()
+        process.env.TUYA_API_BASE = 'https://fake-gw.tuya'
+        const { ctx } = ctxWithSettings({ ...LOGGED, endpoint: 'https://fake-ep.tuya' })
+        const h = new TuyaPlugin(ctx).getActionHandlers()
+        const c = await h.get('device')!({ deviceId: 'dev1', action: 'color', colorHex: '#ff0000' }, {})
+        expect(c).toMatchObject({ success: true, h: 0, s: 1000, v: 1000 })
+        const cmds = fake.seen.filter((s) => s.path.includes('/commands'))
+        expect(cmds[0].decrypted).toEqual({ commands: [{ code: 'colour_data_v2', value: { h: 0, s: 1000, v: 1000 } }, { code: 'work_mode', value: 'colour' }] })
+    })
+
     it('refresca el token caducado y persiste el nuevo', async () => {
         const fake = fakeSharing()
         process.env.TUYA_API_BASE = 'https://fake-gw.tuya'

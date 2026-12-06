@@ -62,7 +62,7 @@ export class GoveePlugin {
         return {
             id: 'govee',
             name: 'Govee',
-            version: '1.0.3',
+            version: '1.0.4',
             description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena',
             i18n: { es: { name: 'Govee', description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena', instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (lo ves en la app o con la acción "Listar dispositivos" si tu red lo permite).' }, en: { name: 'Govee', description: 'Control Govee lights via the cloud: on/off, brightness, color and scene modes', instructions: 'To connect to Govee:\n\n1. In the Govee Home app (Profile → Settings) request your API key.\n2. Paste it in the plugin settings (⋯ menu).\n3. On each button enter the model (e.g. H6159) and the device ID/MAC (find it in the app or with the "List devices" action if your network allows it).' } },
             author: 'BunDeck',
@@ -89,6 +89,7 @@ export class GoveePlugin {
                     icon: 'Lightbulb',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -112,6 +113,7 @@ export class GoveePlugin {
                     icon: 'Sun',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -135,6 +137,7 @@ export class GoveePlugin {
                     icon: 'Palette',
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
                     schema: {
                         type: 'object',
                         properties: {

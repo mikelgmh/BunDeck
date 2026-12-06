@@ -688,7 +688,7 @@ import {
 } from '../../composables/useProfileBackup'
 import { planFreeCell, clampDropCell, gridResizeFits } from '../../composables/useDeckLayouts'
 import {
-  actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction
+  actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
 import { createKeyEngine, keyUsedVars } from '../../composables/useKeyEngine'
 import { loadUnassignedToastPref, shouldShowUnassignedToast, keypadPageKeys } from '../../composables/useKeypads'
@@ -2175,36 +2175,45 @@ const controlLabelOf = (type: string): string => {
   return (typeof ad?.name === 'string' && ad.name) || type
 }
 /**
- * Guarda de superficie: una tecla admite UN solo control interactivo.
- * - Otro control distinto → pide reemplazarlo (lo quita del borrador).
- * - El mismo control → avisa y no duplica.
+ * Guarda de superficie: la tecla muestra UN solo control interactivo.
+ * - Otro control de DISTINTO widget → pide reemplazarlo (lo quita del borrador).
+ * - El mismo control o la misma familia (p. ej. dos `tuya.device` con
+ *   distinto deviceId, o Tuya + HA que comparten widget `smart-home`) →
+ *   se permite apilar: el primero se representa y TODOS se ejecutan al pulsar.
+ *   Así un botón puede controlar varias luces a la vez.
  * Además, un control añadido en modo Fija avisa de que solo se representa
  * en modo Libre (se añade igual: en Fija la tecla se ve normal).
- * Devuelve false si no hay que continuar (cancelado o duplicado).
+ * Devuelve false solo si el usuario cancela el reemplazo.
+ * `kind` distinto de click no compite por la superficie (solo se ejecuta).
  */
-const ensureControlSlot = async (type: string): Promise<boolean> => {
+const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promise<boolean> => {
   if (actionTypeSurfaceKind(plugins.value as any, type) !== 'control') return true
+  if (kind !== 'click') return true
   const draft = buttonConfig.value.actions ?? []
   const existing = findControlAction(draft)
-  if (existing && existing.type !== type) {
-    const ok = await askConfirm(
-      t('bd.controlReplaceTitle'),
-      t('bd.controlReplaceMsg', { old: controlLabelOf(existing.type), new: controlLabelOf(type) }),
-      t('bd.controlReplaceOk')
-    )
-    if (!ok) return false
-    buttonConfig.value = {
-      ...buttonConfig.value,
-      actions: draft.filter((a: any) => !isControlAction(a))
+  if (!existing) {
+    if (pageLayoutMode.value !== 'gridstack') {
+      bdShowToast(t('bd.controlNeedsFree'))
     }
-    bumpConfigVersion()
-  } else if (existing) {
-    bdShowToast(t('bd.controlExists'))
-    return false
+    return true
   }
-  if (pageLayoutMode.value !== 'gridstack') {
-    bdShowToast(t('bd.controlNeedsFree'))
+  if (existing.type === type) return true
+  try {
+    const prevComp = controlComponentOf(existing.type)
+    const nextComp = controlComponentOf(type)
+    if (prevComp && prevComp === nextComp) return true
+  } catch { /* ante la duda se pide reemplazar */ }
+  const ok = await askConfirm(
+    t('bd.controlReplaceTitle'),
+    t('bd.controlReplaceMsg', { old: controlLabelOf(existing.type), new: controlLabelOf(type) }),
+    t('bd.controlReplaceOk')
+  )
+  if (!ok) return false
+  buttonConfig.value = {
+    ...buttonConfig.value,
+    actions: draft.filter((a: any) => !isControlAction(a))
   }
+  bumpConfigVersion()
   return true
 }
 /** Hereda etiqueta e icono de la acción cuando la tecla queda con esa como
@@ -2226,7 +2235,7 @@ const inheritSingleActionDefaults = (type: string) => {
 const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> => {
   if (kind === 'click') return addActionGuarded(type)
   const priorActions = countPressActions(buttonConfig.value)
-  if (!(await ensureControlSlot(type))) return false
+  if (!(await ensureControlSlot(type, kind))) return false
   const next = setActionsForKind(buttonConfig.value, kind, [
     ...getActionsForKind(buttonConfig.value, kind),
     createAction(type),

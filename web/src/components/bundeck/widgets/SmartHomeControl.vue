@@ -126,6 +126,29 @@
       </div>
     </template>
 
+    <!-- Tuya: encendido + brillo/color/blanco con controles propios. -->
+    <template v-else-if="isTuya">
+      <div class="button-row" role="group" :aria-label="copy.lightControls">
+        <button type="button" :disabled="readonly || busy" @click="runTuya('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runTuya('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
+        <button class="only-m-plus" type="button" :disabled="readonly || busy" @click="runTuya('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
+      </div>
+      <label class="field only-m-plus">
+        <span>{{ copy.brightnessTarget }} <output>{{ tuyaBrightness }}%</output></span>
+        <input v-model.number="tuyaBrightness" type="range" min="0" max="100" step="1" :disabled="readonly || busy" :aria-label="copy.targetLightBrightness" @change="setTuyaBrightness" />
+      </label>
+      <label class="field only-m-plus color-field">
+        <span>{{ copy.targetColor }}</span>
+        <input v-model="tuyaColorHex" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" />
+      </label>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTuyaColor"><Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyColor }}</span></button>
+      <label class="field only-m-plus">
+        <span>{{ copy.whiteTemperature }} <output>{{ tuyaTemperature }}</output></span>
+        <input v-model.number="tuyaTemperature" type="range" min="0" max="1000" step="1" :disabled="readonly || busy" :aria-label="copy.whiteTemperature" @change="setTuyaTemperature" />
+      </label>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTuyaWhite"><Sun :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyWhite }}</span></button>
+    </template>
+
     <!-- Fuego-ciego (Hue/Govee): sin estado en vivo, 1-2 botones en pequeño. -->
     <template v-else-if="isLightToggle">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
@@ -221,12 +244,14 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   light: 'Luz',
   hue: 'Philips Hue',
   govee: 'Luz Govee',
+  tuya: 'Luz Tuya',
   smartHome: 'Hogar inteligente',
   lightsList: 'Luces Hue',
   lightsListLabel: 'Luces del puente Hue',
   haEntity: 'Entidad de Home Assistant',
   hueSubtitle: 'Control del puente Hue',
   goveeSubtitle: 'Control de Govee en la nube',
+  tuyaSubtitle: 'Control de Tuya en la nube',
   deviceSubtitle: 'Control del dispositivo',
   refreshState: 'Actualizar estado de Home Assistant',
   refreshLights: 'Actualizar lista de luces',
@@ -238,6 +263,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   targetTemperature: 'Temperatura objetivo (°C)',
   applyClimate: 'Aplicar ajustes de clima',
   applyBrightness: 'Aplicar brillo',
+  whiteTemperature: 'Temperatura de blanco',
+  applyWhite: 'Aplicar blanco',
   coverControls: 'Controles de persiana',
   open: 'Abrir',
   stop: 'Detener',
@@ -285,12 +312,14 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   light: 'Light',
   hue: 'Philips Hue',
   govee: 'Govee light',
+  tuya: 'Tuya light',
   smartHome: 'Smart home',
   lightsList: 'Hue lights',
   lightsListLabel: 'Hue Bridge lights',
   haEntity: 'Home Assistant entity',
   hueSubtitle: 'Hue Bridge control',
   goveeSubtitle: 'Govee cloud control',
+  tuyaSubtitle: 'Tuya cloud control',
   deviceSubtitle: 'Device control',
   refreshState: 'Refresh Home Assistant state',
   refreshLights: 'Refresh light list',
@@ -302,6 +331,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   targetTemperature: 'Target temperature (°C)',
   applyClimate: 'Apply climate settings',
   applyBrightness: 'Apply brightness',
+  whiteTemperature: 'White temperature',
+  applyWhite: 'Apply white',
   coverControls: 'Cover controls',
   open: 'Open',
   stop: 'Stop',
@@ -348,6 +379,7 @@ const params = computed(() => props.action.parameters ?? {})
 const isHa = computed(() => pluginId.value === 'homeassistant')
 const isHue = computed(() => pluginId.value === 'hue-extra')
 const isGovee = computed(() => pluginId.value === 'govee')
+const isTuya = computed(() => pluginId.value === 'tuya')
 const isHueList = computed(() => isHue.value && actionId.value === 'lights-list')
 const isLightToggle = computed(() => (isHue.value || isGovee.value) && actionId.value === 'toggle')
 const isBrightness = computed(() => (isHue.value || isGovee.value) && actionId.value === 'brightness')
@@ -380,13 +412,14 @@ const isConfigured = computed(() => {
     if (actionId.value === 'scene') return target && sceneName.value.length > 0
     return target
   }
+  if (isTuya.value) return String(params.value.deviceId ?? '').trim().length > 0
   return true
 })
 
 const canReadHa = computed(() => isHa.value && actionId.value !== 'climate-set')
 const showHeroReading = computed(() => !isHueList.value && isHa.value && hasState.value)
 const heroLabel = computed(() => isSensor.value ? copy.value.latestReading : copy.value.latestHaState)
-const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : copy.value.smartHome)
+const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : copy.value.smartHome)
 const subtitle = computed(() => {
   if (isHueList.value) return copy.value.hueSubtitle
   if (isHa.value) return entityId.value || copy.value.haEntity
@@ -396,6 +429,10 @@ const subtitle = computed(() => {
       : (actionId.value === 'scene' ? sceneName.value : String(params.value.device ?? ''))
     const base = isHue.value ? copy.value.hueSubtitle : copy.value.goveeSubtitle
     return target ? `${base} · ${target}` : base
+  }
+  if (isTuya.value) {
+    const target = String(params.value.deviceId ?? '')
+    return target ? `${copy.value.tuyaSubtitle} · ${target}` : copy.value.tuyaSubtitle
   }
   return copy.value.deviceSubtitle
 })
@@ -417,6 +454,39 @@ const brightness = ref(Number(params.value.brightness ?? (isHue.value ? 127 : 50
 const hue = ref(Number(params.value.hue ?? 0))
 const saturation = ref(Number(params.value.saturation ?? 254))
 const goveeColor = ref(rgbToHex(params.value.red, params.value.green, params.value.blue))
+const tuyaBrightness = ref(Number(params.value.brightness ?? 80))
+const tuyaTemperature = ref(Number(params.value.temperature ?? 500))
+const tuyaColorHex = ref(initialTuyaHex(params.value))
+
+function initialTuyaHex(p: Record<string, any>): string {
+  const direct = String(p?.colorHex ?? '')
+  if (/^#[0-9a-fA-F]{6}$/.test(direct)) return direct
+  const h = Number(p?.colorH)
+  if (Number.isFinite(h)) {
+    const s = Number(p?.colorS ?? 1000)
+    const v = Number(p?.colorV ?? 1000)
+    return hsvToHex(h, Number.isFinite(s) ? s : 1000, Number.isFinite(v) ? v : 1000)
+  }
+  return '#ffffff'
+}
+
+function hsvToHex(h: number, s1000: number, v1000: number): string {
+  const hh = ((Number(h) % 360) + 360) % 360
+  const s = Math.min(1, Math.max(0, Number(s1000) / 1000))
+  const v = Math.min(1, Math.max(0, Number(v1000) / 1000))
+  const c = v * s
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1))
+  const m = v - c
+  let r = 0; let g = 0; let b = 0
+  if (hh < 60) { r = c; g = x; b = 0 }
+  else if (hh < 120) { r = x; g = c; b = 0 }
+  else if (hh < 180) { r = 0; g = c; b = x }
+  else if (hh < 240) { r = 0; g = x; b = c }
+  else if (hh < 300) { r = x; g = 0; b = c }
+  else { r = c; g = 0; b = x }
+  const ch = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0')
+  return `#${ch(r)}${ch(g)}${ch(b)}`
+}
 const sceneName = computed(() => String(isHue.value ? params.value.sceneId ?? '' : params.value.scene ?? '').trim())
 
 function rgbToHex(red: unknown, green: unknown, blue: unknown) {
@@ -556,6 +626,35 @@ function setGoveeColor() {
   const green = Number.parseInt(hex.slice(2, 4), 16)
   const blue = Number.parseInt(hex.slice(4, 6), 16)
   return perform(() => execute(props.action.type, { ...params.value, red, green, blue }), copy.value.colorAccepted)
+}
+
+function runTuya(action: string, extra: Record<string, any> = {}) {
+  return perform(() => execute(props.action.type, { ...params.value, action, ...extra }))
+}
+
+function setTuyaBrightness() {
+  return runTuya('brightness', { brightness: Math.max(0, Math.min(100, Math.round(Number(tuyaBrightness.value)))) })
+}
+
+function setTuyaColor() {
+  return perform(() => execute(props.action.type, { ...params.value, action: 'color', colorHex: tuyaColorHex.value }), copy.value.colorAccepted)
+}
+
+function setTuyaWhite() {
+  return perform(() => execute(props.action.type, {
+    ...params.value,
+    action: 'white',
+    brightness: Math.max(0, Math.min(100, Math.round(Number(tuyaBrightness.value)))),
+    temperature: Math.max(0, Math.min(1000, Math.round(Number(tuyaTemperature.value)))),
+  }), copy.value.brightnessAccepted)
+}
+
+function setTuyaTemperature() {
+  return perform(() => execute(props.action.type, {
+    ...params.value,
+    action: 'temperature',
+    temperature: Math.max(0, Math.min(1000, Math.round(Number(tuyaTemperature.value)))),
+  }), copy.value.brightnessAccepted)
 }
 
 function activateScene() {

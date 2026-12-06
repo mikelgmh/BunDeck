@@ -26,6 +26,10 @@ import { DiscordPlugin } from '../plugins/discord.plugin';
 import { ObsPlugin } from '../plugins/obs.plugin';
 import { AudioMixerPlugin } from '../plugins/audio-mixer.plugin';
 import { MultimediaPlugin } from '../plugins/multimedia.plugin';
+import { TuyaPlugin } from '../plugins/tuya.plugin';
+import { HueExtraPlugin } from '../plugins/hue-extra.plugin';
+import { GoveePlugin } from '../plugins/govee.plugin';
+import { HomeAssistantPlugin } from '../plugins/homeassistant.plugin';
 
 function stubCtx() {
   const settings = new Map<string, string>();
@@ -64,6 +68,10 @@ describe('contrato: manifiesto ↔ EXPOSED_ACTION_VARS', () => {
       ...manifestVars(new ObsPlugin(stubCtx() as any)),
       ...manifestVars(new AudioMixerPlugin(stubCtx() as any)),
       ...manifestVars(new MultimediaPlugin(stubCtx() as any)),
+      ...manifestVars(new TuyaPlugin(stubCtx() as any)),
+      ...manifestVars(new HueExtraPlugin(stubCtx() as any)),
+      ...manifestVars(new GoveePlugin(stubCtx() as any)),
+      ...manifestVars(new HomeAssistantPlugin(stubCtx() as any)),
     };
     for (const [action, decls] of Object.entries(EXPOSED_ACTION_VARS)) {
       expect(decls.length).toBeGreaterThan(0);
@@ -106,6 +114,22 @@ describe('extractExposedValues: estado real vs toggle optimista', () => {
     expect(extractExposedValues('multimedia.multimedia', { action: 'mute' }, {}, prev(false))).toEqual({ multimediaMuted: true });
     expect(extractExposedValues('multimedia.multimedia', { action: 'playpause' }, {}, prev(true))).toEqual({ multimediaPlaying: false });
     expect(extractExposedValues('multimedia.multimedia', { action: 'volumeup' }, {}, prev(false))).toBeNull();
+  });
+  it('7b. smart-home: tuya/hue/govee/HA publican su estado real', () => {
+    expect(extractExposedValues('tuya.device', { state: 'on' }, {}, prev(false))).toEqual({ tuyaOn: true });
+    expect(extractExposedValues('tuya.device', { state: 'off' }, {}, prev(true))).toEqual({ tuyaOn: false });
+    expect(extractExposedValues('tuya.device', { state: 'unknown', on: true }, {}, prev(false))).toEqual({ tuyaOn: true });
+    expect(extractExposedValues('hue-extra.toggle', { on: false }, {}, prev(true))).toEqual({ hueOn: false });
+    expect(extractExposedValues('hue-extra.brightness', {}, {}, prev(false))).toEqual({ hueOn: true });
+    expect(extractExposedValues('hue-extra.color', {}, {}, prev(false))).toEqual({ hueOn: true });
+    expect(extractExposedValues('govee.toggle', { state: 'on' }, {}, prev(false))).toEqual({ goveeOn: true });
+    expect(extractExposedValues('govee.brightness', {}, {}, prev(false))).toEqual({ goveeOn: true });
+    expect(extractExposedValues('govee.color', {}, {}, prev(false))).toEqual({ goveeOn: true });
+    expect(extractExposedValues('homeassistant.entity', { discreteState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
+    expect(extractExposedValues('homeassistant.entity', { discreteState: 'off' }, {}, prev(true))).toEqual({ homeassistantOn: false });
+    expect(extractExposedValues('homeassistant.entity', { rawState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
+    expect(extractExposedValues('homeassistant.light', { discreteState: 'off' }, {}, prev(true))).toEqual({ homeassistantOn: false });
+    expect(extractExposedValues('homeassistant.switch', { discreteState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
   });
 });
 

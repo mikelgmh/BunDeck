@@ -26,6 +26,16 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
   ],
+  'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
+  'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],
+  'hue-extra.brightness': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.brightness' }],
+  'hue-extra.color': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.color' }],
+  'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
+  'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
+  'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
+  'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
+  'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
 }
 
 export interface AvailableVar {
@@ -70,6 +80,10 @@ const VAR_STATE_PRESET_DEFS: Record<
   audioMicMuted: { action: 'audio-mixer.mic-mute', iconOn: 'MicOff', iconOff: 'Mic', titleOnKey: 'bd.presetMicMuted', titleOffKey: 'bd.presetMicOpen', colorOn: 4, bgOn: 1 },
   multimediaMuted: { action: 'multimedia.multimedia', iconOn: 'VolumeX', iconOff: 'Volume2', titleOnKey: 'bd.presetMmMuted', titleOffKey: 'bd.presetMmSound', colorOn: 4, bgOn: 1 },
   multimediaPlaying: { action: 'multimedia.multimedia', iconOn: 'Play', iconOff: 'Pause', titleOnKey: 'bd.presetMmPlaying', titleOffKey: 'bd.presetMmPaused', colorOn: 2, bgOn: 0 },
+  tuyaOn: { action: 'tuya.device', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  hueOn: { action: 'hue-extra.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  goveeOn: { action: 'govee.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  homeassistantOn: { action: 'homeassistant.entity', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
 }
 
 /**

@@ -27,7 +27,7 @@ describe('first-party widget surface metadata', () => {
 
     test('Home Assistant surfaces entity and supported light, cover, climate, and sensor aliases', () => {
         const plugin = new HomeAssistantPlugin(context)
-        expect(plugin.getManifest().version).toBe('2.2.2')
+        expect(plugin.getManifest().version).toBe('2.2.3')
         for (const id of ['entity', 'light', 'switch', 'cover-control', 'climate-set', 'sensor-value', 'get-state']) {
             expect(actionFor(plugin, id)).toMatchObject(surface('smart-home'))
         }
@@ -38,8 +38,8 @@ describe('first-party widget surface metadata', () => {
     test('Hue and Govee light actions use the smart-home surface', () => {
         const hue = new HueExtraPlugin(context)
         const govee = new GoveePlugin(context)
-        expect(hue.getManifest().version).toBe('1.0.4')
-        expect(govee.getManifest().version).toBe('1.0.3')
+        expect(hue.getManifest().version).toBe('1.0.5')
+        expect(govee.getManifest().version).toBe('1.0.4')
         for (const plugin of [hue, govee]) {
             for (const id of ['toggle', 'brightness', 'color', 'scene']) {
                 expect(actionFor(plugin, id)).toMatchObject(surface('smart-home'))
