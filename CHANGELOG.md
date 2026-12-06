@@ -1,3 +1,10 @@
+# [1.40.0](https://github.com/mikelgmh/BunDeck/compare/v1.39.1...v1.40.0) (2026-12-06)
+
+
+### Features
+
+* **tuya:** vinculacion QR en el dialogo de ajustes (fuera de acciones) ([6a0fdf0](https://github.com/mikelgmh/BunDeck/commit/6a0fdf042fc153d61158091ae5a7b9db3f5c9d52))
+
 ## [1.39.1](https://github.com/mikelgmh/BunDeck/compare/v1.39.0...v1.39.1) (2026-12-06)
 
 
