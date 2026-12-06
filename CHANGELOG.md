@@ -1,3 +1,10 @@
+## [1.42.1](https://github.com/mikelgmh/BunDeck/compare/v1.42.0...v1.42.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **tapo:** diagnostico KLAP accionable (1003) con causa real + ruta oficial Third-Party Compatibility ([9c2c816](https://github.com/mikelgmh/BunDeck/commit/9c2c8167e7c37903688ae3ba49b0b314132cbbbf))
+
 # [1.42.0](https://github.com/mikelgmh/BunDeck/compare/v1.41.0...v1.42.0) (2026-12-06)
 
 
