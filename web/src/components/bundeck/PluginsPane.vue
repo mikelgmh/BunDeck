@@ -61,7 +61,7 @@
               <p v-else-if="!p.on" class="bd-hint">{{ t('bd.disabled') }}</p>
               <p v-if="p.previousVersion" class="bd-hint">v{{ p.previousVersion }} → v{{ p.version }} · <button class="bd-chip" @click="emit('rollback-plugin', p.id)">{{ t('bd.rollback') }}</button></p>
             </div>
-            <button v-if="p.status === 'error' || !p.loaded" class="bd-btn" @click="emit('reload-plugin', p.id)" :disabled="busyId === p.id">
+            <button v-if="p.status === 'error' || (p.on && !p.loaded)" class="bd-btn" @click="emit('reload-plugin', p.id)" :disabled="busyId === p.id">
               <RefreshCw v-if="busyId === p.id" :size="14" stroke-width="2" aria-hidden="true" class="bd-spin" />
               {{ t('bd.reload') }}
             </button>
@@ -71,7 +71,7 @@
             </button>
             <RefreshCw v-if="busyId === p.id" :size="16" stroke-width="2" aria-hidden="true" class="bd-spin" />
             <label class="bd-sw">
-              <input type="checkbox" :checked="p.on" :aria-label="p.name" :disabled="p.builtin || busyId === p.id" @change="emit('toggle-plugin', p.id, ($event.target as HTMLInputElement).checked)" />
+              <input type="checkbox" :checked="p.on" :aria-label="p.name" :disabled="busyId === p.id" @change="emit('toggle-plugin', p.id, ($event.target as HTMLInputElement).checked)" />
               <span></span>
             </label>
             <button v-if="!p.builtin" class="bd-btn bd-dng" @click="emit('remove-plugin', p.id, p.name)">{{ t('bd.remove') }}</button>

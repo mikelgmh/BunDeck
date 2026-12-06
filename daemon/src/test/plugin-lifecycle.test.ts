@@ -154,4 +154,24 @@ describe('Plugin lifecycle (marketplace)', () => {
 
     await loader.uninstallPlugin('lc3');
   });
+
+  it('builtins Tier-3 (tuya) se activan y desactivan sin reinstalar', async () => {
+    const { DatabaseService } = await import('../db');
+    const { getNativeManifests } = await import('../plugins/index');
+    const db = new DatabaseService();
+    const manifest = (getNativeManifests() as any[]).find((m) => m.id === 'tuya');
+    expect(manifest).toBeDefined();
+    // La DB real lo siembra deshabilitado; el mock parte vacio: asegurar registro.
+    if (!db.getPlugin('tuya')) {
+      db.upsertPluginRecord({ id: 'tuya', name: 'Tuya', version: manifest.version, manifest, enabled: 0, source_type: 'builtin' } as any);
+    } else {
+      await loader.disablePlugin('tuya');
+    }
+    expect(loader.getPlugin('tuya')).toBeUndefined();
+    expect(await loader.enablePlugin('tuya')).toBe(true);
+    expect(loader.getPlugin('tuya')).toBeDefined();
+    expect(loader.getAction('tuya.device-list')).toBeDefined();
+    expect(await loader.disablePlugin('tuya')).toBe(true);
+    expect(loader.getPlugin('tuya')).toBeUndefined();
+  });
 });
