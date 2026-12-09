@@ -15,6 +15,11 @@
  * - Handshakes fallidos seguidos (`onclose` sin `onopen` previo): tras 3
  *   con token guardado → UN re-claim (fresco: si el claim devuelve el mismo
  *   valor se rota); si sigue fallando → `invalid-token` + backoff lento.
+ *   Encima hay un timer lento de recuperación (5 min, ver
+ *   `scheduleAuthRecovery` en `relay-client.ts`/`tunnel.ts`): cada tick hace
+ *   UN intento (re-claim o re-bootstrap) y se rearma, sin hot loop. Sin este
+ *   timer, un wipe de la base del relay con el claim fallido en la ventana
+ *   dejaba al daemon aparcado para siempre (revinculación manual).
  *   Sin ningún token (bare) → `unreachable` (sin hot loop).
  * - Claim 429 → `rate-limited` + UN reintento tras `retryAfterMs`.
  *

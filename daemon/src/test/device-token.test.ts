@@ -20,8 +20,10 @@
  * - `POST relay-unlink` / `relay-rotate`: revoke best-effort + borrado /
  *   rotación con persistencia, broadcasts sin secretos.
  * - Integración `RelayClient`: 401s en WS → UN re-claim y luego
- *   `invalid-token` con backoff lento (sin hot loop).
- * - Integración `TunnelClient`: `tunnel-register` firmado verificable.
+ *   `invalid-token` con backoff lento (sin hot loop); timer de recuperación
+ *   que cura al corregir la provisión y reconecta tras un wipe sin revincular.
+ * - Integración `TunnelClient`: `tunnel-register` firmado verificable +
+ *   recuperación diferida equivalente.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -70,6 +72,12 @@ interface FakeBehavior {
   revokeImpl?: (auth: string | null, body: any) => { status: number; body: unknown };
   rotateImpl?: (auth: string | null) => { status: number; body: unknown };
   wsAccept?: boolean;
+  /**
+   * Si true, el upgrade WS valida `?token=` contra los tokens emitidos por
+   * `/api/device-claim` (401 si falta o es desconocido). Permite simular un
+   * wipe del relay: `invalidateWsTokens()` + cierre de sockets.
+   */
+  wsValidateTokens?: boolean;
   mintPrefix?: string;
 }
 
@@ -90,8 +98,10 @@ function resetFakeCounters(): void {
   serverWsList = [];
 }
 
-function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () => void } {
+function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () => void; invalidateWsTokens: () => void } {
   const provision = behavior.provision ?? 'prov-1';
+  /** Tokens emitidos por /api/device-claim (el upgrade los valida si wsValidateTokens). */
+  const validTokens = new Set<string>();
   const server = Bun.serve({
     port: 0,
     fetch(req, srv) {
@@ -121,7 +131,9 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
           const pub = body?.pubKeyB64 ?? body?.pubKey;
           if (!body?.deviceId || !pub) return Response.json({ error: 'bad-device' }, { status: 400 });
           minted += 1;
-          return Response.json({ deviceToken: `${behavior.mintPrefix ?? 'tok'}-${minted}` });
+          const mintedToken = `${behavior.mintPrefix ?? 'tok'}-${minted}`;
+          validTokens.add(mintedToken);
+          return Response.json({ deviceToken: mintedToken });
         }).catch(() => new Response('bad json', { status: 400 }));
       }
       if (u.pathname === '/api/device-revoke' && req.method === 'POST') {
@@ -153,19 +165,40 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
       }
       // WS: aceptar o rechazar con 401 (simula token inválido en el upgrade).
       if (behavior.wsAccept === false) return new Response('auth-required', { status: 401 });
+      if (behavior.wsValidateTokens) {
+        const tok = u.searchParams.get('token');
+        if (!tok || !validTokens.has(tok)) return new Response('invalid-token', { status: 401 });
+      }
       if (srv.upgrade(req)) return undefined as any;
       return new Response('relay-fake', { status: 200 });
     },
     websocket: {
       open(ws: any) { serverWsList.push(ws); },
-      message(_ws: any, raw: any) {
-        try { received.push(JSON.parse(String(raw))); } catch { /* noop */ }
+      message(ws: any, raw: any) {
+        try {
+          const msg = JSON.parse(String(raw));
+          received.push(msg);
+          // Eco mínimo del relay real: confirma el registro para que el
+          // cliente pase a `connected` (los tests de wipe lo necesitan).
+          if (msg?.type === 'register') {
+            try {
+              ws.send(JSON.stringify({ v: 1, type: 'registered', to: msg.from ?? null, nonce: 'n', exp: Date.now() + 60_000 }));
+            } catch { /* noop */ }
+          }
+        } catch { /* noop */ }
       },
       close(ws: any) { serverWsList = serverWsList.filter((w) => w !== ws); },
     },
   });
   servers.push(server);
-  return { port: server.port as number, stop: () => { try { server.stop(true); } catch { /* noop */ } } };
+  return {
+    port: server.port as number,
+    stop: () => { try { server.stop(true); } catch { /* noop */ } },
+    // Simula un wipe de la base del relay (redeploy sin volumen): los tokens
+    // emitidos dejan de valer. Los sockets ya abiertos no se ven afectados;
+    // el test debe cerrarlos para forzar el re-handshake (como un restart).
+    invalidateWsTokens: () => { validTokens.clear(); },
+  };
 }
 
 async function waitFor(cond: () => boolean, timeoutMs = 8000, stepMs = 25): Promise<void> {
@@ -765,6 +798,114 @@ describe('relay-client: racha de 401s → UN re-claim → invalid-token sin hot 
     await new Promise((r) => setTimeout(r, 400));
     expect(calls.claim).toBe(claimCount);
     client.stop();
+  });
+});
+
+// ---------- 7. recuperación diferida de auth (Fase 2: sin revincular a mano) ----------
+
+describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
+  it('wipe (tokens invalidados) → re-claim automático y reconexión sin revincular', async () => {
+    const f = startFakeRelay({ provision: 'prov-1', wsValidateTokens: true, mintPrefix: 'w' });
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-wipe', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 20,
+      backoffMaxMs: 60,
+      authRecoveryMs: 250,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => client.getState() === 'connected', 10000);
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBe('w-1');
+    // Wipe: la base del relay pierde sus tokens y caen los sockets (redeploy).
+    f.invalidateWsTokens();
+    for (const ws of [...serverWsList]) {
+      try { (ws as any).close(); } catch { /* noop */ }
+    }
+    // El daemon reclama solo (UN re-claim del episodio) y reconecta.
+    await waitFor(
+      () => client.getState() === 'connected' && db.getSetting(DEVICE_TOKEN_KEY) === 'w-2',
+      10000,
+    );
+    expect(calls.claim).toBe(2);
+    client.stop();
+  });
+
+  it('re-claim fallido (provisión errónea) → el timer de recuperación cura al corregirla', async () => {
+    const f = startFakeRelay({ provision: 'prov-1', wsValidateTokens: true, mintPrefix: 'r' });
+    process.env.RELAY_PROVISION_TOKEN = 'prov-wrong';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-rec', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 20,
+      backoffMaxMs: 60,
+      authRecoveryMs: 200,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => client.getAuthState() === 'invalid-token', 10000);
+    expect(calls.claim).toBe(2); // inicial + UN re-claim del episodio (falla)
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
+    // Se corrige la provisión: el siguiente tick debe curar sin revincular.
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    await waitFor(() => client.getState() === 'connected', 10000);
+    expect(calls.claim).toBe(3);
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBe('r-1');
+    client.stop();
+  });
+
+  it('reintentos acotados: cadencia lenta, sin hot loop contra el relay', async () => {
+    const f = startFakeRelay({ provision: 'prov-1', wsAccept: false });
+    process.env.RELAY_PROVISION_TOKEN = 'prov-wrong';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-bounded', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 20,
+      backoffMaxMs: 60,
+      authRecoveryMs: 150,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => client.getAuthState() === 'invalid-token', 10000);
+    const base = calls.claim;
+    expect(base).toBe(2);
+    // ~800 ms con tick de 150 ms ⇒ un puñado de reintentos, nunca decenas.
+    await new Promise((r) => setTimeout(r, 800));
+    const growth = calls.claim - base;
+    expect(growth).toBeGreaterThanOrEqual(1);
+    expect(growth).toBeLessThanOrEqual(6);
+    expect(client.getAuthState()).toBe('invalid-token');
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
+    client.stop();
+  });
+
+  it('túnel: tras corregir la provisión re-registra solo (ui-rebind sin QR nuevo)', async () => {
+    const f = startFakeRelay({ provision: 'prov-1', wsValidateTokens: true, mintPrefix: 't' });
+    process.env.RELAY_PROVISION_TOKEN = 'prov-wrong';
+    const tunnel = new TunnelClient(db as any, {
+      broadcast() {},
+      createTunnelClient(_id: string, _send: (t: string) => void) { return 'x'; },
+      removeTunnelClient() {},
+      handleTunnelMessage() {},
+    } as any, {
+      deviceId: 'dev-tunrec',
+      relayUrl: `ws://127.0.0.1:${f.port}`,
+      keepaliveMs: 0,
+      reconnectBaseMs: 20,
+      reconnectMaxMs: 60,
+      authRecoveryMs: 200,
+    });
+    liveClients.push(tunnel);
+    tunnel.start();
+    await waitFor(() => tunnel.getAuthState() === 'invalid-token', 10000);
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    // El túnel reclama y re-registra (firmado) sin intervención.
+    await waitFor(
+      () => received.some((m) => m?.kind === 'tunnel-register' && m?.deviceId === 'dev-tunrec'),
+      10000,
+    );
+    expect(db.getSetting(DEVICE_TOKEN_KEY)).toBe('t-1');
+    expect(tunnel.isDeviceLinked()).toBe(true);
+    tunnel.stop();
   });
 });
 

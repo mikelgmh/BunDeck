@@ -52,6 +52,17 @@ type StatusHandler = (status: RelayStatus) => void;
 
 const HEARTBEAT_MS = 25_000;
 const MAX_BACKOFF_MS = 30_000;
+/**
+ * Reintento lento de recuperación de auth (defecto 5 min, inyectable para
+ * tests). Cuando el cliente queda aparcado (`invalid-token`,
+ * `auth-required`, `unreachable`) o el único re-claim del episodio falla,
+ * este timer reintenta UN claim/conexión por tick. Sin hot loop: como máximo
+ * un intento cada `AUTH_RECOVERY_MS` por cliente (2 clientes ⇒ 24/h, muy por
+ * debajo de la cuota de claims del relay). Sin esto, un wipe de la base del
+ * relay con un claim fallido en la ventana (p. ej. relay aún arrancando)
+ * dejaba al daemon aparcado para siempre y obligaba a revincular a mano.
+ */
+const AUTH_RECOVERY_MS = 5 * 60_000;
 const PROTOCOL_V = 1;
 const ENVELOPE_TTL_MS = 60_000;
 
@@ -79,15 +90,21 @@ export class RelayClient {
   private readonly authDeps: RelayAuthDeps;
   private readonly backoffBaseMs: number;
   private readonly backoffMaxMs: number;
+  /** Periodo de recuperación de auth (tests: valor corto). */
+  private readonly authRecoveryMs: number;
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Re-claim en vuelo (evita solapar el del `onclose` con el del timer). */
+  private reclaimInFlight = false;
 
   constructor(
     private db: DatabaseService,
     private opts: { deviceId: string; publicKeyB64: string },
-    authDeps?: Partial<RelayAuthDeps> & { backoffBaseMs?: number; backoffMaxMs?: number },
+    authDeps?: Partial<RelayAuthDeps> & { backoffBaseMs?: number; backoffMaxMs?: number; authRecoveryMs?: number },
   ) {
-    const { backoffBaseMs, backoffMaxMs, ...deps } = authDeps ?? {};
+    const { backoffBaseMs, backoffMaxMs, authRecoveryMs, ...deps } = authDeps ?? {};
     this.backoffBaseMs = backoffBaseMs ?? 1000;
     this.backoffMaxMs = backoffMaxMs ?? MAX_BACKOFF_MS;
+    this.authRecoveryMs = authRecoveryMs ?? AUTH_RECOVERY_MS;
     const d = db;
     this.authDeps = defaultAuthDeps({
       getDeviceToken: () => resolveDeviceToken(d),
@@ -155,9 +172,12 @@ export class RelayClient {
     this.closed = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.rateRetryTimer) clearTimeout(this.rateRetryTimer);
+    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.reconnectTimer = null;
     this.rateRetryTimer = null;
+    this.recoveryTimer = null;
+    this.reclaimInFlight = false;
     try { this.ws?.close(); } catch { /* noop */ }
     this.ws = null;
     this.registered = false;
@@ -188,8 +208,10 @@ export class RelayClient {
       return;
     }
     if (!r.proceed) {
-      // auth-required / unreachable: aparcado, sin hot loop.
+      // auth-required / unreachable: aparcado, sin hot loop. El timer de
+      // recuperación reintentará en diferido (ver scheduleAuthRecovery).
       this.setStatus('disconnected');
+      this.scheduleAuthRecovery();
       return;
     }
     this.connect();
@@ -205,6 +227,47 @@ export class RelayClient {
       this.rateRetryTimer = null;
       if (!this.closed) void this.bootstrap(true);
     }, wait);
+  }
+
+  /**
+   * Recuperación diferida de auth: arma UN tick a `authRecoveryMs` cuando el
+   * estado es aparcado (`invalid-token`, `auth-required`, `unreachable`).
+   * Idempotente (si ya hay timer no rearma) y autocancelado al conectar.
+   * Cada tick hace UN solo intento (re-claim o re-bootstrap) y se rearma:
+   * la cadencia lenta sustituye al "un re-claim por episodio y aparcar".
+   */
+  private scheduleAuthRecovery(): void {
+    if (this.closed || this.recoveryTimer) return;
+    const s = this.auth.state;
+    if (s !== 'invalid-token' && s !== 'auth-required' && s !== 'unreachable') return;
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+      if (this.closed) return;
+      const st = this.auth.state;
+      if (st === 'unreachable') {
+        // El relay pudo volver: re-pasar por caps/claim en vez de girar a ciegas.
+        void this.bootstrap(true);
+        this.scheduleAuthRecovery();
+        return;
+      }
+      if (st !== 'invalid-token' && st !== 'auth-required') return;
+      if (this.reclaimInFlight) { this.scheduleAuthRecovery(); return; }
+      let stored = '';
+      try { stored = this.authDeps.getDeviceToken(); } catch { stored = ''; }
+      let provision = '';
+      try { provision = this.authDeps.getProvision(); } catch { provision = ''; }
+      if (!stored && !provision) {
+        // Sin mimbres para reclamar: no girar contra 401s. Solo el respaldo
+        // master legacy justifica un connect (el relay lo acepta); si ni eso
+        // hay, rearmar y esperar (la provisión solo cambia con reinicio).
+        let master = '';
+        try { master = this.authDeps.getMasterToken(); } catch { master = ''; }
+        if (master) this.connect();
+        this.scheduleAuthRecovery();
+        return;
+      }
+      void this.reclaimAndReconnect().finally(() => this.scheduleAuthRecovery());
+    }, this.authRecoveryMs);
   }
 
   private wire(type: string, payload?: unknown, extra?: WireExtra): Record<string, unknown> {
@@ -241,6 +304,9 @@ export class RelayClient {
       this.backoffMs = this.backoffBaseMs;
       this.openedThisAttempt = true;
       this.auth.noteConnected();
+      if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+      this.reclaimInFlight = false;
       // Un open con token es prueba de vida: el enlace vale.
       if (this.auth.state !== 'ok' && this.auth.state !== 'unsupported') this.auth.set('ok');
       this.send(this.wire('register', { deviceId: this.opts.deviceId, pubKey: this.opts.publicKeyB64 }));
@@ -282,32 +348,63 @@ export class RelayClient {
       }
       this.setStatus('disconnected');
       this.scheduleReconnect(decision === 'invalid');
+      if (decision === 'invalid') this.scheduleAuthRecovery();
     };
     this.ws.onerror = () => {
       try { this.ws?.close(); } catch { /* noop */ }
     };
   }
 
-  /** Tras 3 handshakes fallidos: UN re-claim fresco y reconectar. */
+  /**
+   * Tras 3 handshakes fallidos: UN re-claim fresco y reconectar. Con guardia
+   * anti-solape (el timer de recuperación puede dispararse a la vez) y
+   * re-arme de la recuperación si el claim no cura (el tick lo reintentará).
+   */
   private async reclaimAndReconnect(): Promise<void> {
-    if (this.closed) return;
-    const url = this.relayUrl();
-    if (!url) { this.setStatus('disabled'); return; }
-    let r: Awaited<ReturnType<typeof refreshDeviceClaim>>;
+    if (this.closed || this.reclaimInFlight) return;
+    this.reclaimInFlight = true;
     try {
-      r = await refreshDeviceClaim(this.authDeps, url, this.auth);
-    } catch {
-      if (!this.closed) { this.auth.set('invalid-token'); this.setStatus('disconnected'); this.scheduleReconnect(true); }
-      return;
+      const url = this.relayUrl();
+      if (!url) { this.setStatus('disabled'); return; }
+      let r: Awaited<ReturnType<typeof refreshDeviceClaim>>;
+      try {
+        r = await refreshDeviceClaim(this.authDeps, url, this.auth);
+      } catch {
+        if (!this.closed) this.reconnectAfterFailedReclaim();
+        return;
+      }
+      if (this.closed) return;
+      if (r.rateLimited) {
+        this.setStatus('disconnected');
+        this.scheduleRateRetry(r.retryAfterMs);
+        return;
+      }
+      if (r.refreshed) {
+        // Token fresco: reconectar.
+        this.connect();
+        return;
+      }
+      // Claim sin éxito: reconectar solo si queda token guardado (pudo
+      // revalidarse en el relay, p. ej. reinicio con volumen persistente);
+      // sin token no hay nada que reintentar por WS y giraría contra 401s:
+      // el timer de recuperación lo retomará con cadencia lenta.
+      if (!this.closed) this.reconnectAfterFailedReclaim();
+    } finally {
+      this.reclaimInFlight = false;
+      this.scheduleAuthRecovery();
     }
-    if (this.closed) return;
-    if (r.rateLimited) {
-      this.setStatus('disconnected');
-      this.scheduleRateRetry(r.retryAfterMs);
-      return;
-    }
-    // Con token fresco o con `invalid-token`: reconectar (lento si inválido).
-    this.connect();
+  }
+
+  /**
+   * Tras un re-claim fallido: backoff lento si queda token guardado (puede
+   * revalidarse), nada si no hay token (lo lleva el recovery tick).
+   */
+  private reconnectAfterFailedReclaim(): void {
+    this.auth.set('invalid-token');
+    this.setStatus('disconnected');
+    let stored = '';
+    try { stored = this.authDeps.getDeviceToken(); } catch { stored = ''; }
+    if (stored) this.scheduleReconnect(true);
   }
 
   private handleServerMessage(msg: any): void {
