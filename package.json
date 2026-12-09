@@ -1,6 +1,6 @@
 {
   "name": "bundeck",
-  "version": "1.44.1",
+  "version": "1.44.2",
   "description": "BunDeck - Open Source StreamDeck Alternative",
   "type": "module",
   "scripts": {

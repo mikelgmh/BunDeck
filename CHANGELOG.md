@@ -1,3 +1,10 @@
+## [1.44.2](https://github.com/mikelgmh/BunDeck/compare/v1.44.1...v1.44.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **firewall:** loopback por defecto + shim estable anti-prompt ([631364f](https://github.com/mikelgmh/BunDeck/commit/631364f88d378cd2e0e59dd23be056444c6f931f))
+
 ## [1.44.1](https://github.com/mikelgmh/BunDeck/compare/v1.44.0...v1.44.1) (2026-12-09)
 
 
