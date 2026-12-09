@@ -44,12 +44,26 @@
           {{ t('bd.sysUpdateUpToDate') }}
         </div>
 
-        <div v-if="downloading" data-cy="bd-sysupdate-progress">
-          <div class="bd-rg">
-            <progress class="bd-inp" :max="progressTotal" :value="progressDone">{{ progressPct }}%</progress>
-            <output>{{ progressPct }}%</output>
+        <div v-if="downloadReal" data-cy="bd-sysupdate-progress">
+          <div class="bd-rg bd-sysupdate-progress-row">
+            <div
+              class="bd-sysupdate-track"
+              role="progressbar"
+              :aria-valuemin="progressHasTotal ? 0 : undefined"
+              :aria-valuemax="progressHasTotal ? 100 : undefined"
+              :aria-valuenow="progressHasTotal ? progressPct : undefined"
+              :aria-label="downloadStage || t('bd.sysUpdateDownloadingPending')"
+            >
+              <div
+                class="bd-sysupdate-fill"
+                :class="{ 'is-indeterminate': !progressHasTotal }"
+                :style="progressHasTotal ? { width: progressPct + '%' } : undefined"
+              ></div>
+            </div>
+            <output v-if="progressHasTotal">{{ progressPct }}%</output>
+            <LoaderCircle v-else :size="14" class="bd-spin" aria-hidden="true" />
           </div>
-          <p class="bd-hint">{{ downloadStage }}</p>
+          <p class="bd-hint">{{ downloadStage || t('bd.sysUpdateDownloadingPending') }}</p>
         </div>
 
         <div v-if="applying" class="bd-hint" data-cy="bd-sysupdate-applying">
@@ -58,6 +72,10 @@
         </div>
         <div v-if="applyDone" class="bd-sysupdate-done" role="status" data-cy="bd-sysupdate-done">
           <p>{{ t('bd.sysUpdateDone', { v: 'v' + applyDone }) }}</p>
+          <p v-if="autoReload && reloadCountdown > 0" class="bd-hint">{{ t('bd.sysUpdateReloadAuto', { s: reloadCountdown }) }}</p>
+          <button class="bd-btn bd-pri" type="button" data-cy="bd-sysupdate-reload" @click="reloadNow">
+            {{ t('bd.sysUpdateReloadNow') }}
+          </button>
         </div>
         <div v-if="!applying && applyError" class="bd-hint" data-cy="bd-sysupdate-apply-error">
           {{ t('bd.sysUpdateError', { msg: applyError }) }}
@@ -94,11 +112,12 @@
         v-else-if="canDownload"
         class="bd-btn bd-pri"
         type="button"
-        :disabled="busy || downloading"
+        :disabled="busy || downloadActive"
         data-cy="bd-sysupdate-download"
         @click="download"
       >
-        {{ t('bd.sysUpdateDownload') }}
+        <LoaderCircle v-if="downloadActive" :size="14" class="bd-spin" aria-hidden="true" />
+        {{ downloadLabel }}
       </button>
     </div>
   </dialog>
@@ -115,12 +134,16 @@ const {
   setFromUpdateStatus,
   setFromUpdateCheck,
   setUpdateAvailable,
+  noteDownloadRequested,
+  clearDownloadRequested,
   getApplyTarget,
   setApplyTarget
 } = useUpdateState()
 
 interface Props {
   apiBase: string
+  /** En Storybook se desactiva para no recargar el canvas al simular `done`. */
+  autoReload?: boolean
 }
 
 interface UpdateStatus {
@@ -152,6 +175,8 @@ const emit = defineEmits<{
   (e: 'status-changed'): void
 }>()
 
+const autoReload = computed(() => props.autoReload !== false)
+
 const dialog = ref<HTMLDialogElement | null>(null)
 const status = ref<UpdateStatus | null>(null)
 const check = ref<UpdateCheck | null>(null)
@@ -173,6 +198,15 @@ const daemonDark = ref(false)
 // en ~2 s aunque el reinicio aún no había empezado.
 const sawRestart = ref(false)
 const APPLY_TIMEOUT_MS = 180000
+// Latch local de descarga: el POST solo encola y el launcher tarda ~5 s en
+// exponer `download`. Sin latch, el refresh inmediato ve `download: null`,
+// el botón se re-habilita y el spinner desaparece hasta que arranca de verdad.
+const downloadStarting = ref(false)
+const downloadRequestedAtLocal = ref(0)
+const DOWNLOAD_LATCH_MS = 60000
+// Recarga de la web tras aplicar: la nueva versión puede traer UI nueva.
+const reloadCountdown = ref(0)
+let reloadTimer: ReturnType<typeof setInterval> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const latestTag = computed(() => {
@@ -187,13 +221,20 @@ const hasUpdate = computed(() => {
   return !!status.value?.pending
 })
 
-const downloading = computed(() => {
+const downloadingReal = computed(() => {
   const d = status.value?.download
   return !!d && !d.done && !d.error && (d.downloaded != null || (d.stage ?? '') !== '')
 })
+// Descarga activa = real del daemon o latch optimista recién solicitada.
+const downloadActive = computed(() => {
+  if (downloadingReal.value) return true
+  return downloadStarting.value && Date.now() - downloadRequestedAtLocal.value < DOWNLOAD_LATCH_MS
+})
 
-const progressDone = computed(() => status.value?.download?.downloaded ?? 0)
-const progressTotal = computed(() => status.value?.download?.total || 1)
+const progressHasTotal = computed(() => {
+  const total = status.value?.download?.total
+  return typeof total === 'number' && total > 0
+})
 const progressPct = computed(() => {
   const total = status.value?.download?.total
   const done = status.value?.download?.downloaded ?? 0
@@ -201,6 +242,12 @@ const progressPct = computed(() => {
   return Math.min(100, Math.round((done / total) * 100))
 })
 const downloadStage = computed(() => status.value?.download?.stage || '')
+const downloadLabel = computed(() => {
+  if (!downloadActive.value) return t('bd.sysUpdateDownload')
+  // Con % conocido se muestra; recién encolado (sin totales) texto sin %.
+  if (progressHasTotal.value) return t('bd.sysUpdateDownloading', { p: progressPct.value })
+  return t('bd.sysUpdateDownloadingPending')
+})
 // Aplicando = hay un apply en curso lanzado desde aquí (estado propio, no
 // inferido del texto del stage: durante el reinicio no hay stage que leer).
 const applying = computed(() => applyTarget.value != null)
@@ -211,8 +258,7 @@ const applyError = computed(() => {
 const logTail = computed(() => status.value?.logTail ?? [])
 
 const canDownload = computed(() => {
-  if (!status.value?.managed || busy.value || applyTarget.value) return false
-  if (downloading.value) return false
+  if (!status.value?.managed || applyTarget.value) return false
   if (status.value.pending) return false
   return hasUpdate.value
 })
@@ -220,6 +266,34 @@ const canApply = computed(() => {
   if (!status.value?.managed || busy.value || applyTarget.value) return false
   return !!status.value.pending
 })
+
+const stopReloadCountdown = () => {
+  if (reloadTimer) {
+    clearInterval(reloadTimer)
+    reloadTimer = null
+  }
+  reloadCountdown.value = 0
+}
+
+const reloadNow = () => {
+  stopReloadCountdown()
+  try {
+    window.location.reload()
+  } catch {
+    /* sin window (tests): no-op */
+  }
+}
+
+const scheduleReload = () => {
+  stopReloadCountdown()
+  if (!autoReload.value) return
+  // Dar tiempo a leer el mensaje de éxito antes de traer la nueva UI.
+  reloadCountdown.value = 6
+  reloadTimer = setInterval(() => {
+    reloadCountdown.value -= 1
+    if (reloadCountdown.value <= 0) reloadNow()
+  }, 1000)
+}
 
 const stopPoll = () => {
   if (pollTimer) {
@@ -240,9 +314,38 @@ const refreshStatus = async () => {
       return
     }
     const next = (await res.json()) as UpdateStatus
-    status.value = next
+    // Latch de descarga: si pedimos descarga y el launcher aún no expone
+    // `download` (ni pending), conservar el objeto optimista en vez de
+    // pisarlo con null (evita que el botón se re-habilite).
+    const latchAlive =
+      downloadStarting.value && Date.now() - downloadRequestedAtLocal.value < DOWNLOAD_LATCH_MS
+    const serverHasDownload =
+      !!next.download && !next.download.done && !next.download.error &&
+      (next.download.downloaded != null || (next.download.stage ?? '') !== '')
+    if (latchAlive && !serverHasDownload && !next.pending && !next.download?.error && !next.download?.done) {
+      status.value = {
+        ...next,
+        download: status.value?.download ?? { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
+      }
+    } else {
+      status.value = next
+    }
     daemonDark.value = false
-    setFromUpdateStatus(next)
+    setFromUpdateStatus(status.value)
+    // El launcher ya expone progreso real o staged: soltar el latch local.
+    if (serverHasDownload || status.value.pending || status.value.download?.done || status.value.download?.error) {
+      if (serverHasDownload || status.value.pending) {
+        downloadStarting.value = false
+      } else {
+        // done/error sin pending: también soltar (ver applyError).
+        downloadStarting.value = false
+        clearDownloadRequested()
+      }
+    } else if (!latchAlive) {
+      // Latch caducado sin progreso del launcher: soltar para no atascar el botón.
+      downloadStarting.value = false
+      clearDownloadRequested()
+    }
     if (applyTarget.value) {
       const target = applyTarget.value
       if (next.current === target) {
@@ -253,6 +356,7 @@ const refreshStatus = async () => {
         setApplyTarget(null)
         check.value = null
         checked.value = true
+        scheduleReload()
         emit('status-changed')
       } else if (next.current && next.current !== target) {
         // Volvió pero con otra versión (rollback o apply ajeno): solo es
@@ -309,6 +413,18 @@ const checkNow = async () => {
 
 const download = async () => {
   const version = check.value?.latest
+  // Latch inmediato: el botón se deshabilita con spinner desde el clic,
+  // sin esperar al POST ni al launcher (~5 s en exponer `download`).
+  downloadStarting.value = true
+  downloadRequestedAtLocal.value = Date.now()
+  noteDownloadRequested()
+  if (status.value && !status.value.download) {
+    status.value = {
+      ...status.value,
+      download: { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
+    }
+    setFromUpdateStatus(status.value)
+  }
   busy.value = true
   error.value = ''
   try {
@@ -319,19 +435,17 @@ const download = async () => {
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
-    // Optimista: el POST solo encola (el launcher lo consume en ~5 s y hasta
-    // entonces `download` sigue a null). Marcar descarga activa ya para que
-    // el botón se deshabilite y el badge del nav entre en modo descargando.
-    if (status.value && !status.value.download) {
-      status.value = {
-        ...status.value,
-        download: { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
-      }
-      setFromUpdateStatus(status.value)
-    }
     emit('notify', t('bd.sysUpdateDownloadStarted'))
     await refreshStatus()
   } catch (e) {
+    downloadStarting.value = false
+    clearDownloadRequested()
+    // Si el POST falló y no hay descarga real, quitar el optimista.
+    if (status.value?.download && !downloadingReal.value) {
+      const next = { ...status.value, download: null }
+      status.value = next
+      setFromUpdateStatus(next)
+    }
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
     busy.value = false
@@ -345,6 +459,7 @@ const apply = async () => {
   busy.value = true
   error.value = ''
   applyDone.value = null
+  stopReloadCountdown()
   try {
     const res = await fetch(`${props.apiBase}/update/apply`, {
       method: 'POST',
@@ -397,18 +512,50 @@ const show = async () => {
 
 const close = () => {
   stopPoll()
+  // La cuenta atrás de recarga sigue aunque se cierre el diálogo: la nueva
+  // versión trae UI nueva y hay que refrescar igual.
   dialog.value?.close()
 }
 
-onUnmounted(stopPoll)
+onUnmounted(() => {
+  stopPoll()
+  stopReloadCountdown()
+})
 
 defineExpose({ show, close })
 </script>
 
 <style scoped>
-progress.bd-inp {
-  width: 100%;
+.bd-sysupdate-progress-row {
+  align-items: center;
+}
+.bd-sysupdate-track {
+  flex: 1;
+  min-width: 0;
   height: 10px;
+  border-radius: 999px;
+  background: var(--bd-sf);
+  border: 1px solid var(--bd-ln);
+  overflow: hidden;
+}
+.bd-sysupdate-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bd-ac);
+  transition: width 0.3s ease;
+}
+.bd-sysupdate-fill.is-indeterminate {
+  width: 40% !important;
+  animation: bd-sysupdate-slide 1.2s ease-in-out infinite alternate;
+}
+@keyframes bd-sysupdate-slide {
+  from { margin-left: -10%; }
+  to { margin-left: 70%; }
+}
+.bd-sysupdate-progress-row output {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 pre.bd-diag-logs {
   max-height: 180px;
@@ -417,15 +564,21 @@ pre.bd-diag-logs {
   font-size: 11px;
 }
 .bd-sysupdate-done {
-  border: 1px solid #6fcf97;
-  background: rgba(111, 207, 151, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--bd-ac);
+  background: var(--bd-as);
   border-radius: 12px;
   padding: 12px 16px;
 }
 .bd-sysupdate-done p {
   margin: 0;
-  color: #6fcf97;
+  color: inherit;
   font-weight: 600;
+}
+.bd-sysupdate-done .bd-hint {
+  font-weight: 400;
 }
 div[data-cy="bd-sysupdate-applying"] {
   display: flex;

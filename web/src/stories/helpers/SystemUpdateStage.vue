@@ -4,7 +4,7 @@
     El backend se sustituye por respuestas fijas según `scenario`, así cada
     estado se fuerza sin daemon ni launcher.
   -->
-  <SystemUpdateDialog ref="dialogRef" :api-base="API_BASE" />
+  <SystemUpdateDialog ref="dialogRef" :api-base="API_BASE" :auto-reload="false" />
 </template>
 
 <script setup lang="ts">
@@ -50,7 +50,7 @@ function statusFor(scenario: UpdateScenario, postApply: boolean) {
           }
     case 'downloading':
       return {
-        managed: true, current: '1.2.0', active: '1.2.0', pending: '1.3.0',
+        managed: true, current: '1.2.0', active: '1.2.0', pending: null,
         download: { stage: 'Descargando paquete…', downloaded: 42, total: 100, done: false, error: null },
         logTail: LOG,
       }
