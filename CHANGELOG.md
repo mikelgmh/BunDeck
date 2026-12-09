@@ -1,3 +1,10 @@
+# [1.43.0](https://github.com/mikelgmh/BunDeck/compare/v1.42.2...v1.43.0) (2026-12-09)
+
+
+### Features
+
+* **ha:** apariencia condicional por dominio (switch/cover/clima) + discreteState real ([e007135](https://github.com/mikelgmh/BunDeck/commit/e007135b4a06273961436f413e120864ff913375))
+
 ## [1.42.2](https://github.com/mikelgmh/BunDeck/compare/v1.42.1...v1.42.2) (2026-12-09)
 
 
