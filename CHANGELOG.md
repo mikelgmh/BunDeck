@@ -1,3 +1,10 @@
+## [1.44.1](https://github.com/mikelgmh/BunDeck/compare/v1.44.0...v1.44.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **web:** update download latch + themed progress + reload after apply ([4691347](https://github.com/mikelgmh/BunDeck/commit/4691347fce2b0cad0cae992d1e6d04631ecb360b))
+
 # [1.44.0](https://github.com/mikelgmh/BunDeck/compare/v1.43.0...v1.44.0) (2026-12-09)
 
 
