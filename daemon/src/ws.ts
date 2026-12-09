@@ -1313,6 +1313,14 @@ export class WebSocketManager {
     this.broadcast('plugin.settings', { pluginId }, 'plugins');
   }
 
+  public broadcastPluginUpdateAvailable(payload: any): void {
+    this.broadcast('plugin.update-available', payload, 'plugins');
+  }
+
+  public broadcastPluginUpdatesChecked(payload: any): void {
+    this.broadcast('plugin.updates-checked', payload, 'plugins');
+  }
+
   public broadcastLog(entry: { level: string; message: string; meta?: any; ts: number }): void {
     this.broadcast('log.created', entry, 'logs');
   }

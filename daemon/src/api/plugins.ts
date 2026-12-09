@@ -231,6 +231,21 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     }
   }
 
+  // Chequeo de actualizaciones (manual): compara instalada vs remota
+  // (git tags o manifest/registry JSON). Emite WS `plugin.update-available`
+  // por cada una y `plugin.updates-checked` con el resumen.
+  if (path === '/api/v1/plugins/updates/check') {
+    if (method === 'GET' || method === 'POST') {
+      try {
+        const { runUpdateCheck } = await import('../plugin-updates');
+        const res = await runUpdateCheck({ db, broadcaster: services.wsManager as any });
+        return jsonResponse(res);
+      } catch (e) {
+        return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 500);
+      }
+    }
+  }
+
   // Detalle / enable-disable / uninstall / reload / rollback / update (rutas con id)
   if (path.startsWith('/api/v1/plugins/') && !path.startsWith('/api/v1/plugins/actions')) {
     const rest = path.slice('/api/v1/plugins/'.length); // "<id>" o "<id>/accion"

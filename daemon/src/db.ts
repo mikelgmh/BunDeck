@@ -1318,14 +1318,21 @@ function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) 
   const updateIfNewer = db.prepare(`
     UPDATE plugins SET name = ?, version = ?, manifest = ?, updated_at = ?, status = 'active' WHERE id = ? AND version != ?
   `);
-  const getVersion = db.prepare('SELECT version, enabled FROM plugins WHERE id = ?');
+  const getVersion = db.prepare('SELECT version, enabled, source_type FROM plugins WHERE id = ?');
 
   for (const pluginInfo of builtInPlugins) {
     try {
       const pluginInstance = new pluginInfo.class({ log: () => {} });
       const manifest = pluginInstance.getManifest();
 
-      const existing = getVersion.get(manifest.id) as { version: string; enabled: number } | undefined;
+      const existing = getVersion.get(manifest.id) as { version: string; enabled: number; source_type: string | null } | undefined;
+      // Override externo instalado (source_type != 'builtin'): no pisarlo.
+      // El externo vive en <data>/plugins/<id>/ y `loadPlugin` lo prefiere;
+      // el seed solo preserva `enabled` si el override lo cambió.
+      if (existing && existing.source_type && existing.source_type !== 'builtin') {
+        console.log(`⏭️ Built-in ${manifest.id} con override externo (${existing.source_type}): se preserva`);
+        continue;
+      }
       if (!existing) {
         const enabledDefault = DEFAULT_DISABLED_BUILTINS.has(manifest.id) ? 0 : 1;
         insertIgnore.run(manifest.id, manifest.name, manifest.version, JSON.stringify(manifest), enabledDefault, Date.now(), Date.now(), enabledDefault ? 'active' : 'disabled');

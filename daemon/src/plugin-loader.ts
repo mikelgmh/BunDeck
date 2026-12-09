@@ -11,6 +11,7 @@ import type { PluginManifestV2, PluginActionV2, LoadedPluginV2 } from './plugin-
 import { getNativeManifests } from './plugins/index';
 import { ensureActionI18n } from './plugins/plugin-i18n';
 import { isVersionRangeRef, pickBestTag, invalidateCatalog } from './catalog';
+import { isBuiltinOverrideEnabled, shouldPreferExternalOverride } from './plugin-overrides';
 import { getPluginConfiguredStatus } from './plugins/connection-status';
 import { isDiscordTokenExpired, resolveDiscordClientId } from './plugins/discord-rpc';
 import { getTuyaLinkStatus } from './plugins/tuya.plugin';
@@ -324,10 +325,33 @@ export class PluginLoader {
   }
 
   public async loadPlugin(pluginId: string, opts: LoadOptions = {}): Promise<boolean> {
-    // Built-ins siempre cargan desde DB/ActionRunner
+    // Built-ins: cargan desde DB/ActionRunner, salvo override externo válido
+    // (`<data>/plugins/<id>/` con versión mayor + opt-in
+    // `plugins.allowBuiltinOverride=1`, o override ya instalado).
     let rec: any = null;
     try { rec = this.db.getPlugin(pluginId); } catch {}
     if (rec && isBuiltIn(pluginId)) {
+      try {
+        const builtinManifest = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest;
+        const diskManifest = this.readDiskManifest(pluginId);
+        const overrideEnabled = isBuiltinOverrideEnabled((k) => this.db.getSetting(k));
+        const check = shouldPreferExternalOverride({
+          builtinManifest,
+          diskManifest,
+          recordSourceType: rec.source_type ?? null,
+          overrideEnabled,
+        });
+        if (check.overridden && diskManifest) {
+          if (Number(rec.enabled) !== 1 && !opts.force) {
+            if (this.loadedPlugins.has(pluginId)) this.unloadPlugin(pluginId);
+            return false;
+          }
+          console.log(`🔀 Built-in ${pluginId} con override externo v${check.diskVersion} (${check.reason}): cargando externo`);
+          return await this.loadExternalPlugin(pluginId, { force: true, skipElgatoDelegation: opts.skipElgatoDelegation });
+        }
+      } catch (e) {
+        console.warn(`Override check falló para ${pluginId}, usando built-in:`, e instanceof Error ? e.message : e);
+      }
       return this.loadBuiltInPlugin(rec);
     }
     if (rec && Number(rec.enabled) !== 1 && !opts.force) {
@@ -1132,6 +1156,13 @@ export class PluginLoader {
       try { this.db.setPluginStatus(pluginId, 'active', null); } catch {}
       await this.loadPlugin(pluginId, { force: true });
       this.broadcaster?.broadcast('plugin.enabled', { pluginId, enabled: true }, 'plugins');
+      // Override externo: avisar como instalado para refrescar acciones.
+      try {
+        const rec = this.db.getPlugin(pluginId) as any;
+        if ((rec?.source_type && rec.source_type !== 'builtin') || this.readDiskManifest(pluginId)) {
+          this.broadcaster?.broadcast('plugin.installed', { pluginId, plugin: this.db.getPlugin(pluginId) }, 'plugins');
+        }
+      } catch {}
       return true;
     }
     const rec = this.db.getPlugin(pluginId) as any;
@@ -1239,6 +1270,12 @@ export class PluginLoader {
         commit: r.commit_sha ?? r.commit ?? null,
         checksum: r.checksum ?? null,
         previousVersion: r.previous_version ?? null,
+        updates: manifest?.updates ?? null,
+        updateUrl: manifest?.updates?.url ?? manifest?.updateUrl ?? (typeof manifest?.repository === 'string' ? manifest.repository : (manifest?.repository?.url ?? null)),
+        overridden: isBuiltIn(r.id) && !!r.source_type && r.source_type !== 'builtin',
+        builtinVersion: isBuiltIn(r.id) && r.source_type !== 'builtin'
+          ? (getNativeManifests().find((m: any) => m?.id === r.id) as any)?.version ?? null
+          : null,
         actionsCount: actions.length,
         actions: actions.map((a: any) => a.id),
         manifest,
@@ -1390,6 +1427,12 @@ export class PluginLoader {
       origin: rec.origin ?? null,
       ref: rec.ref ?? null,
       commit: rec.commit_sha ?? rec.commit ?? null,
+      updates: manifest?.updates ?? null,
+      updateUrl: manifest?.updates?.url ?? manifest?.updateUrl ?? (typeof manifest?.repository === 'string' ? manifest.repository : (manifest?.repository?.url ?? null)),
+      overridden: isBuiltIn(rec.id) && !!rec.source_type && rec.source_type !== 'builtin',
+      builtinVersion: isBuiltIn(rec.id) && rec.source_type !== 'builtin'
+        ? (getNativeManifests().find((m: any) => m?.id === rec.id) as any)?.version ?? null
+        : null,
       manifest,
       actions: (manifest?.actions ?? []).map((a: any) => a.id),
     };
@@ -1521,6 +1564,9 @@ export class PluginLoader {
     const { manifest, folder } = this.readAndValidateStaged(stageDir, opts.expectedId);
     const pluginId = manifest.id;
     this.emitProgress(pluginId, 'validate', `Manifest válido: ${manifest.name} v${manifest.version}`, opts.onProgress);
+    if (isBuiltIn(pluginId)) {
+      console.warn(`⚠️ Instalando override externo para built-in ${pluginId} v${manifest.version} (requiere plugins.allowBuiltinOverride=1 para cargarlo)`);
+    }
     this.checkEngine(manifest, opts.force);
     const pluginsDir = getPluginsDir();
     const dest = path.join(pluginsDir, folder);
@@ -1814,15 +1860,34 @@ export class PluginLoader {
   public async updatePlugin(pluginId: string, source: { url?: string; ref?: string; dir?: string; zipPath?: string; version?: string; force?: boolean; onProgress?: (stage: string, message: string) => void } = {}): Promise<string> {
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
-    if (isBuiltIn(pluginId)) throw new Error('Los built-in se actualizan con BunDeck, no desde marketplace');
+    // Built-ins: bloqueados salvo override externo válido (ya instalado o
+    // carpeta en disco). El override se actualiza como un externo normal.
+    if (isBuiltIn(pluginId)) {
+      const diskManifest = this.readDiskManifest(pluginId);
+      const hasOverride = (rec.source_type && rec.source_type !== 'builtin') || !!diskManifest;
+      if (!hasOverride) throw new Error('Los built-in se actualizan con BunDeck, no desde marketplace');
+    }
     const prog = source.onProgress;
     this.emitProgress(pluginId, 'clone', 'Buscando actualización…', prog);
     const prevVersion = rec.version;
+    // Fallback: manifest.updates.url / updateUrl / repository si no se pasa url
+    let manifestUpdates: { url?: string; ref?: string } | null = null;
+    try {
+      const m = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest;
+      const u = (m as any)?.updates;
+      const repo = (m as any)?.repository;
+      const repoUrl = typeof repo === 'string' ? repo : (repo?.url ?? null);
+      const url = (typeof u?.url === 'string' && u.url) || (typeof (m as any)?.updateUrl === 'string' && (m as any).updateUrl) || repoUrl || null;
+      const ref = (typeof u?.ref === 'string' && u.ref) || null;
+      if (url) manifestUpdates = { url, ref: ref ?? undefined };
+    } catch { /* sin manifest: seguir con origin */ }
+    const effUrl = source.url ?? manifestUpdates?.url ?? null;
+    const effRef = source.ref ?? manifestUpdates?.ref ?? rec.ref ?? undefined;
     let id: string;
     if (source.zipPath) id = await this.installPluginFromZip(source.zipPath, { force: source.force, origin: rec.origin, sourceType: rec.source_type ?? 'zip', onProgress: prog });
     else if (source.dir) id = await this.installPluginFromDirectory(source.dir, { force: source.force, origin: rec.origin, sourceType: rec.source_type ?? 'directory', onProgress: prog });
-    else if (source.url && /\.zip(\?|#|$)/i.test(source.url)) id = await this.installPluginFromUrl(source.url, { force: source.force, origin: source.url, sourceType: 'marketplace', onProgress: prog });
-    else if (source.url) id = await this.installPluginFromGit(source.url, { force: source.force, ref: source.ref ?? rec.ref ?? undefined, onProgress: prog });
+    else if (effUrl && /\.zip(\?|#|$)/i.test(effUrl)) id = await this.installPluginFromUrl(effUrl, { force: source.force, origin: effUrl, sourceType: 'marketplace', onProgress: prog });
+    else if (effUrl) id = await this.installPluginFromGit(effUrl, { force: source.force, ref: effRef, onProgress: prog });
     else if (rec.source_type === 'git' && rec.origin) id = await this.installPluginFromGit(rec.origin, { force: source.force, ref: source.ref ?? rec.ref ?? undefined, onProgress: prog });
     else throw new Error('Sin origen para actualizar: indica url, dir o zipPath');
     // Aviso si no hubo cambio de versión
@@ -1866,8 +1931,52 @@ export class PluginLoader {
   }
 
   public async uninstallPlugin(pluginId: string): Promise<boolean> {
-    // Proteger built-ins
-    if (isBuiltIn(pluginId)) throw new Error(`No se puede desinstalar plugin built-in ${pluginId} (desactívalo si quieres)`);
+    // Proteger built-ins, salvo override externo: desinstalar el override
+    // restaura el nativo (no borra el built-in).
+    if (isBuiltIn(pluginId)) {
+      const rec = this.db.getPlugin(pluginId) as any;
+      const hasOverride =
+        (rec?.source_type && rec.source_type !== 'builtin') || !!this.readDiskManifest(pluginId);
+      if (!hasOverride) throw new Error(`No se puede desinstalar plugin built-in ${pluginId} (desactívalo si quieres)`);
+      this.unloadPlugin(pluginId);
+      const pluginsDir = getPluginsDir();
+      for (const f of new Set([folderForId(pluginId), pluginId])) {
+        try {
+          const p = path.join(pluginsDir, f);
+          if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
+        } catch {}
+      }
+      try {
+        for (const ent of fs.readdirSync(pluginsDir)) {
+          if (ent.includes(folderForId(pluginId)) && isTempEntry(ent)) {
+            fs.rmSync(path.join(pluginsDir, ent), { recursive: true, force: true });
+          }
+        }
+      } catch {}
+      // Restaurar el nativo desde el código (sin pasar por el seed).
+      try {
+        const native = getNativeManifests().find((m: any) => m?.id === pluginId) ?? null;
+        if (native) {
+          const prevEnabled = rec ? Number(rec.enabled) === 1 : true;
+          this.db.upsertPluginRecord({
+            id: pluginId, name: (native as any).name, version: (native as any).version, manifest: native,
+            enabled: prevEnabled ? 1 : 0,
+            source_type: 'builtin', origin: 'builtin', ref: null, commit: null, checksum: null,
+            status: prevEnabled ? 'active' : 'disabled', last_error: null,
+            previous_version: null, previous_manifest: null,
+          } as any);
+        } else {
+          getDatabase().prepare('DELETE FROM plugins WHERE id = ?').run(pluginId);
+        }
+      } catch {}
+      try { invalidateCatalog(); } catch {}
+      await this.loadPlugin(pluginId, { force: true }).catch(() => false);
+      try {
+        this.broadcaster?.broadcast('plugin.uninstalled', { pluginId, restoredBuiltin: true }, 'plugins');
+      } catch {}
+      console.log(`✓ Uninstalled override, restaurado built-in: ${pluginId}`);
+      return true;
+    }
 
     this.unloadPlugin(pluginId);
     getDatabase().prepare('DELETE FROM plugins WHERE id = ?').run(pluginId);

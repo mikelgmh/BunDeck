@@ -134,6 +134,14 @@ export interface PluginWidgetDefinition {
   refreshMs?: number;
 }
 
+export interface PluginUpdateConfig {
+  url?: string;
+  ref?: string;
+  channel?: string;
+  checkInterval?: string;
+  autoUpdate?: boolean;
+}
+
 export interface PluginManifestV2 {
   id: string; // ej: 'shell' o '@scope/my-plugin'
   name: string;
@@ -169,6 +177,16 @@ export interface PluginManifestV2 {
   // Metadatos instalables
   homepage?: string;
   repository?: string | { url?: string; type?: string };
+  /**
+   * Fuente de actualización para chequeo manual/periódico (opt-in).
+   * - `url`: registry JSON, manifest.json remoto, repo git o ZIP.
+   * - `ref`: rama/tag/rango para repos git (ej. "^1.0.0", "main").
+   * - `channel`: "stable" | "beta" | "latest" (informativo).
+   * - `autoUpdate`: opt-in por plugin (por defecto manda el setting global).
+   */
+  updates?: PluginUpdateConfig;
+  /** Alias legacy de `updates.url` (se acepta por compatibilidad). */
+  updateUrl?: string;
 }
 
 export interface LoadedPluginV2 {

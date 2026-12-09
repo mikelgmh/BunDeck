@@ -600,6 +600,9 @@
           :uploading="props.uploading"
           :install-progress="props.installProgress"
           :api-base="apiBase()"
+          :updates="props.pluginUpdates"
+          :updates-loading="props.pluginUpdatesLoading"
+          :updates-checked-at="props.pluginUpdatesCheckedAt"
           @toggle-plugin="(id, on) => emit('toggle-plugin', id, on)"
           @remove-plugin="(id, name) => emit('remove-plugin', id, name)"
           @install-file="(f) => emit('install-file', f)"
@@ -607,6 +610,7 @@
           @update-plugin="(id) => emit('update-plugin', id)"
           @rollback-plugin="(id) => emit('rollback-plugin', id)"
           @reload-plugin="(id) => emit('reload-plugin', id)"
+          @check-plugin-updates="emit('check-plugin-updates')"
           @dismiss-install-progress="emit('dismiss-install-progress')"
           @notify="(msg) => emit('notify', msg)"
           @open-mcp-settings="section = 'mcp'"
@@ -1050,6 +1054,9 @@ interface Props {
   installProgress?: { key: string; stage: string; message: string } | null
   wsConnected?: boolean
   wsUrl?: string
+  pluginUpdates?: any[]
+  pluginUpdatesLoading?: boolean
+  pluginUpdatesCheckedAt?: number | null
 }
 
 interface Emits {
@@ -1071,6 +1078,7 @@ interface Emits {
   (e: 'update-plugin', pluginId: string): void
   (e: 'rollback-plugin', pluginId: string): void
   (e: 'reload-plugin', pluginId: string): void
+  (e: 'check-plugin-updates'): void
   (e: 'create-mcp-token', name: string, scopes: string[]): void
   (e: 'update-mcp-token', id: string, patch: { scopes: string[] }): void
   (e: 'revoke-mcp-token', id: string): void

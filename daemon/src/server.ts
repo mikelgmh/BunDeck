@@ -112,6 +112,27 @@ class BunDeckDaemon {
       // Propagar eventos de plugins externos (api.emitEvent) por WS
       this.pluginLoader.setWebSocketManager(this.wsManager);
 
+      // Chequeo periódico de updates de plugins externos (opt-in por settings:
+      // plugins.updateCheckEnabled=1 por defecto, plugins.autoUpdate=0).
+      // Solo avisa por WS (`plugin.update-available` / `plugin.updates-checked`);
+      // el auto-update solo corre si plugins.autoUpdate=1.
+      try {
+        const { startPluginUpdateChecker, isUpdateCheckEnabled, updateCheckIntervalMs } = await import('./plugin-updates');
+        const dbForUpdates = new DatabaseService();
+        if (isUpdateCheckEnabled(dbForUpdates)) {
+          startPluginUpdateChecker({
+            db: dbForUpdates,
+            broadcaster: this.wsManager as any,
+            pluginLoader: this.pluginLoader as any,
+            intervalMs: updateCheckIntervalMs(dbForUpdates),
+            runNow: false,
+          });
+          console.log('✓ Plugin update checker scheduled');
+        }
+      } catch (e) {
+        console.warn('⚠️ Plugin update checker failed to start (sigue sin auto-check):', e);
+      }
+
       // Módulo remoto E2E (relay client + pairing + allowlist). Por defecto
       // usa el relay público; el centinela `remote.relay.url` =
       // 'off'/'none'/'disabled' lo deja en 'disabled' (el pairing

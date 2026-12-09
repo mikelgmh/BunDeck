@@ -49,23 +49,34 @@
           <button v-if="installDone" class="bd-btn" @click="emit('dismiss-install-progress')">{{ t('bd.close') }}</button>
         </div>
         <div v-if="installed.length">
+          <div class="bd-row2" style="margin: 8px 0">
+            <span class="bd-hint">
+              {{ updatesCount > 0 ? t('bd.updatesAvailable', { n: updatesCount }) : t('bd.updatesCheckHint') }}
+            </span>
+            <button class="bd-btn" :disabled="props.updatesLoading" @click="emit('check-plugin-updates')">
+              <RefreshCw v-if="props.updatesLoading" :size="14" stroke-width="2" aria-hidden="true" class="bd-spin" />
+              {{ props.updatesLoading ? t('bd.checkingUpdates') : t('bd.checkUpdates') }}
+            </button>
+          </div>
           <div v-for="p in installed" :key="p.id" class="bd-lrow">
             <div class="bd-tile">
               <component :is="p.icon" :size="20" stroke-width="1.75" aria-hidden="true" />
             </div>
             <div style="flex: 1; min-width: 0">
-              <b>{{ p.name }} <span v-if="p.privileged" title="Pide acceso amplio al sistema">⚠️</span></b>
+              <b>{{ p.name }} <span v-if="p.privileged" title="Pide acceso amplio al sistema">⚠️</span> <span v-if="p.update?.updateAvailable" class="bd-chip" :title="p.update.latest ? `v${p.version} → v${p.update.latest}` : ''">⬆ v{{ p.update.latest ?? '?' }}</span> <span v-if="p.overridden" class="bd-chip" :title="p.builtinVersion ? `Nativo v${p.builtinVersion}` : ''">{{ t('bd.overridden') }}</span></b>
               <p>{{ t('bd.actionsCount', { n: p.actions }) }} · v{{ p.version }} · {{ p.by }}</p>
               <p v-if="p.status === 'error'" class="bd-err">{{ p.lastError }}</p>
               <p v-else-if="p.status === 'needs-runtime'" class="bd-hint">⚠️ {{ t('bd.pluginNeedsRuntime') }}</p>
               <p v-else-if="!p.on" class="bd-hint">{{ t('bd.disabled') }}</p>
+              <p v-if="p.overridden" class="bd-hint">{{ t('bd.overrideHint', { builtin: p.builtinVersion ?? '?' }) }}</p>
+              <p v-if="p.update?.updateAvailable" class="bd-hint">{{ t('bd.updateAvailable', { latest: p.update.latest ?? '?' }) }}<span v-if="p.update.compatible === false"> · ⚠️ {{ t('bd.updateNeedsApp') }}</span></p>
               <p v-if="p.previousVersion" class="bd-hint">v{{ p.previousVersion }} → v{{ p.version }} · <button class="bd-chip" @click="emit('rollback-plugin', p.id)">{{ t('bd.rollback') }}</button></p>
             </div>
             <button v-if="p.status === 'error' || (p.on && !p.loaded)" class="bd-btn" @click="emit('reload-plugin', p.id)" :disabled="busyId === p.id">
               <RefreshCw v-if="busyId === p.id" :size="14" stroke-width="2" aria-hidden="true" class="bd-spin" />
               {{ t('bd.reload') }}
             </button>
-            <button v-if="p.sourceType === 'git' || p.sourceType === 'marketplace'" class="bd-btn" @click="emit('update-plugin', p.id)" :disabled="busyId === p.id">
+            <button v-if="p.update?.updateAvailable || p.sourceType === 'git' || p.sourceType === 'marketplace' || p.hasUpdateSource" class="bd-btn" :class="{ 'bd-pri': p.update?.updateAvailable }" @click="emit('update-plugin', p.id)" :disabled="busyId === p.id">
               <RefreshCw v-if="busyId === p.id" :size="14" stroke-width="2" aria-hidden="true" class="bd-spin" />
               {{ busyId === p.id ? t('bd.installing') : t('bd.update') }}
             </button>
@@ -171,6 +182,10 @@ interface Props {
   installProgress?: { key: string; stage: string; message: string } | null
   /** Base de la API para el catálogo local (mismo patrón que PluginSettingsDialog). */
   apiBase?: string
+  /** Updates detectadas: [{ pluginId, current, latest, compatible, reason }]. */
+  updates?: any[]
+  updatesLoading?: boolean
+  updatesCheckedAt?: number | null
 }
 
 interface Emits {
@@ -181,6 +196,7 @@ interface Emits {
   (e: 'update-plugin', pluginId: string): void
   (e: 'rollback-plugin', pluginId: string): void
   (e: 'reload-plugin', pluginId: string): void
+  (e: 'check-plugin-updates'): void
   (e: 'open-mcp-settings'): void
   (e: 'dismiss-install-progress'): void
   (e: 'notify', message: string, undo?: () => void): void
@@ -200,24 +216,36 @@ const tabs = computed(() => [
 
 const icons = LucideIcons as Record<string, any>
 
-const installed = computed(() =>
-  (props.detailed ?? []).map((p: any) => ({
-    id: p.id,
-    name: p.name ?? p.id,
-    version: p.version ?? '?',
-    by: p.author ?? '',
-    actions: p.actionsCount ?? 0,
-    on: !!p.enabled,
-    loaded: !!p.loaded,
-    status: p.status ?? 'active',
-    lastError: p.lastError ?? null,
-    builtin: p.sourceType === 'builtin',
-    sourceType: p.sourceType ?? null,
-    previousVersion: p.previousVersion ?? null,
-    privileged: !!p.privileged,
-    icon: icons[p.manifest?.icon] ?? simpleIcon(p.manifest?.icon) ?? Package
-  }))
-)
+const installed = computed(() => {
+  const byId = new Map((props.updates ?? []).map((u: any) => [u.pluginId, u]))
+  return (props.detailed ?? []).map((p: any) => {
+    const overridden = !!p.overridden
+    const builtin = p.sourceType === 'builtin' && !overridden
+    return {
+      id: p.id,
+      name: p.name ?? p.id,
+      version: p.version ?? '?',
+      by: p.author ?? '',
+      actions: p.actionsCount ?? 0,
+      on: !!p.enabled,
+      loaded: !!p.loaded,
+      status: p.status ?? 'active',
+      lastError: p.lastError ?? null,
+      builtin,
+      overridden,
+      builtinVersion: p.builtinVersion ?? null,
+      sourceType: p.sourceType ?? null,
+      previousVersion: p.previousVersion ?? null,
+      privileged: !!p.privileged,
+      updateUrl: p.updateUrl ?? p.updates?.url ?? null,
+      hasUpdateSource: !!(p.updateUrl ?? p.updates?.url ?? (p.sourceType === 'git' || p.sourceType === 'marketplace' ? p.origin : null) ?? p.origin),
+      update: byId.get(p.id) ?? null,
+      icon: icons[p.manifest?.icon] ?? simpleIcon(p.manifest?.icon) ?? Package
+    }
+  })
+})
+
+const updatesCount = computed(() => (props.updates ?? []).filter((u: any) => u?.updateAvailable).length)
 
 const busy = computed(() => !!props.uploading || !!props.busyId)
 

@@ -86,6 +86,11 @@ export function useStreamDeck() {
   const marketplace = ref<any[]>([])
   const marketplaceRegistry = ref<string | null>(null)
   const pluginsLoading = ref(false)
+  // Updates disponibles (chequeo manual + WS `plugin.update-available`).
+  // Cada entrada: { pluginId, current, latest, updateAvailable, compatible, origin, kind, reason }.
+  const pluginUpdates = ref<any[]>([])
+  const pluginUpdatesCheckedAt = ref<number | null>(null)
+  const pluginUpdatesLoading = ref(false)
   // Vuelo en curso de loadPlugins (dedupe entre arranque y dynamic polling).
   let pluginsInFlight: Promise<void> | null = null
 
@@ -1244,6 +1249,19 @@ export function useStreamDeck() {
         // Algo cambió en los plugins: recarga listas y acciones (con debounce).
         scheduleReload('plugins')
         break
+      case 'plugin.update-available':
+        upsertPluginUpdate(message.payload)
+        break
+      case 'plugin.updates-checked': {
+        const avail = Array.isArray(message.payload?.available) ? message.payload.available : null
+        if (Array.isArray(avail)) {
+          // El daemon solo manda ids: conservar el detalle ya conocido.
+          const known = new Map((pluginUpdates.value ?? []).map((u: any) => [u.pluginId, u]))
+          pluginUpdates.value = avail.map((pid: string) => known.get(pid) ?? { pluginId: pid, updateAvailable: true }).filter(Boolean)
+        }
+        pluginUpdatesCheckedAt.value = typeof message.payload?.checkedAt === 'number' ? message.payload.checkedAt : Date.now()
+        break
+      }
       case 'device.created':
       case 'device.updated':
       case 'device.deleted':
@@ -1606,7 +1624,36 @@ export function useStreamDeck() {
       method: 'POST',
       body: JSON.stringify(source)
     })
+    // Tras actualizar, el badge ya no aplica: quitar de la lista local.
+    pluginUpdates.value = (pluginUpdates.value ?? []).filter((u: any) => u.pluginId !== pluginId)
     await loadPlugins()
+  }
+
+  /** Chequeo manual contra el daemon (git tags o manifest/registry JSON). */
+  const checkPluginUpdates = async () => {
+    if (pluginUpdatesLoading.value) return { checkedAt: pluginUpdatesCheckedAt.value, updates: pluginUpdates.value }
+    pluginUpdatesLoading.value = true
+    try {
+      const res: any = await apiRequest('/plugins/updates/check')
+      const list = Array.isArray(res?.updates) ? res.updates : []
+      // Solo badges accionables: con versión mayor. Se guarda todo para debug.
+      pluginUpdates.value = list.filter((u: any) => u?.updateAvailable)
+      pluginUpdatesCheckedAt.value = typeof res?.checkedAt === 'number' ? res.checkedAt : Date.now()
+      return { checkedAt: pluginUpdatesCheckedAt.value, updates: pluginUpdates.value, total: res?.total ?? list.length }
+    } catch (e) {
+      console.error('Failed to check plugin updates:', e)
+      throw e
+    } finally {
+      pluginUpdatesLoading.value = false
+    }
+  }
+
+  const upsertPluginUpdate = (entry: any) => {
+    const pid = String(entry?.pluginId ?? '')
+    if (!pid) return
+    const rest = (pluginUpdates.value ?? []).filter((u: any) => u.pluginId !== pid)
+    if (entry?.updateAvailable) pluginUpdates.value = [...rest, entry]
+    else pluginUpdates.value = rest
   }
 
   const uploadPluginFile = async (file: File, force = false) => {
@@ -3426,6 +3473,11 @@ export function useStreamDeck() {
     uploadPluginFile,
     installPluginFromUrl,
     loadMarketplace,
+    // Updates independientes (chequeo manual + WS)
+    pluginUpdates,
+    pluginUpdatesCheckedAt,
+    pluginUpdatesLoading,
+    checkPluginUpdates,
 
     // Servidor MCP propio (tokens)
     mcpTokens,

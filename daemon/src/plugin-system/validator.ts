@@ -188,6 +188,26 @@ export function validateManifest(manifest: any): ValidationResult {
   } else if (typeof manifest.instructions === 'string' && manifest.instructions.length > 20000) {
     errors.push('instructions excede 20000 caracteres');
   }
+  if (manifest.updates !== undefined) {
+    const u = manifest.updates;
+    if (!u || typeof u !== 'object' || Array.isArray(u)) errors.push('updates debe ser objeto');
+    else {
+      if (u.url !== undefined && (typeof u.url !== 'string' || u.url.length === 0 || u.url.includes('..'))) {
+        errors.push('updates.url inválida');
+      } else if (typeof u.url === 'string' && u.url.length > 2000) {
+        errors.push('updates.url excede 2000 caracteres');
+      }
+      if (u.ref !== undefined && (typeof u.ref !== 'string' || u.ref.length === 0 || u.ref.length > 200)) {
+        errors.push('updates.ref inválido');
+      }
+      if (u.channel !== undefined && typeof u.channel !== 'string') errors.push('updates.channel debe ser string');
+      if (u.checkInterval !== undefined && typeof u.checkInterval !== 'string') errors.push('updates.checkInterval debe ser string');
+      if (u.autoUpdate !== undefined && typeof u.autoUpdate !== 'boolean') errors.push('updates.autoUpdate debe ser booleano');
+    }
+  }
+  if (manifest.updateUrl !== undefined && (typeof manifest.updateUrl !== 'string' || manifest.updateUrl.length === 0)) {
+    errors.push('updateUrl debe ser string no vacío');
+  }
   if (manifest.settingsSchema !== undefined) {
     validateActionSchema('settings', manifest.settingsSchema, errors);
   }

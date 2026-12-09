@@ -516,10 +516,14 @@
       :ws-connected="isConnected"
       :ws-url="WS_URL"
       :active-profile-id="selectedProfile"
+      :plugin-updates="pluginUpdates"
+      :plugin-updates-loading="pluginUpdatesLoading"
+      :plugin-updates-checked-at="pluginUpdatesCheckedAt"
       @language-changed="switchLanguage"
       @streamdeck-connected="onSdConnected"
       @streamdeck-disconnected="onSdDisconnected"
       @check-updates="showUpdateModal"
+      @check-plugin-updates="onCheckPluginUpdates"
       @profile-updated="(id, updates) => handleProfileUpdate(id, updates)"
       @profile-deleted="(id) => handleProfileDeleted(id)"
       @profile-created="() => handleProfileCreate()"
@@ -869,6 +873,7 @@ const {
   pluginsDetailed, marketplace, pluginsLoading, loadMarketplace,
   setPluginEnabled, removePlugin, reloadPlugin, rollbackPlugin, updatePlugin,
   uploadPluginFile, installPluginFromUrl,
+  pluginUpdates, pluginUpdatesCheckedAt, pluginUpdatesLoading, checkPluginUpdates,
   mcpTokens, mcpScopes, loadMcpTokens, loadMcpScopes, createMcpToken, updateMcpToken, revokeMcpToken,
   lanDenied, redeemLanInviteFromUrl,
   lanRelayFallback,
@@ -3124,6 +3129,15 @@ const onUpdatePlugin = async (pluginId: string) => {
     bdShowToast(String((e as Error)?.message ?? e))
   } finally {
     pluginBusyId.value = null
+  }
+}
+const onCheckPluginUpdates = async () => {
+  try {
+    const res: any = await checkPluginUpdates()
+    const n = (res?.updates ?? []).length
+    bdShowToast(n > 0 ? t('bd.updatesAvailable', { n }) : t('bd.updatesNone'))
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
   }
 }
 const onRollbackPlugin = async (pluginId: string) => {
