@@ -21,7 +21,7 @@ Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + a
   - Linux: `rm -rf ~/.local/share/bundeck` plus the data dir below.
   - Data dir resolution: `BUNDECK_DATA_DIR` > Electrobun data dir > `%APPDATA%/BunDeck/data` (Windows) > `<repo>/data` (dev from source).
 - **Gatekeeper (macOS):** builds aren't notarized yet — on first launch of each version: right-click the launcher → Open → Open (one-time approval per version).
-- **LAN / firewall:** everything works on loopback. Phone on LAN needs `BUNDECK_BIND_LAN=1` (set by the launcher) + allow the frontend port on private networks.
+- **LAN / firewall:** everything works on loopback (no firewall prompt). Phone on LAN needs opt-in: Settings → Remote access → "Allow local network", then restart BunDeck. Windows asks ONCE (private network, TCP 3001-3003 on the stable `bundeck-daemon.exe`); updates reuse the same path via the stable shim so they don't ask again. Manual fix: run `scripts/ensure-firewall-rule.ps1` as Administrator. Legacy override still works: `BUNDECK_BIND_LAN=1` (dev.sh) or `BUNDECK_BIND=0.0.0.0`.
 - **Ports:** API `3001` (`PORT`), panel `3002` (`FRONTEND_PORT`), WebSocket `3003` (`WS_PORT`). Dev panel: `4321`.
 - **Integrity vs authorship:** release zips ship a `.sha256` (integrity). Authorship is verified by the launcher updater (Ed25519 signature per bundle). See `SECURITY.md` + `UPDATE_SYSTEM.md`.
 - **Antivirus:** `bun build --compile` binaries can trip heuristics — allow-list + confirm the manifest hash if flagged.

@@ -5,7 +5,7 @@ import { ActionRunner } from './action-runner';
 import { windowWatcher } from './window-watcher';
 import { DatabaseService } from './db';
 import { streamDeckDriver } from './hw-driver/streamdeck-driver';
-import { API_PORT as PORT, WS_PORT, FRONTEND_PORT, DEV_MODE, BIND_HOST } from './config';
+import { API_PORT as PORT, WS_PORT, FRONTEND_PORT, DEV_MODE, BIND_HOST, effectiveBindHost } from './config';
 import { buildCorsHeaders, isPreflight, preflightResponse } from './http/cors';
 import { evaluateLanAccess, lanDeniedResponse, withLanCookie, getPeerIp } from './http/lan-guard';
 import { createDaemonFetch } from './http/handler';
@@ -91,6 +91,20 @@ class BunDeckDaemon {
       await initDatabase();
       console.log('✓ Database initialized');
 
+      // Bind efectivo: el env explícito manda, si no el setting persistente
+      // `network.lan_enabled` (Ajustes → Acceso remoto). Por defecto loopback
+      // para no disparar el firewall de Windows sin necesidad.
+      // Se calcula aquí (tras initDatabase) y se usa para WS + API + frontend.
+      let bindHost = BIND_HOST;
+      try {
+        const dbForBind = new DatabaseService();
+        bindHost = effectiveBindHost((k) => dbForBind.getSetting(k));
+      } catch { bindHost = BIND_HOST; }
+      (this as any).bindHost = bindHost;
+      if (process.env.BUNDECK_LOG_BIND === '1' || DEV_MODE) {
+        console.log(`[config] effective BIND_HOST=${bindHost}`);
+      }
+
       // Crear perfil inicial si no existe ninguno
       await this.initializeDefaultProfile();
 
@@ -105,8 +119,8 @@ class BunDeckDaemon {
       // puede tardar segundos y no debe retrasar que la API/WS escuchen.
       void this.initializeStreamDeck();
 
-      // Configurar WebSocket
-      this.wsManager = new WebSocketManager(WS_PORT);
+      // Configurar WebSocket (con el bind efectivo: loopback salvo LAN opt-in)
+      this.wsManager = new WebSocketManager(WS_PORT, (this as any).bindHost ?? BIND_HOST);
       // Exponer el manager para broadcast best-effort (p.ej. db.addLog → 'log.created').
       (globalThis as any).__bundeckWs = this.wsManager;
       // Propagar eventos de plugins externos (api.emitEvent) por WS
@@ -366,12 +380,13 @@ class BunDeckDaemon {
 
   public async start() {
     await this.initializeServices();
+    const bindHost: string = (this as any).bindHost ?? BIND_HOST;
 
     // Crear servidor API (fetch compartido con el túnel: ver http/handler.ts)
     this.httpServer = Bun.serve({
-      // Bind explícito (config.ts): 0.0.0.0 = compat LAN (dev.sh/QR),
-      // BUNDECK_BIND=127.0.0.1 para solo-loopback.
-      hostname: BIND_HOST,
+      // Bind efectivo (config.ts): loopback por defecto; 0.0.0.0 solo con
+      // LAN opt-in (`network.lan_enabled=1` o BUNDECK_BIND_LAN=1 / BUNDECK_BIND).
+      hostname: bindHost,
       port: PORT,
       fetch: createDaemonFetch({
         wsManager: this.wsManager!,
@@ -390,7 +405,7 @@ class BunDeckDaemon {
     // Crear servidor frontend (solo en producción)
     if (!DEV_MODE) {
       this.frontendServer = Bun.serve({
-        hostname: BIND_HOST,
+        hostname: bindHost,
         port: FRONTEND_PORT,
         fetch: async (req: Request, server?: any) => {
           const url = new URL(req.url);

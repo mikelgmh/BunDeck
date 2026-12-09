@@ -399,8 +399,10 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
                 // El panel lo abre el launcher ("Panel web"); el daemon no
                 // debe abrir pestañas solo (y menos una por cada apply).
                 .env("BUNDECK_NO_AUTO_OPEN", "1")
-                // Panel LAN/QR en dev: opt-in explícito (daemon por defecto loopback).
-                .env("BUNDECK_BIND_LAN", "1")
+                // Sin BUNDECK_BIND_LAN forzado: se hereda el env (dev.sh pone 1
+                // en dev para QR/LAN) y en instalado manda el setting
+                // `network.lan_enabled` que lee el daemon (loopback por defecto
+                // para no disparar el firewall sin necesidad).
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
@@ -425,7 +427,15 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
             }
         }
     }
-    if let Some(exe) = find_installed_daemon() {
+    if let Some(exe) = {
+        // Auto-repara el shim estable `{app}\bundeck-daemon(.exe)` para que el
+        // firewall vea siempre la misma ruta (la regla sobrevive a updates).
+        // En este punto el stack está caído (o nunca levantó), así que la
+        // copia no colisiona con un exe bloqueado.
+        let root = super::updater::install_root();
+        let _ = super::updater::ensure_stable_daemon_synced(&root);
+        find_installed_daemon()
+    } {
         log.push(crate::strings::format(
             "log.starting_daemon_installed",
             &[("exe", &exe.display().to_string())],
@@ -437,9 +447,15 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
             // Gestionado por el launcher: sin supervisión ajena.
             .env("BUNDECK_MANAGED", "1")
             // Sin auto-open del daemon (lo abre el launcher a petición).
-            .env("BUNDECK_NO_AUTO_OPEN", "1")
-            // Instalado con panel LAN: opt-in explícito (daemon por defecto loopback).
-            .env("BUNDECK_BIND_LAN", "1");
+            .env("BUNDECK_NO_AUTO_OPEN", "1");
+        // Sin BUNDECK_BIND_LAN forzado: loopback por defecto (no dispara el
+        // firewall). Si el usuario activó "Red local" (`network.lan_enabled=1`
+        // en la DB), el daemon bindea 0.0.0.0 él solo; un BUNDECK_BIND_LAN=1
+        // explícito en el env (dev.sh / override manual) sigue mandando por
+        // herencia.
+        // Antes de spawnear, auto-repara el shim estable
+        // `{app}\bundeck-daemon(.exe)` para que el firewall vea siempre la
+        // misma ruta (la regla sobrevive a los updates).
         #[cfg(windows)]
         hide_console(&mut cmd);
         match cmd.spawn()

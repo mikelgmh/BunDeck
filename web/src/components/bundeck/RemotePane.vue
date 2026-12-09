@@ -185,6 +185,27 @@
       </h3>
       <p class="bd-sub">{{ t('bd.lanInviteHint') }}</p>
 
+      <div class="bd-srow" data-cy="remote-lan-bind-row">
+        <div>
+          <b>{{ t('bd.lanBindTitle') }}</b>
+          <p>{{ t('bd.lanBindHint') }}</p>
+          <p v-if="lanBindError" class="bd-err" role="alert" data-cy="remote-lan-bind-error">{{ lanBindError }}</p>
+        </div>
+        <div class="bd-ctl">
+          <label class="bd-sw">
+            <input
+              type="checkbox"
+              :checked="lanBindEnabled"
+              :disabled="lanBindLoading"
+              data-cy="remote-lan-bind-toggle"
+              :aria-label="t('bd.lanBindTitle')"
+              @change="onLanBindToggle(($event.target as HTMLInputElement).checked)"
+            /><span></span>
+          </label>
+        </div>
+      </div>
+      <p class="bd-hint" data-cy="remote-lan-bind-note">{{ t('bd.lanBindNote') }}</p>
+
       <div class="bd-srow">
         <div>
           <b>{{ t('bd.lanInviteGenerate') }}</b>
@@ -774,6 +795,7 @@
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from 'vue'
 import { useRemote, toggleInList, isValidPairCode, parseRemoteQr, isMobileLike, isValidRelayUrlInput, type RemoteQrPayload, type UiPendingItem } from '../../composables/useRemote'
 import { buildLanInviteUrl } from '../../utils/lanInvite'
+import { loadLanEnabled, saveLanEnabled } from '../../composables/useLanBind'
 import { withKioskParam } from '../../composables/useKiosk'
 import RemoteQrScan from './RemoteQrScan.vue'
 import { useDevices, type LogicalDevice } from '../../composables/useDevices'
@@ -1493,9 +1515,39 @@ const onCopyLanLink = async () => {
   if (lanLinkCopied.value) window.setTimeout(() => { lanLinkCopied.value = false }, 2000)
 }
 
+// --- Bind LAN opt-in (anti-firewall): loopback por defecto, 0.0.0.0 solo si
+// se activa aquí. Requiere reiniciar el daemon (el bind se decide al arrancar).
+// El shim estable hace que la regla del firewall sobreviva a los updates.
+const lanBindEnabled = ref(false)
+const lanBindLoading = ref(false)
+const lanBindError = ref('')
+
+const loadLanBind = async () => {
+  lanBindError.value = ''
+  try {
+    lanBindEnabled.value = await loadLanEnabled(apiBase())
+  } catch (e) {
+    // Sin daemon o sin clave: se muestra apagado, el error solo al intentar guardar.
+  }
+}
+
+const onLanBindToggle = async (checked: boolean) => {
+  lanBindLoading.value = true
+  lanBindError.value = ''
+  try {
+    await saveLanEnabled(apiBase(), checked)
+    lanBindEnabled.value = checked
+  } catch (e) {
+    lanBindError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    lanBindLoading.value = false
+  }
+}
+
 onMounted(() => {
   mobileLike.value = isMobileLike()
   refresh().catch(() => {}).finally(() => { syncRelayForm() })
+  loadLanBind().catch(() => {})
   loadLanSessions().catch(() => {})
   // LAN primero por defecto: generar la invitación al abrir para que el
   // QR/enlace local sea lo visible sin clic extra (best-effort, sin romper

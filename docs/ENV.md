@@ -7,6 +7,7 @@
 | `BUNDECK_DATA_DIR` | Explicit data dir |
 | `BUNDECK_INSTALL_DIR` | Managed install root (updater layout) |
 | `BUNDECK_BIND` / `BUNDECK_BIND_LAN=1` | `0.0.0.0` for LAN; loopback by default. Unknown values fail closed to `127.0.0.1` |
+| `network.lan_enabled` (DB setting) | Persistent LAN opt-in (`1` = `0.0.0.0`, requires daemon restart). Env wins over it. Set from Settings → Remote access |
 | `BUNDECK_ALLOW_ANY_BIND=1` | Opt-in to bind any other value |
 | `BUNDECK_LOG_BIND=1` | Log resolved `BIND_HOST` |
 | `BUNDECK_VERSION` / `BUNDECK_UPDATE_CHANNEL` | Version / channel override (`beta` default) |
