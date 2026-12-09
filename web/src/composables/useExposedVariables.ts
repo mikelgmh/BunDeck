@@ -88,6 +88,47 @@ const VAR_STATE_PRESET_DEFS: Record<
   homeassistantOn: { action: 'homeassistant.entity', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
 }
 
+/** Dominio HA (`light` de `light.salon`): decide los iconos del preset. */
+export function haDomainOf(entityId: unknown): string {
+  return String(entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? ''
+}
+
+interface HaPresetDef {
+  iconOn: string
+  iconOff: string
+  titleOnKey: string
+  titleOffKey: string
+  colorOn: number | null
+  bgOn: number
+}
+
+/**
+ * Iconos por dominio para `homeassistantOn` (una sola variable global por
+ * compatibilidad: los looks existentes con `Lightbulb` siguen valiendo).
+ * Dominios ausentes = sin semántica on/off (escena, script, automatización,
+ * sensor numérico…): no se ofrece preset.
+ */
+const HA_PRESET_BY_DOMAIN: Record<string, HaPresetDef> = {
+  light: { iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  switch: { iconOn: 'Plug', iconOff: 'PlugZap', titleOnKey: 'bd.presetSwitchOn', titleOffKey: 'bd.presetSwitchOff', colorOn: 2, bgOn: 0 },
+  fan: { iconOn: 'Fan', iconOff: 'PowerOff', titleOnKey: 'bd.presetFanOn', titleOffKey: 'bd.presetFanOff', colorOn: 2, bgOn: 0 },
+  input_boolean: { iconOn: 'Plug', iconOff: 'PlugZap', titleOnKey: 'bd.presetSwitchOn', titleOffKey: 'bd.presetSwitchOff', colorOn: 2, bgOn: 0 },
+  group: { iconOn: 'Plug', iconOff: 'PlugZap', titleOnKey: 'bd.presetSwitchOn', titleOffKey: 'bd.presetSwitchOff', colorOn: 2, bgOn: 0 },
+  cover: { iconOn: 'ChevronsUp', iconOff: 'ChevronsDown', titleOnKey: 'bd.presetCoverOpen', titleOffKey: 'bd.presetCoverClosed', colorOn: 2, bgOn: 0 },
+  climate: { iconOn: 'Thermometer', iconOff: 'PowerOff', titleOnKey: 'bd.presetClimateOn', titleOffKey: 'bd.presetClimateOff', colorOn: 2, bgOn: 0 },
+  binary_sensor: { iconOn: 'Eye', iconOff: 'EyeOff', titleOnKey: 'bd.presetBinaryOn', titleOffKey: 'bd.presetBinaryOff', colorOn: 2, bgOn: 0 },
+}
+
+/**
+ * Preset HA para una entidad: sin entidad aún (recién añadida) se ofrece el
+ * genérico de bombilla (como antes); con dominio sin on/off, ninguno.
+ */
+export function haPresetDefFor(entityId: unknown): HaPresetDef | null {
+  const domain = haDomainOf(entityId)
+  if (!domain) return HA_PRESET_BY_DOMAIN.light
+  return HA_PRESET_BY_DOMAIN[domain] ?? null
+}
+
 /**
  * Pares on/off predefinidos para las variables de estado DE ESTA TECLA.
  * Un clic añade el look correspondiente (se omite si la cond ya existe).
@@ -96,7 +137,7 @@ export function presetsFor(buttonConfig: any): VarStatePresetGroup[] {
   const seen = new Set<string>()
   const out: VarStatePresetGroup[] = []
   for (const a of keyActionsOf(buttonConfig)) {
-    for (const g of presetsForAction(String(a?.type ?? ''))) {
+    for (const g of presetsForAction(String(a?.type ?? ''), (a as any)?.parameters)) {
       if (seen.has(g.varName)) continue
       seen.add(g.varName)
       out.push(g)
@@ -106,10 +147,22 @@ export function presetsFor(buttonConfig: any): VarStatePresetGroup[] {
 }
 
 /** Pares on/off de UNA acción (los que aporta al añadirla a la tecla). */
-export function presetsForAction(type: string): VarStatePresetGroup[] {
+export function presetsForAction(type: string, params?: Record<string, any> | null): VarStatePresetGroup[] {
   const out: VarStatePresetGroup[] = []
   for (const d of EXPOSED_ACTION_VARS[String(type ?? '')] ?? []) {
     if (d.type !== 'bool') continue
+    // Home Assistant: iconos según el dominio de la entidad elegida.
+    if (d.name === 'homeassistantOn') {
+      const ha = haPresetDefFor(params?.entityId)
+      if (!ha) continue
+      out.push({
+        varName: d.name,
+        fromAction: String(type ?? ''),
+        on: { varName: d.name, cond: d.name, titleKey: ha.titleOnKey, icon: ha.iconOn, color: ha.colorOn, bg: ha.bgOn },
+        off: { varName: d.name, cond: `${d.name} == falso`, titleKey: ha.titleOffKey, icon: ha.iconOff, color: null, bg: 0 },
+      })
+      continue
+    }
     const def = VAR_STATE_PRESET_DEFS[d.name]
     if (!def) continue
     out.push({
@@ -133,19 +186,51 @@ export function cleanLooksList(v: unknown): any[] {
  * Decisión al añadir una acción con estados: null = no hay nada que
  * proponer (sin presets para la acción, o todo ya aplicado). Si la tecla
  * aún no tiene condiciones, `missing` trae el par completo (el llamador
- * decide entre añadir en silencio o preguntar).
+ * decide entre añadir en silencio o preguntar). `params` afina el preset
+ * (p. ej. el dominio de `entityId` en Home Assistant).
  */
 export function presetOfferFor(
   currentLooks: unknown,
   actionType: string,
+  params?: Record<string, any> | null,
 ): { groups: VarStatePresetGroup[]; missing: VarStatePreset[] } | null {
-  const groups = presetsForAction(actionType)
+  const groups = presetsForAction(actionType, params)
   if (!groups.length) return null
   const current = cleanLooksList(currentLooks)
   const have = new Set(current.map((l) => String(l?.cond ?? '').trim()).filter(Boolean))
   const missing = groups.flatMap((g) => [g.on, g.off]).filter((p) => !have.has(p.cond))
   if (!missing.length) return null
   return { groups, missing }
+}
+
+/**
+ * Mejora de iconos al elegir entidad HA: si los looks son exactamente el par
+ * genérico auto-añadido (bombilla, sin personalizar) y la entidad ya tiene
+ * dominio con preset propio (switch, cover, clima…), devuelve los looks con
+ * los iconos/títulos del dominio; si no, null (no tocar: el usuario ya los
+ * personalizó o no hay nada que mejorar). Solo se llama al editar parámetros
+ * (la entidad aún está vacía al añadir la acción).
+ */
+export function upgradeHaLooksForEntity(
+  currentLooks: unknown,
+  entityId: unknown,
+  t: (key: string) => string,
+): any[] | null {
+  const domain = haDomainOf(entityId)
+  const ha = HA_PRESET_BY_DOMAIN[domain]
+  if (!ha || domain === 'light') return null
+  const generic = HA_PRESET_BY_DOMAIN.light
+  const current = cleanLooksList(currentLooks)
+  if (current.length !== 2) return null
+  const conds = current.map((l) => String(l?.cond ?? '').trim())
+  if (conds[0] !== 'homeassistantOn' || conds[1] !== 'homeassistantOn == falso') return null
+  const [on, off] = current
+  if (String(on?.i ?? '') !== generic.iconOn || String(off?.i ?? '') !== generic.iconOff) return null
+  if (String(on?.t ?? '') !== t(generic.titleOnKey) || String(off?.t ?? '') !== t(generic.titleOffKey)) return null
+  return [
+    { ...on, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn },
+    { ...off, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0 },
+  ]
 }
 
 /** Apariencia base para decidir si el usuario la personalizó. */

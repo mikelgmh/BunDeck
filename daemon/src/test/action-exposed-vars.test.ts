@@ -135,6 +135,13 @@ describe('extractExposedValues: estado real vs toggle optimista', () => {
     expect(extractExposedValues('homeassistant.entity', { rawState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
     expect(extractExposedValues('homeassistant.light', { discreteState: 'off' }, {}, prev(true))).toEqual({ homeassistantOn: false });
     expect(extractExposedValues('homeassistant.switch', { discreteState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
+    // Fallback al objeto de estado completo: cover y clima no usan on/off.
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'open' } }, { entityId: 'cover.salon' }, prev(false))).toEqual({ homeassistantOn: true });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'closed' } }, { entityId: 'cover.salon' }, prev(true))).toEqual({ homeassistantOn: false });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'heat' } }, { entityId: 'climate.salon' }, prev(false))).toEqual({ homeassistantOn: true });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'off' } }, { entityId: 'climate.salon' }, prev(true))).toEqual({ homeassistantOn: false });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'unavailable' } }, { entityId: 'climate.salon' }, prev(false))).toBeNull();
+    expect(extractExposedValues('homeassistant.entity', { state: { state: '21.5' } }, { entityId: 'sensor.t' }, prev(false))).toBeNull();
   });
 });
 

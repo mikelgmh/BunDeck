@@ -308,6 +308,45 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
         }
     })
 
+    test('cover y clima devuelven discreteState on/off para la variable expuesta', async () => {
+        const { server, baseUrl } = startFakeHA(async (req) => {
+            const url = new URL(req.url)
+            if (url.pathname === '/api/states/cover.salon') {
+                return Response.json({ entity_id: 'cover.salon', state: 'open' })
+            }
+            if (url.pathname === '/api/states/cover.cerrada') {
+                return Response.json({ entity_id: 'cover.cerrada', state: 'closed' })
+            }
+            if (url.pathname === '/api/states/climate.salon') {
+                return Response.json({ entity_id: 'climate.salon', state: 'heat', attributes: { temperature: 21 } })
+            }
+            if (url.pathname === '/api/states/climate.apagado') {
+                return Response.json({ entity_id: 'climate.apagado', state: 'off' })
+            }
+            return Response.json([])
+        })
+        try {
+            const { plugin } = makePlugin()
+            const h = plugin.getActionHandlers().get('entity')!
+            const creds = { baseUrl, token: 'tok' }
+            const opened = await h({ ...creds, entityId: 'cover.salon', action: 'open' }, {})
+            expect(opened.discreteState).toBe('on')
+            const closed = await h({ ...creds, entityId: 'cover.cerrada', action: 'close' }, {})
+            expect(closed.discreteState).toBe('off')
+            // Sin lectura (entidad sin estado): set-position decide por la posición pedida.
+            const posHigh = await h({ ...creds, entityId: 'cover.fantasma', action: 'set-position', position: 80 }, {})
+            expect(posHigh.discreteState).toBe('on')
+            const posZero = await h({ ...creds, entityId: 'cover.fantasma', action: 'set-position', position: 0 }, {})
+            expect(posZero.discreteState).toBe('off')
+            const heating = await h({ ...creds, entityId: 'climate.salon', action: 'set-climate', temperature: 21 }, {})
+            expect(heating.discreteState).toBe('on')
+            const off = await h({ ...creds, entityId: 'climate.apagado', action: 'set-climate', hvacMode: 'off' }, {})
+            expect(off.discreteState).toBe('off')
+        } finally {
+            server.stop()
+        }
+    })
+
     test('entity-list devuelve entidades con acciones compatibles por dominio', async () => {
         const states: any[] = [
             { entity_id: 'light.comedor', state: 'on', attributes: { friendly_name: 'Comedor' } },

@@ -715,7 +715,7 @@ import {
 import { applySingleActionDefaults } from '../../composables/useActionDefaults'
 import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSettings'
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
-import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks } from '../../composables/useExposedVariables'
+import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
 import {
   useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize, resolveKeypadSize, pageLockedBy,
   buildDeviceScreenPage,
@@ -993,10 +993,11 @@ const countPressActions = (cfg: any): number => {
   return n
 }
 /** Tras añadir la acción: auto-presets si es la única y no hay
- *  condiciones; si ya había acciones o condiciones, preguntar. */
-const afterActionAdded = async (type: string, priorActions: number) => {
+ *  condiciones; si ya había acciones o condiciones, preguntar.
+ *  `params` afina el preset (p. ej. dominio de `entityId` en HA). */
+const afterActionAdded = async (type: string, priorActions: number, params?: Record<string, any> | null) => {
   const current = cleanLooksList(buttonConfig.value.looks)
-  const offer = presetOfferFor(current, type)
+  const offer = presetOfferFor(current, type, params)
   if (!offer) return
   const resolved = resolvePresetLooks(offer.groups, buttonConfig.value, t)
   const missing = resolved.filter((r) => !current.some((l) => String(l?.cond ?? '').trim() === r.cond))
@@ -2117,7 +2118,26 @@ const onDeleteButton = async (position: number) => {
 }
 const onUpdateField = (key: string, value: any) => {
   buttonConfig.value = { ...buttonConfig.value, [key]: value }
+  // Al elegir la entidad HA (switch, cover, clima…): si los looks son el par
+  // genérico auto-añadido (bombilla, sin personalizar), se cambian solos a
+  // los iconos del dominio. Best-effort: nunca rompe la edición.
+  if (key === 'actions' || key === 'pressActions' || key === 'rules') maybeUpgradeHaLooks()
   bumpConfigVersion()
+}
+
+/** Cambia el par genérico HA (bombilla) a los iconos del dominio elegido. */
+const maybeUpgradeHaLooks = () => {
+  try {
+    const cfg: any = buttonConfig.value
+    if (!cfg || !Array.isArray(cfg.looks)) return
+    const ha = keyActionsOf(cfg).find(
+      (a: any) => String(a?.type ?? '') === 'homeassistant.entity' && String(a?.parameters?.entityId ?? '').includes('.'),
+    ) as any
+    if (!ha) return
+    const upgraded = upgradeHaLooksForEntity(cfg.looks, ha?.parameters?.entityId, t)
+    if (!upgraded) return
+    buttonConfig.value = { ...cfg, looks: upgraded }
+  } catch { /* mejor esfuerzo */ }
 }
 const onMoveAction = (index: number, dir: -1 | 1) => {
   const actions = [...(buttonConfig.value.actions ?? [])]
@@ -2236,15 +2256,16 @@ const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> 
   if (kind === 'click') return addActionGuarded(type)
   const priorActions = countPressActions(buttonConfig.value)
   if (!(await ensureControlSlot(type, kind))) return false
+  const created = createAction(type)
   const next = setActionsForKind(buttonConfig.value, kind, [
     ...getActionsForKind(buttonConfig.value, kind),
-    createAction(type),
+    created,
   ])
   buttonConfig.value = next
   bumpConfigVersion()
   inheritSingleActionDefaults(type)
   await saveButtonConfig()
-  await afterActionAdded(type, priorActions)
+  await afterActionAdded(type, priorActions, (created as any)?.parameters)
   return true
 }
 /** Añade una acción al borrador con guarda de superficie y guardado inmediato. */
@@ -2256,7 +2277,11 @@ const addActionGuarded = async (type: string): Promise<boolean> => {
   // Guardado inmediato: sin esto la tecla vacía depende del autoguardado
   // (800 ms) y el usuario no ve nada al pulsar.
   await saveButtonConfig()
-  await afterActionAdded(type, priorActions)
+  const createdList = (buttonConfig.value as any)?.actions
+  const createdParams = Array.isArray(createdList) && createdList.length
+    ? (createdList[createdList.length - 1] as any)?.parameters
+    : null
+  await afterActionAdded(type, priorActions, createdParams)
   return true
 }
 /** En modo libre, pulsar una acción de la biblioteca sin tecla seleccionada

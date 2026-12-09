@@ -28,7 +28,9 @@
  * - tuyaOn           ← tuya.device               (`state` real 'on'/'off'; `read` trae `on` bool|null)
  * - hueOn            ← hue-extra.toggle          (`on` real) + brightness/color (éxito ⇒ encendida)
  * - goveeOn          ← govee.toggle              (`state` real) + brightness/color (éxito ⇒ encendida)
- * - homeassistantOn  ← homeassistant.entity/light/switch (`discreteState` o `rawState` 'on'/'off' reales)
+ * - homeassistantOn  ← homeassistant.entity/light/switch (`discreteState` o `rawState` 'on'/'off';
+ *   fallback al objeto de estado completo: cover `open`/`closed`, clima con
+ *   modo hvac activo ⇒ on, `off` ⇒ off)
  *
  * Nombres sin puntos: el validador (daemon `validateVarName` y web `IDRE`)
  * solo admite letras/números/`_` (sin empezar por número).
@@ -160,12 +162,25 @@ export function extractExposedValues(
     case 'homeassistant.light':
     case 'homeassistant.switch': {
       // `discreteState` ('on'/'off') tras actuar; `read` trae `rawState`.
-      const d = typeof r.discreteState === 'string' ? r.discreteState : '';
+      const d = typeof r.discreteState === 'string' ? r.discreteState.trim().toLowerCase() : '';
       if (d === 'on') return { homeassistantOn: true };
       if (d === 'off') return { homeassistantOn: false };
-      const raw = typeof r.rawState === 'string' ? r.rawState : '';
+      const raw = typeof r.rawState === 'string' ? r.rawState.trim().toLowerCase() : '';
       if (raw === 'on') return { homeassistantOn: true };
       if (raw === 'off') return { homeassistantOn: false };
+      // Fallback: objeto de estado completo de HA (`state.state`). Cubre
+      // cover (`open`/`closed`) y clima (modo hvac), que no usan on/off.
+      const full = r.state != null && typeof r.state === 'object'
+        ? String((r.state as any).state ?? '')
+        : typeof r.state === 'string' ? r.state : '';
+      const s = full.trim().toLowerCase();
+      if (s === 'on' || s === 'open' || s === 'opening') return { homeassistantOn: true };
+      if (s === 'off' || s === 'closed' || s === 'closing') return { homeassistantOn: false };
+      const domain = String(p?.entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? '';
+      if (domain === 'climate' && s && s !== 'unavailable' && s !== 'unknown') {
+        // `heat`, `cool`, `auto`, `fan_only`, `dry`… ⇒ activo.
+        return { homeassistantOn: true };
+      }
       return null;
     }
     default:

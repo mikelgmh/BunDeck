@@ -10,7 +10,7 @@ import {
   setVarPushSender,
   pushVarToDaemon,
 } from '../composables/useVars'
-import { presetsFor, presetsForAction, presetOfferFor, mergePresetLooks, isDefaultAppearance, resolvePresetLook, resolvePresetLooks } from '../composables/useExposedVariables'
+import { presetsFor, presetsForAction, presetOfferFor, mergePresetLooks, isDefaultAppearance, resolvePresetLook, resolvePresetLooks, haDomainOf, haPresetDefFor, upgradeHaLooksForEntity } from '../composables/useExposedVariables'
 import { ev } from '../composables/useExpressions'
 
 vi.mock('../composables/useI18n', () => ({
@@ -146,6 +146,69 @@ describe('presets de estado por acción', () => {
     expect(groups.map((g) => g.varName)).toEqual(['obsStreaming'])
     expect(presetsForAction('shell.exec')).toEqual([])
     expect(presetsForAction('')).toEqual([])
+  })
+
+  it('HA sin entidad ofrece el genérico de bombilla (compatibilidad)', () => {
+    for (const params of [undefined, null, {}, { entityId: '' }]) {
+      const groups = presetsForAction('homeassistant.entity', params as any)
+      expect(groups).toHaveLength(1)
+      expect(groups[0].on).toMatchObject({ cond: 'homeassistantOn', icon: 'Lightbulb' })
+      expect(groups[0].off).toMatchObject({ cond: 'homeassistantOn == falso', icon: 'LightbulbOff' })
+    }
+  })
+
+  it('HA elige iconos por dominio de la entidad', () => {
+    const iconOf = (entityId: string) => presetsForAction('homeassistant.entity', { entityId })[0]
+    expect(iconOf('light.salon').on.icon).toBe('Lightbulb')
+    expect(iconOf('switch.cafetera').on.icon).toBe('Plug')
+    expect(iconOf('switch.cafetera').off.icon).toBe('PlugZap')
+    expect(iconOf('fan.techo').on.icon).toBe('Fan')
+    expect(iconOf('cover.salon').on.icon).toBe('ChevronsUp')
+    expect(iconOf('cover.salon').off.icon).toBe('ChevronsDown')
+    expect(iconOf('climate.salon').on.icon).toBe('Thermometer')
+    expect(iconOf('binary_sensor.puerta').on.icon).toBe('Eye')
+    // Sin on/off (escena, sensor numérico): sin preset.
+    expect(presetsForAction('homeassistant.entity', { entityId: 'scene.noche' })).toEqual([])
+    expect(presetsForAction('homeassistant.entity', { entityId: 'sensor.t' })).toEqual([])
+    expect(haDomainOf('switch.cafetera')).toBe('switch')
+    expect(haDomainOf('')).toBe('')
+    expect(haPresetDefFor('scene.noche')).toBeNull()
+  })
+
+  it('presetsFor de la tecla usa los parámetros (dominio de la entidad)', () => {
+    const groups = presetsFor({ actions: [{ id: 'a1', type: 'homeassistant.entity', parameters: { entityId: 'switch.cafetera' } }] })
+    expect(groups).toHaveLength(1)
+    expect(groups[0].on.icon).toBe('Plug')
+    expect(groups[0].off.icon).toBe('PlugZap')
+  })
+
+  it('presetOfferFor afina por entidad y la oferta sin entidad sigue genérica', () => {
+    const offer = presetOfferFor([], 'homeassistant.entity', { entityId: 'cover.salon' })
+    expect(offer?.groups[0].on.icon).toBe('ChevronsUp')
+    const generic = presetOfferFor([], 'homeassistant.entity')
+    expect(generic?.groups[0].on.icon).toBe('Lightbulb')
+    expect(presetOfferFor([], 'homeassistant.entity', { entityId: 'scene.noche' })).toBeNull()
+  })
+
+  it('upgradeHaLooksForEntity cambia el par genérico al dominio elegido', () => {
+    const t = (k: string) => k
+    const generic = [
+      { cond: 'homeassistantOn', t: 'bd.presetLightOn', i: 'Lightbulb', c: 2, bg: 0 },
+      { cond: 'homeassistantOn == falso', t: 'bd.presetLightOff', i: 'LightbulbOff', c: null, bg: 0 },
+    ]
+    const upgraded = upgradeHaLooksForEntity(generic, 'switch.cafetera', t)
+    expect(upgraded?.[0]).toMatchObject({ cond: 'homeassistantOn', i: 'Plug', t: 'bd.presetSwitchOn' })
+    expect(upgraded?.[1]).toMatchObject({ cond: 'homeassistantOn == falso', i: 'PlugZap', t: 'bd.presetSwitchOff' })
+    // Sin dominio con preset, light, looks personalizados o nº distinto: no toca.
+    expect(upgradeHaLooksForEntity(generic, 'scene.noche', t)).toBeNull()
+    expect(upgradeHaLooksForEntity(generic, 'light.salon', t)).toBeNull()
+    expect(upgradeHaLooksForEntity(generic, '', t)).toBeNull()
+    expect(upgradeHaLooksForEntity([], 'switch.cafetera', t)).toBeNull()
+    const customized = [
+      { cond: 'homeassistantOn', t: 'Mi luz', i: 'Lamp', c: 2, bg: 0 },
+      { cond: 'homeassistantOn == falso', t: 'bd.presetLightOff', i: 'LightbulbOff', c: null, bg: 0 },
+    ]
+    expect(upgradeHaLooksForEntity(customized, 'switch.cafetera', t)).toBeNull()
   })
 })
 

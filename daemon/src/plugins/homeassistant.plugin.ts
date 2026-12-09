@@ -63,6 +63,37 @@ function domainOf(entityId: string): string {
     return String(entityId).split('.')[0]?.trim().toLowerCase() ?? ''
 }
 
+/**
+ * Estado discreto on/off para persianas: lo lee del estado real de HA
+ * (`open`/`opening` ⇒ on, `closed`/`closing` ⇒ off). Sin lectura usa la
+ * acción pedida (`open`/`close`, alias de on/off, o `set-position` > 0).
+ * `null` = indeterminado (stop/toggle sin lectura: no se publica).
+ */
+function coverDiscreteState(raw: unknown, normalized: string, position?: unknown): 'on' | 'off' | null {
+    const s = String(raw ?? '').trim().toLowerCase()
+    if (s === 'open' || s === 'opening' || s === 'on') return 'on'
+    if (s === 'closed' || s === 'closing' || s === 'off') return 'off'
+    if (normalized === 'open') return 'on'
+    if (normalized === 'close') return 'off'
+    if (normalized === 'set-position') {
+        const p = Number(position)
+        if (Number.isFinite(p)) return p > 0 ? 'on' : 'off'
+    }
+    return null
+}
+
+/**
+ * Estado discreto on/off para clima: cualquier modo hvac activo
+ * (`heat`, `cool`, `auto`…) ⇒ on; `off` ⇒ off. `null` = sin lectura o
+ * estado no disponible (no se publica nada).
+ */
+function climateDiscreteState(raw: unknown): 'on' | 'off' | null {
+    const s = String(raw ?? '').trim().toLowerCase()
+    if (!s || s === 'unavailable' || s === 'unknown') return null
+    if (s === 'off') return 'off'
+    return 'on'
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
@@ -888,7 +919,7 @@ export class HomeAssistantPlugin {
         await this.callService(baseUrl, token, 'cover', service, entityId, extraData)
         this.context.log('info', `Home Assistant: persiana ${entityId} -> ${service} OK`)
         const state = await this.readState(baseUrl, token, entityId)
-        return { success: true, entityId, domain: 'cover', action: normalized, service: `cover.${service}`, state }
+        return { success: true, entityId, domain: 'cover', action: normalized, service: `cover.${service}`, state, discreteState: coverDiscreteState(state?.state, normalized, params?.position) }
     }
 
     private async applyClimate(baseUrl: string, token: string, entityId: string, params: any): Promise<any> {
@@ -916,7 +947,7 @@ export class HomeAssistantPlugin {
         }
         this.context.log('info', `Home Assistant: clima ${entityId} actualizado: ${applied.join(', ')}`)
         const state = await this.readState(baseUrl, token, entityId)
-        return { success: true, entityId, domain: 'climate', action: 'set-climate', applied, state }
+        return { success: true, entityId, domain: 'climate', action: 'set-climate', applied, state, discreteState: climateDiscreteState(state?.state) }
     }
 
     public dispose(): void {
