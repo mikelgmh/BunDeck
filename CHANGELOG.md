@@ -1,3 +1,10 @@
+# [1.44.0](https://github.com/mikelgmh/BunDeck/compare/v1.43.0...v1.44.0) (2026-12-09)
+
+
+### Features
+
+* **plugins:** chequeo de updates y override de built-ins ([4f55bc8](https://github.com/mikelgmh/BunDeck/commit/4f55bc8384c9fbe89a687aaba20488e19059f0e7))
+
 # [1.43.0](https://github.com/mikelgmh/BunDeck/compare/v1.42.2...v1.43.0) (2026-12-09)
 
 
