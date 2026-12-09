@@ -32,7 +32,14 @@
             <TriangleAlert :size="16" stroke-width="1.75" aria-hidden="true" />
           </button>
           <h3 class="bd-sh">{{ group.name }}</h3>
+          <span v-if="isDisabled(group.pid)" class="bd-chip" data-cy="bd-plugin-disabled-badge">{{ t('bd.pluginDisabled') }}</span>
           <span class="bd-sp"></span>
+          <button
+            v-if="isDisabled(group.pid)"
+            class="bd-btn bd-btn-sm"
+            data-cy="bd-plugin-enable"
+            @click.stop="emit('enable-plugin', group.pid)"
+          >{{ t('bd.activate') }}</button>
           <div v-if="pluginHasSettings(group.pid) || pluginHasInstructions(group.pid)" class="bd-menuwrap">
             <button
               class="bd-ibtn bd-dots"
@@ -57,12 +64,13 @@
           v-for="action in group.items"
           :key="action.type"
           class="bd-act"
-          :class="{ 'is-disabled': isUnconfigured(action.pid) }"
-          :draggable="!isUnconfigured(action.pid)"
-          :aria-disabled="isUnconfigured(action.pid)"
-          :title="isUnconfigured(action.pid) ? t('bd.pluginNotConfigured') : action.name"
+          :class="{ 'is-disabled': isUnconfigured(action.pid) || action.disabled }"
+          :draggable="!isUnconfigured(action.pid) && !action.disabled"
+          :aria-disabled="isUnconfigured(action.pid) || action.disabled"
+          :title="action.disabled ? t('bd.pluginDisabledHint') : (isUnconfigured(action.pid) ? t('bd.pluginNotConfigured') : action.name)"
           data-cy="bd-action-item"
           :data-action-type="action.type"
+          :data-plugin-disabled="action.disabled ? 'true' : undefined"
           @dragstart="onDragStart($event, action)"
           @click="onPick(action)"
           @contextmenu.prevent="onCtx($event, action)"
@@ -127,6 +135,7 @@ interface Emits {
   (e: 'action-logs', payload: { actionType: string }): void
   (e: 'open-plugin-settings', pluginId: string): void
   (e: 'open-plugin-instructions', pluginId: string): void
+  (e: 'enable-plugin', pluginId: string): void
 }
 
 const props = defineProps<Props>()
@@ -180,15 +189,34 @@ const isUnconfigured = (pid: string) => {
   return required.length > 0 && (d.missing ?? []).length > 0
 }
 
+/**
+ * Plugin desactivado: el daemon ya no lo carga (no registra acciones),
+ * pero `/plugins/actions` lo incluye con `enabled:false` para
+ * descubribilidad (el usuario que nunca abre Plugins también ve que
+ * existe Discord/Voicemod/etc.). Fallback: si el daemon es viejo y no
+ * lo incluye, se deduce de `detailed[].enabled === false`.
+ */
+const isDisabled = (pid: string) => {
+  if (pid === 'local') return false
+  const entry = (props.plugins ?? []).find(([id]: any[]) => id === pid)
+  if (entry && (entry[1] as any)?.enabled === false) return true
+  const d = detailOf(pid)
+  if (d && (d as any).enabled === false) return true
+  return false
+}
+
 const flat = computed(() => {
-  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean }> = []
+  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
-    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: resolveIcon(l.icon), surface: 'plain', freeModeOnly: false })
+    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: resolveIcon(l.icon), surface: 'plain', freeModeOnly: false, disabled: false })
   }
+  const seen = new Set<string>()
   for (const entry of props.plugins ?? []) {
     const [pid, pdata] = entry
+    seen.add(pid)
     const group = pdata?.manifest?.name ?? pid
+    const disabled = isDisabled(pid)
     for (const [aid, adata] of pdata?.actions ?? []) {
       // Las acciones ocultas (alias heredados) siguen funcionando pero no se listan
       if ((adata as any)?.hidden === true) continue
@@ -200,7 +228,34 @@ const flat = computed(() => {
         icon: resolveIcon(adata?.icon),
         // Clase de presentación: ejecución | dato dinámico | control.
         surface: actionSurfaceKind(adata),
-        freeModeOnly: (adata as any)?.freeModeOnly === true
+        freeModeOnly: (adata as any)?.freeModeOnly === true,
+        disabled
+      })
+    }
+  }
+  // Fallback para daemons viejos cuyo `/plugins/actions` solo trae cargados:
+  // construye las filas de deshabilitados desde `detailed[].manifest.actions`.
+  for (const d of props.detailed ?? []) {
+    const pid = (d as any)?.id
+    if (!pid || pid === 'local' || seen.has(pid)) continue
+    if ((d as any)?.enabled !== false) continue
+    const manifest = (d as any)?.manifest
+    const actions = Array.isArray(manifest?.actions) ? manifest.actions : []
+    if (!actions.length) continue
+    const group = manifest?.name ?? pid
+    for (const adata of actions) {
+      const aid = (adata as any)?.id
+      if (typeof aid !== 'string' || !aid) continue
+      if ((adata as any)?.hidden === true) continue
+      list.push({
+        type: `${pid}.${aid}`,
+        name: localizeActionField(adata, 'name', currentLocale.value, aid),
+        group,
+        pid,
+        icon: resolveIcon((adata as any)?.icon),
+        surface: actionSurfaceKind(adata),
+        freeModeOnly: (adata as any)?.freeModeOnly === true,
+        disabled: true
       })
     }
   }
@@ -218,8 +273,8 @@ const groups = computed(() => {
   return [...map.values()]
 })
 
-const onDragStart = (event: DragEvent, action: { type: string; name: string; pid: string }) => {
-  if (isUnconfigured(action.pid)) {
+const onDragStart = (event: DragEvent, action: { type: string; name: string; pid: string; disabled?: boolean }) => {
+  if (isUnconfigured(action.pid) || (action as any).disabled || isDisabled(action.pid)) {
     event.preventDefault()
     return
   }
@@ -227,7 +282,13 @@ const onDragStart = (event: DragEvent, action: { type: string; name: string; pid
   event.dataTransfer!.effectAllowed = 'copy'
 }
 
-const onPick = (action: { type: string; pid: string }) => {
+const onPick = (action: { type: string; pid: string; disabled?: boolean }) => {
+  // Plugin desactivado: 1 clic lo activa (el usuario lo descubre aquí sin
+  // pasar por Ajustes → Plugins). El 2º clic ya añade la acción.
+  if ((action as any).disabled || isDisabled(action.pid)) {
+    emit('enable-plugin', action.pid)
+    return
+  }
   // Las acciones sin configurar no se pueden añadir: abren la modal de configuración.
   if (isUnconfigured(action.pid)) {
     emit('open-plugin-settings', action.pid)
@@ -246,7 +307,8 @@ const menu = ref({ show: false, x: 0, y: 0, actionType: '' })
 const menuItems = computed(() => [
   { id: 'action-logs', label: t('bd.viewLogs'), icon: ScrollText, danger: false },
 ])
-const onCtx = (e: MouseEvent, action: { type: string }) => {
+const onCtx = (e: MouseEvent, action: { type: string; pid: string; disabled?: boolean }) => {
+  if ((action as any).disabled || isDisabled(action.pid)) return
   menu.value = { show: true, x: e.clientX, y: e.clientY, actionType: action.type }
 }
 const onMenuItem = () => {

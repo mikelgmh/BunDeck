@@ -358,6 +358,12 @@
 .bundeck dialog.bd-cmd[open] { display: flex; flex-direction: column; height: auto; max-height: min(520px, 80vh); margin-top: 12vh; }
 .bundeck .bd-cmd-list { display: flex; flex-direction: column; gap: 0; }
 .bundeck .bd-cmd-list .bd-act[aria-selected='true'] { background: var(--bd-sf); outline: 2px solid var(--bd-ac); outline-offset: -2px; }
+/* El marco generico .bd-pb (gap 16px, posterior en el fichero) pisaba el
+   gap:0 de la lista: cada fila quedaba con 16px de aire. Regla mas
+   especifica + filas densas, solo para este dialogo. */
+.bundeck dialog.bd-cmd .bd-pb.bd-cmd-list { gap: 2px; padding: 12px 16px 16px; }
+.bundeck dialog.bd-cmd .bd-cmd-list > h3.bd-sh:first-child { margin-top: 0; }
+.bundeck dialog.bd-cmd .bd-cmd-list .bd-act { min-height: 34px; padding: 6px 8px; }
 
 /* â Reglas, looks y variables â */
 .bundeck .bd-rl { border: 1px solid var(--bd-ln); border-radius: 12px; background: var(--bd-sf); padding: 12px; margin-bottom: 12px; }
@@ -456,6 +462,11 @@
 .bundeck .bd-ibtn.bd-warn:hover { background: rgba(217, 119, 6, 0.12); color: #b45309; }
 .bundeck .bd-act.is-disabled { opacity: 0.45; cursor: not-allowed; }
 .bundeck .bd-act.is-disabled:hover { background: none; }
+/* Insignia compacta de grupo desactivado en la biblioteca (drawer/Ctrl+K):
+   el .bd-chip base (32px) es demasiado alto para la fila de grupo. */
+.bundeck .bd-grp .bd-chip { height: 22px; min-height: 22px; min-width: 0; padding: 0 8px; border-radius: 999px; font-size: 11px; }
+.bundeck .bd-grp .bd-btn-sm { min-height: 26px; }
+.bundeck .bd-cmd-list .bd-act .bd-chip { height: 22px; min-height: 22px; min-width: 0; padding: 0 8px; border-radius: 999px; font-size: 11px; margin-left: auto; }
 .bundeck kbd.bd-kbd { font-size: 12px; background: var(--bd-bg); border: 1px solid var(--bd-ln); border-bottom-width: 2px; border-radius: 4px; padding: 0 8px; white-space: nowrap; }
 
 /* â DiÃ¡logos â */

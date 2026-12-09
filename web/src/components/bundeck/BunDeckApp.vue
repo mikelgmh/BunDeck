@@ -266,6 +266,7 @@
             @action-logs="(p) => onActionTypeLogs(p)"
             @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
             @open-plugin-instructions="(id) => openPluginSettings(id, 'instructions')"
+            @enable-plugin="onEnablePlugin"
           />
         </div>
         <div v-else class="bd-collapsed-hit" aria-hidden="true"></div>
@@ -573,6 +574,7 @@
       :detailed="pluginsDetailed"
       @pick="onPalettePick"
       @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
+      @enable-plugin="onEnablePlugin"
       @close="palettePath = 'acts'"
     />
 
@@ -3080,6 +3082,23 @@ const onTogglePlugin = async (pluginId: string, on: boolean) => {
   pluginBusyId.value = pluginId
   try {
     await setPluginEnabled(pluginId, on)
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+  } finally {
+    pluginBusyId.value = null
+  }
+}
+/** Activar en 1 clic desde la biblioteca (drawer o Ctrl+K): el plugin
+ *  desactivado ya se lista atenuado para descubribilidad; el 1er clic lo
+ *  activa, el 2º ya añade la acción. */
+const onEnablePlugin = async (pluginId: string) => {
+  pluginBusyId.value = pluginId
+  try {
+    await setPluginEnabled(pluginId, true)
+    const det = (pluginsDetailed.value ?? []).find((d: any) => d.id === pluginId)
+    const entry = (plugins.value ?? []).find(([id]: any[]) => id === pluginId)
+    const name = det?.name ?? entry?.[1]?.manifest?.name ?? pluginId
+    bdShowToast(t('bd.pluginEnabled', { name }))
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
   } finally {

@@ -619,6 +619,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     if (method === 'GET') {
       const loadedPlugins = Array.from(services.pluginLoader.getLoadedPlugins().entries());
       const pluginActions = Array.from(services.pluginLoader.getPluginActions().entries());
+      const loadedIds = new Set(loadedPlugins.map(([id]) => id));
 
       // Group actions by plugin
       const pluginsWithActions = loadedPlugins.map(([pluginId, plugin]) => [
@@ -631,6 +632,33 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
             .map(([actionId, action]) => [actionId.split('.')[1], action]),
         },
       ]);
+
+      // Los deshabilitados no están cargados (no aparecen en loadedPlugins),
+      // pero el drawer los muestra atenuados con "Activar en 1 clic" para
+      // descubribilidad: el usuario que nunca abre Ajustes → Plugins
+      // también tiene que ver que existen Discord/Voicemod/etc.
+      try {
+        const installed: any[] = typeof db.getPlugins === 'function' ? db.getPlugins() : [];
+        const disabled = installed.filter((rec: any) => rec && !loadedIds.has(rec.id));
+        disabled.sort((a: any, b: any) => {
+          const an = String(a?.name ?? a?.manifest?.name ?? a?.id ?? '');
+          const bn = String(b?.name ?? b?.manifest?.name ?? b?.id ?? '');
+          return an.localeCompare(bn);
+        });
+        for (const rec of disabled) {
+          try {
+            const manifest = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest;
+            if (!manifest || !Array.isArray(manifest.actions)) continue;
+            const pid = manifest.id ?? rec.id;
+            if (!pid || loadedIds.has(pid)) continue;
+            const actions = manifest.actions.map((a: any) => [a?.id, { ...a, id: `${pid}.${a?.id}` }]);
+            pluginsWithActions.push([
+              pid,
+              { manifest, enabled: false, actions },
+            ]);
+          } catch { /* un plugin con manifest roto no bloquea la lista */ }
+        }
+      } catch { /* sin DB: solo cargados, como antes */ }
 
       return jsonResponse(pluginsWithActions);
     }

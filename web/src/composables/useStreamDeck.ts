@@ -1816,11 +1816,12 @@ export function useStreamDeck() {
   // Se reconstruye solo cuando plugins.value cambia (computed), no en cada
   // tick/selección/render. Las consultas dinámicas son O(1).
   const actionTypeIndex = computed(() => {
-    const index = new Map<string, { pluginId: string; dynamic: boolean; pollMs: number | null }>()
+    const index = new Map<string, { pluginId: string; dynamic: boolean; pollMs: number | null; disabled: boolean }>()
     for (const plugin of plugins.value) {
       const [pid, pluginData] = plugin as [string, any]
       const actions = pluginData?.actions
       if (!Array.isArray(actions)) continue
+      const disabled = (pluginData as any)?.enabled === false
       for (const entry of actions) {
         const actionId = entry?.[0]
         if (typeof actionId !== 'string') continue
@@ -1831,10 +1832,11 @@ export function useStreamDeck() {
         const pollMs = Number(actionData?.pollMs)
         index.set(`${pid}.${actionId}`, {
           pluginId: pid,
-          // A custom control owns its refresh lifecycle; the generic dynamic
-          // poller must not race its component against the same action.
-          dynamic: actionData?.dynamic === true && !hasControlSurface,
+          // Un plugin desactivado no hace polling: el 1er clic lo activa.
+          // Se indexa igual para resolver nombres en teclas ya creadas.
+          dynamic: !disabled && actionData?.dynamic === true && !hasControlSurface,
           pollMs: Number.isFinite(pollMs) && pollMs > 0 ? pollMs : null,
+          disabled,
         })
       }
     }

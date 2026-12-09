@@ -25,15 +25,16 @@
     <div class="bd-pb bd-cmd-list" ref="listEl" role="listbox" :aria-label="t('bd.paletteTitle')">
       <template v-for="group in groups" :key="group.name">
         <template v-if="group.items.length">
-          <h3 class="bd-sh" style="margin: 12px 8px 4px">{{ group.name }}</h3>
+          <h3 class="bd-sh" style="margin: 8px 8px 2px">{{ group.name }}</h3>
           <button
             v-for="(a, idx) in group.items"
             :key="a.type"
             role="option"
             class="bd-act"
-            :class="{ 'is-disabled': isUnconfigured(a.pid) }"
+            :class="{ 'is-disabled': isUnconfigured(a.pid) || a.disabled }"
             :aria-selected="flatIndex(a) === activeIndex"
-            :aria-disabled="isUnconfigured(a.pid)"
+            :aria-disabled="isUnconfigured(a.pid) || a.disabled"
+            :title="a.disabled ? t('bd.pluginDisabledHint') : undefined"
             data-cy="bd-palette-item"
             @click="pick(a)"
             @keydown="onItemKey($event, a)"
@@ -41,6 +42,7 @@
           >
             <component :is="a.icon" :size="18" stroke-width="1.75" aria-hidden="true" />
             <span>{{ a.name }}</span>
+            <span v-if="a.disabled" class="bd-chip" data-cy="bd-palette-disabled-badge">{{ t('bd.pluginDisabled') }}</span>
             <span v-if="a.surface === 'control' || a.surface === 'data'" class="bd-icogrp">
               <span
                 v-if="a.surface === 'control'"
@@ -90,6 +92,7 @@ interface Props {
 interface Emits {
   (e: 'pick', actionType: string): void
   (e: 'open-plugin-settings', pluginId: string): void
+  (e: 'enable-plugin', pluginId: string): void
   (e: 'close'): void
 }
 
@@ -112,6 +115,14 @@ const isUnconfigured = (pid: string) => {
   const required: string[] = d.missing ?? d.manifest?.settingsSchema?.required ?? []
   return required.length > 0 && (d.missing ?? []).length > 0
 }
+const isDisabled = (pid: string) => {
+  if (pid === 'local') return false
+  const entry = (props.plugins ?? []).find(([id]: any[]) => id === pid)
+  if (entry && (entry[1] as any)?.enabled === false) return true
+  const d = detailOf(pid)
+  if (d && (d as any).enabled === false) return true
+  return false
+}
 const manifestOf = (pid: string) => {
   const det = (props.detailed ?? []).find((p: any) => p.id === pid)
   if (det?.manifest) return det.manifest
@@ -120,15 +131,19 @@ const manifestOf = (pid: string) => {
 }
 
 const flat = computed(() => {
-  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean }> = []
+  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
-    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: icons[l.icon] ?? simpleIcon(l.icon) ?? Settings, surface: 'plain', freeModeOnly: false })
+    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: icons[l.icon] ?? simpleIcon(l.icon) ?? Settings, surface: 'plain', freeModeOnly: false, disabled: false })
   }
+  const seen = new Set<string>()
   for (const entry of props.plugins ?? []) {
     const [pid, pdata] = entry
+    seen.add(pid)
     const group = pdata?.manifest?.name ?? manifestOf(pid)?.name ?? pid
+    const disabled = isDisabled(pid)
     for (const [aid, adata] of pdata?.actions ?? []) {
+      if ((adata as any)?.hidden === true) continue
       list.push({
         type: `${pid}.${aid}`,
         name: localizeActionField(adata, 'name', currentLocale.value, aid),
@@ -136,7 +151,32 @@ const flat = computed(() => {
         pid,
         icon: icons[adata?.icon] ?? simpleIcon(adata?.icon) ?? Settings,
         surface: actionSurfaceKind(adata),
-        freeModeOnly: (adata as any)?.freeModeOnly === true
+        freeModeOnly: (adata as any)?.freeModeOnly === true,
+        disabled
+      })
+    }
+  }
+  for (const d of props.detailed ?? []) {
+    const pid = (d as any)?.id
+    if (!pid || pid === 'local' || seen.has(pid)) continue
+    if ((d as any)?.enabled !== false) continue
+    const manifest = (d as any)?.manifest
+    const actions = Array.isArray(manifest?.actions) ? manifest.actions : []
+    if (!actions.length) continue
+    const group = manifest?.name ?? pid
+    for (const adata of actions) {
+      const aid = (adata as any)?.id
+      if (typeof aid !== 'string' || !aid) continue
+      if ((adata as any)?.hidden === true) continue
+      list.push({
+        type: `${pid}.${aid}`,
+        name: localizeActionField(adata, 'name', currentLocale.value, aid),
+        group,
+        pid,
+        icon: icons[(adata as any)?.icon] ?? simpleIcon((adata as any)?.icon) ?? Settings,
+        surface: actionSurfaceKind(adata),
+        freeModeOnly: (adata as any)?.freeModeOnly === true,
+        disabled: true
       })
     }
   }
@@ -163,7 +203,11 @@ function focusItem(i: number) {
   items?.[i]?.focus()
 }
 
-function pick(a: { type: string; pid: string }) {
+function pick(a: { type: string; pid: string; disabled?: boolean }) {
+  if ((a as any).disabled || isDisabled(a.pid)) {
+    emit('enable-plugin', a.pid)
+    return
+  }
   if (isUnconfigured(a.pid)) {
     emit('open-plugin-settings', a.pid)
     return
