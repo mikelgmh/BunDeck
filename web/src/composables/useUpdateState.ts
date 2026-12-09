@@ -29,6 +29,13 @@ const availableVersion = ref<string | null>(null)
 /** Descarga en curso (transitorio: no se persiste, el sondeo lo restaura). */
 const downloading = ref<boolean>(false)
 const downloadPct = ref<number | null>(null)
+/**
+ * Latch de descarga solicitada: el POST /update/download solo encola y el
+ * launcher tarda ~5 s en exponer `download` en /update/status. Sin latch, el
+ * primer refresh tras encolar ve `download: null` y apaga el spinner/botón.
+ */
+const downloadRequestedAt = ref<number>(0)
+const DOWNLOAD_LATCH_MS = 60000
 let hydrated = false
 
 function readStored(): { pending?: string; available?: string } {
@@ -90,7 +97,13 @@ export function setUpdateAvailable(version: string | null | undefined): void {
 
 export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): void {
   hydrate()
-  if (!st) return
+  if (!st) {
+    // Sin status (daemon caído): conservar el latch si es reciente.
+    if (downloadRequestedAt.value && Date.now() - downloadRequestedAt.value < DOWNLOAD_LATCH_MS) {
+      downloading.value = true
+    }
+    return
+  }
   const pending = st.managed && st.pending && st.stagedComplete ? String(st.pending) : null
   setUpdatePending(pending)
   // Progreso de descarga para el badge del nav (spinner + %).
@@ -102,14 +115,44 @@ export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): 
     error?: string | null
   } | null }).download
   const active = !!d && !d.done && !d.error && (d.downloaded != null || (d.stage ?? '') !== '')
-  downloading.value = active
   if (active) {
+    downloadRequestedAt.value = 0
+    downloading.value = true
     const total = typeof d.total === 'number' ? d.total : 0
     const done = typeof d.downloaded === 'number' ? d.downloaded : 0
     downloadPct.value = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null
-  } else {
-    downloadPct.value = null
+    return
   }
+  // Descarga terminada (staged completo o error/done): soltar el latch.
+  if (pending || d?.done || d?.error) {
+    downloadRequestedAt.value = 0
+    downloading.value = false
+    downloadPct.value = null
+    return
+  }
+  // El launcher aún no expone `download`: mantener el spinner si el latch es reciente.
+  if (downloadRequestedAt.value && Date.now() - downloadRequestedAt.value < DOWNLOAD_LATCH_MS) {
+    downloading.value = true
+    // downloadPct se queda a null (= indeterminado) hasta que haya totales.
+    return
+  }
+  downloadRequestedAt.value = 0
+  downloading.value = false
+  downloadPct.value = null
+}
+
+/** Marca que se pidió una descarga: mantiene spinner/botón hasta que el launcher la exponga. */
+export function noteDownloadRequested(): void {
+  hydrate()
+  downloadRequestedAt.value = Date.now()
+  downloading.value = true
+  if (downloadPct.value == null) downloadPct.value = null
+}
+
+export function clearDownloadRequested(): void {
+  downloadRequestedAt.value = 0
+  downloading.value = false
+  downloadPct.value = null
 }
 
 export function setFromUpdateCheck(check: SharedUpdateCheck | null | undefined): void {
@@ -156,10 +199,13 @@ export function useUpdateState() {
     availableVersion,
     downloading,
     downloadPct,
+    downloadRequestedAt,
     setUpdatePending,
     setUpdateAvailable,
     setFromUpdateStatus,
     setFromUpdateCheck,
+    noteDownloadRequested,
+    clearDownloadRequested,
     getApplyTarget,
     setApplyTarget
   }
