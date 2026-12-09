@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { BIND_HOST } from './config';
 import { streamDeckDriver } from './hw-driver/streamdeck-driver';
 import { windowWatcher } from './window-watcher';
 import { DatabaseService } from './db';
@@ -161,14 +162,15 @@ export class WebSocketManager {
     }
   }
 
-  constructor(port: number) {
+  constructor(port: number, hostname: string = BIND_HOST) {
     this.port = port;
     this.db = new DatabaseService();
-    this.setupWebSocket();
+    this.setupWebSocket(hostname);
   }
 
-  private setupWebSocket() {
+  private setupWebSocket(hostname: string = BIND_HOST) {
     this.server = Bun.serve({
+      hostname,
       port: this.port,
       fetch: (req, server) => {
         // Upgrade the request to a WebSocket

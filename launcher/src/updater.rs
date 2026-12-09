@@ -558,9 +558,72 @@ fn legacy_daemon_next_to_launcher(root: &Path) -> Option<PathBuf> {
     c.is_file().then_some(c)
 }
 
-/// Resuelve el exe del daemon: `versions/<activa>/` > legacy plano > None.
+/// Ruta estable del daemon (shim anti-firewall): `<install>/bundeck-daemon(.exe)`.
+///
+/// Windows Firewall identifica cada regla por ruta+hash del exe. Como cada
+/// update instala en `versions/<ver>/` (ruta nueva + hash nuevo), la regla
+/// anterior deja de valer y Windows vuelve a preguntar por red pública/privada.
+/// El shim estable mantiene SIEMPRE la misma ruta: tras cada `write_active` se
+/// copia el daemon versionado sobre él (`sync_stable_daemon`). La regla creada
+/// una vez (perfil privado, puertos 3001-3003) sobrevive a los updates.
+pub fn stable_daemon_path(root: &Path) -> PathBuf {
+    root.join(daemon_file_name())
+}
+
+/// Copia `versions/<version>/bundeck-daemon(.exe)` → shim estable.
+/// Debe llamarse con el daemon parado (apply / instalador / pre-spawn con el
+/// stack caído): en Windows el exe en ejecución está bloqueado y `copy` falla.
+/// Best-effort con error descriptivo; el llamador decide si es fatal.
+pub fn sync_stable_daemon(root: &Path, version: &str) -> Result<(), String> {
+    if !valid_version_name(version) {
+        return Err(format!("versión inválida para shim estable: {version}"));
+    }
+    let src = versions_dir(root).join(version).join(daemon_file_name());
+    if !src.is_file() {
+        return Err(format!("daemon versionado no encontrado: {}", src.display()));
+    }
+    let dst = stable_daemon_path(root);
+    std::fs::copy(&src, &dst).map_err(|e| friendly_fs_error(root, "sincronizar shim estable", e))?;
+    Ok(())
+}
+
+/// Auto-repara el shim estable antes de spawnear: si hay versión activa con
+/// daemon versionado y el estable falta o difiere en tamaño, lo recopia.
+/// Devuelve true si tras la llamada hay un estable utilizable.
+/// Nunca falla: ante cualquier error devuelve false y el llamador usa el
+/// camino versionado (el firewall volverá a preguntar, pero la app arranca).
+pub fn ensure_stable_daemon_synced(root: &Path) -> bool {
+    let version = match active_version_or_recover(root) {
+        Some(v) => v,
+        None => return stable_daemon_path(root).is_file(),
+    };
+    let src = versions_dir(root).join(&version).join(daemon_file_name());
+    let dst = stable_daemon_path(root);
+    if !src.is_file() {
+        return dst.is_file();
+    }
+    let needs_copy = match (std::fs::metadata(&src), std::fs::metadata(&dst)) {
+        (Ok(sm), Ok(dm)) => sm.len() != dm.len() || sm.modified().ok() > dm.modified().ok(),
+        _ => true,
+    };
+    if needs_copy {
+        // El daemon está parado en este punto (pre-spawn con stack caído o
+        // apply tras shutdown): la copia no debería colisionar con un lock.
+        // Si falla (lock residual), se sigue con el versionado.
+        if sync_stable_daemon(root, &version).is_err() {
+            return dst.is_file();
+        }
+    }
+    dst.is_file()
+}
+
+/// Resuelve el exe del daemon: `BUNDECK_DAEMON_EXE` > shim estable >
+/// `versions/<activa>/` > legacy plano > None.
 /// (El modo dev —`bun run daemon/src/server.ts`— lo decide `monitor`, no aquí.)
 /// Usa recovery ante `active.json` corrupto para no brickar el arranque.
+/// El estable se prefiere porque conserva la regla del firewall entre updates;
+/// `ensure_stable_daemon_synced` (pre-spawn) y `sync_stable_daemon` (apply)
+/// garantizan que coincide con la versión activa.
 pub fn resolve_daemon_exe() -> Option<PathBuf> {
     if let Ok(o) = std::env::var("BUNDECK_DAEMON_EXE") {
         let p = PathBuf::from(o);
@@ -569,6 +632,10 @@ pub fn resolve_daemon_exe() -> Option<PathBuf> {
         }
     }
     let root = install_root();
+    let stable = stable_daemon_path(&root);
+    if stable.is_file() {
+        return Some(stable);
+    }
     if let Some(v) = active_version_or_recover(&root) {
         let c = versions_dir(&root).join(&v).join(daemon_file_name());
         if c.is_file() {
@@ -1065,6 +1132,13 @@ fn activate_staged_and_verify(
     // `active.json` roto sin vuelta atrás).
     let prev_raw = std::fs::read_to_string(active_file(root)).ok();
     write_active(root, version)?;
+    // Shim estable anti-firewall: el daemon que escucha debe tener siempre la
+    // misma ruta para que la regla del firewall sobreviva a los updates.
+    // El stack está parado aquí, así que la copia no colisiona con un lock.
+    match sync_stable_daemon(root, version) {
+        Ok(()) => log("Shim estable sincronizado (misma ruta para el firewall).".to_string()),
+        Err(e) => log(format!("Aviso: no se pudo sincronizar el shim estable ({e}); sigo con el versionado.")),
+    }
     match launch_and_wait(version, log) {
         Ok(()) => {
             log(format!("BunDeck {version} en línea."));
@@ -1078,6 +1152,9 @@ fn activate_staged_and_verify(
             ));
             if let Some(prev) = previous {
                 write_active(root, prev)?;
+                // Rollback: el estable debe volver a la versión anterior para
+                // no servir una ruta con el binario nuevo tras revertir.
+                let _ = sync_stable_daemon(root, prev);
                 clear_pending_update(root, version);
                 return match launch_and_wait(prev, log) {
                     Ok(()) => Err(format!(
@@ -2022,5 +2099,52 @@ mod tests {
             "benchmark_zip_extraction_throughput: {FILE_COUNT} stored entries, {archive_mib:.1} MiB archive, {extracted_mib:.1} MiB extracted in {seconds:.3}s ({:.1} MiB/s uncompressed, warm filesystem cache)",
             extracted_mib / seconds
         );
+    }
+
+    #[test]
+    fn stable_shim_syncs_versioned_daemon_and_resolves_stable() {
+        let root = BenchmarkTempDir::new("stable-shim");
+        // Sin activa: no hay estable que sincronizar, resolve cae a None.
+        assert!(!ensure_stable_daemon_synced(root.path()));
+        assert!(resolve_daemon_exe_at(root.path()).is_none());
+
+        // Stage 1.0.0 + activa: sync crea el shim con el mismo contenido.
+        let stage = versions_dir(root.path()).join("1.0.0");
+        std::fs::create_dir_all(&stage).unwrap();
+        std::fs::write(stage.join(daemon_file_name()), b"daemon-1.0.0").unwrap();
+        write_active(root.path(), "1.0.0").unwrap();
+        assert!(ensure_stable_daemon_synced(root.path()));
+        let stable = stable_daemon_path(root.path());
+        assert!(stable.is_file());
+        assert_eq!(std::fs::read(&stable).unwrap(), b"daemon-1.0.0");
+        assert_eq!(resolve_daemon_exe_at(root.path()).unwrap(), stable);
+
+        // Stage 2.0.0 + flip: el estable se actualiza al nuevo contenido.
+        let stage2 = versions_dir(root.path()).join("2.0.0");
+        std::fs::create_dir_all(&stage2).unwrap();
+        std::fs::write(stage2.join(daemon_file_name()), b"daemon-2.0.0").unwrap();
+        write_active(root.path(), "2.0.0").unwrap();
+        sync_stable_daemon(root.path(), "2.0.0").unwrap();
+        assert_eq!(std::fs::read(&stable).unwrap(), b"daemon-2.0.0");
+        assert_eq!(resolve_daemon_exe_at(root.path()).unwrap(), stable);
+
+        // Versión inválida nunca toca el FS.
+        assert!(sync_stable_daemon(root.path(), "../evil").is_err());
+    }
+
+    /// Variante testeable de `resolve_daemon_exe` con root inyectado
+    /// (el real lee `install_root()` del proceso).
+    fn resolve_daemon_exe_at(root: &Path) -> Option<PathBuf> {
+        let stable = stable_daemon_path(root);
+        if stable.is_file() {
+            return Some(stable);
+        }
+        if let Some(v) = active_version_or_recover(root) {
+            let c = versions_dir(root).join(&v).join(daemon_file_name());
+            if c.is_file() {
+                return Some(c);
+            }
+        }
+        legacy_daemon_next_to_launcher(root)
     }
 }

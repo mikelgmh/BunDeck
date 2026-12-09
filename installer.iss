@@ -68,6 +68,10 @@ Source: "dist\hid\*"; DestDir: "{app}\versions\{#AppVersion}\hid"; Flags: ignore
 ; Bootstrap en raíz: install_root es el dir del launcher en ejecución.
 ; El daemon SIEMPRE sale de versions/<activa>/ (ver updater.rs); estas
 ; copias solo arrancan el launcher tras instalar.
+; El daemon estable en raíz es el SHIM ANTI-FIREWALL: misma ruta en cada
+; update para que la regla del firewall sobreviva (updater.rs lo sincroniza
+; tras cada apply; aquí se deja listo para instalaciones frescas).
+Source: "dist\bundeck-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "dist\bundeck-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "dist\bundeck-updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
@@ -228,6 +232,54 @@ begin
   RenameFile(Tmp, Dest);
 end;
 
+// Sincroniza el shim estable anti-firewall `{app}\bundeck-daemon.exe`
+// desde `versions\<ver>\`. Misma ruta en cada update → la regla del
+// firewall (perfil privado, 3001-3003) sobrevive y Windows no vuelve a
+// preguntar. Best-effort: si el exe está bloqueado, restartreplace lo hará
+// al reiniciar.
+procedure SyncStableDaemon();
+var
+  Src, Dst: String;
+begin
+  Src := ExpandConstant('{app}\versions\{#AppVersion}\bundeck-daemon.exe');
+  Dst := ExpandConstant('{app}\bundeck-daemon.exe');
+  if FileExists(Src) then
+  begin
+    try
+      FileCopy(Src, Dst, False);
+    except
+    end;
+  end;
+end;
+
+// Intenta crear la regla estable del firewall (perfil privado, TCP
+// 3001-3003 sobre el shim estable). Best-effort: con
+// PrivilegesRequired=lowest no hay admin y netsh falla en silencio; la regla
+// definitiva se crea al activar "Red local" (helper elevado) o a mano una
+// sola vez — a partir de ahí sobrevive a los updates por el shim estable.
+procedure EnsureFirewallRule();
+var
+  ResultCode: Integer;
+  Prog, RuleName: String;
+begin
+  Prog := ExpandConstant('{app}\bundeck-daemon.exe');
+  RuleName := 'BunDeck Daemon';
+  if not FileExists(Prog) then
+    Exit;
+  try
+    Exec('netsh.exe',
+      'advfirewall firewall delete rule name="' + RuleName + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  except
+  end;
+  try
+    Exec('netsh.exe',
+      'advfirewall firewall add rule name="' + RuleName + '" dir=in action=allow program="' + Prog + '" protocol=TCP localport=3001-3003 profile=private',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  except
+  end;
+end;
+
 // Verificación post-instalación (fail-loud): el daemon versionado debe
 // reportar EXACTAMENTE la versión instalada (`--version` horneado vía
 // --define). Si no coincide, se avisa en vez de declarar éxito silencioso.
@@ -247,6 +299,8 @@ begin
   begin
     MigrateLegacyFlatInstall();
     WriteActiveAtomic('{#AppVersion}');
+    SyncStableDaemon();
+    EnsureFirewallRule();
     if not VerifyInstalledVersion() then
     begin
       Msg := 'BunDeck {#AppVersion} se instaló pero el daemon no reporta esa versión.' + #13#10 +

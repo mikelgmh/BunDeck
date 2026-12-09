@@ -28,12 +28,25 @@ function envCompat(name: string): string | undefined {
 
 // Bind de los Bun.serve del daemon (API, WS y frontend embebido).
 // Seguro por defecto: solo loopback. Para LAN (QR del panel, móvil):
-//   BUNDECK_BIND=0.0.0.0 (o BUNDECK_BIND_LAN=1)
-// dev.sh y el launcher Rust ya ponen BUNDECK_BIND_LAN=1 al spawnear.
+//   - Opt-in persistente (recomendado): setting `network.lan_enabled=1`
+//     en la DB (Ajustes → Acceso remoto). Requiere reiniciar el daemon.
+//   - Opt-in por env (dev / override puntual):
+//     BUNDECK_BIND=0.0.0.0 (o BUNDECK_BIND_LAN=1)
+// dev.sh pone BUNDECK_BIND_LAN=1 al spawnear en dev. El launcher Rust YA NO
+// lo fuerza: en instalado se hereda el env (normalmente ausente → loopback)
+// y manda el setting de la DB.
 // Para forzar loopback aunque haya LAN: BUNDECK_BIND=127.0.0.1 (o BUNDECK_BIND_LAN=0).
 // Solo se aceptan: '127.0.0.1', 'localhost', '::1', '0.0.0.0' (o BUNDECK_ALLOW_ANY_BIND=1
 // para una IP concreta). El resto se degrada a loopback con aviso (fail-closed:
 // un typo como BUNDECK_BIND=0.0.0 nunca debe abrir LAN).
+export const LAN_ENABLED_SETTING_KEY = 'network.lan_enabled';
+
+export function parseLanEnabled(value: unknown): boolean {
+  if (value == null) return false;
+  const v = String(value).trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'on' || v === 'yes';
+}
+
 function resolveBindHost(): string {
   const explicit = envCompat('BIND')?.trim();
   if (explicit) {
@@ -50,6 +63,45 @@ function resolveBindHost(): string {
 export const BIND_HOST = resolveBindHost();
 if (process.env.BUNDECK_LOG_BIND === '1' || process.env.DEV_MODE === 'true') {
   console.log(`[config] BIND_HOST=${BIND_HOST}`);
+}
+
+/**
+ * Host efectivo tras leer la DB (el setting manda sobre el default,
+ * el env explícito manda sobre todo).
+ *
+ * Orden:
+ *  1. BUNDECK_BIND explícito y válido → ese valor (o cualquier IP con
+ *     BUNDECK_ALLOW_ANY_BIND=1).
+ *  2. BUNDECK_BIND_LAN=0/false → loopback forzado (opt-out explícito).
+ *  3. BUNDECK_BIND_LAN=1/true → 0.0.0.0 (opt-in por env, p. ej. dev.sh).
+ *  4. Setting `network.lan_enabled` en DB → 0.0.0.0 si está activado.
+ *  5. Loopback.
+ *
+ * `getSetting` es `(k) => string | null` (DatabaseService lo cumple).
+ * Sin `getSetting` equivale a `BIND_HOST` (solo env, para compat/tests).
+ */
+export function effectiveBindHost(
+  getSetting?: (key: string) => string | null,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const explicit = env['BUNDECK_BIND']?.trim();
+  if (explicit) {
+    const norm = explicit.toLowerCase();
+    if (norm === '127.0.0.1' || norm === 'localhost' || norm === '::1' || norm === '0.0.0.0') return explicit;
+    if (env['BUNDECK_ALLOW_ANY_BIND'] === '1') return explicit;
+    console.warn(`[config] BUNDECK_BIND="${explicit}" no reconocido: usando 127.0.0.1 (loopback). Valores válidos: 127.0.0.1, ::1, 0.0.0.0.`);
+    return '127.0.0.1';
+  }
+  const lanEnv = env['BUNDECK_BIND_LAN'];
+  if (lanEnv === '0' || lanEnv === 'false') return '127.0.0.1';
+  if (lanEnv === '1' || lanEnv === 'true') return '0.0.0.0';
+  if (getSetting) {
+    try {
+      if (parseLanEnabled(getSetting(LAN_ENABLED_SETTING_KEY))) return '0.0.0.0';
+    } catch { /* ante cualquier duda: loopback */ }
+    return '127.0.0.1';
+  }
+  return BIND_HOST;
 }
 
 // Data dir absoluto — compatible con Bun --compile y Electrobun.
