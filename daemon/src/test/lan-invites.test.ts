@@ -348,7 +348,11 @@ let wsMgr: WebSocketManager | null = null;
 let wsPort = 0;
 
 async function startWs(): Promise<number> {
-  wsMgr = new WebSocketManager(0);
+  // El test de cuarentena conecta por la IP LAN además de por loopback:
+  // el servidor efímero debe escuchar en todas las interfaces (el bind
+  // efectivo del daemon en prod es loopback salvo opt-in, pero este test
+  // prueba la lógica de cuarentena, no el bind).
+  wsMgr = new WebSocketManager(0, '0.0.0.0');
   // Bun.serve con puerto 0 asigna uno efímero.
   await new Promise((r) => setTimeout(r, 50));
   wsPort = (wsMgr as any)?.server?.port ?? 0;
