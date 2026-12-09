@@ -1,3 +1,10 @@
+## [1.42.2](https://github.com/mikelgmh/BunDeck/compare/v1.42.1...v1.42.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **relay:** auto-recuperación de auth del daemon tras un wipe del relay ([afc0cd5](https://github.com/mikelgmh/BunDeck/commit/afc0cd5ec265baa1d8160d0fd2b4e632ce2d8994))
+
 ## [1.42.1](https://github.com/mikelgmh/BunDeck/compare/v1.42.0...v1.42.1) (2026-12-06)
 
 
