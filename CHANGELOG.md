@@ -1,3 +1,15 @@
+# [1.47.0](https://github.com/mikelgmh/BunDeck/compare/v1.46.0...v1.47.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **homeassistant:** sin entidad no hay preset y el par generico no se clava en dominios sin on/off ([fbc19e9](https://github.com/mikelgmh/BunDeck/commit/fbc19e96bd9871072c601a907d7093b29a28a885))
+
+
+### Features
+
+* **mdi:** catalogo completo de Material Design Icons bajo demanda ([acd4d0b](https://github.com/mikelgmh/BunDeck/commit/acd4d0b4e147bd02ea873d6a92de2ed520e6eba3))
+
 # [1.46.0](https://github.com/mikelgmh/BunDeck/compare/v1.45.1...v1.46.0) (2026-12-10)
 
 
