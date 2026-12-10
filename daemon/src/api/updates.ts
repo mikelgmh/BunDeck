@@ -184,8 +184,9 @@ export function isNewerVersion(installed: string, latest: string): boolean {
 
 function currentTarget(): string {
   if (process.platform === 'win32') return 'windows-x64';
-  if (process.platform === 'darwin') return 'darwin-x64';
-  return 'linux-x64';
+  if (process.platform === 'darwin')
+    return process.arch === 'arm64' ? 'darwin-arm64' : 'darwin-x64';
+  return process.arch === 'arm64' ? 'linux-arm64' : 'linux-x64';
 }
 
 interface ManifestAsset {

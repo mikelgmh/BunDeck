@@ -6,8 +6,10 @@
 Cada release publica un **bundle gestionado** por plataforma y un
 **manifiesto versionado**:
 
-- `bundeck-v<ver>-windows-x64.zip` / `-linux-x64.zip` / `-darwin-x64.zip`
-  (daemon + CLI + launcher + `bundeck-updater` + `web-dist/`)
+- `bundeck-v<ver>-windows-x64.zip` / `-linux-x64.zip` / `-darwin-arm64.zip`
+  (daemon + CLI + launcher + `bundeck-updater` + `web-dist/`).
+  Intel Macs: `-darwin-x64.zip` (legacy, opcional). macOS además publica
+  `BunDeck-v<ver>-darwin-arm64.dmg` (instalación por doble clic).
 - `bundeck-update-manifest.json`:
   `{ version, channel, assets: { <target>: { bundle, url, sha256, size, signature } } }`
 
