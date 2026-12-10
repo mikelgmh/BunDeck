@@ -258,6 +258,42 @@ async function getSimpleIconPath(iconName: string): Promise<string | null> {
   }
 }
 
+// Cache del módulo '@mdi/js' (pestaña «Material»: `mdi:<kebab>`, p. ej.
+// `mdi:home-assistant`). Las exportaciones son paths SVG directos
+// (`mdiHomeAssistant: "M..."`), sin metadatos: el kebab se convierte a
+// PascalCase con prefijo `mdi` para buscar la exportación.
+let mdiModulePromise: Promise<any> | null = null;
+function getMdiModule(): Promise<any> {
+  if (!mdiModulePromise) {
+    mdiModulePromise = import('@mdi/js').catch((e) => {
+      mdiModulePromise = null;
+      throw e;
+    });
+  }
+  return mdiModulePromise;
+}
+
+/** `mdi:home-assistant` → `mdiHomeAssistant`. */
+function mdiKebabToExport(kebab: string): string {
+  return 'mdi' + kebab.split('-').map((p) => (p ? p[0].toUpperCase() + p.slice(1) : '')).join('');
+}
+
+/**
+ * Resuelve un icono Material (`mdi:<kebab>`, pestaña «Material» del
+ * selector) a su `path` SVG (glifo relleno 24×24) o null si no es MDI.
+ */
+async function getMdiIconPath(iconName: string): Promise<string | null> {
+  const m = /^mdi:([a-z0-9]+(-[a-z0-9]+)*)$/.exec(iconName.trim());
+  if (!m) return null;
+  try {
+    const mod: any = await getMdiModule();
+    const path = mod[mdiKebabToExport(m[1])];
+    return typeof path === 'string' && path.length > 0 ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 export class StreamDeckDriver {
   private streamDeck: StreamDeck | null = null;
   private connectedDevice: string | null = null;
@@ -1386,8 +1422,9 @@ export class StreamDeckDriver {
       
       if (!iconData || !Array.isArray(iconData) || iconData.length === 0) {
         // Lucide eliminó las marcas (YouTube/Twitch/GitHub…): probar con
-        // simple-icons (`si:<slug>` o el nombre heredado). Sin esto el HW
-        // caía al fallback de texto mientras la web sí mostraba el logo.
+        // simple-icons (`si:<slug>` o el nombre heredado) y con MDI
+        // (`mdi:<kebab>`). Sin esto el HW caía al fallback de texto
+        // mientras la web sí mostraba el logo.
         return await this.tryDrawSimpleIcon(ctx, canvasLib, iconName, cx, cy, box, color);
       }
 
@@ -1466,12 +1503,44 @@ export class StreamDeckDriver {
    * Dibuja un icono de marca simple-icons centrado en (cx, cy) dentro de un
    * cuadrado `box`, tintado con `color`. Los glifos de simple-icons son
    * sólidos (una sola ruta con relleno), al contrario que los trazos Lucide.
+   * Si no es una marca, cae a MDI (`mdi:<kebab>`, misma técnica de relleno).
    */
   private async tryDrawSimpleIcon(
     ctx: any, canvasLib: any, iconName: string, cx: number, cy: number, box: number, color: string,
   ): Promise<boolean> {
     try {
       const path = await getSimpleIconPath(iconName);
+      if (!path) return await this.tryDrawMdiIcon(ctx, canvasLib, iconName, cx, cy, box, color);
+      const P2D = (canvasLib as any)?.Path2D ?? (globalThis as any)?.Path2D;
+      if (!P2D) return false;
+      const scale = box / 24;
+      ctx.save();
+      try {
+        ctx.translate(cx - (24 * scale) / 2, cy - (24 * scale) / 2);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = color;
+        ctx.fill(new P2D(path));
+      } finally {
+        ctx.restore();
+      }
+      return true;
+    } catch {
+      try { ctx.restore(); } catch { /* noop */ }
+      return false;
+    }
+  }
+
+  /**
+   * Dibuja un icono Material (`mdi:<kebab>`, pestaña «Material») centrado en
+   * (cx, cy) dentro de un cuadrado `box`, tintado con `color`. Los glifos de
+   * MDI son sólidos (una sola ruta con relleno 24×24), como los de
+   * simple-icons.
+   */
+  private async tryDrawMdiIcon(
+    ctx: any, canvasLib: any, iconName: string, cx: number, cy: number, box: number, color: string,
+  ): Promise<boolean> {
+    try {
+      const path = await getMdiIconPath(iconName);
       if (!path) return false;
       const P2D = (canvasLib as any)?.Path2D ?? (globalThis as any)?.Path2D;
       if (!P2D) return false;

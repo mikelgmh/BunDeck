@@ -10,7 +10,8 @@
  * Criterio de mapeo icono→acción (genérico, sin switch por acción):
  * - Acciones de plugin: `adata.icon` del manifiesto tal cual. La UI ya lo
  *   resuelve por nombre dinámico (`useDynamicIcon`: Lucide PascalCase como
- *   `Gamepad2`, o marca `si:<slug>` de `useSimpleIcons`); si el manifiesto
+ *   `Gamepad2`, marca `si:<slug>` de `useSimpleIcons` o Material
+ *   `mdi:<kebab>` de `useMdiIcons`); si el manifiesto
  *   no declara icono o trae un formato no válido para la UI, no se toca el
  *   icono de la tecla (el creador aplica después el Zap por defecto).
  * - Acciones locales (`local.*`): mismo icono estático que la biblioteca y
@@ -53,13 +54,18 @@ export const LOCAL_ACTION_NAME_KEYS: Record<string, string> = {
 }
 
 /**
- * ¿Nombre de icono utilizable por la UI? Lucide PascalCase (`Gamepad2`) o
- * marca Simple Icons (`si:steam`). El render (`dynamicIcon`) cae a
- * `Settings` con otro formato, así que esos valores no se heredan.
+ * ¿Nombre de icono utilizable por la UI? Lucide PascalCase (`Gamepad2`),
+ * marca Simple Icons (`si:steam`) o Material (`mdi:home-assistant`). El render
+ * (`dynamicIcon`) cae a `Settings` con otro formato, así que esos valores no
+ * se heredan.
  */
 export function isValidButtonIconName(name: unknown): boolean {
   if (typeof name !== 'string' || !name) return false
-  return /^[A-Za-z][A-Za-z0-9]*$/.test(name) || /^si:[a-z0-9]+$/.test(name)
+  return (
+    /^[A-Za-z][A-Za-z0-9]*$/.test(name) ||
+    /^si:[a-z0-9]+$/.test(name) ||
+    /^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(name)
+  )
 }
 
 export interface ActionDefaultContext {

@@ -100,6 +100,17 @@ describe('generateButtonImage', () => {
     expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
   });
 
+  it('iconos Material (`mdi:<kebab>`) pintan el glifo (no texto)', async () => {
+    const d = new StreamDeckDriver();
+    const buf = await d.generateButtonImage(
+      { icon: 'mdi:home-assistant', backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
+      72,
+    );
+    // Sin label ni textos: si el glifo se dibuja hay tinta en el centro;
+    // si cayera al fallback de texto no habría nada que pintar.
+    expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
+  });
+
   it('marcas heredadas de Lucide (Youtube/Twitch/Github) ya no caen a texto en el HW', async () => {
     const d = new StreamDeckDriver();
     for (const icon of ['Youtube', 'Twitch', 'Github']) {

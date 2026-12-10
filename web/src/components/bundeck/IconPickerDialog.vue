@@ -10,6 +10,7 @@
     <div class="bd-itabs" role="tablist" :aria-label="t('bd.iconTitle')" style="padding: 0 24px">
       <button role="tab" :aria-selected="tab === 'icons'" @click="switchTab('icons')">{{ t('bd.iconTabIcons') }}</button>
       <button role="tab" :aria-selected="tab === 'brands'" @click="switchTab('brands')">{{ t('bd.iconTabBrands') }}</button>
+      <button role="tab" :aria-selected="tab === 'material'" @click="switchTab('material')">{{ t('bd.iconTabMaterial') }}</button>
       <button role="tab" :aria-selected="tab === 'image'" data-cy="bd-icon-tab-image" @click="switchTab('image')">{{ t('bd.iconTabImage') }}</button>
     </div>
     <div v-if="tab === 'icons'" style="padding: 12px 24px 0">
@@ -37,6 +38,20 @@
           :placeholder="t('bd.searchBrands')"
           autocomplete="off"
           v-model="brandQuery"
+        />
+      </div>
+    </div>
+    <div v-else-if="tab === 'material'" style="padding: 12px 24px 0">
+      <div class="bd-srch" style="margin: 0">
+        <Search :size="16" stroke-width="1.75" aria-hidden="true" />
+        <label class="bd-sr" for="bd-mq">{{ t('bd.searchMaterial') }}</label>
+        <input
+          type="text"
+          id="bd-mq"
+          class="bd-inp"
+          :placeholder="t('bd.searchMaterial')"
+          autocomplete="off"
+          v-model="mdiQuery"
         />
       </div>
     </div>
@@ -79,6 +94,25 @@
         {{ t('bd.showMore') }}
       </button>
       </template>
+      <template v-else-if="tab === 'material'">
+      <p class="bd-cap">{{ t('bd.materialCount', { n: mdiFiltered.length }) }}</p>
+      <div class="bd-ig">
+        <button
+          v-for="mark in visibleMdi"
+          :key="mark.name"
+          class="bd-ib"
+          :title="mark.title"
+          :aria-label="mark.title"
+          :aria-pressed="mark.name === current"
+          @click="pick(mark.name)"
+        >
+          <component :is="mdiComps[mark.name]" :size="22" aria-hidden="true" />
+        </button>
+      </div>
+      <button v-if="visibleMdi.length < mdiFiltered.length" class="bd-btn" @click="shown += 192">
+        {{ t('bd.showMore') }}
+      </button>
+      </template>
       <template v-else>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.imageHint') }}</p>
         <div v-if="currentImageUrl" class="bd-imgcur">
@@ -118,6 +152,7 @@ import { ref, computed } from 'vue'
 import { X, Search, ImagePlus, Trash2 } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 import { SIMPLE_ICON_LIST, simpleIcon } from '../../composables/useSimpleIcons'
+import { MDI_ICON_LIST, mdiIcon } from '../../composables/useMdiIcons'
 import { assetUrl, isAssetRef, normalizeApiBase } from '../../composables/useKeyShare'
 
 const { t } = useI18nStore()
@@ -142,8 +177,10 @@ const emit = defineEmits<Emits>()
 const dialog = ref<HTMLDialogElement | null>(null)
 const query = ref('')
 const brandQuery = ref('')
+const mdiQuery = ref('')
 const shown = ref(96)
-const tab = ref<'icons' | 'brands' | 'image'>('icons')
+type IconTab = 'icons' | 'brands' | 'material' | 'image'
+const tab = ref<IconTab>('icons')
 const dragImg = ref(false)
 const uploading = ref(false)
 const uploadError = ref('')
@@ -188,6 +225,13 @@ for (const mark of SIMPLE_ICON_LIST) {
   if (c) brandComps[mark.name] = c
 }
 
+/** Componentes de la pestaña «Material» (MDI, estáticos). */
+const mdiComps: Record<string, any> = {}
+for (const mark of MDI_ICON_LIST) {
+  const c = mdiIcon(mark.name)
+  if (c) mdiComps[mark.name] = c
+}
+
 const kebab = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase()
 
 const filtered = computed(() => {
@@ -206,7 +250,14 @@ const brandFiltered = computed(() => {
 })
 const visibleBrands = computed(() => brandFiltered.value.slice(0, shown.value))
 
-const switchTab = (next: 'icons' | 'brands' | 'image') => {
+const mdiFiltered = computed(() => {
+  const q = mdiQuery.value.trim().toLowerCase()
+  if (!q) return MDI_ICON_LIST
+  return MDI_ICON_LIST.filter((m) => m.title.toLowerCase().includes(q) || m.name.includes(q))
+})
+const visibleMdi = computed(() => mdiFiltered.value.slice(0, shown.value))
+
+const switchTab = (next: IconTab) => {
   tab.value = next
   shown.value = 96
   if (next === 'icons') void ensureLucide()
@@ -261,9 +312,10 @@ const onImgDrop = (e: DragEvent) => {
   void uploadFile(f)
 }
 
-const show = (initial: 'icons' | 'brands' | 'image' = 'icons') => {
+const show = (initial: IconTab = 'icons') => {
   query.value = ''
   brandQuery.value = ''
+  mdiQuery.value = ''
   shown.value = 96
   tab.value = initial
   uploadError.value = ''
