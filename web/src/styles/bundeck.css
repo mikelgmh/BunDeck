@@ -1013,6 +1013,7 @@
 .bundeck .bd-dvpop-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
 .bundeck .bd-dv { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--bd-ln); background: var(--bd-bg); border-radius: 10px; padding: 8px 10px; }
 .bundeck .bd-dv.bd-warn2 { border-color: var(--bd-ac); }
+.bundeck .bd-dv.bd-active { border-color: var(--bd-ok); box-shadow: 0 0 0 1px var(--bd-ok); }
 .bundeck .bd-dv-info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .bundeck .bd-dv .bd-dvi { color: var(--bd-mu); display: flex; flex: none; }
 .bundeck .bd-dv.bd-warn2 .bd-dvi { color: var(--bd-ac); }
