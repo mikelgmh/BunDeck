@@ -155,12 +155,15 @@ const HA_PRESET_BY_DOMAIN: Record<string, HaPresetDef> = {
 }
 
 /**
- * Preset HA para una entidad: sin entidad aún (recién añadida) se ofrece el
- * genérico de bombilla (como antes); con dominio sin on/off, ninguno.
+ * Preset HA para una entidad: sin entidad aún (recién añadida) NO se ofrece
+ * ninguno (antes se ofrecía el genérico de bombilla con la variable global
+ * `homeassistantOn`, que luego quedaba clavada aunque se eligiera un botón
+ * u otra entidad sin on/off). Con entidad se usa su dominio y su variable
+ * por entidad; con dominio sin on/off, ninguno.
  */
 export function haPresetDefFor(entityId: unknown): HaPresetDef | null {
   const domain = haDomainOf(entityId)
-  if (!domain) return HA_PRESET_BY_DOMAIN.light
+  if (!domain) return null
   return HA_PRESET_BY_DOMAIN[domain] ?? null
 }
 
@@ -242,6 +245,27 @@ export function presetOfferFor(
 }
 
 /**
+ * ¿Los looks son exactamente el par genérico auto-añadido (bombilla con la
+ * variable global, sin personalizar)? Sirve para migrarlo… o retirarlo.
+ */
+function isUnmodifiedGenericPair(
+  current: Array<{ cond?: unknown; t?: unknown; i?: unknown }>,
+  t: (key: string) => string,
+): boolean {
+  const generic = HA_PRESET_BY_DOMAIN.light
+  if (current.length !== 2) return false
+  const conds = current.map((l) => String(l?.cond ?? '').trim())
+  if (conds[0] !== 'homeassistantOn' || conds[1] !== 'homeassistantOn == falso') return false
+  const [on, off] = current
+  return (
+    String(on?.i ?? '') === generic.iconOn &&
+    String(off?.i ?? '') === generic.iconOff &&
+    String(on?.t ?? '') === t(generic.titleOnKey) &&
+    String(off?.t ?? '') === t(generic.titleOffKey)
+  )
+}
+
+/**
  * Mejora de iconos al elegir entidad HA: si los looks son exactamente el par
  * genérico auto-añadido (bombilla, sin personalizar) y la entidad ya tiene
  * dominio con preset propio (switch, cover, clima…), devuelve los looks con
@@ -252,6 +276,8 @@ export function presetOfferFor(
  * la legada global `homeassistantOn` (compartida por todas las entidades y
  * origen de estados cruzados entre botones); al concretar la entidad, cada
  * botón pasa a seguir solo a la suya (`ha_<dominio>_<nombre>`).
+ * Dominios SIN semántica on/off (botón, escena, sensor…): el par genérico
+ * no significa nada ahí; si está intacto se RETIRA ([]) en vez de migrar.
  */
 export function upgradeHaLooksForEntity(
   currentLooks: unknown,
@@ -260,9 +286,13 @@ export function upgradeHaLooksForEntity(
 ): any[] | null {
   const domain = haDomainOf(entityId)
   const ha = HA_PRESET_BY_DOMAIN[domain]
-  if (!ha || domain === 'light') return null
-  const generic = HA_PRESET_BY_DOMAIN.light
   const current = cleanLooksList(currentLooks)
+  if (!ha) {
+    if (domain && isUnmodifiedGenericPair(current, t)) return []
+    return null
+  }
+  if (domain === 'light') return null
+  const generic = HA_PRESET_BY_DOMAIN.light
   if (current.length !== 2) return null
   const varName = haVarNameFor(entityId) ?? 'homeassistantOn'
   const conds = current.map((l) => String(l?.cond ?? '').trim())

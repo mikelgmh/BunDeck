@@ -269,6 +269,14 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
     expect(climate.find('input#sf-brightness').exists()).toBe(false)
     expect(climate.find('input#sf-position').exists()).toBe(false)
     climate.unmount()
+
+    const sw = mount(SchemaForm, { props: haProps('switch.cafetera') })
+    expect(sw.find('input#sf-brightness').exists()).toBe(false)
+    expect(sw.find('input#sf-colorTemp').exists()).toBe(false)
+    expect(sw.find('input#sf-position').exists()).toBe(false)
+    expect(sw.find('select#sf-hvacMode').exists()).toBe(false)
+    expect(sw.find('input#sf-temperature').exists()).toBe(false)
+    sw.unmount()
   })
 
   it('sin entidad solo se muestra el campo de entidad', () => {

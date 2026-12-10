@@ -169,11 +169,17 @@ describe('HomeAssistantPlugin manifest', () => {
         })
         expect(HA_DOMAIN_FIELDS.sensor).toEqual([])
         expect(HA_DOMAIN_FIELDS.button).toEqual([])
+        // Dominios sin parámetros propios (switch, etc.): existen en la tabla
+        // con [] para NO caer en el fallback de "mostrar todo".
+        expect(HA_DOMAIN_FIELDS.switch).toEqual([])
+        expect(HA_DOMAIN_FIELDS.vacuum).toEqual([])
+        expect(HA_DOMAIN_FIELDS.timer).toEqual([])
         expect(visibleFieldsForDomain('light.salon')).toEqual(['brightness', 'color', 'colorTemp', 'transition'])
         expect(visibleFieldsForDomain('cover')).toEqual(['position', 'tilt'])
         expect(visibleFieldsForDomain('climate.salon')).toEqual(['hvacMode', 'temperature'])
         expect(visibleFieldsForDomain('sensor.t')).toEqual([])
         expect(visibleFieldsForDomain('button.x')).toEqual([])
+        expect(visibleFieldsForDomain('switch.cafetera')).toEqual([])
         // Fallback sensato: dominios desconocidos o sin entidad muestran todo.
         expect(visibleFieldsForDomain('cafemaker.x')).toBeNull()
         expect(visibleFieldsForDomain('')).toBeNull()
