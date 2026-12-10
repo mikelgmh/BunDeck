@@ -1,3 +1,20 @@
+# [1.48.0](https://github.com/mikelgmh/BunDeck/compare/v1.47.0...v1.48.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** el disparo manual resuelve y publica version como un push ([86249e0](https://github.com/mikelgmh/BunDeck/commit/86249e0468fab71d2724d99ee99cb5280a774b40))
+* **ci:** resolver siempre el ultimo Node 22 en setup-node ([7e435c5](https://github.com/mikelgmh/BunDeck/commit/7e435c5f9ac1e46b7545357bee0227f6ed9cc37a))
+* **ci:** usar macos-15 para darwin-arm64 (macos-14 retirado el 2-nov-2026) ([0d159cc](https://github.com/mikelgmh/BunDeck/commit/0d159cc6a936496c6e3db3cffa5758107916d00f))
+* **hw:** los iconos de aspecto que el selector ofrece pintan en la Stream Deck ([5636126](https://github.com/mikelgmh/BunDeck/commit/56361263aa9603ad5b9e9fcb8f7bef713b563458))
+* **web:** permitir añadir/borrar/reordenar acciones tras la primera ([f08c6ce](https://github.com/mikelgmh/BunDeck/commit/f08c6ce1bcd4dd51e93d49c9a4403d5bbc33ad0f))
+
+
+### Features
+
+* **button-lock:** spinner y bloqueo por tecla hasta completar acciones ([eae6b92](https://github.com/mikelgmh/BunDeck/commit/eae6b920bfb7acd75523ad1d8a04391323756e7b))
+* **macos:** soporte ARM64 nativo y dmg instalable ([86fba5e](https://github.com/mikelgmh/BunDeck/commit/86fba5ed5795c23df8fd8a2252af54f277c228c3))
+
 # [1.47.0](https://github.com/mikelgmh/BunDeck/compare/v1.46.0...v1.47.0) (2026-12-10)
 
 
