@@ -1,3 +1,16 @@
+# [1.45.0](https://github.com/mikelgmh/BunDeck/compare/v1.44.4...v1.45.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **daemon:** make LAN WS quarantine tests resilient to VPN interfaces ([940fa9d](https://github.com/mikelgmh/BunDeck/commit/940fa9db37e0543d147bc2b3d453b597ae32a322))
+
+
+### Features
+
+* **icons:** add Material Design Icons (MDI) to icon pickers ([b05c56d](https://github.com/mikelgmh/BunDeck/commit/b05c56dcf2c2be0df04c35c7d6c7dfb7c1083c6d))
+* **tray:** feedback visible al buscar actualizaciones ([c79db6a](https://github.com/mikelgmh/BunDeck/commit/c79db6aeaeaa7794db77f2464b8353453e50a3f3))
+
 ## [1.44.4](https://github.com/mikelgmh/BunDeck/compare/v1.44.3...v1.44.4) (2026-12-10)
 
 
