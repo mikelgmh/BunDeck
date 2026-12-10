@@ -33,6 +33,11 @@ export interface EngineDeps {
   pageId: () => string
   executing: { value: number[] }
   /**
+   * ¿La tecla está ocupada por OTRO dispositivo? (spinner cruzado vía WS).
+   * Si lo está, la pulsación local también se ignora.
+   */
+  isExternallyExecuting?: (pos: number) => boolean
+  /**
    * Reporte best-effort de acciones `local.*` al daemon (POST /press-logs):
    * se ejecutan en el cliente y nunca llegan al daemon, pero también son
    * actividad de la tecla y Registros no debe tener agujeros. Las remotas
@@ -186,7 +191,11 @@ export function createKeyEngine(deps: EngineDeps) {
     if ((kind === 'double' || kind === 'triple' || kind === 'long') && !hasKindContent(K, kind)) {
       return
     }
-    if (!deps.executing.value.includes(pos)) deps.executing.value.push(pos)
+    // Bloqueo por tecla: si ya hay una ejecución en curso (local o remota
+    // en otro dispositivo), la re-pulsación se ignora (no se encola).
+    // Evita ráfagas que lanzaban flujos en paralelo contra el daemon.
+    if (deps.executing.value.includes(pos) || deps.isExternallyExecuting?.(pos)) return
+    deps.executing.value.push(pos)
     try {
       const ctx = ctxFor(pos, trigger)
       if (acts.length) {
@@ -205,10 +214,11 @@ export function createKeyEngine(deps: EngineDeps) {
         if (r?.on && r?.when === when) await runRule(K, r, ctx)
       }
     } finally {
-      setTimeout(() => {
-        const i = deps.executing.value.indexOf(pos)
-        if (i > -1) deps.executing.value.splice(i, 1)
-      }, 400)
+      // El bloqueo dura exactamente lo que dure la ejecución real (sin
+      // mínimo visual: una cola extra crearía una zona muerta que se traga
+      // dobles taps legítimos en acciones instantáneas).
+      const i = deps.executing.value.indexOf(pos)
+      if (i > -1) deps.executing.value.splice(i, 1)
     }
   }
 
