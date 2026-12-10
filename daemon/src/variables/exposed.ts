@@ -30,7 +30,11 @@
  * - goveeOn          ← govee.toggle              (`state` real) + brightness/color (éxito ⇒ encendida)
  * - homeassistantOn  ← homeassistant.entity/light/switch (`discreteState` o `rawState` 'on'/'off';
  *   fallback al objeto de estado completo: cover `open`/`closed`, clima con
- *   modo hvac activo ⇒ on, `off` ⇒ off)
+ *   modo hvac activo ⇒ on, `off` ⇒ off). Variable LEGADA y global: la escribe
+ *   la última entidad accionada (compatibilidad con botones existentes).
+ * - ha_<dominio>_<nombre> ← lo mismo pero POR ENTIDAD (p. ej. `ha_light_salon`).
+ *   Es la que usan los presets nuevos: cada botón sigue solo a su entidad.
+ *   Se publica junto a la legada en cada ejecución con estado interpretable.
  *
  * Nombres sin puntos: el validador (daemon `validateVarName` y web `IDRE`)
  * solo admite letras/números/`_` (sin empezar por número).
@@ -71,6 +75,37 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
 /** Decl listada para una acción (vacío si no expone nada). */
 export function exposedDeclsFor(actionType: string): ExposedVarDecl[] {
   return EXPOSED_ACTION_VARS[String(actionType ?? '')] ?? [];
+}
+
+/** FNV-1a 32 bits (mismo algoritmo en la web: nombres idénticos a igualdad de entidad). */
+function fnv1a32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Variable por entidad para Home Assistant (`ha_light_salon`,
+ * `ha_switch_cafetera`, `ha_cover_salon`…).
+ * Regla idéntica a la de la web (`useExposedVariables.ts`): minúsculas,
+ * todo lo que no sea `[a-z0-9]` → `_`, tope 40 (validador); si recorta,
+ * sufijo hash para no colisionar. Sin entityId válido → null (se usa solo
+ * la legada global `homeassistantOn`).
+ */
+export function haVarNameFor(entityId: unknown): string | null {
+  const s = String(entityId ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!s) return null;
+  const full = `ha_${s}`;
+  if (full.length <= 40) return full;
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6);
+  return `ha_${s.slice(0, 40 - 3 - 1 - 6)}_${hex}`;
 }
 
 /**
@@ -163,25 +198,33 @@ export function extractExposedValues(
     case 'homeassistant.switch': {
       // `discreteState` ('on'/'off') tras actuar; `read` trae `rawState`.
       const d = typeof r.discreteState === 'string' ? r.discreteState.trim().toLowerCase() : '';
-      if (d === 'on') return { homeassistantOn: true };
-      if (d === 'off') return { homeassistantOn: false };
       const raw = typeof r.rawState === 'string' ? r.rawState.trim().toLowerCase() : '';
-      if (raw === 'on') return { homeassistantOn: true };
-      if (raw === 'off') return { homeassistantOn: false };
       // Fallback: objeto de estado completo de HA (`state.state`). Cubre
       // cover (`open`/`closed`) y clima (modo hvac), que no usan on/off.
       const full = r.state != null && typeof r.state === 'object'
         ? String((r.state as any).state ?? '')
         : typeof r.state === 'string' ? r.state : '';
       const s = full.trim().toLowerCase();
-      if (s === 'on' || s === 'open' || s === 'opening') return { homeassistantOn: true };
-      if (s === 'off' || s === 'closed' || s === 'closing') return { homeassistantOn: false };
-      const domain = String(p?.entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? '';
-      if (domain === 'climate' && s && s !== 'unavailable' && s !== 'unknown') {
-        // `heat`, `cool`, `auto`, `fan_only`, `dry`… ⇒ activo.
-        return { homeassistantOn: true };
+      let v: boolean | null = null;
+      if (d === 'on' || raw === 'on') v = true;
+      else if (d === 'off' || raw === 'off') v = false;
+      else if (s === 'on' || s === 'open' || s === 'opening') v = true;
+      else if (s === 'off' || s === 'closed' || s === 'closing') v = false;
+      else {
+        const domain = String(p?.entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? '';
+        if (domain === 'climate' && s && s !== 'unavailable' && s !== 'unknown') {
+          // `heat`, `cool`, `auto`, `fan_only`, `dry`… ⇒ activo.
+          v = true;
+        }
       }
-      return null;
+      if (v == null) return null;
+      // Legada global (compat: la escribe la última entidad) + por entidad
+      // (la que usan los presets nuevos: cada botón sigue a la suya).
+      const perEntity = haVarNameFor((p as any)?.entityId);
+      if (perEntity && perEntity !== 'homeassistantOn') {
+        return { homeassistantOn: v, [perEntity]: v };
+      }
+      return { homeassistantOn: v };
     }
     default:
       return null;
@@ -222,8 +265,12 @@ export async function applyExposedResult(
       },
     );
     if (!values) return;
+    // Un nombre inválido no debe impedir que se publiquen los demás
+    // (p. ej. la legada global aunque falle una derivada por entidad).
     for (const [name, value] of Object.entries(values)) {
-      await storeLike.set(name, value, { type: 'bool', source: `action:${actionType}` });
+      try {
+        await storeLike.set(name, value, { type: 'bool', source: `action:${actionType}` });
+      } catch { /* mejor esfuerzo por variable */ }
     }
   } catch {
     /* mejor esfuerzo: la acción ya tuvo éxito */

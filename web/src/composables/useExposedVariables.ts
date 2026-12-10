@@ -93,6 +93,41 @@ export function haDomainOf(entityId: unknown): string {
   return String(entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? ''
 }
 
+/** FNV-1a 32 bits (idéntico al del daemon: nombres iguales a igualdad de entidad). */
+function fnv1a32(s: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+/**
+ * Variable por entidad para Home Assistant (`ha_light_salon`,
+ * `ha_switch_cafetera`…). Regla idéntica a la del daemon
+ * (`variables/exposed.ts::haVarNameFor`): minúsculas, todo lo que no sea
+ * `[a-z0-9]` → `_`, tope 40; si recorta, sufijo hash para no colisionar.
+ * Sin entityId válido → null (se usa la legada `homeassistantOn`).
+ */
+export function haVarNameFor(entityId: unknown): string | null {
+  const s = String(entityId ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!s) return null
+  const full = `ha_${s}`
+  if (full.length <= 40) return full
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6)
+  return `ha_${s.slice(0, 40 - 3 - 1 - 6)}_${hex}`
+}
+
+/** Variable de estado que usa el preset HA: por entidad si se conoce, legada si no. */
+export function haStateVarFor(entityId: unknown): string {
+  return haVarNameFor(entityId) ?? 'homeassistantOn'
+}
+
 interface HaPresetDef {
   iconOn: string
   iconOff: string
@@ -151,15 +186,18 @@ export function presetsForAction(type: string, params?: Record<string, any> | nu
   const out: VarStatePresetGroup[] = []
   for (const d of EXPOSED_ACTION_VARS[String(type ?? '')] ?? []) {
     if (d.type !== 'bool') continue
-    // Home Assistant: iconos según el dominio de la entidad elegida.
+    // Home Assistant: iconos según el dominio de la entidad elegida y
+    // variable POR ENTIDAD (cada botón sigue a la suya; la legada global
+    // `homeassistantOn` la comparten todos y mostraba estados cruzados).
     if (d.name === 'homeassistantOn') {
       const ha = haPresetDefFor(params?.entityId)
       if (!ha) continue
+      const varName = haStateVarFor(params?.entityId)
       out.push({
-        varName: d.name,
+        varName,
         fromAction: String(type ?? ''),
-        on: { varName: d.name, cond: d.name, titleKey: ha.titleOnKey, icon: ha.iconOn, color: ha.colorOn, bg: ha.bgOn },
-        off: { varName: d.name, cond: `${d.name} == falso`, titleKey: ha.titleOffKey, icon: ha.iconOff, color: null, bg: 0 },
+        on: { varName, cond: varName, titleKey: ha.titleOnKey, icon: ha.iconOn, color: ha.colorOn, bg: ha.bgOn },
+        off: { varName, cond: `${varName} == falso`, titleKey: ha.titleOffKey, icon: ha.iconOff, color: null, bg: 0 },
       })
       continue
     }
@@ -210,6 +248,10 @@ export function presetOfferFor(
  * los iconos/títulos del dominio; si no, null (no tocar: el usuario ya los
  * personalizó o no hay nada que mejorar). Solo se llama al editar parámetros
  * (la entidad aún está vacía al añadir la acción).
+ * Además migra la condición a la variable por entidad: el par genérico usa
+ * la legada global `homeassistantOn` (compartida por todas las entidades y
+ * origen de estados cruzados entre botones); al concretar la entidad, cada
+ * botón pasa a seguir solo a la suya (`ha_<dominio>_<nombre>`).
  */
 export function upgradeHaLooksForEntity(
   currentLooks: unknown,
@@ -222,14 +264,17 @@ export function upgradeHaLooksForEntity(
   const generic = HA_PRESET_BY_DOMAIN.light
   const current = cleanLooksList(currentLooks)
   if (current.length !== 2) return null
+  const varName = haVarNameFor(entityId) ?? 'homeassistantOn'
   const conds = current.map((l) => String(l?.cond ?? '').trim())
-  if (conds[0] !== 'homeassistantOn' || conds[1] !== 'homeassistantOn == falso') return null
+  const isLegacyPair = conds[0] === 'homeassistantOn' && conds[1] === 'homeassistantOn == falso'
+  const isOwnPair = conds[0] === varName && conds[1] === `${varName} == falso`
+  if (!isLegacyPair && !isOwnPair) return null
   const [on, off] = current
   if (String(on?.i ?? '') !== generic.iconOn || String(off?.i ?? '') !== generic.iconOff) return null
   if (String(on?.t ?? '') !== t(generic.titleOnKey) || String(off?.t ?? '') !== t(generic.titleOffKey)) return null
   return [
-    { ...on, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn },
-    { ...off, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0 },
+    { ...on, cond: varName, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn },
+    { ...off, cond: `${varName} == falso`, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0 },
   ]
 }
 
@@ -352,6 +397,23 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
         fromAction: t,
         live: v ? fmt(v.v) : '',
       })
+    }
+    // Home Assistant: además de la legada global (compartida por todas las
+    // entidades), la variable POR ENTIDAD de esta acción, que es la que de
+    // verdad sigue su icono.
+    if (t === 'homeassistant.entity' || t === 'homeassistant.light' || t === 'homeassistant.switch') {
+      const perEntity = haVarNameFor((a as any)?.parameters?.entityId)
+      if (perEntity && !seen.has(perEntity)) {
+        seen.add(perEntity)
+        const v = getVar(perEntity)
+        out.push({
+          name: perEntity,
+          type: 'bool',
+          origin: 'action',
+          fromAction: t,
+          live: v ? fmt(v.v) : '',
+        })
+      }
     }
   }
   for (const v of vars.value) {
