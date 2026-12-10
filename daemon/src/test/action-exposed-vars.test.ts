@@ -136,12 +136,41 @@ describe('extractExposedValues: estado real vs toggle optimista', () => {
     expect(extractExposedValues('homeassistant.light', { discreteState: 'off' }, {}, prev(true))).toEqual({ homeassistantOn: false });
     expect(extractExposedValues('homeassistant.switch', { discreteState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
     // Fallback al objeto de estado completo: cover y clima no usan on/off.
-    expect(extractExposedValues('homeassistant.entity', { state: { state: 'open' } }, { entityId: 'cover.salon' }, prev(false))).toEqual({ homeassistantOn: true });
-    expect(extractExposedValues('homeassistant.entity', { state: { state: 'closed' } }, { entityId: 'cover.salon' }, prev(true))).toEqual({ homeassistantOn: false });
-    expect(extractExposedValues('homeassistant.entity', { state: { state: 'heat' } }, { entityId: 'climate.salon' }, prev(false))).toEqual({ homeassistantOn: true });
-    expect(extractExposedValues('homeassistant.entity', { state: { state: 'off' } }, { entityId: 'climate.salon' }, prev(true))).toEqual({ homeassistantOn: false });
+    // Se publican la legada global y la variable por entidad.
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'open' } }, { entityId: 'cover.salon' }, prev(false))).toEqual({ homeassistantOn: true, ha_cover_salon: true });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'closed' } }, { entityId: 'cover.salon' }, prev(true))).toEqual({ homeassistantOn: false, ha_cover_salon: false });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'heat' } }, { entityId: 'climate.salon' }, prev(false))).toEqual({ homeassistantOn: true, ha_climate_salon: true });
+    expect(extractExposedValues('homeassistant.entity', { state: { state: 'off' } }, { entityId: 'climate.salon' }, prev(true))).toEqual({ homeassistantOn: false, ha_climate_salon: false });
     expect(extractExposedValues('homeassistant.entity', { state: { state: 'unavailable' } }, { entityId: 'climate.salon' }, prev(false))).toBeNull();
     expect(extractExposedValues('homeassistant.entity', { state: { state: '21.5' } }, { entityId: 'sensor.t' }, prev(false))).toBeNull();
+  });
+  it('7c. HA publica variable por entidad además de la legada global', async () => {
+    const { haVarNameFor } = await import('../variables/exposed');
+    // Nombres estables y válidos.
+    expect(haVarNameFor('light.salon')).toBe('ha_light_salon');
+    expect(haVarNameFor('switch.cafetera')).toBe('ha_switch_cafetera');
+    expect(haVarNameFor('cover.salon')).toBe('ha_cover_salon');
+    expect(haVarNameFor('climate.salon')).toBe('ha_climate_salon');
+    expect(haVarNameFor('input_boolean.modo_noche')).toBe('ha_input_boolean_modo_noche');
+    // Sin entidad o con basura: solo la legada (null).
+    expect(haVarNameFor('')).toBeNull();
+    expect(haVarNameFor(null)).toBeNull();
+    expect(haVarNameFor('...')).toBeNull();
+    // Entidades largas: tope 40 con sufijo hash (determinista y único).
+    const longA = haVarNameFor('light.pasillo_habitacion_principal_del_norte_este_oeste_1')!;
+    const longB = haVarNameFor('light.pasillo_habitacion_principal_del_norte_este_oeste_2')!;
+    expect(longA.length).toBeLessThanOrEqual(40);
+    expect(longB.length).toBeLessThanOrEqual(40);
+    expect(haVarNameFor('light.pasillo_habitacion_principal_del_norte_este_oeste_1')).toBe(longA);
+    expect(longA).not.toBe(longB);
+    // Vector pinnado (paridad con la web: mismo algoritmo FNV-1a).
+    expect(longA).toBe('ha_light_pasillo_habitacion_princ_97b7bc');
+    // La publicación incluye ambas claves.
+    expect(extractExposedValues('homeassistant.entity', { discreteState: 'on' }, { entityId: 'light.salon' }, prev(false))).toEqual({ homeassistantOn: true, ha_light_salon: true });
+    expect(extractExposedValues('homeassistant.entity', { discreteState: 'off' }, { entityId: 'light.salon' }, prev(true))).toEqual({ homeassistantOn: false, ha_light_salon: false });
+    expect(extractExposedValues('homeassistant.switch', { discreteState: 'on' }, { entityId: 'switch.cafetera' }, prev(false))).toEqual({ homeassistantOn: true, ha_switch_cafetera: true });
+    // Sin entityId (imposible en la práctica: la acción la exige) solo legada.
+    expect(extractExposedValues('homeassistant.entity', { discreteState: 'on' }, {}, prev(false))).toEqual({ homeassistantOn: true });
   });
 });
 

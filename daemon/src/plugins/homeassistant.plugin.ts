@@ -113,6 +113,10 @@ function toConnectionError(error: any, baseUrl: string): Error {
     )
 }
 
+function sleep(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms))
+}
+
 export class HomeAssistantPlugin {
     private context: PluginContext
 
@@ -730,6 +734,46 @@ export class HomeAssistantPlugin {
         }
     }
 
+    /**
+     * Lee el estado hasta que refleja la acción (`want`) o se agota el
+     * margen (~1s). Sin esto, la lectura inmediata tras `toggle`/`turn_on`
+     * suele devolver el estado PREVIO (HA lo aplica de forma asíncrona) y
+     * el icono publicado quedaba invertido de forma persistente.
+     * - `want: 'on'|'off'` = estado discreto esperado (on/off, open/closed y
+     *   modos hvac se normalizan con los mismos mapeos del resultado).
+     * - `want: null` + `notRaw` = alternancia: vale cualquier lectura
+     *   distinta de la previa.
+     * - Sin expectativa (`want` y `notRaw` nulos) = primera lectura válida.
+     * Devuelve la última lectura válida (o null): nunca inventa un estado.
+     */
+    private async readSettled(
+        baseUrl: string,
+        token: string,
+        entityId: string,
+        opts: { want?: 'on' | 'off' | null; notRaw?: string | null } = {},
+        tries = 4,
+        delayMs = 250
+    ): Promise<any | null> {
+        const { want = null, notRaw = null } = opts
+        let last: any | null = null
+        for (let i = 0; i < tries; i++) {
+            const st = await this.readState(baseUrl, token, entityId)
+            if (st) {
+                last = st
+                const raw = String(st?.state ?? '')
+                if (want == null && notRaw == null) return st
+                if (want != null && (
+                    raw === want ||
+                    coverDiscreteState(raw, '', undefined) === want ||
+                    climateDiscreteState(raw) === want
+                )) return st
+                if (want == null && notRaw != null && raw !== notRaw) return st
+            }
+            if (i < tries - 1) await sleep(delayMs)
+        }
+        return last
+    }
+
     private hasValue(v: unknown): boolean {
         return v !== undefined && v !== null && v !== ''
     }
@@ -892,9 +936,22 @@ export class HomeAssistantPlugin {
         }
 
         this.context.log('info', `Home Assistant: ${domain} ${action} ${entityId} en ${baseUrl}`, { token: maskToken(token) })
+        // Pre-lectura para `toggle`: sirve de referencia para detectar el
+        // cambio (la lectura posterior debe diferir de esta).
+        const preToggle = action === 'toggle' ? await this.readState(baseUrl, token, entityId) : null
+        const preRaw = preToggle ? String(preToggle?.state ?? '') : null
         await this.callService(baseUrl, token, domain, service, entityId, serviceData)
         this.context.log('info', `Home Assistant: ${entityId} -> ${service} OK`)
-        const state = await this.readState(baseUrl, token, entityId)
+        // Lectura asentada: HA aplica la orden de forma asíncrona y la
+        // lectura inmediata suele traer el estado PREVIO, que se publicaba
+        // como definitivo y dejaba el icono invertido hasta la próxima
+        // pulsación. Se espera hasta ~1s a ver el estado esperado.
+        let state: any | null
+        if (action === 'toggle') {
+            state = await this.readSettled(baseUrl, token, entityId, preRaw != null ? { notRaw: preRaw } : {})
+        } else {
+            state = await this.readSettled(baseUrl, token, entityId, { want: action === 'on' ? 'on' : 'off' })
+        }
         const discreteState = state?.state === 'on' ? 'on' : state?.state === 'off' ? 'off' : action
         return { success: true, entityId, domain, action, state, discreteState, service: `${domain}.${service}` }
     }
@@ -918,7 +975,23 @@ export class HomeAssistantPlugin {
         this.context.log('info', `Home Assistant: persiana ${normalized} ${entityId} en ${baseUrl}`, { token: maskToken(token) })
         await this.callService(baseUrl, token, 'cover', service, entityId, extraData)
         this.context.log('info', `Home Assistant: persiana ${entityId} -> ${service} OK`)
-        const state = await this.readState(baseUrl, token, entityId)
+        // Lectura asentada: el estado tarda en reflejar la orden; sin esperar,
+        // el icono publicado era el previo (invertido persistente).
+        let state: any | null
+        if (normalized === 'open') {
+            state = await this.readSettled(baseUrl, token, entityId, { want: 'on' })
+        } else if (normalized === 'close') {
+            state = await this.readSettled(baseUrl, token, entityId, { want: 'off' })
+        } else if (normalized === 'set-position') {
+            const p = Number(params?.position)
+            state = await this.readSettled(baseUrl, token, entityId, Number.isFinite(p) ? { want: p > 0 ? 'on' : 'off' } : {})
+        } else if (normalized === 'toggle') {
+            const pre = await this.readState(baseUrl, token, entityId)
+            const preRaw = pre ? String(pre?.state ?? '') : null
+            state = await this.readSettled(baseUrl, token, entityId, preRaw != null ? { notRaw: preRaw } : {})
+        } else {
+            state = await this.readState(baseUrl, token, entityId)
+        }
         return { success: true, entityId, domain: 'cover', action: normalized, service: `cover.${service}`, state, discreteState: coverDiscreteState(state?.state, normalized, params?.position) }
     }
 
@@ -946,7 +1019,10 @@ export class HomeAssistantPlugin {
             applied.push(`climate.set_temperature(${temp})`)
         }
         this.context.log('info', `Home Assistant: clima ${entityId} actualizado: ${applied.join(', ')}`)
-        const state = await this.readState(baseUrl, token, entityId)
+        // Lectura asentada: el modo tarda en reflejarse; sin esperar, el
+        // icono publicado era el previo (invertido persistente).
+        const wantClimate = this.hasValue(hvacMode) ? (hvacMode === 'off' ? 'off' as const : 'on' as const) : null
+        const state = await this.readSettled(baseUrl, token, entityId, wantClimate != null ? { want: wantClimate } : {})
         return { success: true, entityId, domain: 'climate', action: 'set-climate', applied, state, discreteState: climateDiscreteState(state?.state) }
     }
 
