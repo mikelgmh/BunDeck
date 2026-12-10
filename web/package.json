@@ -30,6 +30,7 @@
     "gridstack": "^14.1.1",
     "jsqr": "^1.4.0",
     "lucide-vue-next": "^1.0.0",
+    "@mdi/js": "^7.4.47",
     "pinia": "^4.1.0",
     "qrcode": "^1.5.4",
     "qrcode.vue": "^3.11.1",

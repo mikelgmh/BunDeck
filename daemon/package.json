@@ -24,6 +24,7 @@
     "adm-zip": "^0.6.1",
     "chokidar": "^6.0.0",
     "lucide": "^1.83.0",
+    "@mdi/js": "^7.4.47",
     "mime-types": "^3.0.2",
     "simple-icons": "^16.38.1",
     "tp-link-tapo-connect": "^2.0.15",

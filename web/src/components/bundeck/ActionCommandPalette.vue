@@ -76,6 +76,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { Search, X, Settings, SlidersHorizontal, Smartphone, Activity } from 'lucide-vue-next'
 import * as LucideIcons from 'lucide-vue-next'
 import { simpleIcon } from '../../composables/useSimpleIcons'
+import { mdiIcon } from '../../composables/useMdiIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
 import { actionSurfaceKind, matchesActionQuery } from '../../composables/useActionPresentation'
@@ -134,7 +135,7 @@ const flat = computed(() => {
   const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
-    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: icons[l.icon] ?? simpleIcon(l.icon) ?? Settings, surface: 'plain', freeModeOnly: false, disabled: false })
+    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: icons[l.icon] ?? simpleIcon(l.icon) ?? mdiIcon(l.icon) ?? Settings, surface: 'plain', freeModeOnly: false, disabled: false })
   }
   const seen = new Set<string>()
   for (const entry of props.plugins ?? []) {
@@ -149,7 +150,7 @@ const flat = computed(() => {
         name: localizeActionField(adata, 'name', currentLocale.value, aid),
         group,
         pid,
-        icon: icons[adata?.icon] ?? simpleIcon(adata?.icon) ?? Settings,
+        icon: icons[adata?.icon] ?? simpleIcon(adata?.icon) ?? mdiIcon(adata?.icon) ?? Settings,
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
         disabled
@@ -173,7 +174,7 @@ const flat = computed(() => {
         name: localizeActionField(adata, 'name', currentLocale.value, aid),
         group,
         pid,
-        icon: icons[(adata as any)?.icon] ?? simpleIcon((adata as any)?.icon) ?? Settings,
+        icon: icons[(adata as any)?.icon] ?? simpleIcon((adata as any)?.icon) ?? mdiIcon((adata as any)?.icon) ?? Settings,
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
         disabled: true

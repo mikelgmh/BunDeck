@@ -1,5 +1,6 @@
 import { defineAsyncComponent, type Component } from 'vue'
 import { simpleIcon } from './useSimpleIcons'
+import { mdiIcon } from './useMdiIcons'
 
 /**
  * Iconos Lucide por nombre dinámico (el nombre viene de datos: tecla, plugin...).
@@ -20,6 +21,9 @@ export function dynamicIcon(name: unknown): Component | null {
   // Marcas Simple Icons (`si:<slug>`, pestaña «Marcas» del selector).
   const si = simpleIcon(name)
   if (si) return si
+  // Iconos Material Design Icons (`mdi:<kebab>`, pestaña «Material»).
+  const mdi = mdiIcon(name)
+  if (mdi) return mdi
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return null
   let c = cache.get(name)
   if (!c) {
