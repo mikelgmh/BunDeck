@@ -7,7 +7,7 @@
  *   solapar); sin DEV no hace nada.
  */
 import { describe, expect, test, afterEach } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, statSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { webDistCacheHeaders, webDistStale, newestMtimeMs, resolveWebDistCandidates } from '../http/static';
@@ -22,6 +22,7 @@ import {
 const savedEnv = {
   DEV_MODE: process.env.DEV_MODE,
   BUNDECK_DATA_DIR: process.env.BUNDECK_DATA_DIR,
+  BUNDECK_INSTALL_DIR: process.env.BUNDECK_INSTALL_DIR,
 };
 
 afterEach(() => {
@@ -100,12 +101,45 @@ describe('resolveWebDistCandidates', () => {
 
   test('en prod daemon/web-dist mantiene prioridad', () => {
     delete process.env.DEV_MODE;
+    delete process.env.BUNDECK_INSTALL_DIR;
     const prod = resolveWebDistCandidates();
     const firstWebDist = prod.findIndex((p) => p.endsWith(join('web', 'dist')));
     const firstDaemonDist = prod.findIndex((p) => p.endsWith(join('daemon', 'web-dist')));
     expect(firstWebDist).toBeGreaterThanOrEqual(0);
     expect(firstDaemonDist).toBeGreaterThanOrEqual(0);
     expect(firstDaemonDist).toBeLessThan(firstWebDist);
+  });
+
+  test('instalación gestionada: versions/<activa>/web-dist va primero (shim en raíz)', () => {
+    // Regresión: con el shim estable el exe corre desde la raíz y `web-dist`
+    // ya no está junto a él; sin este candidato el panel caía a la página
+    // de diagnóstico tras actualizar.
+    delete process.env.DEV_MODE;
+    const root = mkdtempSync(join(tmpdir(), 'ld-managed-webdist-'));
+    const dist = join(root, 'versions', '7.7.7', 'web-dist');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<html/>');
+    writeFileSync(join(root, 'active.json'), JSON.stringify({ version: '7.7.7' }));
+    process.env.BUNDECK_INSTALL_DIR = root;
+    try {
+      const prod = resolveWebDistCandidates();
+      expect(prod[0]).toBe(dist);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('active.json inválido: se ignora el layout gestionado', () => {
+    delete process.env.DEV_MODE;
+    const root = mkdtempSync(join(tmpdir(), 'ld-managed-webdist-bad-'));
+    writeFileSync(join(root, 'active.json'), JSON.stringify({ version: '../evil' }));
+    process.env.BUNDECK_INSTALL_DIR = root;
+    try {
+      const prod = resolveWebDistCandidates();
+      expect(prod[0]).toBe(join(process.cwd(), 'web-dist'));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

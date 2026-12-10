@@ -518,6 +518,17 @@ class BunDeckDaemon {
     console.log(`📡 API Server: http://localhost:${PORT}`);
     if (!DEV_MODE) {
       console.log(`🌐 Frontend Server: http://localhost:${FRONTEND_PORT}`);
+      // Fail-loud en arranque: si el embebido no encuentra la UI, el panel
+      // muestra la página de diagnóstico en vez de la interfaz. Avisar aquí
+      // (una vez) en lugar de descubrirlo al abrir el navegador.
+      void findWebDistIndex().then((idx) => {
+        if (!idx) {
+          console.warn(
+            `⚠️ web-dist no encontrado (el panel embebido servirá diagnóstico). ` +
+            `Candidatos: ${resolveWebDistIndexCandidates().join(', ')}`,
+          );
+        }
+      });
     } else {
       console.log(`🌐 Frontend Server: Disabled in DEV MODE (use npm run dev in web/)`);
     }

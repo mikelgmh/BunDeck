@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'bun:test'
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { join, sep } from 'node:path'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import {
   candidateHidDirs,
   classifyHidModuleError,
@@ -11,6 +13,12 @@ import {
   setHidStatus,
   resetHidStatus,
 } from '../hw-driver/hid-support'
+
+const savedInstallDir = process.env.BUNDECK_INSTALL_DIR
+afterEach(() => {
+  if (savedInstallDir === undefined) delete process.env.BUNDECK_INSTALL_DIR
+  else process.env.BUNDECK_INSTALL_DIR = savedInstallDir
+})
 
 describe('hid-support', () => {
   beforeEach(() => resetHidStatus())
@@ -53,6 +61,25 @@ describe('hid-support', () => {
     })
     expect(dirs[0]).toBe(join(exeDir, 'hid'))
     expect(dirs).toEqual([...new Set(dirs)])
+  })
+
+  it('candidatos: shim en raíz resuelve versions/<activa>/hid vía active.json', () => {
+    // Regresión del shim estable anti-firewall: el exe corre desde la raíz
+    // y `hid/` ya no está junto a él; sin este candidato el StreamDeck
+    // quedaba "sin soporte HID" tras actualizar.
+    const root = mkdtempSync(join(tmpdir(), 'ld-managed-hid-'))
+    try {
+      writeFileSync(join(root, 'active.json'), JSON.stringify({ version: '3.1.4' }))
+      process.env.BUNDECK_INSTALL_DIR = root
+      const dirs = candidateHidDirs({
+        execPath: join(root, 'bundeck-daemon'),
+        sourceDir: join('~BUN', 'root'),
+      })
+      expect(dirs[0]).toBe(join(root, 'versions', '3.1.4', 'hid'))
+      expect(dirs).toEqual([...new Set(dirs)])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('findHidEntry devuelve el primer candidato con entry real', () => {
