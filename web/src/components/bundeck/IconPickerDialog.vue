@@ -153,6 +153,7 @@ import { X, Search, ImagePlus, Trash2 } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 import { SIMPLE_ICON_LIST, simpleIcon } from '../../composables/useSimpleIcons'
 import { MDI_ICON_LIST, mdiIcon, useFullMdiCatalog } from '../../composables/useMdiIcons'
+import { isHwSafeLucideName } from '../../composables/useDynamicIcon'
 import { assetUrl, isAssetRef, normalizeApiBase } from '../../composables/useKeyShare'
 
 const { t } = useI18nStore()
@@ -207,6 +208,8 @@ const ensureLucide = () => {
       if (key === 'default' || key === 'icons' || key === 'Icon' || key === 'Lucide') continue
       if (!/^[A-Z]/.test(key)) continue
       if (/Icon$/.test(key)) continue
+      // Alias `Lucide*`: duplicados del canónico que el HW no dibuja.
+      if (!isHwSafeLucideName(key)) continue
       if (BRAND_LUCIDE_DUPES.has(key.toLowerCase())) continue
       if (typeof value !== 'object' && typeof value !== 'function') continue
       out[key] = value
