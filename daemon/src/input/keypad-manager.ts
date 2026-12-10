@@ -38,6 +38,7 @@
 
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { managedVersionDir } from '../managed-layout';
 import { v4 as uuidv4 } from 'uuid';
 import { DatabaseService } from '../db';
 import {
@@ -511,6 +512,12 @@ export function helperBinaryCandidates(execDir?: string): string[] {
   } catch { /* noop */ }
   try {
     dirs.push(dirname(process.execPath));
+  } catch { /* noop */ }
+  try {
+    // Shim estable anti-firewall (exe en la raíz): el helper versionado ya
+    // no está junto al exe; se resuelve vía `active.json`. Null en dev/plano.
+    const managed = managedVersionDir();
+    if (managed) dirs.push(managed);
   } catch { /* noop */ }
   try {
     if (typeof import.meta.dir === 'string') {

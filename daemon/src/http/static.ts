@@ -13,6 +13,7 @@
 import path from 'path';
 import fs from 'node:fs';
 import { getDataDir } from '../paths';
+import { managedVersionSubdir } from '../managed-layout';
 
 const CONTENT_TYPES: Record<string, string> = {
   html: 'text/html',
@@ -43,6 +44,9 @@ export function getContentType(filePath: string): string {
 
 /**
  * Candidatos donde puede estar la UI compilada, en orden de prioridad.
+ * - Instalación gestionada (shim estable anti-firewall en la raíz):
+ *   `versions/<activa>/web-dist` manda en prod. Sin él, el exe de la raíz
+ *   no veía la UI y el panel caía a la página de diagnóstico tras actualizar.
  * - Prod (`bun run start`, binario compilado): `web-dist` junto al CWD o al
  *   ejecutable, y `daemon/web-dist` (build.sh copia web/dist → daemon/web-dist).
  * - Dev (`npm run dev` en web/): `web/dist` (build en vivo).
@@ -56,10 +60,14 @@ export function resolveWebDistCandidates(): string[] {
   const inDaemon = path.join(import.meta.dir, '..', '..', 'web-dist'); // daemon/web-dist (build.sh)
   const cwdWeb = path.join(process.cwd(), 'web', 'dist');
   const repoWeb = path.join(import.meta.dir, '..', '..', '..', 'web', 'dist'); // repo web/dist
+  // Layout gestionado: null en dev/plano (no cambia nada); en instalado con
+  // shim apunta a `versions/<activa>/web-dist`.
+  const managed = managedVersionSubdir('web-dist');
+  const prodRest = [fromCwd, nearExec, inDaemon, cwdWeb, repoWeb];
   if (process.env.DEV_MODE === 'true') {
-    return [cwdWeb, repoWeb, fromCwd, nearExec, inDaemon];
+    return [cwdWeb, repoWeb, ...(managed ? [managed] : []), fromCwd, nearExec, inDaemon];
   }
-  return [fromCwd, nearExec, inDaemon, cwdWeb, repoWeb];
+  return managed ? [managed, ...prodRest] : prodRest;
 }
 
 /** Candidatos para el `index.html` de fallback SPA (mismo orden). */

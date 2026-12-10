@@ -28,6 +28,7 @@
 
 import { dirname, join, basename } from 'node:path';
 import { existsSync } from 'node:fs';
+import { managedVersionSubdir } from '../managed-layout';
 
 export type HidOrigin = 'bundled' | 'external-hid' | 'none';
 export type HidErrorKind = 'missing-binding' | 'usb-error';
@@ -66,6 +67,13 @@ export function candidateHidDirs(opts: {
   const push = (d: string) => {
     if (d && !out.includes(d)) out.push(d);
   };
+  // Shim estable anti-firewall (exe en la raíz de instalación): el `hid/`
+  // versionado ya no está junto al exe; se resuelve vía `active.json` y
+  // manda sobre el resto (es el payload del update). Null en dev/plano.
+  try {
+    const managed = managedVersionSubdir('hid', opts.execPath);
+    if (managed) push(managed);
+  } catch { /* sin layout gestionado: solo exe + fuentes */ }
   // Junto al exe: cubre `versions/<ver>/hid/` (gestionado) y plano (legacy).
   if (looksStandalone(opts.execPath)) push(join(dirname(opts.execPath), 'hid'));
   // Árbol de fuentes (dev): daemon/src/hw-driver -> daemon/hid.
