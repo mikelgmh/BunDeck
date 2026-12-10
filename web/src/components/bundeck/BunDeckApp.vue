@@ -2147,11 +2147,13 @@ const maybeUpgradeHaLooks = () => {
   } catch { /* mejor esfuerzo */ }
 }
 const onMoveAction = (index: number, dir: -1 | 1) => {
-  const actions = [...(buttonConfig.value.actions ?? [])]
+  // Con espejo click sincronizado (ver nota en addAction): mover solo
+  // `actions[]` lo revertiría el espejo rancio al guardar.
+  const actions = [...getActionsForKind(buttonConfig.value, 'click')]
   const j = index + dir
   if (j < 0 || j >= actions.length) return
   ;[actions[index], actions[j]] = [actions[j], actions[index]]
-  buttonConfig.value = { ...buttonConfig.value, actions }
+  buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
   bumpConfigVersion()
 }
 const onTest = () => {
@@ -2161,7 +2163,10 @@ const onTest = () => {
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return
   const snapshot = JSON.parse(JSON.stringify(buttonConfig.value))
-  buttonConfig.value = {
+  // setActionsForKind vacía también el espejo `pressActions.click`: sin eso,
+  // el espejo rancio resucitaba las acciones al guardar y la tecla no se
+  // vaciaba (mismo mecanismo que el fallo al añadir la 2ª acción).
+  buttonConfig.value = setActionsForKind({
     ...buttonConfig.value,
     label: '',
     textTop: '',
@@ -2173,7 +2178,7 @@ const onClearKey = async () => {
     rules: [],
     looks: [],
     stateVar: ''
-  }
+  }, 'click', [])
   // Guardado inmediato: sin esto el vaciado dependía del autoguardado
   // (800 ms) y dos mutaciones seguidas podían cancelar el timeout y dejar
   // isSaving colgado — la tecla parecía "pillada" sin vaciarse.
@@ -2216,7 +2221,11 @@ const controlLabelOf = (type: string): string => {
 const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promise<boolean> => {
   if (actionTypeSurfaceKind(plugins.value as any, type) !== 'control') return true
   if (kind !== 'click') return true
-  const draft = buttonConfig.value.actions ?? []
+  // Lista efectiva de clic (no `actions[]` en bruto): tras el primer guardado
+  // `actions[]` y `pressActions.click` son espejos y solo esta lectura los
+  // unifica. El borrador se reescribe con setActionsForKind para que el
+  // espejo no resucite el control eliminado (ver nota en addAction).
+  const draft = getActionsForKind(buttonConfig.value, 'click')
   const existing = findControlAction(draft)
   if (!existing) {
     if (pageLayoutMode.value !== 'gridstack') {
@@ -2236,10 +2245,11 @@ const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promi
     t('bd.controlReplaceOk')
   )
   if (!ok) return false
-  buttonConfig.value = {
-    ...buttonConfig.value,
-    actions: draft.filter((a: any) => !isControlAction(a))
-  }
+  buttonConfig.value = setActionsForKind(
+    buttonConfig.value,
+    'click',
+    draft.filter((a: any) => !isControlAction(a))
+  )
   bumpConfigVersion()
   return true
 }

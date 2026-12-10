@@ -11,7 +11,7 @@ import {
   getStoredLanSession, setStoredLanSession, clearStoredLanSession,
   isLanDeniedError, LAN_DENIED_CODE,
 } from '../utils/lanInvite'
-import { ensurePressMirror, pressExtraCount } from './usePressActions'
+import { ensurePressMirror, getActionsForKind, pressExtraCount, setActionsForKind } from './usePressActions'
 import { resolvePageSize } from './useDevices'
 import { CONTROL_COMPONENTS, findActionAdata } from './useActionPresentation'
 import {
@@ -2223,23 +2223,30 @@ export function useStreamDeck() {
   }
 
   // Action management functions
+  // OJO: todas las escrituras de la lista de clic pasan por
+  // setActionsForKind (mantiene `actions[]` y `pressActions.click` como
+  // espejos). Escribir solo `actions[]` y normalizar con ensurePressMirror
+  // NO vale: el espejo prefiere `pressActions.click` cuando no está vacío y
+  // resucitaría la lista anterior, descartando la edición en silencio
+  // (añadir 2ª acción, borrar, reordenar o editar parámetros no hacía nada).
   const addAction = (type: string) => {
     const newAction = createAction(type)
 
     // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: [...buttonConfig.value.actions, newAction]
-    })
+    buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', [
+      ...getActionsForKind(buttonConfig.value, 'click'),
+      newAction
+    ])
     bumpConfigVersion()
   }
 
   const removeAction = (index: number) => {
     // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: buttonConfig.value.actions.filter((_, i) => i !== index)
-    })
+    buttonConfig.value = setActionsForKind(
+      buttonConfig.value,
+      'click',
+      getActionsForKind(buttonConfig.value, 'click').filter((_, i) => i !== index)
+    )
     bumpConfigVersion()
   }
 
@@ -2261,10 +2268,9 @@ export function useStreamDeck() {
     const position = button.position
 
     // Crear el config actualizado con las acciones reordenadas
-    const updatedConfig = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: newOrderedActions
-    })
+    // (setActionsForKind mantiene el espejo actions[]/pressActions.click;
+    // ver nota en addAction).
+    const updatedConfig = setActionsForKind(buttonConfig.value, 'click', newOrderedActions)
 
     try {
       const mutationId = trackMutation(newMutationId())
@@ -2307,7 +2313,7 @@ export function useStreamDeck() {
   }
 
   const updateActionParameter = (actionIndex: number, paramKey: string, value: any) => {
-    const actions = [...buttonConfig.value.actions]
+    const actions = [...getActionsForKind(buttonConfig.value, 'click')]
     actions[actionIndex] = {
       ...actions[actionIndex],
       parameters: {
@@ -2315,11 +2321,9 @@ export function useStreamDeck() {
         [paramKey]: value
       }
     }
-    // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions
-    })
+    // Crear nuevo objeto para disparar reactividad (con espejo click
+    // sincronizado; ver nota en addAction).
+    buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
     bumpConfigVersion()
   }
 
