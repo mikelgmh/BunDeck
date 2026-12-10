@@ -1,3 +1,10 @@
+## [1.44.3](https://github.com/mikelgmh/BunDeck/compare/v1.44.2...v1.44.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ha:** variable por entidad y lectura asentada tras actuar ([0037613](https://github.com/mikelgmh/BunDeck/commit/00376133d7b7bfb190d732b34c932ed058ae35f6))
+
 ## [1.44.2](https://github.com/mikelgmh/BunDeck/compare/v1.44.1...v1.44.2) (2026-12-09)
 
 
