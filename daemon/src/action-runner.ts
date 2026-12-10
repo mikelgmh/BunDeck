@@ -736,7 +736,7 @@ export class ActionRunner {
     button: { id?: string; page_id?: string; pageId?: string; position?: number; data?: any } | any,
     ctx: ActionContext,
     opts: { canExecute?: (type: string) => boolean } = {},
-  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean }> {
+  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean }> {
     const data = button?.data ?? button ?? {};
     const pressType = this.normalizePressType((ctx as any)?.pressType) ?? 'short';
     const buttonId = button?.id ?? (ctx as any)?.buttonId;
@@ -771,41 +771,9 @@ export class ActionRunner {
     if (!hasContent || finalNodes.length === 0) {
       return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
     }
-    // Bloqueo por (tecla + pressType): si la misma pulsación sigue en curso,
-    // la re-pulsación se ignora (best-effort, sin escribir logs para no
-    // amplificar la ráfaga). La clave incluye el pressType para no romper el
-    // multi-tap: un `short` en curso no bloquea el `double` posterior (el
-    // PressTracker del HW y el engine web los emiten como gestos distintos).
-    const lockKey = this.buttonLockKey(buttonId, pageId, position, pressType);
-    if (lockKey && this.buttonLocks.has(lockKey)) {
-      return { success: false, runId: uuidv4(), cancelled: false, results: [], error: 'Button is busy', duration: 0, busy: true };
-    }
-    if (lockKey) this.buttonLocks.add(lockKey);
-    try {
-      const res = await this.runFlowNodes('button', `button:${buttonId ?? '?'}:${pressType}`, finalNodes, fullCtx, opts);
-      this.writePressLogs(button, fullCtx, finalNodes, res);
-      return res;
-    } finally {
-      if (lockKey) this.buttonLocks.delete(lockKey);
-    }
-  }
-
-  /** Teclas del bloqueo por pulsación en curso (button-lock). */
-  private buttonLocks = new Set<string>();
-
-  /**
-   * Clave del bloqueo: `btn:<buttonId|page:position>:<pressType>`.
-   * Sin identidad (ni botón ni página+posición) no se puede bloquear:
-   * devuelve null y la ejecución pasa sin guarda.
-   */
-  private buttonLockKey(buttonId: unknown, pageId: unknown, position: unknown, pressType: string): string | null {
-    const who = typeof buttonId === 'string' && buttonId
-      ? `id:${buttonId}`
-      : typeof pageId === 'string' && pageId && Number.isInteger(position)
-        ? `pos:${pageId}:${position}`
-        : null;
-    if (!who) return null;
-    return `btn:${who}:${pressType}`;
+    const res = await this.runFlowNodes('button', `button:${buttonId ?? '?'}:${pressType}`, finalNodes, fullCtx, opts);
+    this.writePressLogs(button, fullCtx, finalNodes, res);
+    return res;
   }
 
   /** ¿Registrar logs por pulsación? (`logs.press_enabled`, por defecto sí). */

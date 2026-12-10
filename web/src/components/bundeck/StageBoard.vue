@@ -151,7 +151,6 @@
               }"
               :data-id="`${Math.floor((index - 1) / gridCols)}:${(index - 1) % gridCols}`"
               :aria-pressed="selectedButton === index - 1"
-              :aria-busy="executingButtons.includes(index - 1)"
               :aria-label="keyAriaLabel(index - 1)"
               :tabindex="mode === 'use' && !getButton(index - 1) ? -1 : undefined"
               :style="keyColorVar(index - 1)"
@@ -197,7 +196,6 @@
                 <span v-if="actionCount(index - 1) > 1" class="bd-bdg">
                   {{ actionCount(index - 1) }}
                 </span>
-                <span v-if="executingButtons.includes(index - 1)" class="bd-spinner" aria-hidden="true"></span>
               </template>
               <Plus v-else-if="mode === 'edit' && !kiosk" :size="16" stroke-width="1.75" aria-hidden="true" />
             </button>
@@ -262,7 +260,6 @@
                   class="bd-key"
                   :class="{ 'bd-hit': executingButtons.includes(b.position) }"
                   :aria-pressed="selectedButton === b.position"
-                  :aria-busy="executingButtons.includes(b.position)"
                   :aria-label="keyAriaLabel(b.position)"
                   :style="keyColorVar(b.position)"
                   :data-position="b.position"
@@ -301,7 +298,6 @@
                     <small v-else-if="labelMode !== 'n' && showTitleOf(b.position) && keyLabel(b.position)">{{ keyLabel(b.position) }}</small>
                     <span v-if="keyBadge(b.position)" class="bd-cbadge">{{ keyBadge(b.position) }}</span>
                     <span v-if="actionCount(b.position) > 1" class="bd-bdg">{{ actionCount(b.position) }}</span>
-                    <span v-if="executingButtons.includes(b.position)" class="bd-spinner" aria-hidden="true"></span>
                   </template>
                   <Plus v-else-if="mode === 'edit' && !kiosk" :size="16" stroke-width="1.75" aria-hidden="true" />
                 </button>
@@ -1411,16 +1407,12 @@ const onKeyClick = (event: MouseEvent | KeyboardEvent, position: number) => {
     emit('button-click', position)
     return
   }
-  // (El suppress del long se consume siempre, incluso bloqueado, para no
-  // dejar estado rancio.)
+  // Modo uso: el tap táctil/ratón ya salió por pointerup; el clic posterior
+  // se ignora. Solo el teclado (Enter/Espacio, sin pointer previo) llega aquí.
   if (suppressClickPos === position) {
     suppressClickPos = null
     return
   }
-  // Tecla bloqueada (ejecución en curso): se ignora la re-pulsación.
-  if (props.executingButtons.includes(position)) return
-  // Modo uso: el tap táctil/ratón ya salió por pointerup; el clic posterior
-  // se ignora. Solo el teclado (Enter/Espacio, sin pointer previo) llega aquí.
   if (lastPointer.pos === position && Date.now() - lastPointer.t < 700) return
   if (isControlSurface(position) || !props.getButton(position)) return
   const el = event.currentTarget as HTMLElement | null
@@ -1458,8 +1450,6 @@ const onPressStart = (event: PointerEvent, position: number) => {
   // Solo botón principal: se ignoran medio/secundario (button > 0). El
   // táctil/lápiz puede reportar button 0 o -1 según navegador; ambos valen.
   if (props.mode !== 'use' || (event.button !== undefined && event.button > 0)) return
-  // Tecla bloqueada (ejecución en curso): se ignora la re-pulsación.
-  if (props.executingButtons.includes(position)) return
   lastPointer.pos = position
   lastPointer.t = Date.now()
   if (suppressClickPos !== null && suppressClickPos !== position) suppressClickPos = null
@@ -1492,10 +1482,6 @@ const onPressUp = (event: PointerEvent, position: number) => {
     downPos = -1
     return
   }
-  // Sin guarda de bloqueo aquí a propósito: el pointerdown ya filtró las
-  // re-pulsaciones (downPos queda en -1 y cae en el chequeo de abajo). Si el
-  // bloqueo lo puso ESTA pulsación (el long acaba de arrancar el engine), el
-  // up debe completar su limpieza (holdFired) con normalidad.
   if (downPos !== position) {
     // Se soltó fuera de la tecla (ya pasó por pointerleave/cancel).
     holdFired = false

@@ -289,7 +289,7 @@
         :key-size="kiosk ? Math.max(bdKeySize, 96) : bdKeySize"
         :layout-mode="pageLayoutMode"
         :selected-button="selectedButton"
-        :executing-buttons="busyUnion"
+        :executing-buttons="executingButtons"
         :button-config="buttonConfig"
         :get-button="getButton"
         :all-buttons="currentButtons"
@@ -882,8 +882,7 @@ const {
   tunnelSessionInvalid,
   tunnelRetrying,
   tunnelRetryAttempts,
-  installProgress, clearInstallProgress,
-  remoteBusyPositions, isRemoteBusy
+  installProgress, clearInstallProgress
 } = useStreamDeck()
 
 // WebRTC P2P en modo túnel: badge + autoconexión en background (fallback intacto).
@@ -2072,9 +2071,6 @@ const onPageDelete = async (page: PageData | null) => {
 
 // Teclas: ejecución con motor de reglas (acciones + reglas + {{vars}})
 const allPositions = () => Array.from({ length: gridCols.value * gridRows.value }, (_, i) => i)
-// Unión local + remota (spinner cruzado entre dispositivos): StageBoard
-// muestra el spinner y bloquea la re-pulsación en ambas.
-const busyUnion = computed(() => [...new Set([...executingButtons.value, ...remoteBusyPositions.value])])
 const engine = createKeyEngine({
   getButton,
   getExecData: (pos: number) =>
@@ -2112,9 +2108,7 @@ const engine = createKeyEngine({
   profileName: () => currentProfile.value?.name ?? '',
   pageName: () => currentPage.value?.name ?? '',
   pageId: () => currentPage.value?.id ?? '',
-  executing: executingButtons,
-  // Bloqueo cruzado: si otro dispositivo ejecuta la tecla, la local se ignora.
-  isExternallyExecuting: (pos: number) => isRemoteBusy(pos),
+  executing: executingButtons
 })
 const onExecute = (position: number) => {
   void engine.execKey(position, 'press')
