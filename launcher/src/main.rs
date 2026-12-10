@@ -23,10 +23,12 @@ mod shortcuts;
 mod strings;
 mod tray;
 pub mod updater;
+mod update_notify;
 
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// Petición de actualización del front (la escribe el daemon).
@@ -39,6 +41,19 @@ const UPDATE_STATUS_FILE: &str = "update-status.json";
 static CHECK_REQUESTED: AtomicBool = AtomicBool::new(false);
 /// El daemon debe seguir en marcha (false tras "Detener" del tray).
 static EXPECT_RUNNING: AtomicBool = AtomicBool::new(true);
+/// Notificador de globos del tray para el hilo de fondo (se fija al arrancar
+/// el tray; sin HWND los globos son no-op).
+static NOTIFIER: OnceLock<tray::TrayNotifier> = OnceLock::new();
+
+/// Globo del tray si hay notificador (best-effort, nunca falla el bucle).
+fn notify_balloon(manual: bool, ev: &update_notify::UpdateNotice) {
+    let Some((title, body)) = update_notify::balloon_for(manual, ev) else {
+        return;
+    };
+    if let Some(n) = NOTIFIER.get() {
+        n.balloon(&title, &body);
+    }
+}
 
 fn auto_updates_enabled() -> bool {
     std::env::var("DEV_MODE").as_deref() != Ok("true")
@@ -338,17 +353,27 @@ fn dashboard_url_for_open() -> String {
     embedded
 }
 
+/// Resultado del chequeo, para avisar por el tray (lo decide `update_notify`).
+enum CheckOutcome {
+    /// Hay algo nuevo que descargar (o ya staged pendiente de aplicar).
+    Available(updater::UpdateCheck),
+    /// Sin nada nuevo (incluido "ya activa pero el daemon era otro").
+    UpToDate { current: String },
+    /// No se pudo comprobar (típico: sin red o daemon sin versión).
+    Failed,
+}
+
 /// Chequeo de updates contra el manifiesto oficial. Devuelve el chequeo si
 /// hay algo nuevo que descargar (o ya staged pendiente de aplicar).
-fn run_update_check() -> Option<updater::UpdateCheck> {
+fn run_update_check() -> CheckOutcome {
     if !auto_updates_enabled() {
-        return None;
+        return CheckOutcome::Failed;
     }
     let installed = match monitor::installed_version() {
         Some(v) => v,
         None => {
             eprintln!("[launcher] update: daemon sin versión (¿caído?); se reintenta luego.");
-            return None;
+            return CheckOutcome::Failed;
         }
     };
     let current = oldest_component_version(&installed);
@@ -376,24 +401,25 @@ fn run_update_check() -> Option<updater::UpdateCheck> {
                     monitor::wait_for_api_down();
                     let _ = monitor::ensure_daemon_spawned();
                 }
-                return None;
+                return CheckOutcome::UpToDate { current };
             }
-            Some(check)
+            CheckOutcome::Available(check)
         }
         Ok(None) => {
             persist_update_log("Componentes al día.");
-            None
+            CheckOutcome::UpToDate { current }
         }
         Err(e) => {
             eprintln!("[launcher] update: no se pudo comprobar el manifiesto: {e}");
             persist_update_log(&format!("Falló el chequeo de actualizaciones: {e}"));
-            None
+            CheckOutcome::Failed
         }
     }
 }
 
 /// Descarga + verifica + deja staged. Actualiza `update-status.json` para el front.
-fn run_update_download(check: &updater::UpdateCheck) {
+/// Devuelve true si la versión quedó staged y completa.
+fn run_update_download(check: &updater::UpdateCheck) -> bool {
     use std::sync::{Arc, Mutex};
     let progress = Arc::new(Mutex::new(updater::UpdateProgress::default()));
     // Bomba de progreso para el front: vuelca el estado a disco cada 500ms.
@@ -432,10 +458,12 @@ fn run_update_download(check: &updater::UpdateCheck) {
                 "staged_version": check.latest,
                 "latest": check.latest,
             }));
+            true
         }
         Err(e) => {
             eprintln!("[launcher] update: descarga falló: {e}");
             persist_update_log(&format!("Update falló: {e}"));
+            false
         }
     }
 }
@@ -584,6 +612,9 @@ fn handle_tray_event(ev: tray::TrayEvent) {
         }
         tray::TrayEvent::CheckUpdates => {
             CHECK_REQUESTED.store(true, Ordering::SeqCst);
+            // El chequeo corre en segundo plano; abrir el panel muestra el
+            // progreso en el diálogo del sistema (el tray solo pone globos).
+            open_dashboard();
         }
         tray::TrayEvent::Quit => {
             if monitor::shutdown_daemon() {
@@ -746,9 +777,10 @@ fn background_loop() {
 
         // 5) Chequeo periódico: al arrancar (30s de cortesía para que suba el
         //    daemon) y luego cada 6h, o cuando lo pida el tray/front.
+        let manual = CHECK_REQUESTED.swap(false, Ordering::SeqCst);
         let due = !first_update_check_done && last_update_check.elapsed() >= Duration::from_secs(30)
             || first_update_check_done && last_update_check.elapsed() >= Duration::from_secs(6 * 60 * 60)
-            || CHECK_REQUESTED.swap(false, Ordering::SeqCst);
+            || manual;
         if due && auto_updates_enabled() {
             last_update_check = Instant::now();
             first_update_check_done = true;
@@ -756,24 +788,54 @@ fn background_loop() {
             // descarga en segundo plano y se deja staged: se aplica al
             // próximo arranque del launcher (`apply_pending_at_startup`) o
             // cuando el usuario lo fuerza (web → `update-request.json`).
-            if let Some(check) = run_update_check() {
-                let root = updater::install_root();
-                if !updater::staged_update_is_complete(&root, &check.latest) {
-                    run_update_download(&check);
-                }
-                if let Some(staged) = pending_complete_version() {
-                    if staged == check.latest {
-                        persist_update_log(&format!(
-                            "v{staged} lista: se aplicará al reiniciar o desde Actualizaciones del panel."
-                        ));
-                        write_update_status(&serde_json::json!({
-                            "stage": format!("Lista la versión {staged}"),
-                            "done": true,
-                            "error": null,
-                            "staged_version": staged,
-                            "latest": check.latest,
-                        }));
+            if manual {
+                notify_balloon(true, &update_notify::UpdateNotice::CheckStarted);
+            }
+            match run_update_check() {
+                CheckOutcome::Available(check) => {
+                    let root = updater::install_root();
+                    let mut downloaded =
+                        updater::staged_update_is_complete(&root, &check.latest);
+                    if !downloaded {
+                        downloaded = run_update_download(&check);
+                        if !downloaded {
+                            notify_balloon(
+                                manual,
+                                &update_notify::UpdateNotice::DownloadFailed {
+                                    version: check.latest.clone(),
+                                },
+                            );
+                        }
                     }
+                    if downloaded {
+                        if let Some(staged) = pending_complete_version() {
+                            if staged == check.latest {
+                                persist_update_log(&format!(
+                                    "v{staged} lista: se aplicará al reiniciar o desde Actualizaciones del panel."
+                                ));
+                                write_update_status(&serde_json::json!({
+                                    "stage": format!("Lista la versión {staged}"),
+                                    "done": true,
+                                    "error": null,
+                                    "staged_version": staged,
+                                    "latest": check.latest,
+                                }));
+                                notify_balloon(
+                                    manual,
+                                    &update_notify::UpdateNotice::StagedReady { version: staged },
+                                );
+                            }
+                        }
+                    }
+                }
+                CheckOutcome::UpToDate { current } => {
+                    notify_balloon(
+                        manual,
+                        &update_notify::UpdateNotice::UpToDate { current },
+                    );
+                }
+                CheckOutcome::Failed => {
+                    notify_balloon(manual, &update_notify::UpdateNotice::CheckFailed);
                 }
             }
         }
@@ -873,6 +935,9 @@ fn main() {
     #[cfg(windows)]
     {
         let (rx, tray_ctl) = tray::start_tray();
+        // El hilo de fondo avisa por globos: fija el notificador ya (los
+        // globos usan el HWND del tray; sin icono son no-op).
+        let _ = NOTIFIER.set(tray_ctl.notifier());
         let mut tray_ctl = Some(tray_ctl);
         if minimized {
             eprintln!("[launcher] arranque minimizado: solo tray.");

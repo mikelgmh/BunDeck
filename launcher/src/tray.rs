@@ -50,11 +50,39 @@ fn menu_event(command: usize) -> Option<TrayEvent> {
     }
 }
 
+/// Avisos transitorios (globos) junto al icono del tray.
+#[derive(Clone, Copy)]
+pub struct TrayNotifier {
+    hwnd_raw: isize,
+}
+
+impl TrayNotifier {
+    /// Globo informativo ("buscando…", "al día", "lista", errores).
+    /// Sin HWND (no-Windows o icono no creado) no hace nada.
+    pub fn balloon(&self, title: &str, body: &str) {
+        #[cfg(windows)]
+        imp::balloon(self.hwnd_raw, title, body);
+        #[cfg(not(windows))]
+        let _ = (title, body);
+    }
+}
+
 /// Control para apagar el hilo del tray de forma limpia.
 pub struct TrayCtl {
     hwnd_raw: isize,
     thread: Option<std::thread::JoinHandle<()>>,
     shutdown_msg: u32,
+}
+
+impl TrayCtl {
+    /// Notificador de globos (avisos transitorios junto al icono).
+    /// `Copy + Send`: se puede compartir con el hilo de fondo. Sin HWND
+    /// (no-Windows o icono no creado) los globos son no-op.
+    pub fn notifier(&self) -> TrayNotifier {
+        TrayNotifier {
+            hwnd_raw: self.hwnd_raw,
+        }
+    }
 }
 
 impl TrayCtl {
@@ -91,8 +119,8 @@ mod imp {
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Shell::{
-        Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
-        NOTIFYICONDATAW,
+        Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO,
+        NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
     };
     use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -110,6 +138,37 @@ mod imp {
             buf[i] = c;
         }
         buf
+    }
+
+    /// Búfer UTF-16 de tamaño fijo para `NOTIFYICONDATAW` (título 64, texto 256).
+    fn wide_n<const N: usize>(text: &str) -> [u16; N] {
+        let mut buf = [0u16; N];
+        for (i, c) in text.encode_utf16().take(N.saturating_sub(1)).enumerate() {
+            buf[i] = c;
+        }
+        buf
+    }
+
+    /// Globo informativo junto al icono (NIF_INFO). Transitorio y sin
+    /// interacción: vale para "buscando…", "al día", "lista para reiniciar"
+    /// o errores puntuales. Best-effort: nunca falla el llamador.
+    pub(super) fn balloon(hwnd_raw: isize, title: &str, body: &str) {
+        if hwnd_raw == 0 {
+            return;
+        }
+        unsafe {
+            let nid = NOTIFYICONDATAW {
+                cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: HWND(hwnd_raw as *mut _),
+                uID: 1,
+                uFlags: NIF_INFO,
+                szInfo: wide_n(body),
+                szInfoTitle: wide_n(title),
+                dwInfoFlags: NIIF_INFO,
+                ..Default::default()
+            };
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
     }
 
     fn load_icon() -> HICON {
