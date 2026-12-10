@@ -1,3 +1,10 @@
+## [1.44.4](https://github.com/mikelgmh/BunDeck/compare/v1.44.3...v1.44.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **instalacion:** el daemon resuelve el payload versionado desde el shim estable ([99c1599](https://github.com/mikelgmh/BunDeck/commit/99c15995bd4cc5a119befb87f4c7a8025a1b5740))
+
 ## [1.44.3](https://github.com/mikelgmh/BunDeck/compare/v1.44.2...v1.44.3) (2026-12-10)
 
 
