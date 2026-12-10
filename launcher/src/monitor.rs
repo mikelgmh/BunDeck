@@ -683,6 +683,82 @@ fn installed_version_with_agent(agent: &ureq::Agent, url: &str) -> Option<String
     v.get("version")?.as_str().map(|s| s.to_string())
 }
 
+/// Resultado de exigir el frontend embebido tras un update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrontendIndex {
+    /// El embebido sirve `/index.html` con HTML de la app.
+    Served,
+    /// No hay embebido que verificar en este entorno (DEV_MODE: el daemon
+    /// no levanta el servidor de frontend): el caller degrada a solo-API.
+    SkippedDev,
+}
+
+/// Tras la API OK, exige que el frontend embebido sirva `/index.html` con
+/// HTML de la app (regresión v1.44.2: la API respondía pero `web-dist` no
+/// era resoluble y el embebido contestaba 200 con su página de
+/// diagnóstico, así que "API OK" se declaraba éxito).
+/// Reintenta unos segundos: el frontend bindea justo después de la API y
+/// un solo intento podría pillar la ventana de arranque.
+/// En DEV_MODE no hay servidor embebido que sondear: devuelve `SkippedDev`
+/// para degradar a solo-API en vez de brickar el dev-loop.
+pub fn verify_managed_frontend_index() -> Result<FrontendIndex, String> {
+    verify_managed_frontend_index_at(
+        std::env::var("DEV_MODE").as_deref() == Ok("true"),
+        &format!("http://127.0.0.1:{}/index.html", frontend_port()),
+    )
+}
+
+fn verify_managed_frontend_index_at(dev_mode: bool, url: &str) -> Result<FrontendIndex, String> {
+    if dev_mode {
+        return Ok(FrontendIndex::SkippedDev);
+    }
+    let agent: ureq::Agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_millis(800)))
+            .timeout_per_read(Some(Duration::from_millis(800)))
+            .timeout_per_write(Some(Duration::from_millis(800)))
+            .build(),
+    );
+    let mut last_err = String::new();
+    for attempt in 0..6 {
+        match managed_frontend_index_with_agent(&agent, url) {
+            Ok(()) => return Ok(FrontendIndex::Served),
+            Err(reason) => {
+                last_err = reason;
+                if attempt + 1 < 6 {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            }
+        }
+    }
+    Err(last_err)
+}
+
+/// Un solo intento de GET /index.html exigiendo HTML de la app.
+/// `Ok` solo con HTTP 200 y cuerpo con `<html` (la página de diagnóstico
+/// del embebido —"BunDeck Frontend Server … Checked paths:"— también viaja
+/// con 200 pero sin etiqueta html, y un 404/500 es web rota igualmente).
+fn managed_frontend_index_with_agent(agent: &ureq::Agent, url: &str) -> Result<(), String> {
+    let mut res = agent.get(url).call().map_err(|e| match e {
+        ureq::Error::StatusCode(code) => format!("HTTP {code} en /index.html"),
+        other => format!("sin respuesta del frontend ({other})"),
+    })?;
+    let body = res
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("leer /index.html: {e}"))?;
+    if body.contains("BunDeck Frontend Server") {
+        return Err(
+            "sirve la página de diagnóstico (web-dist irresoluble), no la app".to_string(),
+        );
+    }
+    if body.to_lowercase().contains("<html") {
+        Ok(())
+    } else {
+        Err("HTTP 200 sin HTML de la app en /index.html".to_string())
+    }
+}
+
 /// Última release publicada en GitHub. Requiere internet; timeout corto.
 #[derive(Debug, Clone, Default)]
 pub struct LatestRelease {
@@ -1087,6 +1163,120 @@ mod tests {
             None
         );
         malformed_worker.join().expect("fake daemon completed");
+    }
+
+    /// Sirve UNA petición HTTP con el estado/cuerpo dados (para la sonda de
+    /// `/index.html`: se prueba el intento único, sin los reintentos).
+    fn serve_frontend_once(
+        status: &str,
+        content_type: &str,
+        body: &str,
+    ) -> (String, JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback listener");
+        let address = listener.local_addr().expect("read listener address");
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let worker = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept local request");
+            let mut bytes = [0; 2048];
+            let _ = stream.read(&mut bytes);
+            let _ = stream.write_all(response.as_bytes());
+        });
+        (format!("http://{address}/index.html"), worker)
+    }
+
+    #[test]
+    fn embebido_sirve_index_exige_html_de_app() {
+        let agent = test_agent(Duration::from_secs(2));
+        // App real (Astro): 200 + etiqueta html → Ok (también en mayúsculas).
+        for body in [
+            "<!DOCTYPE html><html lang=\"es\"><head></head><body>hola</body></html>",
+            "<HTML><BODY>mayúsculas</BODY></HTML>",
+        ] {
+            let (url, worker) = serve_frontend_once("200 OK", "text/html", body);
+            assert!(
+                managed_frontend_index_with_agent(&agent, &url).is_ok(),
+                "body: {body}"
+            );
+            worker.join().expect("fake frontend completed");
+        }
+        // Regresión v1.44.2: web-dist irresoluble → el embebido responde 200
+        // con su página de diagnóstico (ver daemon/src/server.ts), no la app.
+        let (url, worker) = serve_frontend_once(
+            "200 OK",
+            "text/html",
+            "BunDeck Frontend Server<br>CWD: C:\\x<br><br>Checked paths:<br>C:\\y: false",
+        );
+        let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
+        assert!(err.contains("diagnóstico"), "mensaje útil: {err}");
+        worker.join().expect("fake frontend completed");
+        // 200 con contenido no-HTML (p. ej. JSON) también es web rota.
+        let (url, worker) =
+            serve_frontend_once("200 OK", "application/json", r#"{"ok":true}"#);
+        let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
+        assert!(err.contains("sin HTML"), "mensaje útil: {err}");
+        worker.join().expect("fake frontend completed");
+        // 404/500 del embebido: roto, con el código en el mensaje.
+        for status in ["404 Not Found", "500 Internal Server Error"] {
+            let (url, worker) = serve_frontend_once(status, "text/html", "nope");
+            let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
+            assert!(err.contains("HTTP"), "código en el mensaje: {err}");
+            worker.join().expect("fake frontend completed");
+        }
+    }
+
+    #[test]
+    fn verificacion_degrada_en_dev_y_falla_sin_frontend() {
+        // DEV_MODE: sin tocar red, degradación inmediata a solo-API.
+        assert_eq!(
+            verify_managed_frontend_index_at(true, "http://127.0.0.1:9/index.html"),
+            Ok(FrontendIndex::SkippedDev)
+        );
+        // Puerto cerrado (nada bindeado): tras los reintentos es error. En
+        // prod el mismo proceso sirve API y embebido, así que "API OK +
+        // embebido caído" es web rota, no "no verificable".
+        let err = verify_managed_frontend_index_at(
+            false,
+            &format!("http://127.0.0.1:{}/index.html", pick_free_port()),
+        )
+        .unwrap_err();
+        assert!(err.contains("sin respuesta"), "mensaje útil: {err}");
+    }
+
+    #[test]
+    fn verificacion_embebida_respeta_frontend_port() {
+        let _lock = lock_port_env();
+        let front = pick_free_port();
+        let _env = PortEnvGuard::set(pick_free_port(), pick_free_port(), front);
+        // Sin DEV_MODE hay embebido que verificar: la sonda real lee
+        // FRONTEND_PORT del entorno (patrón save/remove/restore como en
+        // `dev_fallback_por_cwd_no_activo_sin_dev_mode`).
+        let prev_dev = std::env::var("DEV_MODE").ok();
+        std::env::remove_var("DEV_MODE");
+        // El falso embebido sirve UNA petición: bindeado antes de sondear,
+        // el primer intento ya conecta (sin reintentos).
+        let listener =
+            std::net::TcpListener::bind(("127.0.0.1", front)).expect("bind fake frontend");
+        let worker = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept local request");
+            let mut bytes = [0; 2048];
+            let _ = stream.read(&mut bytes);
+            let body = "<!DOCTYPE html><html><body>app</body></html>";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        });
+        let result = verify_managed_frontend_index();
+        match prev_dev {
+            Some(v) => std::env::set_var("DEV_MODE", v),
+            None => std::env::remove_var("DEV_MODE"),
+        }
+        worker.join().expect("fake frontend completed");
+        assert_eq!(result, Ok(FrontendIndex::Served));
     }
 
     #[test]

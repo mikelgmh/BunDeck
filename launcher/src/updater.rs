@@ -1088,8 +1088,9 @@ pub fn backup_database() -> Result<Option<PathBuf>, String> {
 }
 
 /// Activa `version` (debe estar staged): backup DB, apaga daemon, cambia
-/// `active.json`, arranca y verifica. Si el nuevo daemon no responde hace
-/// rollback a la versión anterior.
+/// `active.json`, arranca y verifica (API + frontend embebido). Si el nuevo
+/// daemon no responde con la versión esperada o su frontend no sirve la UI,
+/// hace rollback a la versión anterior.
 pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), String> {
     if !valid_version_name(version) {
         return Err("versión inválida para aplicar actualización".to_string());
@@ -1144,7 +1145,11 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
         for line in boot {
             emit(line);
         }
-        wait_for_api_version(expected)
+        // Orden de verificación: primero la API dice la versión y DESPUÉS
+        // el embebido sirve la UI. "API OK + web rota" (v1.44.2) es fallo y
+        // hace rollback, no éxito.
+        wait_for_api_version(expected)?;
+        verify_frontend_after_api(expected, emit)
     };
     activate_staged_and_verify(&root, version, previous.as_deref(), log, &mut launch_and_wait)
 }
@@ -1240,6 +1245,27 @@ fn wait_for_api_version(expected: &str) -> Result<(), String> {
             "la API responde como v{version}, no como v{expected}"
         )),
         None => Err("la API no respondió con una versión válida".to_string()),
+    }
+}
+
+/// Tras la API OK, exige que el frontend embebido sirva `/index.html` con
+/// HTML de la app. En DEV_MODE no hay embebido que verificar (el daemon lo
+/// desactiva): se degrada a solo-API con aviso, nunca se falla un arranque
+/// que hoy funciona por no poder verificar.
+fn verify_frontend_after_api(
+    expected: &str,
+    log: &mut dyn FnMut(String),
+) -> Result<(), String> {
+    match super::monitor::verify_managed_frontend_index() {
+        Ok(super::monitor::FrontendIndex::Served) => {
+            log(format!("Frontend de {expected} sirve /index.html."));
+            Ok(())
+        }
+        Ok(super::monitor::FrontendIndex::SkippedDev) => {
+            log("DEV_MODE: sin frontend embebido, verificación solo-API.".to_string());
+            Ok(())
+        }
+        Err(reason) => Err(format!("el frontend no sirve /index.html válido ({reason})")),
     }
 }
 
@@ -1820,6 +1846,81 @@ mod tests {
         .unwrap_err();
 
         assert!(error.contains("restaurada 1.0.0"));
+        assert_eq!(
+            attempts,
+            vec!["2.0.0".to_string(), "1.0.0".to_string()]
+        );
+        assert_eq!(active_version(root.path()).as_deref(), Some("1.0.0"));
+        assert!(!pending_update_path(root.path()).exists());
+        assert!(!failed_stage.exists());
+        assert!(log.iter().any(|line| line.contains("revierto")));
+    }
+
+    #[test]
+    fn activa_si_api_y_frontend_confirman_la_nueva_version() {
+        let root = BenchmarkTempDir::new("apply-success");
+        create_complete_stage(root.path(), "1.0.0");
+        create_complete_stage(root.path(), "2.0.0");
+        write_active(root.path(), "1.0.0").unwrap();
+        mark_staged_update_pending(root.path(), "2.0.0").unwrap();
+
+        let mut attempts = Vec::new();
+        let mut log = Vec::new();
+        // API OK + frontend OK (lo que el cierre real devuelve cuando ambas
+        // sondas pasan): la activación es éxito, sin rollback.
+        let mut launch_and_wait = |version: &str, _emit: &mut dyn FnMut(String)| {
+            attempts.push(version.to_string());
+            Ok(())
+        };
+
+        activate_staged_and_verify(
+            root.path(),
+            "2.0.0",
+            Some("1.0.0"),
+            &mut |line| log.push(line),
+            &mut launch_and_wait,
+        )
+        .expect("la activación verificada debe tener éxito");
+
+        assert_eq!(attempts, vec!["2.0.0".to_string()]);
+        assert_eq!(active_version(root.path()).as_deref(), Some("2.0.0"));
+        assert!(!pending_update_path(root.path()).exists());
+        assert!(versions_dir(root.path()).join("2.0.0").is_dir());
+        assert!(log.iter().any(|line| line.contains("en línea")));
+    }
+
+    #[test]
+    fn api_ok_con_frontend_roto_hace_rollback() {
+        let root = BenchmarkTempDir::new("apply-frontend-rollback");
+        create_complete_stage(root.path(), "1.0.0");
+        let failed_stage = create_complete_stage(root.path(), "2.0.0");
+        write_active(root.path(), "1.0.0").unwrap();
+        mark_staged_update_pending(root.path(), "2.0.0").unwrap();
+
+        let mut attempts = Vec::new();
+        let mut log = Vec::new();
+        // Regresión v1.44.2: la API confirma pero el embebido no sirve la UI.
+        // El cierre real lo reporta así (ver verify_frontend_after_api) y la
+        // activación debe fallar con rollback, nunca declarar éxito.
+        let mut launch_and_wait = |version: &str, _emit: &mut dyn FnMut(String)| {
+            attempts.push(version.to_string());
+            if version == "2.0.0" {
+                Err("el frontend no sirve /index.html válido (sirve la página de diagnóstico (web-dist irresoluble), no la app)".to_string())
+            } else {
+                Ok(())
+            }
+        };
+
+        let error = activate_staged_and_verify(
+            root.path(),
+            "2.0.0",
+            Some("1.0.0"),
+            &mut |line| log.push(line),
+            &mut launch_and_wait,
+        )
+        .unwrap_err();
+
+        assert!(error.contains("restaurada 1.0.0"), "rollback visible: {error}");
         assert_eq!(
             attempts,
             vec!["2.0.0".to_string(), "1.0.0".to_string()]
