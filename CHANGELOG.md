@@ -1,3 +1,16 @@
+# [1.46.0](https://github.com/mikelgmh/BunDeck/compare/v1.45.1...v1.46.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **launcher:** verify embedded frontend after API check on update ([af26b70](https://github.com/mikelgmh/BunDeck/commit/af26b7028d3c54602b3bf4ddc03a195241a11232))
+
+
+### Features
+
+* **homeassistant:** acciones dinámicas por dominio y controles visuales en el inspector ([dfc596a](https://github.com/mikelgmh/BunDeck/commit/dfc596a1886617856ea7c3be0f415c793d8680f4))
+* **tuya,tapo:** controles visuales en el inspector como en Home Assistant ([84a96e0](https://github.com/mikelgmh/BunDeck/commit/84a96e0bfeb854d7184c70b07e897eb80e061bbe))
+
 ## [1.45.1](https://github.com/mikelgmh/BunDeck/compare/v1.45.0...v1.45.1) (2026-12-10)
 
 
