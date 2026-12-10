@@ -1407,6 +1407,18 @@ export class PluginLoader {
     try {
       this.broadcaster?.broadcast('plugin.settings', { pluginId: canonicalId }, 'plugins');
     } catch {}
+    // Home Assistant: reconectar el watcher realtime con la nueva config
+    // (baseUrl/token). Best-effort: nunca rompe el guardado de ajustes.
+    if (canonicalId === 'homeassistant') {
+      try {
+        const mod = require('./plugins/homeassistant-watcher') as typeof import('./plugins/homeassistant-watcher');
+        void mod.homeAssistantWatcher?.restart?.().catch(() => {});
+      } catch {
+        try {
+          void (globalThis as any).__bundeckHAWatcher?.restart?.()?.catch?.(() => {});
+        } catch { /* noop */ }
+      }
+    }
     return this.db.getPluginSettings(canonicalId);
   }
 

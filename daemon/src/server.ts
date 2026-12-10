@@ -225,6 +225,23 @@ class BunDeckDaemon {
         console.error('⚠️ Keypad manager failed to init (sigue sin keypads):', e);
       }
 
+      // Home Assistant realtime watcher: WS subscribe_events(state_changed)
+      // + REST fallback. Sin esto los cambios externos (móvil, automatización)
+      // nunca llegaban a `ha_*` hasta la próxima pulsación.
+      try {
+        const { homeAssistantWatcher } = await import('./plugins/homeassistant-watcher');
+        (globalThis as any).__bundeckHAWatcher = homeAssistantWatcher;
+        await homeAssistantWatcher.start();
+        const st = homeAssistantWatcher.getStatus();
+        console.log(
+          st.configured
+            ? `✓ Home Assistant watcher started (${st.tracked} entities tracked)`
+            : '○ Home Assistant watcher idle (no baseUrl/token configured)'
+        );
+      } catch (e) {
+        console.error('⚠️ Home Assistant watcher failed to start (sigue sin realtime):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -553,6 +570,9 @@ class BunDeckDaemon {
   public async stop() {
     try {
       (globalThis as any).__bundeckKeypad?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckHAWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }

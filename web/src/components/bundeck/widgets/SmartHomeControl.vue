@@ -272,7 +272,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   Activity, ArrowDown, ArrowUp, DoorOpen, House, Lightbulb, Lock, LockOpen,
   MapPin, Palette, Play, Pointer, Power, PowerOff, Pause,
@@ -683,6 +683,18 @@ async function readHomeAssistant() {
   }
 }
 
+/** Silent background refresh (poll): never touches busy/message/error. */
+async function readHomeAssistantSilent() {
+  if (!canReadHa.value || !entityId.value || busy.value) return
+  try {
+    const readParams = { ...params.value, action: 'read' }
+    const result = await execute(props.action.type, readParams)
+    readStateFromResult(result)
+  } catch {
+    // Silent by design: polling must not spam the widget on transient errors.
+  }
+}
+
 async function readHueLights() {
   if (!isHueList.value || listBusy.value) return
   listBusy.value = true
@@ -803,9 +815,49 @@ function activateScene() {
   return perform(() => execute())
 }
 
+/**
+ * Fallback polling for Home Assistant entities.
+ * The daemon now pushes realtime updates via WS (subscribe_events), but the
+ * widget keeps a light 15s `read` poll so the hero reading self-heals even if
+ * the socket drops or the daemon runs an older version without the watcher.
+ * Mirrors StreamStudioControl's pollTimer pattern; skipped when hidden.
+ */
+const haPollMs = computed(() => {
+  const raw = Number((params.value as any)?.pollMs ?? (params.value as any)?.updateInterval)
+  if (Number.isFinite(raw) && raw > 0) return Math.min(Math.max(Math.round(raw), 5000), 120_000)
+  return 15_000
+})
+let haPollTimer: ReturnType<typeof setInterval> | undefined
+
+function startHaPolling() {
+  stopHaPolling()
+  if (!canReadHa.value || !entityId.value) return
+  haPollTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return
+    if (busy.value) return
+    void readHomeAssistantSilent()
+  }, haPollMs.value)
+}
+
+function stopHaPolling() {
+  if (haPollTimer) {
+    clearInterval(haPollTimer)
+    haPollTimer = undefined
+  }
+}
+
 onMounted(() => {
   if (canReadHa.value && entityId.value) void readHomeAssistant()
   if (isHueList.value) void readHueLights()
+  startHaPolling()
+})
+
+watch([canReadHa, entityId, haPollMs], () => {
+  startHaPolling()
+})
+
+onUnmounted(() => {
+  stopHaPolling()
 })
 </script>
 
