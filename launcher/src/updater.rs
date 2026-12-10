@@ -233,16 +233,46 @@ impl UpdateProgress {
 // ---------------------------------------------------------------------------
 
 /// Raíz de instalación: `$BUNDECK_INSTALL_DIR` o el directorio del exe.
+/// Si el exe corre desde `versions/<ver>/` (doble clic al launcher
+/// versionado), la raíz real está dos niveles arriba: sin esta normalización
+/// `ensure_versioned_layout` migraría de nuevo y crearía
+/// `versions/<ver>/versions/<ver>/` (issue #6). El override por env se
+/// respeta literal (config explícita).
 pub fn install_root() -> PathBuf {
     if let Ok(d) = std::env::var("BUNDECK_INSTALL_DIR") {
         if !d.trim().is_empty() {
             return PathBuf::from(d);
         }
     }
-    std::env::current_exe()
+    let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .unwrap_or_else(|| PathBuf::from("."))
+        .unwrap_or_else(|| PathBuf::from("."));
+    normalize_install_root(&exe_dir)
+}
+
+/// Normaliza un directorio candidato a raíz: `.../versions/<ver>` → `...`.
+/// `<ver>` debe ser un nombre de versión válido y el padre debe llamarse
+/// `versions` (insensible a mayúsculas: el FS de Windows no distingue).
+/// Cualquier otra forma se devuelve tal cual.
+fn normalize_install_root(exe_dir: &Path) -> PathBuf {
+    let in_versioned_dir = exe_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(valid_version_name)
+        .unwrap_or(false)
+        && exe_dir
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .map(|n| n.eq_ignore_ascii_case("versions"))
+            .unwrap_or(false);
+    if in_versioned_dir {
+        if let Some(root) = exe_dir.parent().and_then(|p| p.parent()) {
+            return root.to_path_buf();
+        }
+    }
+    exe_dir.to_path_buf()
 }
 
 pub fn versions_dir(root: &Path) -> PathBuf {
@@ -1288,6 +1318,13 @@ pub fn ensure_versioned_layout(root: &Path) -> Option<String> {
 }
 
 fn ensure_versioned_layout_at(root: &Path, current: Option<String>) -> Option<String> {
+    // Ya estamos dentro de `versions/<ver>` (p. ej. doble clic al launcher
+    // versionado, issue #6): no hay nada que migrar y hacerlo anidaría
+    // `versions/<ver>/versions/<ver>/`. Defensa en profundidad junto a la
+    // normalización de `install_root()`.
+    if normalize_install_root(root) != root {
+        return None;
+    }
     if active_version(root).is_some() || versions_dir(root).is_dir() {
         return None;
     }
@@ -1711,6 +1748,47 @@ mod tests {
         );
         assert_eq!(active_version(empty.path()).as_deref(), Some("1.31.0"));
         assert!(versions_dir(empty.path()).join("1.31.0").join(daemon_file_name()).is_file());
+    }
+
+    #[test]
+    fn versioned_exe_dir_resolves_to_install_root() {
+        // `.../versions/<ver>/` → `...` (issue #6: doble clic al launcher
+        // versionado no debe tratar su carpeta como raíz).
+        let base = std::env::temp_dir().join("bundeck-root-case");
+        assert_eq!(
+            normalize_install_root(&base.join("versions").join("1.44.2")),
+            base
+        );
+        // Plano, `versions/` suelto o nombre no-versión: sin cambios.
+        assert_eq!(normalize_install_root(&base), base);
+        assert_eq!(
+            normalize_install_root(&base.join("versions")),
+            base.join("versions")
+        );
+        assert_eq!(
+            normalize_install_root(&base.join("versions").join("latest")),
+            base.join("versions").join("latest")
+        );
+        // `versions` en mayúsculas (FS Windows insensible): también normaliza.
+        assert_eq!(
+            normalize_install_root(&base.join("Versions").join("1.44.2")),
+            base
+        );
+    }
+
+    #[test]
+    fn no_remigra_cuando_el_launcher_ya_esta_en_versions() {
+        // Issue #6 (related): ejecutar `versions/<ver>/bundeck-launcher`
+        // directamente anidaba `versions/<ver>/versions/<ver>/`.
+        let root = BenchmarkTempDir::new("already-versioned");
+        let stage = create_complete_stage(root.path(), "1.44.2");
+        write_active(root.path(), "1.44.2").unwrap();
+        // El launcher corre desde el stage: no hay nada que migrar.
+        assert!(ensure_versioned_layout_at(&stage, Some("1.44.2".to_string())).is_none());
+        assert!(!stage.join("versions").exists(), "no debe anidar versions/");
+        assert!(!stage.join("active.json").exists(), "no debe escribir active.json anidado");
+        // Y la normalización apunta a la raíz real para el resto del arranque.
+        assert_eq!(normalize_install_root(&stage), root.path());
     }
 
     #[test]
