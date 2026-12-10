@@ -29,14 +29,14 @@ Automate apps, scripts, OBS, Spotify, Home Assistant, and media. Start at **[bun
 
 Choose your platform. All links resolve to the latest release.
 
-Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + auto-updater, self-contained (no Node, Bun, or admin rights needed). ~150 MB on disk (Windows installer). macOS/Linux ship as managed bundles rather than native installers — same contents, installed by a script. Full steps, sizes, and uninstall: [docs/INSTALL.md](docs/INSTALL.md).
+Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + auto-updater, self-contained (no Node, Bun, or admin rights needed). ~150 MB on disk (Windows installer). Windows ships an installer and macOS a `.dmg`; Linux ships a managed bundle installed by a script. Full steps, sizes, and uninstall: [docs/INSTALL.md](docs/INSTALL.md).
 
 | Windows | macOS | Linux |
 |---|---|---|
-| [**Download BunDeck-Setup.exe**](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe)<br>Per-user install, ~150 MB on disk | [**Download for macOS (Intel x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Zip: `bundeck-v<version>-darwin-x64.zip` → `~/Applications/BunDeck` | [**Download for Linux (x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Zip: `bundeck-v<version>-linux-x64.zip` → `~/.local/share/bundeck` |
+| [**Download BunDeck-Setup.exe**](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe)<br>Per-user install, ~150 MB on disk | [**Download for macOS (Apple Silicon)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>DMG: `BunDeck-v<version>-darwin-arm64.dmg` → drag `BunDeck.app` to `~/Applications` | [**Download for Linux (x64)**](https://github.com/mikelgmh/BunDeck/releases/latest)<br>Zip: `bundeck-v<version>-linux-x64.zip` → `~/.local/share/bundeck` |
 
 - **Windows:** run the installer (no admin needed) — daemon + CLI + launcher + panel, with a system-tray icon.
-- **macOS:** unzip the bundle to `~/Applications/BunDeck` and run `./bundeck-launcher` (Intel-only build for now — on Apple Silicon it runs via Rosetta 2; native arm64 is planned; no `.dmg` yet).
+- **macOS:** open the `.dmg` (Apple Silicon, ARM64 native) and drag `BunDeck.app` to `~/Applications`, then right-click → Open on first launch. Intel Macs: use the `darwin-x64` zip/dmg from the release assets.
 - **Linux:** unzip the bundle to `~/.local/share/bundeck` and run `./bundeck-launcher` (no `.deb` yet). Full commands in [docs/INSTALL.md](docs/INSTALL.md).
 - **Uninstall:** quit from the status window/tray, then remove the app folder plus your data dir — step-by-step in [docs/INSTALL.md](docs/INSTALL.md).
 - **Requirements:** the core needs nothing else (Bun runtime compiled in). Only the optional Spotify login helper needs WebKitGTK system libs on minimal Linux distros — without them it falls back to browser login.
