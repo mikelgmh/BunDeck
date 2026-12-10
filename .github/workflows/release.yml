@@ -51,6 +51,7 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '22'
+        check-latest: true
 
     - name: Install dependencies (Root)
       run: bun install
@@ -140,6 +141,7 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '22'
+        check-latest: true
 
     - name: Install dependencies
       run: bun install
@@ -151,7 +153,9 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         VERSION=""
-        if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+        # push y workflow_dispatch sobre master resuelven la versión real con
+        # dry-run (el dispatch existe para reintentar publicaciones caídas).
+        if [ "${GITHUB_REF}" = "refs/heads/master" ] && { [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; }; then
           if ! bunx semantic-release --dry-run > semantic-release-dry-run.log 2>&1; then
             cat semantic-release-dry-run.log
             exit 1
@@ -228,6 +232,7 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '22'
+        check-latest: true
 
     - name: Use resolved version
       id: version
@@ -392,7 +397,7 @@ jobs:
   release:
     needs: [build, release-version]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: write
 
@@ -411,6 +416,7 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '22'
+        check-latest: true
 
     - name: Install dependencies
       run: bun install
