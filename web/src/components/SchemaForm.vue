@@ -455,9 +455,9 @@
       </template>
       <p v-if="property.description" class="bd-hint">{{ property.description }}</p>
     </div>
-    <div v-if="haPreview" class="bd-fld">
+    <div v-if="payloadPreview" class="bd-fld">
       <span class="bd-lb">{{ es ? 'Se enviará' : 'Will be sent' }}</span>
-      <pre class="bd-mono bd-preview" aria-live="polite">{{ haPreview }}</pre>
+      <pre class="bd-mono bd-preview" aria-live="polite">{{ payloadPreview }}</pre>
     </div>
   </div>
 </template>
@@ -704,9 +704,13 @@ function dynShowMore() {
  *  acción elegida); sin acción elegida no se oculta nada todavía.
  *  Sin entidad seleccionada solo se muestra el campo de entidad. */
 function isPropVisible(propKey: string, property: SchemaProperty): boolean {
-  if (props.pluginId === 'homeassistant' && propKey !== 'entityId') {
-    const entity = String(props.modelValue?.['entityId'] ?? '').trim()
-    if (!entity) return false
+  // Sin elegir el elemento clave (entidad, dispositivo, escena…: el campo
+  // con lista dinámica), solo se muestra ese campo: no hay nada que
+  // configurar todavía (ni acciones ni controles).
+  const dynKey = props.dynamicOptions?.field
+  if (dynKey && propKey !== dynKey) {
+    const v = props.modelValue?.[dynKey]
+    if (v === undefined || v === null || String(v).trim() === '') return false
   }
   const vw = property.visibleWhen
   if (vw && ((vw.domains?.length ?? 0) > 0 || (vw.actions?.length ?? 0) > 0 || (vw.values?.length ?? 0) > 0)) {
@@ -1146,16 +1150,18 @@ const dialKey = (key: string, p: SchemaProperty, e: KeyboardEvent) => {
   }
 }
 
-/** Vista previa del payload HA (solo entidad; sin secretos). */
-const haPreview = computed((): string => {
-  if (props.pluginId !== 'homeassistant' || props.actionId !== 'entity') return ''
+/** Vista previa del payload (formularios con selector dinámico; sin secretos). */
+const payloadPreview = computed((): string => {
+  const dynKey = props.dynamicOptions?.field
+  if (!dynKey) return ''
+  const key = props.modelValue?.[dynKey]
+  if (key === undefined || key === null || String(key).trim() === '') return ''
   const out: Record<string, any> = {}
   for (const [k, v] of Object.entries(props.modelValue ?? {})) {
     if (v === undefined || v === null || v === '') continue
     if (/token|password|secret/i.test(k) || k === 'baseUrl' || k === 'apiKey') continue
     out[k] = v
   }
-  if (!out.entityId) return ''
   return JSON.stringify(out, null, 1)
 })
 

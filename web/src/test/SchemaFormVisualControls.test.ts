@@ -53,12 +53,63 @@ const actionSchema: any = {
   required: ['entityId']
 }
 
+const tuyaSchema: any = {
+  type: 'object',
+  properties: {
+    deviceId: {
+      type: 'string',
+      title: 'ID de dispositivo',
+      ui: { component: 'input', type: 'text', placeholder: 'Ej. vdevo123...' }
+    },
+    action: {
+      type: 'string',
+      title: 'Accion',
+      default: 'toggle',
+      ui: {
+        component: 'chips',
+        options: [
+          { value: 'toggle', label: 'Alternar' },
+          { value: 'on', label: 'Encender' },
+          { value: 'brightness', label: 'Brillo' },
+          { value: 'color', label: 'Color' },
+          { value: 'temperature', label: 'Temperatura' },
+          { value: 'read', label: 'Leer estado' }
+        ]
+      }
+    },
+    brightness: {
+      type: 'integer', title: 'Brillo', minimum: 0, maximum: 100,
+      ui: { component: 'fill-slider', unit: '%' },
+      visibleWhen: { field: 'action', values: ['brightness', 'white'] }
+    },
+    colorHex: {
+      type: 'string', title: 'Color',
+      ui: { component: 'hsl-color' },
+      visibleWhen: { field: 'action', values: ['color'] }
+    },
+    temperature: {
+      type: 'integer', title: 'Temperatura de blanco', minimum: 0, maximum: 1000,
+      ui: { component: 'gradient-slider', gradient: 'linear-gradient(90deg,#ffb45e,#fff3e0,#ffffff,#d8e6ff,#a9c4ff)' },
+      visibleWhen: { field: 'action', values: ['temperature', 'white'] }
+    }
+  },
+  required: ['deviceId']
+}
+
 const haProps = (modelValue: Record<string, any>) => ({
   schema: actionSchema,
   modelValue,
   pluginId: 'homeassistant',
   actionId: 'entity',
-  dynamicOptions: null
+  dynamicOptions: { field: 'entityId', sourceAction: 'entity-list', cacheMs: 30000, forwardParams: [] }
+})
+
+const tuyaProps = (modelValue: Record<string, any>) => ({
+  schema: tuyaSchema,
+  modelValue,
+  pluginId: 'tuya',
+  actionId: 'device',
+  dynamicOptions: { field: 'deviceId', sourceAction: 'device-list', cacheMs: 30000, forwardParams: [] }
 })
 
 describe('SchemaForm controles visuales HA', () => {
@@ -211,6 +262,57 @@ describe('SchemaForm controles visuales HA', () => {
     expect(pre.exists()).toBe(true)
     expect(pre.text()).toContain('"brightness": 180')
     expect(pre.text()).not.toContain('secreto')
+    w.unmount()
+  })
+})
+
+describe('SchemaForm controles visuales Tuya/Tapo', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sin dispositivo no se muestran ni chips ni tarjetas ni vista previa', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const w = mount(SchemaForm, { props: tuyaProps({ deviceId: '', action: '' }) })
+    await flushPromises()
+    expect(w.find('.bd-chips').exists()).toBe(false)
+    expect(w.find('.bd-vcard').exists()).toBe(false)
+    expect(w.find('.bd-preview').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('con dispositivo: chips de acción y slider de brillo con relleno', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const w = mount(SchemaForm, { props: tuyaProps({ deviceId: 'vdevo123', action: 'brightness', brightness: 80 }) })
+    await flushPromises()
+    expect(w.findAll('.bd-chip').map((c) => c.text())).toContain('Brillo')
+    const card = w.find('.bd-vcard')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('80%')
+    await card.find('.bd-fill input').setValue('60')
+    expect(w.emitted('update:modelValue')?.at(-1)?.[0]).toMatchObject({ brightness: 60 })
+    const pre = w.find('.bd-preview')
+    expect(pre.exists()).toBe(true)
+    expect(pre.text()).toContain('"deviceId": "vdevo123"')
+    w.unmount()
+  })
+
+  it('acción color muestra el control HSL unificado y oculta brillo', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const w = mount(SchemaForm, { props: tuyaProps({ deviceId: 'vdevo123', action: 'color', colorHex: '#ff8800' }) })
+    await flushPromises()
+    expect(w.findAll('.bd-sw').length).toBeGreaterThan(0)
+    // Brillo solo vale con brightness/white: oculto con color.
+    expect(w.findAll('.bd-vcard').filter((c) => c.find('.bd-vcard-h strong').text() === 'Brillo')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('temperatura de blanco con pista de gradiente', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const w = mount(SchemaForm, { props: tuyaProps({ deviceId: 'vdevo123', action: 'temperature', temperature: 500 }) })
+    await flushPromises()
+    expect(w.find('.bd-track').exists()).toBe(true)
+    expect(w.text()).toContain('500')
     w.unmount()
   })
 })
