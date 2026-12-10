@@ -220,18 +220,37 @@ function getSimpleIconsModule(): Promise<any> {
 
 /** slug (minúsculas) → icono simple-icons, construido una sola vez. */
 let simpleIconsBySlugCache: Map<string, any> | null = null;
-async function getSimpleIconsBySlug(): Promise<Map<string, any>> {
-  if (simpleIconsBySlugCache) return simpleIconsBySlugCache;
+/** título normalizado (sin espacios/puntuación) → icono. */
+let simpleIconsByTitleCache: Map<string, any> | null = null;
+/** lista para búsqueda por palabra del título (`Chrome` → Google Chrome). */
+let simpleIconsListCache: Array<any> | null = null;
+const normBrandText = (s: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+async function getSimpleIconsIndex(): Promise<{ bySlug: Map<string, any>; byTitle: Map<string, any>; all: Array<any> }> {
+  if (simpleIconsBySlugCache && simpleIconsByTitleCache && simpleIconsListCache) {
+    return { bySlug: simpleIconsBySlugCache, byTitle: simpleIconsByTitleCache, all: simpleIconsListCache };
+  }
   const mod: any = await getSimpleIconsModule();
-  const map = new Map<string, any>();
+  const bySlug = new Map<string, any>();
+  const byTitle = new Map<string, any>();
+  const all: Array<any> = [];
   for (const v of Object.values(mod)) {
     const icon: any = v;
     if (icon && typeof icon.slug === 'string' && typeof icon.path === 'string') {
-      map.set(icon.slug, icon);
+      bySlug.set(String(icon.slug).toLowerCase(), icon);
+      if (typeof icon.title === 'string') {
+        const t = normBrandText(icon.title);
+        if (t && !byTitle.has(t)) byTitle.set(t, icon);
+      }
+      all.push(icon);
     }
   }
-  simpleIconsBySlugCache = map;
-  return map;
+  simpleIconsBySlugCache = bySlug;
+  simpleIconsByTitleCache = byTitle;
+  simpleIconsListCache = all;
+  return { bySlug, byTitle, all };
+}
+async function getSimpleIconsBySlug(): Promise<Map<string, any>> {
+  return (await getSimpleIconsIndex()).bySlug;
 }
 
 /**
@@ -239,20 +258,37 @@ async function getSimpleIconsBySlug(): Promise<Map<string, any>> {
  * - `si:<slug>` (pestaña «Simple Icons» del selector): p. ej. `si:youtube`.
  * - Nombre Lucide de marca eliminada (perfiles antiguos): `Youtube`,
  *   `Twitch`, `Github` → slugs `youtube`, `twitch`, `github`.
+ * - Nombre PascalCase de marca de la pestaña «Iconos» (`Facebook`,
+ *   `Chrome`…): slug, título o palabra del título (`Google Chrome`).
  * Devuelve el `path` SVG (glifo sólido 24×24) o null si no es una marca.
  */
 async function getSimpleIconPath(iconName: string): Promise<string | null> {
-  const siPrefixed = /^si:([a-z0-9]+)$/.exec(iconName.trim());
+  const raw = iconName.trim();
+  const siPrefixed = /^si:([a-z0-9]+)$/.exec(raw);
   const slug = siPrefixed
     ? siPrefixed[1]
     : /^[A-Za-z][A-Za-z0-9]*$/.test(iconName) && /^(youtube|twitch|github)$/i.test(iconName)
       ? iconName.toLowerCase()
       : null;
-  if (!slug) return null;
   try {
-    const map = await getSimpleIconsBySlug();
-    const icon = map.get(slug);
-    return icon && typeof icon.path === 'string' ? icon.path : null;
+    const { bySlug, byTitle, all } = await getSimpleIconsIndex();
+    if (slug) {
+      const icon = bySlug.get(slug);
+      return icon && typeof icon.path === 'string' ? icon.path : null;
+    }
+    // Marca con nombre PascalCase (el lookup Lucide ya falló): probar slug,
+    // título normalizado y palabra suelta del título. Solo minúsculas de
+    // sobra (nombres de 1 letra como `X` se resuelven por Lucide antes).
+    if (/^[A-Z][A-Za-z0-9]*$/.test(raw) && raw.length >= 2) {
+      const low = raw.toLowerCase();
+      const direct = bySlug.get(low) ?? byTitle.get(normBrandText(raw));
+      if (direct && typeof direct.path === 'string') return direct.path;
+      for (const icon of all) {
+        const words = String(icon?.title ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        if (words.includes(low) && typeof icon.path === 'string') return icon.path;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -1395,10 +1431,13 @@ export class StreamDeckDriver {
   ): Promise<boolean> {
     try {
       // Normalizar nombre: ArrowBigDown -> ArrowBigDown, arrow-big-down -> ArrowBigDown
-      // Lucide usa PascalCase en el paquete 'lucide'
+      // Lucide usa PascalCase en el paquete 'lucide'. Además se acepta el
+      // prefijo de alias `Lucide*` que muestra el selector web
+      // (`LucideActivity` -> `Activity`): en el HW no existe como tal.
       const normalized = iconName.replace(/-/g, '').replace(/^./, (c: string) => c.toUpperCase());
+      const stripLucide = (s: string) => s.replace(/^Lucide(?=[A-Z])/, '');
       // También probar con el nombre tal cual
-      const candidates = [iconName, normalized, iconName.replace(/Icon$/, ''), normalized.replace(/Icon$/, '')];
+      const candidates = [iconName, normalized, iconName.replace(/Icon$/, ''), normalized.replace(/Icon$/, ''), stripLucide(iconName), stripLucide(normalized)];
       
       let iconData: any = null;
       let foundName = '';

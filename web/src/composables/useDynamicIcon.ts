@@ -3,6 +3,19 @@ import { simpleIcon } from './useSimpleIcons'
 import { mdiIcon } from './useMdiIcons'
 
 /**
+ * ¿Nombre ofrecible en la pestaña «Iconos» (Lucide)? El Stream Deck físico
+ * solo dibuja el canónico: los alias `Lucide*` duplicados no
+ * (`LucideActivity` cae al texto mientras `Activity` sí pinta).
+ */
+export function isHwSafeLucideName(name: unknown): boolean {
+  return (
+    typeof name === 'string' &&
+    /^[A-Z][A-Za-z0-9]*$/.test(name) &&
+    !/^Lucide(?=[A-Z])/.test(name)
+  )
+}
+
+/**
  * Iconos Lucide por nombre dinámico (el nombre viene de datos: tecla, plugin...).
  *
  * Un `import * as LucideIcons from 'lucide-vue-next'` en un componente del
