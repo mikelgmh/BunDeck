@@ -244,7 +244,7 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
     modelValue: { entityId },
     pluginId: 'homeassistant',
     actionId: 'entity',
-    dynamicOptions: null
+    dynamicOptions: { field: 'entityId', sourceAction: 'entity-list', cacheMs: 30000, forwardParams: [] }
   })
 
   it('muestra solo los campos del dominio (metadata visibleWhen)', async () => {
