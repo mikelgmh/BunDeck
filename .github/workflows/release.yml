@@ -8,6 +8,9 @@ concurrency:
   cancel-in-progress: false
 
 on:
+  # Disparo manual (p.ej. para republicar tras un run obsoleto por doble
+  # push a master). El push a master sigue siendo la vía normal de release.
+  workflow_dispatch:
   push:
     branches: [ master ]
     paths-ignore:
