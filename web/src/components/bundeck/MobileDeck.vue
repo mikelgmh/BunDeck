@@ -6,7 +6,7 @@
       <header class="bd-deck-use-head">
         <h1>{{ layout?.name ?? t('bd.deckLayouts') }}</h1>
       </header>
-      <DeckUseView v-if="layout" :layout="layout" @widget-press="onPress" />
+      <DeckUseView v-if="layout" :layout="layout" :executing-ids="[...busyIds]" @widget-press="onPress" />
       <p v-else class="bd-hint" data-cy="bd-mobile-empty">{{ t('bd.deckEmpty') }}</p>
       <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
     </main>
@@ -24,6 +24,7 @@ import { getOrCreateDeviceId } from '../../utils/sessionRouting'
 const { t } = useI18nStore()
 const { layouts } = useDeckLayouts()
 const error = ref('')
+const busyIds = ref<string[]>([])
 
 const queryLayoutId = (): string | null => {
   try {
@@ -46,6 +47,10 @@ const onPress = async (widget: DeckWidget) => {
   if (widget.kind !== 'action') return
   const pos = widget.buttonPosition
   if (pos === null || pos === undefined) return
+  // Bloqueo por widget: la re-pulsación se ignora hasta completar el POST
+  // (el daemon ejecuta el flujo entero antes de responder).
+  if (busyIds.value.includes(widget.id)) return
+  busyIds.value.push(widget.id)
   pressFeedback('click')
   try {
     const base = `${window.location.protocol}//${window.location.hostname}:3001/api/v1`
@@ -62,6 +67,9 @@ const onPress = async (widget: DeckWidget) => {
     })
   } catch (e) {
     error.value = String((e as Error)?.message ?? e)
+  } finally {
+    const i = busyIds.value.indexOf(widget.id)
+    if (i > -1) busyIds.value.splice(i, 1)
   }
 }
 

@@ -11,7 +11,7 @@ import {
   getStoredLanSession, setStoredLanSession, clearStoredLanSession,
   isLanDeniedError, LAN_DENIED_CODE,
 } from '../utils/lanInvite'
-import { ensurePressMirror, pressExtraCount } from './usePressActions'
+import { ensurePressMirror, getActionsForKind, pressExtraCount, setActionsForKind } from './usePressActions'
 import { resolvePageSize } from './useDevices'
 import { CONTROL_COMPONENTS, findActionAdata } from './useActionPresentation'
 import {
@@ -28,6 +28,7 @@ import {
 } from '../utils/wsIncremental'
 import { getOrCreateDeviceId, deviceDefaultName, isNavigationForMe, isBroadcastNav } from '../utils/sessionRouting'
 import { setVarPushSender } from './useVars'
+import { createRemoteBusy } from './useRemoteBusy'
 import type { ActionType, ButtonData, ProfileData, PageData, ButtonEntity } from '../types/streamdeck'
 
 /** Icono Lucide por defecto para teclas recién creadas (nombre PascalCase,
@@ -110,6 +111,9 @@ export function useStreamDeck() {
   const gridRows = ref(3)
   const selectedButton = ref<number | null>(null)
   const executingButtons = ref<number[]>([])
+  // Ocupación remota (button-lock cruzado): flujos que otro dispositivo
+  // ejecuta en la página actual (vía eventos WS flow.started/finished).
+  const remoteBusy = createRemoteBusy(() => currentPage.value?.id ?? null)
 
   // Dynamic button values for real-time updates (any plugin with dynamic actions)
   const dynamicButtonValues = ref(new Map<number, any>())
@@ -911,6 +915,9 @@ export function useStreamDeck() {
       case 'connected':
         console.log('🔗 WebSocket connected:', message.payload)
         if (message.payload?.clientId) clientId.value = message.payload.clientId
+        // Reconexión: los runs remotos previos son historia (sus finished ya
+        // no llegarán); se limpia el spinner cruzado.
+        remoteBusy.reset()
         if (message.payload?.lanAuthRequired && !getTunnelToken()) {
           // El socket queda en cuarentena hasta un `hello` con invitación.
           console.warn('🔒 WS en cuarentena: falta invitación LAN (?invite= del QR)')
@@ -939,6 +946,8 @@ export function useStreamDeck() {
         }
         if (message.payload?.clientId) clientId.value = message.payload.clientId
         if (message.payload?.deviceId) deviceId.value = message.payload.deviceId
+        // Hola fresco: limpia el spinner cruzado (runs de la sesión anterior).
+        remoteBusy.reset()
         if (message.payload?.lanSessionToken && typeof message.payload.lanSessionToken === 'string') {
           lanSession.value = message.payload.lanSessionToken
           setStoredLanSession(message.payload.lanSessionToken)
@@ -1105,6 +1114,14 @@ export function useStreamDeck() {
         break
       case 'action.finished':
         // Remove executing state after action completes
+        break
+      case 'flow.started':
+      case 'flow.finished':
+      case 'flow.error':
+        // Spinner cruzado (button-lock): otro dispositivo ejecuta un flujo
+        // en la página actual → la tecla se marca ocupada (y bloqueada)
+        // hasta que el daemon emite finished/error.
+        remoteBusy.onFlowEvent(message)
         break
       case 'action.error': {
         // Error de ejecución (daemon): toast visible (antes se descartaba).
@@ -1973,7 +1990,8 @@ export function useStreamDeck() {
   const executeButton = async (position: number) => {
     const button = getButton(position)
     if (!button?.data?.actions?.length) return
-
+    // Bloqueo por tecla (igual que el engine): la re-pulsación se ignora.
+    if (executingButtons.value.includes(position)) return
     executingButtons.value.push(position)
 
     // Un solo round-trip por botón (`POST /actions/execute-many`): por el
@@ -2039,10 +2057,8 @@ export function useStreamDeck() {
       }
       console.error('Failed to execute button:', error)
     } finally {
-      setTimeout(() => {
-        const index = executingButtons.value.indexOf(position)
-        if (index > -1) executingButtons.value.splice(index, 1)
-      }, 500)
+      const index = executingButtons.value.indexOf(position)
+      if (index > -1) executingButtons.value.splice(index, 1)
     }
   }
 
@@ -2223,23 +2239,30 @@ export function useStreamDeck() {
   }
 
   // Action management functions
+  // OJO: todas las escrituras de la lista de clic pasan por
+  // setActionsForKind (mantiene `actions[]` y `pressActions.click` como
+  // espejos). Escribir solo `actions[]` y normalizar con ensurePressMirror
+  // NO vale: el espejo prefiere `pressActions.click` cuando no está vacío y
+  // resucitaría la lista anterior, descartando la edición en silencio
+  // (añadir 2ª acción, borrar, reordenar o editar parámetros no hacía nada).
   const addAction = (type: string) => {
     const newAction = createAction(type)
 
     // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: [...buttonConfig.value.actions, newAction]
-    })
+    buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', [
+      ...getActionsForKind(buttonConfig.value, 'click'),
+      newAction
+    ])
     bumpConfigVersion()
   }
 
   const removeAction = (index: number) => {
     // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: buttonConfig.value.actions.filter((_, i) => i !== index)
-    })
+    buttonConfig.value = setActionsForKind(
+      buttonConfig.value,
+      'click',
+      getActionsForKind(buttonConfig.value, 'click').filter((_, i) => i !== index)
+    )
     bumpConfigVersion()
   }
 
@@ -2261,10 +2284,9 @@ export function useStreamDeck() {
     const position = button.position
 
     // Crear el config actualizado con las acciones reordenadas
-    const updatedConfig = ensurePressMirror({
-      ...buttonConfig.value,
-      actions: newOrderedActions
-    })
+    // (setActionsForKind mantiene el espejo actions[]/pressActions.click;
+    // ver nota en addAction).
+    const updatedConfig = setActionsForKind(buttonConfig.value, 'click', newOrderedActions)
 
     try {
       const mutationId = trackMutation(newMutationId())
@@ -2307,7 +2329,7 @@ export function useStreamDeck() {
   }
 
   const updateActionParameter = (actionIndex: number, paramKey: string, value: any) => {
-    const actions = [...buttonConfig.value.actions]
+    const actions = [...getActionsForKind(buttonConfig.value, 'click')]
     actions[actionIndex] = {
       ...actions[actionIndex],
       parameters: {
@@ -2315,11 +2337,9 @@ export function useStreamDeck() {
         [paramKey]: value
       }
     }
-    // Crear nuevo objeto para disparar reactividad
-    buttonConfig.value = ensurePressMirror({
-      ...buttonConfig.value,
-      actions
-    })
+    // Crear nuevo objeto para disparar reactividad (con espejo click
+    // sincronizado; ver nota en addAction).
+    buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
     bumpConfigVersion()
   }
 
@@ -3385,6 +3405,8 @@ export function useStreamDeck() {
     selectedButtonId,
     getEditingButton,
     executingButtons,
+    remoteBusyPositions: remoteBusy.positions,
+    isRemoteBusy: remoteBusy.isBusy,
     buttonConfig,
     buttonConfigVersion,
     bumpConfigVersion,

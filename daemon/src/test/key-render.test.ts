@@ -122,6 +122,30 @@ describe('generateButtonImage', () => {
     }
   });
 
+  it('alias `Lucide*` del selector web se dibujan (strip al canónico)', async () => {
+    const d = new StreamDeckDriver();
+    for (const icon of ['LucideActivity', 'LucideZap']) {
+      const buf = await d.generateButtonImage(
+        { icon, backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
+        72,
+      );
+      expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
+    }
+  });
+
+  it('marcas PascalCase de la pestaña Iconos se dibujan vía slug/título', async () => {
+    const d = new StreamDeckDriver();
+    // Slug directo (facebook), título exacto (Instagram) y palabra del
+    // título (Chrome -> Google Chrome).
+    for (const icon of ['Facebook', 'Instagram', 'Chrome']) {
+      const buf = await d.generateButtonImage(
+        { icon, backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
+        72,
+      );
+      expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
+    }
+  });
+
   it('icono desconocido sin label: sin tinta (no inventa nada)', async () => {
     const d = new StreamDeckDriver();
     const buf = await d.generateButtonImage(
