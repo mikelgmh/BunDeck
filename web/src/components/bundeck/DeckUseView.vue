@@ -15,7 +15,6 @@
         :key="w.id"
         :widget="w"
         :readonly="true"
-        :executing="executingIds.includes(w.id)"
         @action-press="(widget) => $emit('widget-press', widget)"
       />
     </div>
@@ -28,14 +27,12 @@ import type { DeckLayout, DeckWidget } from '../../composables/useDeckLayouts'
 
 interface Props {
   layout: DeckLayout
-  /** Ids de widgets con ejecución en curso (spinner + bloqueo). */
-  executingIds?: string[]
 }
 
 interface Emits {
   (e: 'widget-press', widget: DeckWidget): void
 }
 
-const props = withDefaults(defineProps<Props>(), { executingIds: () => [] })
+defineProps<Props>()
 defineEmits<Emits>()
 </script>

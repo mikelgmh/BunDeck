@@ -118,23 +118,6 @@
 .bundeck .bd-ibtn:hover { background: var(--bd-sf); color: var(--bd-ink); }
 .bundeck .bd-spin, .bundeck .bd-spin svg { animation: bd-rot 1s linear infinite; transform-origin: center; transform-box: fill-box; }
 @keyframes bd-rot { to { transform: rotate(360deg); } }
-/* Spinner de tecla en ejecución: aro superpuesto abajo-centro, no tapa el icono. */
-.bundeck .bd-spinner {
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  width: 18px;
-  height: 18px;
-  margin-left: -9px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-top-color: #fff;
-  animation: bd-rot 0.8s linear infinite;
-  pointer-events: none;
-}
-/* El icono/Ellipsis girando heredado convive: el aro manda sobre el bd-hit. */
-/* Tecla bloqueada: el clic no entra (disabled), pero se mantiene el aspecto. */
-.bundeck .bd-key:disabled { cursor: wait; }
 
 /* â Layout principal â */
 .bundeck main.bd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--bd-lw) 1fr var(--bd-rw); }

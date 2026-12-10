@@ -31,7 +31,6 @@
         :widget="w"
         :selected="w.id === selectedWidgetId"
         :readonly="readonly"
-        :executing="executingIds.includes(w.id)"
         :data-swapy-item="`item-${w.id}`"
         :data-swapy-slot="`slot-${w.id}`"
         @action-press="(ww) => $emit('widget-press', ww)"
@@ -77,8 +76,6 @@ interface Props {
   layout: DeckLayout
   selectedWidgetId?: string | null
   readonly?: boolean
-  /** Ids de widgets con ejecución en curso (spinner + bloqueo). */
-  executingIds?: string[]
 }
 
 interface Emits {
@@ -91,7 +88,7 @@ interface Emits {
   (e: 'widget-drop-new', kind: string, cell: number): void
 }
 
-const props = withDefaults(defineProps<Props>(), { selectedWidgetId: null, readonly: false, executingIds: () => [] })
+const props = withDefaults(defineProps<Props>(), { selectedWidgetId: null, readonly: false })
 const emit = defineEmits<Emits>()
 
 const container = ref<HTMLElement | null>(null)
