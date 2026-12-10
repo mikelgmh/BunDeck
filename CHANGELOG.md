@@ -1,3 +1,10 @@
+## [1.45.1](https://github.com/mikelgmh/BunDeck/compare/v1.45.0...v1.45.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **launcher:** resolve install root when running from versions/<ver> ([6e8815d](https://github.com/mikelgmh/BunDeck/commit/6e8815d73c751b6fbfb0628a33d466af6a0ccf78)), closes [#6](https://github.com/mikelgmh/BunDeck/issues/6)
+
 # [1.45.0](https://github.com/mikelgmh/BunDeck/compare/v1.44.4...v1.45.0) (2026-12-10)
 
 
