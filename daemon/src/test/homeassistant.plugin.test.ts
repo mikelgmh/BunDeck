@@ -52,7 +52,7 @@ describe('HomeAssistantPlugin manifest', () => {
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('homeassistant')
         expect(manifest.name).toBe('Home Assistant')
-        expect(manifest.version).toBe('2.2.3')
+        expect(manifest.version).toBe('2.3.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('http')
         expect(manifest.permissions).toContain('network')
@@ -90,12 +90,14 @@ describe('HomeAssistantPlugin manifest', () => {
         expect(typeof manifest.instructions).toBe('string')
 
         const entity = manifest.actions.find((a: any) => a.id === 'entity')
-        expect(entity.schema.properties.action.enum).toEqual(['toggle', 'on', 'off', 'open', 'close', 'stop', 'set-position', 'activate', 'trigger', 'set-climate', 'read'])
+        expect(entity.schema.properties.action.enum).toEqual(['toggle', 'on', 'off', 'press', 'open', 'close', 'stop', 'set-position', 'set-tilt', 'activate', 'trigger', 'set-climate', 'lock', 'unlock', 'open-lock', 'media-play', 'media-pause', 'media-stop', 'media-next', 'media-prev', 'media-volume', 'media-mute', 'media-unmute', 'vacuum-start', 'vacuum-pause', 'vacuum-stop', 'vacuum-home', 'vacuum-locate', 'vacuum-spot', 'set-fan', 'set-humidity', 'set-value', 'increment', 'decrement', 'reset-counter', 'select-option', 'select-next', 'select-prev', 'set-text', 'set-datetime', 'timer-start', 'timer-pause', 'timer-cancel', 'timer-finish', 'alarm-home', 'alarm-away', 'alarm-night', 'alarm-disarm', 'alarm-trigger', 'read'])
         expect(entity.schema.properties.action.default).toBe('toggle')
         expect(entity.schema.properties.brightness.maximum).toBe(255)
         expect(entity.schema.properties.brightness.minimum).toBe(0)
         expect(entity.schema.properties.colorTemp).toBeDefined()
+        expect(entity.schema.properties.color).toBeDefined()
         expect(entity.schema.properties.position.maximum).toBe(100)
+        expect(entity.schema.properties.tilt).toBeDefined()
         expect(entity.schema.properties.hvacMode).toBeDefined()
         expect(entity.dynamic).toBe(true)
 
@@ -105,10 +107,23 @@ describe('HomeAssistantPlugin manifest', () => {
         expect(manifest.actions.some((a: any) => a.id === entity.optionsFrom.sourceAction)).toBe(true)
         expect(HomeAssistantPlugin.supportedActionsFor('light')).toEqual(['toggle', 'on', 'off', 'read'])
         expect(HomeAssistantPlugin.supportedActionsFor('cover')).toContain('set-position')
+        expect(HomeAssistantPlugin.supportedActionsFor('cover')).toContain('set-tilt')
+        expect(HomeAssistantPlugin.supportedActionsFor('cover')).not.toContain('on')
         expect(HomeAssistantPlugin.supportedActionsFor('scene')).toEqual(['activate', 'read'])
-        expect(HomeAssistantPlugin.supportedActionsFor('automation')).toEqual(['trigger', 'read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('automation')).toEqual(['trigger', 'on', 'off', 'toggle', 'read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('button')).toEqual(['press', 'read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('input_button')).toEqual(['press', 'read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('lock')).toEqual(['lock', 'unlock', 'open-lock', 'read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('vacuum')).toContain('vacuum-start')
+        expect(HomeAssistantPlugin.supportedActionsFor('media_player')).toContain('media-play')
+        expect(HomeAssistantPlugin.supportedActionsFor('input_number')).toContain('set-value')
+        expect(HomeAssistantPlugin.supportedActionsFor('input_select')).toContain('select-option')
+        expect(HomeAssistantPlugin.supportedActionsFor('counter')).toContain('reset-counter')
+        expect(HomeAssistantPlugin.supportedActionsFor('timer')).toContain('timer-start')
+        expect(HomeAssistantPlugin.supportedActionsFor('alarm_control_panel')).toContain('alarm-disarm')
         expect(HomeAssistantPlugin.supportedActionsFor('climate')).toEqual(['set-climate', 'read'])
         expect(HomeAssistantPlugin.supportedActionsFor('sensor')).toEqual(['read'])
+        expect(HomeAssistantPlugin.supportedActionsFor('fan')).toContain('set-fan')
     })
 
     test('handlers registrados para entity + entity-list + 9 alias', () => {
@@ -146,25 +161,32 @@ describe('HomeAssistantPlugin manifest', () => {
     test('tabla dominio→campos y visibleWhen del schema (fallback: desconocido = todo)', async () => {
         const { HA_DOMAIN_FIELDS, visibleFieldsForDomain } = await import('../plugins/homeassistant.plugin')
         expect(HA_DOMAIN_FIELDS).toMatchObject({
-            light: ['brightness', 'colorTemp'],
-            cover: ['position'],
-            climate: ['hvacMode', 'temperature']
+            light: ['brightness', 'color', 'colorTemp', 'transition'],
+            cover: ['position', 'tilt'],
+            climate: ['hvacMode', 'temperature'],
+            fan: ['percentage', 'presetMode'],
+            media_player: ['volume']
         })
         expect(HA_DOMAIN_FIELDS.sensor).toEqual([])
-        expect(visibleFieldsForDomain('light.salon')).toEqual(['brightness', 'colorTemp'])
-        expect(visibleFieldsForDomain('cover')).toEqual(['position'])
+        expect(HA_DOMAIN_FIELDS.button).toEqual([])
+        expect(visibleFieldsForDomain('light.salon')).toEqual(['brightness', 'color', 'colorTemp', 'transition'])
+        expect(visibleFieldsForDomain('cover')).toEqual(['position', 'tilt'])
         expect(visibleFieldsForDomain('climate.salon')).toEqual(['hvacMode', 'temperature'])
         expect(visibleFieldsForDomain('sensor.t')).toEqual([])
+        expect(visibleFieldsForDomain('button.x')).toEqual([])
         // Fallback sensato: dominios desconocidos o sin entidad muestran todo.
-        expect(visibleFieldsForDomain('fan.techo')).toBeNull()
+        expect(visibleFieldsForDomain('cafemaker.x')).toBeNull()
         expect(visibleFieldsForDomain('')).toBeNull()
         const { plugin } = makePlugin()
         const props = plugin.getManifest().actions.find((a: any) => a.id === 'entity').schema.properties
-        expect(props.brightness.visibleWhen).toEqual({ field: 'entityId', domains: ['light'] })
-        expect(props.colorTemp.visibleWhen).toEqual({ field: 'entityId', domains: ['light'] })
-        expect(props.position.visibleWhen).toEqual({ field: 'entityId', domains: ['cover'] })
-        expect(props.hvacMode.visibleWhen).toEqual({ field: 'entityId', domains: ['climate'] })
-        expect(props.temperature.visibleWhen).toEqual({ field: 'entityId', domains: ['climate'] })
+        expect(props.brightness.visibleWhen).toEqual({ field: 'entityId', domains: ['light'], actions: ['on', 'toggle'] })
+        expect(props.color.visibleWhen).toEqual({ field: 'entityId', domains: ['light'], actions: ['on', 'toggle'] })
+        expect(props.colorTemp.visibleWhen).toEqual({ field: 'entityId', domains: ['light'], actions: ['on', 'toggle'] })
+        expect(props.position.visibleWhen).toEqual({ field: 'entityId', domains: ['cover'], actions: ['set-position'] })
+        expect(props.tilt.visibleWhen).toEqual({ field: 'entityId', domains: ['cover'], actions: ['set-tilt'] })
+        expect(props.hvacMode.visibleWhen).toEqual({ field: 'entityId', domains: ['climate'], actions: ['set-climate'] })
+        expect(props.temperature.visibleWhen).toEqual({ field: 'entityId', domains: ['climate'], actions: ['set-climate'] })
+        expect(props.volume.visibleWhen).toEqual({ field: 'entityId', domains: ['media_player'], actions: ['media-volume'] })
         expect(props.entityId.visibleWhen).toBeUndefined()
         expect(props.action.visibleWhen).toBeUndefined()
     })
@@ -376,7 +398,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(byId['cover.salon'].actions).toContain('set-position')
             expect(byId['climate.salon'].actions).toEqual(['set-climate', 'read'])
             expect(byId['scene.noche'].actions).toEqual(['activate', 'read'])
-            expect(byId['automation.x'].actions).toEqual(['trigger', 'read'])
+            expect(byId['automation.x'].actions).toEqual(['trigger', 'on', 'off', 'toggle', 'read'])
             expect(byId['sensor.t'].state).toBe('21.5')
             expect(byId['sensor.t'].actions).toEqual(['read'])
             // Ordenadas por entity_id y sin token en logs.
@@ -484,6 +506,131 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             )
             const dumped = JSON.stringify(logs)
             expect(dumped).not.toContain(secret)
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('button press llama a button/press (los botones no tienen on/off)', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async (req) => {
+            const url = new URL(req.url)
+            if (url.pathname === '/api/states/button.timbre') {
+                return Response.json({ entity_id: 'button.timbre', state: '2026-12-10T10:00:00+00:00' })
+            }
+            return Response.json([])
+        })
+        try {
+            const { plugin } = makePlugin()
+            const h = plugin.getActionHandlers().get('entity')!
+            const creds = { baseUrl, token: 'tok' }
+            const result = await h({ ...creds, entityId: 'button.timbre', action: 'press' }, {})
+            expect(result.success).toBe(true)
+            expect(result.service).toBe('button.press')
+            expect(requests.find((r) => r.path === '/api/services/button/press')).toBeDefined()
+            // on/off en un botón: error dirigido, no 400 de HA.
+            await expect(h({ ...creds, entityId: 'button.timbre', action: 'on' }, {})).rejects.toThrow(/no vale|button|press/i)
+            await expect(h({ ...creds, entityId: 'input_button.x', action: 'toggle' }, {})).rejects.toThrow(/press/i)
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('lock, media, vacuum y fan usan sus servicios propios', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async (req) => {
+            const url = new URL(req.url)
+            if (url.pathname.startsWith('/api/states/')) {
+                return Response.json({ entity_id: url.pathname.split('/').pop(), state: 'on' })
+            }
+            return Response.json([])
+        })
+        try {
+            const { plugin } = makePlugin()
+            const h = plugin.getActionHandlers().get('entity')!
+            const creds = { baseUrl, token: 'tok' }
+            await h({ ...creds, entityId: 'lock.puerta', action: 'lock', code: '1234' }, {})
+            await h({ ...creds, entityId: 'lock.puerta', action: 'unlock' }, {})
+            await h({ ...creds, entityId: 'media_player.salon', action: 'media-play' }, {})
+            await h({ ...creds, entityId: 'media_player.salon', action: 'media-volume', volume: 40 }, {})
+            await h({ ...creds, entityId: 'vacuum.roomba', action: 'vacuum-home' }, {})
+            await h({ ...creds, entityId: 'fan.techo', action: 'set-fan', percentage: 50 }, {})
+            await h({ ...creds, entityId: 'input_number.nivel', action: 'set-value', value: 3 }, {})
+            await h({ ...creds, entityId: 'input_select.modo', action: 'select-option', option: 'eco' }, {})
+            await h({ ...creds, entityId: 'input_text.nota', action: 'set-text', textValue: 'hola' }, {})
+            await h({ ...creds, entityId: 'timer.cocina', action: 'timer-start' }, {})
+            await h({ ...creds, entityId: 'alarm_control_panel.casa', action: 'alarm-disarm', code: '1234' }, {})
+            const paths = requests.map((r) => r.path)
+            expect(paths).toContain('/api/services/lock/lock')
+            expect(paths).toContain('/api/services/lock/unlock')
+            expect(paths).toContain('/api/services/media_player/media_play')
+            expect(paths).toContain('/api/services/media_player/volume_set')
+            expect(paths).toContain('/api/services/vacuum/return_to_base')
+            expect(paths).toContain('/api/services/fan/set_percentage')
+            expect(paths).toContain('/api/services/input_number/set_value')
+            expect(paths).toContain('/api/services/input_select/select_option')
+            expect(paths).toContain('/api/services/input_text/set_value')
+            expect(paths).toContain('/api/services/timer/start')
+            expect(paths).toContain('/api/services/alarm_control_panel/alarm_disarm')
+            const vol = requests.find((r) => r.path === '/api/services/media_player/volume_set')
+            expect(vol!.body).toMatchObject({ volume_level: 0.4 })
+            // Volumen fuera de rango: error antes de llamar a HA.
+            await expect(h({ ...creds, entityId: 'media_player.salon', action: 'media-volume', volume: 500 }, {})).rejects.toThrow(/volumen/i)
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('parámetros fuera de ámbito se rechazan con error dirigido (no 400)', async () => {
+        const { server, baseUrl } = startFakeHA(() => Response.json([]))
+        try {
+            const { plugin } = makePlugin()
+            const h = plugin.getActionHandlers().get('entity')!
+            const creds = { baseUrl, token: 'tok' }
+            // Brillo en un botón: antes era un 400 críptico de HA.
+            await expect(h({ ...creds, entityId: 'button.timbre', action: 'press', brightness: 200 }, {})).rejects.toThrow(/brillo/i)
+            // Posición fuera de cover/set-position.
+            await expect(h({ ...creds, entityId: 'light.salon', action: 'on', position: 50 }, {})).rejects.toThrow(/posición/i)
+            // Tilt sin set-tilt.
+            await expect(h({ ...creds, entityId: 'cover.salon', action: 'open', tilt: 10 }, {})).rejects.toThrow(/inclinación/i)
+            // Color con formato inválido.
+            await expect(h({ ...creds, entityId: 'light.salon', action: 'on', color: 'rojo' }, {})).rejects.toThrow(/hexadecimal/i)
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('cover set-tilt llama a set_cover_tilt_position', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async () => Response.json({ entity_id: 'cover.salon', state: 'open' }))
+        try {
+            const { plugin } = makePlugin()
+            await plugin.getActionHandlers().get('entity')!(
+                { baseUrl, token: 'tok', entityId: 'cover.salon', action: 'set-tilt', tilt: 30 },
+                {}
+            )
+            const call = requests.find((r) => r.path === '/api/services/cover/set_cover_tilt_position')
+            expect(call).toBeDefined()
+            expect(call!.body).toMatchObject({ tilt_position: 30 })
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('luz con color+brillo+temperatura envía rgb_color y kelvin', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async (req) => {
+            const url = new URL(req.url)
+            if (url.pathname === '/api/states/light.salon') {
+                return Response.json({ entity_id: 'light.salon', state: 'on' })
+            }
+            return Response.json([])
+        })
+        try {
+            const { plugin } = makePlugin()
+            await plugin.getActionHandlers().get('entity')!(
+                { baseUrl, token: 'tok', entityId: 'light.salon', action: 'on', brightness: 128, color: '#ff8800', colorTemp: 3000 },
+                {}
+            )
+            const call = requests.find((r) => r.path === '/api/services/light/turn_on')
+            expect(call).toBeDefined()
+            expect(call!.body).toMatchObject({ brightness: 128, rgb_color: [255, 136, 0], color_temp_kelvin: 3000 })
         } finally {
             server.stop()
         }

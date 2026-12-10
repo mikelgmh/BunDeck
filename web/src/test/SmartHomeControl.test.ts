@@ -169,4 +169,45 @@ describe('SmartHomeControl', () => {
     expect(wrapper.text()).not.toContain('private-key')
     wrapper.unmount()
   })
+
+  it('renders a press button for button entities instead of on/off', async () => {
+    execute.mockResolvedValue({ result: { success: true } })
+    const wrapper = mount(SmartHomeControl, {
+      props: {
+        action: {
+          type: 'homeassistant.entity',
+          parameters: { entityId: 'button.timbre', action: 'press' },
+        },
+        apiBase: '',
+      },
+    })
+    await flushPromises()
+    expect(wrapper.findAll('.button-row button')).toHaveLength(0)
+    const press = wrapper.find('.action-button')
+    expect(press.exists()).toBe(true)
+    await press.trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'homeassistant.entity', {
+      entityId: 'button.timbre',
+      action: 'press',
+    })
+    wrapper.unmount()
+  })
+
+  it('hides the on/off toggle for number entities and points to the editor', async () => {
+    execute.mockResolvedValue({ result: { success: true, rawState: '3' } })
+    const wrapper = mount(SmartHomeControl, {
+      props: {
+        action: {
+          type: 'homeassistant.entity',
+          parameters: { entityId: 'input_number.nivel', action: 'set-value', value: 3 },
+        },
+        apiBase: '',
+      },
+    })
+    await flushPromises()
+    expect(wrapper.findAll('.button-row button')).toHaveLength(0)
+    expect(wrapper.text()).toContain('configured in the editor')
+    wrapper.unmount()
+  })
 })
