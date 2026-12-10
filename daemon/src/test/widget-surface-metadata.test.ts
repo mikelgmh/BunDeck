@@ -27,7 +27,7 @@ describe('first-party widget surface metadata', () => {
 
     test('Home Assistant surfaces entity and supported light, cover, climate, and sensor aliases', () => {
         const plugin = new HomeAssistantPlugin(context)
-        expect(plugin.getManifest().version).toBe('2.2.3')
+        expect(plugin.getManifest().version).toBe('2.3.0')
         for (const id of ['entity', 'light', 'switch', 'cover-control', 'climate-set', 'sensor-value', 'get-state']) {
             expect(actionFor(plugin, id)).toMatchObject(surface('smart-home'))
         }

@@ -102,6 +102,57 @@
         <span>{{ copy.brightnessTarget }} <output>{{ haBrightness }} / 255</output></span>
         <input v-model.number="haBrightness" type="range" min="0" max="255" step="1" :disabled="readonly || busy" :aria-label="copy.targetLightBrightness" @change="setHaBrightness" />
       </label>
+      <label class="field only-m-plus color-field">
+        <span>{{ copy.targetColor }}</span>
+        <input v-model="haColor" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" @change="markHaColor" />
+      </label>
+      <label class="field only-m-plus">
+        <span>{{ copy.targetColorTemp }} <output>{{ haColorTemp }} K</output></span>
+        <input v-model.number="haColorTemp" type="range" min="1000" max="10000" step="100" :disabled="readonly || busy" :aria-label="copy.targetColorTemp" @change="markHaColorTemp" />
+      </label>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy || !haLightTouched" @click="setHaLight">
+        <Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyLight }}</span>
+      </button>
+    </template>
+
+    <template v-else-if="isHa && (entityDomain === 'button' || entityDomain === 'input_button')">
+      <p class="supporting-copy only-m-plus">{{ copy.pressHaButtonHint }}</p>
+      <button class="action-button" type="button" :disabled="readonly || busy || !entityId" @click="runHaAction('press')">
+        <Pointer :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.press }}</span>
+      </button>
+    </template>
+
+    <template v-else-if="isHa && entityDomain === 'lock'">
+      <div class="button-row" role="group" :aria-label="copy.lockControls">
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('lock')"><Lock :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.lock }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('unlock')"><LockOpen :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.unlock }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('open-lock')"><DoorOpen :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.openLock }}</span></button>
+      </div>
+    </template>
+
+    <template v-else-if="isHa && entityDomain === 'media_player'">
+      <div class="button-row" role="group" :aria-label="copy.mediaControls">
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('media-play')"><Play :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.play }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('media-pause')"><Pause :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.pause }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('media-stop')"><Square :size="14" aria-hidden="true" /> <span class="lbl">{{ copy.stopMedia }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('media-prev')"><SkipBack :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.previous }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('media-next')"><SkipForward :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.next }}</span></button>
+      </div>
+      <label class="field only-m-plus">
+        <span>{{ copy.volumeTarget }} <output>{{ haVolume }}%</output></span>
+        <input v-model.number="haVolume" type="range" min="0" max="100" step="1" :disabled="readonly || busy" :aria-label="copy.volumeTarget" @change="setMediaVolume" />
+      </label>
+    </template>
+
+    <template v-else-if="isHa && entityDomain === 'vacuum'">
+      <div class="button-row" role="group" :aria-label="copy.vacuumControls">
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('vacuum-start')"><Play :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.vacuumStart }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('vacuum-pause')"><Pause :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.vacuumPause }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runHaAction('vacuum-home')"><House :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.vacuumHome }}</span></button>
+      </div>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="runHaAction('vacuum-locate')">
+        <MapPin :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.vacuumLocate }}</span>
+      </button>
     </template>
 
     <template v-else-if="isHa && (entityDomain === 'scene' || entityDomain === 'script')">
@@ -119,11 +170,19 @@
     </template>
 
     <template v-else-if="isHa">
-      <div class="button-row" role="group" :aria-label="copy.entityControls">
-        <button type="button" :disabled="readonly || busy" @click="runHaAction('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
-        <button type="button" :disabled="readonly || busy" @click="runHaAction('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
-        <button type="button" :disabled="readonly || busy" @click="runHaAction('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
-      </div>
+      <template v-if="supportsGenericToggle">
+        <div class="button-row" role="group" :aria-label="copy.entityControls">
+          <button type="button" :disabled="readonly || busy" @click="runHaAction('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
+          <button type="button" :disabled="readonly || busy" @click="runHaAction('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
+          <button type="button" :disabled="readonly || busy" @click="runHaAction('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="supporting-copy only-m-plus">{{ copy.configureInEditor }}</p>
+        <button class="action-button" type="button" :disabled="readonly || busy || !entityId" @click="readHomeAssistant">
+          <Activity :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.readState }}</span>
+        </button>
+      </template>
     </template>
 
     <!-- Tuya: encendido + brillo/color/blanco con controles propios. -->
@@ -215,8 +274,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  Activity, ArrowDown, ArrowUp, House, Lightbulb, Palette, Power, PowerOff,
-  RefreshCw, Sparkles, Square, Sun, Thermometer, TriangleAlert, Zap,
+  Activity, ArrowDown, ArrowUp, DoorOpen, House, Lightbulb, Lock, LockOpen,
+  MapPin, Palette, Play, Pointer, Power, PowerOff, Pause,
+  RefreshCw, SkipBack, SkipForward, Sparkles, Square, Sun, Thermometer, TriangleAlert, Zap,
 } from 'lucide-vue-next'
 import { useI18nStore } from '../../../composables/useI18n'
 import { executeWidgetAction } from '../../../composables/useWidgetAction'
@@ -275,6 +335,28 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   off: 'Apagado',
   brightnessTarget: 'Brillo objetivo',
   targetLightBrightness: 'Brillo objetivo de la luz',
+  targetColorTemp: 'Temperatura de color',
+  applyLight: 'Aplicar luz (color y brillo)',
+  press: 'Pulsar',
+  pressHaButtonHint: 'Pulsa el botón configurado de Home Assistant.',
+  lock: 'Bloquear',
+  unlock: 'Desbloquear',
+  openLock: 'Abrir',
+  lockControls: 'Controles de cerradura',
+  play: 'Reproducir',
+  pause: 'Pausar',
+  stopMedia: 'Detener',
+  next: 'Siguiente',
+  previous: 'Anterior',
+  mediaControls: 'Controles multimedia',
+  volumeTarget: 'Volumen objetivo',
+  vacuumControls: 'Controles de aspiradora',
+  vacuumStart: 'Iniciar',
+  vacuumPause: 'Pausar',
+  vacuumHome: 'Volver a base',
+  vacuumLocate: 'Localizar',
+  configureInEditor: 'Esta entidad se configura en el editor (acción y parámetros).',
+  readState: 'Leer estado',
   activateHaSceneHint: 'Activa la escena configurada de Home Assistant.',
   activateScene: 'Activar escena',
   triggerHaAutomationHint: 'Dispara la automatización configurada de Home Assistant.',
@@ -343,6 +425,28 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   off: 'Off',
   brightnessTarget: 'Brightness target',
   targetLightBrightness: 'Target light brightness',
+  targetColorTemp: 'Color temperature',
+  applyLight: 'Apply light (color and brightness)',
+  press: 'Press',
+  pressHaButtonHint: 'Press the configured Home Assistant button.',
+  lock: 'Lock',
+  unlock: 'Unlock',
+  openLock: 'Open',
+  lockControls: 'Lock controls',
+  play: 'Play',
+  pause: 'Pause',
+  stopMedia: 'Stop',
+  next: 'Next',
+  previous: 'Previous',
+  mediaControls: 'Media controls',
+  volumeTarget: 'Target volume',
+  vacuumControls: 'Vacuum controls',
+  vacuumStart: 'Start',
+  vacuumPause: 'Pause',
+  vacuumHome: 'Return to base',
+  vacuumLocate: 'Locate',
+  configureInEditor: 'This entity is configured in the editor (action and parameters).',
+  readState: 'Read state',
   activateHaSceneHint: 'Activate the configured Home Assistant scene.',
   activateScene: 'Activate scene',
   triggerHaAutomationHint: 'Trigger the configured Home Assistant automation.',
@@ -387,10 +491,22 @@ const isColor = computed(() => (isHue.value || isGovee.value) && actionId.value 
 const isScene = computed(() => (isHue.value || isGovee.value) && actionId.value === 'scene')
 const entityId = computed(() => String(params.value.entityId ?? ''))
 const entityDomain = computed(() => entityId.value.split('.')[0]?.toLowerCase() ?? '')
-const isSensor = computed(() => ['sensor', 'binary_sensor'].includes(entityDomain.value) || ['sensor-value', 'get-state'].includes(actionId.value) || params.value.action === 'read')
+const isSensor = computed(() => ['sensor', 'binary_sensor', 'device_tracker', 'person', 'zone', 'weather', 'sun'].includes(entityDomain.value) || ['sensor-value', 'get-state'].includes(actionId.value) || params.value.action === 'read')
 const isClimate = computed(() => entityDomain.value === 'climate' || actionId.value === 'climate-set')
 const isCover = computed(() => entityDomain.value === 'cover' || actionId.value === 'cover-control')
 const isLight = computed(() => entityDomain.value === 'light' || actionId.value === 'light')
+
+/**
+ * Dominios sin encendido genérico: la botonera on/off/toggle del fallback
+ * no tiene sentido para ellos (tienen rama propia o se configuran en el
+ * editor con su acción específica).
+ */
+const HA_NO_GENERIC_TOGGLE = new Set([
+  'button', 'input_button', 'lock', 'media_player', 'vacuum',
+  'input_number', 'number', 'input_select', 'select',
+  'input_text', 'text', 'input_datetime', 'counter', 'timer', 'alarm_control_panel'
+])
+const supportsGenericToggle = computed(() => !HA_NO_GENERIC_TOGGLE.has(entityDomain.value))
 
 /**
  * Condición "sin configurar" por acción (la pinta NeedsConfig):
@@ -447,6 +563,12 @@ const displayedState = ref('')
 const lights = ref<Array<{ id: string; name?: string | null; on?: boolean | null; brightness?: number | null; reachable?: boolean | null }>>([])
 const carouselMs = computed(() => resolveCarouselMs(params.value))
 const haBrightness = ref(Number(params.value.brightness ?? 128))
+const haColor = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.color ?? '')) ? String(params.value.color) : '#ffffff')
+const haColorTemp = ref(Number(params.value.colorTemp ?? 4000))
+const haColorTouched = ref(false)
+const haColorTempTouched = ref(false)
+const haVolume = ref(Number(params.value.volume ?? 50))
+const haLightTouched = computed(() => haColorTouched.value || haColorTempTouched.value)
 const coverPosition = ref(Number(params.value.position ?? 50))
 const climateMode = ref(String(params.value.hvacMode ?? ''))
 const climateTemperature = ref(params.value.temperature === undefined ? '' : String(params.value.temperature))
@@ -600,6 +722,26 @@ function setCoverPosition() {
 
 function setHaBrightness() {
   return runHaAction('on', { brightness: Number(haBrightness.value) })
+}
+
+function markHaColor() {
+  haColorTouched.value = true
+}
+
+function markHaColorTemp() {
+  haColorTempTouched.value = true
+}
+
+/** Aplica brillo + color + temperatura en una sola llamada (estilo Lovelace). */
+function setHaLight() {
+  const extra: Record<string, any> = { brightness: Number(haBrightness.value) }
+  if (haColorTouched.value && /^#[0-9a-fA-F]{6}$/.test(haColor.value)) extra.color = haColor.value
+  if (haColorTempTouched.value) extra.colorTemp = Number(haColorTemp.value)
+  return runHaAction('on', extra)
+}
+
+function setMediaVolume() {
+  return runHaAction('media-volume', { volume: Math.max(0, Math.min(100, Math.round(Number(haVolume.value)))) })
 }
 
 function sendLightState(action: 'on' | 'off' | 'toggle') {

@@ -271,25 +271,43 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
     climate.unmount()
   })
 
-  it('fallback: sin entidad o dominio desconocido muestra todo', () => {
-    for (const entityId of ['', 'fan.techo', 'sensor.temperatura']) {
-      const w = mount(SchemaForm, { props: haProps(entityId) })
-      // sensor solo oculta sus propios campos? sensor no tiene campos extra: todo visible salvo nada.
-      // Para '' y 'fan.techo' (desconocido): todos los condicionales visibles.
-      if (entityId !== 'sensor.temperatura') {
-        expect(w.find('input#sf-brightness').exists()).toBe(true)
-        expect(w.find('input#sf-position').exists()).toBe(true)
-        expect(w.find('select#sf-hvacMode').exists()).toBe(true)
-        expect(w.find('input#sf-temperature').exists()).toBe(true)
-      } else {
-        // Dominio conocido sin campos: ningun condicional visible, pero entidad/accion si.
-        expect(w.find('input#sf-brightness').exists()).toBe(false)
-        expect(w.find('input#sf-position').exists()).toBe(false)
-        expect(w.find('select#sf-hvacMode').exists()).toBe(false)
-        expect(w.find('input#sf-entityId').exists()).toBe(true)
-      }
-      w.unmount()
-    }
+  it('sin entidad solo se muestra el campo de entidad', () => {
+    const w = mount(SchemaForm, { props: haProps('') })
+    expect(w.find('input#sf-entityId').exists()).toBe(true)
+    expect(w.find('select#sf-action').exists()).toBe(false)
+    expect(w.find('input#sf-brightness').exists()).toBe(false)
+    expect(w.find('input#sf-position').exists()).toBe(false)
+    expect(w.find('select#sf-hvacMode').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('fallback: dominio desconocido muestra todo', () => {
+    const w = mount(SchemaForm, { props: haProps('cafemaker.cocina') })
+    expect(w.find('input#sf-brightness').exists()).toBe(true)
+    expect(w.find('input#sf-position').exists()).toBe(true)
+    expect(w.find('select#sf-hvacMode').exists()).toBe(true)
+    expect(w.find('input#sf-temperature').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('sensor: dominio conocido sin campos oculta los condicionales', () => {
+    const w = mount(SchemaForm, { props: haProps('sensor.temperatura') })
+    // Ningun condicional visible, pero entidad/accion si.
+    expect(w.find('input#sf-brightness').exists()).toBe(false)
+    expect(w.find('input#sf-position').exists()).toBe(false)
+    expect(w.find('select#sf-hvacMode').exists()).toBe(false)
+    expect(w.find('input#sf-entityId').exists()).toBe(true)
+    expect(w.find('select#sf-action').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('dominio conocido con otros campos oculta los que no le tocan (fan)', () => {
+    const w = mount(SchemaForm, { props: haProps('fan.techo') })
+    expect(w.find('input#sf-brightness').exists()).toBe(false)
+    expect(w.find('input#sf-position').exists()).toBe(false)
+    expect(w.find('select#sf-hvacMode').exists()).toBe(false)
+    expect(w.find('input#sf-entityId').exists()).toBe(true)
+    w.unmount()
   })
 
   it('fallback sin metadata: tabla dominio->campos integrada', () => {
@@ -312,6 +330,60 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
     expect(w.find('input#sf-brightness').exists()).toBe(false)
     expect(w.find('input#sf-position').exists()).toBe(true)
     w.unmount()
+  })
+
+  it('filtra acciones por dominio aunque la entidad se escriba a mano (sin lista)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const w = mount(SchemaForm, {
+      props: {
+        schema,
+        modelValue: { entityId: 'button.timbre', action: 'toggle' },
+        pluginId: 'homeassistant',
+        actionId: 'entity',
+        dynamicOptions: null
+      }
+    })
+    await flushPromises()
+    const values = w.find('select#sf-action').findAll('option').map((o) => o.attributes('value'))
+    // Sin lista remota: fallback por dominio (button = press/read). `toggle`
+    // se conserva por ser el valor actual, pero on/off/open desaparecen.
+    expect(values).toContain('read')
+    expect(values).toContain('toggle')
+    expect(values).not.toContain('on')
+    expect(values).not.toContain('off')
+    expect(values).not.toContain('open')
+    expect(w.text()).toContain('is not compatible with button.timbre')
+    w.unmount()
+  })
+
+  it('los campos de luz exigen además la acción (brillo solo al encender)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    const actionSchema: any = {
+      type: 'object',
+      properties: {
+        entityId: { type: 'string', title: 'Entidad', ui: { component: 'input', type: 'text', placeholder: 'light.salon' } },
+        action: { type: 'string', title: 'Accion', ui: { component: 'select', options: [{ value: 'on', label: 'Encender' }, { value: 'off', label: 'Apagar' }] } },
+        brightness: {
+          type: 'integer', title: 'Brillo',
+          ui: { component: 'slider', min: 0, max: 255, step: 1 },
+          visibleWhen: { field: 'entityId', domains: ['light'], actions: ['on', 'toggle'] }
+        }
+      },
+      required: ['entityId']
+    }
+    const propsFor = (action: string) => ({
+      schema: actionSchema,
+      modelValue: { entityId: 'light.salon', action },
+      pluginId: 'homeassistant',
+      actionId: 'entity',
+      dynamicOptions: null
+    })
+    const on = mount(SchemaForm, { props: propsFor('on') })
+    expect(on.find('#sf-brightness').exists()).toBe(true)
+    on.unmount()
+    const off = mount(SchemaForm, { props: propsFor('off') })
+    expect(off.find('#sf-brightness').exists()).toBe(false)
+    off.unmount()
   })
 })
 
