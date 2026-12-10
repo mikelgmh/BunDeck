@@ -22,8 +22,10 @@ describe('isNewer', () => {
 });
 
 describe('currentTarget', () => {
-  it('devuelve un target conocido', () => {
-    expect(['windows-x64', 'linux-x64', 'darwin-x64']).toContain(currentTarget());
+  it('devuelve un target conocido (arch-aware en macOS)', () => {
+    expect(['windows-x64', 'linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64']).toContain(
+      currentTarget(),
+    );
   });
 });
 
