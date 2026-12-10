@@ -1,29 +1,63 @@
-import { defineComponent, h, type Component } from 'vue'
+import { defineComponent, h, ref, type Component } from 'vue'
 import {
   mdiHomeAssistant,
   mdiHome,
   mdiHomeAutomation,
   mdiLightbulb,
   mdiLightbulbOn,
+  mdiLightbulbOff,
+  mdiLightbulbVariant,
+  mdiLightbulbSpot,
+  mdiLightbulbGroup,
   mdiLamp,
+  mdiLampOutline,
+  mdiLamps,
+  mdiLedStrip,
+  mdiLedStripVariant,
+  mdiLedStripVariantOff,
   mdiCeilingLight,
+  mdiCeilingLightMultiple,
+  mdiChandelier,
   mdiFloorLamp,
+  mdiFloorLampDual,
+  mdiDeskLamp,
+  mdiDeskLampOn,
+  mdiDeskLampOff,
+  mdiWallSconce,
+  mdiWallSconceFlat,
+  mdiWallSconceRound,
+  mdiTrackLight,
+  mdiSpotlight,
+  mdiSpotlightBeam,
   mdiStringLights,
+  mdiStringLightsOff,
   mdiPower,
   mdiPowerPlug,
   mdiPowerSocketEu,
   mdiThermostat,
+  mdiThermostatAuto,
+  mdiHomeThermometer,
+  mdiHomeSwitch,
+  mdiHomeLock,
+  mdiHomeLockOpen,
+  mdiHomeLightbulb,
   mdiFan,
   mdiAirConditioner,
   mdiBlinds,
+  mdiBlindsOpen,
   mdiCurtains,
+  mdiCurtainsClosed,
   mdiRollerShade,
+  mdiRollerShadeClosed,
   mdiDoorOpen,
   mdiDoorClosed,
   mdiLock,
   mdiLockOpen,
   mdiGarage,
+  mdiGarageOpen,
+  mdiGarageVariant,
   mdiDoorbell,
+  mdiDoorbellVideo,
   mdiCctv,
   mdiMotionSensor,
   mdiSmokeDetector,
@@ -82,6 +116,8 @@ import {
   mdiWeatherNight,
   mdiCoffee,
   mdiRobotVacuum,
+  mdiRobotVacuumVariant,
+  mdiRobotVacuumOff,
   mdiWashingMachine,
   mdiTumbleDryer,
   mdiDishwasher,
@@ -140,10 +176,12 @@ import {
  * useDynamicIcon) como el Stream Deck físico
  * (daemon/src/hw-driver/streamdeck-driver.ts).
  *
- * Subset curado para StreamDeck (~130 de los ~7500 de MDI): domótica,
+ * Subset curado para StreamDeck (~170 de los ~7500 de MDI): domótica,
  * multimedia, red y acciones genéricas. Se importan estáticos (paths) para
- * no arrastrar los 6,5 MB del paquete entero al bundle; ampliar el catálogo
- * es añadir la exportación de `@mdi/js` + una línea en MARKS.
+ * render instantáneo con títulos en español; el RESTO del catálogo MDI se
+ * carga bajo demanda con `ensureFullMdiCatalog()` (chunk diferido, no entra
+ * en el arranque) y vale igual en la web y en el Stream Deck físico
+ * (el daemon resuelve cualquier `mdi:<kebab>` contra `@mdi/js`).
  *
  * MDI no trae marcas (las retiró hace años), así que no pisa a la pestaña
  * «Marcas» (Simple Icons): es el complemento de Lucide para glifos
@@ -165,10 +203,33 @@ const MARKS: MdiIconMark[] = [
   { name: 'mdi:home-automation', title: 'Automatización del hogar', path: mdiHomeAutomation },
   { name: 'mdi:lightbulb', title: 'Bombilla', path: mdiLightbulb },
   { name: 'mdi:lightbulb-on', title: 'Luz encendida', path: mdiLightbulbOn },
+  { name: 'mdi:lightbulb-off', title: 'Bombilla apagada', path: mdiLightbulbOff },
+  { name: 'mdi:lightbulb-variant', title: 'Bombilla variante', path: mdiLightbulbVariant },
+  { name: 'mdi:lightbulb-spot', title: 'Bombilla foco', path: mdiLightbulbSpot },
+  { name: 'mdi:lightbulb-group', title: 'Grupo de bombillas', path: mdiLightbulbGroup },
+  { name: 'mdi:home-lightbulb', title: 'Luz del hogar', path: mdiHomeLightbulb },
   { name: 'mdi:lamp', title: 'Lámpara', path: mdiLamp },
+  { name: 'mdi:lamp-outline', title: 'Lámpara (contorno)', path: mdiLampOutline },
+  { name: 'mdi:lamps', title: 'Lámparas', path: mdiLamps },
+  { name: 'mdi:led-strip', title: 'Tira LED', path: mdiLedStrip },
+  { name: 'mdi:led-strip-variant', title: 'Tira LED variante', path: mdiLedStripVariant },
+  { name: 'mdi:led-strip-variant-off', title: 'Tira LED apagada', path: mdiLedStripVariantOff },
   { name: 'mdi:ceiling-light', title: 'Plafón', path: mdiCeilingLight },
+  { name: 'mdi:ceiling-light-multiple', title: 'Plafones', path: mdiCeilingLightMultiple },
+  { name: 'mdi:chandelier', title: 'Lámpara de araña', path: mdiChandelier },
   { name: 'mdi:floor-lamp', title: 'Lámpara de pie', path: mdiFloorLamp },
+  { name: 'mdi:floor-lamp-dual', title: 'Lámpara de pie doble', path: mdiFloorLampDual },
+  { name: 'mdi:desk-lamp', title: 'Lámpara de escritorio', path: mdiDeskLamp },
+  { name: 'mdi:desk-lamp-on', title: 'Lámpara de escritorio encendida', path: mdiDeskLampOn },
+  { name: 'mdi:desk-lamp-off', title: 'Lámpara de escritorio apagada', path: mdiDeskLampOff },
+  { name: 'mdi:wall-sconce', title: 'Aplique de pared', path: mdiWallSconce },
+  { name: 'mdi:wall-sconce-flat', title: 'Aplique plano', path: mdiWallSconceFlat },
+  { name: 'mdi:wall-sconce-round', title: 'Aplique redondo', path: mdiWallSconceRound },
+  { name: 'mdi:track-light', title: 'Foco de riel', path: mdiTrackLight },
+  { name: 'mdi:spotlight', title: 'Foco', path: mdiSpotlight },
+  { name: 'mdi:spotlight-beam', title: 'Haz de foco', path: mdiSpotlightBeam },
   { name: 'mdi:string-lights', title: 'Guirnalda de luces', path: mdiStringLights },
+  { name: 'mdi:string-lights-off', title: 'Guirnalda apagada', path: mdiStringLightsOff },
   { name: 'mdi:power', title: 'Encendido', path: mdiPower },
   { name: 'mdi:power-plug', title: 'Enchufe', path: mdiPowerPlug },
   { name: 'mdi:power-socket-eu', title: 'Enchufe EU', path: mdiPowerSocketEu },
@@ -299,41 +360,171 @@ export const MDI_ICON_LIST: MdiIconMark[] = MARKS
 const byName = new Map<string, MdiIconMark>(MARKS.map((m) => [m.name, m]))
 const compCache = new Map<string, Component>()
 
-/** `true` si el nombre es un icono MDI (`mdi:<kebab>`) del catálogo. */
+/* ---------- Catálogo completo (~7500) bajo demanda ---------- */
+
+/** Nombres→ruta del chunk diferido (curados + resto). */
+const fullByName = new Map<string, string>()
+/** Lista completa ordenada (null hasta que carga). */
+const fullCatalog = ref<MdiIconMark[] | null>(null)
+/** true cuando el chunk diferido ya está disponible. */
+const fullReady = ref(false)
+let fullPromise: Promise<MdiIconMark[]> | null = null
+
+/** `mdiLedStrip` → `led-strip` (inverso del daemon). */
+function kebabOfMdiExport(key: string): string | null {
+  if (!/^mdi[A-Za-z0-9]/.test(key)) return null
+  return key
+    .slice(3)
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
+}
+
+const prettifyKebab = (kebab: string): string =>
+  kebab
+    .split('-')
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ')
+
+/**
+ * Carga el catálogo MDI completo (chunk diferido de `@mdi/js`, fuera del
+ * arranque). Los curados conservan su título en español; el resto usa el
+ * nombre legible. Reintentable si la primera carga falla.
+ */
+export function ensureFullMdiCatalog(): Promise<MdiIconMark[]> {
+  if (fullCatalog.value) return Promise.resolve(fullCatalog.value)
+  if (!fullPromise) {
+    fullPromise = import('@mdi/js')
+      .then((mod: Record<string, unknown>) => {
+        const curated = new Set(MARKS.map((m) => m.name))
+        const extra: MdiIconMark[] = []
+        for (const [key, value] of Object.entries(mod)) {
+          if (key === 'default' || key === '__esModule') continue
+          const kebab = kebabOfMdiExport(key)
+          if (!kebab || typeof value !== 'string' || !/^[Mm]/.test(value)) continue
+          const name = `mdi:${kebab}`
+          if (curated.has(name)) continue
+          fullByName.set(name, value)
+          extra.push({ name, title: prettifyKebab(kebab), path: value })
+        }
+        for (const m of MARKS) fullByName.set(m.name, m.path)
+        const all = [...MARKS, ...extra].sort((a, b) => a.title.localeCompare(b.title, 'es'))
+        fullCatalog.value = all
+        fullReady.value = true
+        return all
+      })
+      .catch(() => {
+        fullPromise = null
+        return [...MARKS]
+      })
+  }
+  return fullPromise
+}
+
+/** Precarga en segundo plano tras el arranque (cacheada por el navegador). */
+if (typeof window !== 'undefined') {
+  const idle = (window as any).requestIdleCallback as ((cb: () => void) => void) | undefined
+  if (typeof idle === 'function') idle(() => void ensureFullMdiCatalog())
+  else setTimeout(() => void ensureFullMdiCatalog(), 2000)
+}
+
+/** `true` si el nombre es un icono MDI del catálogo (curado o ya cargado). */
 export function isMdiIconName(name: unknown): name is string {
-  return typeof name === 'string' && /^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && byName.has(name)
+  return (
+    typeof name === 'string' &&
+    /^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(name) &&
+    (byName.has(name) || fullByName.has(name))
+  )
+}
+
+function svgIcon(path: string, size: number | string): ReturnType<typeof h> {
+  return h(
+    'svg',
+    {
+      xmlns: 'http://www.w3.org/2000/svg',
+      viewBox: '0 0 24 24',
+      width: size,
+      height: size,
+      fill: 'currentColor',
+      'aria-hidden': 'true',
+    },
+    [h('path', { d: path })],
+  )
+}
+
+function cachedStatic(mark: MdiIconMark): Component {
+  let c = compCache.get(mark.name)
+  if (!c) {
+    c = defineComponent({
+      name: `MdiIcon${mark.title.replace(/[^A-Za-z0-9]/g, '')}`,
+      props: { size: { type: [Number, String], default: 24 } },
+      setup(props) {
+        return () => svgIcon(mark.path, props.size)
+      },
+    })
+    compCache.set(mark.name, c)
+  }
+  return c
+}
+
+/**
+ * Componente que se autocorrige: si el glifo aún no está (chunk diferido en
+ * camino), pinta un svg vacío y re-renderiza con el glifo al llegar.
+ */
+function pendingIcon(name: string): Component {
+  const key = `pending:${name}`
+  let c = compCache.get(key)
+  if (!c) {
+    c = defineComponent({
+      name: 'MdiPending',
+      props: { size: { type: [Number, String], default: 24 } },
+      setup(props) {
+        return () => {
+          // Suscripción reactiva: al cargar el chunk se re-renderiza.
+          const ready = fullReady.value
+          void ready
+          const path = fullByName.get(name)
+          return svgIcon(path ?? '', props.size)
+        }
+      },
+    })
+    compCache.set(key, c)
+  }
+  return c
 }
 
 /**
  * Componente Vue del glifo (tintado con `currentColor`, como Lucide vía
  * `textColor`). Acepta `size` como los iconos Lucide; el resto de attrs
  * (`stroke-width`, `aria-hidden`…) caen al `<svg>` y no molestan.
+ *
+ * Resuelve el catálogo curado al instante y CUALQUIER otro icono MDI:
+ * si el chunk diferido aún no llegó, devuelve un componente que pinta
+ * el glifo en cuanto carga (y de paso dispara la carga).
  */
 export function mdiIcon(name: unknown): Component | null {
-  if (!isMdiIconName(name)) return null
-  let c = compCache.get(name)
-  if (!c) {
-    const mark = byName.get(name)!
-    c = defineComponent({
-      name: `MdiIcon${mark.title.replace(/[^A-Za-z0-9]/g, '')}`,
-      props: { size: { type: [Number, String], default: 24 } },
-      setup(props) {
-        return () =>
-          h(
-            'svg',
-            {
-              xmlns: 'http://www.w3.org/2000/svg',
-              viewBox: '0 0 24 24',
-              width: props.size,
-              height: props.size,
-              fill: 'currentColor',
-              'aria-hidden': 'true',
-            },
-            [h('path', { d: mark.path })],
-          )
-      },
-    })
-    compCache.set(name, c)
+  if (typeof name !== 'string' || !/^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) return null
+  const mark = byName.get(name)
+  if (mark) return cachedStatic(mark)
+  const loaded = fullByName.get(name)
+  if (loaded) {
+    let c = compCache.get(name)
+    if (!c) {
+      c = defineComponent({
+        name: `MdiIcon${name.replace(/[^A-Za-z0-9]/g, '')}`,
+        props: { size: { type: [Number, String], default: 24 } },
+        setup(props) {
+          return () => svgIcon(loaded, props.size)
+        },
+      })
+      compCache.set(name, c)
+    }
+    return c
   }
-  return c
+  void ensureFullMdiCatalog()
+  return pendingIcon(name)
+}
+
+/** Lista completa para el diálogo (curada hasta que carga el chunk). */
+export function useFullMdiCatalog() {
+  return { fullCatalog, fullReady, ensureFullMdiCatalog }
 }

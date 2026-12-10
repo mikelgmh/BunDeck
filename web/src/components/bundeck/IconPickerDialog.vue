@@ -106,7 +106,7 @@
           :aria-pressed="mark.name === current"
           @click="pick(mark.name)"
         >
-          <component :is="mdiComps[mark.name]" :size="22" aria-hidden="true" />
+          <component :is="mdiComp(mark.name)" :size="22" aria-hidden="true" />
         </button>
       </div>
       <button v-if="visibleMdi.length < mdiFiltered.length" class="bd-btn" @click="shown += 192">
@@ -152,7 +152,7 @@ import { ref, computed } from 'vue'
 import { X, Search, ImagePlus, Trash2 } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 import { SIMPLE_ICON_LIST, simpleIcon } from '../../composables/useSimpleIcons'
-import { MDI_ICON_LIST, mdiIcon } from '../../composables/useMdiIcons'
+import { MDI_ICON_LIST, mdiIcon, useFullMdiCatalog } from '../../composables/useMdiIcons'
 import { assetUrl, isAssetRef, normalizeApiBase } from '../../composables/useKeyShare'
 
 const { t } = useI18nStore()
@@ -231,6 +231,10 @@ for (const mark of MDI_ICON_LIST) {
   const c = mdiIcon(mark.name)
   if (c) mdiComps[mark.name] = c
 }
+/** Catálogo MDI completo (chunk diferido; curado hasta que carga). */
+const { fullCatalog, ensureFullMdiCatalog } = useFullMdiCatalog()
+const mdiSource = computed(() => fullCatalog.value ?? MDI_ICON_LIST)
+const mdiComp = (name: string): any => mdiComps[name] ?? mdiIcon(name) ?? undefined
 
 const kebab = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase()
 
@@ -252,8 +256,9 @@ const visibleBrands = computed(() => brandFiltered.value.slice(0, shown.value))
 
 const mdiFiltered = computed(() => {
   const q = mdiQuery.value.trim().toLowerCase()
-  if (!q) return MDI_ICON_LIST
-  return MDI_ICON_LIST.filter((m) => m.title.toLowerCase().includes(q) || m.name.includes(q))
+  const list = mdiSource.value
+  if (!q) return list
+  return list.filter((m) => m.title.toLowerCase().includes(q) || m.name.includes(q))
 })
 const visibleMdi = computed(() => mdiFiltered.value.slice(0, shown.value))
 
@@ -261,6 +266,7 @@ const switchTab = (next: IconTab) => {
   tab.value = next
   shown.value = 96
   if (next === 'icons') void ensureLucide()
+  if (next === 'material') void ensureFullMdiCatalog()
 }
 
 const pick = (name: string) => {

@@ -148,14 +148,11 @@ describe('presets de estado por acción', () => {
     expect(presetsForAction('')).toEqual([])
   })
 
-  it('HA sin entidad ofrece el genérico de bombilla (compatibilidad)', () => {
+  it('HA sin entidad no ofrece preset (nada de variable genérica)', () => {
     for (const params of [undefined, null, {}, { entityId: '' }]) {
-      const groups = presetsForAction('homeassistant.entity', params as any)
-      expect(groups).toHaveLength(1)
-      expect(groups[0].varName).toBe('homeassistantOn')
-      expect(groups[0].on).toMatchObject({ cond: 'homeassistantOn', icon: 'Lightbulb' })
-      expect(groups[0].off).toMatchObject({ cond: 'homeassistantOn == falso', icon: 'LightbulbOff' })
+      expect(presetsForAction('homeassistant.entity', params as any)).toEqual([])
     }
+    expect(presetOfferFor([], 'homeassistant.entity')).toBeNull()
   })
 
   it('HA con entidad usa variable por entidad (cada botón sigue a la suya)', () => {
@@ -213,11 +210,10 @@ describe('presets de estado por acción', () => {
     expect(groups[0].off.icon).toBe('PlugZap')
   })
 
-  it('presetOfferFor afina por entidad y la oferta sin entidad sigue genérica', () => {
+  it('presetOfferFor afina por entidad y sin entidad no hay oferta', () => {
     const offer = presetOfferFor([], 'homeassistant.entity', { entityId: 'cover.salon' })
     expect(offer?.groups[0].on.icon).toBe('ChevronsUp')
-    const generic = presetOfferFor([], 'homeassistant.entity')
-    expect(generic?.groups[0].on.icon).toBe('Lightbulb')
+    expect(presetOfferFor([], 'homeassistant.entity')).toBeNull()
     expect(presetOfferFor([], 'homeassistant.entity', { entityId: 'scene.noche' })).toBeNull()
   })
 
@@ -232,7 +228,7 @@ describe('presets de estado por acción', () => {
     expect(names(bare).some((n) => n.startsWith('ha_'))).toBe(false)
   })
 
-  it('upgradeHaLooksForEntity cambia el par genérico al dominio elegido', () => {    const t = (k: string) => k
+  it('upgradeHaLooksForEntity migra al dominio o retira el par genérico sin on/off', () => {    const t = (k: string) => k
     const generic = [
       { cond: 'homeassistantOn', t: 'bd.presetLightOn', i: 'Lightbulb', c: 2, bg: 0 },
       { cond: 'homeassistantOn == falso', t: 'bd.presetLightOff', i: 'LightbulbOff', c: null, bg: 0 },
@@ -250,8 +246,11 @@ describe('presets de estado por acción', () => {
     const upgradedOwn = upgradeHaLooksForEntity(ownGeneric, 'switch.cafetera', t)
     expect(upgradedOwn?.[0]).toMatchObject({ cond: 'ha_switch_cafetera', i: 'Plug' })
     expect(upgradedOwn?.[1]).toMatchObject({ cond: 'ha_switch_cafetera == falso', i: 'PlugZap' })
-    // Sin dominio con preset, light, looks personalizados o nº distinto: no toca.
-    expect(upgradeHaLooksForEntity(generic, 'scene.noche', t)).toBeNull()
+    // Sin dominio con preset (botón, escena…): el par genérico intacto se
+    // retira (no significa nada ahí); light, vacío o personalizado: no toca.
+    expect(upgradeHaLooksForEntity(generic, 'scene.noche', t)).toEqual([])
+    expect(upgradeHaLooksForEntity(generic, 'button.timbre', t)).toEqual([])
+    expect(upgradeHaLooksForEntity(generic, 'sensor.t', t)).toEqual([])
     expect(upgradeHaLooksForEntity(generic, 'light.salon', t)).toBeNull()
     expect(upgradeHaLooksForEntity(generic, '', t)).toBeNull()
     expect(upgradeHaLooksForEntity([], 'switch.cafetera', t)).toBeNull()
