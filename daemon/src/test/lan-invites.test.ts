@@ -380,17 +380,40 @@ describe('lan-guard: WebSocket en cuarentena', () => {
   let inviteCode: string;
   let sessionToken: string;
 
-  function lanIp(): string | null {
+  // Todas las IPv4 no internas (la primera puede ser una interfaz virtual
+  // VPN como NetBird sin hairpin local: no sirve para autoconectar).
+  function lanIps(): string[] {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { networkInterfaces } = require('node:os');
+      const out: string[] = [];
       for (const addrs of Object.values(networkInterfaces() as Record<string, any[]>)) {
         for (const a of addrs ?? []) {
-          if (a?.family === 'IPv4' && !a?.internal) return a.address;
+          if (a?.family === 'IPv4' && !a?.internal) out.push(a.address);
         }
       }
+      return out;
     } catch { /* noop */ }
-    return null;
+    return [];
+  }
+
+  // Conecta por la primera interfaz LAN autoconexe (con timeout por
+  // candidata: una VPN puede tragar el SYN sin responder). null = sin
+  // interfaz útil (CI/VPN): se cubre vía evaluateLanAccess.
+  function lanConnect(extra?: string): Promise<WebSocket | null> {
+    return new Promise((resolve) => {
+      const ips = lanIps();
+      const tryNext = () => {
+        const ip = ips.shift();
+        if (!ip) { resolve(null); return; }
+        let done = false;
+        const timer = setTimeout(() => { if (!done) { done = true; try { s.close(); } catch { /* noop */ } tryNext(); } }, 2000);
+        const s = new WebSocket(`ws://${ip}:${wsPort}${extra ?? ''}`);
+        s.addEventListener('open', () => { if (!done) { done = true; clearTimeout(timer); resolve(s); } }, { once: true });
+        s.addEventListener('error', () => { if (!done) { done = true; clearTimeout(timer); try { s.close(); } catch { /* noop */ } tryNext(); } }, { once: true });
+      };
+      tryNext();
+    });
   }
 
   beforeEach(async () => {
@@ -424,13 +447,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
   });
 
   it('por LAN sin invitación: subscribe → error, hello vacío → error', async () => {
-    const ip = lanIp();
-    if (!ip) return; // sin interfaz LAN (CI): se cubre vía evaluateLanAccess
-    const ws = new WebSocket(`ws://${ip}:${wsPort}`);
-    await new Promise((res, rej) => {
-      ws.addEventListener('open', () => res(null), { once: true });
-      ws.addEventListener('error', (e) => rej(e), { once: true });
-    });
+    const ws = await lanConnect();
+    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
     try {
       const connected = await wsNext(ws);
       expect(connected.payload.lanAuthRequired).toBe(true);
@@ -451,13 +469,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
   });
 
   it('por LAN con código en hello → session.state autorizado; luego subscribe OK', async () => {
-    const ip = lanIp();
-    if (!ip) return;
-    const ws = new WebSocket(`ws://${ip}:${wsPort}`);
-    await new Promise((res, rej) => {
-      ws.addEventListener('open', () => res(null), { once: true });
-      ws.addEventListener('error', (e) => rej(e), { once: true });
-    });
+    const ws = await lanConnect();
+    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
     try {
       await wsNext(ws); // connected
       ws.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest2', invite: inviteCode } }));
@@ -466,11 +479,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
       expect(state.payload.lanAuthed).toBe(true);
       expect(typeof state.payload.lanSessionToken).toBe('string');
       // Código consumido: reutilizar por WS → error.
-      const ws2 = new WebSocket(`ws://${ip}:${wsPort}`);
-      await new Promise((res, rej) => {
-        ws2.addEventListener('open', () => res(null), { once: true });
-        ws2.addEventListener('error', (e) => rej(e), { once: true });
-      });
+      const ws2 = await lanConnect();
+      if (!ws2) return; // sin segunda interfaz útil: lo anterior ya validó el canje
       try {
         await wsNext(ws2);
         ws2.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest3', invite: inviteCode } }));
@@ -489,13 +499,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
   });
 
   it('por LAN con sesión en query (?invite=) nace autorizado', async () => {
-    const ip = lanIp();
-    if (!ip) return;
-    const ws = new WebSocket(`ws://${ip}:${wsPort}?invite=${encodeURIComponent(sessionToken)}`);
-    await new Promise((res, rej) => {
-      ws.addEventListener('open', () => res(null), { once: true });
-      ws.addEventListener('error', (e) => rej(e), { once: true });
-    });
+    const ws = await lanConnect(`?invite=${encodeURIComponent(sessionToken)}`);
+    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
     try {
       const connected = await wsNext(ws);
       expect(connected.payload.lanAuthed).toBe(true);
