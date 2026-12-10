@@ -183,10 +183,12 @@ jobs:
       # re-ejecutar el job fallido en vez de reconstruir todo.
       fail-fast: false
       matrix:
-        # macos-14 = ARM64 (Apple Silicon) nativo; macos-15-intel = Intel x64.
+        # macos-15 = ARM64 (Apple Silicon) nativo; macos-15-intel = Intel x64.
+        # (macos-14 se retiró el 2-nov-2026: el job ni siquiera adquiere
+        # runner — "configuration not supported" — y cancela la release.)
         # Sin cross-compile: cada runner compila para su host y se etiqueta
         # con la arch real (el updater elige por current_target()).
-        os: [ubuntu-latest, windows-latest, macos-14, macos-15-intel]
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
         include:
           - os: ubuntu-latest
             target: linux-x64
@@ -200,7 +202,7 @@ jobs:
             ext: .exe
             installer: true
             dmg: false
-          - os: macos-14
+          - os: macos-15
             target: darwin-arm64
             bunTarget: bun-darwin-arm64
             ext: ""
