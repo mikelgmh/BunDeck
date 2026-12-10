@@ -46,7 +46,7 @@ if (isMain && !version) {
   process.exit(1);
 }
 
-const TARGETS = ['windows-x64', 'linux-x64', 'darwin-x64'];
+const TARGETS = ['windows-x64', 'linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64'];
 
 function sha256File(path) {
   const h = createHash('sha256');

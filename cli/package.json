@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "bun run --watch src/cli.ts",
     "build": "node scripts/build.mjs",
+    "build:darwin-arm64": "node scripts/build.mjs --target=bun-darwin-arm64",
+    "build:darwin-x64": "node scripts/build.mjs --target=bun-darwin-x64",
     "start": "bun run src/cli.ts",
     "test": "bun test"
   },

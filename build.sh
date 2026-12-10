@@ -102,7 +102,20 @@ if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     if [ "$(uname -s)" = "MINGW"* ] || [ "$(uname -s)" = "MSYS"* ] || [ -n "${WINDIR:-}" ]; then
         bash scripts/make-bundle.sh "$APP_VERSION" "windows-x64" || echo "⚠️ no se pudo crear el bundle"
     elif [ "$(uname)" = "Darwin" ]; then
-        bash scripts/make-bundle.sh "$APP_VERSION" "darwin-x64" || echo "⚠️ no se pudo crear el bundle"
+        # Arch nativo: arm64 (Apple Silicon) vs x64 (Intel). El target se
+        # etiqueta con la arch real; el updater elige por current_target().
+        DARWIN_ARCH="$(uname -m)"
+        if [ "$DARWIN_ARCH" = "arm64" ] || [ "$DARWIN_ARCH" = "aarch64" ]; then
+            DARWIN_TARGET="darwin-arm64"
+        else
+            DARWIN_TARGET="darwin-x64"
+        fi
+        bash scripts/make-bundle.sh "$APP_VERSION" "$DARWIN_TARGET" || echo "⚠️ no se pudo crear el bundle"
+        # .app + .dmg para instalación por doble clic (best-effort en local;
+        # en CI lo hace el job de release con hdiutil).
+        if [ -x scripts/make-macos-app.sh ]; then
+            bash scripts/make-macos-app.sh "$APP_VERSION" "$DARWIN_TARGET" || echo "⚠️ no se pudo crear el .app/.dmg"
+        fi
     else
         bash scripts/make-bundle.sh "$APP_VERSION" "linux-x64" || echo "⚠️ no se pudo crear el bundle"
     fi

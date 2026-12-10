@@ -5,7 +5,15 @@
 set -e
 REPO="mikelgmh/BunDeck"
 ROOT="${BUNDECK_HOME:-$HOME/Applications/BunDeck}"
-TARGET="darwin-x64"
+# Arch nativo: Apple Silicon (arm64) usa darwin-arm64, Intel usa darwin-x64.
+# Override explícito con BUNDECK_TARGET=darwin-x64|darwin-arm64.
+if [ -n "${BUNDECK_TARGET:-}" ]; then
+  TARGET="$BUNDECK_TARGET"
+elif [ "$(uname -m 2>/dev/null)" = "x86_64" ]; then
+  TARGET="darwin-x64"
+else
+  TARGET="darwin-arm64"
+fi
 
 echo "→ Manifiesto..."
 MANIFEST="$(curl -fsSL "https://github.com/${REPO}/releases/latest/download/bundeck-update-manifest.json")"

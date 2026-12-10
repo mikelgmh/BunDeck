@@ -179,23 +179,35 @@ jobs:
       # re-ejecutar el job fallido en vez de reconstruir todo.
       fail-fast: false
       matrix:
-        # macos-15 pineado en vez del flotante macos-latest: evita
-        # migraciones sorpresa de imagen en mitad de una ventana de
-        # capacidad justa de los runners arm64 de GitHub.
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macos-14 = ARM64 (Apple Silicon) nativo; macos-15-intel = Intel x64.
+        # Sin cross-compile: cada runner compila para su host y se etiqueta
+        # con la arch real (el updater elige por current_target()).
+        os: [ubuntu-latest, windows-latest, macos-14, macos-15-intel]
         include:
           - os: ubuntu-latest
             target: linux-x64
+            bunTarget: bun-linux-x64
             ext: ""
             installer: false
+            dmg: false
           - os: windows-latest
             target: windows-x64
+            bunTarget: bun-windows-x64
             ext: .exe
             installer: true
-          - os: macos-15
-            target: darwin-x64
+            dmg: false
+          - os: macos-14
+            target: darwin-arm64
+            bunTarget: bun-darwin-arm64
             ext: ""
             installer: false
+            dmg: true
+          - os: macos-15-intel
+            target: darwin-x64
+            bunTarget: bun-darwin-x64
+            ext: ""
+            installer: false
+            dmg: true
     runs-on: ${{ matrix.os }}
 
     permissions:
@@ -243,6 +255,7 @@ jobs:
       shell: bash
       env:
         BUNDECK_VERSION: ${{ steps.version.outputs.version }}
+        BUNDECK_BUN_TARGET: ${{ matrix.bunTarget }}
       run: |
         cd cli
         bun run build
@@ -280,6 +293,7 @@ jobs:
       shell: bash
       env:
         BUNDECK_VERSION: ${{ steps.version.outputs.version }}
+        BUNDECK_BUN_TARGET: ${{ matrix.bunTarget }}
         BUNDECK_RELAY_PROVISION_TOKEN: ${{ secrets.BUNDECK_RELAY_PROVISION_TOKEN }}
       run: |
         cd daemon
@@ -357,13 +371,22 @@ jobs:
         mv installer/BunDeck-Setup.exe installer/BunDeck-Setup-v${{ steps.version.outputs.version }}.exe
       shell: bash
 
+    - name: Build macOS .app + .dmg
+      if: matrix.dmg == true
+      shell: bash
+      run: |
+        bash scripts/make-macos-app.sh "${{ steps.version.outputs.version }}" "${{ matrix.target }}"
+
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: bundeck-${{ matrix.os }}
+        name: bundeck-${{ matrix.os }}-${{ matrix.target }}
         path: |
           bundeck-v*-${{ matrix.target }}.zip
           bundeck-v*-${{ matrix.target }}.zip.sha256
+          BunDeck-*.dmg
+          BunDeck-*.dmg.sha256
+          BunDeck.app
           installer/BunDeck-Setup-v*.exe
 
   release:
@@ -402,6 +425,8 @@ jobs:
         find artifacts -name "bundeck-v*.zip" -exec mv {} . \; || true
         find artifacts -name "bundeck-v*.zip.sha256" -exec mv {} . \; || true
         find artifacts -name "BunDeck-Setup-v*.exe" -exec mv {} . \; || true
+        find artifacts -name "BunDeck-*.dmg" -exec mv {} . \; || true
+        find artifacts -name "BunDeck-*.dmg.sha256" -exec mv {} . \; || true
 
     - name: Build update manifest (signed if secret present)
       env:
@@ -410,11 +435,16 @@ jobs:
         VERSION: ${{ needs.release-version.outputs.version }}
       run: |
         VER="$VERSION"
-        for target in windows-x64 linux-x64 darwin-x64; do
+        for target in windows-x64 linux-x64 darwin-arm64; do
           test -f "bundeck-v${VER}-${target}.zip" || {
-            echo "Falta el bundle esperado para ${VER}: ${target}" >&2
+            echo "Falta el bundle requerido para ${VER}: ${target}" >&2
             exit 1
           }
+        done
+        # darwin-x64 (Intel) y linux-arm64 son opcionales: si el runner Intel
+        # no está disponible, la release ARM sigue publicándose.
+        for target in darwin-x64 linux-arm64; do
+          test -f "bundeck-v${VER}-${target}.zip" || echo "Aviso: sin bundle opcional ${target} (se omite del manifiesto)"
         done
         echo "Manifest version: $VER"
         node scripts/build-update-manifest.mjs --version "$VER" --assets . --out bundeck-update-manifest.json

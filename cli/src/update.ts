@@ -38,11 +38,12 @@ export interface UpdateCheck {
   asset: UpdateAsset;
 }
 
-/** Target del manifiesto para esta plataforma. */
+/** Target del manifiesto para esta plataforma (arch-aware en macOS). */
 export function currentTarget(): string {
   if (process.platform === 'win32') return 'windows-x64';
-  if (process.platform === 'darwin') return 'darwin-x64';
-  return 'linux-x64';
+  if (process.platform === 'darwin')
+    return process.arch === 'arm64' ? 'darwin-arm64' : 'darwin-x64';
+  return process.arch === 'arm64' ? 'linux-arm64' : 'linux-x64';
 }
 
 function numParts(s: string): number[] {

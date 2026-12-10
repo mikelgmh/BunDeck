@@ -51,11 +51,20 @@ pub fn update_pubkey() -> Option<String> {
 }
 
 /// Target de plataforma para el manifiesto.
+/// Arch-aware en macOS: Apple Silicon (aarch64) usa `darwin-arm64`,
+/// Intel (x86_64) usa `darwin-x64`. Sin esto el updater no puede
+/// distinguir archs y serviría un binario que no arranca.
 pub fn current_target() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows-x64"
     } else if cfg!(target_os = "macos") {
-        "darwin-x64"
+        if cfg!(target_arch = "aarch64") {
+            "darwin-arm64"
+        } else {
+            "darwin-x64"
+        }
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-arm64"
     } else {
         "linux-x64"
     }

@@ -41,7 +41,15 @@
           },
           {
             "path": "bundeck-v*-darwin-x64.zip",
-            "label": "Managed bundle macOS x64 (updater)"
+            "label": "Managed bundle macOS Intel x64 (updater, legacy)"
+          },
+          {
+            "path": "bundeck-v*-darwin-arm64.zip",
+            "label": "Managed bundle macOS ARM64 (updater, Apple Silicon)"
+          },
+          {
+            "path": "BunDeck-*.dmg",
+            "label": "macOS disk image"
           },
           {
             "path": "bundeck-update-manifest.json",

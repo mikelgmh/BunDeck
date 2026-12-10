@@ -1,7 +1,7 @@
 #!/bin/bash
 # make-bundle.sh — empaqueta dist/ en bundeck-v<ver>-<target>.zip
 # Uso: ./scripts/make-bundle.sh <version> <target>
-#   target: windows-x64 | linux-x64 | darwin-x64
+#   target: windows-x64 | linux-x64 | linux-arm64 | darwin-x64 | darwin-arm64
 # Requiere que dist/ contenga: bundeck-daemon*, bundeck-cli*,
 # bundeck-launcher*, bundeck-updater*, bundeck-spotify-auth* (opcional,
 # con fallback al navegador), bundeck-input* (opcional, el daemon degrada

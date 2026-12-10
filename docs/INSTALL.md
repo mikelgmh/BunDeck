@@ -3,12 +3,12 @@
 Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + auto-updater (+ optional Spotify login helper), self-contained (no Node, Bun, or admin rights needed). ~150 MB on disk (Windows installer).
 
 - **Windows:** run [`BunDeck-Setup.exe`](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe) (per-user, no admin). Installs daemon + CLI + launcher + panel, tray icon included.
-- **macOS (Intel x64):** download `bundeck-v<version>-darwin-x64.zip` from the [latest release](https://github.com/mikelgmh/BunDeck/releases/latest), unzip to `~/Applications/BunDeck`, run the launcher, then open `http://localhost:3002`:
+- **macOS (Apple Silicon ARM64, nativo):** download `BunDeck-v<version>-darwin-arm64.dmg` from the [latest release](https://github.com/mikelgmh/BunDeck/releases/latest), open it and drag `BunDeck.app` to `~/Applications` (or `/Applications`). First launch: right-click → Open → Open (one-time, unsigned build). Or via zip for headless installs:
   ```bash
-  unzip ~/Downloads/bundeck-v*-darwin-x64.zip -d ~/Applications/BunDeck
+  unzip ~/Downloads/bundeck-v*-darwin-arm64.zip -d ~/Applications/BunDeck
   ~/Applications/BunDeck/bundeck-launcher
   ```
-  Intel-only build: on Apple Silicon it runs via Rosetta 2 (native arm64 is planned). No `.dmg` yet.
+- **macOS (Intel x64, legacy):** download `BunDeck-v<version>-darwin-x64.dmg` (if published) or `bundeck-v<version>-darwin-x64.zip`. Same install steps. On Apple Silicon the Intel zip runs via Rosetta 2, but prefer the arm64 dmg.
 - **Linux (x64):** download `bundeck-v<version>-linux-x64.zip` from the [latest release](https://github.com/mikelgmh/BunDeck/releases/latest), unzip to `~/.local/share/bundeck`, run the launcher:
   ```bash
   unzip ~/Downloads/bundeck-v*-linux-x64.zip -d ~/.local/share/bundeck
