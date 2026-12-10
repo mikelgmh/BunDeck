@@ -18,6 +18,8 @@
       v-if="widget.kind === 'action'"
       class="bd-key"
       :class="{ 'bd-hit': executing }"
+      :disabled="executing"
+      :aria-busy="executing || undefined"
       :aria-label="widget.label || t('bd.emptyKey')"
       data-cy="bd-widget-action-btn"
       @click="$emit('action-press', widget)"
@@ -32,6 +34,7 @@
       <span v-else-if="widget.label" class="bd-widget-label">{{ widget.label }}</span>
       <Plus v-else :size="16" stroke-width="1.75" aria-hidden="true" />
       <small v-if="widget.label && iconComp" class="bd-widget-sub">{{ widget.label }}</small>
+      <span v-if="executing" class="bd-spinner" aria-hidden="true"></span>
     </button>
 
     <!-- SLIDER → variable -->
