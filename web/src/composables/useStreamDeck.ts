@@ -28,6 +28,7 @@ import {
 } from '../utils/wsIncremental'
 import { getOrCreateDeviceId, deviceDefaultName, isNavigationForMe, isBroadcastNav } from '../utils/sessionRouting'
 import { setVarPushSender } from './useVars'
+import { createRemoteBusy } from './useRemoteBusy'
 import type { ActionType, ButtonData, ProfileData, PageData, ButtonEntity } from '../types/streamdeck'
 
 /** Icono Lucide por defecto para teclas recién creadas (nombre PascalCase,
@@ -110,6 +111,9 @@ export function useStreamDeck() {
   const gridRows = ref(3)
   const selectedButton = ref<number | null>(null)
   const executingButtons = ref<number[]>([])
+  // Ocupación remota (button-lock cruzado): flujos que otro dispositivo
+  // ejecuta en la página actual (vía eventos WS flow.started/finished).
+  const remoteBusy = createRemoteBusy(() => currentPage.value?.id ?? null)
 
   // Dynamic button values for real-time updates (any plugin with dynamic actions)
   const dynamicButtonValues = ref(new Map<number, any>())
@@ -911,6 +915,9 @@ export function useStreamDeck() {
       case 'connected':
         console.log('🔗 WebSocket connected:', message.payload)
         if (message.payload?.clientId) clientId.value = message.payload.clientId
+        // Reconexión: los runs remotos previos son historia (sus finished ya
+        // no llegarán); se limpia el spinner cruzado.
+        remoteBusy.reset()
         if (message.payload?.lanAuthRequired && !getTunnelToken()) {
           // El socket queda en cuarentena hasta un `hello` con invitación.
           console.warn('🔒 WS en cuarentena: falta invitación LAN (?invite= del QR)')
@@ -939,6 +946,8 @@ export function useStreamDeck() {
         }
         if (message.payload?.clientId) clientId.value = message.payload.clientId
         if (message.payload?.deviceId) deviceId.value = message.payload.deviceId
+        // Hola fresco: limpia el spinner cruzado (runs de la sesión anterior).
+        remoteBusy.reset()
         if (message.payload?.lanSessionToken && typeof message.payload.lanSessionToken === 'string') {
           lanSession.value = message.payload.lanSessionToken
           setStoredLanSession(message.payload.lanSessionToken)
@@ -1105,6 +1114,14 @@ export function useStreamDeck() {
         break
       case 'action.finished':
         // Remove executing state after action completes
+        break
+      case 'flow.started':
+      case 'flow.finished':
+      case 'flow.error':
+        // Spinner cruzado (button-lock): otro dispositivo ejecuta un flujo
+        // en la página actual → la tecla se marca ocupada (y bloqueada)
+        // hasta que el daemon emite finished/error.
+        remoteBusy.onFlowEvent(message)
         break
       case 'action.error': {
         // Error de ejecución (daemon): toast visible (antes se descartaba).
@@ -1973,7 +1990,8 @@ export function useStreamDeck() {
   const executeButton = async (position: number) => {
     const button = getButton(position)
     if (!button?.data?.actions?.length) return
-
+    // Bloqueo por tecla (igual que el engine): la re-pulsación se ignora.
+    if (executingButtons.value.includes(position)) return
     executingButtons.value.push(position)
 
     // Un solo round-trip por botón (`POST /actions/execute-many`): por el
@@ -2039,10 +2057,8 @@ export function useStreamDeck() {
       }
       console.error('Failed to execute button:', error)
     } finally {
-      setTimeout(() => {
-        const index = executingButtons.value.indexOf(position)
-        if (index > -1) executingButtons.value.splice(index, 1)
-      }, 500)
+      const index = executingButtons.value.indexOf(position)
+      if (index > -1) executingButtons.value.splice(index, 1)
     }
   }
 
@@ -3389,6 +3405,8 @@ export function useStreamDeck() {
     selectedButtonId,
     getEditingButton,
     executingButtons,
+    remoteBusyPositions: remoteBusy.positions,
+    isRemoteBusy: remoteBusy.isBusy,
     buttonConfig,
     buttonConfigVersion,
     bumpConfigVersion,
