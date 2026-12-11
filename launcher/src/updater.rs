@@ -750,6 +750,10 @@ pub fn user_data_dir() -> PathBuf {
                     return legacy;
                 }
             }
+            // Instalación fresca sin DB aún: devolver el canónico absoluto.
+            // Antes caía a `data` relativo, que desde el Finder (cwd=/) era
+            // `/data` sin permiso y el launcher/daemon moría al arrancar el .app.
+            return p;
         }
         if let Some(repo) = find_repo_data() {
             return repo;
