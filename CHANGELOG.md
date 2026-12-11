@@ -1,3 +1,10 @@
+# [1.49.0](https://github.com/mikelgmh/BunDeck/compare/v1.48.0...v1.49.0) (2026-12-11)
+
+
+### Features
+
+* **homeassistant:** add realtime state sync via websocket watcher ([8923fef](https://github.com/mikelgmh/BunDeck/commit/8923fefcfd6cf062f807e4dc3261ecabcfa2ffba))
+
 # [1.48.0](https://github.com/mikelgmh/BunDeck/compare/v1.47.0...v1.48.0) (2026-12-10)
 
 
