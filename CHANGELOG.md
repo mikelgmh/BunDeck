@@ -1,3 +1,17 @@
+# [1.50.0](https://github.com/mikelgmh/BunDeck/compare/v1.49.2...v1.50.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **macos:** clone menu items before moving into tray handle ([d2082f2](https://github.com/mikelgmh/BunDeck/commit/d2082f23531b0fd28698340efb39d0058b873227))
+* **macos:** pass MenuIds instead of MenuItems to tray bridge thread ([5a56378](https://github.com/mikelgmh/BunDeck/commit/5a56378b97a67ebfbd2ba1d64db6d55275c97505))
+* **macos:** return tray handle from macos build fn ([59550ba](https://github.com/mikelgmh/BunDeck/commit/59550ba386d289dcd6f640883a871367733a487b))
+
+
+### Features
+
+* **macos:** menu bar tray icon, no Dock icon ([7c79cc4](https://github.com/mikelgmh/BunDeck/commit/7c79cc445d770b888264dda313c3cd0cdf171e5e))
+
 ## [1.49.2](https://github.com/mikelgmh/BunDeck/compare/v1.49.1...v1.49.2) (2026-12-11)
 
 
