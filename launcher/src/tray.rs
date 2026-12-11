@@ -535,12 +535,12 @@ mod macos_imp {
 
         let handle = MacosTray {
             _tray: tray,
-            open,
-            start,
-            stop,
-            restart,
-            update,
-            quit,
+            open: open.clone(),
+            start: start.clone(),
+            stop: stop.clone(),
+            restart: restart.clone(),
+            update: update.clone(),
+            quit: quit.clone(),
         };
         // Puente: sondea los receptores globales y reenvía al canal del hilo
         // principal. La entrega de clics la hace el runloop de Cocoa (bombeado
