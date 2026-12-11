@@ -1,3 +1,10 @@
+## [1.49.2](https://github.com/mikelgmh/BunDeck/compare/v1.49.1...v1.49.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **macos:** daemon startup from .app and cross-platform auto-open ([355f317](https://github.com/mikelgmh/BunDeck/commit/355f3178c1b25c5a0f919180ab69d65d24b01ecd))
+
 ## [1.49.1](https://github.com/mikelgmh/BunDeck/compare/v1.49.0...v1.49.1) (2026-12-11)
 
 
