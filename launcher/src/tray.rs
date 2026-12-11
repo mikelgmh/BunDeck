@@ -466,28 +466,29 @@ mod macos_imp {
         quit: tray_icon::menu::MenuItem,
     }
 
-    /// Solo los ids para el hilo puente (el `TrayIcon` vive en el principal).
+    /// Solo los ids para el hilo puente (`MenuItem` es `!Send` por sus
+    /// `Rc` internos; `MenuId` sí cruza hilos). El `TrayIcon` vive en el principal.
     struct MacosIds {
-        open: tray_icon::menu::MenuItem,
-        start: tray_icon::menu::MenuItem,
-        stop: tray_icon::menu::MenuItem,
-        restart: tray_icon::menu::MenuItem,
-        update: tray_icon::menu::MenuItem,
-        quit: tray_icon::menu::MenuItem,
+        open: tray_icon::menu::MenuId,
+        start: tray_icon::menu::MenuId,
+        stop: tray_icon::menu::MenuId,
+        restart: tray_icon::menu::MenuId,
+        update: tray_icon::menu::MenuId,
+        quit: tray_icon::menu::MenuId,
     }
 
     fn dispatch(menu_id: &tray_icon::menu::MenuId, ids: &MacosIds, tx: &Sender<TrayEvent>) {
-        let ev = if menu_id == ids.open.id() {
+        let ev = if menu_id == &ids.open {
             TrayEvent::OpenPanel
-        } else if menu_id == ids.start.id() {
+        } else if menu_id == &ids.start {
             TrayEvent::StartDaemon
-        } else if menu_id == ids.stop.id() {
+        } else if menu_id == &ids.stop {
             TrayEvent::StopDaemon
-        } else if menu_id == ids.restart.id() {
+        } else if menu_id == &ids.restart {
             TrayEvent::RestartDaemon
-        } else if menu_id == ids.update.id() {
+        } else if menu_id == &ids.update {
             TrayEvent::CheckUpdates
-        } else if menu_id == ids.quit.id() {
+        } else if menu_id == &ids.quit {
             TrayEvent::Quit
         } else {
             return;
@@ -543,15 +544,15 @@ mod macos_imp {
         };
         // Puente: sondea los receptores globales y reenvía al canal del hilo
         // principal. La entrega de clics la hace el runloop de Cocoa (bombeado
-        // por tao en el hilo principal); este hilo solo reenvía. Lleva sus
-        // propios clones: el icono vive en el hilo principal.
+        // por tao en el hilo principal); este hilo solo reenvía. Lleva solo
+        // los ids (`MenuItem` no es `Send`).
         let ids = MacosIds {
-            open: handle.open.clone(),
-            start: handle.start.clone(),
-            stop: handle.stop.clone(),
-            restart: handle.restart.clone(),
-            update: handle.update.clone(),
-            quit: handle.quit.clone(),
+            open: open.id().clone(),
+            start: start.id().clone(),
+            stop: stop.id().clone(),
+            restart: restart.id().clone(),
+            update: update.id().clone(),
+            quit: quit.id().clone(),
         };
         std::thread::spawn(move || {
             let tray_rx = tray_icon::TrayIconEvent::receiver();
@@ -564,7 +565,7 @@ mod macos_imp {
                 }
                 let mut quit_seen = false;
                 for ev in menu_rx.try_iter() {
-                    if ev.id == *ids.quit.id() {
+                    if ev.id == ids.quit {
                         quit_seen = true;
                     }
                     dispatch(&ev.id, &ids, &tx);
