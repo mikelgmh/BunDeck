@@ -575,7 +575,7 @@ mod macos_imp {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
         });
-        Some(handle);
+        Some(handle)
     }
 }
 

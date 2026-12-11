@@ -853,6 +853,7 @@ fn main() {
         return;
     }
     let minimized = boot_minimized(&args);
+    #[cfg(windows)]
     let replace = args.iter().skip(1).any(|a| a == "--replace");
 
     #[cfg(windows)]
