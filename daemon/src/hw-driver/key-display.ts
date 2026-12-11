@@ -31,11 +31,19 @@ export const DEFAULT_KEY_ICON = 'Zap';
 export interface KeyLookLike {
   cond?: string;
   t?: string;
+  /** Texto superior alternativo (string = override, ausente = hereda base). */
+  tt?: string;
+  /** Texto inferior alternativo (string = override, ausente = hereda base). */
+  tb?: string;
   i?: string;
   /** Índice de paleta (0-5) o color libre `#rrggbb`. */
   c?: number | string | null;
   /** Índice de fondo (0 = base) o color libre `#rrggbb`. */
   bg?: number | string;
+  /** Tamaño de fuente alternativo (número = override, null/ausente = hereda). */
+  fs?: number | null;
+  /** Relieve alternativo (boolean = override, null/ausente = hereda). */
+  sh?: boolean | null;
 }
 
 export interface KeyDisplayInput {
@@ -50,6 +58,8 @@ export interface KeyDisplayInput {
   textColor?: string;
   backgroundColor?: string;
   fontSize?: number;
+  /** Relieve/sombra en los textos de la tecla. */
+  textRelief?: boolean;
   showTitle?: boolean;
   dynamicValue?: string | number | null;
   /**
@@ -73,6 +83,7 @@ export interface ResolvedKeyDisplay {
   textColor: string;
   backgroundColor: string;
   fontSize: number;
+  textRelief: boolean;
   showTitle: boolean;
   dynamicValue: string;
   badge: string;
@@ -127,9 +138,11 @@ export function resolveKeyDisplay(raw: KeyDisplayInput, env: Env): ResolvedKeyDi
   // En la web el título visible es label || textTop || textBottom; aquí se
   // interpolan los tres (la web solo interpola label: esto es superconjunto).
   const label = interp(hit?.t || raw.label || '', env);
-  const textTop = interp(raw.textTop || '', env);
-  const textBottom = interp(raw.textBottom || '', env);
+  const textTop = interp(typeof hit?.tt === 'string' ? hit.tt : (raw.textTop || ''), env);
+  const textBottom = interp(typeof hit?.tb === 'string' ? hit.tb : (raw.textBottom || ''), env);
   const badge = interp(raw.badge ?? '', env).trim();
+  const lookFs = Number(hit?.fs ?? (hit as any)?.fontSize);
+  const lookSh = hit?.sh ?? (hit as any)?.relief;
 
   return {
     label,
@@ -141,7 +154,10 @@ export function resolveKeyDisplay(raw: KeyDisplayInput, env: Env): ResolvedKeyDi
     emoji: typeof raw.emoji === 'string' ? raw.emoji : '',
     textColor,
     backgroundColor,
-    fontSize: Number.isFinite(Number(raw.fontSize)) && Number(raw.fontSize) > 0 ? Number(raw.fontSize) : 14,
+    fontSize: Number.isFinite(lookFs) && lookFs > 0
+      ? Math.min(48, Math.max(8, Math.round(lookFs)))
+      : (Number.isFinite(Number(raw.fontSize)) && Number(raw.fontSize) > 0 ? Number(raw.fontSize) : 14),
+    textRelief: typeof lookSh === 'boolean' ? lookSh : raw.textRelief === true,
     showTitle: raw.showTitle !== false,
     dynamicValue: raw.dynamicValue == null ? '' : String(raw.dynamicValue),
     badge,
@@ -153,13 +169,13 @@ export function resolvedSignature(eff: ResolvedKeyDisplay): string {
   return JSON.stringify([
     eff.label, eff.textTop, eff.textBottom, eff.icon, eff.iconImage,
     eff.backgroundImage, eff.emoji, eff.textColor, eff.backgroundColor,
-    eff.fontSize, eff.showTitle, eff.dynamicValue, eff.badge,
+    eff.fontSize, eff.textRelief, eff.showTitle, eff.dynamicValue, eff.badge,
   ]);
 }
 
 function displayTextOf(raw: KeyDisplayInput): string {
   const parts: string[] = [];
-  for (const l of raw?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''));
+  for (const l of raw?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''), String(l?.tt ?? ''), String(l?.tb ?? ''));
   parts.push(String(raw?.label ?? ''), String(raw?.textTop ?? ''), String(raw?.textBottom ?? ''), String(raw?.badge ?? ''));
   return parts.join('\n');
 }

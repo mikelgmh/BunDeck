@@ -45,7 +45,10 @@ export interface ButtonData {
     /** Imagen personalizada de la tecla (URL `/assets/…`, normalizada por el daemon). */
     iconImage?: string
     backgroundColor: string
+    /** Color de fuente e icono (`#rrggbb`). */
     textColor: string
+    /** Relieve/sombra en los textos de la tecla. */
+    textRelief?: boolean
     actions: ActionConfig[]
     /** Listas por tipo de pulsación (Fase B). `actions[]` legacy = click. */
     pressActions?: {
@@ -86,9 +89,17 @@ export interface KeyRule {
 export interface KeyLook {
     cond: string
     t?: string
+    /** Texto superior alternativo (string = override, ausente = hereda base). */
+    tt?: string
+    /** Texto inferior alternativo (string = override, ausente = hereda base). */
+    tb?: string
     i?: string
-    c?: number | null
-    bg?: number
+    c?: number | string | null
+    bg?: number | string
+    /** Tamaño de fuente alternativo (número = override, null/ausente = hereda). */
+    fs?: number | null
+    /** Relieve alternativo (boolean = override, null/ausente = hereda). */
+    sh?: boolean | null
 }
 
 /** Variable global usable en condiciones y textos {{nombre}}. */

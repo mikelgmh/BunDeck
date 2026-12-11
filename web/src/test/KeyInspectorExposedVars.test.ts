@@ -91,7 +91,7 @@ describe('KeyInspector variables expuestas (sin creación manual)', () => {
       looks: [{ cond: 'discordMuted', t: 'Mute', i: 'MicOff', c: null, bg: 0 }],
     })
     await openAppearance(wrapper2)
-    const delBtn = wrapper2.find('.bd-rl .bd-ah button')
+    const delBtn = wrapper2.find('.bd-rl .bd-ah button[aria-label="bd.delete"]')
     expect(delBtn.exists()).toBe(true)
     await delBtn.trigger('click')
     const emitted2 = wrapper2.emitted('update-field') as Array<[string, any]>

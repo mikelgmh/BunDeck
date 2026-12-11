@@ -3406,6 +3406,7 @@ watch(selectedButton, (newVal, oldVal) => {
       textTop: '',
       textBottom: '',
       fontSize: 14,
+      textRelief: false,
       icon: '',
       iconImage: '',
       emoji: '',

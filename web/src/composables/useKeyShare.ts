@@ -26,11 +26,19 @@ export interface SharedRule {
 export interface SharedLook {
   cond?: string
   t?: string
+  /** Texto superior alternativo (override, ausente = hereda). */
+  tt?: string
+  /** Texto inferior alternativo (override, ausente = hereda). */
+  tb?: string
   i?: string
   /** Índice de paleta (0-5) o color libre `#rrggbb`. */
   c?: number | string | null
   /** Índice de fondo (0 = base) o color libre `#rrggbb`. */
   bg?: number | string
+  /** Tamaño de fuente alternativo (override, null/ausente = hereda). */
+  fs?: number | null
+  /** Relieve alternativo (override, null/ausente = hereda). */
+  sh?: boolean | null
 }
 
 export interface SharedVar {
@@ -44,6 +52,7 @@ export interface SharedButtonData {
   textTop?: string
   textBottom?: string
   fontSize?: number
+  textRelief?: boolean
   emoji?: string
   icon?: string
   iconImage?: string
@@ -168,12 +177,19 @@ export function cleanRule(r: any): SharedRule {
 }
 
 export function cleanLook(l: any): SharedLook {
+  const fsRaw = (l as any)?.fs ?? (l as any)?.fontSize
+  const fsNum = Number(fsRaw)
+  const shRaw = (l as any)?.sh ?? (l as any)?.relief
   return {
     cond: str(l?.cond, 300),
     t: str(l?.t, 40),
+    tt: typeof l?.tt === 'string' ? l.tt.slice(0, 40) : undefined,
+    tb: typeof l?.tb === 'string' ? l.tb.slice(0, 40) : undefined,
     i: typeof l?.i === 'string' ? l.i.slice(0, 48) : '',
     c: isHexColor(l?.c) ? l.c : (l?.c != null ? num(l.c, 0, 5, 0) : null),
-    bg: isHexColor(l?.bg) ? l.bg : (l?.bg ? num(l.bg, 0, 5, 0) : 0)
+    bg: isHexColor(l?.bg) ? l.bg : (l?.bg ? num(l.bg, 0, 5, 0) : 0),
+    fs: Number.isFinite(fsNum) ? Math.min(48, Math.max(8, Math.round(fsNum))) : null,
+    sh: typeof shRaw === 'boolean' ? shRaw : null,
   }
 }
 
@@ -203,6 +219,7 @@ export function cleanKey(k: any): SharedButtonData {
     textTop: str(k?.textTop, 40),
     textBottom: str(k?.textBottom, 40),
     fontSize: num(k?.fontSize, 8, 48, 14),
+    textRelief: k?.textRelief === true,
     emoji: str(k?.emoji, 8),
     icon: str(k?.icon, 48),
     iconImage: isAssetRef(k?.iconImage) ? k.iconImage.slice(0, 200) : '',

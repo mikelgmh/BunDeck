@@ -168,7 +168,7 @@
               @drop.prevent="onDrop($event, index - 1)"
             >
               <template v-if="getButton(index - 1)">
-                <span v-if="keyTop(index - 1)" class="bd-tt" :style="keyFont(index - 1)">{{ keyTop(index - 1) }}</span>
+                <Marquee v-if="keyTop(index - 1)" class="bd-tt" :text="keyTop(index - 1)" :style="keyTextStyle(index - 1)" />
                 <component
                   v-if="keyDyn(index - 1)"
                   :is="'span'"
@@ -191,8 +191,8 @@
                   aria-hidden="true"
                 />
                 <span v-else-if="keyEmoji(index - 1)" style="font-size: 24px" aria-hidden="true">{{ keyEmoji(index - 1) }}</span>
-                <span v-if="keyBottom(index - 1)" class="bd-tb" :style="keyFont(index - 1)">{{ keyBottom(index - 1) }}</span>
-                <small v-else-if="labelMode !== 'n' && showTitleOf(index - 1) && keyLabel(index - 1)">{{ keyLabel(index - 1) }}</small>
+                <Marquee v-if="keyBottom(index - 1)" class="bd-tb" :text="keyBottom(index - 1)" :style="keyTextStyle(index - 1)" />
+                <Marquee v-else-if="labelMode !== 'n' && showTitleOf(index - 1) && keyLabel(index - 1)" class="bd-keylabel" :text="keyLabel(index - 1)" :style="keyTextStyle(index - 1)" />
                 <span v-if="keyBadge(index - 1)" class="bd-cbadge">{{ keyBadge(index - 1) }}</span>
                 <span v-if="actionCount(index - 1) > 1" class="bd-bdg">
                   {{ actionCount(index - 1) }}
@@ -279,7 +279,7 @@
                   @drop.prevent="onDrop($event, b.position)"
                 >
                   <template v-if="getButton(b.position)">
-                    <span v-if="keyTop(b.position)" class="bd-tt" :style="keyFont(b.position)">{{ keyTop(b.position) }}</span>
+                    <Marquee v-if="keyTop(b.position)" class="bd-tt" :text="keyTop(b.position)" :style="keyTextStyle(b.position)" />
                     <component v-if="keyDyn(b.position)" :is="'span'" class="bd-dyn bd-data-swap" :key="keyDyn(b.position)">{{ keyDyn(b.position) }}</component>
                     <img
                       v-else-if="keyImage(b.position)"
@@ -297,8 +297,8 @@
                       aria-hidden="true"
                     />
                     <span v-else-if="keyEmoji(b.position)" style="font-size: 24px" aria-hidden="true">{{ keyEmoji(b.position) }}</span>
-                    <span v-if="keyBottom(b.position)" class="bd-tb" :style="keyFont(b.position)">{{ keyBottom(b.position) }}</span>
-                    <small v-else-if="labelMode !== 'n' && showTitleOf(b.position) && keyLabel(b.position)">{{ keyLabel(b.position) }}</small>
+                    <Marquee v-if="keyBottom(b.position)" class="bd-tb" :text="keyBottom(b.position)" :style="keyTextStyle(b.position)" />
+                    <Marquee v-else-if="labelMode !== 'n' && showTitleOf(b.position) && keyLabel(b.position)" class="bd-keylabel" :text="keyLabel(b.position)" :style="keyTextStyle(b.position)" />
                     <span v-if="keyBadge(b.position)" class="bd-cbadge">{{ keyBadge(b.position) }}</span>
                     <span v-if="actionCount(b.position) > 1" class="bd-bdg">{{ actionCount(b.position) }}</span>
                     <span v-if="executingButtons.includes(b.position)" class="bd-spinner" aria-hidden="true"></span>
@@ -399,6 +399,7 @@ import {
   Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
+import Marquee from './widgets/shared/Marquee.vue'
 import { findControlAction } from '../../composables/useActionPresentation'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import {
@@ -1379,8 +1380,17 @@ const keyBadge = (position: number) => {
   return s === '' ? '' : (s.length > 4 ? `${s.slice(0, 3)}…` : s)
 }
 const keyFont = (position: number) => {
-  const fs = disp(position)?.fontSize
-  return fs ? { fontSize: `${fs}px` } : undefined
+  return keyTextStyle(position)
+}
+/** Estilo de texto de la tecla: tamaño + color de fuente + relieve opcional. */
+const keyTextStyle = (position: number) => {
+  const d = disp(position) as any
+  const style: Record<string, string> = {}
+  const fs = Number(d?.fontSize)
+  if (Number.isFinite(fs) && fs > 0) style.fontSize = `${Math.min(48, Math.max(8, Math.round(fs)))}px`
+  if (typeof d?.textColor === 'string' && d.textColor) style.color = d.textColor
+  if (d?.textRelief === true) style.textShadow = '0 1px 0 rgba(0,0,0,0.65), 0 -1px 1px rgba(255,255,255,0.18)'
+  return Object.keys(style).length ? style : undefined
 }
 const showTitleOf = (position: number) => disp(position)?.showTitle !== false
 const keyLabel = (position: number) => {
