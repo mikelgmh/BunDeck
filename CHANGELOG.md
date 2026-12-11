@@ -1,3 +1,10 @@
+# [1.51.0](https://github.com/mikelgmh/BunDeck/compare/v1.50.0...v1.51.0) (2026-12-11)
+
+
+### Features
+
+* **key-appearance:** top text, font controls with relief and marquee ([46b0313](https://github.com/mikelgmh/BunDeck/commit/46b03132c62a73f8d8e1e0b1317459ad31665e15))
+
 # [1.50.0](https://github.com/mikelgmh/BunDeck/compare/v1.49.2...v1.50.0) (2026-12-11)
 
 
