@@ -72,6 +72,9 @@ pub struct TrayCtl {
     hwnd_raw: isize,
     thread: Option<std::thread::JoinHandle<()>>,
     shutdown_msg: u32,
+    /// Icono de la barra de menús en macOS (soltralo lo quita).
+    #[cfg(target_os = "macos")]
+    tray: Option<tray_icon::TrayIcon>,
 }
 
 impl TrayCtl {
@@ -88,6 +91,12 @@ impl TrayCtl {
 impl TrayCtl {
     /// Quita el icono y termina el hilo del tray (bloquea hasta que salga).
     pub fn shutdown(mut self) {
+        #[cfg(target_os = "macos")]
+        {
+            // Soltar el TrayIcon quita el icono de la barra de menús.
+            // Corre en el hilo principal (lo llama el bucle de tao).
+            self.tray.take();
+        }
         #[cfg(windows)]
         {
             use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -381,6 +390,195 @@ mod imp {
     }
 }
 
+/// Icono de la barra de menús en macOS (NSStatusItem vía `tray-icon`).
+/// Solo macOS: en Windows manda el módulo `imp` (Win32) y en Linux no hay tray.
+/// El icono se crea en el hilo principal y el runloop de Cocoa lo bombea el
+/// bucle `tao` de `main.rs`; este módulo solo puentea eventos al canal.
+#[cfg(target_os = "macos")]
+mod macos_imp {
+    use super::TrayEvent;
+    use crate::strings;
+    use std::sync::mpsc::Sender;
+
+    /// Candidatos del icono del menú (PNG): instalado primero, repo después.
+    fn icon_candidates() -> Vec<std::path::PathBuf> {
+        let mut v = Vec::new();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                // Instalado: <app>/Contents/MacOS/web-dist/*.png
+                v.push(dir.join("web-dist").join("apple-touch-icon.png"));
+                v.push(dir.join("web-dist").join("favicon-32.png"));
+                // Dev: <repo>/launcher/target/<profile>/exe → <repo>/assets/…
+                v.push(
+                    dir.join("..")
+                        .join("..")
+                        .join("..")
+                        .join("assets")
+                        .join("bundeck-512.png"),
+                );
+            }
+        }
+        v.push(std::path::PathBuf::from("assets/bundeck-512.png"));
+        v.push(std::path::PathBuf::from("web/dist/apple-touch-icon.png"));
+        v
+    }
+
+    /// PNG → RGBA 44×44 (22pt @2x, nítido en Retina) para la barra de menús.
+    fn load_icon() -> Option<tray_icon::Icon> {
+        for path in icon_candidates() {
+            if !path.is_file() {
+                continue;
+            }
+            let bytes = std::fs::read(&path).ok()?;
+            let img = image::load_from_memory(&bytes).ok()?;
+            let small = img.resize(44, 44, image::imageops::FilterType::Lanczos3);
+            let rgba = small.to_rgba8();
+            let (w, h) = (rgba.width(), rgba.height());
+            if let Ok(icon) = tray_icon::Icon::from_rgba_with_scale(rgba.into_raw(), w, h, 2.0) {
+                return Some(icon);
+            }
+        }
+        None
+    }
+
+    /// Clic izquierdo (soltar) sobre el icono → abrir el panel.
+    fn is_left_click_up(ev: &tray_icon::TrayIconEvent) -> bool {
+        match ev {
+            tray_icon::TrayIconEvent::Click {
+                button,
+                button_state,
+                ..
+            } => {
+                *button == tray_icon::MouseButton::Left
+                    && *button_state == tray_icon::MouseButtonState::Up
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) struct MacosTray {
+        pub(super) _tray: tray_icon::TrayIcon,
+        open: tray_icon::menu::MenuItem,
+        start: tray_icon::menu::MenuItem,
+        stop: tray_icon::menu::MenuItem,
+        restart: tray_icon::menu::MenuItem,
+        update: tray_icon::menu::MenuItem,
+        quit: tray_icon::menu::MenuItem,
+    }
+
+    /// Solo los ids para el hilo puente (el `TrayIcon` vive en el principal).
+    struct MacosIds {
+        open: tray_icon::menu::MenuItem,
+        start: tray_icon::menu::MenuItem,
+        stop: tray_icon::menu::MenuItem,
+        restart: tray_icon::menu::MenuItem,
+        update: tray_icon::menu::MenuItem,
+        quit: tray_icon::menu::MenuItem,
+    }
+
+    fn dispatch(menu_id: &tray_icon::menu::MenuId, ids: &MacosIds, tx: &Sender<TrayEvent>) {
+        let ev = if menu_id == ids.open.id() {
+            TrayEvent::OpenPanel
+        } else if menu_id == ids.start.id() {
+            TrayEvent::StartDaemon
+        } else if menu_id == ids.stop.id() {
+            TrayEvent::StopDaemon
+        } else if menu_id == ids.restart.id() {
+            TrayEvent::RestartDaemon
+        } else if menu_id == ids.update.id() {
+            TrayEvent::CheckUpdates
+        } else if menu_id == ids.quit.id() {
+            TrayEvent::Quit
+        } else {
+            return;
+        };
+        let _ = tx.send(ev);
+    }
+
+    /// Crea el icono + menú en el hilo principal y puentea los eventos de
+    /// `tray-icon`/`muda` al canal. `None` = sin icono (el llamador sigue en
+    /// modo headless sin menú).
+    pub(super) fn build(tx: Sender<TrayEvent>) -> Option<MacosTray> {
+        use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
+        use tray_icon::TrayIconBuilder;
+
+        let icon = load_icon()?;
+        let menu = Menu::new();
+        let open = MenuItem::new(strings::get("tray.open_web"), true, None);
+        let start = MenuItem::new(strings::get("tray.start"), true, None);
+        let stop = MenuItem::new(strings::get("tray.stop"), true, None);
+        let restart = MenuItem::new(strings::get("tray.restart_daemon"), true, None);
+        let update = MenuItem::new(strings::get("tray.check_updates"), true, None);
+        let quit = MenuItem::new(strings::get("tray.quit"), true, None);
+        // El menú vive dentro del TrayIcon (Box); los items se conservan para
+        // comparar ids en el puente de eventos.
+        menu.append(&open).ok()?;
+        menu.append(&PredefinedMenuItem::separator()).ok()?;
+        menu.append(&start).ok()?;
+        menu.append(&stop).ok()?;
+        menu.append(&restart).ok()?;
+        menu.append(&update).ok()?;
+        menu.append(&PredefinedMenuItem::separator()).ok()?;
+        menu.append(&quit).ok()?;
+
+        let tray = TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            .with_tooltip(strings::get("tray.tip"))
+            .with_icon(icon)
+            // Posición estable en la barra entre reinicios (solo macOS).
+            .with_autosave_name("bundeck-tray")
+            // El clic izquierdo abre el panel; el menú sale con clic derecho.
+            .with_menu_on_left_click(false)
+            .build()
+            .ok()?;
+
+        let handle = MacosTray {
+            _tray: tray,
+            open,
+            start,
+            stop,
+            restart,
+            update,
+            quit,
+        };
+        // Puente: sondea los receptores globales y reenvía al canal del hilo
+        // principal. La entrega de clics la hace el runloop de Cocoa (bombeado
+        // por tao en el hilo principal); este hilo solo reenvía. Lleva sus
+        // propios clones: el icono vive en el hilo principal.
+        let ids = MacosIds {
+            open: handle.open.clone(),
+            start: handle.start.clone(),
+            stop: handle.stop.clone(),
+            restart: handle.restart.clone(),
+            update: handle.update.clone(),
+            quit: handle.quit.clone(),
+        };
+        std::thread::spawn(move || {
+            let tray_rx = tray_icon::TrayIconEvent::receiver();
+            let menu_rx = tray_icon::menu::MenuEvent::receiver();
+            loop {
+                for ev in tray_rx.try_iter() {
+                    if is_left_click_up(&ev) {
+                        let _ = tx.send(TrayEvent::OpenPanel);
+                    }
+                }
+                let mut quit_seen = false;
+                for ev in menu_rx.try_iter() {
+                    if ev.id == *ids.quit.id() {
+                        quit_seen = true;
+                    }
+                    dispatch(&ev.id, &ids, &tx);
+                }
+                if quit_seen {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        Some(handle);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{menu_event, TrayEvent};
@@ -399,7 +597,9 @@ mod tests {
 }
 
 /// Arranca el tray en su propio hilo. Devuelve el receptor de eventos y el
-/// control de apagado. En no-Windows no hay tray: el receptor nunca emite.
+/// control de apagado. En macOS crea el icono de la barra de menús (debe
+/// llamarse desde el hilo principal); en Linux no hay tray: el receptor
+/// nunca emite.
 pub fn start_tray() -> (Receiver<TrayEvent>, TrayCtl) {
     #[cfg(windows)]
     {
@@ -414,7 +614,39 @@ pub fn start_tray() -> (Receiver<TrayEvent>, TrayCtl) {
         };
         return (rx, ctl);
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = mpsc::channel::<TrayEvent>();
+        match macos_imp::build(tx) {
+            Some(handle) => {
+                return (
+                    rx,
+                    TrayCtl {
+                        hwnd_raw: 0,
+                        thread: None,
+                        shutdown_msg: 0,
+                        tray: Some(handle._tray),
+                    },
+                );
+            }
+            None => {
+                // Sin icono no hay menú: modo headless (el receptor nunca emite).
+                eprintln!("[launcher] menú de macOS no disponible (sin icono); sigo headless.");
+                let (stuck_tx, stuck_rx) = mpsc::channel::<TrayEvent>();
+                std::mem::forget(stuck_tx);
+                return (
+                    stuck_rx,
+                    TrayCtl {
+                        hwnd_raw: 0,
+                        thread: None,
+                        shutdown_msg: 0,
+                        tray: None,
+                    },
+                );
+            }
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let (_tx, rx) = mpsc::channel::<TrayEvent>();
         return (

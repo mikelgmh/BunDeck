@@ -960,9 +960,53 @@ fn main() {
             }
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        // Sin tray fuera de Windows: el fondo ya corre en su hilo; aquí se
+        use tao::event::{Event, StartCause};
+        use tao::event_loop::{ControlFlow, EventLoop};
+
+        // tao bombea el runloop de Cocoa en el hilo principal: sin esto los
+        // clics del icono de la barra de menús no se entregan. El icono se
+        // crea también aquí (tray-icon lo exige en el hilo principal).
+        let event_loop = EventLoop::new();
+        let (rx, tray_ctl) = tray::start_tray();
+        // Los globos del hilo de fondo son no-op fuera de Windows; el menú
+        // ya es la vía de aviso en macOS.
+        let _ = NOTIFIER.set(tray_ctl.notifier());
+        let mut tray_ctl = Some(tray_ctl);
+        if minimized {
+            eprintln!("[launcher] arranque minimizado: solo barra de menús.");
+        } else {
+            // Arranque manual: abre el panel web directamente (igual que en
+            // Windows; en macOS antes arrancaba mudo).
+            open_dashboard();
+        }
+        // Sondeo del canal del tray a 4 Hz (mismo patrón que el helper de
+        // Spotify): el puente de tray.rs reenvía aquí clics y menú.
+        event_loop.run(move |event, _, control_flow| {
+            *control_flow =
+                ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(250));
+            if matches!(
+                event,
+                Event::NewEvents(StartCause::ResumeTimeReached { .. })
+            ) {
+                for ev in rx.try_iter() {
+                    // Salir limpia el icono antes de terminar el proceso.
+                    if matches!(ev, tray::TrayEvent::Quit) {
+                        if let Some(ctl) = tray_ctl.take() {
+                            ctl.shutdown();
+                        }
+                    }
+                    // `Quit` apaga el daemon y sale del proceso dentro de
+                    // `handle_tray_event`; el resto sigue el bucle.
+                    handle_tray_event(ev);
+                }
+            }
+        });
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        // Sin tray fuera de Windows/macOS: el fondo ya corre en su hilo; aquí se
         // aparca el principal vigilando que el daemon siga (el fondo ya lo
         // hace; este park solo evita salir).
         loop {

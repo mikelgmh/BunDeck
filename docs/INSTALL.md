@@ -3,7 +3,7 @@
 Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + auto-updater (+ optional Spotify login helper), self-contained (no Node, Bun, or admin rights needed). ~150 MB on disk (Windows installer).
 
 - **Windows:** run [`BunDeck-Setup.exe`](https://github.com/mikelgmh/BunDeck/releases/latest/download/BunDeck-Setup.exe) (per-user, no admin). Installs daemon + CLI + launcher + panel, tray icon included.
-- **macOS (Apple Silicon ARM64, nativo):** download `BunDeck-v<version>-darwin-arm64.dmg` from the [latest release](https://github.com/mikelgmh/BunDeck/releases/latest), open it and drag `BunDeck.app` to `~/Applications` (or `/Applications`). First launch: right-click → Open → Open (one-time, unsigned build). Or via zip for headless installs:
+- **macOS (Apple Silicon ARM64, nativo):** download `BunDeck-v<version>-darwin-arm64.dmg` from the [latest release](https://github.com/mikelgmh/BunDeck/releases/latest), open it and drag `BunDeck.app` to `~/Applications` (or `/Applications`). First launch: right-click → Open → Open (one-time, unsigned build). BunDeck lives in the menu bar (top right, no Dock icon): click for the panel, right-click for start/stop/restart, updates and quit. Or via zip for headless installs:
   ```bash
   unzip ~/Downloads/bundeck-v*-darwin-arm64.zip -d ~/Applications/BunDeck
   ~/Applications/BunDeck/bundeck-launcher
