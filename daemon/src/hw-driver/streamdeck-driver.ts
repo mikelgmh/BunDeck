@@ -648,6 +648,10 @@ export class StreamDeckDriver {
 
   async disconnect(): Promise<void> {
     this.stopIdleLoop();
+    if (this.hwReconnectTimer) {
+      clearTimeout(this.hwReconnectTimer);
+      this.hwReconnectTimer = null;
+    }
     this.lastPaintedPageId = null;
     this.paintedKeySigs.clear();
     for (const [, iv] of this.dynamicIntervals.entries()) {
@@ -687,7 +691,119 @@ export class StreamDeckDriver {
 
     this.streamDeck.on('error', (error) => {
       console.error('StreamDeck error:', error);
+      // Un KVM / desenchufado invalida el handle abierto: el 'error' es la
+      // primera señal. Programar una comprobación de presencia (reabre el
+      // HID y repinta) en vez de quedarse con el handle muerto.
+      this.scheduleHwReconnect('hid-error');
     });
+    // Algunas versiones de la lib emiten 'close'/'disconnected' al perder
+    // el USB (KVM). Cubrirlas de forma defensiva (si no existen, no pasa nada).
+    try {
+      const anyDeck = this.streamDeck as any;
+      if (typeof anyDeck?.on === 'function') {
+        for (const ev of ['close', 'disconnected', 'remove']) {
+          try {
+            anyDeck.on(ev, () => {
+              console.warn(`⚠️ StreamDeck evento '${ev}': posible desconexión USB (KVM); reintentando…`);
+              this.scheduleHwReconnect(`hid-${ev}`);
+            });
+          } catch { /* evento no soportado: noop */ }
+        }
+      }
+    } catch { /* noop */ }
+  }
+
+  /** Debounce del watchdog: evita N reconexiones ante ráfagas de errores HID. */
+  private hwReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Programa una comprobación de presencia + reconexión (1 s, con debounce). */
+  scheduleHwReconnect(_reason = 'unknown'): void {
+    if (this.hwReconnectTimer) return;
+    this.hwReconnectTimer = setTimeout(() => {
+      this.hwReconnectTimer = null;
+      void this.checkHwPresenceAndReconnect().catch((e) =>
+        console.warn('⚠️ StreamDeck re-check falló:', e instanceof Error ? e.message : e),
+      );
+    }, 1000);
+    try {
+      (this.hwReconnectTimer as unknown as { unref?: () => void }).unref?.();
+    } catch { /* noop */ }
+  }
+
+  private broadcastHwPresence(online: boolean, extra?: Record<string, unknown>): void {
+    try {
+      (globalThis as any).__bundeckWs?.broadcast?.(
+        online ? 'device.online' : 'device.offline',
+        { deviceId: this.deviceId, online, ...(extra ?? {}) },
+        'devices',
+      );
+    } catch { /* best-effort: la UI refresca por polling de status */ }
+  }
+
+  /**
+   * Watchdog de presencia USB (KVM / desenchufado / re-enumerado):
+   * - Sin handle: intenta conectar (KVM de vuelta) y devuelve true si abre.
+   * - Con handle pero sin dispositivos listados, o con path distinto al
+   *   conectado (Windows re-enumera el HID con otro path al volver del KVM):
+   *   cierra el handle muerto, reabre y repinta (connect ya aplica la
+   *   asignación del perfil actual).
+   * - Con handle y mismo path presente pero con HID muerto (writes fallando):
+   *   reabre una vez para no quedarse en cooldown eterno sobre un handle
+   *   inválido con el mismo path.
+   * Nunca lanza: devuelve true si queda conectado, false si no hay HW.
+   */
+  async checkHwPresenceAndReconnect(): Promise<boolean> {
+    try {
+      if (!this.streamDeck) {
+        const ok = await this.tryReconnectIfNeeded();
+        if (ok) this.broadcastHwPresence(true, { via: 'watchdog' });
+        return ok;
+      }
+      let devs: any[] = [];
+      try {
+        devs = await this.listDevices();
+      } catch {
+        return true; // fallo transitorio del listado: conservar el handle
+      }
+      if (!devs || devs.length === 0) {
+        // KVM cambió al otro PC (o cable suelto): el handle queda muerto.
+        console.warn('⚠️ StreamDeck ausente en el listado USB (KVM/cable?): cerrando handle muerto…');
+        const gonePath = this.connectedDevice;
+        try {
+          await this.disconnect();
+        } catch { /* noop */ }
+        this.broadcastHwPresence(false, { via: 'watchdog', gonePath });
+        return false;
+      }
+      const paths = new Set(devs.map((d: any) => d?.path).filter((p: any) => !!p));
+      if (this.connectedDevice && !paths.has(this.connectedDevice)) {
+        // El deck volvió pero con otro path USB: reabrir sobre el primero.
+        console.log(`🔌 StreamDeck path ${this.connectedDevice} ya no existe; reconectando a ${devs[0]?.path ?? '(auto)'}…`);
+        try {
+          await this.disconnect();
+        } catch { /* noop */ }
+        const ok = await this.connect(devs[0]?.path);
+        if (ok) this.broadcastHwPresence(true, { via: 'watchdog-repath' });
+        return ok;
+      }
+      // Mismo path presente pero el HID no responde (típico tras el KVM si
+      // Windows recicla el path): reabrir una vez en vez de reintentar sobre
+      // el handle muerto en cada cooldown.
+      if (this.hidFailCount >= 2 && Date.now() < this.hidCooldownUntil) {
+        console.warn(`⚠️ StreamDeck HID muerto con path presente (${this.hidFailCount} fallos): reabriendo…`);
+        const target: string | undefined = this.connectedDevice ?? devs[0]?.path;
+        try {
+          await this.disconnect();
+        } catch { /* noop */ }
+        const ok = await this.connect(target);
+        if (ok) this.broadcastHwPresence(true, { via: 'watchdog-hid' });
+        return ok;
+      }
+      return true;
+    } catch (e) {
+      console.warn('⚠️ StreamDeck checkHwPresenceAndReconnect falló:', e instanceof Error ? e.message : e);
+      return this.isConnected();
+    }
   }
 
   /**
@@ -1876,6 +1992,10 @@ export class StreamDeckDriver {
       clearTimeout(this.cooldownRetryTimer);
       this.cooldownRetryTimer = null;
     }
+    if (this.hwReconnectTimer) {
+      clearTimeout(this.hwReconnectTimer);
+      this.hwReconnectTimer = null;
+    }
     this.hidFailCount = 0;
     this.hidCooldownUntil = 0;
     this.lastPaintedPageId = null;
@@ -2193,6 +2313,9 @@ export class StreamDeckDriver {
             consecHidFail += 1;
             if (consecHidFail >= 2) {
               console.warn(`⚠️ HW repaint abortado en tecla ${i}: device HID no responde (backoff activo, /health se libera)`);
+              // Handle probablemente muerto (KVM): no reintentar sobre él en
+              // cada cooldown; pedir al watchdog que reabra el HID.
+              this.scheduleHwReconnect('hid-dead-write');
               break;
             }
             continue;

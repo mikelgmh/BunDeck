@@ -42,6 +42,10 @@ export function shouldAutoOpenBrowser(env: NodeJS.ProcessEnv = process.env): boo
  * el deck desconectado para siempre. Secuencia: intento inmediato tras el
  * boot-delay, luego 5s, 15s, 30s y cada 60s indefinido hasta conectar.
  * `BUNDECK_HW_RETRY_DELAY_MS` (>=1000) fija un intervalo único (tests/lab).
+ *
+ * OJO KVM: una vez conectado el loop NO para (ver `hwWatchMs`): cada
+ * `attemptStreamDeckConnect` con HW conectado verifica presencia USB y
+ * reabre el handle si el KVM lo movió, en vez de dar el deck por bueno.
  */
 export function hwRetryDelayMsForAttempt(
   attempt: number,
@@ -54,6 +58,17 @@ export function hwRetryDelayMsForAttempt(
   if (attempt === 3) return 15_000;
   if (attempt === 4) return 30_000;
   return 60_000;
+}
+
+/**
+ * Intervalo del watchdog con HW conectado (testeable sin timers).
+ * Cada X ms se comprueba que el path USB siga listado; si el KVM movió el
+ * deck se reabre y repinta solo. `BUNDECK_HW_WATCH_MS` (>=2000) lo ajusta.
+ */
+export function hwWatchMs(env: NodeJS.ProcessEnv = process.env): number {
+  const override = Number(env.BUNDECK_HW_WATCH_MS);
+  if (Number.isFinite(override) && override >= 2000) return Math.floor(override);
+  return 10_000;
 }
 
 /**
@@ -307,7 +322,7 @@ class BunDeckDaemon {
 
   private scheduleStreamDeckAttempt(attempt: number): void {
     if (this.streamDeckRetryStopped) return;
-    const delay = hwRetryDelayMsForAttempt(attempt);
+    const delay = streamDeckDriver.isConnected() ? hwWatchMs() : hwRetryDelayMsForAttempt(attempt);
     this.streamDeckRetryTimer = setTimeout(() => {
       this.streamDeckRetryTimer = null;
       void this.attemptStreamDeckConnect(attempt);
@@ -319,7 +334,24 @@ class BunDeckDaemon {
 
   private async attemptStreamDeckConnect(attempt: number): Promise<void> {
     if (this.streamDeckRetryStopped) return;
-    if (streamDeckDriver.isConnected()) return;
+    // Watchdog persistente (KVM): aunque `isConnected()` sea true, el path
+    // USB puede haber desaparecido (KVM al otro PC) o cambiado al volver.
+    // `checkHwPresenceAndReconnect` cierra el handle muerto, reabre y
+    // repinta vía connect() → applyProfileAssignment; emite online/offline
+    // para que la UI se refresque sin re-asignar a mano.
+    if (streamDeckDriver.isConnected()) {
+      try {
+        const stillOk = await streamDeckDriver.checkHwPresenceAndReconnect();
+        // Siguiente vuelta del watchdog (el contador de intentos solo cuenta
+        // para el backoff sin HW: con HW se mantiene para no deformarlo).
+        this.scheduleStreamDeckAttempt(stillOk ? attempt : attempt + 1);
+        return;
+      } catch (error) {
+        console.error(`❌ StreamDeck watchdog intento ${attempt} falló:`, error);
+        this.scheduleStreamDeckAttempt(attempt + 1);
+        return;
+      }
+    }
     console.log(`🔌 StreamDeck: intento de conexión ${attempt}...`);
     try {
       // tryReconnectIfNeeded = load real del binding + list ligero dentro
@@ -334,6 +366,8 @@ class BunDeckDaemon {
             'devices',
           );
         } catch { /* best-effort: la UI refresca por polling de status */ }
+        // Seguir vigilando (KVM): el watchdog pasa a intervalo corto.
+        this.scheduleStreamDeckAttempt(attempt);
         return;
       }
       // Fallo: pista de conflicto (cacheada 30s, no spawnea de más) o USB
@@ -367,7 +401,8 @@ class BunDeckDaemon {
         await sleep(bootDelay);
       }
       // Loop con backoff 0/5s/15s/30s y luego cada 60s indefinido hasta
-      // conectar. No bloquea el arranque (se llama con void).
+      // conectar, y watchdog cada `hwWatchMs()` (10 s) una vez conectado
+      // (KVM: reabre el handle y repinta solo). No bloquea el arranque.
       this.scheduleStreamDeckAttempt(1);
     } catch (error) {
       console.error('❌ Failed to initialize StreamDeck driver:', error);
