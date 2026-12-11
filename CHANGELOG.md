@@ -1,3 +1,10 @@
+## [1.49.1](https://github.com/mikelgmh/BunDeck/compare/v1.49.0...v1.49.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **hw:** auto-reconnect StreamDeck after KVM switch ([9effac6](https://github.com/mikelgmh/BunDeck/commit/9effac678a41a9910ce2c9d51b5809ed4d6c2d52))
+
 # [1.49.0](https://github.com/mikelgmh/BunDeck/compare/v1.48.0...v1.49.0) (2026-12-11)
 
 
