@@ -87,6 +87,9 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleSignature</key><string>BNDK</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <!-- Agente de barra de menús: sin icono en el Dock ni Cmd-Tab (el icono
+       vive arriba a la derecha vía tray-icon; el panel es el navegador). -->
+  <key>LSUIElement</key><true/>
   <key>LSArchitecturePriority</key><string>$(if [ "$TARGET" = "darwin-arm64" ]; then echo "arm64"; else echo "x86_64"; fi)</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>BunDeck necesita automatización para atajos globales.</string>

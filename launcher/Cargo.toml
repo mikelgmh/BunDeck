@@ -35,6 +35,11 @@ ed25519-dalek = "3"
 wry = "0.58"
 tao = "0.38"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Icono de la barra de menús (NSStatusItem) + decodificación del PNG.
+tray-icon = "0.28"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 # Tray icon nativo en Windows (Shell_NotifyIconW). El `windows` ya es
 # dependencia transitiva de gpui 0.2 (misma versión: sin duplicados).
 [target.'cfg(windows)'.dependencies]
