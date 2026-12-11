@@ -1403,6 +1403,17 @@ export class StreamDeckDriver {
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    // Relieve: sombra inferior sutil (mismo efecto que la web con text-shadow).
+    try {
+      if ((eff as any).textRelief === true) {
+        (ctx as any).shadowColor = 'rgba(0,0,0,0.65)';
+        (ctx as any).shadowBlur = 0;
+        (ctx as any).shadowOffsetY = Math.max(1, Math.round(1 * U));
+      } else {
+        (ctx as any).shadowColor = 'transparent';
+        try { (ctx as any).shadowOffsetY = 0; } catch { /* noop */ }
+      }
+    } catch { /* canvas sin sombras */ }
     
     // Layout tipo web: textTop arriba, centro (dinámico/imagen/icono/emoji)
     // y textBottom/label abajo. Icono y texto coexisten.
@@ -1496,6 +1507,10 @@ export class StreamDeckDriver {
     // Badge/contador de modo fijo (p. ej. nº de correos sin leer):
     // píldora arriba-derecha SOBRE icono/texto, sin reemplazar el centro
     // (dynamicValue sí ocupa el centro). Admite {{vars}} (ya interpolado).
+    try {
+      (ctx as any).shadowColor = 'transparent';
+      try { (ctx as any).shadowOffsetY = 0; } catch { /* noop */ }
+    } catch { /* noop */ }
     const badge = eff.badge.trim();
     if (badge !== '') {
       try {

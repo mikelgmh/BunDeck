@@ -226,6 +226,13 @@
 .bundeck .bd-key .bd-tt, .bundeck .bd-key .bd-tb { font-weight: 500; line-height: 1.1; max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: var(--bd-br); }
 .bundeck .bd-key .bd-tt { font-size: 12px; }
 .bundeck .bd-key .bd-tb { font-size: 11px; }
+/* Etiqueta principal con marquee: mismo aspecto que el <small> anterior. */
+.bundeck .bd-key .bd-keylabel { font-size: 11px; line-height: 12px; font-weight: 500; max-width: 88%; overflow: hidden; opacity: var(--bd-br); }
+/* Marquee dentro de la tecla: ocupa el ancho disponible y hereda el estilo. */
+.bundeck .bd-key .bd-marquee { max-width: 92%; width: auto; }
+.bundeck .bd-key .bd-marquee.bd-keylabel { max-width: 88%; }
+.bundeck .bd-key .bd-marquee .bd-mq-text { font: inherit; line-height: inherit; }
+.bundeck .bd-plate[data-l='h'] .bd-key:not(:hover):not([aria-pressed='true']) .bd-keylabel { opacity: 0; }
 .bundeck .bd-key .bd-dyn { font-family: var(--bd-mono); font-size: 15px; }
 .bundeck .bd-plate[data-l='h'] .bd-key:not(:hover):not([aria-pressed='true']) small { opacity: 0; }
 .bundeck .bd-key:active, .bundeck .bd-key.bd-hit { transform: translateY(2px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 -1px 0 rgba(0, 0, 0, 0.35) inset, 0 2px 4px -2px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5); }
@@ -433,6 +440,36 @@
 .bundeck .bd-sel-op { width: 52px; flex: none; text-align: center; }
 .bundeck .bd-clause-val { flex: 1; min-width: 0; background: var(--bd-sf); border: 1px solid var(--bd-ln); color: var(--bd-ink); font-family: var(--bd-mono); font-size: 11px; padding: 4px 6px; border-radius: 4px; outline: none; min-height: 0; }
 .bundeck .bd-clause-val:focus { border-color: var(--bd-ac); }
+/* — Pestaña Aspecto: secciones plegables (Texto / Icono y fondo / Variables / Condicional) — */
+.bundeck .bd-sec { border: 1px solid var(--bd-ln); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.bundeck .bd-sec-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; background: none; border: 0; color: var(--bd-ink); font-weight: 600; font-size: 14px; line-height: 20px; cursor: pointer; text-align: left; }
+.bundeck .bd-sec-h:hover { background: var(--bd-bg); }
+.bundeck .bd-sec-h:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: -2px; }
+.bundeck .bd-sec-s { margin-left: auto; font-weight: 400; color: var(--bd-mu); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bundeck .bd-chev { flex: none; color: var(--bd-mu); transition: transform 0.18s ease; }
+.bundeck .bd-chev.open { transform: rotate(180deg); }
+.bundeck .bd-sec-b { padding: 2px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.bundeck .bd-sec-b > .bd-fld, .bundeck .bd-sec-b > .bd-row2 { margin-top: 0; margin-bottom: 0; }
+/* Stepper de tamaño de fuente (menos / deslizador / más / valor). */
+.bundeck .bd-stp { display: flex; align-items: center; gap: 8px; }
+.bundeck .bd-stp input[type='range'] { flex: 1; min-width: 0; accent-color: var(--bd-ac); }
+.bundeck .bd-stp .bd-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; flex: none; font-size: 16px; line-height: 1; }
+.bundeck .bd-fs-out { width: 52px; flex: none; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--bd-mu); }
+.bundeck .bd-clause-del { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--bd-mu); }
+.bundeck .bd-clause-del:hover { background: var(--bd-bg); color: var(--bd-ink); }
+/* Chips de sustitución sobre la base (apariencia condicional). */
+.bundeck .bd-ovchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bundeck .bd-ovchip { padding: 6px 11px; border-radius: 99px; border: 1px solid var(--bd-ln); font-size: 13px; color: var(--bd-ink); background: none; cursor: pointer; }
+.bundeck .bd-ovchip:hover { background: var(--bd-bg); }
+.bundeck .bd-ovchip[aria-pressed='true'] { background: var(--bd-ink); color: var(--bd-bg); border-color: var(--bd-ink); }
+.bundeck .bd-ovchip:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 2px; }
+.bundeck .bd-look-pv { width: 34px; height: 34px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--bd-bg); border: 1px solid var(--bd-ln); overflow: hidden; }
+.bundeck .bd-ah .bd-look-h { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; cursor: pointer; text-align: left; border-radius: 6px; color: var(--bd-ink); box-sizing: border-box; }
+.bundeck .bd-look-h:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 2px; }
+.bundeck .bd-ah .bd-look-h b { font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundeck .bd-look-sum { color: var(--bd-mu); font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.bundeck .bd-look-b { display: flex; flex-direction: column; }
+@media (prefers-reduced-motion: reduce) { .bundeck .bd-chev { transition: none; } }
 .bundeck .bd-hp { margin-top: 20px; color: var(--bd-mu); font-size: 12px; }
 .bundeck .bd-hp summary { cursor: pointer; font-weight: 500; color: var(--bd-ink); }
 .bundeck .bd-hp p { margin-top: 8px; }
@@ -1317,6 +1354,7 @@
     gap: 2px;
   }
   .bundeck.bd-kiosk .bd-key small,
+  .bundeck.bd-kiosk .bd-key .bd-keylabel,
   .bundeck.bd-kiosk .bd-key .bd-tt,
   .bundeck.bd-kiosk .bd-key .bd-tb {
     max-width: 100%;

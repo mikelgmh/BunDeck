@@ -180,6 +180,17 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
       looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 0 }],
     })
     await openAppearance(wrapper)
+    // Con los chips desactivados no hay editores: se activan primero.
+    expect(wrapper.find('[data-cy="bd-look-custom-color-0"]').exists()).toBe(false)
+    const applyLooks = async () => {
+      const last = (wrapper.emitted('update-field') as Array<[string, any]>)
+        .filter(([k]) => k === 'looks').at(-1)?.[1]
+      await wrapper.setProps({ buttonConfig: { ...baseConfig, looks: last } })
+    }
+    await wrapper.find('[data-cy="bd-ovchip-c-0"]').trigger('click')
+    await applyLooks()
+    await wrapper.find('[data-cy="bd-ovchip-bg-0"]').trigger('click')
+    await applyLooks()
     const iconPicker = wrapper.find('[data-cy="bd-look-custom-color-0"]')
     const bgPicker = wrapper.find('[data-cy="bd-look-custom-bg-0"]')
     expect(iconPicker.exists()).toBe(true)

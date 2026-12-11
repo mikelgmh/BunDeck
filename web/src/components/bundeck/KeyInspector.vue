@@ -347,6 +347,18 @@
 
       <!-- ASPECTO -->
       <template v-else-if="tab === 'appearance'">
+        <section class="bd-sec" data-cy="bd-sec-text">
+          <button
+            type="button"
+            class="bd-sec-h"
+            :aria-expanded="sec.text"
+            @click="sec.text = !sec.text"
+          >
+            <span>{{ t('bd.secText') }}</span>
+            <small class="bd-sec-s">{{ buttonConfig.label || buttonConfig.textTop || t('bd.emptyKey') }}</small>
+            <ChevronDown :size="18" stroke-width="1.75" class="bd-chev" :class="{ open: sec.text }" aria-hidden="true" />
+          </button>
+          <div v-show="sec.text" class="bd-sec-b">
         <div class="bd-row2">
           <span>{{ t('bd.showTitle') }}</span>
           <label class="bd-sw">
@@ -360,7 +372,24 @@
           </label>
         </div>
 
-        <div class="bd-fld" style="margin-top: 12px">
+        <div class="bd-fld">
+          <label class="bd-lb" for="bd-ftop">{{ t('bd.textTopTitle') }}</label>
+          <input
+            type="text"
+            id="bd-ftop"
+            class="bd-inp"
+            data-cy="bd-key-toptitle"
+            :value="buttonConfig.textTop ?? ''"
+            maxlength="40"
+            :placeholder="t('bd.textTopPh')"
+            spellcheck="false"
+            autocomplete="off"
+            @input="emit('update-field', 'textTop', ($event.target as HTMLInputElement).value)"
+          />
+          <p class="bd-hint" style="margin: 4px 0 0">{{ t('bd.textTopHint') }}</p>
+        </div>
+
+        <div class="bd-fld">
           <label class="bd-lb" for="bd-fbadge">{{ t('bd.keyBadge') }}</label>
           <input
             type="text"
@@ -376,6 +405,68 @@
           />
         </div>
 
+        <div class="bd-fld">
+          <label class="bd-lb" for="bd-ffsize">{{ t('bd.fontSizeTitle') }}</label>
+          <div class="bd-stp">
+            <button
+              type="button"
+              class="bd-btn"
+              data-cy="bd-key-fontsize-dec"
+              :aria-label="`${t('bd.fontSizeTitle')}: −`"
+              :disabled="(buttonConfig.fontSize ?? 14) <= 8"
+              @click="emit('update-field', 'fontSize', clampFs((buttonConfig.fontSize ?? 14) - 1))"
+            >−</button>
+            <input
+              type="range"
+              id="bd-ffsize"
+              data-cy="bd-key-fontsize"
+              :value="buttonConfig.fontSize ?? 14"
+              min="8"
+              max="48"
+              step="1"
+              :aria-label="t('bd.fontSizeTitle')"
+              @input="emit('update-field', 'fontSize', clampFs(($event.target as HTMLInputElement).value))"
+            />
+            <button
+              type="button"
+              class="bd-btn"
+              data-cy="bd-key-fontsize-inc"
+              :aria-label="`${t('bd.fontSizeTitle')}: +`"
+              :disabled="(buttonConfig.fontSize ?? 14) >= 48"
+              @click="emit('update-field', 'fontSize', clampFs((buttonConfig.fontSize ?? 14) + 1))"
+            >+</button>
+            <output class="bd-fs-out">{{ buttonConfig.fontSize ?? 14 }} px</output>
+          </div>
+        </div>
+
+        <div class="bd-row2">
+          <span>{{ t('bd.fontRelief') }}</span>
+          <label class="bd-sw">
+            <input
+              type="checkbox"
+              :aria-label="t('bd.fontRelief')"
+              data-cy="bd-key-relief"
+              :checked="buttonConfig.textRelief === true"
+              @change="emit('update-field', 'textRelief', ($event.target as HTMLInputElement).checked)"
+            />
+            <span></span>
+          </label>
+        </div>
+          </div>
+        </section>
+
+        <section class="bd-sec" data-cy="bd-sec-icon">
+          <button
+            type="button"
+            class="bd-sec-h"
+            :aria-expanded="sec.icon"
+            @click="sec.icon = !sec.icon"
+          >
+            <span>{{ t('bd.secIconBg') }}</span>
+            <small class="bd-sec-s">{{ iconKebab }}</small>
+            <ChevronDown :size="18" stroke-width="1.75" class="bd-chev" :class="{ open: sec.icon }" aria-hidden="true" />
+          </button>
+          <div v-show="sec.icon" class="bd-sec-b">
         <div class="bd-fld" style="margin-top: 12px">
           <span class="bd-lb">{{ t('bd.icon') }}</span>
           <button class="bd-icb" @click="emit('open-icon-picker')">
@@ -446,7 +537,21 @@
             />
           </div>
         </div>
+          </div>
+        </section>
 
+        <section class="bd-sec" data-cy="bd-sec-vars">
+          <button
+            type="button"
+            class="bd-sec-h"
+            :aria-expanded="sec.vars"
+            @click="sec.vars = !sec.vars"
+          >
+            <span>{{ t('bd.availVarsTitle') }}</span>
+            <small class="bd-sec-s">{{ t('bd.secVarsN', { n: availableVars.length }) }}</small>
+            <ChevronDown :size="18" stroke-width="1.75" class="bd-chev" :class="{ open: sec.vars }" aria-hidden="true" />
+          </button>
+          <div v-show="sec.vars" class="bd-sec-b">
         <h3 class="bd-sh">
           <span>{{ t('bd.availVarsTitle') }}</span>
           <span class="bd-var-legend">
@@ -508,11 +613,21 @@
           </div>
         </div>
         <p v-else class="bd-hint" data-cy="bd-available-vars-empty">{{ t('bd.availVarsEmpty') }}</p>
+          </div>
+        </section>
 
-        <h3 class="bd-sh">
-          <span>{{ t('bd.looksTitle') }}</span>
-          <span class="bd-var-legend">{{ t('bd.looksPrio') }}</span>
-        </h3>
+        <section class="bd-sec" data-cy="bd-sec-looks">
+          <button
+            type="button"
+            class="bd-sec-h"
+            :aria-expanded="sec.looks"
+            @click="sec.looks = !sec.looks"
+          >
+            <span>{{ t('bd.looksTitle') }}</span>
+            <small class="bd-sec-s">{{ t('bd.secLooksN', { n: lookList.length }) }}</small>
+            <ChevronDown :size="18" stroke-width="1.75" class="bd-chev" :class="{ open: sec.looks }" aria-hidden="true" />
+          </button>
+          <div v-show="sec.looks" class="bd-sec-b">
         <p class="bd-hint" style="margin: 0 0 10px">{{ t('bd.looksHint') }}</p>
         <div v-if="varPresets.length" class="bd-presets" data-cy="bd-presets">
           <p class="bd-hint" style="margin: 0">{{ t('bd.presetHint') }}</p>
@@ -534,86 +649,195 @@
         </div>
         <div v-for="(l, li) in lookList" :key="li" class="bd-rl" :class="{ 'is-matched': firstMatchedLook === li }">
           <div class="bd-ah">
-            <b>{{ t('bd.lookCond') }} {{ li + 1 }}</b>
+            <span class="bd-look-pv" :style="lookMiniStyle(li)" aria-hidden="true">
+              <component :is="lookIcon(li)" :size="14" stroke-width="2" aria-hidden="true" />
+            </span>
+            <button type="button" class="bd-look-h" :aria-expanded="isLookOpen(li)" @click="toggleLook(li)">
+              <b>{{ t('bd.lookCond') }} {{ li + 1 }}</b>
+              <small class="bd-look-sum">{{ condReadable(li) }}</small>
+            </button>
+            <ChevronDown :size="16" stroke-width="1.75" class="bd-chev" :class="{ open: isLookOpen(li) }" aria-hidden="true" />
             <span class="bd-status-pill" :class="{ active: firstMatchedLook === li }">{{ lookStatusText(li) }}</span>
+            <button
+              type="button"
+              :disabled="li === 0"
+              :aria-label="t('bd.lookUp')"
+              :title="t('bd.lookUp')"
+              :data-cy="`bd-look-up-${li}`"
+              @click="moveLook(li, -1)"
+            >
+              <ChevronUp :size="16" stroke-width="1.75" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              :disabled="li === lookList.length - 1"
+              :aria-label="t('bd.lookDown')"
+              :title="t('bd.lookDown')"
+              :data-cy="`bd-look-down-${li}`"
+              @click="moveLook(li, 1)"
+            >
+              <ChevronDown :size="16" stroke-width="1.75" aria-hidden="true" />
+            </button>
             <button :aria-label="t('bd.delete')" :title="t('bd.delete')" @click="delLook(li)">
               <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" />
             </button>
           </div>
+          <div v-show="isLookOpen(li)" class="bd-look-b">
           <div class="bd-cond-builder">
-            <div class="bd-clause-row">
-              <select
-                class="bd-sel bd-sel-var"
-                :value="condParts(li).name"
-                :aria-label="t('bd.varName')"
-                @change="setCondPart(li, { name: ($event.target as HTMLSelectElement).value })"
+            <template v-if="lookClauses(li) !== null">
+              <div
+                v-for="(cl, ci) in lookClauses(li) ?? []"
+                :key="ci"
+                class="bd-clause-row"
               >
-                <optgroup v-if="keyVarsList.length" :label="t('bd.availVarKey')">
-                  <option v-for="v in keyVarsList" :key="v.name" :value="v.name">{{ v.name }}</option>
-                </optgroup>
-                <optgroup v-if="globalVarsList.length" :label="t('bd.availVarGlobal')">
-                  <option v-for="v in globalVarsList" :key="v.name" :value="v.name">{{ v.name }}</option>
-                </optgroup>
-              </select>
-              <select
-                class="bd-sel bd-sel-op"
-                :value="condParts(li).op"
-                aria-label="="
-                @change="setCondPart(li, { op: ($event.target as HTMLSelectElement).value })"
-              >
-                <option v-for="o in condOpsFor(condParts(li).name)" :key="o.v" :value="o.v">{{ o.label }}</option>
-              </select>
-              <select
-                v-if="condVarType(condParts(li).name) === 'bool'"
-                class="bd-clause-val"
-                :value="condParts(li).val"
-                @change="setCondPart(li, { val: ($event.target as HTMLSelectElement).value })"
-              >
-                <option value="true">{{ t('bd.varTrue') }}</option>
-                <option value="false">{{ t('bd.varFalse') }}</option>
-              </select>
+                <select
+                  class="bd-sel bd-sel-var"
+                  :value="cl.name"
+                  :aria-label="t('bd.varName')"
+                  @change="setClause(li, ci, { name: ($event.target as HTMLSelectElement).value })"
+                >
+                  <optgroup v-if="keyVarsList.length" :label="t('bd.availVarKey')">
+                    <option v-for="v in keyVarsList" :key="v.name" :value="v.name">{{ v.name }}</option>
+                  </optgroup>
+                  <optgroup v-if="globalVarsList.length" :label="t('bd.availVarGlobal')">
+                    <option v-for="v in globalVarsList" :key="v.name" :value="v.name">{{ v.name }}</option>
+                  </optgroup>
+                </select>
+                <select
+                  class="bd-sel bd-sel-op"
+                  :value="cl.op"
+                  aria-label="="
+                  @change="setClause(li, ci, { op: ($event.target as HTMLSelectElement).value })"
+                >
+                  <option v-for="o in condOpsFor(cl.name)" :key="o.v" :value="o.v">{{ o.label }}</option>
+                </select>
+                <select
+                  v-if="condVarType(cl.name) === 'bool'"
+                  class="bd-clause-val"
+                  :value="cl.val"
+                  @change="setClause(li, ci, { val: ($event.target as HTMLSelectElement).value })"
+                >
+                  <option value="true">{{ t('bd.varTrue') }}</option>
+                  <option value="false">{{ t('bd.varFalse') }}</option>
+                </select>
+                <input
+                  v-else
+                  class="bd-clause-val"
+                  :type="condVarType(cl.name) === 'num' ? 'number' : 'text'"
+                  :value="cl.val"
+                  :placeholder="t('bd.condValPh')"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @input="setClause(li, ci, { val: ($event.target as HTMLInputElement).value })"
+                />
+                <button
+                  type="button"
+                  class="bd-clause-del"
+                  :aria-label="t('bd.delete')"
+                  :title="t('bd.delete')"
+                  :data-cy="`bd-del-clause-${li}-${ci}`"
+                  @click="delClause(li, ci)"
+                >
+                  <Trash2 :size="14" stroke-width="1.75" aria-hidden="true" />
+                </button>
+              </div>
+              <button class="bd-btn bd-wide" :data-cy="`bd-add-clause-${li}`" @click="addClause(li)">
+                <Plus :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.addClause') }}
+              </button>
+            </template>
+            <div v-else class="bd-fld">
+              <label class="bd-sr" :for="`bd-lc-${li}`">{{ t('bd.ruleIf') }}</label>
               <input
-                v-else
-                class="bd-clause-val"
-                :type="condVarType(condParts(li).name) === 'num' ? 'number' : 'text'"
-                :value="condParts(li).val"
-                :placeholder="t('bd.condValPh')"
+                :id="`bd-lc-${li}`"
+                type="text"
+                class="bd-inp bd-mono"
+                :value="l.cond ?? ''"
+                :placeholder="t('bd.ruleCondPh')"
                 spellcheck="false"
                 autocomplete="off"
-                @input="setCondPart(li, { val: ($event.target as HTMLInputElement).value })"
+                @input="setLook(li, { cond: ($event.target as HTMLInputElement).value })"
               />
             </div>
-            <p class="bd-cb">{{ condReadable(li) }}</p>
           </div>
+          <p class="bd-cb"><span v-html="condBadge(l.cond ?? '')"></span></p>
           <div class="bd-fld">
-            <label class="bd-sr" :for="`bd-lc-${li}`">{{ t('bd.ruleIf') }}</label>
-            <input
-              :id="`bd-lc-${li}`"
-              type="text"
-              class="bd-inp bd-mono"
-              :value="l.cond ?? ''"
-              :placeholder="t('bd.ruleCondPh')"
-              spellcheck="false"
-              autocomplete="off"
-              @input="setLook(li, { cond: ($event.target as HTMLInputElement).value })"
-            />
-            <p class="bd-cb"><span v-html="condBadge(l.cond ?? '')"></span></p>
+            <span class="bd-lb">{{ t('bd.lookOverride') }}</span>
+            <div class="bd-ovchips" role="group" :aria-label="t('bd.lookOverride')">
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-t-${li}`" :aria-pressed="lookHas(li, 't')" @click="toggleLookOv(li, 't')">{{ t('bd.keyTitle') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-tt-${li}`" :aria-pressed="lookHas(li, 'tt')" @click="toggleLookOv(li, 'tt')">{{ t('bd.textTopTitle') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-i-${li}`" :aria-pressed="lookHas(li, 'i')" @click="toggleLookOv(li, 'i')">{{ t('bd.icon') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-fs-${li}`" :aria-pressed="lookHas(li, 'fs')" @click="toggleLookOv(li, 'fs')">{{ t('bd.fontSizeTitle') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-sh-${li}`" :aria-pressed="lookHas(li, 'sh')" @click="toggleLookOv(li, 'sh')">{{ t('bd.fontRelief') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-c-${li}`" :aria-pressed="lookHas(li, 'c')" @click="toggleLookOv(li, 'c')">{{ t('bd.iconColor') }}</button>
+              <button type="button" class="bd-ovchip" :data-cy="`bd-ovchip-bg-${li}`" :aria-pressed="lookHas(li, 'bg')" @click="toggleLookOv(li, 'bg')">{{ t('bd.background') }}</button>
+            </div>
+            <p class="bd-hint">{{ t('bd.lookInheritHint') }}</p>
           </div>
-          <div class="bd-rg3">
+          <div v-if="lookHas(li, 't')" class="bd-fld">
+            <label class="bd-lb" :for="`bd-lt-${li}`">{{ t('bd.keyTitle') }}</label>
             <input
+              :id="`bd-lt-${li}`"
               type="text"
               class="bd-inp"
               :value="l.t ?? ''"
               :placeholder="t('bd.lookTitlePh')"
               :aria-label="t('bd.keyTitle')"
-              style="flex: 1; min-width: 120px"
               @input="setLook(li, { t: ($event.target as HTMLInputElement).value })"
             />
+          </div>
+          <div v-if="lookHas(li, 'i')" class="bd-fld">
+            <span class="bd-lb">{{ t('bd.icon') }}</span>
             <button class="bd-btn" @click="emit('open-look-icon', li)">
               <component :is="lookIcon(li)" :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.icon') }}â€¦
             </button>
           </div>
-          <div class="bd-cols" style="margin-bottom: 12px" role="group" :aria-label="t('bd.iconColor')">
+          <div v-if="lookHas(li, 'tt')" class="bd-fld" style="margin-top: 8px">
+            <label class="bd-lb" :for="`bd-ltt-${li}`">{{ t('bd.textTopTitle') }}</label>
+            <input
+              :id="`bd-ltt-${li}`"
+              type="text"
+              class="bd-inp"
+              :value="(l as any).tt ?? ''"
+              :placeholder="t('bd.lookTopPh')"
+              :aria-label="t('bd.textTopTitle')"
+              spellcheck="false"
+              autocomplete="off"
+              @input="setLook(li, { tt: ($event.target as HTMLInputElement).value || undefined })"
+            />
+          </div>
+          <div v-if="lookHas(li, 'fs') || lookHas(li, 'sh')" class="bd-rg3" style="margin-top: 8px">
+            <template v-if="lookHas(li, 'fs')">
+            <label class="bd-lb" :for="`bd-lfs-${li}`" style="margin: 0">{{ t('bd.fontSizeTitle') }}</label>
+            <input
+              :id="`bd-lfs-${li}`"
+              type="number"
+              class="bd-inp"
+              :value="(l as any).fs ?? ''"
+              :placeholder="t('bd.fontSizeInherit')"
+              min="8"
+              max="48"
+              step="1"
+              style="width: 110px"
+              :aria-label="t('bd.fontSizeTitle')"
+              @input="setLookFs(li, ($event.target as HTMLInputElement).value)"
+            />
+            </template>
+            <template v-if="lookHas(li, 'sh')">
+            <label class="bd-lb" :for="`bd-lsh-${li}`" style="margin: 0">{{ t('bd.fontRelief') }}</label>
+            <select
+              :id="`bd-lsh-${li}`"
+              class="bd-inp"
+              :value="lookShVal(li)"
+              :aria-label="t('bd.fontRelief')"
+              @change="setLookSh(li, ($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">{{ t('bd.reliefInherit') }}</option>
+              <option value="on">{{ t('bd.reliefOn') }}</option>
+              <option value="off">{{ t('bd.reliefOff') }}</option>
+            </select>
+            </template>
+          </div>
+          <div v-if="lookHas(li, 'c')" class="bd-cols" style="margin-bottom: 12px" role="group" :aria-label="t('bd.iconColor')">
             <button
               v-for="(hex, j) in SWATCHES"
               :key="hex"
@@ -635,7 +859,7 @@
               @input="setLook(li, { c: ($event.target as HTMLInputElement).value })"
             />
           </div>
-          <div class="bd-cols" role="group" :aria-label="t('bd.keyBackground')">
+          <div v-if="lookHas(li, 'bg')" class="bd-cols" role="group" :aria-label="t('bd.keyBackground')">
             <button
               v-for="(hex, j) in LOOK_BGS"
               :key="String(hex)"
@@ -657,10 +881,13 @@
               @input="setLook(li, { bg: ($event.target as HTMLInputElement).value })"
             />
           </div>
+          </div>
         </div>
         <button class="bd-btn bd-wide" data-cy="bd-add-look" @click="addLook">
           <Plus :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.addLook') }}
         </button>
+          </div>
+        </section>
       </template>
     </div>
 
@@ -749,6 +976,13 @@ const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: ''
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
+/** Secciones plegables de la pestaña Aspecto (Variables conserva su interior). */
+const sec = ref({ text: true, icon: true, vars: false, looks: true })
+/** Tamaño de fuente saneado (8–48). */
+const clampFs = (n: unknown): number => {
+  const x = Math.round(Number(n))
+  return Number.isFinite(x) ? Math.min(48, Math.max(8, x)) : 14
+}
 // Subtab por tipo de pulsación dentro de Acciones.
 const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long']
 const pressKindLabel: Record<PressKind, string> = {
@@ -1077,8 +1311,189 @@ const setLook = (li: number, patch: Record<string, any>) => {
   next[li] = { ...next[li], ...patch }
   setLooks(next)
 }
-const addLook = () => setLooks([...lookList.value, { cond: '', t: '', i: '', c: null, bg: 0 }])
-const delLook = (li: number) => setLooks(lookList.value.filter((_, i) => i !== li))
+/** Tarjetas de apariencia plegables: estado local (no se persiste). */
+const lookOpen = ref<boolean[]>([])
+const isLookOpen = (li: number): boolean => lookOpen.value[li] ?? li === 0
+const toggleLook = (li: number) => {
+  lookOpen.value[li] = !isLookOpen(li)
+}
+/** Reordena condiciones (la primera que se cumple manda). */
+const moveLook = (li: number, dir: -1 | 1) => {
+  const j = li + dir
+  if (j < 0 || j >= lookList.value.length) return
+  const next = [...lookList.value]
+  ;[next[li], next[j]] = [next[j], next[li]]
+  const open = [...lookOpen.value]
+  open[li] = isLookOpen(j)
+  open[j] = isLookOpen(li)
+  lookOpen.value = open
+  setLooks(next)
+}
+/** Mini vista previa de la tarjeta: colores del look sobre la base. */
+const lookMiniStyle = (li: number): Record<string, string> => {
+  const l = lookList.value[li] as any
+  const fg =
+    lookHex(l?.c) ??
+    (l?.c != null && typeof SWATCHES[l.c as number] === 'string' ? (SWATCHES[l.c as number] as string) : null) ??
+    (typeof props.buttonConfig?.textColor === 'string' ? props.buttonConfig.textColor : '#e8e9eb')
+  const bg =
+    lookHex(l?.bg) ??
+    (l?.bg ? (typeof LOOK_BGS[l.bg as number] === 'string' ? (LOOK_BGS[l.bg as number] as string) : null) : null) ??
+    (typeof props.buttonConfig?.backgroundColor === 'string' ? props.buttonConfig.backgroundColor : '')
+  const s: Record<string, string> = { color: fg }
+  if (bg) s.background = bg
+  return s
+}
+const addLook = () => {
+  lookOpen.value = [...lookOpen.value, true]
+  setLooks([...lookList.value, { cond: '', t: '', tt: undefined, tb: undefined, i: '', c: null, bg: 0, fs: null, sh: null }])
+}
+const delLook = (li: number) => {
+  lookOpen.value = lookOpen.value.filter((_, i) => i !== li)
+  setLooks(lookList.value.filter((_, i) => i !== li))
+}
+/** Tamaño de fuente del look: vacío = hereda la base. */
+const setLookFs = (li: number, raw: unknown) => {
+  const s = String(raw ?? '').trim()
+  if (!s) { setLook(li, { fs: null }); return }
+  const n = Math.min(48, Math.max(8, Math.round(Number(s))))
+  setLook(li, { fs: Number.isFinite(n) ? n : null })
+}
+/** Relieve del look: '' = hereda, 'on'/'off' = override. */
+const lookShVal = (li: number): string => {
+  const v = (lookList.value[li] as any)?.sh
+  return v === true ? 'on' : v === false ? 'off' : ''
+}
+const setLookSh = (li: number, v: string) => {
+  setLook(li, { sh: v === 'on' ? true : v === 'off' ? false : null })
+}
+/** Cláusula de condición (`nombre op valor`, unidas con `y`). */
+interface Clause { name: string; op: string; val: string }
+/** Parte `cond` en cláusulas simples; null si es compleja (se edita como texto). */
+const parseCondClauses = (cond: unknown): Clause[] | null => {
+  const s = String(cond ?? '')
+  if (!s.trim()) return []
+  if (/{{|}}/.test(s)) return null
+  // Corte por `y` de nivel superior (respeta comillas; paréntesis = complejo).
+  const parts: string[] = []
+  let cur = ''
+  let q: string | null = null
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (q) {
+      cur += ch
+      if (ch === q) q = null
+      continue
+    }
+    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue }
+    if (ch === '(' || ch === ')') return null
+    if (s.startsWith(' y ', i)) { parts.push(cur); cur = ''; i += 2; continue }
+    cur += ch
+  }
+  parts.push(cur)
+  const out: Clause[] = []
+  for (const p of parts) {
+    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=|>=|<=|>|<|contains)?\s*([\s\S]*?)\s*$/.exec(p)
+    if (!m || !m[1]) return null
+    if (!m[2]) { out.push({ name: m[1], op: '==', val: 'true' }); continue }
+    let val = m[3] ?? ''
+    const qm = /^(['"])([\s\S]*)\1$/.exec(val)
+    if (qm) val = qm[2]
+    // El valor no puede esconder otra expresión.
+    if (/[()!]/.test(val) || /\s+o\s+/.test(val) || /\s+y\s+/.test(val) || /(==|!=|>=|<=|>|<)/.test(val)) return null
+    out.push({ name: m[1], op: m[2], val })
+  }
+  return out
+}
+/** ¿El look usa constructor visual (condición vacía o simple)? */
+const lookClauses = (li: number): Clause[] | null => parseCondClauses(lookList.value[li]?.cond)
+const fmtClauseVal = (val: unknown): string => {
+  const s = String(val ?? '')
+  if (s === '') return '""'
+  if (/\s/.test(s)) return `"${s.replace(/"/g, '')}"`
+  return s
+}
+const serClause = (c: Clause): string => {
+  const name = String(c?.name ?? '').trim()
+  if (!name) return ''
+  let op = String(c?.op ?? '==')
+  let val = String(c?.val ?? '')
+  if (condVarType(name) === 'bool') {
+    if (op !== '==' && op !== '!=') op = '=='
+    if (val !== 'true' && val !== 'false') val = 'true'
+  }
+  if (op === '==' && val === '' && condVarType(name) !== 'bool') return name
+  return `${name} ${op} ${fmtClauseVal(val)}`.trim()
+}
+const serializeClauses = (clauses: Clause[]): string =>
+  clauses.map(serClause).filter((s) => s !== '').join(' y ')
+const setClause = (li: number, ci: number, patch: Partial<Clause>) => {
+  const cls = lookClauses(li)
+  if (!cls || !cls[ci]) return
+  const next = cls.map((c) => ({ ...c }))
+  const name = patch.name ?? next[ci].name
+  next[ci] = { ...next[ci], ...patch }
+  // Al cambiar de variable, operador/valor acordes a su tipo.
+  if (patch.name !== undefined && patch.op === undefined && patch.val === undefined) {
+    const t = condVarType(name)
+    if (t === 'bool') { next[ci].op = '=='; next[ci].val = 'true' }
+    else if (t === 'num') { next[ci].val = '0' }
+    else { next[ci].val = '' }
+  }
+  if (condVarType(next[ci].name) === 'bool' && next[ci].op !== '==' && next[ci].op !== '!=') {
+    next[ci].op = '=='
+  }
+  setLook(li, { cond: serializeClauses(next) })
+}
+const addClause = (li: number) => {
+  const cls = lookClauses(li)
+  if (!cls) return
+  const fallback = availableVars.value[0]?.name ?? ''
+  const t = fallback ? condVarType(fallback) : 'txt'
+  setLook(li, {
+    cond: serializeClauses([...cls, { name: fallback, op: '==', val: t === 'bool' ? 'true' : t === 'num' ? '0' : '' }]),
+  })
+}
+const delClause = (li: number, ci: number) => {
+  const cls = lookClauses(li)
+  if (!cls) return
+  setLook(li, { cond: serializeClauses(cls.filter((_, i) => i !== ci)) })
+}
+/** ¿El look sustituye este aspecto sobre la base? (lo que no, se hereda). */
+const lookHas = (li: number, k: string): boolean => {
+  const l = lookList.value[li] as any
+  switch (k) {
+    case 't': return typeof l?.t === 'string' && l.t !== ''
+    case 'tt': return typeof l?.tt === 'string'
+    case 'i': return typeof l?.i === 'string' && l.i !== ''
+    case 'fs': return l?.fs != null
+    case 'sh': return l?.sh != null
+    case 'c': return l?.c != null
+    case 'bg': return l?.bg !== undefined && l?.bg !== null && l?.bg !== 0
+    default: return false
+  }
+}
+/** Activa el override (copia la base) o lo quita (vuelve a heredar). */
+const toggleLookOv = (li: number, k: string) => {
+  if (lookHas(li, k)) {
+    if (k === 'bg') { setLook(li, { bg: 0 }); return }
+    if (k === 'fs' || k === 'sh' || k === 'c') { setLook(li, { [k]: null }); return }
+    const next = [...lookList.value]
+    const o = { ...(next[li] as any) }
+    delete o[k]
+    next[li] = o
+    setLooks(next)
+    return
+  }
+  const base = props.buttonConfig as any
+  if (k === 't') setLook(li, { t: String(base?.label ?? '') })
+  else if (k === 'tt') setLook(li, { tt: String(base?.textTop ?? '') })
+  else if (k === 'i') setLook(li, { i: String(base?.icon ?? '') })
+  else if (k === 'fs') setLook(li, { fs: clampFs(base?.fontSize ?? 14) })
+  else if (k === 'sh') setLook(li, { sh: base?.textRelief === true })
+  else if (k === 'c') setLook(li, { c: typeof base?.textColor === 'string' ? base.textColor : null })
+  else if (k === 'bg') setLook(li, { bg: typeof base?.backgroundColor === 'string' && base.backgroundColor ? base.backgroundColor : 0 })
+}
 const lookIcon = (li: number) => {
   const n = typeof lookList.value[li]?.i === 'string' && lookList.value[li].i
     ? lookList.value[li].i
@@ -1097,13 +1512,15 @@ const varPresets = computed(() => presetsFor(props.buttonConfig))
 const addPreset = (p: VarStatePreset, isOff: boolean) => {
   const resolved = resolvePresetLook(p, isOff, props.buttonConfig, t)
   if (lookList.value.some((l: any) => String(l?.cond ?? '').trim() === resolved.cond)) return
+  lookOpen.value = [...lookOpen.value, true]
   setLooks([...lookList.value, resolved])
 }
 /** Añade una condición `variable` (bool) a la apariencia condicional. */
 const useCondFromVar = (v: { name: string; type: string }) => {
   const cond = v.type === 'bool' ? v.name : `${v.name} == ${v.name}`
   if (lookList.value.some((l: any) => String(l?.cond ?? '').trim() === cond)) return
-  setLooks([...lookList.value, { cond, t: '', i: '', c: null, bg: 0 }])
+  lookOpen.value = [...lookOpen.value, true]
+  setLooks([...lookList.value, { cond, t: '', tt: undefined, tb: undefined, i: '', c: null, bg: 0, fs: null, sh: null }])
 }
 
 /** Variables en vivo (rejilla compacta): las de acción son de solo lectura
@@ -1185,18 +1602,6 @@ const condParts = (li: number): { name: string; op: string; val: string } => {
   const q = /^(['"])([\s\S]*)\1$/.exec(val)
   if (q) val = q[2]
   return { name: m[1], op: m[2], val }
-}
-const setCondPart = (li: number, patch: Partial<{ name: string; op: string; val: string }>) => {
-  const cur = condParts(li)
-  const name = patch.name ?? cur.name
-  if (!name) return
-  let op = patch.op ?? cur.op
-  let val = patch.val ?? cur.val
-  if (condVarType(name) === 'bool' && op !== '==' && op !== '!=') op = '=='
-  const cond = op === '==' && (val === '' || val == null) && condVarType(name) !== 'bool'
-    ? name
-    : `${name} ${op} ${val}`.trim()
-  setLook(li, { cond })
 }
 const condReadable = (li: number): string => {
   const p = condParts(li)

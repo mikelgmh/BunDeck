@@ -299,7 +299,7 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'create_button',
-    description: 'Crea un botón. data admite label, textTop, textBottom, fontSize, icon, emoji, backgroundColor, textColor y actions. En modo libre usa x/y/w/h + widget_type.',
+    description: 'Crea un botón. data admite label, textTop, textBottom, fontSize, textRelief, icon, emoji, backgroundColor, textColor y actions. En modo libre usa x/y/w/h + widget_type.',
     scope: 'buttons.write',
     inputSchema: {
       type: 'object',
@@ -338,7 +338,7 @@ const TOOL_DEFS: ToolDef[] = [
       type: 'object',
       properties: {
         id: S('string'),
-        patch: S('object', 'Campos de data a fusionar: label, textTop, textBottom, fontSize, icon, iconImage, backgroundImage, emoji, backgroundColor, textColor, showTitle, dynamicValue, badge'),
+        patch: S('object', 'Campos de data a fusionar: label, textTop, textBottom, fontSize, textRelief, icon, iconImage, backgroundImage, emoji, backgroundColor, textColor, showTitle, dynamicValue, badge'),
         position: S('number', 'Nueva posición (opcional)'),
         page_id: S('string', 'Mover a otra página (opcional)'),
         x: S('number', 'Columna en modo libre (opcional)'), y: S('number', 'Fila en modo libre (opcional)'),
@@ -1173,7 +1173,7 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'set_button_appearance',
-    description: 'Fija el aspecto de un botón: appearance fusiona label, textTop, textBottom, fontSize, icon, iconImage, backgroundImage, emoji, backgroundColor, textColor, showTitle, dynamicValue, badge; looks sustituye las apariencias condicionales [{cond, t, i, c, bg}].',
+    description: 'Fija el aspecto de un botón: appearance fusiona label, textTop, textBottom, fontSize, textRelief, icon, iconImage, backgroundImage, emoji, backgroundColor, textColor, showTitle, dynamicValue, badge; looks sustituye las apariencias condicionales [{cond, t, tt, tb, i, c, bg, fs, sh}].',
     scope: 'buttons.write',
     inputSchema: {
       type: 'object',
@@ -1553,11 +1553,11 @@ function validateWebhookArgs(args: any, tool: string): void {
   }
 }
 
-/** Valida looks condicionales [{cond, t, i, c, bg}] (espejo de KeyLookLike). */
+/** Valida looks condicionales [{cond, t?, tt?, tb?, i?, c?, bg?, fs?, sh?}] (espejo de KeyLookLike). */
 function validateLooks(looks: any, tool: string): void {
   if (!Array.isArray(looks)) throw new Error(`'${tool}': looks debe ser un array`);
   for (const l of looks) {
-    if (!l || typeof l !== 'object' || Array.isArray(l)) throw new Error(`'${tool}': cada look debe ser un objeto {cond, t?, i?, c?, bg?}`);
+    if (!l || typeof l !== 'object' || Array.isArray(l)) throw new Error(`'${tool}': cada look debe ser un objeto {cond, t?, tt?, tb?, i?, c?, bg?, fs?, sh?}`);
     if (typeof (l as any).cond !== 'string' || !(l as any).cond.trim()) {
       throw new Error(`'${tool}': cada look necesita cond (string no vacío)`);
     }
@@ -1566,7 +1566,7 @@ function validateLooks(looks: any, tool: string): void {
 
 /** Campos de aspecto fusionables en un botón (superconjunto del patch legacy). */
 const APPEARANCE_FIELDS = [
-  'label', 'textTop', 'textBottom', 'fontSize',
+  'label', 'textTop', 'textBottom', 'fontSize', 'textRelief',
   'icon', 'iconImage', 'backgroundImage', 'emoji',
   'backgroundColor', 'textColor', 'showTitle', 'dynamicValue', 'badge',
 ] as const;
@@ -2660,7 +2660,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       let data = existing.data;
       if (args?.patch !== undefined) {
         if (!args.patch || typeof args.patch !== 'object') throw new Error('patch debe ser un objeto');
-        const ALLOWED = ['label', 'textTop', 'textBottom', 'fontSize', 'icon', 'iconImage', 'backgroundImage', 'emoji', 'backgroundColor', 'textColor', 'showTitle', 'dynamicValue', 'badge'];
+        const ALLOWED = ['label', 'textTop', 'textBottom', 'fontSize', 'textRelief', 'icon', 'iconImage', 'backgroundImage', 'emoji', 'backgroundColor', 'textColor', 'showTitle', 'dynamicValue', 'badge'];
         const patch: any = {};
         for (const k of ALLOWED) if (args.patch[k] !== undefined) patch[k] = args.patch[k];
         data = { ...(parseData(data)), ...patch };

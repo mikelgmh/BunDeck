@@ -345,7 +345,10 @@ export function createKeyEngine(deps: EngineDeps) {
   const dispTextOf = (raw: any): string => {
     const parts: string[] = []
     for (const l of (Array.isArray(raw?.looks) ? raw.looks : [])) {
-      parts.push(String(l?.cond ?? ''), String(l?.t ?? ''))
+      parts.push(
+        String(l?.cond ?? ''), String(l?.t ?? ''),
+        String((l as any)?.tt ?? ''), String((l as any)?.tb ?? ''),
+      )
     }
     parts.push(
       String(raw?.label ?? ''), String(raw?.textTop ?? ''),
@@ -359,9 +362,9 @@ export function createKeyEngine(deps: EngineDeps) {
       return JSON.stringify([
         raw?.label, raw?.textTop, raw?.textBottom, raw?.title,
         raw?.icon, raw?.iconImage, raw?.emoji, raw?.textColor,
-        raw?.backgroundColor, raw?.fontSize, raw?.showTitle,
+        raw?.backgroundColor, raw?.fontSize, raw?.textRelief, raw?.showTitle,
         raw?.dynamicValue, raw?.badge,
-        (Array.isArray(raw?.looks) ? raw.looks : []).map((l: any) => [l?.cond, l?.t, l?.i, l?.c, l?.bg]),
+        (Array.isArray(raw?.looks) ? raw.looks : []).map((l: any) => [l?.cond, l?.t, l?.tt ?? l?.top, l?.tb ?? l?.bottom, l?.i, l?.c, l?.bg, l?.fs ?? l?.fontSize, l?.sh ?? l?.relief]),
       ])
     } catch {
       return String((raw?.label ?? '') + (raw?.icon ?? '') + (raw?.looks?.length ?? 0))
@@ -401,18 +404,36 @@ export function createKeyEngine(deps: EngineDeps) {
     const L = looks.find((l: any) => l?.cond && evb(l.cond, E))
     let result: any
     const badgeText = String(intp(String(raw.badge ?? ''), E) ?? '').trim()
+    const numFs = (v: unknown): number | null => {
+      const n = Number(v)
+      return Number.isFinite(n) && n > 0 ? Math.min(48, Math.max(8, Math.round(n))) : null
+    }
+    const boolSh = (v: unknown): boolean | null =>
+      typeof v === 'boolean' ? v : null
     if (!L) {
       const hasTpl = /\{\{/.test(String(raw.label ?? '') + String(raw.textTop ?? '') + String(raw.textBottom ?? '') + String(raw.badge ?? ''))
       result = hasTpl || usedVars.length || timeDep
-        ? { ...raw, label: intp(raw.label ?? '', E), badge: badgeText }
+        ? {
+            ...raw,
+            label: intp(raw.label ?? '', E),
+            textTop: intp(raw.textTop ?? '', E),
+            textBottom: intp(raw.textBottom ?? '', E),
+            badge: badgeText,
+          }
         : { ...raw }
     } else {
+      const lookFs = numFs((L as any)?.fs ?? (L as any)?.fontSize) ?? raw.fontSize
+      const lookShRaw = boolSh((L as any)?.sh ?? (L as any)?.relief)
       result = {
         ...raw,
         label: intp(L.t || raw.label || '', E),
+        textTop: typeof (L as any)?.tt === 'string' ? intp((L as any).tt, E) : intp(raw.textTop ?? '', E),
+        textBottom: typeof (L as any)?.tb === 'string' ? intp((L as any).tb, E) : intp(raw.textBottom ?? '', E),
         icon: L.i || raw.icon || 'zap',
         textColor: L.c != null ? (hexColor(L.c) ?? COLORS[L.c as number] ?? raw.textColor) : raw.textColor,
         backgroundColor: L.bg ? (hexColor(L.bg) ?? BGS[L.bg as number] ?? raw.backgroundColor) : raw.backgroundColor,
+        fontSize: lookFs,
+        textRelief: lookShRaw ?? raw.textRelief,
         badge: badgeText
       }
     }
@@ -457,7 +478,7 @@ export function keyUsedVars(key: any, pages: Array<{ buttons: Array<{ data: any 
     for (const a of r?.then ?? []) push(a)
     for (const a of r?.else ?? []) push(a)
   }
-  for (const l of key?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''))
+  for (const l of key?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''), String((l as any)?.tt ?? ''), String((l as any)?.tb ?? ''))
   for (const p of pages ?? []) for (const b of p.buttons ?? []) {
     for (const a of b?.data?.actions ?? []) push(a)
     for (const r of b?.data?.rules ?? []) {
@@ -465,7 +486,7 @@ export function keyUsedVars(key: any, pages: Array<{ buttons: Array<{ data: any 
       for (const a of r?.then ?? []) push(a)
       for (const a of r?.else ?? []) push(a)
     }
-    for (const l of b?.data?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''))
+    for (const l of b?.data?.looks ?? []) parts.push(String(l?.cond ?? ''), String(l?.t ?? ''), String((l as any)?.tt ?? ''), String((l as any)?.tb ?? ''))
   }
   return usedVarNames(parts.join('\n'), allNames)
 }
