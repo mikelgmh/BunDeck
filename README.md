@@ -41,7 +41,12 @@ Desktop bundles ship daemon + panel + `bundeck-cli` + launcher (status/tray) + a
 - **Uninstall:** quit from the status window/tray, then remove the app folder plus your data dir — step-by-step in [docs/INSTALL.md](docs/INSTALL.md).
 - **Requirements:** the core needs nothing else (Bun runtime compiled in). Only the optional Spotify login helper needs WebKitGTK system libs on minimal Linux distros — without them it falls back to browser login.
 
-- **macOS Gatekeeper:** builds aren't notarized yet — one-time right-click → Open approval per version.
+- **macOS Gatekeeper:** builds aren't notarized yet. On recent macOS right-click → Open is not enough ("damaged" warning). One-time fix after copying to Applications:
+  ```bash
+  sudo xattr -rd com.apple.quarantine /Applications/BunDeck.app
+  # or ~/Applications/BunDeck.app if installed per-user
+  ```
+  Then open BunDeck normally.
 - **Updates:** the launcher checks at startup, downloads in the background, and prompts **Restart to update** (applied on next launch otherwise). Details: [UPDATE_SYSTEM.md](UPDATE_SYSTEM.md).
 
 ---

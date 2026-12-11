@@ -130,6 +130,27 @@ export function resolveDataDir(): string {
   const execPath = process.execPath || '';
   const isInstalled = execPath.includes('Program Files') || execPath.includes('Program Files (x86)') || execPath.includes('bundeck');
   if (isInstalled) {
+    // Unix (macOS/Linux): sin APPDATA; usar ~/.local/share/BunDeck/data
+    // (igual que launcher/src/updater.rs::user_data_dir). Antes caía a
+    // process.cwd()/BunDeck/data, que desde el Finder es /BunDeck/data
+    // (sin permiso) y el daemon moría al arrancar el .app.
+    if (process.platform !== 'win32') {
+      const home = process.env.HOME;
+      if (home) {
+        const canonical = join(home, '.local', 'share', 'BunDeck', 'data');
+        try {
+          const legacy = libreDeckLegacyDataDir();
+          if (
+            legacy &&
+            !existsSync(join(canonical, 'db.sqlite')) &&
+            existsSync(join(legacy, 'db.sqlite'))
+          ) return legacy;
+        } catch { /* sin fs: canónico */ }
+        return canonical;
+      }
+      // Sin HOME: último recurso, cwd (mejor que /BunDeck/data).
+      return join(process.cwd(), 'BunDeck', 'data');
+    }
     const base = process.env.APPDATA || process.env.LOCALAPPDATA || process.cwd();
     const canonical = join(base, 'BunDeck', 'data');
     // Solo si el canónico está vacío de DB y hay legado con datos: reutilizar

@@ -595,7 +595,20 @@ class BunDeckDaemon {
     if (shouldAutoOpenBrowser()) {
       const { spawn } = require('child_process');
       try {
-        spawn('cmd', ['/c', 'start', '', `http://localhost:${FRONTEND_PORT}`], { detached: true, stdio: 'ignore', windowsHide: true } as any).unref?.();
+        const url = `http://localhost:${FRONTEND_PORT}`;
+        const platform = process.platform;
+        // Windows: `cmd /c start`, macOS: `open`, Linux: `xdg-open`.
+        // Antes era solo `cmd`, que en macOS/Linux moría con
+        // "Executable not found in $PATH: cmd" DESPUÉS de levantar los
+        // servidores (el error del hijo no lo pilla el try/catch).
+        const child =
+          platform === 'win32'
+            ? spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true } as any)
+            : platform === 'darwin'
+              ? spawn('open', [url], { detached: true, stdio: 'ignore' } as any)
+              : spawn('xdg-open', [url], { detached: true, stdio: 'ignore' } as any);
+        child?.on?.('error', () => {});
+        child?.unref?.();
       } catch (error) {
         console.error('Failed to open browser:', error);
       }
