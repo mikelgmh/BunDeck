@@ -168,6 +168,67 @@ describe('Marquee', () => {
       else delete (HTMLElement.prototype as any).clientWidth
     }
   })
+
+  it('re-mide cuando cambia el tamaño del contenido (fuente), no solo la caja', async () => {
+    // Sin esto, al encoger la letra el marquee se quedaba "enganchado":
+    // la caja sigue clavada en su tope (clientWidth sin cambios) y nada
+    // volvía a medir. El span también debe estar observado.
+    const instances: Array<{ cb: ResizeObserverCallback; els: Element[] }> = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        cb: ResizeObserverCallback
+        els: Element[] = []
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb
+          instances.push(this as unknown as { cb: ResizeObserverCallback; els: Element[] })
+        }
+        observe(el: Element) {
+          this.els.push(el)
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const swDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+    const cwDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    let textWidth = 50
+    Object.defineProperties(HTMLElement.prototype, {
+      scrollWidth: { configurable: true, get() { return textWidth } },
+      clientWidth: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this?.dataset?.cy === 'bd-marquee' ? 100 : (cwDesc?.get?.call(this) ?? 0)
+        },
+      },
+    })
+    try {
+      const wrapper = mount(Marquee, { props: { text: 'Hola' } })
+      await flushPromises()
+      expect(wrapper.classes()).toContain('is-static')
+      const boxEl = wrapper.element as HTMLElement
+      const txtEl = boxEl.querySelector('.bd-mq-text') as Element
+      expect(instances.length).toBe(1)
+      expect(instances[0].els).toContain(boxEl)
+      expect(instances[0].els).toContain(txtEl)
+      // El contenido crece (letra más grande) → arranca el marquee…
+      textWidth = 500
+      instances[0].cb([], {} as ResizeObserver)
+      await flushPromises()
+      expect(wrapper.classes()).not.toContain('is-static')
+      // …y al encoger vuelve a entrar → se apaga.
+      textWidth = 50
+      instances[0].cb([], {} as ResizeObserver)
+      await flushPromises()
+      expect(wrapper.classes()).toContain('is-static')
+      wrapper.unmount()
+    } finally {
+      if (swDesc) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', swDesc)
+      else delete (HTMLElement.prototype as any).scrollWidth
+      if (cwDesc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cwDesc)
+      else delete (HTMLElement.prototype as any).clientWidth
+    }
+  })
 })
 
 describe('useOpenActionSettings', () => {

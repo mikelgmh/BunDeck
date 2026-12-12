@@ -25,6 +25,9 @@ import { marqueeOverflows } from '../../../../composables/useKiosk'
  * - Solo anima cuando el texto desborda de verdad (medido con
  *   ResizeObserver: `span.scrollWidth` vs ancho visible; +1px de tolerancia
  *   anti-subpíxel en `marqueeOverflows`). Sin overflow: fijo y centrado.
+ *   Se observa la caja Y el texto: así reacciona no solo a cambios de
+ *   texto o de ancho disponible, sino también de fuente (tamaño, familia)
+ *   que antes dejaban el marquee "enganchado" al encoger la letra.
  * - Velocidad vía CSS: `--bd-marquee-duration` (prop `speed`, segundos por
  *   vuelta completa). Pausa en hover; sin animación con
  *   `prefers-reduced-motion`.
@@ -65,16 +68,34 @@ const measure = () => {
   scrolls.value = marqueeOverflows(t.scrollWidth, el.clientWidth)
 }
 
+/** Re-ata el observador a los nodos vivos (el span se re-monta con `:key`). */
+const observeAll = () => {
+  const b = box.value
+  if (!ro || !b) return
+  try {
+    ro.disconnect()
+    ro.observe(b)
+    // El contenido también: un cambio de fuente encoge/ensancha el texto sin
+    // tocar el ancho de la caja (clavada en su tope) y sin cambiar el texto.
+    if (txt.value) ro.observe(txt.value)
+  } catch {
+    /* sin RO: medida puntual */
+  }
+}
+
 watch(
   () => props.text,
-  () => nextTick(measure),
+  () => nextTick(() => {
+    observeAll()
+    measure()
+  }),
 )
 
 onMounted(() => {
   if (typeof ResizeObserver !== 'undefined' && box.value) {
     try {
       ro = new ResizeObserver(() => measure())
-      ro.observe(box.value)
+      observeAll()
     } catch {
       /* sin RO: medida puntual */
     }
