@@ -113,7 +113,8 @@
             {{ hotkeyRecKey === String(propKey) ? (es ? 'Grabando…' : 'Recording…') : (es ? 'Grabar' : 'Record') }}
           </button>
         </div>
-        <p v-if="hotkeyRecKey === String(propKey)" class="bd-hint" data-cy="sf-hotkey-hint">{{ es ? 'Pulsa la combinación… (Esc cancela, Retroceso borra). Teclas del sistema como Impr Pant o Win no se pueden capturar: escríbelas a mano (p. ej. ctrl+printscreen)' : 'Press the combo… (Esc cancels, Backspace clears). System keys like PrintScreen or Win cannot be captured: type them manually (e.g. ctrl+printscreen)' }}</p>
+        <p v-if="hotkeyRecKey === String(propKey) && hotkeyGlobalSession" class="bd-hint" data-cy="sf-hotkey-hint-global">{{ es ? 'Grabando global… (incluye teclas del sistema). Esc cancela.' : 'Recording globally… (system keys included). Esc cancels.' }}</p>
+        <p v-else-if="hotkeyRecKey === String(propKey)" class="bd-hint" data-cy="sf-hotkey-hint">{{ es ? 'Pulsa la combinación… (Esc cancela, Retroceso borra). Sin launcher global, teclas del sistema como Impr Pant o Win no se capturan: escríbelas a mano (p. ej. ctrl+printscreen)' : 'Press the combo… (Esc cancels, Backspace clears). Without the global launcher, system keys like PrintScreen or Win cannot be captured: type them manually (e.g. ctrl+printscreen)' }}</p>
       </template>
 
       <!-- String input -->
@@ -1264,6 +1265,144 @@ function stopHotkeyRec() {
   hotkeyLive.value = ''
   window.removeEventListener('keydown', onHotkeyRecKeydown, true)
   window.removeEventListener('blur', stopHotkeyRec)
+  void cancelGlobalCapture()
+}
+
+/* ----- Captura global vía launcher (push WS daemon → launcher) ----- */
+
+const hotkeyGlobalSession = ref<string | null>(null)
+const hotkeyGlobalKey = ref<string | null>(null)
+const hotkeyGlobalTimer = ref<ReturnType<typeof setInterval> | null>(null)
+const hotkeyGlobalTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
+
+/** Limpia la sesión global sin avisar al daemon (resultado ya aplicado o local manda). */
+function clearGlobalCapture() {
+  if (hotkeyGlobalTimer.value) {
+    clearInterval(hotkeyGlobalTimer.value)
+    hotkeyGlobalTimer.value = null
+  }
+  if (hotkeyGlobalTimeout.value) {
+    clearTimeout(hotkeyGlobalTimeout.value)
+    hotkeyGlobalTimeout.value = null
+  }
+  window.removeEventListener('bundeck:hotkey-capture-result', onHotkeyGlobalResult)
+  hotkeyGlobalSession.value = null
+  hotkeyGlobalKey.value = null
+}
+
+/** Cancela la sesión global en el daemon (fuego y olvido). */
+async function cancelGlobalCapture() {
+  const session = hotkeyGlobalSession.value
+  clearGlobalCapture()
+  if (!session) return
+  try {
+    const apiBase = await resolveApiBase()
+    await fetch(`${apiBase}/hotkey-capture/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session }),
+      signal: AbortSignal.timeout(4000),
+    })
+  } catch {
+    /* mejor esfuerzo */
+  }
+}
+
+function onHotkeyGlobalResult(e: Event) {
+  const d = (e as CustomEvent).detail ?? {}
+  if (!hotkeyGlobalSession.value || d.session !== hotkeyGlobalSession.value) return
+  if (!hotkeyGlobalKey.value || hotkeyRecKey.value !== hotkeyGlobalKey.value) {
+    clearGlobalCapture()
+    return
+  }
+  if (d.status === 'captured' && d.combo) {
+    const key = hotkeyGlobalKey.value
+    hotkeyLive.value = String(d.combo)
+    updateValue(key, String(d.combo))
+    stopHotkeyRec()
+  } else {
+    // cancelled/timeout/unsupported: el grabador local del navegador sigue
+    // activo como fallback (sin launcher no hay teclas del sistema).
+    clearGlobalCapture()
+  }
+}
+
+/** Respaldo por si el broadcast WS se pierde: sondeo del resultado. */
+async function pollGlobalResult() {
+  const session = hotkeyGlobalSession.value
+  if (!session || hotkeyRecKey.value !== hotkeyGlobalKey.value) {
+    clearGlobalCapture()
+    return
+  }
+  try {
+    const apiBase = await resolveApiBase()
+    const res = await fetch(
+      `${apiBase}/hotkey-capture/result?session=${encodeURIComponent(session)}`,
+      { signal: AbortSignal.timeout(4000) },
+    )
+    if (!res.ok) return
+    onHotkeyGlobalResult(
+      new CustomEvent('bundeck:hotkey-capture-result', { detail: await res.json().catch(() => ({})) }),
+    )
+  } catch {
+    /* reintenta en el siguiente tick */
+  }
+}
+
+/**
+ * Pide al daemon una sesión de captura global (el launcher la ve por WS e
+ * instala su hook). Si falla (túnel, daemon viejo, launcher ausente, 409),
+ * no pasa nada: el grabador local del navegador sigue activo.
+ */
+async function startGlobalCapture(key: string, session: string, timeoutMs: number) {
+  try {
+    const apiBase = await resolveApiBase()
+    const res = await fetch(`${apiBase}/hotkey-capture/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session, timeoutMs }),
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) return
+    const body = await res.json().catch(() => null)
+    if (!body?.success) return
+    if (hotkeyRecKey.value !== key) {
+      // El usuario ya canceló mientras se pedía la sesión.
+      try {
+        await fetch(`${apiBase}/hotkey-capture/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session }),
+          signal: AbortSignal.timeout(4000),
+        })
+      } catch {
+        /* mejor esfuerzo */
+      }
+      return
+    }
+    hotkeyGlobalSession.value = session
+    hotkeyGlobalKey.value = key
+    window.addEventListener('bundeck:hotkey-capture-result', onHotkeyGlobalResult)
+    if (hotkeyGlobalTimer.value) clearInterval(hotkeyGlobalTimer.value)
+    hotkeyGlobalTimer.value = setInterval(() => {
+      void pollGlobalResult()
+    }, 500)
+    if (hotkeyGlobalTimeout.value) clearTimeout(hotkeyGlobalTimeout.value)
+    hotkeyGlobalTimeout.value = setTimeout(() => {
+      clearGlobalCapture()
+    }, timeoutMs + 2000)
+  } catch {
+    /* sin daemon/launcher: sigue el grabador local */
+  }
+}
+
+function newHotkeySession(): string {
+  try {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  } catch {
+    /* fallback */
+  }
+  return `hk-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
 }
 
 function onHotkeyRecKeydown(e: Event) {
@@ -1309,6 +1448,9 @@ function toggleHotkeyRec(key: string) {
   hotkeyLive.value = String(props.modelValue?.[key] ?? '')
   window.addEventListener('keydown', onHotkeyRecKeydown, true)
   window.addEventListener('blur', stopHotkeyRec)
+  // En paralelo se pide la captura global (launcher por WS): la primera que
+  // complete gana; si no hay launcher, el grabador local sigue como siempre.
+  void startGlobalCapture(key, newHotkeySession(), 20000)
 }
 
 onUnmounted(() => {
