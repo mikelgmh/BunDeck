@@ -168,7 +168,7 @@
               @drop.prevent="onDrop($event, index - 1)"
             >
               <template v-if="getButton(index - 1)">
-                <Marquee v-if="keyTop(index - 1)" class="bd-tt" :text="keyTop(index - 1)" :style="keyTextStyle(index - 1)" />
+                <Marquee v-if="keyTop(index - 1)" class="bd-tt" :text="keyTop(index - 1)" :style="keyTextStyle(index - 1)" :speed="marqueeSpeedOf(index - 1)" />
                 <component
                   v-if="keyDyn(index - 1)"
                   :is="'span'"
@@ -191,8 +191,8 @@
                   aria-hidden="true"
                 />
                 <span v-else-if="keyEmoji(index - 1)" style="font-size: 24px" aria-hidden="true">{{ keyEmoji(index - 1) }}</span>
-                <Marquee v-if="keyBottom(index - 1)" class="bd-tb" :text="keyBottom(index - 1)" :style="keyTextStyle(index - 1)" />
-                <Marquee v-else-if="labelMode !== 'n' && showTitleOf(index - 1) && keyLabel(index - 1)" class="bd-keylabel" :text="keyLabel(index - 1)" :style="keyTextStyle(index - 1)" />
+                <Marquee v-if="keyBottom(index - 1)" class="bd-tb" :text="keyBottom(index - 1)" :style="keyTextStyle(index - 1)" :speed="marqueeSpeedOf(index - 1)" />
+                <Marquee v-else-if="labelMode !== 'n' && showTitleOf(index - 1) && keyLabel(index - 1)" class="bd-keylabel" :text="keyLabel(index - 1)" :style="keyTextStyle(index - 1)" :speed="marqueeSpeedOf(index - 1)" />
                 <span v-if="keyBadge(index - 1)" class="bd-cbadge">{{ keyBadge(index - 1) }}</span>
                 <span v-if="actionCount(index - 1) > 1" class="bd-bdg">
                   {{ actionCount(index - 1) }}
@@ -279,7 +279,7 @@
                   @drop.prevent="onDrop($event, b.position)"
                 >
                   <template v-if="getButton(b.position)">
-                    <Marquee v-if="keyTop(b.position)" class="bd-tt" :text="keyTop(b.position)" :style="keyTextStyle(b.position)" />
+                    <Marquee v-if="keyTop(b.position)" class="bd-tt" :text="keyTop(b.position)" :style="keyTextStyle(b.position)" :speed="marqueeSpeedOf(b.position)" />
                     <component v-if="keyDyn(b.position)" :is="'span'" class="bd-dyn bd-data-swap" :key="keyDyn(b.position)">{{ keyDyn(b.position) }}</component>
                     <img
                       v-else-if="keyImage(b.position)"
@@ -297,8 +297,8 @@
                       aria-hidden="true"
                     />
                     <span v-else-if="keyEmoji(b.position)" style="font-size: 24px" aria-hidden="true">{{ keyEmoji(b.position) }}</span>
-                    <Marquee v-if="keyBottom(b.position)" class="bd-tb" :text="keyBottom(b.position)" :style="keyTextStyle(b.position)" />
-                    <Marquee v-else-if="labelMode !== 'n' && showTitleOf(b.position) && keyLabel(b.position)" class="bd-keylabel" :text="keyLabel(b.position)" :style="keyTextStyle(b.position)" />
+                    <Marquee v-if="keyBottom(b.position)" class="bd-tb" :text="keyBottom(b.position)" :style="keyTextStyle(b.position)" :speed="marqueeSpeedOf(b.position)" />
+                    <Marquee v-else-if="labelMode !== 'n' && showTitleOf(b.position) && keyLabel(b.position)" class="bd-keylabel" :text="keyLabel(b.position)" :style="keyTextStyle(b.position)" :speed="marqueeSpeedOf(b.position)" />
                     <span v-if="keyBadge(b.position)" class="bd-cbadge">{{ keyBadge(b.position) }}</span>
                     <span v-if="actionCount(b.position) > 1" class="bd-bdg">{{ actionCount(b.position) }}</span>
                     <span v-if="executingButtons.includes(b.position)" class="bd-spinner" aria-hidden="true"></span>
@@ -400,6 +400,7 @@ import {
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import Marquee from './widgets/shared/Marquee.vue'
+import { marqueeSpeedFrom } from '../../composables/useMarquee'
 import { findControlAction } from '../../composables/useActionPresentation'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import {
@@ -1399,6 +1400,13 @@ const keyTextStyle = (position: number) => {
   if (fg && fg.toLowerCase() !== FACTORY_FONT_COLOR) style.color = fg
   if (d?.textRelief === true) style.textShadow = '0 1px 0 rgba(0,0,0,0.65), 0 -1px 1px rgba(255,255,255,0.18)'
   return Object.keys(style).length ? style : undefined
+}
+/** Velocidad del marquee de la tecla (segundos por vuelta). Sin valor = defecto. */
+const marqueeSpeedOf = (position: number): number => {
+  const d = disp(position) as any
+  const raw = d?.marqueeSpeed ?? (bdata(position) as any)?.marqueeSpeed
+  // `marqueeSpeedFrom` ya sanea 2–30 y cae al defecto (8 s).
+  return marqueeSpeedFrom({ marqueeSpeed: raw })
 }
 const showTitleOf = (position: number) => disp(position)?.showTitle !== false
 const keyLabel = (position: number) => {
