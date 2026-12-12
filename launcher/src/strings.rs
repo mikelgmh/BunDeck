@@ -490,6 +490,20 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "log.shortcut_register_failed") => "[shortcuts] no se pudo registrar {id} (¿en uso por otra app?)",
         (Lang::En, "log.shortcut_trigger_rejected") => "[shortcuts] the daemon rejected the trigger for {id}",
         (Lang::Es, "log.shortcut_trigger_rejected") => "[shortcuts] el daemon no aceptó el trigger de {id}",
+        (Lang::En, "log.capture_unsupported") => {
+            "[capture] global hotkey capture not supported on this OS; the web falls back to its in-page recorder."
+        }
+        (Lang::Es, "log.capture_unsupported") => {
+            "[capture] captura global de atajos no soportada en este SO; la web usa su grabador local."
+        }
+        (Lang::En, "log.capture_ws_error") => "[capture] daemon WS error: {error}",
+        (Lang::Es, "log.capture_ws_error") => "[capture] error de WS con el daemon: {error}",
+        (Lang::En, "log.capture_done") => "[capture] captured {combo} (session {session})",
+        (Lang::Es, "log.capture_done") => "[capture] capturado {combo} (sesión {session})",
+        (Lang::En, "log.capture_finished") => "[capture] session {session} finished: {status}",
+        (Lang::Es, "log.capture_finished") => "[capture] sesión {session} terminada: {status}",
+        (Lang::En, "log.capture_post_failed") => "[capture] could not report session {session} to the daemon",
+        (Lang::Es, "log.capture_post_failed") => "[capture] no se pudo devolver la sesión {session} al daemon",
         (Lang::En, "log.stale_binary") => {
             "binary on disk does not match active.json — reinstall (running v{installed}, active v{expected})"
         }
@@ -651,6 +665,11 @@ mod tests {
             "log.shortcut_hotkey_window_failed",
             "log.shortcut_register_failed",
             "log.shortcut_trigger_rejected",
+            "log.capture_unsupported",
+            "log.capture_ws_error",
+            "log.capture_done",
+            "log.capture_finished",
+            "log.capture_post_failed",
             "log.stale_binary",
             "log.stale_status",
         ];

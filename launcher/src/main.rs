@@ -17,6 +17,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod capture;
 mod instance;
 mod monitor;
 mod shortcuts;
@@ -929,6 +930,10 @@ fn main() {
 
     // Atajos globales (hilo dedicado; no bloquea el arranque).
     shortcuts::start_shortcuts();
+
+    // Captura global de atajos para la grabadora de la web (hilo dedicado;
+    // empuje por WS desde el daemon, sin sondeo).
+    capture::start_capture();
 
     // Hilo de fondo: autostart, vigilancia, Spotify, updates, peticiones.
     std::thread::spawn(background_loop);
