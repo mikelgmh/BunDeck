@@ -40,6 +40,10 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck',
   // Tokens de ejemplo en minúsculas (apps/hosts/comandos).
   'obs', 'notepad', 'streaming', 'localhost',
+  // Términos técnicos idénticos en ES/EN del lote P0 de sistema
+  // (siglas de conectores, marcas de radio y ruta de ejemplo de herramienta).
+  'HDMI 1', 'HDMI 2', 'DisplayPort', 'WiFi', 'Bluetooth',
+  'C:\\tools\\ControlMyMonitor.exe',
 ]);
 
 /** ¿El valor es neutro (no necesita traducción)? */
