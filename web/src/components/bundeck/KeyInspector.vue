@@ -132,7 +132,7 @@
              `click` equivale al `actions[]` legacy (espejo en lectura y
              escritura). Las reglas `when: double/triple` conviven: se
              ejecutan DESPUÉS de la lista del mismo tipo. -->
-        <div class="bd-seg" role="tablist" :aria-label="t('bd.pressKind')" style="margin-bottom: 12px; width: 100%">
+        <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')" style="margin-bottom: 12px">
           <button
             v-for="k in pressKinds"
             :key="k"
