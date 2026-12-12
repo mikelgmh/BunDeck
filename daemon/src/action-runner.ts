@@ -46,6 +46,7 @@ import {
   WeatherPlugin,
   EmailPlugin,
   NotifyPlugin,
+  VoicePlugin,
   FlowControlPlugin,
   type NativePlugin
 } from './plugins';
@@ -275,6 +276,7 @@ export class ActionRunner {
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
     const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
+    const voicePlugin = new VoicePlugin(this.makePluginContext('voice'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -331,7 +333,8 @@ export class ActionRunner {
       profileAutoPlugin,
       weatherPlugin,
       emailPlugin,
-      notifyPlugin
+      notifyPlugin,
+      voicePlugin
     );
 
     // Register all action handlers from native plugins
