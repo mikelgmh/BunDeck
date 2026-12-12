@@ -627,12 +627,11 @@ mod platform {
     }
 }
 
-/// macOS: CGEventTap a nivel de sesión (supresión devolviendo NULL).
+/// macOS: CGEventTap a nivel de sesión (supresión neutralizando a Null).
 /// Sin permiso de accesibilidad la creación falla → Unsupported.
 #[cfg(target_os = "macos")]
 mod platform {
     use super::{combo_from_parts, CaptureResult, Mods};
-    use std::ffi::c_void;
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
 
@@ -669,34 +668,37 @@ mod platform {
         OUTCOME.get_or_init(|| Mutex::new(None))
     }
 
-    extern "C" fn tap_callback(
+    /// Callback del tap (core-graphics 0.23): recibe `&CGEvent` y devuelve
+    /// `Option<CGEvent>`. 0.23 no permite devolver NULL para tragar la tecla,
+    /// así que la supresión se hace neutralizando el evento a `Null`
+    /// (el sistema ignora los eventos Null) y devolviendo `None`
+    /// (el wrapper reenvía el evento ya neutralizado).
+    fn tap_callback(
         _proxy: core_graphics::event::CGEventTapProxy,
         _etype: core_graphics::event::CGEventType,
-        event: core_graphics::event::CGEventRef,
-        _user: *mut c_void,
-    ) -> *const c_void {
-        use core_graphics::event::{CGEventFlags, EventField};
+        event: &core_graphics::event::CGEvent,
+    ) -> Option<core_graphics::event::CGEvent> {
+        use core_graphics::event::{CGEventFlags, CGEventType, EventField};
         let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) as u32;
         let flags = event.get_flags();
         let mods = Mods {
-            ctrl: flags.contains(CGEventFlags::CGEventFlagMaskControl),
-            alt: flags.contains(CGEventFlags::CGEventFlagMaskAlternate),
-            shift: flags.contains(CGEventFlags::CGEventFlagMaskShift),
-            meta: flags.contains(CGEventFlags::CGEventFlagMaskCommand),
+            ctrl: flags.contains(CGEventFlags::CGEventFlagControl),
+            alt: flags.contains(CGEventFlags::CGEventFlagAlternate),
+            shift: flags.contains(CGEventFlags::CGEventFlagShift),
+            meta: flags.contains(CGEventFlags::CGEventFlagCommand),
         };
         if code == 53 && !mods.any() {
             *slot().lock().unwrap() = Some(CaptureResult::Cancelled);
             core_foundation::runloop::CFRunLoop::get_current().stop();
-            return std::ptr::null();
-        }
-        if !is_modifier_code(code) {
+        } else if !is_modifier_code(code) {
             if let Some(name) = mac_key_name(code) {
                 *slot().lock().unwrap() = Some(CaptureResult::Combo(combo_from_parts(mods, &name)));
                 core_foundation::runloop::CFRunLoop::get_current().stop();
             }
         }
         // SUPRIMIR siempre durante la captura (también modificadores puros).
-        std::ptr::null()
+        event.set_type(CGEventType::Null);
+        None
     }
 
     pub(super) fn capture_blocking(timeout: Duration) -> CaptureResult {
@@ -709,15 +711,14 @@ mod platform {
             CGEventTapLocation::Session,
             CGEventTapPlacement::HeadInsertEventTap,
             CGEventTapOptions::Default,
-            1 << (CGEventType::KeyDown as u64),
+            vec![CGEventType::KeyDown],
             tap_callback,
-            std::ptr::null_mut(),
         ) {
             Ok(t) => t,
             Err(_) => return CaptureResult::Unsupported,
         };
         tap.enable();
-        let source = match tap.mach_port().create_runloop_source(0) {
+        let source = match tap.mach_port.create_runloop_source(0) {
             Ok(s) => s,
             Err(_) => return CaptureResult::Unsupported,
         };
