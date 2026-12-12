@@ -499,14 +499,27 @@ mod platform {
 /// primer KeyPress. Sin DISPLAY (Wayland puro…) → Unsupported.
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{combo_from_parts, normalize_key_name, CaptureResult};
+    use super::{combo_from_parts, normalize_key_name, CaptureResult, Mods};
     use std::time::{Duration, Instant};
+    use x11rb::protocol::xproto::KeyButMask;
 
     // Máscaras de X.h (sin depender de la API exacta de ModMask de x11rb).
     const SHIFT_MASK: u16 = 1 << 0;
     const CONTROL_MASK: u16 = 1 << 2;
     const ALT_MASK: u16 = 1 << 3; // Mod1
     const META_MASK: u16 = 1 << 6; // Mod4 (Win/Super)
+
+    /// Traduce el `state` de un KeyPress X11 a modificadores canónicos.
+    /// `KeyButMask` no se compara con enteros (`& mask != 0` no compila):
+    /// se usa su API `contains`, como el `CGEventFlags::contains` de macOS.
+    pub fn mods_from_state(state: KeyButMask) -> Mods {
+        Mods {
+            ctrl: state.contains(CONTROL_MASK),
+            alt: state.contains(ALT_MASK),
+            shift: state.contains(SHIFT_MASK),
+            meta: state.contains(META_MASK),
+        }
+    }
 
     /// Keysym X11 → nombre canónico. `None` = modificador o no expresable.
     pub fn keysym_name(keysym: u32) -> Option<String> {
@@ -584,12 +597,7 @@ mod platform {
             };
             match ev {
                 Some(Event::KeyPress(e)) => {
-                    let mods = super::Mods {
-                        ctrl: e.state & CONTROL_MASK != 0,
-                        alt: e.state & ALT_MASK != 0,
-                        shift: e.state & SHIFT_MASK != 0,
-                        meta: e.state & META_MASK != 0,
-                    };
+                    let mods = mods_from_state(e.state);
                     let shift = mods.shift;
                     let keysyms = conn
                         .get_keyboard_mapping(e.detail, 1)
@@ -759,6 +767,35 @@ mod tests {
         // Modificadores puros no completan.
         assert_eq!(keysym_name(0xffe1), None);
         assert_eq!(keysym_name(0xffe3), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn mods_from_state_basicos() {
+        use super::platform::mods_from_state;
+        use x11rb::protocol::xproto::KeyButMask;
+        assert_eq!(mods_from_state(KeyButMask::default()), Mods::default());
+        assert_eq!(
+            mods_from_state(KeyButMask::CONTROL),
+            Mods { ctrl: true, ..Default::default() }
+        );
+        // Mod1 = Alt, Mod4 = Win/Super (máscaras de X.h).
+        assert_eq!(
+            mods_from_state(KeyButMask::MOD1),
+            Mods { alt: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::SHIFT),
+            Mods { shift: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::MOD4),
+            Mods { meta: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::CONTROL | KeyButMask::SHIFT),
+            Mods { ctrl: true, shift: true, ..Default::default() }
+        );
     }
 
     #[test]
