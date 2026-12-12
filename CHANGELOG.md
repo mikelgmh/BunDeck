@@ -1,3 +1,11 @@
+## [1.51.1](https://github.com/mikelgmh/BunDeck/compare/v1.51.0...v1.51.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **key-appearance:** factory text style falls back to classic key sizes ([860f447](https://github.com/mikelgmh/BunDeck/commit/860f4471f72f5deb1168ee06e28f8ce055875641))
+* **marquee:** re-measure on content size changes, not just box ([3f32dde](https://github.com/mikelgmh/BunDeck/commit/3f32dde635c20937b7e4f797ccb5d8986fc2fcc0))
+
 # [1.51.0](https://github.com/mikelgmh/BunDeck/compare/v1.50.0...v1.51.0) (2026-12-11)
 
 
