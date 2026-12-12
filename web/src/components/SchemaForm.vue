@@ -113,7 +113,7 @@
             {{ hotkeyRecKey === String(propKey) ? (es ? 'Grabando…' : 'Recording…') : (es ? 'Grabar' : 'Record') }}
           </button>
         </div>
-        <p v-if="hotkeyRecKey === String(propKey)" class="bd-hint" data-cy="sf-hotkey-hint">{{ es ? 'Pulsa la combinación… (Esc cancela, Retroceso borra)' : 'Press the combo… (Esc cancels, Backspace clears)' }}</p>
+        <p v-if="hotkeyRecKey === String(propKey)" class="bd-hint" data-cy="sf-hotkey-hint">{{ es ? 'Pulsa la combinación… (Esc cancela, Retroceso borra). Teclas del sistema como Impr Pant o Win no se pueden capturar: escríbelas a mano (p. ej. ctrl+printscreen)' : 'Press the combo… (Esc cancels, Backspace clears). System keys like PrintScreen or Win cannot be captured: type them manually (e.g. ctrl+printscreen)' }}</p>
       </template>
 
       <!-- String input -->
@@ -1238,6 +1238,7 @@ function hotkeyNormKey(raw: string): string {
     spacebar: 'space', esc: 'esc', del: 'del', ins: 'insert',
     pgup: 'pageup', pgdn: 'pagedown', pageup: 'pageup', pagedown: 'pagedown',
     return: 'enter', apps: 'contextmenu',
+    snapshot: 'printscreen', prtsc: 'printscreen',
   }
   if (aliases[lower]) return aliases[lower]
   return lower
