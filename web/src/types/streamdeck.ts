@@ -49,6 +49,8 @@ export interface ButtonData {
     textColor: string
     /** Relieve/sombra en los textos de la tecla. */
     textRelief?: boolean
+    /** Velocidad del marquee (segundos por vuelta, 2–30). Ausente = defecto (8 s). */
+    marqueeSpeed?: number
     actions: ActionConfig[]
     /** Listas por tipo de pulsación (Fase B). `actions[]` legacy = click. */
     pressActions?: {

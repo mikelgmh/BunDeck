@@ -30,12 +30,13 @@ import Marquee from './shared/Marquee.vue'
 </script>
 
 <template>
-  <Marquee :text="trackTitle" :speed="22" />
+  <Marquee :text="trackTitle" :speed="8" />
 </template>
 ```
 
 - Props: `text: string` (requerido, una línea), `speed?: number`
-  (segundos por vuelta completa; defecto `22`, igual que el kiosco).
+  (segundos por vuelta completa; defecto `8` en teclas, más rápido que los
+  `22` del kiosco).
 - La velocidad vive en la CSS var `--bd-marquee-duration`; se puede
   sobreescribir por CSS sin tocar la prop.
 - Solo anima si el texto **desborda de verdad**: mide con `ResizeObserver`

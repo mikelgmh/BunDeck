@@ -363,6 +363,7 @@ export function createKeyEngine(deps: EngineDeps) {
         raw?.label, raw?.textTop, raw?.textBottom, raw?.title,
         raw?.icon, raw?.iconImage, raw?.emoji, raw?.textColor,
         raw?.backgroundColor, raw?.fontSize, raw?.textRelief, raw?.showTitle,
+        raw?.marqueeSpeed,
         raw?.dynamicValue, raw?.badge,
         (Array.isArray(raw?.looks) ? raw.looks : []).map((l: any) => [l?.cond, l?.t, l?.tt ?? l?.top, l?.tb ?? l?.bottom, l?.i, l?.c, l?.bg, l?.fs ?? l?.fontSize, l?.sh ?? l?.relief]),
       ])

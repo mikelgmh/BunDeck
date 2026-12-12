@@ -53,6 +53,7 @@ export interface SharedButtonData {
   textBottom?: string
   fontSize?: number
   textRelief?: boolean
+  marqueeSpeed?: number
   emoji?: string
   icon?: string
   iconImage?: string
@@ -214,12 +215,15 @@ export function cleanKey(k: any): SharedButtonData {
   const actions = cleanActions(k?.actions)
   // Espejo click legacy: el que tenga contenido manda; si no, vacío.
   const click = cleanPa.click.length ? cleanPa.click : actions
+  const mqRaw = Number(k?.marqueeSpeed)
+  const marqueeSpeed = Number.isFinite(mqRaw) ? Math.min(30, Math.max(2, Math.round(mqRaw))) : undefined
   return {
     label: str(k?.label, 40),
     textTop: str(k?.textTop, 40),
     textBottom: str(k?.textBottom, 40),
     fontSize: num(k?.fontSize, 8, 48, 14),
     textRelief: k?.textRelief === true,
+    ...(marqueeSpeed !== undefined ? { marqueeSpeed } : {}),
     emoji: str(k?.emoji, 8),
     icon: str(k?.icon, 48),
     iconImage: isAssetRef(k?.iconImage) ? k.iconImage.slice(0, 200) : '',

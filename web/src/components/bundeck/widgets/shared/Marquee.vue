@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { marqueeOverflows } from '../../../../composables/useKiosk'
+import { DEFAULT_MARQUEE_SPEED, clampMarqueeSpeed } from '../../../../composables/useMarquee'
 
 /**
  * Marquee reutilizable (mismo patrón que la barra inferior del modo kiosco:
@@ -29,8 +30,8 @@ import { marqueeOverflows } from '../../../../composables/useKiosk'
  *   texto o de ancho disponible, sino también de fuente (tamaño, familia)
  *   que antes dejaban el marquee "enganchado" al encoger la letra.
  * - Velocidad vía CSS: `--bd-marquee-duration` (prop `speed`, segundos por
- *   vuelta completa). Pausa en hover; sin animación con
- *   `prefers-reduced-motion`.
+ *   vuelta completa; defecto 8, más rápido que los 22 del kiosco). Pausa en
+ *   hover; sin animación con `prefers-reduced-motion`.
  *
  * Uso: pensado para títulos/textos largos en teclas 1×1 y pequeñas donde no
  * cabe ellipsis + dato a la vez. No usar para el dato principal numérico.
@@ -39,21 +40,21 @@ import { marqueeOverflows } from '../../../../composables/useKiosk'
 interface Props {
   /** Texto a mostrar (una línea). */
   text: string
-  /** Segundos por vuelta completa del bucle. Defecto 22 (igual que kiosco). */
+  /** Segundos por vuelta completa del bucle. Defecto 8 (más rápido que el kiosco). */
   speed?: number
 }
 
-const props = withDefaults(defineProps<Props>(), { speed: 22 })
+const props = withDefaults(defineProps<Props>(), { speed: DEFAULT_MARQUEE_SPEED })
 
 const box = ref<HTMLElement | null>(null)
 const txt = ref<HTMLElement | null>(null)
 const scrolls = ref(false)
-const duration = ref(props.speed > 0 ? props.speed : 22)
+const duration = ref(clampMarqueeSpeed(props.speed > 0 ? props.speed : DEFAULT_MARQUEE_SPEED))
 
 watch(
   () => props.speed,
   (s) => {
-    duration.value = Number.isFinite(s) && s > 0 ? s : 22
+    duration.value = clampMarqueeSpeed(s)
   },
 )
 
@@ -136,7 +137,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   padding-right: 40px;
-  animation: bd-marquee-scroll var(--bd-marquee-duration, 22s) linear infinite;
+  animation: bd-marquee-scroll var(--bd-marquee-duration, 8s) linear infinite;
   will-change: transform;
 }
 @keyframes bd-marquee-scroll {
