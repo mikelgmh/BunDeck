@@ -86,6 +86,12 @@ jobs:
         cd web
         npm run build
 
+    - name: Syntax sweep (reachable + dead code, e.g. unimported .vue)
+      run: bun scripts/check-syntax-sweep.ts
+
+    - name: Syntax sweep unit tests
+      run: bun test scripts/check-syntax-sweep.test.ts
+
     - name: Run tests
       run: bun run test
 
