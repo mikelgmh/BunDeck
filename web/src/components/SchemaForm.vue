@@ -83,6 +83,39 @@
         <p v-else-if="dynLoaded" class="bd-hint">{{ dynFilteredTotal }} {{ es ? 'opciones — mostrando' : 'options — showing' }} {{ visibleDynOptions.length }}. {{ es ? 'Escribe para filtrar.' : 'Type to filter.' }}</p>
       </template>
 
+      <!-- Hotkey recorder (estilo Discord): Grabar captura la combinación -->
+      <template v-else-if="isHotkeyField(String(propKey), property)">
+        <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
+        <div class="bd-r2">
+          <input
+            :id="`sf-${propKey}`"
+            :value="hotkeyDisplay(String(propKey))"
+            @input="updateValue(propKey, ($event.target as HTMLInputElement).value)"
+            type="text"
+            :placeholder="property.ui?.placeholder || (es ? 'ctrl+c, alt+tab, etc' : 'ctrl+c, alt+tab, etc')"
+            class="bd-inp bd-mono"
+            :class="{ 'is-rec': hotkeyRecKey === String(propKey) }"
+            data-swapy-no-drag
+            autocomplete="off"
+            spellcheck="false"
+            :data-cy="`sf-hotkey-input-${propKey}`"
+            :aria-label="property.title || String(propKey)"
+          />
+          <button
+            type="button"
+            class="bd-btn bd-hotkey-rec"
+            :class="{ 'is-rec': hotkeyRecKey === String(propKey) }"
+            :data-cy="`sf-hotkey-rec-${propKey}`"
+            data-swapy-no-drag
+            @click="toggleHotkeyRec(String(propKey))"
+          >
+            <span v-if="hotkeyRecKey === String(propKey)" class="bd-rec-dot" aria-hidden="true"></span>
+            {{ hotkeyRecKey === String(propKey) ? (es ? 'Grabando…' : 'Recording…') : (es ? 'Grabar' : 'Record') }}
+          </button>
+        </div>
+        <p v-if="hotkeyRecKey === String(propKey)" class="bd-hint" data-cy="sf-hotkey-hint">{{ es ? 'Pulsa la combinación… (Esc cancela, Retroceso borra)' : 'Press the combo… (Esc cancels, Backspace clears)' }}</p>
+      </template>
+
       <!-- String input -->
       <template v-else-if="property.ui?.component === 'input' && property.ui.type === 'text'">
         <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
@@ -1177,6 +1210,110 @@ const payloadPreview = computed((): string => {
   return JSON.stringify(out, null, 1)
 })
 
+/* ---------- Grabadora de atajos (estilo Discord) ---------- */
+
+/** ¿Campo de atajo? Componente explícito `hotkey` o `keys`/`hotkey` de tipo texto. */
+const isHotkeyField = (key: string, prop: SchemaProperty): boolean => {
+  if (prop?.ui?.component === 'hotkey') return true
+  const k = String(key ?? '').toLowerCase()
+  return (k === 'keys' || k === 'hotkey') && String(prop?.type) === 'string'
+}
+
+const hotkeyRecKey = ref<string | null>(null)
+const hotkeyLive = ref('')
+
+const hotkeyDisplay = (key: string): string => {
+  if (hotkeyRecKey.value === key && hotkeyLive.value) return hotkeyLive.value
+  return String(props.modelValue?.[key] ?? '')
+}
+
+/** Normaliza `KeyboardEvent.key` al vocabulario del daemon (minúsculas). */
+function hotkeyNormKey(raw: string): string {
+  const k = String(raw ?? '')
+  if (k === ' ') return 'space'
+  if (k.length === 1) return k.toLowerCase()
+  const lower = k.toLowerCase()
+  const aliases: Record<string, string> = {
+    arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down',
+    spacebar: 'space', esc: 'esc', del: 'del', ins: 'insert',
+    pgup: 'pageup', pgdn: 'pagedown', pageup: 'pageup', pagedown: 'pagedown',
+    return: 'enter', apps: 'contextmenu',
+  }
+  if (aliases[lower]) return aliases[lower]
+  return lower
+}
+
+/** Construye "ctrl+shift+m" desde el evento. Null si solo hay modificadores. */
+function hotkeyFromEvent(ev: KeyboardEvent): string | null {
+  const key = String((ev as any).key ?? '')
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return null
+  if (!key) return null
+  const mods: string[] = []
+  if (ev.ctrlKey) mods.push('ctrl')
+  if (ev.altKey) mods.push('alt')
+  if (ev.shiftKey) mods.push('shift')
+  if (ev.metaKey) mods.push('meta')
+  const norm = hotkeyNormKey(key)
+  if (!norm) return null
+  return [...mods, norm].join('+')
+}
+
+function stopHotkeyRec() {
+  hotkeyRecKey.value = null
+  hotkeyLive.value = ''
+  window.removeEventListener('keydown', onHotkeyRecKeydown, true)
+  window.removeEventListener('blur', stopHotkeyRec)
+}
+
+function onHotkeyRecKeydown(e: Event) {
+  const ev = e as KeyboardEvent
+  const recKey = hotkeyRecKey.value
+  if (!recKey) return
+  ev.preventDefault()
+  ev.stopPropagation()
+  const key = String((ev as any).key ?? '')
+  const hasMods = !!(ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey)
+  if (key === 'Escape' && !hasMods) {
+    stopHotkeyRec()
+    return
+  }
+  if (key === 'Backspace' && !hasMods) {
+    updateValue(recKey, '')
+    stopHotkeyRec()
+    return
+  }
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
+    const mods: string[] = []
+    if (ev.ctrlKey) mods.push('ctrl')
+    if (ev.altKey) mods.push('alt')
+    if (ev.shiftKey) mods.push('shift')
+    if (ev.metaKey) mods.push('meta')
+    hotkeyLive.value = mods.join('+') + (mods.length ? '+…' : '')
+    return
+  }
+  const combo = hotkeyFromEvent(ev)
+  if (!combo) return
+  hotkeyLive.value = combo
+  updateValue(recKey, combo)
+  stopHotkeyRec()
+}
+
+function toggleHotkeyRec(key: string) {
+  if (hotkeyRecKey.value === key) {
+    stopHotkeyRec()
+    return
+  }
+  if (hotkeyRecKey.value) stopHotkeyRec()
+  hotkeyRecKey.value = key
+  hotkeyLive.value = String(props.modelValue?.[key] ?? '')
+  window.addEventListener('keydown', onHotkeyRecKeydown, true)
+  window.addEventListener('blur', stopHotkeyRec)
+}
+
+onUnmounted(() => {
+  if (hotkeyRecKey.value) stopHotkeyRec()
+})
+
 const updateValue = (key: string, value: any) => {
   // If updating pageId, also update pageName for display
   if (key === 'pageId' && props.availablePages) {
@@ -1483,5 +1620,27 @@ const openFileDialog = async (propKey: string) => {
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+/* Grabadora de atajos */
+.bd-hotkey-rec.is-rec {
+  border-color: var(--bd-danger, #e05a5a);
+  color: var(--bd-danger, #e05a5a);
+}
+.bd-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bd-danger, #e05a5a);
+  display: inline-block;
+  margin-right: 6px;
+  animation: bd-blink 1s infinite;
+}
+.bd-inp.is-rec {
+  border-color: var(--bd-danger, #e05a5a);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bd-danger, #e05a5a) 30%, transparent);
+}
+@keyframes bd-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
 }
 </style>
