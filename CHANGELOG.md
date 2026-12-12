@@ -1,3 +1,16 @@
+# [1.52.0](https://github.com/mikelgmh/BunDeck/compare/v1.51.1...v1.52.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **web:** faster button marquee default and appearance speed control ([03d7300](https://github.com/mikelgmh/BunDeck/commit/03d73001d7b7ba417be37be62cf9308aa03f5411))
+
+
+### Features
+
+* **drawer:** match press-kind subtabs sizing to main inspector tabs ([0c543f0](https://github.com/mikelgmh/BunDeck/commit/0c543f02107e970ca08eb3b5e7a57c76653eb0d4))
+* **hotkey:** grabacion de atajos estilo Discord en SchemaForm ([4bbf7d4](https://github.com/mikelgmh/BunDeck/commit/4bbf7d4c233a25def49693918d0213a02ea2260a))
+
 ## [1.51.1](https://github.com/mikelgmh/BunDeck/compare/v1.51.0...v1.51.1) (2026-12-12)
 
 
