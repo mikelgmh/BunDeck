@@ -1,3 +1,18 @@
+# [1.53.0](https://github.com/mikelgmh/BunDeck/compare/v1.52.0...v1.53.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **hotkey:** soporte para Impr Pant y aviso de teclas del sistema ([1d3c3a2](https://github.com/mikelgmh/BunDeck/commit/1d3c3a2101eeee70e8953353568a0cd17e0ce324))
+* **launcher:** compare X11 modifier state with KeyButMask API ([c8b72e3](https://github.com/mikelgmh/BunDeck/commit/c8b72e348965be415516c510037b1e0837a6ab8d))
+* **launcher:** port macOS hotkey capture to core-graphics 0.23 API ([659d172](https://github.com/mikelgmh/BunDeck/commit/659d172ae250bc57a3cf2742aab5a553ffb8fe02))
+* **web:** cerrar comilla en import de useMdiIcons ([ae65d93](https://github.com/mikelgmh/BunDeck/commit/ae65d93c88c8cc0559b07e0d2d1cc0f590be463e))
+
+
+### Features
+
+* **hotkey:** captura global via launcher (hook SO + push WS) ([1294d35](https://github.com/mikelgmh/BunDeck/commit/1294d3551378f0d30f5a5cddb63e6f14253f5f98))
+
 # [1.52.0](https://github.com/mikelgmh/BunDeck/compare/v1.51.1...v1.52.0) (2026-12-12)
 
 
