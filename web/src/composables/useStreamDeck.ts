@@ -806,7 +806,7 @@ export function useStreamDeck() {
     }))
     ws.send(JSON.stringify({
       type: 'subscribe',
-      payload: { topics: ['profiles', 'buttons', 'actions', 'plugins', 'pages', 'devices', 'remote', 'settings', 'shortcuts', 'logs', 'variables', 'input'] }
+      payload: { topics: ['profiles', 'buttons', 'actions', 'plugins', 'pages', 'devices', 'remote', 'settings', 'shortcuts', 'hotkey', 'logs', 'variables', 'input'] }
     }))
     return true
   }
@@ -1319,6 +1319,14 @@ export function useStreamDeck() {
         // ignora ecos con executionId ya visto.
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:shortcut', { detail: message.payload }))
+        }
+        break
+      }
+      case 'hotkey.capture-result': {
+        // Resultado de la captura global (hook del launcher): lo consume
+        // SchemaForm si coincide la sesión (si no, era de otro diálogo).
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:hotkey-capture-result', { detail: message.payload }))
         }
         break
       }

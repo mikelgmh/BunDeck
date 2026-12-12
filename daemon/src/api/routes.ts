@@ -29,6 +29,7 @@ import { handleBackups } from './backups';
 import { handleStreamDeck } from './streamdeck';
 import { handleSessions } from './sessions';
 import { handleShortcuts } from './shortcuts';
+import { handleHotkeyCapture } from './hotkey-capture';
 import { handleWebhooks } from './webhooks';
 import { handleJobs } from './jobs';
 import { handleUpdates } from './updates';
@@ -59,6 +60,7 @@ const HANDLERS: ApiHandler[] = [
   handleStreamDeck, // /api/v1/streamdeck/* (detect/validate/import + progreso WS)
   handleSessions, // /api/v1/sessions/* + /api/v1/navigate (vistas por dispositivo)
   handleShortcuts, // /api/v1/shortcuts/* (atajos globales: trigger + lista)
+  handleHotkeyCapture, // /api/v1/hotkey-capture/* (grabación global vía launcher)
   handleWebhooks, // /api/v1/webhooks/* (CRUD local + disparo por token, SOLO LAN: relay→403)
   handleJobs,
   handleUpdates, // /api/v1/update/status|check|download|apply (estado para el front)

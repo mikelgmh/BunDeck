@@ -64,7 +64,7 @@
 import { computed } from 'vue'
 import * as LucideIcons from 'lucide-vue-next'
 import { simpleIcon } from '../composables/useSimpleIcons'
-import { mdiIcon } from '../composables/useMdiIcons
+import { mdiIcon } from '../composables/useMdiIcons'
 import { usePluginLocale } from '../composables/usePluginLocale'
 
 const { currentLocale, localizeActionField } = usePluginLocale()
