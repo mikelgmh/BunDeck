@@ -1382,13 +1382,21 @@ const keyBadge = (position: number) => {
 const keyFont = (position: number) => {
   return keyTextStyle(position)
 }
+/** Valores de fábrica: con ellos se respeta el CSS clásico
+ *  (superior 12px, inferior y título 11px en color de tema). Solo se
+ *  inyecta estilo inline cuando el usuario personaliza. */
+const FACTORY_FONT_SIZE = 14
+const FACTORY_FONT_COLOR = '#e8e9eb'
 /** Estilo de texto de la tecla: tamaño + color de fuente + relieve opcional. */
 const keyTextStyle = (position: number) => {
   const d = disp(position) as any
   const style: Record<string, string> = {}
   const fs = Number(d?.fontSize)
-  if (Number.isFinite(fs) && fs > 0) style.fontSize = `${Math.min(48, Math.max(8, Math.round(fs)))}px`
-  if (typeof d?.textColor === 'string' && d.textColor) style.color = d.textColor
+  if (Number.isFinite(fs) && fs > 0 && Math.round(fs) !== FACTORY_FONT_SIZE) {
+    style.fontSize = `${Math.min(48, Math.max(8, Math.round(fs)))}px`
+  }
+  const fg = typeof d?.textColor === 'string' ? d.textColor : ''
+  if (fg && fg.toLowerCase() !== FACTORY_FONT_COLOR) style.color = fg
   if (d?.textRelief === true) style.textShadow = '0 1px 0 rgba(0,0,0,0.65), 0 -1px 1px rgba(255,255,255,0.18)'
   return Object.keys(style).length ? style : undefined
 }
