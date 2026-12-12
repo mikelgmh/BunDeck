@@ -452,6 +452,50 @@
             <span></span>
           </label>
         </div>
+
+        <div class="bd-fld">
+          <label class="bd-lb" for="bd-fmarquee">{{ t('bd.marqueeSpeedTitle') }}</label>
+          <div class="bd-stp">
+            <button
+              type="button"
+              class="bd-btn"
+              data-cy="bd-marquee-speed-dec"
+              :aria-label="`${t('bd.marqueeSpeedTitle')}: −`"
+              :disabled="marqueeSpeedVal <= MARQUEE_MIN"
+              @click="emit('update-field', 'marqueeSpeed', clampMarquee(marqueeSpeedVal - 1))"
+            >−</button>
+            <input
+              type="range"
+              id="bd-fmarquee"
+              data-cy="bd-marquee-speed"
+              :value="marqueeSpeedVal"
+              :min="MARQUEE_MIN"
+              :max="MARQUEE_MAX"
+              step="1"
+              :aria-label="t('bd.marqueeSpeedTitle')"
+              @input="emit('update-field', 'marqueeSpeed', clampMarquee(($event.target as HTMLInputElement).value))"
+            />
+            <button
+              type="button"
+              class="bd-btn"
+              data-cy="bd-marquee-speed-inc"
+              :aria-label="`${t('bd.marqueeSpeedTitle')}: +`"
+              :disabled="marqueeSpeedVal >= MARQUEE_MAX"
+              @click="emit('update-field', 'marqueeSpeed', clampMarquee(marqueeSpeedVal + 1))"
+            >+</button>
+            <output class="bd-fs-out">{{ marqueeSpeedVal }} s</output>
+          </div>
+          <div class="bd-hint" style="display: flex; align-items: center; gap: 8px; margin-top: 4px">
+            <span style="flex: 1">{{ t('bd.marqueeSpeedHint') }}</span>
+            <button
+              v-if="isMarqueeCustom"
+              type="button"
+              class="bd-btn"
+              data-cy="bd-marquee-speed-reset"
+              @click="emit('update-field', 'marqueeSpeed', undefined)"
+            >{{ t('bd.marqueeSpeedReset') }}</button>
+          </div>
+        </div>
           </div>
         </section>
 
@@ -929,6 +973,7 @@ import { ev, fmt, intp, usedVarNames } from '../../composables/useExpressions'
 import { vars, getVar, getEnv, setVarValue, displayTick, pushVarToDaemon } from '../../composables/useVars'
 import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } from '../../composables/useExposedVariables'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
+import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
 
 const { t } = useI18nStore()
 
@@ -983,6 +1028,18 @@ const clampFs = (n: unknown): number => {
   const x = Math.round(Number(n))
   return Number.isFinite(x) ? Math.min(48, Math.max(8, x)) : 14
 }
+/** Velocidad del marquee (2–30 s por vuelta; defecto 8). Solo aplica si el texto desborda. */
+const MARQUEE_DEFAULT = DEFAULT_MARQUEE_SPEED
+const clampMarquee = (n: unknown): number => clampMarqueeSpeed(n, MARQUEE_DEFAULT)
+/** Velocidad efectiva (con defecto) para pintar el control. */
+const marqueeSpeedVal = computed(() => {
+  const v = Number((props.buttonConfig as any)?.marqueeSpeed)
+  return Number.isFinite(v) ? clampMarquee(v) : MARQUEE_DEFAULT
+})
+const isMarqueeCustom = computed(() => {
+  const v = (props.buttonConfig as any)?.marqueeSpeed
+  return v !== undefined && v !== null && String(v) !== ''
+})
 // Subtab por tipo de pulsación dentro de Acciones.
 const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long']
 const pressKindLabel: Record<PressKind, string> = {
