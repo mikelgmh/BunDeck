@@ -42,7 +42,7 @@ export class HotkeyPlugin {
                                 title: 'Teclas',
                                 description: 'Key to press (e.g., "c", "v", "tab", "f5", "enter")',
                                 ui: {
-                                    component: 'input',
+                                    component: 'hotkey',
                                     type: 'text',
                                     placeholder: 'ctrl+c, alt+tab, etc'
                                 }
@@ -76,8 +76,39 @@ export class HotkeyPlugin {
         return handlers
     }
 
+    /**
+     * "ctrl+shift+m" (+ modifiers legacy) -> { key: 'm', modifiers: ['ctrl','shift'] }.
+     * Acepta una sola tecla ("f5", "enter") y es insensible a mayúsculas.
+     */
+    public static parseCombo(rawKeys: unknown, rawModifiers: unknown = []): { key: string; modifiers: string[] } {
+        const parts = String(rawKeys ?? '')
+            .split('+')
+            .map((p) => p.trim())
+            .filter(Boolean)
+        const legacy = (Array.isArray(rawModifiers) ? rawModifiers : [rawModifiers])
+            .map((m) => String(m ?? '').trim().toLowerCase())
+            .filter(Boolean)
+        if (parts.length === 0 && legacy.length === 0) return { key: '', modifiers: [] }
+        const key = parts.length > 0 ? parts[parts.length - 1] : ''
+        const fromKeys = parts.slice(0, -1).map((m) => m.toLowerCase())
+        const seen = new Set<string>()
+        const modifiers: string[] = []
+        for (const m of [...legacy, ...fromKeys]) {
+            const n = m === 'control' ? 'ctrl' : m === 'option' ? 'alt' : m === 'command' || m === 'cmd' ? 'meta' : m
+            if (!seen.has(n)) {
+                seen.add(n)
+                modifiers.push(n)
+            }
+        }
+        return { key, modifiers }
+    }
+
     private async executeHotkeyAction(params: any, context: any): Promise<any> {
-        const { keys, modifiers = [] } = params
+        // `keys` puede traer el combo completo ("ctrl+c") porque la UI de
+        // grabación escribe todo en un solo campo; `modifiers` queda como
+        // vía legacy. Se fusionan para no romper botones ya guardados.
+        const { keys: rawKeys, modifiers: rawModifiers = [] } = params
+        const { key: keys, modifiers } = HotkeyPlugin.parseCombo(rawKeys, rawModifiers)
 
         if (!keys) {
             throw new Error('Keys are required for hotkey action')
