@@ -364,6 +364,7 @@
             @focus-library="focusLibrary"
             @open-palette="(path) => openPalette(path)"
             @test="onTest"
+            @test-action="(kind, idx) => onTestAction(kind, idx)"
             @toggle-disabled="onToggleDisabled"
             @copy-key="onCopyKey"
             @paste-key="onPasteKey"
@@ -540,6 +541,7 @@
       @profile-duplicated="(id) => handleProfileDuplicate(id)"
       @activate-profile="(id) => handleAutoActivate(id)"
       @update-status-changed="refreshUpdateBadge"
+      @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
       @streamdeck-imported="() => loadProfiles().catch(() => {})"
       @backup-restored="() => loadProfiles().catch(() => {})"
       @gallery-installed="() => loadProfiles().catch(() => {})"
@@ -570,6 +572,7 @@
       :current="buttonConfig.icon ?? ''"
       :current-image="buttonConfig.iconImage ?? ''"
       :api-base="API_BASE"
+      :action-type="iconSuggestActionType"
       @pick="(name) => onIconPick(name)"
       @pick-image="(url) => onPickImage(url)"
       @clear-image="onClearImage"
@@ -1169,6 +1172,12 @@ const openIconPicker = () => {
   lookIconTarget.value = null
   iconPickerDialog.value?.show()
 }
+/** Tipo de la primera acción de la tecla: el diálogo sugiere iconos. */
+const iconSuggestActionType = computed(() => {
+  const acts = (buttonConfig.value as any)?.actions
+  const first = Array.isArray(acts) ? acts[0] : null
+  return typeof first?.type === 'string' && first.type ? first.type : null
+})
 const openLookIconPicker = (i: number) => {
   lookIconTarget.value = i
   iconPickerDialog.value?.show()
@@ -2193,6 +2202,40 @@ const onMoveAction = (index: number, dir: -1 | 1) => {
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
+}
+/**
+ * Probar UNA fila del inspector (gesto explícito: se ejecuta aunque la fila
+ * esté apagada; el on/off solo afecta a la pulsación real). Resuelve la
+ * acción en el borrador actual (pressTab o regla `r{i}.then|else`).
+ */
+const onTestAction = async (kind: string, index: number) => {
+  if (selectedButton.value === null) return
+  const cfg: any = buttonConfig.value
+  let action: any = null
+  const m = /^r(\d+)\.(then|else)$/.exec(kind)
+  if (m) {
+    const r = (cfg?.rules ?? [])[+m[1]]
+    action = (r?.[m[2] as 'then' | 'else'] ?? [])[index] ?? null
+  } else {
+    action = getActionsForKind(cfg, kind as PressKind)[index] ?? null
+  }
+  if (!action) return
+  try {
+    const btn = getButton(selectedButton.value)
+    const res: any = await executeSingleAction(action, {
+      buttonId: btn?.id ?? null,
+      pageId: currentPage.value?.id ?? null,
+      profileId: currentProfile.value?.id ?? null,
+      position: selectedButton.value,
+      pressType: 'short',
+      source: 'web',
+    })
+    if (res?.success === false) {
+      bdShowToast(`${t('bd.testAction')}: ${res?.error ?? 'error'}`)
+    }
+  } catch (e) {
+    bdShowToast(`${t('bd.testAction')}: ${String((e as Error)?.message ?? e)}`)
+  }
 }
 /** Mantenimiento: desactiva la tecla sin borrarla (dry-run reversible). */
 const onToggleDisabled = async () => {

@@ -81,6 +81,9 @@ export function createKeyEngine(deps: EngineDeps) {
   }
 
   async function perform(o: any, ctx: Record<string, any>): Promise<void> {
+    // Fila apagada desde el inspector (`enabled: false`): se omite en la
+    // pulsación real. "Probar" la ejecuta igual (gesto explícito por fila).
+    if ((o as any)?.enabled === false) return
     const E = env()
     const t0 = Date.now()
     let localType: string | null =

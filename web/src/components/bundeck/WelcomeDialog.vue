@@ -62,6 +62,28 @@
           </button>
         </div>
       </div>
+      <!-- Paso checklist: 1 crea perfil · 2 añade botón · 3 prueba desde móvil · 4 instala plugin. -->
+      <div v-else-if="steps[step].checklistStep" class="bd-wlc-check" data-cy="bd-onboarding-checklist">
+        <p class="bd-hint" data-cy="bd-onboarding-progress" aria-live="polite">
+          {{ t('bd.welcomeCheckProgress', { done: onboarding.doneCount.value, total: onboarding.total }) }}
+        </p>
+        <ul class="bd-wlc-check-list">
+          <li v-for="item in ONBOARDING_ITEMS" :key="item.id">
+            <label>
+              <input
+                type="checkbox"
+                :checked="onboarding.done.value[item.id]"
+                :data-cy="`bd-onboarding-${item.id}`"
+                @change="onboarding.set(item.id, ($event.target as HTMLInputElement).checked)"
+              />
+              <span>
+                <b>{{ t(item.titleKey) }}</b>
+                <small>{{ t(item.descKey) }}</small>
+              </span>
+            </label>
+          </li>
+        </ul>
+      </div>
     </div>
     <div class="bd-wlc-foot">
       <!-- En el paso de importación no hay Saltar: solo Siguiente/Continuar
@@ -103,9 +125,10 @@
 import { ref, computed, watch } from 'vue'
 import {
   ShieldCheck, Zap, Layers, MousePointerClick, Command, Folder, Import,
-  Variable, GitBranch, Sparkles, Smartphone, Move, QrCode,
+  Variable, GitBranch, Sparkles, Smartphone, Move, QrCode, Plus, Puzzle,
 } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
+import { useOnboardingChecklist, ONBOARDING_IDS, type OnboardingId } from '../../composables/useOnboardingChecklist'
 import {
   fetchDetectedProfiles, importDetectedProfiles,
   type DetectedSDProfile,
@@ -114,6 +137,15 @@ import {
 const { t } = useI18nStore()
 
 const emit = defineEmits<{ (e: 'imported'): void }>()
+
+/** Checklist de incorporación (último paso): marcas manuales persistidas. */
+const onboarding = useOnboardingChecklist()
+const ONBOARDING_ITEMS: Array<{ id: OnboardingId; titleKey: string; descKey: string }> = [
+  { id: 'profile', titleKey: 'bd.welcomeCheckProfile', descKey: 'bd.welcomeCheckProfileDesc' },
+  { id: 'button', titleKey: 'bd.welcomeCheckButton', descKey: 'bd.welcomeCheckButtonDesc' },
+  { id: 'mobile', titleKey: 'bd.welcomeCheckMobile', descKey: 'bd.welcomeCheckMobileDesc' },
+  { id: 'plugin', titleKey: 'bd.welcomeCheckPlugin', descKey: 'bd.welcomeCheckPluginDesc' },
+]
 
 const WELCOME_KEY = 'bundeck:welcome-seen'
 const WELCOME_STEP = 'bundeck:welcome-step'
@@ -239,6 +271,34 @@ const steps = computed(() => [
       <rect x="252" y="72" width="20" height="20" rx="5" fill="#5a2b2b"/>
       <rect x="278" y="72" width="20" height="20" rx="5" fill="#2d3036"/>
       <rect x="252" y="98" width="46" height="22" rx="6" fill="#e0a84a"/>
+    </svg>`,
+  },
+  {
+    checklistStep: true,
+    title: t('bd.welcomeCheckTitle'),
+    desc: t('bd.welcomeCheckDesc'),
+    pills: [
+      { icon: Plus, label: t('bd.welcomeCheckProfile') },
+      { icon: MousePointerClick, label: t('bd.welcomeCheckButton') },
+      { icon: Smartphone, label: t('bd.welcomeCheckMobile') },
+      { icon: Puzzle, label: t('bd.welcomeCheckPlugin') },
+    ],
+    svg: `<svg viewBox="0 0 360 164" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="60" y="24" width="240" height="116" rx="14" fill="#1a1c1f" stroke="#2f333a" stroke-width="2"/>
+      <rect x="76" y="40" width="20" height="20" rx="6" fill="#2b5a3a" stroke="#86cba5" stroke-width="1.5"/>
+      <path d="M81 50l4 4 7-8" stroke="#86cba5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="104" y="44" width="120" height="8" rx="4" fill="#e8e9eb"/>
+      <rect x="104" y="58" width="80" height="6" rx="3" fill="#6b6e73"/>
+      <rect x="76" y="72" width="20" height="20" rx="6" fill="#2b5a3a" stroke="#86cba5" stroke-width="1.5"/>
+      <path d="M81 82l4 4 7-8" stroke="#86cba5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="104" y="76" width="100" height="8" rx="4" fill="#8c9096"/>
+      <rect x="104" y="90" width="70" height="6" rx="3" fill="#6b6e73"/>
+      <rect x="76" y="104" width="20" height="20" rx="6" fill="#202226" stroke="#3a3e45" stroke-dasharray="3 3"/>
+      <rect x="104" y="108" width="90" height="8" rx="4" fill="#4a4d52"/>
+      <rect x="240" y="40" width="44" height="84" rx="10" fill="#2d3036" stroke="#e0a84a" stroke-width="1.5"/>
+      <rect x="252" y="56" width="20" height="12" rx="3" fill="#e0a84a"/>
+      <rect x="252" y="74" width="20" height="12" rx="3" fill="#5a6169"/>
+      <rect x="252" y="92" width="20" height="12" rx="3" fill="#5a6169"/>
     </svg>`,
   },
 ])

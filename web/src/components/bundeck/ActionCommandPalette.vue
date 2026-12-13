@@ -25,7 +25,7 @@
     <div class="bd-pb bd-cmd-list" ref="listEl" role="listbox" :aria-label="t('bd.paletteTitle')">
       <template v-for="group in groups" :key="group.name">
         <template v-if="group.items.length">
-          <h3 class="bd-sh" style="margin: 8px 8px 2px">{{ group.name }}</h3>
+          <h3 class="bd-sh" style="margin: 8px 8px 2px" :data-cy="group.pid === '__intent' ? 'bd-palette-intent' : undefined">{{ group.name }}</h3>
           <button
             v-for="(a, idx) in group.items"
             :key="a.type"
@@ -36,6 +36,7 @@
             :aria-disabled="isUnconfigured(a.pid) || a.disabled"
             :title="a.disabled ? t('bd.pluginDisabledHint') : undefined"
             data-cy="bd-palette-item"
+            :data-intent="group.pid === '__intent' ? 'true' : undefined"
             @click="pick(a)"
             @keydown="onItemKey($event, a)"
             @mouseenter="activeIndex = flatIndex(a)"
@@ -80,6 +81,7 @@ import { mdiIcon } from '../../composables/useMdiIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
 import { actionSurfaceKind, matchesActionQuery } from '../../composables/useActionPresentation'
+import { intentTypesFor, matchesActionQueryWithIntent } from '../../composables/useActionIntent'
 import { LOCAL_ACTIONS } from '../../composables/useKeyEngine'
 
 const { t } = useI18nStore()
@@ -131,7 +133,7 @@ const manifestOf = (pid: string) => {
   return entry?.[1]?.manifest ?? null
 }
 
-const flat = computed(() => {
+const all = computed(() => {
   const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
@@ -183,12 +185,32 @@ const flat = computed(() => {
   }
   const q = query.value.trim().toLowerCase()
   if (!q) return list
-  return list.filter((a) => matchesActionQuery(a, q))
+  return list.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
+})
+
+const flat = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return all.value
+  return all.value.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
+})
+
+/** Rescatadas por intención (ver ActionsPanel): grupo primero, sin duplicar. */
+const intentOnly = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  const wanted = intentTypesFor(q)
+  if (!wanted.length) return []
+  return all.value.filter((a) => wanted.includes(a.type) && !matchesActionQuery(a, q))
 })
 
 const groups = computed(() => {
+  const rescued = new Set(intentOnly.value.map((a) => a.type))
   const map = new Map<string, { name: string; pid: string; items: typeof flat.value }>()
+  if (intentOnly.value.length) {
+    map.set('__intent', { name: t('bd.intentGroup'), pid: '__intent', items: intentOnly.value })
+  }
   for (const a of flat.value) {
+    if (rescued.has(a.type)) continue
     if (!map.has(a.group)) map.set(a.group, { name: a.group, pid: a.pid, items: [] })
     map.get(a.group)!.items.push(a)
   }

@@ -906,6 +906,28 @@ export function useStreamDeck() {
     }))
   }
 
+  // Tecla por ejecución simple en curso (`actionId` → posición): el finished
+  // del daemon no siempre trae contexto, así que se recuerda del started.
+  // -1 = started sin posición conocida (se ignora al liberar).
+  const actionPos = new Map<string, number>()
+  const releasePosition = (pos: number | null) => {
+    if (pos === null || pos === undefined || pos < 0) return
+    const i = executingButtons.value.indexOf(pos)
+    if (i > -1) executingButtons.value.splice(i, 1)
+  }
+  const finishActionPosition = (actionId: string | null, payload: any) => {
+    if (actionId && actionPos.has(actionId)) {
+      const remembered = actionPos.get(actionId) as number
+      actionPos.delete(actionId)
+      releasePosition(remembered)
+      return
+    }
+    const ctx = (payload?.context ?? {}) as any
+    const raw = Number.isInteger(ctx?.position) ? ctx.position
+      : Number.isInteger(payload?.position) ? payload.position : null
+    releasePosition(raw === null || raw === undefined ? null : Number(raw))
+  }
+
   const handleWebSocketMessage = async (message: any) => {
     switch (message.type) {
       case 'error':
@@ -1114,9 +1136,32 @@ export function useStreamDeck() {
         }
         isRemoteProfileChange.value = false
         break
-      case 'action.finished':
-        // Remove executing state after action completes
+      case 'action.started': {
+        // Marca la tecla en ejecución (spinner + bloqueo): el daemon emite
+        // un started por acción hoja con el contexto de la pulsación. Sin
+        // esto, "probar" (/actions/execute) y los pulsos remotos no daban
+        // feedback en el panel. Dedupe con el push local de executeButton.
+        const p = (message.payload ?? {}) as any
+        const ctx = (p?.context ?? {}) as any
+        const raw = Number.isInteger(ctx?.position) ? ctx.position
+          : Number.isInteger(p?.position) ? p.position : null
+        const aid = typeof p?.actionId === 'string' ? p.actionId : null
+        if (raw !== null && raw !== undefined) {
+          if (aid) actionPos.set(aid, Number(raw))
+          if (!executingButtons.value.includes(Number(raw))) {
+            executingButtons.value.push(Number(raw))
+          }
+        } else if (aid) {
+          actionPos.set(aid, -1)
+        }
         break
+      }
+      case 'action.finished': {
+        // Libera la tecla marcada en started (o por el push local).
+        const p = (message.payload ?? {}) as any
+        finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
+        break
+      }
       case 'flow.started':
       case 'flow.finished':
       case 'flow.error':
@@ -1149,6 +1194,8 @@ export function useStreamDeck() {
           position: Number.isInteger(p?.position) ? Number(p.position) : null,
           error: err ?? null,
         })
+        // El fallo también libera la tecla (ver started/finished).
+        finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
         break
       }
       case 'log.created': {
