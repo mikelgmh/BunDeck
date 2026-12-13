@@ -33,7 +33,8 @@ import {
   MinecraftPlugin,
   HueExtraPlugin,
   WledPlugin,
-  NanoleafShellyPlugin,
+  NanoleafPlugin,
+  ShellyPlugin,
   GoveePlugin,
   TuyaPlugin,
   TapoPlugin,
@@ -284,7 +285,8 @@ export class ActionRunner {
     const minecraftPlugin = new MinecraftPlugin(this.makePluginContext('minecraft'));
     const hueExtraPlugin = new HueExtraPlugin(this.makePluginContext('hue-extra'));
     const wledPlugin = new WledPlugin(this.makePluginContext('wled'));
-    const nanoleafShellyPlugin = new NanoleafShellyPlugin(this.makePluginContext('nanoleaf-shelly'));
+    const nanoleafPlugin = new NanoleafPlugin(this.makePluginContext('nanoleaf'));
+    const shellyPlugin = new ShellyPlugin(this.makePluginContext('shelly'));
     const goveePlugin = new GoveePlugin(this.makePluginContext('govee'));
     const tuyaPlugin = new TuyaPlugin(this.makePluginContext('tuya'));
     const tapoPlugin = new TapoPlugin(this.makePluginContext('tapo'));
@@ -369,7 +371,8 @@ export class ActionRunner {
       minecraftPlugin,
       hueExtraPlugin,
       wledPlugin,
-      nanoleafShellyPlugin,
+      nanoleafPlugin,
+      shellyPlugin,
       goveePlugin,
       tuyaPlugin,
       tapoPlugin,

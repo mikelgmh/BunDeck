@@ -208,8 +208,8 @@
       <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTuyaWhite"><Sun :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyWhite }}</span></button>
     </template>
 
-    <!-- WLED / Nanoleaf+Shelly: on-off + brightness slider + color card + effect selector. -->
-    <template v-else-if="isWled || isNanoShelly">
+    <!-- WLED / Nanoleaf / Shelly: on-off + brightness slider + color card + effect selector. -->
+    <template v-else-if="isWled || isNanoleaf || isShelly">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
         <button type="button" :disabled="readonly || busy" @click="lanPower('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
         <button type="button" :disabled="readonly || busy" @click="lanPower('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
@@ -345,7 +345,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   govee: 'Luz Govee',
   tuya: 'Luz Tuya',
   wled: 'Tira WLED',
-  nanoShelly: 'Nanoleaf y Shelly',
+  nanoleaf: 'Nanoleaf',
+  shelly: 'Shelly',
   smartHome: 'Hogar inteligente',
   lightsList: 'Luces Hue',
   lightsListLabel: 'Luces del puente Hue',
@@ -354,7 +355,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   goveeSubtitle: 'Control de Govee en la nube',
   tuyaSubtitle: 'Control de Tuya en la nube',
   wledSubtitle: 'Control de WLED',
-  nanoShellySubtitle: 'Luz y relé en LAN',
+  nanoleafSubtitle: 'Luz en LAN',
+  shellySubtitle: 'Relé en LAN',
   deviceSubtitle: 'Control del dispositivo',
   refreshState: 'Actualizar estado de Home Assistant',
   refreshLights: 'Actualizar lista de luces',
@@ -445,7 +447,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   govee: 'Govee light',
   tuya: 'Tuya light',
   wled: 'WLED Strip',
-  nanoShelly: 'Nanoleaf + Shelly',
+  nanoleaf: 'Nanoleaf',
+  shelly: 'Shelly',
   smartHome: 'Smart home',
   lightsList: 'Hue lights',
   lightsListLabel: 'Hue Bridge lights',
@@ -454,7 +457,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   goveeSubtitle: 'Govee cloud control',
   tuyaSubtitle: 'Tuya cloud control',
   wledSubtitle: 'WLED control',
-  nanoShellySubtitle: 'LAN light and relay',
+  nanoleafSubtitle: 'LAN light',
+  shellySubtitle: 'LAN relay',
   deviceSubtitle: 'Device control',
   refreshState: 'Refresh Home Assistant state',
   refreshLights: 'Refresh light list',
@@ -544,9 +548,10 @@ const isHue = computed(() => pluginId.value === 'hue-extra')
 const isGovee = computed(() => pluginId.value === 'govee')
 const isTuya = computed(() => pluginId.value === 'tuya')
 const isWled = computed(() => pluginId.value === 'wled')
-const isNanoShelly = computed(() => pluginId.value === 'nanoleaf-shelly')
-const isNanoPanel = computed(() => isNanoShelly.value && actionId.value === 'nanoleaf')
-const isShellyRelay = computed(() => isNanoShelly.value && actionId.value === 'shelly')
+const isNanoleaf = computed(() => pluginId.value === 'nanoleaf')
+const isShelly = computed(() => pluginId.value === 'shelly')
+const isNanoPanel = computed(() => isNanoleaf.value && actionId.value === 'nanoleaf')
+const isShellyRelay = computed(() => isShelly.value && actionId.value === 'shelly')
 const lanHasBrightness = computed(() => isWled.value || isNanoPanel.value)
 const isHueList = computed(() => isHue.value && actionId.value === 'lights-list')
 const isLightToggle = computed(() => (isHue.value || isGovee.value) && actionId.value === 'toggle')
@@ -594,14 +599,14 @@ const isConfigured = computed(() => {
   }
   if (isTuya.value) return String(params.value.deviceId ?? '').trim().length > 0
   if (isWled.value) return String(params.value.host ?? '').trim().length > 0
-  if (isNanoShelly.value) return String(params.value.host ?? '').trim().length > 0
+  if (isNanoleaf.value || isShelly.value) return String(params.value.host ?? '').trim().length > 0
   return true
 })
 
 const canReadHa = computed(() => isHa.value && actionId.value !== 'climate-set')
 const showHeroReading = computed(() => !isHueList.value && isHa.value && hasState.value)
 const heroLabel = computed(() => isSensor.value ? copy.value.latestReading : copy.value.latestHaState)
-const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : isWled.value ? copy.value.wled : isNanoShelly.value ? copy.value.nanoShelly : copy.value.smartHome)
+const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : isWled.value ? copy.value.wled : isNanoleaf.value ? copy.value.nanoleaf : isShelly.value ? copy.value.shelly : copy.value.smartHome)
 const subtitle = computed(() => {
   if (isHueList.value) return copy.value.hueSubtitle
   if (isHa.value) return entityId.value || copy.value.haEntity
@@ -616,9 +621,9 @@ const subtitle = computed(() => {
     const target = String(params.value.deviceId ?? '')
     return target ? `${copy.value.tuyaSubtitle} · ${target}` : copy.value.tuyaSubtitle
   }
-  if (isWled.value || isNanoShelly.value) {
+  if (isWled.value || isNanoleaf.value || isShelly.value) {
     const target = String(params.value.host ?? '')
-    const base = isWled.value ? copy.value.wledSubtitle : copy.value.nanoShellySubtitle
+    const base = isWled.value ? copy.value.wledSubtitle : isNanoleaf.value ? copy.value.nanoleafSubtitle : copy.value.shellySubtitle
     return target ? `${base} · ${target}` : base
   }
   return copy.value.deviceSubtitle

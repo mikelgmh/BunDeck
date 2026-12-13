@@ -37,7 +37,7 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'Twitch', 'YouTube', 'Soundboard', 'Voicemod', 'VoiceMeeter',
   'ShadowPlay (NVIDIA)', 'Webcam', 'Adobe Photoshop', 'Adobe Premiere Pro',
   'DaVinci Resolve', 'Blender', 'MIDI / OSC', 'Steam', 'Minecraft',
-  'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck',
+  'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck', 'Nanoleaf', 'Shelly',
   // Marcas de la hornada P1-diff (verificadas: nombres propios de producto).
   'PowerPoint', 'Google Slides', 'Keynote', 'Impress', 'Streaming Extra',
   'Key Light', 'Epic Games', 'GOG Galaxy', 'Xbox', 'pihole', 'Bits',
