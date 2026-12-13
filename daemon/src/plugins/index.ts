@@ -48,6 +48,10 @@ import { TapoPlugin } from './tapo.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
 import { NotifyPlugin } from './notify.plugin'
+import { SystemPowerPlugin } from './system-power.plugin'
+import { DisplayPlugin } from './display.plugin'
+import { NetPlugin } from './net.plugin'
+import { PushToTalkPlugin } from './push-to-talk.plugin'
 import { VoicePlugin } from './voice.plugin'
 
 export interface NativePlugin {
@@ -117,6 +121,10 @@ export function getNativeManifests(): any[] {
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
     new NotifyPlugin(noop),
+    new SystemPowerPlugin(noop),
+    new DisplayPlugin(noop),
+    new NetPlugin(noop),
+    new PushToTalkPlugin(noop),
     new VoicePlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
@@ -177,5 +185,9 @@ export {
     WeatherPlugin,
     EmailPlugin,
     NotifyPlugin,
+    SystemPowerPlugin,
+    DisplayPlugin,
+    NetPlugin,
+    PushToTalkPlugin,
     VoicePlugin
 }

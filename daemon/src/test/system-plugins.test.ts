@@ -62,7 +62,7 @@ describe('manifiestos de sistema', () => {
         ]
         const expected: Record<string, string[]> = {
             'audio-mixer': ['app-volume', 'output-switch', 'mic-mute', 'get-levels', 'volume-control'],
-            'window-manager': ['window-action', 'virtual-desktop', 'layout-preset', 'layout-save', 'layout-restore', 'layout-list'],
+            'window-manager': ['window-action', 'layout-save', 'layout-restore', 'layout-list', 'virtual-desktop', 'layout-preset'],
             'meetings': ['control', 'join'],
             'slack': ['open-channel', 'open-dm', 'unread-count', 'send-message'],
             'calendar': ['next-event', 'countdown', 'open-event', 'today-count'],

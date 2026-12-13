@@ -38,12 +38,15 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'ShadowPlay (NVIDIA)', 'Webcam', 'Adobe Photoshop', 'Adobe Premiere Pro',
   'DaVinci Resolve', 'Blender', 'MIDI / OSC', 'Steam', 'Minecraft',
   'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck',
-  // Nombres de presets/layouts: etiquetas propias, no se traducen.
-  'Streaming',
   // Tokens de ejemplo en minúsculas (apps/hosts/comandos).
   'obs', 'notepad', 'streaming', 'localhost',
-  // Ejemplos técnicos invariables: código ISO 639-1 y modelo Whisper.
-  'es', 'base',
+  // Nombres de presets/layouts: etiquetas propias, no se traducen.
+  // Términos técnicos idénticos en ES/EN del lote P0 de sistema
+  // (siglas de conectores, marcas de radio y ruta de ejemplo de herramienta).
+  // 'es'/'base' = código ISO 639-1 y modelo Whisper (idénticos por definición).
+  'HDMI 1', 'HDMI 2', 'DisplayPort', 'WiFi', 'Bluetooth',
+  'C:\\tools\\ControlMyMonitor.exe',
+  'Streaming', 'es', 'base',
 ]);
 
 /** ¿El valor es neutro (no necesita traducción)? */

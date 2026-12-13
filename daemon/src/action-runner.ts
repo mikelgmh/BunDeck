@@ -48,6 +48,10 @@ import {
   NotifyPlugin,
   VoicePlugin,
   FlowControlPlugin,
+  SystemPowerPlugin,
+  DisplayPlugin,
+  NetPlugin,
+  PushToTalkPlugin,
   type NativePlugin
 } from './plugins';
 import { PluginSandbox } from './plugin-system/sandbox';
@@ -279,12 +283,18 @@ export class ActionRunner {
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
     const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
+    const systemPowerPlugin = new SystemPowerPlugin(this.makePluginContext('system-power'));
+    const displayPlugin = new DisplayPlugin(this.makePluginContext('display'));
+    const netPlugin = new NetPlugin(this.makePluginContext('net'));
+    const pushToTalkPlugin = new PushToTalkPlugin(this.makePluginContext('push-to-talk'));
     const voicePlugin = new VoicePlugin(this.makePluginContext('voice'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
     // Set action executor for multiaction plugin (usa el ActionRunner existente)
     multiactionPlugin.setActionExecutor(this.executeAction.bind(this));
+    // Silencio universal: el micro del sistema se delega en audio-mixer
+    pushToTalkPlugin.setActionExecutor(this.executeAction.bind(this));
     // Variables del motor de flujos para las primitivas flow.set-var/toggle-var/get-var
     flowPlugin.setVarHooks({
       getVar: (name) => this.getFlowVar(name) ?? undefined,
@@ -341,6 +351,10 @@ export class ActionRunner {
       weatherPlugin,
       emailPlugin,
       notifyPlugin,
+      systemPowerPlugin,
+      displayPlugin,
+      netPlugin,
+      pushToTalkPlugin,
       voicePlugin
     );
 
