@@ -65,6 +65,7 @@ import { DockerDevPlugin } from './docker-dev.plugin'
 import { LaunchersExtraPlugin } from './launchers-extra.plugin'
 import { AiQuickPlugin } from './ai-quick.plugin'
 import { AiQuickPlugin } from './ai-quick.plugin'
+import { DiceShoutoutPlugin } from './dice-shoutout.plugin'
 import { GitDeckPlugin } from './git-deck.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
@@ -152,6 +153,7 @@ export function getNativeManifests(): any[] {
     new DockerDevPlugin(noop),
     new LaunchersExtraPlugin(noop),
     new AiQuickPlugin(noop),
+    new DiceShoutoutPlugin(noop),
     new GitDeckPlugin(noop),
     new VlcProPlugin(noop),
     new TelegramBotPlugin(noop),
@@ -230,6 +232,7 @@ export {
     DockerDevPlugin,
     LaunchersExtraPlugin,
     AiQuickPlugin,
+    DiceShoutoutPlugin,
     GitDeckPlugin,
     VlcProPlugin,
     TelegramBotPlugin
