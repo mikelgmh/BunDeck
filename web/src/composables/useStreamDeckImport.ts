@@ -38,6 +38,27 @@ export function isStreamDeckProfileFile(name: string): boolean {
   return /\.(streamdeckprofile|zip)$/i.test(name ?? '')
 }
 
+/** Ficheros .streamDeckProfile de un drop (ignora el resto). Testeable sin DOM. */
+export function extractProfileFiles(files: ArrayLike<File> | File[] | null | undefined): File[] {
+  const out: File[] = []
+  try {
+    if (!files) return out
+    for (const f of Array.from(files as ArrayLike<File>)) {
+      if (f && isStreamDeckProfileFile(f.name)) out.push(f as File)
+    }
+  } catch { /* noop */ }
+  return out
+}
+
+/** ¿El drag trae ficheros? (los drops de acciones usan application/json). */
+export function hasFileDrag(e: { dataTransfer?: { types?: ArrayLike<string> } | null } | null): boolean {
+  try {
+    return Array.from(e?.dataTransfer?.types ?? []).includes('Files')
+  } catch {
+    return false
+  }
+}
+
 /** Resumen legible del plan para la UI (nativo / bridge / pendientes). */
 export function summarizeImportPlan(result: Pick<SDImportResult, 'counts' | 'warnings'>): {
   total: number

@@ -964,6 +964,8 @@
         "sdPendingNote": "Pending ones keep their title and image with a note: they do nothing until you configure them.",
         "sdFromBackup": "Coming from Stream Deck? Import your official profiles without leaving this page.",
         "sdGoToImport": "Go to import",
+        "sdDropTitle": "Drop to import from Stream Deck",
+        "sdDropHint": "Drop a .streamDeckProfile file to import it as a new “(imported)” profile. Your current profiles are untouched.",
         "pluginsTitle": "Plugins",
         "tabInstalled": "Installed",
         "tabGithub": "Github",

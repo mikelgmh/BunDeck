@@ -1733,6 +1733,36 @@
   pointer-events: auto;
   transition: opacity 0.6s ease;
 }
+/* Velo de arrastre de .streamDeckProfile: suelta para importar como perfil nuevo. */
+.bundeck .bd-drop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, #0e1216 72%, transparent);
+  pointer-events: none;
+}
+.bundeck .bd-drop-veil__card {
+  max-width: 26rem;
+  padding: 28px 24px;
+  border: 1px dashed var(--bd-ac, #4f8cff);
+  border-radius: 16px;
+  background: var(--bd-sf);
+  text-align: center;
+}
+.bundeck .bd-drop-veil__card h2 {
+  font-size: 1.1rem;
+  margin: 0 0 8px;
+}
+.bundeck .bd-drop-veil__card p {
+  color: var(--bd-mu);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 0;
+}
 /* Enlace de invitacion LAN (QR/enlace): mismo codigo, copiable. */
 .bundeck .bd-lan-link-row {
   display: flex;

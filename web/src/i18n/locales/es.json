@@ -964,6 +964,8 @@
         "sdPendingNote": "Las pendientes conservan título e imagen con una nota: no hacen nada hasta que las configures.",
         "sdFromBackup": "¿Vienes de Stream Deck? Importa tus perfiles oficiales sin salir de aquí.",
         "sdGoToImport": "Ir a importar",
+        "sdDropTitle": "Suelta para importar de Stream Deck",
+        "sdDropHint": "Suelta un .streamDeckProfile para importarlo como perfil nuevo «(importado)». Tus perfiles actuales no se tocan.",
         "pluginsTitle": "Plugins",
         "tabInstalled": "Instalados",
         "tabGithub": "Github",

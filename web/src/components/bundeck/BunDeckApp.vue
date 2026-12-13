@@ -682,6 +682,12 @@
       <span>{{ bdToast.message }}</span>
       <button v-if="bdToast.undo" @click="doUndo">{{ t('bd.undo') }}</button>
     </div>
+    <div v-if="sdDropActive" class="bd-drop-veil" data-cy="bd-sd-drop-overlay" aria-hidden="true">
+      <div class="bd-drop-veil__card">
+        <h2>{{ t('bd.sdDropTitle') }}</h2>
+        <p>{{ t('bd.sdDropHint') }}</p>
+      </div>
+    </div>
     <!-- Velo de inactividad (web/remotos): opacidad según minutos de reposo. -->
     <BdIdleVeil />
     </template>
@@ -707,6 +713,9 @@ import { planFreeCell, clampDropCell, gridResizeFits } from '../../composables/u
 import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
+import {
+  importStreamDeckFile, extractProfileFiles, hasFileDrag, summarizeImportPlan,
+} from '../../composables/useStreamDeckImport'
 import { createKeyEngine, keyUsedVars } from '../../composables/useKeyEngine'
 import { loadUnassignedToastPref, shouldShowUnassignedToast, keypadPageKeys } from '../../composables/useKeypads'
 import {
@@ -2302,6 +2311,41 @@ const onDuplicateKey = async () => {
     bdShowToast(String((e as Error)?.message ?? e))
   }
 }
+/** Arrastre de .streamDeckProfile sobre la app: suelta para importar (perfil nuevo). */
+const sdDropActive = ref(false)
+let sdDropDepth = 0
+const onSdDragEnter = (e: DragEvent) => {
+  if (kiosk.value || !hasFileDrag(e)) return
+  e.preventDefault()
+  sdDropDepth++
+  sdDropActive.value = true
+}
+const onSdDragOver = (e: DragEvent) => {
+  if (sdDropActive.value) e.preventDefault()
+}
+const onSdDragLeave = (e: DragEvent) => {
+  if (!sdDropActive.value) return
+  sdDropDepth = Math.max(0, sdDropDepth - 1)
+  if (sdDropDepth === 0) sdDropActive.value = false
+}
+const onSdDrop = async (e: DragEvent) => {
+  sdDropDepth = 0
+  sdDropActive.value = false
+  if (kiosk.value) return
+  const files = extractProfileFiles(e.dataTransfer?.files)
+  if (!files.length) return
+  e.preventDefault()
+  for (const f of files) {
+    try {
+      const r = await importStreamDeckFile(API_BASE.value, f)
+      const sum = summarizeImportPlan(r)
+      bdShowToast(`${t('bd.sdImported', { name: r.profileName ?? r.name })} (${sum.native + sum.bridge}/${sum.total})`)
+    } catch (err) {
+      bdShowToast(`${t('bd.sdImportFailed')}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+  await loadProfiles().catch(() => {})
+}
 /** Atajos de edición (solo fuera de campos de texto): Ctrl+Z/Y/C/V/D. */
 const onEditKeys = (e: KeyboardEvent): boolean => {
   if (mode.value !== 'edit' || !e.ctrlKey || e.metaKey || e.altKey) return false
@@ -3744,6 +3788,10 @@ onMounted(async () => {
     /* RTC opcional */
   }
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('dragenter', onSdDragEnter)
+  window.addEventListener('dragover', onSdDragOver)
+  window.addEventListener('dragleave', onSdDragLeave)
+  window.addEventListener('drop', onSdDrop)
   document.addEventListener('click', onDocClickHeader)
   document.addEventListener('keydown', onDocKeyProfile)
   window.addEventListener('resize', onViewportChangeCloseProfile)
@@ -3797,6 +3845,10 @@ onUnmounted(() => {
   marqueeRO?.disconnect()
   marqueeRO = null
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('dragenter', onSdDragEnter)
+  window.removeEventListener('dragover', onSdDragOver)
+  window.removeEventListener('dragleave', onSdDragLeave)
+  window.removeEventListener('drop', onSdDrop)
   document.removeEventListener('click', onDocClickHeader)
   document.removeEventListener('keydown', onDocKeyProfile)
   window.removeEventListener('resize', onViewportChangeCloseProfile)
