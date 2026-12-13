@@ -346,6 +346,7 @@
         "actionsTitle": "Acciones",
         "searchActions": "Buscar acción…",
         "actionsHint": "Arrastra una acción a una tecla o púlsala para añadirla a la seleccionada. También con Ctrl + K.",
+        "intentGroup": "Sugeridas para tu búsqueda",
         "noActionMatch": "Ninguna acción coincide.",
         "libraryTitle": "Biblioteca",
         "inspectorLabel": "Inspector de la tecla",

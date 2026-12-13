@@ -346,6 +346,7 @@
         "actionsTitle": "Actions",
         "searchActions": "Search actions…",
         "actionsHint": "Drag an action onto a key or press it to add it to the selected one. Also with Ctrl + K.",
+        "intentGroup": "Suggested for your search",
         "noActionMatch": "No actions match.",
         "libraryTitle": "Library",
         "inspectorLabel": "Key inspector",
