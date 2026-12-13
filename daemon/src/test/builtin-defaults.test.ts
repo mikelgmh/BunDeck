@@ -1,7 +1,7 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 65 built-in pero solo 28
+ * Contrato: instalaciones frescas registran los 67 built-in pero solo 28
  * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
  * Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
@@ -18,9 +18,9 @@ const TIER1_2 = [
 ];
 
 describe('builtin defaults Tier 1+2', () => {
-  it('desactiva exactamente 37 de nicho/pro', () => {
-    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(37);
-    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'wled', 'nanoleaf-shelly', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'dice-shoutout', 'git-deck', 'vlc-pro', 'telegram-bot']) {
+  it('desactiva exactamente 39 de nicho/pro', () => {
+    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(39);
+    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'wled', 'nanoleaf-shelly', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'dice-shoutout', 'git-deck', 'vlc-pro', 'telegram-bot', 'simhub-telemetry', 'vtuber-studio']) {
       expect(DEFAULT_DISABLED_BUILTINS.has(id)).toBe(true);
     }
   });
@@ -31,13 +31,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (37+28=65)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (39+28=67)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(65);
+    expect(ids.length).toBe(67);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
-    expect(disabled.length).toBe(37);
+    expect(disabled.length).toBe(39);
     expect(enabled.length).toBe(28);
-    expect(new Set([...disabled, ...enabled]).size).toBe(65);
+    expect(new Set([...disabled, ...enabled]).size).toBe(67);
   });
 });

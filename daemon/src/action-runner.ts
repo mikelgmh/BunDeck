@@ -60,6 +60,8 @@ import {
   LaunchersExtraPlugin,
   AiQuickPlugin,
   DiceShoutoutPlugin,
+  SimhubTelemetryPlugin,
+  VtuberStudioPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
   SystemPowerPlugin,
@@ -314,6 +316,8 @@ export class ActionRunner {
     const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
     const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
     const diceShoutoutPlugin = new DiceShoutoutPlugin(this.makePluginContext('dice-shoutout'));
+    const simhubTelemetryPlugin = new SimhubTelemetryPlugin(this.makePluginContext('simhub-telemetry'));
+    const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
 
@@ -396,6 +400,8 @@ export class ActionRunner {
       launchersExtraPlugin,
       aiQuickPlugin,
       diceShoutoutPlugin,
+      simhubTelemetryPlugin,
+      vtuberStudioPlugin,
       vlcProPlugin,
       telegramBotPlugin
     );
