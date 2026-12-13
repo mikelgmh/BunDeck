@@ -10,7 +10,7 @@ import { ObsPlugin } from '../plugins/obs.plugin'
 const context = { log: (_level: string, _message: string, _meta?: any) => {} }
 const plugin = new ObsPlugin(context)
 
-const EXPECTED_ACTIONS = ['filter-toggle', 'mute', 'record', 'replay', 'scene', 'scene-list', 'screenshot', 'source', 'status', 'stream', 'studio-mode', 'transition']
+const EXPECTED_ACTIONS = ['filter-toggle', 'input-list', 'mute', 'record', 'replay', 'scene', 'scene-list', 'scene-preview', 'screenshot', 'source', 'status', 'stream', 'studio-mode', 'transition', 'transition-list']
 
 /** Returns a localhost port that is guaranteed closed (bound then released). */
 async function closedPort(): Promise<number> {
@@ -32,14 +32,15 @@ async function closedPort(): Promise<number> {
 }
 
 describe('ObsPlugin manifest', () => {
-    it('expone un manifest válido con las 12 acciones', () => {
+    it('expone un manifest válido con las 15 acciones', () => {
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('obs')
         expect(manifest.name).toBe('OBS Studio')
-        expect(manifest.version).toBe('1.2.3')
+        expect(manifest.version).toBe('1.3.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('network')
-        expect(manifest.actions).toHaveLength(12)
+        expect(manifest.widgets).toHaveLength(2)
+        expect(manifest.actions).toHaveLength(15)
 
         const ids = manifest.actions.map((a: any) => a.id).sort()
         expect(ids).toEqual(EXPECTED_ACTIONS)
@@ -121,14 +122,34 @@ describe('ObsPlugin validación de parámetros (sin conexión)', () => {
         await expect(handler({}, {})).rejects.toThrow(/transitionName|durationMs/)
     })
 
-    it('screenshot rechaza formato inválido', async () => {
-        const handler = plugin.getActionHandlers().get('screenshot')!
+    it('scene-preview rechaza formato inválido', async () => {
+        const handler = plugin.getActionHandlers().get('scene-preview')!
         await expect(handler({ imageFormat: 'bmp' }, {})).rejects.toThrow(/png.*jpg|imageFormat/)
+    })
+
+    it('scene-preview es dato dinámico (una sola superficie control: status)', () => {
+        const manifest = plugin.getManifest()
+        const byId = Object.fromEntries(manifest.actions.map((a: any) => [a.id, a]))
+        expect(byId['scene-preview'].dynamic).toBe(true)
+        expect(byId['scene-preview'].pollMs).toBe(10000)
+        expect(byId['scene-preview'].surface).toBeUndefined()
+        // El render a stream-studio vive en el mapa cerrado web
+        // (useActionPresentation), igual que obs.screenshot → status-cards.
+        const surfaces = manifest.actions.filter((a: any) => a.surface === 'control')
+        expect(surfaces.map((a: any) => a.id)).toEqual(['status'])
+    })
+
+    it('transition/source/mute cablean optionsFrom dinámicos', () => {
+        const byId = Object.fromEntries(plugin.getManifest().actions.map((a: any) => [a.id, a]))
+        expect(byId.transition.optionsFrom).toEqual({ field: 'transitionName', sourceAction: 'transition-list', cacheMs: 30000 })
+        expect(byId.source.optionsFrom).toEqual({ field: 'source', sourceAction: 'input-list', cacheMs: 30000 })
+        expect(byId.mute.optionsFrom).toEqual({ field: 'source', sourceAction: 'input-list', cacheMs: 30000 })
+        expect(byId.scene.optionsFrom).toEqual({ field: 'scene', sourceAction: 'scene-list', cacheMs: 30000 })
     })
 })
 
 describe('ObsPlugin sin OBS disponible', () => {
-    it('los 11 handlers fallan con error legible en vez de colgarse', async () => {
+    it('los 14 handlers fallan con error legible en vez de colgarse', async () => {
         const port = await closedPort()
         const handlers = plugin.getActionHandlers()
         const base = { host: '127.0.0.1', port, timeoutMs: 1500 }
@@ -143,6 +164,9 @@ describe('ObsPlugin sin OBS disponible', () => {
             ['filter-toggle', { ...base, source: 'Micrófono', filter: 'Ruido' }],
             ['transition', { ...base, durationMs: 300 }],
             ['screenshot', { ...base }],
+            ['scene-preview', { ...base }],
+            ['transition-list', { ...base }],
+            ['input-list', { ...base }],
             ['scene-list', { ...base }]
         ]
 
@@ -157,7 +181,15 @@ describe('ObsPlugin sin OBS disponible', () => {
             expect(error, `${key} debería fallar sin OBS disponible`).toBeDefined()
             expect(String((error as Error)?.message), `${key} debe mencionar OBS`).toMatch(/OBS/)
         }
-        // 11 llamadas con timeoutMs=1500: muy por debajo del límite si no hay cuelgues.
+        // 14 llamadas con timeoutMs=1500: muy por debajo del límite si no hay cuelgues.
         expect(Date.now() - started).toBeLessThan(30000)
+    }, 40000)
+
+    it('status también falla con error legible (15.ª acción)', async () => {
+        const port = await closedPort()
+        const handlers = plugin.getActionHandlers()
+        await expect(
+            handlers.get('status')!({ host: '127.0.0.1', port, timeoutMs: 1500 }, {})
+        ).rejects.toThrow(/OBS/)
     }, 40000)
 })

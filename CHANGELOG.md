@@ -1,3 +1,86 @@
+# [1.54.0](https://github.com/mikelgmh/BunDeck/compare/v1.53.0...v1.54.0) (2026-12-13)
+
+
+### Bug Fixes
+
+* **plugins:** resolve plugin/action names with app locale in drawer and settings ([7441c23](https://github.com/mikelgmh/BunDeck/commit/7441c2385e5f2cc9e50dd3dd29549c43629c9455))
+* **web:** only square-crop raster images when canvas 2d exists ([3a7a9f6](https://github.com/mikelgmh/BunDeck/commit/3a7a9f632432b6d171091003bdee9b47d7af4396))
+* **web:** whole-card drag for action rows, remove arrow reorder buttons ([05da45c](https://github.com/mikelgmh/BunDeck/commit/05da45c64800889f8fa93e082f90d56929ed538d))
+
+
+### Features
+
+* **ai-quick:** LibreTranslate translate, local summarize and OpenAI LLM prompt ([453c2ff](https://github.com/mikelgmh/BunDeck/commit/453c2ffbad11991e7e42feb8fad24103266d4029))
+* **backup:** versioned snapshots with diff and per-page selective restore ([7642303](https://github.com/mikelgmh/BunDeck/commit/7642303d73e321f5a0ca16b545b467a21db1964c))
+* **buttons:** maintenance mode (disabled flag, dry-run without deleting) ([a876a50](https://github.com/mikelgmh/BunDeck/commit/a876a504cc8eb923b3255ff2b5b88abc8ec61da8))
+* **clipboard:** history search filters and unified deck search ([70c061b](https://github.com/mikelgmh/BunDeck/commit/70c061b118e59517e8bde1044ae83c2c7795a06c))
+* **docker-dev:** container and compose control, GitHub dispatch and remote SSH ([1062716](https://github.com/mikelgmh/BunDeck/commit/1062716d35b96a8deef9e413b75c64c5055ea205))
+* **editor:** probar button in ActionEditor via POST /api/v1/actions/execute ([4362612](https://github.com/mikelgmh/BunDeck/commit/43626126521aa0750079e66d83a2c39539792a40))
+* **flow:** add persistent counter, random and multi-state cycle ([545971e](https://github.com/mikelgmh/BunDeck/commit/545971ead51529a34eaabfc77b3e60c8fefe5704))
+* **flow:** add try/catch and wait-until nodes, rule ops and touch press/release ([3a4a057](https://github.com/mikelgmh/BunDeck/commit/3a4a057c9e68fa3b61f635466256c511c6f7e4ad))
+* **flow:** visible if-else, wait-until, loop and try-catch actions ([8948c98](https://github.com/mikelgmh/BunDeck/commit/8948c98319eb0ced7bbcd5aa87bf42561d6bfda3))
+* **gallery:** 1-click installable demo profile templates from seed specs ([5284aa4](https://github.com/mikelgmh/BunDeck/commit/5284aa4877feed1c6b78270fd95e2896cbb1cc36))
+* **hotkey,type-text:** repeat support, press behavior metadata and submit-enter ([0dded12](https://github.com/mikelgmh/BunDeck/commit/0dded12f78eb20236c97852a55840f8ac8db5869))
+* **hw:** add press feedback on physical Stream Deck keys ([2e15675](https://github.com/mikelgmh/BunDeck/commit/2e15675870205af1dbd54607caecc5db74563348)), closes [#2B5A3A](https://github.com/mikelgmh/BunDeck/issues/2B5A3A) [#86CBA5](https://github.com/mikelgmh/BunDeck/issues/86CBA5)
+* **import:** drag-and-drop .streamDeckProfile onto web ([92f2c0e](https://github.com/mikelgmh/BunDeck/commit/92f2c0e29b89c554432de8dc6b428b9c83ea5ef0))
+* **keylight:** Elgato Key Light power, brightness, temperature and presets ([3bd403b](https://github.com/mikelgmh/BunDeck/commit/3bd403b02caa7ef4c3a3c58b650ebbeb4a138883))
+* **keys:** undo-redo plus copy-paste-duplicate across pages ([b457176](https://github.com/mikelgmh/BunDeck/commit/b45717649ed000d16a3418e20bf71472e7629dd7))
+* **launchers-extra:** Epic, GOG and Xbox game launch beyond Steam ([bc16832](https://github.com/mikelgmh/BunDeck/commit/bc168324ea627e6b71115deb843c6212d6ec7ff0))
+* **mqtt-generic:** dependency-free MQTT 3.1.1 publish and subscribe-once ([e9e69ed](https://github.com/mikelgmh/BunDeck/commit/e9e69ed36e8a5489c16520caaa65b7b82904cbcc))
+* **obs:** dynamic transition/input lists, scene preview and richer status ([9a69729](https://github.com/mikelgmh/BunDeck/commit/9a6972963cce4ed3176c39b4de92154da8b83f8e))
+* **office-capture:** Obsidian daily-note append, Notion paragraph and Todoist task ([d6405b8](https://github.com/mikelgmh/BunDeck/commit/d6405b88da9ff4dc5a491bdd20572539eb869c4e))
+* **plugins:** add P0 system batch (power, display, net, push-to-talk) ([5ba3c16](https://github.com/mikelgmh/BunDeck/commit/5ba3c1635cba6f67137fe81f88f434b07619bfee))
+* **plugins:** register p1-diff batch in loader, runner and seed with tests ([e72af5a](https://github.com/mikelgmh/BunDeck/commit/e72af5a73a584305d1704510830adf30069e6e31))
+* **presenter:** PowerPoint/Slides slide control with timer and notes opener ([94ad3e0](https://github.com/mikelgmh/BunDeck/commit/94ad3e07bd2c22d3d3b2be6b47959d596c6270fc))
+* **stats:** usage stats per key from press logs as inline help ([a4f026d](https://github.com/mikelgmh/BunDeck/commit/a4f026de331b1d046c5de08dc2b93d31a9a36bf4))
+* **streaming-extra:** Kick live status, Streamlabs alerts and TikTok LIVE open ([d57c413](https://github.com/mikelgmh/BunDeck/commit/d57c413641ea57e069a53e289b04b3f0897f9127))
+* **timer:** pomodoro states, pause/resume/toggle/reset and finish page-switch ([4457863](https://github.com/mikelgmh/BunDeck/commit/4457863721da04c9854b810aa35c0905abb4870b))
+* **voice:** add local TTS and Whisper STT plugin ([fd2f94d](https://github.com/mikelgmh/BunDeck/commit/fd2f94d3ee1917eb934dd88482184753d675eae9))
+* **web:** collapsible action rows with enable switch and per-row test ([895b467](https://github.com/mikelgmh/BunDeck/commit/895b4677ec445c6555fd8e86a3b849cb4ab18241))
+* **web:** deck action keys render widget fontSize and colors ([55c321a](https://github.com/mikelgmh/BunDeck/commit/55c321a1e5f863ff5c25433e880262a6c553f0f4))
+* **web:** grid keyboard shortcuts and search-first Esc in settings ([c01caa4](https://github.com/mikelgmh/BunDeck/commit/c01caa4b97eace0aec7e8412cc65c78b7a7c5e3c))
+* **web:** icon picker recents, bilingual search, action suggestions, square crop ([356ddd7](https://github.com/mikelgmh/BunDeck/commit/356ddd7e3ce3bfbfe66fd86c903b24f22735d541))
+* **web:** intent search in actions library and palette ([5b384ab](https://github.com/mikelgmh/BunDeck/commit/5b384abb6ffa80f5f98c754ad48aa16d72a502b1))
+* **web:** mobile board switcher for touch use next to the PC ([7bf2963](https://github.com/mikelgmh/BunDeck/commit/7bf296344afe2578fce470a6b26e700eb0c91469))
+* **web:** onboarding checklist as final welcome step ([cf031cc](https://github.com/mikelgmh/BunDeck/commit/cf031ccb66f9b834067607a2bdf7ffc9d1f90248))
+* **web:** plugin settings reachable from unified settings modal ([93b9d60](https://github.com/mikelgmh/BunDeck/commit/93b9d60ff65e82c0ccdcca162f19ff62f37269f6))
+* **web:** press/release key tabs, rule operations and live-display mappings ([11920f0](https://github.com/mikelgmh/BunDeck/commit/11920f0cfb1b200e141124d582da47052b5ced0c))
+* **web:** track single-action runs from WS started/finished/error ([c246993](https://github.com/mikelgmh/BunDeck/commit/c24699399ce0d622d41b05446362186a584dd767))
+* **window-manager:** add virtual-desktop and streaming/editing presets ([cce2834](https://github.com/mikelgmh/BunDeck/commit/cce2834f5695abe9065ba0e6cfd4654ba807c3f7))
+
+
+### Performance Improvements
+
+* **web:** window action library past 50 rows, catalog skeleton ([b687337](https://github.com/mikelgmh/BunDeck/commit/b687337fc53db039bb52306199830092a41e6c15))
+
+# [1.53.0](https://github.com/mikelgmh/BunDeck/compare/v1.52.0...v1.53.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **hotkey:** soporte para Impr Pant y aviso de teclas del sistema ([1d3c3a2](https://github.com/mikelgmh/BunDeck/commit/1d3c3a2101eeee70e8953353568a0cd17e0ce324))
+* **launcher:** compare X11 modifier state with KeyButMask API ([c8b72e3](https://github.com/mikelgmh/BunDeck/commit/c8b72e348965be415516c510037b1e0837a6ab8d))
+* **launcher:** port macOS hotkey capture to core-graphics 0.23 API ([659d172](https://github.com/mikelgmh/BunDeck/commit/659d172ae250bc57a3cf2742aab5a553ffb8fe02))
+* **web:** cerrar comilla en import de useMdiIcons ([ae65d93](https://github.com/mikelgmh/BunDeck/commit/ae65d93c88c8cc0559b07e0d2d1cc0f590be463e))
+
+
+### Features
+
+* **hotkey:** captura global via launcher (hook SO + push WS) ([1294d35](https://github.com/mikelgmh/BunDeck/commit/1294d3551378f0d30f5a5cddb63e6f14253f5f98))
+
+# [1.52.0](https://github.com/mikelgmh/BunDeck/compare/v1.51.1...v1.52.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **web:** faster button marquee default and appearance speed control ([03d7300](https://github.com/mikelgmh/BunDeck/commit/03d73001d7b7ba417be37be62cf9308aa03f5411))
+
+
+### Features
+
+* **drawer:** match press-kind subtabs sizing to main inspector tabs ([0c543f0](https://github.com/mikelgmh/BunDeck/commit/0c543f02107e970ca08eb3b5e7a57c76653eb0d4))
+* **hotkey:** grabacion de atajos estilo Discord en SchemaForm ([4bbf7d4](https://github.com/mikelgmh/BunDeck/commit/4bbf7d4c233a25def49693918d0213a02ea2260a))
+
 ## [1.51.1](https://github.com/mikelgmh/BunDeck/compare/v1.51.0...v1.51.1) (2026-12-12)
 
 

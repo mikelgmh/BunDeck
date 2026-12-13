@@ -648,6 +648,7 @@ export class StreamDeckDriver {
 
   async disconnect(): Promise<void> {
     this.stopIdleLoop();
+    this.clearPressFeedbackTimers();
     if (this.hwReconnectTimer) {
       clearTimeout(this.hwReconnectTimer);
       this.hwReconnectTimer = null;
@@ -863,12 +864,32 @@ export class StreamDeckDriver {
   }
 
   private async handleKeyDown(keyIndex: number): Promise<void> {
-    void this.noteHwActivity();
+    await this.noteHwActivity();
     // touch-start: solo si la tecla tiene reglas para ello (evita POSTs inútiles).
+    let target: { button: any; page: any; profile: any } | null = null;
     try {
-      const target = this.resolvePressTarget(keyIndex);
+      target = this.resolvePressTarget(keyIndex);
       if (target && buttonHasTrigger(target.button.data, 'touch-start')) {
         void this.postPress(target, 'touch-start');
+      }
+    } catch { /* mejor esfuerzo */ }
+    // Feedback inmediato en el HW físico (solo Stream Deck: móvil/remoto ya
+    // tienen su spinner): check-check sobre #2B5A3A durante unos ms antes de
+    // que el aspecto condicional programado vuelva a pintar la tecla. Solo
+    // si la tecla tiene algo ejecutable (una tecla vacía no finge trabajo).
+    try {
+      const t = target ?? this.resolvePressTarget(keyIndex);
+      if (
+        t && (
+          buttonHasTrigger(t.button.data, 'short') ||
+          buttonHasTrigger(t.button.data, 'long') ||
+          buttonHasTrigger(t.button.data, 'double') ||
+          buttonHasTrigger(t.button.data, 'triple') ||
+          buttonHasTrigger(t.button.data, 'touch-start') ||
+          buttonHasTrigger(t.button.data, 'touch-end')
+        )
+      ) {
+        void this.triggerPressFeedback(keyIndex);
       }
     } catch { /* mejor esfuerzo */ }
     // Temporizado compartido (cancela un short pendiente y arma el long).
@@ -2003,6 +2024,7 @@ export class StreamDeckDriver {
 
   /** Solo tests: resetea pintado/cooldown/contadores sin tocar la sesión. */
   __resetHwPaintStateForTests(): void {
+    this.clearPressFeedbackTimers();
     if (this.cooldownRetryTimer) {
       clearTimeout(this.cooldownRetryTimer);
       this.cooldownRetryTimer = null;
@@ -2577,6 +2599,117 @@ export class StreamDeckDriver {
     await this.updateButtonStates(buttonStates, pageId);
   }
 
+  /**
+   * Feedback inmediato de pulsación en el HW físico (solo Stream Deck: en
+   * móvil/remoto el spinner de la web ya hace este trabajo).
+   *
+   * Al pulsar, la tecla muestra el icono `check-check` de Lucide sobre
+   * fondo #2B5A3A (icono en #86CBA5) durante PRESS_FEEDBACK_MS; al expirar,
+   * se repinta la página vigente y la tecla vuelve a su aspecto condicional
+   * programado (resuelto con las variables ya actualizadas por el flujo).
+   * Best-effort: nunca rompe la ejecución ni el repintado normal.
+   */
+  static readonly PRESS_FEEDBACK_MS = 1000;
+  static readonly PRESS_FEEDBACK_BG = '#2B5A3A';
+  static readonly PRESS_FEEDBACK_FG = '#86CBA5';
+  static readonly PRESS_FEEDBACK_ICON = 'CheckCheck';
+
+  /** Restores pendientes del feedback, una por tecla (re-pulsación = extiende). */
+  private pressFeedbackTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  /**
+   * Pinta el feedback y programa su restauración. Si la tecla ya lo muestra
+   * (re-pulsación rápida), no se re-escribe el HID: solo se extiende la
+   * ventana para que siga visible y luego restaure una sola vez.
+   */
+  private async triggerPressFeedback(keyIndex: number): Promise<void> {
+    if (!this.streamDeck) return;
+    if (!Number.isInteger(keyIndex) || keyIndex < 0) return;
+    if (Date.now() < this.hidCooldownUntil) return;
+    if (this.pressFeedbackTimers.has(keyIndex)) {
+      this.schedulePressFeedbackRestore(keyIndex);
+      return;
+    }
+    await this.paintPressFeedback(keyIndex);
+    this.schedulePressFeedbackRestore(keyIndex);
+  }
+
+  /** Render + write HID del estado de feedback (sin textos ni dinámicos). */
+  private async paintPressFeedback(keyIndex: number): Promise<void> {
+    if (!this.streamDeck) return;
+    if (this.isScreenOff()) return;
+    try {
+      const size = this.getIconSize();
+      const env = getDaemonDisplayEnv();
+      const feedbackData = {
+        icon: StreamDeckDriver.PRESS_FEEDBACK_ICON,
+        backgroundColor: StreamDeckDriver.PRESS_FEEDBACK_BG,
+        textColor: StreamDeckDriver.PRESS_FEEDBACK_FG,
+        label: '',
+        textTop: '',
+        textBottom: '',
+        emoji: '',
+        iconImage: '',
+        backgroundImage: '',
+        showTitle: false,
+        dynamicValue: '',
+        badge: '',
+      };
+      const sig = this.keyContentSig(feedbackData, env, size);
+      const tG0 = Bun.nanoseconds();
+      const buf = await this.getCachedOrRender(sig, size, feedbackData, env);
+      this.noteKeyGen((Bun.nanoseconds() - tG0) / 1e6);
+      const tW0 = Bun.nanoseconds();
+      try {
+        await this.setButtonImage(keyIndex, buf);
+      } finally {
+        this.noteKeyWrite((Bun.nanoseconds() - tW0) / 1e6);
+      }
+      this.paintedKeySigs.set(keyIndex, sig);
+    } catch {
+      // Sin feedback no hay error: el flujo sigue y el repintado normal
+      // restaura la tecla igualmente.
+    }
+  }
+
+  /**
+   * Programa (o reprograma) la restauración del aspecto condicional tras el
+   * feedback. Invalida la firma de la tecla para que el repintado la
+   * re-escriba aunque la página no haya cambiado, y repinta la página
+   * vigente en ese momento (no la de la pulsación: una acción de
+   * navegación puede haberla cambiado entretanto).
+   */
+  private schedulePressFeedbackRestore(
+    keyIndex: number,
+    delayMs: number = StreamDeckDriver.PRESS_FEEDBACK_MS,
+  ): void {
+    const prev = this.pressFeedbackTimers.get(keyIndex);
+    if (prev) clearTimeout(prev);
+    const t = setTimeout(() => {
+      this.pressFeedbackTimers.delete(keyIndex);
+      try {
+        this.paintedKeySigs.delete(keyIndex);
+        let cur: string | null = null;
+        try {
+          cur = this.getSessionView().pageId;
+        } catch { cur = null; }
+        if (cur) this.scheduleRefreshIfVisible(cur, 0);
+      } catch { /* mejor esfuerzo */ }
+    }, Math.max(0, delayMs));
+    try {
+      (t as unknown as { unref?: () => void }).unref?.();
+    } catch { /* noop */ }
+    this.pressFeedbackTimers.set(keyIndex, t);
+  }
+
+  /** Limpia los restores pendientes (desconexión/reset de tests). */
+  private clearPressFeedbackTimers(): void {
+    for (const [, t] of this.pressFeedbackTimers) {
+      try { clearTimeout(t); } catch { /* noop */ }
+    }
+    this.pressFeedbackTimers.clear();
+  }
+
   async handleButtonPress(keyIndex: number, pressType: PressType = 'short'): Promise<void> {
     try {
       console.log(`🎛️ StreamDeck button ${keyIndex} pressed (${pressType}) - executing flow`);
@@ -2593,6 +2726,9 @@ export class StreamDeckDriver {
       }
 
       console.log(`🔘 Executing flow for button at position ${keyIndex} (pressType=${pressType})`);
+      // Vía programática (sin `down` previo) también da feedback; en la vía
+      // física el `down` ya lo pintó y aquí solo se extiende la ventana.
+      void this.triggerPressFeedback(keyIndex);
       await this.postPress(target, pressType);
 
       console.log(`✅ Finished executing flow for StreamDeck button ${keyIndex}`);

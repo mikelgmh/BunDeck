@@ -73,7 +73,7 @@ export const BUILT_IN_IDS = new Set([
 ]);
 
 /**
- * IDs de todos los plugins nativos (los 42 de `plugins/index.ts`).
+ * IDs de todos los plugins nativos (los de `plugins/index.ts`).
  * La lista estática de arriba se quedó en 15 y dejaba a 27 nativos
  * (discord, timer, flow, ...) fuera: `loadPlugin` los trataba como
  * externos, fallaba ("registrado pero sin carpeta") y sus acciones no

@@ -1,8 +1,9 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 46 built-in pero solo 23
- * habilitados (núcleo + populares). Los de nicho/pro quedan con enabled=0
+ * Contrato: instalaciones frescas registran los 62 built-in pero solo 28
+ * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
+ * Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
  */
 import { describe, it, expect } from 'bun:test';
@@ -13,13 +14,13 @@ const TIER1_2 = [
   'shell', 'http', 'hotkey', 'type-text', 'input-macro', 'multimedia', 'open-app', 'page',
   'utility', 'browser', 'pc-vitals', 'obs', 'spotify', 'discord', 'twitch',
   'youtube', 'steam', 'window-manager', 'timer', 'clipboard', 'flow', 'multiaction',
-  'notify',
+  'notify', 'system-power', 'display', 'net', 'push-to-talk', 'voice',
 ];
 
 describe('builtin defaults Tier 1+2', () => {
-  it('desactiva exactamente 23 de nicho/pro', () => {
-    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(23);
-    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto']) {
+  it('desactiva exactamente 34 de nicho/pro', () => {
+    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(34);
+    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'git-deck', 'vlc-pro', 'telegram-bot']) {
       expect(DEFAULT_DISABLED_BUILTINS.has(id)).toBe(true);
     }
   });
@@ -30,13 +31,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (23+23=46)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (34+28=62)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(46);
+    expect(ids.length).toBe(62);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
-    expect(disabled.length).toBe(23);
-    expect(enabled.length).toBe(23);
-    expect(new Set([...disabled, ...enabled]).size).toBe(46);
+    expect(disabled.length).toBe(34);
+    expect(enabled.length).toBe(28);
+    expect(new Set([...disabled, ...enabled]).size).toBe(62);
   });
 });

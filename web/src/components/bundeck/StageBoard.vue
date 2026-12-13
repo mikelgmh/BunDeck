@@ -396,7 +396,7 @@ import 'gridstack/dist/gridstack.min.css'
 // imports estáticos engordan el chunk inicial y gridstack rompe el SSR
 // de Astro (gridstack-engine sin extensión).
 import {
-  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock
+  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import Marquee from './widgets/shared/Marquee.vue'
@@ -471,7 +471,12 @@ interface Emits {
   (e: 'button-long-press', position: number): void
   /** Toque corto en modo uso (el engine decide click/double/triple). */
   (e: 'button-tap', position: number): void
+  /** Pulsar físico en modo uso (hold-to-mute): el engine ejecuta la lista `press` + reglas touch-start. */
+  (e: 'button-press', position: number): void
+  /** Soltar físico en modo uso (hold-to-mute): el engine ejecuta la lista `release` + reglas touch-end. */
+  (e: 'button-release', position: number): void
   (e: 'button-delete', position: number): void
+  (e: 'button-duplicate', position: number): void
   (e: 'button-export', position: number): void
   (e: 'button-import', position: number): void
   (e: 'button-logs', position: number): void
@@ -1491,6 +1496,9 @@ const onPressStart = (event: PointerEvent, position: number) => {
   if (suppressClickPos !== null && suppressClickPos !== position) suppressClickPos = null
   if (isControlSurface(position) || !props.getButton(position)) return
   downPos = position
+  // Gesto físico press (hold-to-mute): se emite siempre en modo uso; el
+  // engine lo ignora si la tecla no tiene contenido press/touch-start.
+  emit('button-press', position)
   if (!hasLongContent(bdata(position))) return
   const el = event.currentTarget as HTMLElement | null
   fx.onPressDown(el, position, effLongMs(), animOn())
@@ -1534,6 +1542,9 @@ const onPressUp = (event: PointerEvent, position: number) => {
   }
   holdFired = false
   if (isControlSurface(position) || !props.getButton(position)) return
+  // Gesto físico release (hold-to-mute): el engine lo ignora si la tecla
+  // no tiene contenido release/touch-end.
+  emit('button-release', position)
   // Solo cuenta si hubo pointerdown previo (evita doble tap con el click).
   lastPointer.pos = position
   lastPointer.t = Date.now()
@@ -1558,7 +1569,7 @@ const actionCount = (position: number) => {
   const d = bdata(position)
   const pa = (d?.pressActions ?? {}) as Record<string, unknown>
   let extra = 0
-  for (const k of ['click', 'double', 'triple', 'long']) {
+  for (const k of ['click', 'double', 'triple', 'long', 'press', 'release']) {
     if (Array.isArray(pa[k])) extra += (pa[k] as unknown[]).length
   }
   return (d?.actions?.length ?? 0) + extra + (d?.rules?.length ?? 0)
@@ -1704,6 +1715,7 @@ const contextMenuItems = computed(() => {
       { id: 'import', label: t('bd.importKey'), icon: FileDown, danger: false }
     ]
     if (props.mode === 'edit') {
+      items.push({ id: 'duplicate', label: t('bd.keyDuplicate'), icon: CopyPlus, danger: false })
       items.push({ id: 'delete', label: t('bd.delete'), icon: Trash2, danger: false })
     }
     return items
@@ -1726,6 +1738,7 @@ const handleContextMenuItem = (item: any) => {
   if (item.id === 'execute') emit('button-execute', contextMenu.value.position)
   else if (item.id === 'logs') emit('button-logs', contextMenu.value.position)
   else if (item.id === 'delete') emit('button-delete', contextMenu.value.position)
+  else if (item.id === 'duplicate') emit('button-duplicate', contextMenu.value.position)
   else if (item.id === 'export') emit('button-export', contextMenu.value.position)
   else if (item.id === 'import') emit('button-import', contextMenu.value.position)
   else emit('button-click', contextMenu.value.position)

@@ -86,6 +86,9 @@
               <span></span>
             </label>
             <button v-if="!p.builtin" class="bd-btn bd-dng" @click="emit('remove-plugin', p.id, p.name)">{{ t('bd.remove') }}</button>
+            <button v-if="p.hasSettings" class="bd-btn" :data-cy="`bd-plugin-settings-${p.id}`" :title="t('bd.pluginSettings')" @click="emit('open-settings', p.id)">
+              <Settings :size="14" stroke-width="1.75" aria-hidden="true" />{{ t('bd.pluginSettings') }}
+            </button>
           </div>
         </div>
         <p v-else class="bd-hint">{{ t('bd.noPlugins') }}</p>
@@ -164,13 +167,15 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { Upload, RefreshCw, Package } from 'lucide-vue-next'
+import { Upload, RefreshCw, Package, Settings } from 'lucide-vue-next'
 import * as LucideIcons from 'lucide-vue-next'
 import { simpleIcon } from '../../composables/useSimpleIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import PluginCatalog from './PluginCatalog.vue'
+import { usePluginLocale } from '../../composables/usePluginLocale'
 
 const { t } = useI18nStore()
+const { currentLocale, localizeManifestField } = usePluginLocale()
 
 export type PluginsTab = 'inst' | 'gh' | 'ai' | 'cat'
 
@@ -198,6 +203,8 @@ interface Emits {
   (e: 'reload-plugin', pluginId: string): void
   (e: 'check-plugin-updates'): void
   (e: 'open-mcp-settings'): void
+  /** Abrir los ajustes del plugin (el padre muestra el diálogo enfocado). */
+  (e: 'open-settings', pluginId: string): void
   (e: 'dismiss-install-progress'): void
   (e: 'notify', message: string, undo?: () => void): void
 }
@@ -223,7 +230,7 @@ const installed = computed(() => {
     const builtin = p.sourceType === 'builtin' && !overridden
     return {
       id: p.id,
-      name: p.name ?? p.id,
+      name: localizeManifestField(p.manifest, 'name', currentLocale.value, p.name ?? p.id),
       version: p.version ?? '?',
       by: p.author ?? '',
       actions: p.actionsCount ?? 0,
@@ -240,7 +247,8 @@ const installed = computed(() => {
       updateUrl: p.updateUrl ?? p.updates?.url ?? null,
       hasUpdateSource: !!(p.updateUrl ?? p.updates?.url ?? (p.sourceType === 'git' || p.sourceType === 'marketplace' ? p.origin : null) ?? p.origin),
       update: byId.get(p.id) ?? null,
-      icon: icons[p.manifest?.icon] ?? simpleIcon(p.manifest?.icon) ?? Package
+      icon: icons[p.manifest?.icon] ?? simpleIcon(p.manifest?.icon) ?? Package,
+      hasSettings: !!((p as any)?.manifest?.settingsSchema ?? (p as any)?.manifest?.ui?.settingsSchema)
     }
   })
 })

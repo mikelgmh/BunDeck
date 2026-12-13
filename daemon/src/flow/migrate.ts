@@ -37,11 +37,20 @@ export interface LegacyRule {
   id?: string;
   on?: boolean;
   when?: string;
+  /** Operación visible de la regla: 'if' (cond/then/else), 'wait-until',
+   *  'loop' (count|while + then), 'try-catch' (then + else como catch). */
+  op?: 'if' | 'wait-until' | 'loop' | 'try-catch';
   cond?: string;
   then?: LegacyAction[];
   else?: LegacyAction[];
   every?: number;
   vn?: string;
+  /** wait-until: tiempo máximo de espera en ms (por defecto 10000). */
+  timeoutMs?: number;
+  /** loop: repeticiones (count) o condición while. */
+  count?: number;
+  while?: string;
+  delayMs?: number;
 }
 
 /** Contenedores legacy ocultos del picker (ver multiaction/utility): se expanden a secuencia. */
@@ -114,8 +123,31 @@ export function legacyActionToNode(a: LegacyAction): FlowNode {
 
 function ruleToNode(r: LegacyRule): FlowNode | null {
   if (!r || r.on === false) return null;
-  const then = (r.then ?? []).map(legacyActionToNode);
-  const els = (r.else ?? []).map(legacyActionToNode);
+  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  const then = (r.then ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
+  const els = (r.else ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
+  const op = r.op ?? 'if';
+  if (op === 'wait-until') {
+    const cond = (r.cond ?? '').trim();
+    if (!cond) return null;
+    const timeoutMs = Number.isFinite(Number(r.timeoutMs)) ? Math.min(Math.max(0, Number(r.timeoutMs)), 120000) : 10000;
+    if (!then.length && !els.length) return { kind: 'wait', ms: 0, until: cond, timeoutMs, pollMs: 100 };
+    return { kind: 'sequence', nodes: [{ kind: 'wait', ms: 0, until: cond, timeoutMs, pollMs: 100 }, ...then] };
+  }
+  if (op === 'loop') {
+    if (!then.length) return null;
+    const delayMs = Number.isFinite(Number(r.delayMs)) ? Math.min(Math.max(0, Number(r.delayMs)), 60000) : 0;
+    if (Number.isFinite(Number(r.count))) {
+      return { kind: 'repeat', count: Math.min(Math.max(0, Math.floor(Number(r.count))), 1000), nodes: then, delayMs };
+    }
+    const whileCond = (r.while ?? r.cond ?? '').trim();
+    if (!whileCond) return null;
+    return { kind: 'repeat', while: whileCond, nodes: then, delayMs };
+  }
+  if (op === 'try-catch') {
+    if (!then.length) return null;
+    return { kind: 'try', try: then, catch: els };
+  }
   const cond = (r.cond ?? '').trim();
   if (!cond) {
     if (!then.length && !els.length) return null;
@@ -141,17 +173,22 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
     : pressType === 'double' && Array.isArray(rawPa.double) ? rawPa.double
     : pressType === 'triple' && Array.isArray(rawPa.triple) ? rawPa.triple
     : pressType === 'long' && Array.isArray(rawPa.long) ? rawPa.long
+    : pressType === 'touch-start' && (Array.isArray(rawPa['touch-start']) || Array.isArray((rawPa as any).touchStart) || Array.isArray((rawPa as any).press)) ? ((rawPa as any)['touch-start'] ?? (rawPa as any).touchStart ?? (rawPa as any).press)
+    : pressType === 'touch-end' && (Array.isArray(rawPa['touch-end']) || Array.isArray((rawPa as any).touchEnd) || Array.isArray((rawPa as any).release)) ? ((rawPa as any)['touch-end'] ?? (rawPa as any).touchEnd ?? (rawPa as any).release)
     : [];
   const rules: LegacyRule[] = Array.isArray(data?.rules) ? data.rules : [];
   const mode = data?.mode ?? 'seq';
   const nodes: FlowNode[] = [];
+  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  const isOn = (a: any): boolean => (a as any)?.enabled !== false;
 
   // Acciones base: solo pertenecen a su pressType (igual que el cliente).
   if (kindActs.length) {
+    const onActs = kindActs.filter(isOn);
     if (mode === 'par') {
-      nodes.push({ kind: 'parallel', branches: kindActs.map((a) => [legacyActionToNode(a)]) });
+      nodes.push({ kind: 'parallel', branches: onActs.map((a) => [legacyActionToNode(a)]) });
     } else if (mode !== 'alt' || pressType !== 'short') {
-      for (const a of kindActs) nodes.push(legacyActionToNode(a));
+      for (const a of onActs) nodes.push(legacyActionToNode(a));
     }
     // mode 'alt': lo resuelve el runner (rotación persistente) solo en
     // 'short'. Aquí no se expande; ver executeButtonFlow.
@@ -163,7 +200,14 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
     const when = r.when ?? 'press';
     if (when === 'load' || when === 'timer' || when === 'var') continue; // -> automatizaciones
     const mapped = legacyTriggerToPress(when);
-    const rulePress: PressType | null = mapped ?? (when as PressType);
+    // Alias de pulsación física para mantener pulsado (hold-to-mute):
+    // 'touch-start'/'touchStart' y 'touch-end'/'touchEnd'/'release'.
+    // OJO: 'press' a secas sigue significando click/short (compat legacy).
+    const alias: PressType | null =
+      when === 'touchStart' || when === 'touch-start' ? 'touch-start'
+      : when === 'release' || when === 'touchEnd' || when === 'touch-end' ? 'touch-end'
+      : null;
+    const rulePress: PressType | null = mapped ?? alias ?? (when as PressType);
     if (rulePress !== pressType) continue;
     const n = ruleToNode(r);
     if (n) nodes.push(n);

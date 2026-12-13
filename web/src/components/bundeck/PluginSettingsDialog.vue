@@ -256,7 +256,7 @@
           </div>
         </template>
       </template>
-      <pre v-else class="bd-pre">{{ instructions }}</pre>
+      <pre v-else class="bd-pre">{{ localizedInstructions }}</pre>
     </div>
   </dialog>
 </template>
@@ -266,11 +266,15 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { X, LoaderCircle } from 'lucide-vue-next'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
+import { usePluginLocale } from '../../composables/usePluginLocale'
 
 const { t } = useI18nStore()
+const { currentLocale, localizeProp, localizeManifestField } = usePluginLocale()
 
 interface Props {
   apiBase: string
+  plugins?: any[]
+  detailed?: any[]
 }
 
 const props = defineProps<Props>()
@@ -325,7 +329,22 @@ const loadError = ref('')
 const saveError = ref('')
 const saving = ref(false)
 
-const title = computed(() => pluginName.value || pluginId.value)
+const manifestFor = (pid: string) => {
+  const det = (props.detailed ?? []).find((d: any) => d?.id === pid)
+  if (det?.manifest) return det.manifest
+  const entry = (props.plugins ?? []).find(([id]: any[]) => id === pid)
+  return entry?.[1]?.manifest ?? det?.manifest ?? null
+}
+const title = computed(() => {
+  const m = manifestFor(pluginId.value)
+  if (m) return localizeManifestField(m, 'name', currentLocale.value, pluginName.value || pluginId.value)
+  return pluginName.value || pluginId.value
+})
+const localizedInstructions = computed(() => {
+  const m = manifestFor(pluginId.value)
+  if (m) return localizeManifestField(m, 'instructions', currentLocale.value, instructions.value)
+  return instructions.value
+})
 const hasSettings = computed(() => !!schema.value?.properties && Object.keys(schema.value.properties).length > 0)
 const hasInstructions = computed(() => instructions.value.length > 0)
 
@@ -355,24 +374,27 @@ const fields = computed(() => {
   const required = new Set<string>(schema.value?.required ?? [])
   return Object.entries<any>(propsMap)
     .filter(([key]) => !(isDiscordOauth.value && DISCORD_MANAGED_KEYS.has(key)))
-    .map(([key, p]) => ({
-    key,
-    title: p.title ?? key,
-    description: p.description ?? '',
-    type: p.type ?? 'string',
-    enum: Array.isArray(p.enum) ? p.enum : null,
-    options: p.ui?.options ?? null,
-    minimum: p.minimum,
-    maximum: p.maximum,
-    placeholder: p.ui?.placeholder ?? p.examples?.[0] ?? '',
-    required: required.has(key),
-    secret:
-      secretFields.value.includes(key) ||
-      p.secret === true ||
-      p.format === 'password' ||
-      p.ui?.type === 'password' ||
-      /token|password|secret|passwd|api[_-]?key/i.test(key + ' ' + (p.title ?? '')),
-  }))
+    .map(([key, p]) => {
+      const loc = localizeProp(p, currentLocale.value)
+      return {
+        key,
+        title: (loc.title || p.title) ?? key,
+        description: (loc.description || p.description) ?? '',
+        type: p.type ?? 'string',
+        enum: Array.isArray(p.enum) ? p.enum : null,
+        options: loc.options.length ? loc.options : p.ui?.options ?? null,
+        minimum: p.minimum,
+        maximum: p.maximum,
+        placeholder: (loc.placeholder || p.ui?.placeholder) ?? p.examples?.[0] ?? '',
+        required: required.has(key),
+        secret:
+          secretFields.value.includes(key) ||
+          p.secret === true ||
+          p.format === 'password' ||
+          p.ui?.type === 'password' ||
+          /token|password|secret|passwd|api[_-]?key/i.test(key + ' ' + (p.title ?? '')),
+      }
+    })
 })
 
 const fieldLabel = (field: any, opt: any) => {
@@ -408,7 +430,8 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
   tuyaBusy.value = false
   tuyaError.value = ''
   try {
-    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/settings`)
+    const loc = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/settings?locale=${loc}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     schema.value = data.schema ?? null
@@ -565,7 +588,8 @@ const tuyaCall = async (action: string, params: Record<string, unknown> = {}): P
 /** Relee el bundle de ajustes (vale tras vincular/desvincular). */
 const refreshTuyaBundle = async (): Promise<void> => {
   try {
-    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings`)
+    const loc2 = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings?locale=${loc2}`)
     if (!res.ok) return
     const data = await res.json().catch(() => ({} as any))
     schema.value = (data as any)?.schema ?? schema.value
@@ -744,7 +768,8 @@ const connectOAuth = async () => {
           return
         }
         try {
-          const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings`)
+          const loc2 = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+          const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings?locale=${loc2}`)
           if (!res.ok) return
           const data = await res.json()
           if (data?.configured) {

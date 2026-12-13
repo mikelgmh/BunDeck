@@ -14,6 +14,8 @@ export interface RunOptions {
     timeoutMs?: number
     /** Entrada estándar para el proceso. */
     stdin?: string
+    /** Directorio de trabajo (por defecto el del proceso). */
+    cwd?: string
 }
 
 const DEFAULT_TIMEOUT_MS = 15000
@@ -26,8 +28,10 @@ export async function runCommand(cmd: string[], opts: RunOptions = {}): Promise<
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
     let proc: any
     try {
-        proc = Bun.spawn(cmd as any, { windowsHide: true, 
+        proc = Bun.spawn(cmd as any, {
+            windowsHide: true,
             stdio: ['pipe', 'pipe', 'pipe'],
+            ...(opts.cwd ? { cwd: opts.cwd } : {}),
         } as any)
     } catch (error) {
         throw commandNotFoundError(cmd[0], error)

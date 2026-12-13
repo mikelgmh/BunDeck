@@ -22,7 +22,7 @@ export class HotkeyPlugin {
         return {
             id: 'hotkey',
             name: 'Keyboard Shortcuts',
-            version: '1.0.1',
+            version: '1.1.0',
             description: 'Simulate keyboard shortcuts and key presses',
             i18n: { es: { name: 'Atajos de teclado', description: 'Simula atajos de teclado y pulsaciones' }, en: { name: 'Keyboard Shortcuts', description: 'Simulate keyboard shortcuts and key presses' } },
             author: 'BunDeck',
@@ -61,7 +61,58 @@ export class HotkeyPlugin {
                                     component: 'hidden' // Simplified UI - modifiers are parsed from the keys field
                                 }
                             ,
-                                i18n: { es: { 'title': 'Modificadores', 'description': 'Teclas modificadoras (usa "meta"/"cmd" para Comando de Mac, "win"/"super" para tecla Windows)' }, en: { 'title': 'Modifiers', 'description': 'Modifier keys (use "meta"/"cmd" for Mac Command, "win"/"super" for Windows key)' } },}
+                                i18n: { es: { 'title': 'Modificadores', 'description': 'Teclas modificadoras (usa "meta"/"cmd" para Comando de Mac, "win"/"super" para tecla Windows)' }, en: { 'title': 'Modifiers', 'description': 'Modifier keys (use "meta"/"cmd" for Mac Command, "win"/"super" for Windows key)' } },},
+                            repeatCount: {
+                                type: 'number',
+                                title: 'Repeticiones',
+                                description: 'Repeat count for onPress repeat (REQUIREMENTS §14.2): how many times the shortcut fires per press (1-10)',
+                                default: 1,
+                                minimum: 1,
+                                maximum: 10,
+                                ui: {
+                                    component: 'input',
+                                    type: 'number',
+                                    min: 1,
+                                    max: 10,
+                                    placeholder: '1'
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Repeticiones', 'description': 'Repeticiones por pulsación (REQUIREMENTS §14.2): cuántas veces se dispara el atajo por pulsación (1-10)', 'placeholder': '1' }, en: { 'title': 'Repeat count', 'description': 'Repeat count per press (REQUIREMENTS §14.2): how many times the shortcut fires per press (1-10)', 'placeholder': '1' } },},
+                            repeatDelayMs: {
+                                type: 'number',
+                                title: 'Pausa entre repeticiones (ms)',
+                                description: 'Delay between repeats in milliseconds (0-2000)',
+                                default: 60,
+                                minimum: 0,
+                                maximum: 2000,
+                                ui: {
+                                    component: 'input',
+                                    type: 'number',
+                                    min: 0,
+                                    max: 2000,
+                                    placeholder: '60'
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Pausa entre repeticiones (ms)', 'description': 'Pausa entre repeticiones en milisegundos (0-2000)', 'placeholder': '60' }, en: { 'title': 'Delay between repeats (ms)', 'description': 'Delay between repeats in milliseconds (0-2000)', 'placeholder': '60' } },},
+                            pressBehavior: {
+                                type: 'string',
+                                title: 'Comportamiento de pulsación',
+                                description: 'Which physical gesture fires this hotkey (REQUIREMENTS §14.2: short/long/double-press, press/release for hold-to-mute). The key pressType is matched by the button engine; informational here.',
+                                enum: ['any', 'short', 'long', 'double', 'press', 'release'],
+                                default: 'any',
+                                ui: {
+                                    component: 'select',
+                                    options: [
+                                        { value: 'any', label: 'Cualquiera' },
+                                        { value: 'short', label: 'Pulsación corta' },
+                                        { value: 'long', label: 'Pulsación larga' },
+                                        { value: 'double', label: 'Doble pulsación' },
+                                        { value: 'press', label: 'Al pulsar (press, para mantener)' },
+                                        { value: 'release', label: 'Al soltar (release, para mantener)' }
+                                    ]
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Comportamiento de pulsación', 'description': 'Qué gesto físico dispara este atajo (REQUIREMENTS §14.2: corta/larga/doble, pulsar/soltar para mantener). El motor de teclas filtra por pressType; aquí es informativo.', 'options': { 'any': 'Cualquiera', 'short': 'Pulsación corta', 'long': 'Pulsación larga', 'double': 'Doble pulsación', 'press': 'Al pulsar (press, para mantener)', 'release': 'Al soltar (release, para mantener)' } }, en: { 'title': 'Press behavior', 'description': 'Which physical gesture fires this hotkey (REQUIREMENTS §14.2: short/long/double-press, press/release for hold-to-mute). The key engine matches pressType; informational here.', 'options': { 'any': 'Any', 'short': 'Short press', 'long': 'Long press', 'double': 'Double press', 'press': 'On press (for hold)', 'release': 'On release (for hold)' } } },}
                         },
                         required: ['keys']
                     }
@@ -114,7 +165,10 @@ export class HotkeyPlugin {
             throw new Error('Keys are required for hotkey action')
         }
 
-        this.context.log('info', `Simulating hotkey: ${modifiers.join('+')}${modifiers.length ? '+' : ''}${keys}`)
+        const repeatCount = Math.min(Math.max(1, Math.floor(Number(params?.repeatCount ?? 1) || 1)), 10)
+        const repeatDelayMs = Math.min(Math.max(0, Number(params?.repeatDelayMs ?? 60) || 0), 2000)
+
+        this.context.log('info', `Simulating hotkey: ${modifiers.join('+')}${modifiers.length ? '+' : ''}${keys} x${repeatCount}`)
 
         // TODO: Implement actual hotkey simulation using native libraries
         // Options:
@@ -126,15 +180,25 @@ export class HotkeyPlugin {
         const isMac = process.platform === 'darwin'
         const isLinux = process.platform === 'linux'
 
-        if (isWindows) {
-            return await this.executeWindowsHotkey(keys, modifiers)
-        } else if (isMac) {
-            return await this.executeMacHotkey(keys, modifiers)
-        } else if (isLinux) {
-            return await this.executeLinuxHotkey(keys, modifiers)
-        } else {
-            throw new Error(`Hotkey simulation not supported on platform: ${process.platform}`)
+        let last: any = null
+        for (let i = 0; i < repeatCount; i++) {
+            if (isWindows) {
+                last = await this.executeWindowsHotkey(keys, modifiers)
+            } else if (isMac) {
+                last = await this.executeMacHotkey(keys, modifiers)
+            } else if (isLinux) {
+                last = await this.executeLinuxHotkey(keys, modifiers)
+            } else {
+                throw new Error(`Hotkey simulation not supported on platform: ${process.platform}`)
+            }
+            if (i < repeatCount - 1 && repeatDelayMs > 0) {
+                await new Promise((r) => setTimeout(r, repeatDelayMs))
+            }
         }
+        if (repeatCount > 1 && last && typeof last === 'object') {
+            return { ...last, repeatCount, repeatDelayMs }
+        }
+        return last
     }
 
     private async executeWindowsHotkey(keys: string, modifiers: string[]): Promise<any> {
