@@ -1,3 +1,20 @@
+# [1.55.0](https://github.com/mikelgmh/BunDeck/compare/v1.54.0...v1.55.0) (2026-12-13)
+
+
+### Features
+
+* **git-deck:** add guided git flow plugin with branch widget ([314a1ad](https://github.com/mikelgmh/BunDeck/commit/314a1adce76eae3f6db1d0fdd6e25b4e80eac661))
+* **input-macro:** record/replay keyboard+mouse macros with deck widget ([34f41da](https://github.com/mikelgmh/BunDeck/commit/34f41dacd28563a54eb662703b6cdf69a8014daa))
+* **keys:** add Duplicate to key context menu ([0bcb1e0](https://github.com/mikelgmh/BunDeck/commit/0bcb1e07f1113809bf8ca727a0ec2625c54b2d1a))
+* **nanoleaf-shelly:** add Nanoleaf panels + Shelly relay LAN plugin ([f33773f](https://github.com/mikelgmh/BunDeck/commit/f33773f089786985e291f1a605632ec5ff4ba603))
+* **plugins:** add dice-shoutout and midi-feedback, verify office-capture ([d1f880d](https://github.com/mikelgmh/BunDeck/commit/d1f880d8453315d5536e79b06fb533c43e2c5344))
+* **presskinds:** add overflow pager with prev/next arrows and fire-moment hints ([4f1940e](https://github.com/mikelgmh/BunDeck/commit/4f1940e56c99c3e1231529922ab6a90b7b62c0f1))
+* **simhub-telemetry:** race telemetry from SimHub JSON feed with Windows-gated SimConnect status ([01303ea](https://github.com/mikelgmh/BunDeck/commit/01303eade623988a13f9834fe2257844f994e1b9))
+* **telegram-bot:** send messages via the Telegram Bot API ([7dc14f7](https://github.com/mikelgmh/BunDeck/commit/7dc14f7ef0da443cfc897b4172e37e2f7954c3a1))
+* **vlc-pro:** precise VLC control over its HTTP interface ([486156e](https://github.com/mikelgmh/BunDeck/commit/486156eb21297f8ecd51102ae7a8dc494bbba05e))
+* **vtuber-studio:** control VTube Studio over its WebSocket API with graceful offline errors ([9c7e87d](https://github.com/mikelgmh/BunDeck/commit/9c7e87d2367f86101434c8051702d604e1620262))
+* **wled:** add WLED strip LAN plugin with SmartHomeControl UI ([fae4815](https://github.com/mikelgmh/BunDeck/commit/fae4815842136ead9d5904c0ae5c075e88125dbb))
+
 # [1.54.0](https://github.com/mikelgmh/BunDeck/compare/v1.53.0...v1.54.0) (2026-12-13)
 
 
