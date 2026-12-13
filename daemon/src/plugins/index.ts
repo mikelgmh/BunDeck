@@ -48,6 +48,7 @@ import { TapoPlugin } from './tapo.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
 import { NotifyPlugin } from './notify.plugin'
+import { VoicePlugin } from './voice.plugin'
 import { PresenterPlugin } from './presenter.plugin'
 import { OfficeCapturePlugin } from './office-capture.plugin'
 import { StreamingExtraPlugin } from './streaming-extra.plugin'
@@ -124,6 +125,7 @@ export function getNativeManifests(): any[] {
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
     new NotifyPlugin(noop),
+    new VoicePlugin(noop),
     new PresenterPlugin(noop),
     new OfficeCapturePlugin(noop),
     new StreamingExtraPlugin(noop),
@@ -191,6 +193,7 @@ export {
     WeatherPlugin,
     EmailPlugin,
     NotifyPlugin,
+    VoicePlugin,
     PresenterPlugin,
     OfficeCapturePlugin,
     StreamingExtraPlugin,

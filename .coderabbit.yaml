@@ -1,0 +1,7 @@
+# CodeRabbit: also auto-review PRs targeting long-lived branches
+# besides the default branch (`master`). Entries are unanchored regexes,
+# so `^develop$` matches only `develop`; use `.*` to cover every branch.
+reviews:
+  auto_review:
+    base_branches:
+      - "^develop$"

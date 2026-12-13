@@ -5,6 +5,7 @@ import { FlowControlPlugin } from '../plugins/flow-control.plugin'
 import { MidiOscPlugin } from '../plugins/midi-osc.plugin'
 import { PagePlugin } from '../plugins/page.plugin'
 import { ProfileAutoPlugin } from '../plugins/profile-auto.plugin'
+import { VoicePlugin } from '../plugins/voice.plugin'
 import { WindowManagerPlugin } from '../plugins/window-manager.plugin'
 
 const context = {
@@ -26,6 +27,7 @@ describe('workflow-control metadata on native plugins', () => {
     new PagePlugin(context).getManifest(),
     new WindowManagerPlugin(context).getManifest(),
     new MidiOscPlugin(context).getManifest(),
+    new VoicePlugin(context).getManifest(),
   ]
 
   it('marks the first-party workflow controls (widget en libre, ejecutables en fijo)', () => {
@@ -40,13 +42,17 @@ describe('workflow-control metadata on native plugins', () => {
       'clipboard.list-slots',
       'clipboard.paste-slot',
       'clipboard.save-slot',
+      'flow.counter',
+      'flow.cycle',
       'flow.get-var',
+      'flow.random',
       'flow.set-var',
       'flow.toggle-var',
       'midi-osc.send-osc',
       'page.page',
       'profile-auto.status',
       'profile-auto.switch-profile',
+      'voice.speak-clipboard',
       'window-manager.layout-list',
     ])
     for (const manifest of manifests) {

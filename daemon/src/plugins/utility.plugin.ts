@@ -27,9 +27,9 @@ export class UtilityPlugin {
         return {
             id: 'utility',
             name: 'Utility Actions',
-            version: '1.0.1',
-            description: 'Utility actions for delays and more',
-            i18n: { es: { name: 'Acciones de utilidad', description: 'Acciones de utilidad para esperas y más' }, en: { name: 'Utility Actions', description: 'Utility actions for delays and more' } },
+            version: '1.1.0',
+            description: 'Utility actions for delays, random values and more',
+            i18n: { es: { name: 'Acciones de utilidad', description: 'Acciones de utilidad para esperas, aleatorios y más' }, en: { name: 'Utility Actions', description: 'Utility actions for delays, random values and more' } },
             author: 'BunDeck',
             permissions: ['system', 'utility'],
             actions: [
@@ -137,7 +137,35 @@ export class UtilityPlugin {
                                     i18n: { es: { 'title': 'Contexto extra', 'description': 'Campos adicionales que se mezclan en el contexto de cada paso (opcional)', 'placeholder': '{"pressType": "short"}' }, en: { 'title': 'Extra context', 'description': 'Extra fields merged into each step context (optional)', 'placeholder': '{"pressType": "short"}' } },}
                             }
                         }
+                    },
+                {
+                    id: 'random-value',
+                    name: 'Valor aleatorio',
+                    description: 'Devuelve un aleatorio entre mínimo y máximo (puro; para guardarlo usa flow.random)',
+                    i18n: { es: { name: 'Valor aleatorio', description: 'Devuelve un aleatorio entre mínimo y máximo (puro; para guardarlo usa flow.random)' }, en: { name: 'Random value', description: 'Return a random value between min and max (pure; to persist it use flow.random)' } },
+                    icon: 'Dices',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            min: {
+                                type: 'number', title: 'Mínimo', default: 1,
+                                ui: { component: 'input', type: 'number', placeholder: '1' }
+                            ,
+                                i18n: { es: { 'title': 'Mínimo', 'placeholder': '1' }, en: { 'title': 'Minimum', 'placeholder': '1' } },},
+                            max: {
+                                type: 'number', title: 'Máximo', default: 6,
+                                ui: { component: 'input', type: 'number', placeholder: '6' }
+                            ,
+                                i18n: { es: { 'title': 'Máximo', 'placeholder': '6' }, en: { 'title': 'Maximum', 'placeholder': '6' } },},
+                            integer: {
+                                type: 'boolean', title: 'Entero', default: true,
+                                description: 'Entero (por defecto) o decimal',
+                                ui: { component: 'switch' }
+                            ,
+                                i18n: { es: { 'title': 'Entero', 'description': 'Entero (por defecto) o decimal' }, en: { 'title': 'Integer', 'description': 'Integer (default) or decimal' } },}
+                        }
                     }
+                }
             ]
         }
     }
@@ -146,6 +174,7 @@ export class UtilityPlugin {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('delay', this.executeDelayAction.bind(this))
         handlers.set('macro', this.executeMacroAction.bind(this))
+        handlers.set('random-value', this.executeRandomValue.bind(this))
         return handlers
     }
 
@@ -157,6 +186,22 @@ export class UtilityPlugin {
         await new Promise(resolve => setTimeout(resolve, duration))
 
         return { delayed: duration }
+    }
+
+    private async executeRandomValue(params: any, _context: any): Promise<any> {
+        const num = (v: unknown, fb: number): number => {
+            const n = Number(v)
+            return Number.isFinite(n) ? n : fb
+        }
+        let min = num(params?.min, 1)
+        let max = num(params?.max, 6)
+        if (min > max) [min, max] = [max, min]
+        const integer = params?.integer !== false
+        const value = integer
+            ? Math.floor(Math.random() * (Math.floor(max) - Math.ceil(min) + 1)) + Math.ceil(min)
+            : Math.random() * (max - min) + min
+        this.context.log('info', `Aleatorio: ${value} (rango ${min}–${max})`)
+        return { value, min, max, integer }
     }
 
     private static readonly MACRO_GLOBAL_TIMEOUT_MS = 120000
