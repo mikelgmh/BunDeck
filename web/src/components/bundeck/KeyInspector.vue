@@ -164,6 +164,7 @@
           </button>
         </div>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.pressKindHint') }}</p>
+        <p v-if="statsText" class="bd-hint" :class="{ 'bd-err': statsFailing }" style="margin: 0 0 12px" data-cy="bd-key-stats" role="status">{{ statsText }}</p>
         <div class="bd-fld" style="margin: 0 0 12px">
           <label class="bd-lb" for="bd-exec-mode">{{ t('bd.onPress') }}</label>
           <select
@@ -993,6 +994,7 @@ import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } f
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
 import { isButtonDisabled } from '../../utils/buttonState'
+import { fetchButtonLogs, summarizeButtonStats, type ButtonStatSummary } from '../../composables/useButtonStats'
 
 const { t } = useI18nStore()
 
@@ -1013,6 +1015,8 @@ interface Props {
   pageName?: string
   /** Base de la API (puerto 3001): los assets `/assets/…` cuelgan de ahí. */
   apiBase?: string
+  /** Id del botón seleccionado (para las estadísticas de uso). */
+  buttonId?: string | null
   /** Hay historia para deshacer/rehacer en la tecla seleccionada. */
   canUndo?: boolean
   canRedo?: boolean
@@ -1045,7 +1049,7 @@ interface Emits {
   (e: 'open-plugin-settings', pluginId: string): void
 }
 
-const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '', canUndo: false, canRedo: false })
+const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '', canUndo: false, canRedo: false, buttonId: null })
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
@@ -1078,6 +1082,35 @@ const pressKindLabel: Record<PressKind, string> = {
 }
 /** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
 const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
+/** Estadísticas de uso (press logs existentes): ayuda, no telemetría. */
+const keyStats = ref<ButtonStatSummary | null>(null)
+const loadKeyStats = async () => {
+  keyStats.value = null
+  const id = props.buttonId
+  if (!id || !props.apiBase) return
+  try {
+    keyStats.value = summarizeButtonStats(await fetchButtonLogs(props.apiBase, id, 100))
+  } catch {
+    keyStats.value = null
+  }
+}
+watch(
+  () => props.buttonId,
+  () => {
+    void loadKeyStats()
+  },
+  { immediate: true },
+)
+const statsFailing = computed(() => (keyStats.value?.errorRate ?? 0) >= 0.2 && (keyStats.value?.presses ?? 0) >= 3)
+const statsText = computed(() => {
+  const s = keyStats.value
+  if (!s) return ''
+  const pct = Math.round(s.errorRate * 100)
+  const when = typeof s.lastRun === 'number' ? new Date(s.lastRun).toLocaleString() : '—'
+  const base = t('bd.keyStatsSummary', { presses: s.presses, when, pct })
+  if (s.worst) return `${t('bd.keyStatsFailing', { pct, type: s.worst.type })} ${base}`
+  return base
+})
 const pressTab = ref<PressKind>('click')
 /** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
 const pressLists = computed(() => normalizePressActions(props.buttonConfig))

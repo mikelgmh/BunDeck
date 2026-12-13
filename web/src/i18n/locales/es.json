@@ -412,6 +412,8 @@
         "keyUndone": "Cambio deshecho",
         "keyRedone": "Cambio rehecho",
         "keyPasteEmpty": "Copia primero una tecla",
+        "keyStatsSummary": "{presses} pulsaciones · última: {when} · errores: {pct}%",
+        "keyStatsFailing": "Esta tecla falla el {pct}% de las veces (peor: {type}).",
         "viewLogs": "Ver registros",
         "pressLogsTitle": "Registros de pulsación",
         "pressLogsTitleBtn": "Registros de «{name}»",

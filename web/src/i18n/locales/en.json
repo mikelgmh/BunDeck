@@ -412,6 +412,8 @@
         "keyUndone": "Change undone",
         "keyRedone": "Change redone",
         "keyPasteEmpty": "Copy a key first",
+        "keyStatsSummary": "{presses} presses · last: {when} · errors: {pct}%",
+        "keyStatsFailing": "This key fails {pct}% of the time (worst: {type}).",
         "viewLogs": "View logs",
         "pressLogsTitle": "Press logs",
         "pressLogsTitleBtn": "Logs for “{name}”",

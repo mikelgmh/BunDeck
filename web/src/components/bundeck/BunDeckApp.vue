@@ -348,6 +348,7 @@
             :row="selectedButton !== null ? Math.floor(selectedButton / gridCols) : 0"
             :col="selectedButton !== null ? selectedButton % gridCols : 0"
             :button-config="buttonConfig"
+            :button-id="selectedButton !== null ? (getButton(selectedButton)?.id ?? null) : null"
             :can-undo="keyCanUndo"
             :can-redo="keyCanRedo"
             :plugins="plugins"
