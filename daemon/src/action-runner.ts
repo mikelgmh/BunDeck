@@ -130,10 +130,12 @@ function flattenPressActionLeaves(
       return;
     }
     if (node?.kind === 'wait') return; // retardo estructural, no acción
-    // Contenedores: sequence/if/switch/repeat/script/parallel.
+    // Contenedores: sequence/if/switch/repeat/try/script/parallel.
     const subResults: any[] = Array.isArray(r?.result?.results)
       ? r.result.results
-      : Array.isArray(r?.result?.branches)
+      : Array.isArray(r?.result?.caught)
+        ? [...(r.result.results ?? []), ...r.result.caught]
+        : Array.isArray(r?.result?.branches)
         ? (r.result.branches as Array<{ results?: any[] }>).flatMap((b) => b?.results ?? [])
         : [];
     const subNodes: any[] = Array.isArray(node?.nodes)
@@ -269,6 +271,7 @@ export class ActionRunner {
     const calendarPlugin = new CalendarPlugin(this.makePluginContext('calendar'));
     const timerPlugin = new TimerPlugin(this.makePluginContext('timer'));
     const clipboardPlugin = new ClipboardPlugin(this.makePluginContext('clipboard'));
+    timerPlugin.setActionExecutor((a, c) => this.executeAction(a as ActionDescriptor, c as ActionContext));
     const flowPlugin = new FlowControlPlugin(this.makePluginContext('flow'));
     const multiactionPlugin = new MultiactionPlugin(this.makePluginContext('multiaction'));
     const profileAutoPlugin = new ProfileAutoPlugin(this.makePluginContext('profile-auto'));
@@ -284,7 +287,11 @@ export class ActionRunner {
     flowPlugin.setVarHooks({
       getVar: (name) => this.getFlowVar(name) ?? undefined,
       setVar: (name, value) => this.setFlowVar(name, value),
+      listVars: () => this.listFlowVars(),
     });
+    // Ejecutor para las ramas estructurales flow.if-else/loop/try-catch
+    // (ejecutan sub-acciones {type, parameters} con el runner existente).
+    flowPlugin.setActionExecutor((a, c) => this.executeAction(a as ActionDescriptor, c as ActionContext));
 
     this.nativePlugins.push(
       multimediaPlugin,
