@@ -211,6 +211,19 @@
 .bundeck .bd-seg--kinds { width: 100%; padding: 2px; gap: 2px; border-radius: 10px; }
 .bundeck .bd-seg--kinds button { flex: 1 1 0; padding: 7px 6px; min-height: 32px; font-size: 12px; font-weight: 500; display: flex; gap: 5px; align-items: center; justify-content: center; }
 .bundeck .bd-seg--kinds .bd-cnt { padding: 0 5px; font-size: 10px; border-radius: 4px; }
+/* Mini overflow pager for the press-kind strip: custom scroll pager (no
+   carousel lib). Nav arrows keep a fixed 28px slot with visibility so
+   show/hide never shifts layout. Viewport scrolls natively; the seg
+   inside is max-content so it can overflow and page by chunks. */
+.bundeck .bd-kinds { display: flex; align-items: stretch; gap: 4px; }
+.bundeck .bd-kinds-view { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 10px; }
+.bundeck .bd-kinds-view::-webkit-scrollbar { display: none; }
+.bundeck .bd-kinds-view .bd-seg--kinds { width: max-content; min-width: 100%; }
+.bundeck .bd-kinds-view .bd-seg--kinds button { flex: 1 0 auto; }
+.bundeck .bd-kinds-nav { flex: none; width: 28px; min-height: 32px; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--bd-ln); background: var(--bd-bg); color: var(--bd-mu); }
+.bundeck .bd-kinds-nav:hover { color: var(--bd-ink); }
+.bundeck .bd-kinds-nav:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 1px; }
+.bundeck .bd-kinds-nav.is-off { visibility: hidden; }
 /* Selector nativo de modo (viewport estrecho): oculto en escritorio, donde
    mandan las tabs .bd-modeseg. Comparte el mismo handler que las tabs. */
 .bundeck .bd-modesel { display: none; }

@@ -153,17 +153,48 @@
              ejecutan DESPUÉS de la lista del mismo tipo.
              `press`/`release` son el pulsar/soltar físico (hold-to-mute):
              el daemon los ejecuta como touch-start/touch-end. -->
-        <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')" style="margin-bottom: 12px">
+        <div class="bd-kinds" style="margin-bottom: 12px">
           <button
-            v-for="k in pressKinds"
-            :key="k"
-            role="tab"
-            :data-cy="`bd-press-kind-${k}`"
-            :aria-selected="pressTab === k"
-            :aria-pressed="pressTab === k"
-            @click="pressTab = k"
+            type="button"
+            class="bd-kinds-nav"
+            :class="{ 'is-off': !kindsCanPrev }"
+            data-cy="bd-presskinds-prev"
+            :disabled="!kindsCanPrev"
+            :aria-label="t('bd.pressKindsPrev')"
+            :title="t('bd.pressKindsPrev')"
+            tabindex="0"
+            @click="pageKinds(-1)"
           >
-            {{ t(pressKindLabel[k]) }} <span class="bd-cnt">{{ pressCount(k) }}</span>
+            <ChevronLeft :size="16" stroke-width="2" aria-hidden="true" />
+          </button>
+          <div ref="kindsView" class="bd-kinds-view">
+            <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')">
+              <button
+                v-for="k in pressKinds"
+                :key="k"
+                role="tab"
+                :data-cy="`bd-press-kind-${k}`"
+                :aria-selected="pressTab === k"
+                :aria-pressed="pressTab === k"
+                :title="t(pressKindTip[k])"
+                @click="pressTab = k"
+              >
+                {{ t(pressKindLabel[k]) }} <span class="bd-cnt">{{ pressCount(k) }}</span>
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="bd-kinds-nav"
+            :class="{ 'is-off': !kindsCanNext }"
+            data-cy="bd-presskinds-next"
+            :disabled="!kindsCanNext"
+            :aria-label="t('bd.pressKindsNext')"
+            :title="t('bd.pressKindsNext')"
+            tabindex="0"
+            @click="pageKinds(1)"
+          >
+            <ChevronRight :size="16" stroke-width="2" aria-hidden="true" />
           </button>
         </div>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.pressKindHint') }}</p>
@@ -1025,7 +1056,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
@@ -1130,6 +1161,49 @@ const pressKindLabel: Record<PressKind, string> = {
   long: 'bd.pressLong',
   press: 'bd.pressPress',
   release: 'bd.pressRelease',
+}
+/** Concise moment-of-fire tooltips: layout only, no behavior change.
+ * click = full tap (down+up); press = key-down moment; release = key-up. */
+const pressKindTip: Record<PressKind, string> = {
+  click: 'bd.pressTipClick',
+  double: 'bd.pressTipDouble',
+  triple: 'bd.pressTipTriple',
+  long: 'bd.pressTipLong',
+  press: 'bd.pressTipPress',
+  release: 'bd.pressTipRelease',
+}
+/** Mini overflow pager for the press-kind strip (custom, no Swiper:
+ *  one row of 6 tabs only needs scrollBy paging + ResizeObserver;
+ *  zero deps, native tab semantics kept). Arrows keep their 28px slot
+ *  with visibility (not display) so show/hide never shifts layout. */
+const kindsView = ref<HTMLElement | null>(null)
+const kindsCanPrev = ref(false)
+const kindsCanNext = ref(false)
+let kindsRO: ResizeObserver | null = null
+const updateKindsNav = () => {
+  const el = kindsView.value
+  if (!el) {
+    kindsCanPrev.value = false
+    kindsCanNext.value = false
+    return
+  }
+  const overflow = el.scrollWidth > el.clientWidth + 1
+  kindsCanPrev.value = overflow && el.scrollLeft > 1
+  kindsCanNext.value = overflow && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+}
+const pageKinds = (dir: 1 | -1) => {
+  const el = kindsView.value
+  if (!el) return
+  const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollBy({ left: dir * Math.max(48, Math.floor(el.clientWidth * 0.8)), behavior: reduce ? 'auto' : 'smooth' })
+}
+const revealKind = (kind: PressKind) => {
+  const root = kindsView.value
+  if (!root) return
+  const btn = root.querySelector(`[data-cy="bd-press-kind-${kind}"]`)
+  if (btn instanceof HTMLElement && typeof btn.scrollIntoView === 'function') {
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 /** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
 const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
@@ -1346,14 +1420,19 @@ watch(
     else destroySwapy()
   }
 )
-watch(pressTab, async () => {
+watch(pressTab, async (kind) => {
   await initSwapy()
+  await nextTick()
+  revealKind(kind)
+  updateKindsNav()
 })
 watch(() => props.selectedPosition, async () => {
   await initSwapy()
 })
 watch(tab, async () => {
   await initSwapy()
+  await nextTick()
+  updateKindsNav()
 })
 
 onMounted(() => {
@@ -1361,12 +1440,27 @@ onMounted(() => {
   document.addEventListener('dragstart', onGlobalDragStart)
   document.addEventListener('dragend', onGlobalDragEnd)
   document.addEventListener('click', onDocClick)
+  updateKindsNav()
+  kindsView.value?.addEventListener('scroll', updateKindsNav, { passive: true })
+  if (typeof ResizeObserver !== 'undefined' && kindsView.value) {
+    kindsRO = new ResizeObserver(() => updateKindsNav())
+    kindsRO.observe(kindsView.value)
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', updateKindsNav)
+  }
 })
 onUnmounted(() => {
   destroySwapy()
   document.removeEventListener('dragstart', onGlobalDragStart)
   document.removeEventListener('dragend', onGlobalDragEnd)
   document.removeEventListener('click', onDocClick)
+  kindsView.value?.removeEventListener('scroll', updateKindsNav)
+  kindsRO?.disconnect()
+  kindsRO = null
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', updateKindsNav)
+  }
 })
 
 const onDocClick = (e: MouseEvent) => {
