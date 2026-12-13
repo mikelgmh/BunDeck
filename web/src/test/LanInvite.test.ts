@@ -8,6 +8,8 @@ import {
   setStoredLanSession,
   clearStoredLanSession,
   isLanDeniedError,
+  rankLanIp,
+  rankLanIps,
   LAN_INVITE_PARAM,
 } from '../utils/lanInvite'
 
@@ -90,6 +92,31 @@ describe('lanInvite: escape al relay (?relayFallback=<urlCode>)', () => {
     expect(parseRelayFallbackFromUrl('')).toBeNull()
     expect(parseRelayFallbackFromUrl('?relayFallback=<script>alert(1)</script>')).toBeNull()
     expect(parseRelayFallbackFromUrl('?relayFallback=ab')).toBeNull()
+  })
+})
+
+describe('lanInvite: ranking de IPs (misma lógica que el daemon rankLanIp)', () => {
+  it('192.168 > 10 > 172.16-31 > resto (VPN/virtual al final)', () => {
+    expect(rankLanIps(['100.107.241.26', '192.168.68.56', '172.25.80.1'])).toEqual([
+      '192.168.68.56',
+      '172.25.80.1',
+      '100.107.241.26',
+    ])
+    expect(rankLanIps(['10.0.0.5', '192.168.1.50', '172.20.5.4'])).toEqual([
+      '192.168.1.50',
+      '10.0.0.5',
+      '172.20.5.4',
+    ])
+  })
+
+  it('no filtra: un tailnet (100.x) sigue disponible aunque quede último', () => {
+    expect(rankLanIps(['100.64.0.3'])).toEqual(['100.64.0.3'])
+  })
+
+  it('estable y tolerante: vacía e inválidas no rompen', () => {
+    expect(rankLanIps([])).toEqual([])
+    expect(rankLanIp('')).toBe(3)
+    expect(rankLanIp('  192.168.0.1  ')).toBe(0)
   })
 })
 

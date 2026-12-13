@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-13 via `bunx playwright test --list` in `web/`):
-**39 spec files, 127 tests, 1 chromium project.** This doc is the plan to cover
+**40 spec files, 131 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -112,6 +112,7 @@ not the side effect.
 | `ux-iconpicker.spec.ts` | Icon picker: suggestions, recents, bilingual search |
 | `ux-onboarding.spec.ts` | Onboarding checklist completion survives reload |
 | `ux-settings.spec.ts` | Unified settings modal: sections, plugin settings entry, search + Esc |
+| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists, invite link + expiry, guest join → reload → revoke, API-denied renders no-permission copy |
 
 ## 4. Gaps (no dedicated spec today)
 
@@ -129,8 +130,10 @@ everything below has at most incidental coverage.
    the full-file download → restore round-trip (and corrupt-file refusal) is not.
 5. **Remote pairing accept flow** — only the invalid-code error path is covered;
    valid accept → device row → revoke is not.
-6. **QR invite lifecycle** — only dialog size is covered; approve/deny/expired
-   link paths are not.
+6. **QR invite lifecycle** — LAN half covered by `lan-invite.spec.ts`
+   (create → link/expiry → join → reload → revoke, denied-copy render);
+   the relay/UI-code half (approve/deny/expired link across two contexts,
+   `tunnelGoneMsg`) is still open — see backlog item 6.
 7. **WS drop + reconnect** — no spec kills the socket; the offline hint
    (`diagWsHint`) and resync-without-reload are unasserted.
 8. **Variables management UI** — reactions to API-set variables are covered;
@@ -167,9 +170,9 @@ Propose in this order; one PR per spec, each following §2 and the template in
    changes.
 5. `web/tests/e2e/remote-pairing.spec.ts` — accept with valid code (mocked
    pairing): device row appears with policy toggles; revoke removes it.
-6. `web/tests/e2e/qr-pairing.spec.ts` — generate invite, approve on second
-   context: device navigates to assigned page; deny and expired-link paths show
-   the documented copy (`tunnelGoneMsg`).
+6. `web/tests/e2e/qr-pairing.spec.ts` — relay/UI-code half of the invite
+   lifecycle (approve on second context, deny, expired link → `tunnelGoneMsg`).
+   The LAN half is covered by `lan-invite.spec.ts` since 2026-12-13.
 7. `web/tests/e2e/ws-reconnect.spec.ts` — abort WS via `page.route`: offline hint
    appears, edits queue visibly; restore route: grid resyncs without reload.
 8. `web/tests/e2e/variables-ui.spec.ts` — create/set/delete variable from UI;
