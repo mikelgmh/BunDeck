@@ -560,6 +560,7 @@
       :current="buttonConfig.icon ?? ''"
       :current-image="buttonConfig.iconImage ?? ''"
       :api-base="API_BASE"
+      :action-type="iconSuggestActionType"
       @pick="(name) => onIconPick(name)"
       @pick-image="(url) => onPickImage(url)"
       @clear-image="onClearImage"
@@ -1142,6 +1143,12 @@ const openIconPicker = () => {
   lookIconTarget.value = null
   iconPickerDialog.value?.show()
 }
+/** Tipo de la primera acción de la tecla: el diálogo sugiere iconos. */
+const iconSuggestActionType = computed(() => {
+  const acts = (buttonConfig.value as any)?.actions
+  const first = Array.isArray(acts) ? acts[0] : null
+  return typeof first?.type === 'string' && first.type ? first.type : null
+})
 const openLookIconPicker = (i: number) => {
   lookIconTarget.value = i
   iconPickerDialog.value?.show()
