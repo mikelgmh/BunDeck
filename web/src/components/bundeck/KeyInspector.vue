@@ -78,6 +78,21 @@
           <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-maintenance" @click="onMenuAction('maintenance')">
             <Pause v-if="!isDisabled" :size="16" stroke-width="1.75" aria-hidden="true" /><Play v-else :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ isDisabled ? t('bd.keyResume') : t('bd.keyMaintenance') }}</span>
           </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-copy" @click="onMenuAction('copy')">
+            <Copy :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyCopy') }}</span>
+          </button>
+          <button role="menuitem" data-cy="bd-key-menu-paste" @click="onMenuAction('paste')">
+            <ClipboardPaste :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyPaste') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-duplicate" @click="onMenuAction('duplicate')">
+            <CopyPlus :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyDuplicate') }}</span>
+          </button>
+          <button v-if="canUndo" role="menuitem" data-cy="bd-key-menu-undo" @click="onMenuAction('undo')">
+            <Undo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyUndo') }}</span>
+          </button>
+          <button v-if="canRedo" role="menuitem" data-cy="bd-key-menu-redo" @click="onMenuAction('redo')">
+            <Redo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyRedo') }}</span>
+          </button>
           <button v-if="hasButton" role="menuitem" class="bd-dng" @click="onMenuAction('clear')">
             <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.clear') }}</span>
           </button>
@@ -961,7 +976,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, Pause, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
@@ -998,6 +1013,9 @@ interface Props {
   pageName?: string
   /** Base de la API (puerto 3001): los assets `/assets/…` cuelgan de ahí. */
   apiBase?: string
+  /** Hay historia para deshacer/rehacer en la tecla seleccionada. */
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 interface Emits {
@@ -1018,11 +1036,16 @@ interface Emits {
   (e: 'action-drop-selected', actionType: string, kind?: PressKind): void
   (e: 'view-logs'): void
   (e: 'toggle-disabled'): void
+  (e: 'copy-key'): void
+  (e: 'paste-key'): void
+  (e: 'duplicate-key'): void
+  (e: 'undo'): void
+  (e: 'redo'): void
   (e: 'action-logs', payload: { kind: string; index: number; actionType: string }): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
 
-const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '' })
+const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '', canUndo: false, canRedo: false })
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
@@ -1719,13 +1742,18 @@ const onGripKey = (e: KeyboardEvent, i: number) => {
   })
 }
 
-const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance') => {
+const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance' | 'copy' | 'paste' | 'duplicate' | 'undo' | 'redo') => {
   menuOpen.value = false
   if (a === 'test') emit('test')
   else if (a === 'logs') emit('view-logs')
   else if (a === 'export') emit('export-key')
   else if (a === 'import') emit('import-key')
   else if (a === 'maintenance') emit('toggle-disabled')
+  else if (a === 'copy') emit('copy-key')
+  else if (a === 'paste') emit('paste-key')
+  else if (a === 'duplicate') emit('duplicate-key')
+  else if (a === 'undo') emit('undo')
+  else if (a === 'redo') emit('redo')
   else emit('clear')
 }
 const onMenuBtnKey = (e: KeyboardEvent) => {
