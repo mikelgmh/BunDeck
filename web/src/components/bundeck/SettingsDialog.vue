@@ -611,6 +611,7 @@
           @rollback-plugin="(id) => emit('rollback-plugin', id)"
           @reload-plugin="(id) => emit('reload-plugin', id)"
           @check-plugin-updates="emit('check-plugin-updates')"
+          @open-settings="(id) => emit('open-plugin-settings', id)"
           @dismiss-install-progress="emit('dismiss-install-progress')"
           @notify="(msg) => emit('notify', msg)"
           @open-mcp-settings="section = 'mcp'"
@@ -1085,6 +1086,8 @@ interface Emits {
   (e: 'dismiss-install-progress'): void
   (e: 'open-welcome'): void
   (e: 'update-status-changed'): void
+  /** Reenvío: ajustes de un plugin (el shell abre el diálogo enfocado). */
+  (e: 'open-plugin-settings', pluginId: string): void
 }
 
 const props = defineProps<Props>()

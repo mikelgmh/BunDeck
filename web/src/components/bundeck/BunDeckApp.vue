@@ -532,6 +532,7 @@
       @profile-duplicated="(id) => handleProfileDuplicate(id)"
       @activate-profile="(id) => handleAutoActivate(id)"
       @update-status-changed="refreshUpdateBadge"
+      @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
       @streamdeck-imported="() => loadProfiles().catch(() => {})"
       @toggle-plugin="onTogglePlugin"
       @remove-plugin="(id, name) => onRemovePlugin(id, name)"
