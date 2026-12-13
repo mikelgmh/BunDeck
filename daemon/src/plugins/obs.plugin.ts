@@ -114,7 +114,7 @@ export class ObsPlugin {
         return {
             id: 'obs',
             name: 'OBS Studio',
-            version: '1.2.3',
+            version: '1.3.0',
             description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5',
             i18n: { es: { name: 'OBS Studio', description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5', instructions: 'Para conectar con OBS Studio:\n\n1. En OBS ve a Herramientas → Ajustes del servidor WebSocket y actívalo (puerto 4455 por defecto, obs-websocket v5).\n2. Si el servidor tiene contraseña, ponla aquí o en cada acción.\n3. Guarda estos ajustes y luego usa las acciones (Cambiar de escena, Grabar, etc.). Los parámetros de cada botón tienen prioridad sobre estos valores.' }, en: { name: 'OBS Studio', description: 'Control OBS Studio (scenes, sources, streaming, recording and audio) via obs-websocket v5', instructions: 'To connect to OBS Studio:\n\n1. In OBS go to Tools → WebSocket Server Settings and enable it (port 4455 by default, obs-websocket v5).\n2. If the server has a password, set it here or on each action.\n3. Save these settings and then use the actions (Change scene, Record, etc.). Each button parameters take priority over these values.' } },
             author: 'BunDeck',
@@ -122,6 +122,10 @@ export class ObsPlugin {
             engine: CONTRACT_ENGINE,
             category: 'integrations',
             permissions: ['network'],
+            widgets: [
+                { id: 'scene', kind: 'text', title: 'Escena actual', description: 'Escena en programa y vista previa', sourceAction: 'scene-list', refreshMs: 5000 },
+                { id: 'transition', kind: 'text', title: 'Transición activa', description: 'Transición actual y su duración', sourceAction: 'transition-list', refreshMs: 30000 }
+            ],
             settingsSchema: {
                 type: 'object',
                 properties: {
@@ -169,7 +173,7 @@ export class ObsPlugin {
                             scene: {
                                 type: 'string',
                                 title: 'Escena',
-                                description: 'Nombre exacto de la escena a la que cambiar',
+                                description: 'Nombre exacto de la escena a la que cambiar (lista dinámica de OBS)',
                                 ui: {
                                     component: 'input',
                                     type: 'text',
@@ -187,6 +191,7 @@ export class ObsPlugin {
                     description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena',
                     i18n: { es: { name: 'Alternar fuente', description: 'Muestra, oculta o alterna la visibilidad de una fuente en una escena' }, en: { name: 'Toggle source', description: 'Show, hide or toggle the visibility of a source in a scene' } },
                     icon: 'Eye',
+                    optionsFrom: { field: 'source', sourceAction: 'input-list', cacheMs: 30000 },
                     schema: {
                         type: 'object',
                         properties: {
@@ -319,6 +324,7 @@ export class ObsPlugin {
                     i18n: { es: { name: 'Micrófono (mutear)', description: 'Silencia, reactiva o alterna el audio de una fuente de entrada' }, en: { name: 'Microphone (mute)', description: 'Mute, unmute or toggle the audio of an input source' } },
                     icon: 'MicOff',
                     variables: [{ name: 'obsMuted', type: 'bool', label: 'Fuente silenciada', i18n: { es: { label: 'Fuente silenciada' }, en: { label: 'Muted source' } } }],
+                    optionsFrom: { field: 'source', sourceAction: 'input-list', cacheMs: 30000 },
                     schema: {
                         type: 'object',
                         properties: {
@@ -432,6 +438,7 @@ export class ObsPlugin {
                     description: 'Cambia la transición activa y/o su duración',
                     i18n: { es: { name: 'Transición', description: 'Cambia la transición activa y/o su duración' }, en: { name: 'Transition', description: 'Change the active transition and/or its duration' } },
                     icon: 'ArrowRightLeft',
+                    optionsFrom: { field: 'transitionName', sourceAction: 'transition-list', cacheMs: 30000 },
                     schema: {
                         type: 'object',
                         properties: {
@@ -506,6 +513,80 @@ export class ObsPlugin {
                     }
                 },
                 {
+                    id: 'scene-preview',
+                    name: 'Vista previa de escena',
+                    description: 'Captura la escena actual (o la indicada) para verla en el botón sin pulsar',
+                    i18n: { es: { name: 'Vista previa de escena', description: 'Captura la escena actual (o la indicada) para verla en el botón sin pulsar' }, en: { name: 'Scene preview', description: 'Capture the current (or given) scene to show it on the key without pressing' } },
+                    icon: 'Image',
+                    dynamic: true,
+                    pollMs: 10000,
+                    timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection,
+                            scene: {
+                                type: 'string',
+                                title: 'Escena',
+                                description: 'Escena a previsualizar. Si se omite se usa la escena actual del programa.',
+                                ui: {
+                                    component: 'input',
+                                    type: 'text',
+                                    placeholder: '(escena actual)'
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Escena', 'description': 'Escena a previsualizar. Si se omite se usa la escena actual del programa.', 'placeholder': '(escena actual)' }, en: { 'title': 'Scene', 'description': 'Scene to preview. If omitted the current program scene is used.', 'placeholder': '(current scene)' } },},
+                            imageFormat: {
+                                type: 'string',
+                                title: 'Formato',
+                                description: 'Formato de la imagen',
+                                enum: ['png', 'jpg', 'jpeg'],
+                                default: 'png',
+                                ui: {
+                                    component: 'select',
+                                    options: [
+                                        { value: 'png', label: 'PNG' },
+                                        { value: 'jpg', label: 'JPG' },
+                                        { value: 'jpeg', label: 'JPEG' }
+                                    ]
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Formato', 'description': 'Formato de la imagen', 'options': { 'png': 'PNG', 'jpg': 'JPG', 'jpeg': 'JPEG' } }, en: { 'title': 'Format', 'description': 'Image format', 'options': { 'png': 'PNG', 'jpg': 'JPG', 'jpeg': 'JPEG' } } },}
+                        },
+                        required: []
+                    }
+                },
+                {
+                    id: 'transition-list',
+                    name: 'Listar transiciones',
+                    description: 'Devuelve las transiciones disponibles y cuál está activa (opciones dinámicas)',
+                    i18n: { es: { name: 'Listar transiciones', description: 'Devuelve las transiciones disponibles y cuál está activa (opciones dinámicas)' }, en: { name: 'List transitions', description: 'Return the available transitions and which one is active (dynamic options)' } },
+                    icon: 'List',
+                    timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection
+                        },
+                        required: []
+                    }
+                },
+                {
+                    id: 'input-list',
+                    name: 'Listar fuentes de audio',
+                    description: 'Devuelve las entradas de audio disponibles (opciones dinámicas para mutear)',
+                    i18n: { es: { name: 'Listar fuentes de audio', description: 'Devuelve las entradas de audio disponibles (opciones dinámicas para mutear)' }, en: { name: 'List audio inputs', description: 'Return the available audio inputs (dynamic options for muting)' } },
+                    icon: 'List',
+                    timeoutMs: OBS_DEFAULT_TIMEOUT_MS,
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection
+                        },
+                        required: []
+                    }
+                },
+                {
                     id: 'scene-list',
                     name: 'Listar escenas',
                     description: 'Devuelve las escenas disponibles y cuál está en programa',
@@ -568,6 +649,9 @@ export class ObsPlugin {
         handlers.set('filter-toggle', this.executeFilterToggleAction.bind(this))
         handlers.set('transition', this.executeTransitionAction.bind(this))
         handlers.set('screenshot', this.executeScreenshotAction.bind(this))
+        handlers.set('scene-preview', this.executeScenePreviewAction.bind(this))
+        handlers.set('transition-list', this.executeTransitionListAction.bind(this))
+        handlers.set('input-list', this.executeInputListAction.bind(this))
         handlers.set('scene-list', this.executeSceneListAction.bind(this))
         handlers.set('status', this.executeStatusAction.bind(this))
         return handlers
@@ -922,7 +1006,100 @@ export class ObsPlugin {
     }
 
     /**
-     * Listar escenas (GetSceneList).
+     * Vista previa de escena: captura la escena indicada (o la actual) y
+     * devuelve la imagen como data URI para mostrarla en el botón.
+     */
+    private async executeScenePreviewAction(params: any, _context: any): Promise<any> {
+        const { scene, imageFormat = 'png' } = params ?? {}
+        if (imageFormat !== 'png' && imageFormat !== 'jpg' && imageFormat !== 'jpeg') {
+            throw new Error('El parámetro "imageFormat" debe ser uno de: png, jpg, jpeg.')
+        }
+        const { host, port } = this.resolveConnection(params)
+        try {
+            const result = await this.withObsSession(params, async (send) => {
+                let sceneName: string | undefined = typeof scene === 'string' && scene.length > 0 ? scene : undefined
+                if (!sceneName) {
+                    const current = await send('GetCurrentProgramScene')
+                    sceneName = current?.currentProgramSceneName
+                    if (typeof sceneName !== 'string' || sceneName.length === 0) {
+                        throw new Error('No se pudo determinar la escena actual del programa en OBS.')
+                    }
+                }
+                const shot = await send('GetSourceScreenshot', { sourceName: sceneName, imageFormat })
+                if (typeof shot?.imageData !== 'string' || shot.imageData.length === 0) {
+                    throw new Error('OBS no devolvió imagen.')
+                }
+                return { scene: sceneName, imageFormat, imageData: shot.imageData }
+            })
+            return { action: 'scene-preview', preview: true, coverArt: result.imageData, ...result, host, port }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudo previsualizar la escena: ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Listar transiciones (GetSceneTransitionList + GetCurrentSceneTransition).
+     * Devuelve `options` para el campo `transitionName` y la duración actual.
+     */
+    private async executeTransitionListAction(params: any, _context: any): Promise<any> {
+        const { host, port } = this.resolveConnection(params)
+        this.context.log('info', 'OBS: listando transiciones', { host, port })
+        try {
+            const result = await this.withObsSession(params, async (send) => {
+                const list = await send('GetSceneTransitionList')
+                const names: string[] = Array.isArray(list?.transitions)
+                    ? list.transitions.map((t: any) => t?.transitionName).filter((n: any) => typeof n === 'string')
+                    : []
+                const current = await send('GetCurrentSceneTransition').catch(() => null)
+                return {
+                    transitions: names,
+                    currentTransitionName: current?.transitionName ?? list?.currentSceneTransitionName ?? null,
+                    currentDurationMs: current?.transitionDuration ?? list?.currentSceneTransitionDuration ?? null,
+                }
+            })
+            return {
+                action: 'transition-list',
+                ...result,
+                options: result.transitions.map((s: string) => ({ value: s, label: s })),
+                host, port,
+            }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudieron listar las transiciones: ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Listar entradas (GetInputList): fuentes disponibles, con las de audio
+     * marcadas para el campo `source` de mutear.
+     */
+    private async executeInputListAction(params: any, _context: any): Promise<any> {
+        const { host, port } = this.resolveConnection(params)
+        this.context.log('info', 'OBS: listando entradas', { host, port })
+        try {
+            const result = await this.withObsSession(params, async (send) => {
+                const res = await send('GetInputList')
+                const inputs: Array<{ name: string; kind: string }> = Array.isArray(res?.inputs)
+                    ? res.inputs
+                        .filter((i: any) => typeof i?.inputName === 'string')
+                        .map((i: any) => ({ name: i.inputName, kind: typeof i?.inputKind === 'string' ? i.inputKind : 'unknown' }))
+                    : []
+                const audioKinds = new Set(['wasapi_input_capture', 'wasapi_output_capture', 'pulse_input_capture', 'pulse_output_capture', 'coreaudio_input_capture', 'coreaudio_output_capture', 'alsa_input_capture', 'jack_output_capture'])
+                const audio = inputs.filter((i) => audioKinds.has(i.kind)).map((i) => i.name)
+                return { inputs, audioInputs: audio }
+            })
+            const options = (result.audioInputs.length > 0 ? result.audioInputs : result.inputs.map((i) => i.name))
+                .map((s: string) => ({ value: s, label: s }))
+            return { action: 'input-list', ...result, options, host, port }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudieron listar las entradas: ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Listar escenas (GetSceneList + vista previa de estudio).
      */
     private async executeSceneListAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -931,7 +1108,16 @@ export class ObsPlugin {
             const result = await this.withObsSession(params, async (send) => {
                 const res = await send('GetSceneList')
                 const scenes = Array.isArray(res?.scenes) ? res.scenes.map((s: any) => s?.sceneName).filter((n: any) => typeof n === 'string') : []
-                return { scenes, currentProgramSceneName: res?.currentProgramSceneName ?? null }
+                const studio = await send('GetStudioModeEnabled').catch(() => null)
+                const preview = studio?.studioModeEnabled === true
+                    ? await send('GetCurrentPreviewScene').catch(() => null)
+                    : null
+                return {
+                    scenes,
+                    currentProgramSceneName: res?.currentProgramSceneName ?? null,
+                    studioMode: studio?.studioModeEnabled === true,
+                    currentPreviewSceneName: preview?.currentPreviewSceneName ?? null,
+                }
             })
             this.context.log('info', `OBS: ${result.scenes.length} escenas`, { current: result.currentProgramSceneName })
             return { action: 'scene-list', ...result, options: result.scenes.map((s: string) => ({ value: s, label: s })), host, port }
@@ -954,12 +1140,18 @@ export class ObsPlugin {
                 const stream = await send('GetStreamStatus').catch(() => null)
                 const record = await send('GetRecordStatus').catch(() => null)
                 const scenes = await send('GetSceneList').catch(() => null)
+                const transition = await send('GetCurrentSceneTransition').catch(() => null)
                 const streaming = stream?.outputActive === true
                 const recording = record?.outputActive === true
                 const names: string[] = Array.isArray(scenes?.scenes)
                     ? scenes.scenes.map((s: any) => s?.sceneName).filter((n: any) => typeof n === 'string')
                     : []
-                return { streaming, recording, scenes: names, currentProgramSceneName: scenes?.currentProgramSceneName ?? null }
+                return {
+                    streaming, recording, scenes: names,
+                    currentProgramSceneName: scenes?.currentProgramSceneName ?? null,
+                    transitionName: transition?.transitionName ?? null,
+                    transitionDurationMs: transition?.transitionDuration ?? null,
+                }
             })
             const state = result.streaming ? 'live' : 'offline'
             const recordState = result.recording ? 'recording' : 'stopped'
@@ -971,6 +1163,9 @@ export class ObsPlugin {
                 streaming: result.streaming,
                 recording: result.recording,
                 currentScene: result.currentProgramSceneName,
+                transitionName: result.transitionName,
+                transitionDurationMs: result.transitionDurationMs,
+                progress: result.streaming ? 1 : 0,
                 options: result.scenes.map((s: string) => ({ value: s, label: s })),
                 host, port,
             }
