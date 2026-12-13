@@ -56,6 +56,7 @@ import {
   DockerDevPlugin,
   LaunchersExtraPlugin,
   AiQuickPlugin,
+  VlcProPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -304,6 +305,7 @@ export class ActionRunner {
     const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
     const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
     const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
+    const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -379,7 +381,8 @@ export class ActionRunner {
       mqttGenericPlugin,
       dockerDevPlugin,
       launchersExtraPlugin,
-      aiQuickPlugin
+      aiQuickPlugin,
+      vlcProPlugin
     );
 
     // Register all action handlers from native plugins

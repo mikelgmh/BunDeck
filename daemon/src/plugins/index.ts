@@ -61,6 +61,7 @@ import { MqttGenericPlugin } from './mqtt-generic.plugin'
 import { DockerDevPlugin } from './docker-dev.plugin'
 import { LaunchersExtraPlugin } from './launchers-extra.plugin'
 import { AiQuickPlugin } from './ai-quick.plugin'
+import { VlcProPlugin } from './vlc-pro.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -142,6 +143,7 @@ export function getNativeManifests(): any[] {
     new DockerDevPlugin(noop),
     new LaunchersExtraPlugin(noop),
     new AiQuickPlugin(noop),
+    new VlcProPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -213,5 +215,6 @@ export {
     MqttGenericPlugin,
     DockerDevPlugin,
     LaunchersExtraPlugin,
-    AiQuickPlugin
+    AiQuickPlugin,
+    VlcProPlugin
 }
