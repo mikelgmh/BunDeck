@@ -192,12 +192,14 @@
             <li
               v-for="(action, i) in pressList"
               :key="action.id ?? i"
-              class="bd-ac"
-              data-cy="bd-action-row"
               :data-swapy-slot="`slot-${action.id ?? i}`"
-              @contextmenu.prevent="onActionCtx($event, pressTab, i, action?.type)"
             >
-              <div :data-swapy-item="`item-${action.id ?? i}`">
+              <div
+                class="bd-ac"
+                data-cy="bd-action-row"
+                :data-swapy-item="`item-${action.id ?? i}`"
+                @contextmenu.prevent="onActionCtx($event, pressTab, i, action?.type)"
+              >
                 <ActionCard
                   :action="action"
                   :index="i"
@@ -215,32 +217,13 @@
                     <button
                       data-swapy-handle
                       class="bd-grip"
-                      :data-gi="i"
+                      :data-cy="`bd-action-drag-${action.id ?? i}`"
                       :aria-label="`${t('bd.dragToReorder')} ${i + 1}`"
                       :title="t('bd.dragToReorder')"
-                      @keydown="onGripKey($event, i)"
                     >
                       <GripVertical :size="16" stroke-width="1.75" aria-hidden="true" />
                     </button>
                     <span class="bd-n">{{ i + 1 }}</span>
-                  </template>
-                  <template #extra-buttons>
-                    <button
-                      :disabled="i === 0"
-                      aria-label="Subir"
-                      title="Subir"
-                      @click="movePressAction(i, -1)"
-                    >
-                      <ChevronUp :size="16" stroke-width="1.75" aria-hidden="true" />
-                    </button>
-                    <button
-                      :disabled="i === (pressList?.length ?? 0) - 1"
-                      aria-label="Bajar"
-                      title="Bajar"
-                      @click="movePressAction(i, 1)"
-                    >
-                      <ChevronDown :size="16" stroke-width="1.75" aria-hidden="true" />
-                    </button>
                   </template>
                 </ActionCard>
               </div>
@@ -1090,7 +1073,6 @@ interface Props {
 interface Emits {
   (e: 'update-field', key: string, value: any): void
   (e: 'update-action-param', index: number, paramKey: string, value: any): void
-  (e: 'move-action', index: number, dir: -1 | 1): void
   (e: 'remove-action', index: number): void
   (e: 'reorder-actions', newOrderedActions: any[]): void
   (e: 'focus-library'): void
@@ -1195,13 +1177,6 @@ const setPressList = (list: any[]) => {
   if (pressTab.value === 'click') emit('update-field', 'actions', next.actions)
 }
 const rmPressAction = (i: number) => setPressList(pressList.value.filter((_, j) => j !== i))
-const movePressAction = (i: number, dir: -1 | 1) => {
-  const list = [...pressList.value]
-  const j = i + dir
-  if (j < 0 || j >= list.length) return
-  ;[list[i], list[j]] = [list[j], list[i]]
-  setPressList(list)
-}
 /** On/off por fila (`enabled !== false`): se persiste en la acción y lo
  *  honran el motor web y el daemon al ejecutar (ver informe). */
 const togglePressEnabled = (i: number) => {
@@ -1848,18 +1823,6 @@ const onDrop = (event: DragEvent) => {
   } catch {
     /* noop */
   }
-}
-
-/** Flechas del teclado sobre el asa: reordena sin ratÃ³n ni tÃ¡ctil. */
-const onGripKey = (e: KeyboardEvent, i: number) => {
-  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-  const j = i + (e.key === 'ArrowUp' ? -1 : 1)
-  if (j < 0 || j >= pressList.value.length) return
-  e.preventDefault()
-  movePressAction(i, e.key === 'ArrowUp' ? -1 : 1)
-  nextTick(() => {
-    document.querySelector<HTMLElement>(`.bd-grip[data-gi="${j}"]`)?.focus()
-  })
 }
 
 const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance' | 'copy' | 'paste' | 'duplicate' | 'undo' | 'redo') => {

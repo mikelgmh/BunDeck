@@ -360,7 +360,6 @@
              :api-base="API_BASE"
             @update-field="onUpdateField"
             @update-action-param="(i, k, v) => updateActionParameter(i, k, v)"
-            @move-action="onMoveAction"
             @remove-action="removeAction"
             @reorder-actions="(actions) => reorderActions(actions)"
             @focus-library="focusLibrary"
@@ -2193,16 +2192,6 @@ const maybeUpgradeHaLooks = () => {
     buttonConfig.value = { ...cfg, looks: upgraded }
   } catch { /* mejor esfuerzo */ }
 }
-const onMoveAction = (index: number, dir: -1 | 1) => {
-  // Con espejo click sincronizado (ver nota en addAction): mover solo
-  // `actions[]` lo revertiría el espejo rancio al guardar.
-  const actions = [...getActionsForKind(buttonConfig.value, 'click')]
-  const j = index + dir
-  if (j < 0 || j >= actions.length) return
-  ;[actions[index], actions[j]] = [actions[j], actions[index]]
-  buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
-  bumpConfigVersion()
-}
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
@@ -3688,7 +3677,7 @@ watch(selectedButton, (newVal, oldVal) => {
 })
 // Autoguardado (igual que antes): el watcher observa el contador de
 // ediciones en vez de comparar JSON.stringify del config en cada tecla.
-// Cada mutación local (onUpdateField/onUpdateAction/onMoveAction,
+// Cada mutación local (onUpdateField/onUpdateAction,
 // add/remove/reorder/param en el composable) incrementa el contador; los
 // sets programáticos (selectButton/selectPage) no lo tocan y por tanto no
 // disparan guardados. El debounce de 800 ms se mantiene en debouncedSave.
