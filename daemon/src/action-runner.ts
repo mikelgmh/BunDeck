@@ -47,6 +47,14 @@ import {
   EmailPlugin,
   NotifyPlugin,
   FlowControlPlugin,
+  PresenterPlugin,
+  OfficeCapturePlugin,
+  StreamingExtraPlugin,
+  KeylightPlugin,
+  MqttGenericPlugin,
+  DockerDevPlugin,
+  LaunchersExtraPlugin,
+  AiQuickPlugin,
   type NativePlugin
 } from './plugins';
 import { PluginSandbox } from './plugin-system/sandbox';
@@ -275,6 +283,14 @@ export class ActionRunner {
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
     const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
+    const presenterPlugin = new PresenterPlugin(this.makePluginContext('presenter'));
+    const officeCapturePlugin = new OfficeCapturePlugin(this.makePluginContext('office-capture'));
+    const streamingExtraPlugin = new StreamingExtraPlugin(this.makePluginContext('streaming-extra'));
+    const keylightPlugin = new KeylightPlugin(this.makePluginContext('keylight'));
+    const mqttGenericPlugin = new MqttGenericPlugin(this.makePluginContext('mqtt-generic'));
+    const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
+    const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
+    const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -331,7 +347,15 @@ export class ActionRunner {
       profileAutoPlugin,
       weatherPlugin,
       emailPlugin,
-      notifyPlugin
+      notifyPlugin,
+      presenterPlugin,
+      officeCapturePlugin,
+      streamingExtraPlugin,
+      keylightPlugin,
+      mqttGenericPlugin,
+      dockerDevPlugin,
+      launchersExtraPlugin,
+      aiQuickPlugin
     );
 
     // Register all action handlers from native plugins
