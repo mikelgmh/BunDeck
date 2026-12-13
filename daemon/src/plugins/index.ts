@@ -62,6 +62,7 @@ import { DockerDevPlugin } from './docker-dev.plugin'
 import { LaunchersExtraPlugin } from './launchers-extra.plugin'
 import { AiQuickPlugin } from './ai-quick.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
+import { TelegramBotPlugin } from './telegram-bot.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -144,6 +145,7 @@ export function getNativeManifests(): any[] {
     new LaunchersExtraPlugin(noop),
     new AiQuickPlugin(noop),
     new VlcProPlugin(noop),
+    new TelegramBotPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -216,5 +218,6 @@ export {
     DockerDevPlugin,
     LaunchersExtraPlugin,
     AiQuickPlugin,
-    VlcProPlugin
+    VlcProPlugin,
+    TelegramBotPlugin
 }
