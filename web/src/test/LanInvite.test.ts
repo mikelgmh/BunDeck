@@ -95,8 +95,8 @@ describe('lanInvite: escape al relay (?relayFallback=<urlCode>)', () => {
   })
 })
 
-describe('lanInvite: ranking de IPs (misma lógica que el daemon rankLanIp)', () => {
-  it('192.168 > 10 > 172.16-31 > resto (VPN/virtual al final)', () => {
+describe('lanInvite: IP ranking (same logic as the daemon rankLanIp)', () => {
+  it('192.168 > 10 > 172.16-31 > rest (VPN/virtual last)', () => {
     expect(rankLanIps(['100.107.241.26', '192.168.68.56', '172.25.80.1'])).toEqual([
       '192.168.68.56',
       '172.25.80.1',
@@ -109,11 +109,11 @@ describe('lanInvite: ranking de IPs (misma lógica que el daemon rankLanIp)', ()
     ])
   })
 
-  it('no filtra: un tailnet (100.x) sigue disponible aunque quede último', () => {
+  it('no filtering: a tailnet (100.x) stays available even when ranked last', () => {
     expect(rankLanIps(['100.64.0.3'])).toEqual(['100.64.0.3'])
   })
 
-  it('estable y tolerante: vacía e inválidas no rompen', () => {
+  it('stable and tolerant: empty and invalid inputs do not break', () => {
     expect(rankLanIps([])).toEqual([])
     expect(rankLanIp('')).toBe(3)
     expect(rankLanIp('  192.168.0.1  ')).toBe(0)

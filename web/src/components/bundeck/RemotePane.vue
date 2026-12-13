@@ -1465,9 +1465,10 @@ const lanSecsLeft = computed(() =>
 )
 const lanExpired = computed(() => !!lanInvite.value && lanSecsLeft.value <= 0)
 
-/** Base del enlace: el propio origen si ya es LAN; si el panel está en
- *  localhost, la primera IP LAN del daemon (rankeada por alcance: la primera
- *  sin rankear suele ser una VPN/virtual sin hairpin local). */
+/** Link base: the current origin when already on LAN; when the panel runs
+ *  on localhost, the daemon's first LAN IP (ranked by reachability: the
+ *  unranked first entry is often a VPN/virtual adapter without local
+ *  hairpin). */
 const resolveLanBase = async (): Promise<string> => {
   try {
     const host = window.location.hostname
