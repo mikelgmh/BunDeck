@@ -12,7 +12,7 @@ Esta guía explica cómo ejecutar los tests en BunDeck.
 - Tests de integración entre módulos
 - Tests de API endpoints
 
-### 3. **E2E Tests** (Cypress)
+### 3. **E2E Tests** (Playwright)
 - Tests end-to-end completos
 - Simulación de usuario real
 
@@ -29,12 +29,12 @@ bun test --coverage   # Con reporte de cobertura
 ### Tests del Frontend
 ```bash
 cd web
-npm run test          # Unit tests con Vitest
-npm run test:watch    # Modo watch
-npm run test:coverage # Con cobertura
-npm run test:e2e      # E2E con Cypress
-npm run test:e2e:open # Abrir Cypress GUI
-npm run test:component # Component tests
+bun run test          # Unit tests con Vitest
+bun run test:watch    # Modo watch
+bun run test:coverage # Con cobertura
+bun run test:e2e      # E2E con Playwright (requiere daemon :3001 + web :4321 ya levantados)
+bun run test:e2e:headed # E2E con navegador visible
+bun run test:e2e:ui   # E2E en modo UI interactivo (debug)
 ```
 
 ### Tests Globales
@@ -62,14 +62,16 @@ web/
 │   │   ├── setup.ts
 │   │   └── ButtonEditor.test.ts
 │   └── ...
-├── cypress/
-│   ├── e2e/
-│   │   └── bundeck.cy.ts
-│   └── support/
-│       ├── commands.ts
-│       └── e2e.ts
+├── tests/
+│   └── e2e/                    # Playwright: 39 specs, 127 tests (verificado con --list)
+│       ├── ../../playwright.config.ts  # baseURL :4321, 1 worker, sin webServer
+│       ├── global-setup.ts     # crea el perfil "E2E Runner" + e2e.safe_mode
+│       ├── global-teardown.ts  # limpia y restaura la vista del usuario
+│       ├── helpers.ts          # seed por API (seedButton, gotoBoard, …)
+│       ├── cleanup.ts          # barrido de restos de runs anteriores
+│       └── *.spec.ts
 ├── vite.config.ts
-└── cypress.config.ts
+└── package.json (con scripts bun test + playwright)
 ```
 
 ## 🛠️ Configuración
@@ -86,17 +88,15 @@ web/
 - **Coverage**: Reportes HTML, JSON y texto
 - **Setup**: Archivos de configuración global
 
-### Cypress (E2E)
-- **Base URL**: `http://localhost:4321`
-- **Video**: Deshabilitado por defecto
-- **Screenshots**: Solo en fallos
-- **Component testing**: Soportado con Vite
-- **Estado**: Configurado, requiere agregar `data-cy` attributes gradualmente
-
-### Playwright (E2E actual)
-- **Config**: `web/playwright.config.ts` (baseURL `http://localhost:4321`, un worker).
-- **Servidores**: NO los arranca solo — daemon (`:3001`) y web dev (`:4321`) deben estar en marcha.
+### Playwright (E2E)
+- **Base URL**: `http://localhost:4321` (Astro dev), daemon en `http://localhost:3001`
+- **Workers**: 1, serie (`workers: 1`, `fullyParallel: false`) — el daemon es compartido
+- **Config**: `web/playwright.config.ts` (sin `webServer`: NO arranca servidores solo)
+- **Selector**: `data-cy` (`testIdAttribute: 'data-cy'`) — obligatorio en UI nueva
+- **Screenshots**: solo en fallos (`web/test-results/`); vídeo desactivado
 - **Aislamiento**: `global-setup.ts` crea el perfil dedicado **"E2E Runner"** (+ página `E2E Home`) y apunta `current.profile_id/page_id` a él; `global-teardown.ts` lo borra todo y restaura la vista previa del usuario. Los tests NUNCA tocan perfiles/páginas del usuario: cada spec crea sus propias páginas y las borra en `afterEach`. Así se puede seguir usando la app mientras corre la suite.
+- **Modo seguro**: el setup activa `e2e.safe_mode` (acciones con efectos fuera de la app son no-ops logueados); el teardown lo desactiva.
+- **Plan de cobertura**: ver `web/tests/e2e/COVERAGE-PLAN.md` (matriz spec↔feature, backlog, cómo añadir un spec).
 
 ## 📝 Escribir Tests
 
@@ -122,14 +122,18 @@ describe('MiComponente', () => {
 })
 ```
 
-### Test E2E (Cypress)
+### Test E2E (Playwright)
 ```typescript
-describe('BunDeck App', () => {
-  it('debería cargar la página principal', () => {
-    cy.visit('/')
-    cy.contains('BunDeck').should('be.visible')
-  })
-})
+import { test, expect } from '@playwright/test';
+import { getRunnerProfile, gotoBoard, deletePage } from './helpers';
+
+test('la tecla creada por API se ve en el grid', async ({ page, request }) => {
+  const profile = await getRunnerProfile(request);
+  // …crear página por API, sembrar botón con seedButton…
+  await gotoBoard(page);
+  await expect(page.locator('[data-cy=bd-grid-key]').first()).toBeVisible();
+  // …borrar la página en afterEach: nunca filtrar estado al siguiente spec…
+});
 ```
 
 ## 🔧 Comandos Útiles
@@ -143,22 +147,33 @@ cd daemon && bun test --watch
 cd daemon && bun test action-runner.test.ts
 
 # Ejecutar tests del frontend
-cd web && npm run test:watch
+cd web && bun run test:watch
 
 # Ejecutar con coverage del daemon
 cd daemon && bun test --coverage
 ```
 
-### Cypress (Tests E2E)
+### Playwright (Tests E2E)
 ```bash
-# Ejecutar tests E2E en modo headless (inicia servidores automáticamente)
+# Stack ya levantado en otras terminales (el config NO los arranca):
+bun run dev             # daemon :3001 + web :4321 (+ launcher)
+# o por separado: cd daemon && bun run dev | cd web && bun run dev
+
+# Ejecutar la suite E2E (39 specs, 127 tests, 1 worker serie)
+cd web && bun run test:e2e
+# Solo un spec: cd web && bunx playwright test profiles
+# Solo listar (sin servidores): cd web && bunx playwright test --list
+
+# Debug interactivo / con navegador visible
+cd web && bun run test:e2e:ui      # modo UI
+cd web && bun run test:e2e:headed  # navegador visible
+
+# Atajo raíz (levanta el stack solo vía start-server-and-test)
 bun run test:e2e
+bun run test:e2e:open  # idem pero abre Playwright UI (web test:e2e:ui)
 
-# Abrir interfaz gráfica de Cypress (inicia servidores automáticamente)
-bun run test:e2e:open
-
-# Ejecutar tests de componentes con Cypress
-cd web && npm run test:component:open
+# Limpiar restos de un run interrumpido
+cd web && bun run test:e2e:cleanup
 ```
 
 ### Debugging
@@ -167,7 +182,7 @@ cd web && npm run test:component:open
 cd daemon && bun test --verbose
 
 # Abrir Vitest UI para tests del frontend
-cd web && npm run test:ui
+cd web && bun run test:ui
 ```
 
 ## 📊 Cobertura
@@ -192,10 +207,11 @@ bun run test:e2e       # Tests E2E (inicia servidores automáticamente)
 3. Si ejecutas manualmente, asegurar que el daemon esté ejecutándose en puerto 3001
 4. Revisar logs de error en la consola
 
-### Cypress no encuentra elementos
-1. Agregar `data-cy` attributes a los elementos
-2. Usar `cy.wait()` para operaciones asíncronas
-3. Verificar que el daemon esté corriendo en puerto 3001
+### Playwright no encuentra elementos
+1. Agregar `data-cy` attributes a los elementos (obligatorio en UI nueva)
+2. Usar `expect(...).toBeVisible()` con timeout en vez de esperas fijas
+3. Verificar que el daemon esté corriendo en puerto 3001 y la web en 4321
+4. A viewport <1360px la librería tapa el grid: usar 1600x900 o `collapseLeftPanel`
 
 ### Vitest errors
 1. Verificar imports y tipos
