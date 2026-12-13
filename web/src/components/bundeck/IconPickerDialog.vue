@@ -340,6 +340,18 @@ const MAX_IMG_BYTES = 8 * 1024 * 1024
  * subida tal cual deformaba o dejaba bandas. GIF/SVG se suben intactos
  * (animación/vector se romperían al rasterizar).
  */
+const RASTER_IMG = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/avif'])
+/** ¿Puede recortar este entorno? (jsdom no carga Image ni da canvas 2d:
+ *  ahí se sube el original y el recorte solo actúa en navegadores reales.) */
+const canCropImage = (): boolean => {
+  try {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return false
+    const c = document.createElement('canvas')
+    return !!(c as any).getContext?.('2d')
+  } catch {
+    return false
+  }
+}
 const cropToSquare = (file: File, size = 512): Promise<Blob> =>
   new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
@@ -382,15 +394,15 @@ const uploadFile = async (file: File | undefined | null) => {
   try {
     const fd = new FormData()
     const keepRaw = file.type === 'image/gif' || file.type === 'image/svg+xml'
-    if (keepRaw) {
-      fd.append('file', file, file.name)
-    } else {
+    if (!keepRaw && RASTER_IMG.has(file.type) && canCropImage()) {
       try {
         const cropped = await cropToSquare(file)
         fd.append('file', cropped, file.name)
       } catch {
         fd.append('file', file, file.name)
       }
+    } else {
+      fd.append('file', file, file.name)
     }
     const res = await fetch(`${normalizeApiBase(props.apiBase)}/api/v1/assets`, { method: 'POST', body: fd })
     const body: any = await res.json().catch(() => ({}))
