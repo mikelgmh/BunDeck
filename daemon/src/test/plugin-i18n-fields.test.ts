@@ -38,6 +38,13 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'ShadowPlay (NVIDIA)', 'Webcam', 'Adobe Photoshop', 'Adobe Premiere Pro',
   'DaVinci Resolve', 'Blender', 'MIDI / OSC', 'Steam', 'Minecraft',
   'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck',
+  // Marcas de la hornada P1-diff (verificadas: nombres propios de producto).
+  'PowerPoint', 'Google Slides', 'Keynote', 'Impress', 'Streaming Extra',
+  'Key Light', 'Epic Games', 'GOG Galaxy', 'Xbox', 'pihole', 'Bits',
+  // Unidades con nombre propio (precedente: Celsius/Fahrenheit).
+  'Kelvin',
+  // Nombres de presets/layouts: etiquetas propias, no se traducen.
+  'Streaming',
   // Tokens de ejemplo en minúsculas (apps/hosts/comandos).
   'obs', 'notepad', 'streaming', 'localhost',
   // Nombres de presets/layouts: etiquetas propias, no se traducen.

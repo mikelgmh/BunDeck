@@ -225,9 +225,9 @@ export class WindowManagerPlugin {
                                 type: 'string',
                                 title: 'Preset',
                                 enum: ['streaming', 'editing'],
-                                ui: { component: 'select', options: [{ value: 'streaming', label: 'Streaming' }, { value: 'editing', label: 'Edición' }] }
+                                ui: { component: 'select', options: [{ value: 'streaming', label: 'Directo' }, { value: 'editing', label: 'Edición' }] }
                             ,
-                                i18n: { es: { 'title': 'Preset', 'options': { 'streaming': 'Streaming', 'editing': 'Edición' } }, en: { 'title': 'Preset', 'options': { 'streaming': 'Streaming', 'editing': 'Editing' } } },}
+                                i18n: { es: { 'title': 'Preset', 'options': { 'streaming': 'Directo', 'editing': 'Edición' } }, en: { 'title': 'Preset', 'options': { 'streaming': 'Streaming', 'editing': 'Editing' } } },}
                         },
                         required: ['preset']
                     }

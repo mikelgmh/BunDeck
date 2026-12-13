@@ -48,6 +48,14 @@ import {
   NotifyPlugin,
   VoicePlugin,
   FlowControlPlugin,
+  PresenterPlugin,
+  OfficeCapturePlugin,
+  StreamingExtraPlugin,
+  KeylightPlugin,
+  MqttGenericPlugin,
+  DockerDevPlugin,
+  LaunchersExtraPlugin,
+  AiQuickPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -288,6 +296,14 @@ export class ActionRunner {
     const netPlugin = new NetPlugin(this.makePluginContext('net'));
     const pushToTalkPlugin = new PushToTalkPlugin(this.makePluginContext('push-to-talk'));
     const voicePlugin = new VoicePlugin(this.makePluginContext('voice'));
+    const presenterPlugin = new PresenterPlugin(this.makePluginContext('presenter'));
+    const officeCapturePlugin = new OfficeCapturePlugin(this.makePluginContext('office-capture'));
+    const streamingExtraPlugin = new StreamingExtraPlugin(this.makePluginContext('streaming-extra'));
+    const keylightPlugin = new KeylightPlugin(this.makePluginContext('keylight'));
+    const mqttGenericPlugin = new MqttGenericPlugin(this.makePluginContext('mqtt-generic'));
+    const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
+    const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
+    const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -355,7 +371,15 @@ export class ActionRunner {
       displayPlugin,
       netPlugin,
       pushToTalkPlugin,
-      voicePlugin
+      voicePlugin,
+      presenterPlugin,
+      officeCapturePlugin,
+      streamingExtraPlugin,
+      keylightPlugin,
+      mqttGenericPlugin,
+      dockerDevPlugin,
+      launchersExtraPlugin,
+      aiQuickPlugin
     );
 
     // Register all action handlers from native plugins
