@@ -46,6 +46,7 @@ import {
   WeatherPlugin,
   EmailPlugin,
   NotifyPlugin,
+  VoicePlugin,
   FlowControlPlugin,
   type NativePlugin
 } from './plugins';
@@ -278,6 +279,7 @@ export class ActionRunner {
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
     const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
+    const voicePlugin = new VoicePlugin(this.makePluginContext('voice'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -338,7 +340,8 @@ export class ActionRunner {
       profileAutoPlugin,
       weatherPlugin,
       emailPlugin,
-      notifyPlugin
+      notifyPlugin,
+      voicePlugin
     );
 
     // Register all action handlers from native plugins
@@ -743,12 +746,18 @@ export class ActionRunner {
     button: { id?: string; page_id?: string; pageId?: string; position?: number; data?: any } | any,
     ctx: ActionContext,
     opts: { canExecute?: (type: string) => boolean } = {},
-  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean }> {
+  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean; disabled?: boolean }> {
     const data = button?.data ?? button ?? {};
     const pressType = this.normalizePressType((ctx as any)?.pressType) ?? 'short';
     const buttonId = button?.id ?? (ctx as any)?.buttonId;
     const pageId = button?.page_id ?? button?.pageId ?? (ctx as any)?.pageId;
     const position = button?.position ?? (ctx as any)?.position;
+    // Mantenimiento: la tecla está desactivada sin borrarse (dry-run).
+    // No ejecuta nada ni escribe press logs; el llamante distingue por
+    // `disabled: true` (la UI atenúa la tecla en vez de ocultarla).
+    if (data && (data as any).disabled === true) {
+      return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, disabled: true, empty: true };
+    }
     const fullCtx: FlowContext = {
       ...(ctx as any),
       buttonId, pageId, position,
@@ -760,10 +769,12 @@ export class ActionRunner {
     let finalNodes = nodes;
     if (mode === 'alt' && pressType === 'short') {
       // `pressActions.click` manda si tiene contenido (espejo de `actions[]`).
+      // Las filas apagadas (`enabled: false`) no rotan: se filtran antes.
       const rawClick = (data as any)?.pressActions?.click
-      const actions = Array.isArray(rawClick) && rawClick.length
+      const all = Array.isArray(rawClick) && rawClick.length
         ? rawClick
         : (Array.isArray(data?.actions) ? data.actions : []);
+      const actions = all.filter((a: any) => (a as any)?.enabled !== false)
       if (!actions.length) {
         return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
       }

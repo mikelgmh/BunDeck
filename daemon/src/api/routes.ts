@@ -26,6 +26,7 @@ import { handleSystem } from './system';
 import { handleFiles } from './files';
 import { handleMcp } from './mcp';
 import { handleBackups } from './backups';
+import { handleGallery } from './gallery';
 import { handleStreamDeck } from './streamdeck';
 import { handleSessions } from './sessions';
 import { handleShortcuts } from './shortcuts';
@@ -57,6 +58,7 @@ const HANDLERS: ApiHandler[] = [
   handlePlugins, // incluye /marketplace y /plugins/* (excluye /plugins/actions del prefijo)
   handleMcp,
   handleBackups, // /api/v1/backups/* (export/validate/restore + progreso WS)
+  handleGallery, // /api/v1/gallery/* (plantillas demo instalables en 1 clic)
   handleStreamDeck, // /api/v1/streamdeck/* (detect/validate/import + progreso WS)
   handleSessions, // /api/v1/sessions/* + /api/v1/navigate (vistas por dispositivo)
   handleShortcuts, // /api/v1/shortcuts/* (atajos globales: trigger + lista)

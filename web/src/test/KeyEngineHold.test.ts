@@ -120,4 +120,18 @@ describe('useKeyEngine press/release físico (hold-to-mute)', () => {
     await engine.execKey(0, 'press')
     expect(remote).toEqual(['tick', 'tick', 'tick'])
   })
+
+  it('filas apagadas (enabled:false) se omiten en listas y reglas', async () => {
+    const { engine, remote } = makeEngine({
+      0: {
+        actions: [{ ...act('off'), enabled: false }, act('on')],
+        mode: 'seq',
+        rules: [
+          { id: 'r1', on: true, when: 'press', cond: '', then: [{ ...act('rule-off'), enabled: false }, act('rule-on')], else: [] },
+        ],
+      },
+    })
+    await engine.execKey(0, 'press')
+    expect(remote).toEqual(['on', 'rule-on'])
+  })
 })

@@ -10,6 +10,8 @@ export interface SharedAction {
   type: string
   pluginId?: string | null
   parameters?: Record<string, any>
+  /** Fila apagada desde el inspector: el motor la omite (`enabled: false`). */
+  enabled?: boolean
 }
 
 export interface SharedRule {
@@ -164,7 +166,10 @@ export function cleanAction(a: any): SharedAction {
     id: str(a?.id ?? Date.now().toString(), 48),
     type,
     pluginId: a?.pluginId == null ? null : str(a.pluginId, 64),
-    parameters: params
+    parameters: params,
+    // On/off por fila (ver KeyInspector): se conserva en exportar/importar
+    // para no re-encender filas apagadas en el round-trip.
+    ...(typeof a?.enabled === 'boolean' ? { enabled: a.enabled } : {}),
   }
 }
 

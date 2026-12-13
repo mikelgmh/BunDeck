@@ -35,7 +35,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -86,7 +86,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -138,7 +138,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -185,7 +185,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -254,6 +254,16 @@
           </div>
           <button class="bd-btn bd-pri" data-cy="bd-open-auto" @click="openAuto()"><SlidersHorizontal :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.configure') }}</button>
         </div>
+        <div class="bd-pauto-banner">
+          <div class="bd-pauto-info">
+            <div class="bd-tile"><LayoutGrid :size="20" stroke-width="1.75" aria-hidden="true" /></div>
+            <div>
+              <b>{{ t('bd.galleryBannerTitle') }}</b>
+              <p class="bd-cap" style="margin-top: 2px">{{ t('bd.galleryBannerHint') }}</p>
+            </div>
+          </div>
+          <button class="bd-btn bd-pri" data-cy="bd-open-gallery" @click="openGallery()"><LayoutGrid :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.galleryOpen') }}</button>
+        </div>
         <div v-for="p in profiles" :key="p.id" class="bd-pr">
           <div style="display: flex; align-items: center; gap: 8px; min-width: 0">
             <input
@@ -317,7 +327,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -365,6 +375,11 @@
             </div>
           </div>
         </section>
+        <BackupHistory
+          :api-base="apiBase()"
+          @notify="(msg) => emit('notify', msg)"
+          @restored="() => emit('backup-restored')"
+        />
       </template>
 
       <!-- Apariencia (funcional) -->
@@ -395,7 +410,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -498,7 +513,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -584,7 +599,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -611,6 +626,7 @@
           @rollback-plugin="(id) => emit('rollback-plugin', id)"
           @reload-plugin="(id) => emit('reload-plugin', id)"
           @check-plugin-updates="emit('check-plugin-updates')"
+          @open-settings="(id) => emit('open-plugin-settings', id)"
           @dismiss-install-progress="emit('dismiss-install-progress')"
           @notify="(msg) => emit('notify', msg)"
           @open-mcp-settings="section = 'mcp'"
@@ -645,7 +661,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -693,7 +709,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -734,7 +750,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -773,7 +789,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -846,7 +862,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -886,7 +902,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -929,7 +945,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -990,15 +1006,22 @@
     @notify="(msg) => emit('notify', msg)"
     @status-changed="emit('update-status-changed')"
   />
+  <GalleryDialog
+    ref="galleryDialog"
+    :api-base="apiBase()"
+    @notify="(msg) => emit('notify', msg)"
+    @installed="() => emit('gallery-installed')"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import {
-  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook, RefreshCw
+  SlidersHorizontal, Users, Paintbrush, Puzzle, Network, Command, Wrench, Info, Plus, AppWindow, Variable, Trash2, Smartphone, MonitorSmartphone, Database, Download, Upload, Import, ShieldAlert, Sparkles, ScrollText, Search, X, Webhook, RefreshCw, LayoutGrid
 } from 'lucide-vue-next'
 import PluginsPane, { type PluginsTab } from './PluginsPane.vue'
 import FactoryResetSection from './FactoryResetSection.vue'
+import BackupHistory from './BackupHistory.vue'
 // Paneles secundarios: chunks diferidos. PluginsPane queda estático porque
 // show('plugins') necesita setTab de forma síncrona tras nextTick.
 const McpPane = defineAsyncComponent(() => import('./McpPane.vue'))
@@ -1008,6 +1031,7 @@ const DiagnosticsPane = defineAsyncComponent(() => import('./DiagnosticsPane.vue
 const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog.vue'))
 const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
 const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
+const GalleryDialog = defineAsyncComponent(() => import('./GalleryDialog.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
   bdPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
@@ -1070,6 +1094,8 @@ interface Emits {
   (e: 'profile-duplicated', profileId: string): void
   (e: 'activate-profile', profileId: string): void
   (e: 'streamdeck-imported'): void
+  (e: 'backup-restored'): void
+  (e: 'gallery-installed'): void
   (e: 'notify', message: string, undo?: () => void): void
   (e: 'toggle-plugin', pluginId: string, on: boolean): void
   (e: 'remove-plugin', pluginId: string, name: string): void
@@ -1085,6 +1111,8 @@ interface Emits {
   (e: 'dismiss-install-progress'): void
   (e: 'open-welcome'): void
   (e: 'update-status-changed'): void
+  /** Reenvío: ajustes de un plugin (el shell abre el diálogo enfocado). */
+  (e: 'open-plugin-settings', pluginId: string): void
 }
 
 const props = defineProps<Props>()
@@ -1127,6 +1155,14 @@ const openSearch = () => {
 const closeSearch = () => {
   query.value = ''
   searchOpen.value = false
+}
+const onSearchEscape = (e: KeyboardEvent) => {
+  // Primer Esc: solo repliega la búsqueda (sin cerrar el diálogo). Si ya
+  // está replegada y vacía, burbujea al <dialog> y Esc cierra (cancel nativo).
+  if (query.value || searchOpen.value) {
+    e.stopPropagation()
+    closeSearch()
+  }
 }
 const clearOrCollapse = () => {
   if (query.value) query.value = ''
@@ -1537,6 +1573,19 @@ const openAuto = (focusProfileId?: string) => {
   const attempt = () => {
     if (autoDialog.value?.show) {
       autoDialog.value.show(focusProfileId)
+      return
+    }
+    if (--tries > 0) nextTick(attempt)
+  }
+  attempt()
+}
+// Galería de plantillas demo (1 clic): mismo reintento que autoDialog.
+const galleryDialog = ref<InstanceType<typeof GalleryDialog> | null>(null)
+const openGallery = () => {
+  let tries = 5
+  const attempt = () => {
+    if (galleryDialog.value?.show) {
+      void galleryDialog.value.show()
       return
     }
     if (--tries > 0) nextTick(attempt)

@@ -48,6 +48,7 @@ import { TapoPlugin } from './tapo.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
 import { NotifyPlugin } from './notify.plugin'
+import { VoicePlugin } from './voice.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -116,6 +117,7 @@ export function getNativeManifests(): any[] {
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
     new NotifyPlugin(noop),
+    new VoicePlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -174,5 +176,6 @@ export {
     TapoPlugin,
     WeatherPlugin,
     EmailPlugin,
-    NotifyPlugin
+    NotifyPlugin,
+    VoicePlugin
 }

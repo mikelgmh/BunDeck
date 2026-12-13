@@ -48,17 +48,19 @@ describe('press/release físico (hold-to-mute, REQUIREMENTS §14.2)', () => {
     expect(m.pressActions.release.map((x: any) => x.type)).toEqual(['r'])
   })
 
-  it('cleanKey conserva press/release y reglas touch + op', () => {
+  it('cleanKey conserva press/release, reglas touch + op y filas apagadas (enabled)', () => {
     const key = cleanKey({
       label: 'T',
       actions: [a('shell')],
-      pressActions: { click: [a('shell')], press: [a('down')], release: [a('up')] },
-      rules: [{ on: true, when: 'touch-start', op: 'wait-until', cond: 'x > 1', timeoutMs: 500, then: [a('w')], else: [] }],
+      pressActions: { click: [{ ...a('shell'), enabled: false }], press: [a('down')], release: [a('up')] },
+      rules: [{ on: true, when: 'touch-start', op: 'wait-until', cond: 'x > 1', timeoutMs: 500, then: [{ ...a('w'), enabled: false }], else: [] }],
     })
+    expect(key.pressActions?.click?.[0]).toMatchObject({ type: 'shell', enabled: false })
     expect(key.pressActions?.press?.map((x) => x.type)).toEqual(['down'])
     expect(key.pressActions?.release?.map((x) => x.type)).toEqual(['up'])
     expect(key.rules?.[0]?.when).toBe('touch-start')
     expect((key.rules?.[0] as any)?.op).toBe('wait-until')
+    expect(key.rules?.[0]?.then?.[0]).toMatchObject({ enabled: false })
   })
 
   it('presentation: nuevas acciones de control resuelven componente', () => {
@@ -72,6 +74,10 @@ describe('press/release físico (hold-to-mute, REQUIREMENTS §14.2)', () => {
     expect(controlComponentOf('flow.loop')).toBe('workflow-control')
     expect(controlComponentOf('flow.try-catch')).toBe('workflow-control')
     expect(controlComponentOf('obs.scene-preview')).toBe('stream-studio')
+    expect(controlComponentOf('flow.counter')).toBe('workflow-control')
+    expect(controlComponentOf('flow.random')).toBe('workflow-control')
+    expect(controlComponentOf('flow.cycle')).toBe('workflow-control')
+    expect(controlComponentOf('voice.speak-clipboard')).toBe('workflow-control')
     expect(isControlAction({ type: 'clipboard.search' })).toBe(true)
   })
 })

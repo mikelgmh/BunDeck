@@ -90,6 +90,40 @@
             @input="$emit('update-widget', selected.id, { buttonPosition: ($event.target as HTMLInputElement).value === '' ? null : +($event.target as HTMLInputElement).value })"
           />
         </div>
+        <!-- Aspecto de la tecla (misma pintura que uso/móvil: DeckWidgetView). -->
+        <div v-if="selected.kind === 'action'" class="bd-fld">
+          <label class="bd-lb" for="bd-dw-fontsize">{{ t('buttonEditor.fontSize') }}</label>
+          <input
+            id="bd-dw-fontsize"
+            type="number"
+            class="bd-inp"
+            min="8"
+            max="48"
+            :value="selected.fontSize ?? 14"
+            data-cy="bd-deck-widget-fontsize"
+            @input="$emit('update-widget', selected.id, { fontSize: Math.min(48, Math.max(8, Math.round(+($event.target as HTMLInputElement).value) || 14)) })"
+          />
+          <div class="bd-r2">
+            <label class="bd-lb" for="bd-dw-bg">{{ t('buttonEditor.backgroundColor') }}</label>
+            <input
+              id="bd-dw-bg"
+              type="color"
+              class="bd-inp"
+              :value="selected.bg ?? '#1b232b'"
+              data-cy="bd-deck-widget-bg"
+              @input="$emit('update-widget', selected.id, { bg: ($event.target as HTMLInputElement).value })"
+            />
+            <label class="bd-lb" for="bd-dw-color">{{ t('buttonEditor.textColor') }}</label>
+            <input
+              id="bd-dw-color"
+              type="color"
+              class="bd-inp"
+              :value="selected.color ?? '#e8edf2'"
+              data-cy="bd-deck-widget-color"
+              @input="$emit('update-widget', selected.id, { color: ($event.target as HTMLInputElement).value })"
+            />
+          </div>
+        </div>
         <div v-if="selected.kind === 'slider'" class="bd-fld">
           <label class="bd-lb" for="bd-dw-var">{{ t('bd.varName') }}</label>
           <input
@@ -142,6 +176,7 @@
         @widget-press="(w) => $emit('widget-press', w)"
         @widget-select="(id) => $emit('widget-select', id)"
         @widget-move="(id, x, y) => $emit('widget-move', id, x, y)"
+        @widget-duplicate="(id) => $emit('widget-duplicate', id)"
         @resize-widget="(id, w, h) => $emit('resize-widget', id, w, h)"
         @remove-widget="(id) => $emit('remove-widget', id)"
         @resize-layout="(c, r) => $emit('resize-layout', c, r)"
@@ -177,6 +212,7 @@ interface Emits {
   (e: 'widget-press', widget: DeckWidget): void
   (e: 'widget-select', id: string | null): void
   (e: 'widget-move', id: string, x: number, y: number): void
+  (e: 'widget-duplicate', id: string): void
   (e: 'resize-widget', id: string, w: number, h: number): void
   (e: 'remove-widget', id: string): void
   (e: 'resize-layout', cols: number, rows: number): void

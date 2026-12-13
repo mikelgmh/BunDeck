@@ -81,6 +81,9 @@ export function createKeyEngine(deps: EngineDeps) {
   }
 
   async function perform(o: any, ctx: Record<string, any>): Promise<void> {
+    // Fila apagada desde el inspector (`enabled: false`): se omite en la
+    // pulsación real. "Probar" la ejecuta igual (gesto explícito por fila).
+    if ((o as any)?.enabled === false) return
     const E = env()
     const t0 = Date.now()
     let localType: string | null =
@@ -240,6 +243,8 @@ export function createKeyEngine(deps: EngineDeps) {
   async function execKey(pos: number, trigger: Trigger = 'press'): Promise<void> {
     const K = deps.getExecData(pos)
     if (!K) return
+    // Mantenimiento: la tecla en dry-run no ejecuta nada (ni local ni remoto).
+    if ((K as any)?.disabled === true) return
     // Un long consume el tap pendiente (no debe caer después un click).
     if (trigger === 'long') cancelTap(pos)
     const rules = Array.isArray(K.rules) ? K.rules : []

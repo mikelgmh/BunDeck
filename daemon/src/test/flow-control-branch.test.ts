@@ -33,10 +33,10 @@ function makePlugin(initial: Record<string, any> = {}) {
 }
 
 describe('FlowControlPlugin ramas visibles', () => {
-    it('manifiesto v1.1.0 con las 4 acciones nuevas', () => {
+    it('manifiesto v1.2.0 con las 4 acciones nuevas (más counter/random/cycle de develop)', () => {
         const { plugin } = makePlugin()
         const m = plugin.getManifest()
-        expect(m.version).toBe('1.1.0')
+        expect(m.version).toBe('1.2.0')
         const ids = m.actions.map((a: any) => a.id)
         for (const id of ['if-else', 'wait-until', 'loop', 'try-catch']) expect(ids).toContain(id)
         const byId = Object.fromEntries(m.actions.map((a: any) => [a.id, a]))

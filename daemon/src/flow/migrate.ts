@@ -123,8 +123,9 @@ export function legacyActionToNode(a: LegacyAction): FlowNode {
 
 function ruleToNode(r: LegacyRule): FlowNode | null {
   if (!r || r.on === false) return null;
-  const then = (r.then ?? []).map(legacyActionToNode);
-  const els = (r.else ?? []).map(legacyActionToNode);
+  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  const then = (r.then ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
+  const els = (r.else ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
   const op = r.op ?? 'if';
   if (op === 'wait-until') {
     const cond = (r.cond ?? '').trim();
@@ -178,13 +179,16 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
   const rules: LegacyRule[] = Array.isArray(data?.rules) ? data.rules : [];
   const mode = data?.mode ?? 'seq';
   const nodes: FlowNode[] = [];
+  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  const isOn = (a: any): boolean => (a as any)?.enabled !== false;
 
   // Acciones base: solo pertenecen a su pressType (igual que el cliente).
   if (kindActs.length) {
+    const onActs = kindActs.filter(isOn);
     if (mode === 'par') {
-      nodes.push({ kind: 'parallel', branches: kindActs.map((a) => [legacyActionToNode(a)]) });
+      nodes.push({ kind: 'parallel', branches: onActs.map((a) => [legacyActionToNode(a)]) });
     } else if (mode !== 'alt' || pressType !== 'short') {
-      for (const a of kindActs) nodes.push(legacyActionToNode(a));
+      for (const a of onActs) nodes.push(legacyActionToNode(a));
     }
     // mode 'alt': lo resuelve el runner (rotación persistente) solo en
     // 'short'. Aquí no se expande; ver executeButtonFlow.
