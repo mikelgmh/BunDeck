@@ -10,6 +10,7 @@
       <button
         data-swapy-handle
         class="btn btn-ghost btn-xs px-1 cursor-grab active:cursor-grabbing hover:bg-base-content/10"
+        :data-cy="`bd-action-drag-${action.id ?? index}`"
         :title="t('bd.actionReorder')"
         :aria-label="t('bd.actionReorder')"
       >
