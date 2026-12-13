@@ -1,0 +1,135 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import SmartHomeControl from '../components/bundeck/widgets/SmartHomeControl.vue'
+import { controlComponentOf } from '../composables/useActionPresentation'
+import { executeWidgetAction } from '../composables/useWidgetAction'
+import { useI18nStore } from '../composables/useI18n'
+
+vi.mock('../composables/useWidgetAction', () => ({ executeWidgetAction: vi.fn() }))
+
+const execute = vi.mocked(executeWidgetAction)
+
+describe('SmartHomeControl LAN (wled)', () => {
+  beforeEach(() => {
+    execute.mockReset()
+    execute.mockResolvedValue({ result: { success: true } })
+    useI18nStore().setLocale('en')
+  })
+
+  it('maps every WLED action to the smart-home component', () => {
+    for (const type of [
+      'wled.power',
+      'wled.brightness',
+      'wled.color',
+      'wled.preset',
+      'wled.effect',
+      'wled.segment',
+      'wled.status',
+    ]) {
+      expect(controlComponentOf(type)).toBe('smart-home')
+    }
+  })
+
+  it('sends WLED on/off through the power action without leaking the host', async () => {
+    const wrapper = mount(SmartHomeControl, {
+      props: {
+        action: { type: 'wled.power', parameters: { host: '192.168.1.50', action: 'toggle' } },
+        apiBase: '',
+      },
+    })
+    await flushPromises()
+    const buttons = wrapper.findAll('.button-row button')
+    expect(buttons.length).toBeGreaterThanOrEqual(2)
+    await buttons[0].trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.power', {
+      host: '192.168.1.50',
+      port: undefined,
+      action: 'on',
+    })
+    await buttons[1].trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.power', {
+      host: '192.168.1.50',
+      port: undefined,
+      action: 'off',
+    })
+    wrapper.unmount()
+  })
+
+  it('applies WLED brightness, color, effect and preset from the panel', async () => {
+    const wrapper = mount(SmartHomeControl, {
+      props: {
+        action: { type: 'wled.power', parameters: { host: '192.168.1.50' } },
+        apiBase: '',
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[aria-label="Target light brightness"]').setValue('72')
+    await wrapper.get('[aria-label="Target light brightness"]').trigger('change')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.brightness', {
+      host: '192.168.1.50',
+      port: undefined,
+      brightness: 72,
+    })
+
+    await wrapper.get('[aria-label="Target light color"]').setValue('#ff8800')
+    await wrapper.findAll('.action-button')[0].trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.color', {
+      host: '192.168.1.50',
+      port: undefined,
+      colorHex: '#ff8800',
+    })
+
+    await wrapper.get('[aria-label="Effect id"]').setValue('9')
+    await wrapper.findAll('.action-button')[1].trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.effect', {
+      host: '192.168.1.50',
+      port: undefined,
+      effectId: 9,
+    })
+
+    await wrapper.get('[aria-label="Preset id"]').setValue('4')
+    await wrapper.findAll('.action-button')[2].trigger('click')
+    await flushPromises()
+    expect(execute).toHaveBeenLastCalledWith('', 'wled.preset', {
+      host: '192.168.1.50',
+      port: undefined,
+      presetId: 4,
+    })
+    wrapper.unmount()
+  })
+
+  it('shows NeedsConfig without executing when the host is missing', async () => {
+    const wrapper = mount(SmartHomeControl, {
+      props: { action: { type: 'wled.power', parameters: {} }, apiBase: '' },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-needs-config"]').exists()).toBe(true)
+    expect(execute).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('localizes headings per locale', async () => {
+    useI18nStore().setLocale('es')
+    const es = mount(SmartHomeControl, {
+      props: { action: { type: 'wled.power', parameters: { host: '192.168.1.50' } }, apiBase: '' },
+    })
+    await flushPromises()
+    expect(es.text()).toContain('Tira WLED')
+    expect(es.text()).toContain('Control de WLED')
+    es.unmount()
+
+    useI18nStore().setLocale('en')
+    const en = mount(SmartHomeControl, {
+      props: { action: { type: 'wled.power', parameters: { host: '192.168.1.50' } }, apiBase: '' },
+    })
+    await flushPromises()
+    expect(en.text()).toContain('WLED Strip')
+    en.unmount()
+  })
+})

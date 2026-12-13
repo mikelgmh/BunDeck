@@ -208,6 +208,34 @@
       <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTuyaWhite"><Sun :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyWhite }}</span></button>
     </template>
 
+    <!-- WLED: on-off + brightness slider + color card + effect selector. -->
+    <template v-else-if="isWled">
+      <div class="button-row" role="group" :aria-label="copy.lightControls">
+        <button type="button" :disabled="readonly || busy" @click="lanPower('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="lanPower('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
+        <button v-if="isWled" class="only-m-plus" type="button" :disabled="readonly || busy" @click="lanPower('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
+      </div>
+      <label v-if="lanHasBrightness" class="field only-m-plus">
+        <span>{{ copy.brightnessTarget }} <output>{{ lanBrightness }}%</output></span>
+        <input v-model.number="lanBrightness" type="range" min="1" max="100" step="1" :disabled="readonly || busy" :aria-label="copy.targetLightBrightness" @change="lanApplyBrightness" />
+      </label>
+      <label v-if="isWled" class="field only-m-plus color-field">
+        <span>{{ copy.targetColor }}</span>
+        <input v-model="lanColorHex" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" />
+      </label>
+      <button v-if="isWled" class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="lanApplyColor"><Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyColor }}</span></button>
+      <label v-if="isWled" class="field only-m-plus">
+        <span>{{ copy.effectId }}</span>
+        <input v-model.number="lanEffectId" type="number" min="0" max="255" step="1" :disabled="readonly || busy" :aria-label="copy.effectId" />
+      </label>
+      <button v-if="isWled" class="action-button only-m-plus" type="button" :disabled="readonly || busy || lanEffectId === ''" @click="lanApplyEffect"><Sparkles :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyEffect }}</span></button>
+      <label v-if="isWled" class="field only-m-plus">
+        <span>{{ copy.presetId }}</span>
+        <input v-model.number="lanPresetId" type="number" min="1" max="250" step="1" :disabled="readonly || busy" :aria-label="copy.presetId" />
+      </label>
+      <button v-if="isWled" class="action-button only-m-plus" type="button" :disabled="readonly || busy || lanPresetId === ''" @click="lanApplyPreset"><Bookmark :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyPreset }}</span></button>
+    </template>
+
     <!-- Fuego-ciego (Hue/Govee): sin estado en vivo, 1-2 botones en pequeño. -->
     <template v-else-if="isLightToggle">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
@@ -274,7 +302,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  Activity, ArrowDown, ArrowUp, DoorOpen, House, Lightbulb, Lock, LockOpen,
+  Activity, ArrowDown, ArrowUp, Bookmark, DoorOpen, House, Lightbulb, Lock, LockOpen,
   MapPin, Palette, Play, Pointer, Power, PowerOff, Pause,
   RefreshCw, SkipBack, SkipForward, Sparkles, Square, Sun, Thermometer, TriangleAlert, Zap,
 } from 'lucide-vue-next'
@@ -305,6 +333,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hue: 'Philips Hue',
   govee: 'Luz Govee',
   tuya: 'Luz Tuya',
+  wled: 'Tira WLED',
   smartHome: 'Hogar inteligente',
   lightsList: 'Luces Hue',
   lightsListLabel: 'Luces del puente Hue',
@@ -312,6 +341,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hueSubtitle: 'Control del puente Hue',
   goveeSubtitle: 'Control de Govee en la nube',
   tuyaSubtitle: 'Control de Tuya en la nube',
+  wledSubtitle: 'Control de WLED',
   deviceSubtitle: 'Control del dispositivo',
   refreshState: 'Actualizar estado de Home Assistant',
   refreshLights: 'Actualizar lista de luces',
@@ -325,6 +355,10 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   applyBrightness: 'Aplicar brillo',
   whiteTemperature: 'Temperatura de blanco',
   applyWhite: 'Aplicar blanco',
+  effectId: 'ID de efecto',
+  applyEffect: 'Aplicar efecto',
+  presetId: 'ID de preset',
+  applyPreset: 'Aplicar preset',
   coverControls: 'Controles de persiana',
   open: 'Abrir',
   stop: 'Detener',
@@ -395,6 +429,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hue: 'Philips Hue',
   govee: 'Govee light',
   tuya: 'Tuya light',
+  wled: 'WLED Strip',
   smartHome: 'Smart home',
   lightsList: 'Hue lights',
   lightsListLabel: 'Hue Bridge lights',
@@ -402,6 +437,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hueSubtitle: 'Hue Bridge control',
   goveeSubtitle: 'Govee cloud control',
   tuyaSubtitle: 'Tuya cloud control',
+  wledSubtitle: 'WLED control',
   deviceSubtitle: 'Device control',
   refreshState: 'Refresh Home Assistant state',
   refreshLights: 'Refresh light list',
@@ -415,6 +451,10 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   applyBrightness: 'Apply brightness',
   whiteTemperature: 'White temperature',
   applyWhite: 'Apply white',
+  effectId: 'Effect id',
+  applyEffect: 'Apply effect',
+  presetId: 'Preset id',
+  applyPreset: 'Apply preset',
   coverControls: 'Cover controls',
   open: 'Open',
   stop: 'Stop',
@@ -484,6 +524,8 @@ const isHa = computed(() => pluginId.value === 'homeassistant')
 const isHue = computed(() => pluginId.value === 'hue-extra')
 const isGovee = computed(() => pluginId.value === 'govee')
 const isTuya = computed(() => pluginId.value === 'tuya')
+const isWled = computed(() => pluginId.value === 'wled')
+const lanHasBrightness = computed(() => isWled.value)
 const isHueList = computed(() => isHue.value && actionId.value === 'lights-list')
 const isLightToggle = computed(() => (isHue.value || isGovee.value) && actionId.value === 'toggle')
 const isBrightness = computed(() => (isHue.value || isGovee.value) && actionId.value === 'brightness')
@@ -529,13 +571,14 @@ const isConfigured = computed(() => {
     return target
   }
   if (isTuya.value) return String(params.value.deviceId ?? '').trim().length > 0
+  if (isWled.value) return String(params.value.host ?? '').trim().length > 0
   return true
 })
 
 const canReadHa = computed(() => isHa.value && actionId.value !== 'climate-set')
 const showHeroReading = computed(() => !isHueList.value && isHa.value && hasState.value)
 const heroLabel = computed(() => isSensor.value ? copy.value.latestReading : copy.value.latestHaState)
-const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : copy.value.smartHome)
+const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : isWled.value ? copy.value.wled : copy.value.smartHome)
 const subtitle = computed(() => {
   if (isHueList.value) return copy.value.hueSubtitle
   if (isHa.value) return entityId.value || copy.value.haEntity
@@ -549,6 +592,10 @@ const subtitle = computed(() => {
   if (isTuya.value) {
     const target = String(params.value.deviceId ?? '')
     return target ? `${copy.value.tuyaSubtitle} · ${target}` : copy.value.tuyaSubtitle
+  }
+  if (isWled.value) {
+    const target = String(params.value.host ?? '')
+    return target ? `${copy.value.wledSubtitle} · ${target}` : copy.value.wledSubtitle
   }
   return copy.value.deviceSubtitle
 })
@@ -579,6 +626,10 @@ const goveeColor = ref(rgbToHex(params.value.red, params.value.green, params.val
 const tuyaBrightness = ref(Number(params.value.brightness ?? 80))
 const tuyaTemperature = ref(Number(params.value.temperature ?? 500))
 const tuyaColorHex = ref(initialTuyaHex(params.value))
+const lanBrightness = ref(Number(params.value.brightness ?? 80))
+const lanColorHex = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.colorHex ?? '')) ? String(params.value.colorHex) : '#ffffff')
+const lanEffectId = ref(params.value.effectId ?? '')
+const lanPresetId = ref(params.value.presetId ?? '')
 
 function initialTuyaHex(p: Record<string, any>): string {
   const direct = String(p?.colorHex ?? '')
@@ -813,6 +864,36 @@ function setTuyaTemperature() {
 
 function activateScene() {
   return perform(() => execute())
+}
+
+function lanHostParams(extra: Record<string, any> = {}) {
+  const { host, port } = params.value as any
+  return { host, port, ...extra }
+}
+
+function lanPower(state: 'on' | 'off' | 'toggle') {
+  if (isWled.value) return perform(() => execute('wled.power', lanHostParams({ action: state })))
+  return perform(() => execute(props.action.type, { ...params.value, action: state }))
+}
+
+function lanApplyBrightness() {
+  const value = Math.max(1, Math.min(100, Math.round(Number(lanBrightness.value))))
+  if (isWled.value) {
+    return perform(() => execute('wled.brightness', lanHostParams({ brightness: value })), copy.value.brightnessAccepted)
+  }
+  return perform(() => execute(props.action.type, { ...params.value, action: 'brightness', brightness: value }), copy.value.brightnessAccepted)
+}
+
+function lanApplyColor() {
+  return perform(() => execute('wled.color', lanHostParams({ colorHex: lanColorHex.value })), copy.value.colorAccepted)
+}
+
+function lanApplyEffect() {
+  return perform(() => execute('wled.effect', lanHostParams({ effectId: Math.round(Number(lanEffectId.value)) })))
+}
+
+function lanApplyPreset() {
+  return perform(() => execute('wled.preset', lanHostParams({ presetId: Math.round(Number(lanPresetId.value)) })))
 }
 
 /**
