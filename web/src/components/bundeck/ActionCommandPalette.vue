@@ -85,7 +85,7 @@ import { intentTypesFor, matchesActionQueryWithIntent } from '../../composables/
 import { LOCAL_ACTIONS } from '../../composables/useKeyEngine'
 
 const { t } = useI18nStore()
-const { currentLocale, localizeActionField } = usePluginLocale()
+const { currentLocale, localizeActionField, localizeManifestField } = usePluginLocale()
 
 interface Props {
   plugins: any[]
@@ -143,7 +143,7 @@ const all = computed(() => {
   for (const entry of props.plugins ?? []) {
     const [pid, pdata] = entry
     seen.add(pid)
-    const group = pdata?.manifest?.name ?? manifestOf(pid)?.name ?? pid
+    const group = localizeManifestField(pdata?.manifest ?? manifestOf(pid), 'name', currentLocale.value, pdata?.manifest?.name ?? manifestOf(pid)?.name ?? pid)
     const disabled = isDisabled(pid)
     for (const [aid, adata] of pdata?.actions ?? []) {
       if ((adata as any)?.hidden === true) continue
@@ -166,7 +166,7 @@ const all = computed(() => {
     const manifest = (d as any)?.manifest
     const actions = Array.isArray(manifest?.actions) ? manifest.actions : []
     if (!actions.length) continue
-    const group = manifest?.name ?? pid
+    const group = localizeManifestField(manifest, 'name', currentLocale.value, manifest?.name ?? pid)
     for (const adata of actions) {
       const aid = (adata as any)?.id
       if (typeof aid !== 'string' || !aid) continue

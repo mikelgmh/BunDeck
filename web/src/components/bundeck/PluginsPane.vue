@@ -172,8 +172,10 @@ import * as LucideIcons from 'lucide-vue-next'
 import { simpleIcon } from '../../composables/useSimpleIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import PluginCatalog from './PluginCatalog.vue'
+import { usePluginLocale } from '../../composables/usePluginLocale'
 
 const { t } = useI18nStore()
+const { currentLocale, localizeManifestField } = usePluginLocale()
 
 export type PluginsTab = 'inst' | 'gh' | 'ai' | 'cat'
 
@@ -228,7 +230,7 @@ const installed = computed(() => {
     const builtin = p.sourceType === 'builtin' && !overridden
     return {
       id: p.id,
-      name: p.name ?? p.id,
+      name: localizeManifestField(p.manifest, 'name', currentLocale.value, p.name ?? p.id),
       version: p.version ?? '?',
       by: p.author ?? '',
       actions: p.actionsCount ?? 0,
