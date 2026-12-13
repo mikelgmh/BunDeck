@@ -348,6 +348,9 @@
             :row="selectedButton !== null ? Math.floor(selectedButton / gridCols) : 0"
             :col="selectedButton !== null ? selectedButton % gridCols : 0"
             :button-config="buttonConfig"
+            :button-id="selectedButton !== null ? (getButton(selectedButton)?.id ?? null) : null"
+            :can-undo="keyCanUndo"
+            :can-redo="keyCanRedo"
             :plugins="plugins"
             :available-pages="availablePages"
             :profile-name="currentProfile?.name ?? ''"
@@ -361,6 +364,12 @@
             @focus-library="focusLibrary"
             @open-palette="(path) => openPalette(path)"
             @test="onTest"
+            @toggle-disabled="onToggleDisabled"
+            @copy-key="onCopyKey"
+            @paste-key="onPasteKey"
+            @duplicate-key="onDuplicateKey"
+            @undo="onUndoKey"
+            @redo="onRedoKey"
             @clear="onClearKey"
             @export-key="openExport(selectedButton ?? undefined)"
             @import-key="openImport(selectedButton ?? undefined)"
@@ -532,6 +541,8 @@
       @activate-profile="(id) => handleAutoActivate(id)"
       @update-status-changed="refreshUpdateBadge"
       @streamdeck-imported="() => loadProfiles().catch(() => {})"
+      @backup-restored="() => loadProfiles().catch(() => {})"
+      @gallery-installed="() => loadProfiles().catch(() => {})"
       @toggle-plugin="onTogglePlugin"
       @remove-plugin="(id, name) => onRemovePlugin(id, name)"
       @install-file="onInstallFile"
@@ -671,6 +682,12 @@
       <span>{{ bdToast.message }}</span>
       <button v-if="bdToast.undo" @click="doUndo">{{ t('bd.undo') }}</button>
     </div>
+    <div v-if="sdDropActive" class="bd-drop-veil" data-cy="bd-sd-drop-overlay" aria-hidden="true">
+      <div class="bd-drop-veil__card">
+        <h2>{{ t('bd.sdDropTitle') }}</h2>
+        <p>{{ t('bd.sdDropHint') }}</p>
+      </div>
+    </div>
     <!-- Velo de inactividad (web/remotos): opacidad según minutos de reposo. -->
     <BdIdleVeil />
     </template>
@@ -696,6 +713,9 @@ import { planFreeCell, clampDropCell, gridResizeFits } from '../../composables/u
 import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
+import {
+  importStreamDeckFile, extractProfileFiles, hasFileDrag, summarizeImportPlan,
+} from '../../composables/useStreamDeckImport'
 import { createKeyEngine, keyUsedVars } from '../../composables/useKeyEngine'
 import { loadUnassignedToastPref, shouldShowUnassignedToast, keypadPageKeys } from '../../composables/useKeypads'
 import {
@@ -719,6 +739,14 @@ import {
   type PressKind,
 } from '../../composables/usePressActions'
 import { applySingleActionDefaults } from '../../composables/useActionDefaults'
+import { isButtonDisabled } from '../../utils/buttonState'
+import {
+  ButtonHistory,
+  cloneButtonData,
+  copyButtonToClipboard,
+  hasClipboard,
+  takeClipboardCopy,
+} from '../../composables/useButtonHistory'
 import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSettings'
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
@@ -2166,6 +2194,192 @@ const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
 }
+/** Mantenimiento: desactiva la tecla sin borrarla (dry-run reversible). */
+const onToggleDisabled = async () => {
+  if (selectedButton.value === null || !getButton(selectedButton.value)) return
+  onUpdateField('disabled', !isButtonDisabled(buttonConfig.value))
+  await saveButtonConfig()
+}
+
+// ---- Historial + portapapeles de teclas (deshacer/rehacer/copiar/pegar/duplicar) ----
+const keyHistory = new ButtonHistory()
+const historyEpoch = ref(0)
+const keyCanUndo = computed(() => (historyEpoch.value, keyHistory.canUndo()))
+const keyCanRedo = computed(() => (historyEpoch.value, keyHistory.canRedo()))
+const refreshHistoryFlags = () => {
+  historyEpoch.value++
+}
+// Punto limpio al cambiar de tecla o de página: el draft recién cargado.
+watch([selectedButton, currentPage], () => {
+  keyHistory.reset(buttonConfig.value)
+  refreshHistoryFlags()
+})
+// Cada edición confirmada (bumpConfigVersion) empuja un snapshot.
+watch(buttonConfigVersion, () => {
+  keyHistory.push(buttonConfig.value)
+  refreshHistoryFlags()
+})
+const onUndoKey = async () => {
+  const prev = keyHistory.undo(buttonConfig.value)
+  if (prev === null) return
+  buttonConfig.value = prev
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyUndone'))
+}
+const onRedoKey = async () => {
+  const next = keyHistory.redo(buttonConfig.value)
+  if (next === null) return
+  buttonConfig.value = next
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyRedone'))
+}
+const onCopyKey = () => {
+  if (selectedButton.value === null) {
+    bdShowToast(t('bd.selectKeyFirst'))
+    return
+  }
+  copyButtonToClipboard(buttonConfig.value, String(buttonConfig.value?.label ?? ''))
+  bdShowToast(t('bd.keyCopied'))
+}
+const onPasteKey = async () => {
+  if (!hasClipboard()) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (selectedButton.value === null || !currentPage.value) {
+    bdShowToast(t('bd.selectKeyFirst'))
+    return
+  }
+  const snapshot = cloneButtonData(buttonConfig.value)
+  buttonConfig.value = takeClipboardCopy()
+  keyHistory.push(buttonConfig.value)
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyPasted'), async () => {
+    // El pegado sobre un hueco vacío creó el botón: restaurar el borrador
+    // vacío lo borra (saveButtonConfig elimina sin contenido).
+    buttonConfig.value = snapshot
+    keyHistory.push(buttonConfig.value)
+    refreshHistoryFlags()
+    await saveButtonConfig()
+  })
+}
+const onDuplicateKey = async () => {
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (!currentPage.value) return
+  const source = selectedButton.value !== null ? cloneButtonData(buttonConfig.value) : takeClipboardCopy()
+  if (!source) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  const total = Math.max(1, (gridCols.value || 0) * (gridRows.value || 0))
+  const occupied = new Set(currentButtons.value.map((b) => b.position))
+  let free = -1
+  for (let i = 0; i < total; i++) {
+    if (!occupied.has(i)) {
+      free = i
+      break
+    }
+  }
+  if (free < 0) {
+    bdShowToast(t('bd.noFreeSlot'))
+    return
+  }
+  try {
+    const created = await apiRequest('/buttons', {
+      method: 'POST',
+      body: JSON.stringify({ page_id: currentPage.value.id, position: free, data: source }),
+    })
+    currentButtons.value.push(created)
+    bdShowToast(t('bd.keyDuplicated'), async () => {
+      try {
+        await apiRequest(`/buttons/${created.id}`, { method: 'DELETE', body: JSON.stringify({}) })
+        const idx = currentButtons.value.findIndex((b) => b.id === created.id)
+        if (idx > -1) currentButtons.value.splice(idx, 1)
+      } catch { /* mejor esfuerzo */ }
+    })
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+  }
+}
+/** Arrastre de .streamDeckProfile sobre la app: suelta para importar (perfil nuevo). */
+const sdDropActive = ref(false)
+let sdDropDepth = 0
+const onSdDragEnter = (e: DragEvent) => {
+  if (kiosk.value || !hasFileDrag(e)) return
+  e.preventDefault()
+  sdDropDepth++
+  sdDropActive.value = true
+}
+const onSdDragOver = (e: DragEvent) => {
+  if (sdDropActive.value) e.preventDefault()
+}
+const onSdDragLeave = (e: DragEvent) => {
+  if (!sdDropActive.value) return
+  sdDropDepth = Math.max(0, sdDropDepth - 1)
+  if (sdDropDepth === 0) sdDropActive.value = false
+}
+const onSdDrop = async (e: DragEvent) => {
+  sdDropDepth = 0
+  sdDropActive.value = false
+  if (kiosk.value) return
+  const files = extractProfileFiles(e.dataTransfer?.files)
+  if (!files.length) return
+  e.preventDefault()
+  for (const f of files) {
+    try {
+      const r = await importStreamDeckFile(API_BASE.value, f)
+      const sum = summarizeImportPlan(r)
+      bdShowToast(`${t('bd.sdImported', { name: r.profileName ?? r.name })} (${sum.native + sum.bridge}/${sum.total})`)
+    } catch (err) {
+      bdShowToast(`${t('bd.sdImportFailed')}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+  await loadProfiles().catch(() => {})
+}
+/** Atajos de edición (solo fuera de campos de texto): Ctrl+Z/Y/C/V/D. */
+const onEditKeys = (e: KeyboardEvent): boolean => {
+  if (mode.value !== 'edit' || !e.ctrlKey || e.metaKey || e.altKey) return false
+  const el = e.target as HTMLElement | null
+  if (el && typeof (el as any).closest === 'function' && el.closest('input, textarea, select, [contenteditable="true"]')) return false
+  if (selectedButton.value === null) return false
+  const k = (e.key || '').toLowerCase()
+  if (k === 'z' && !e.shiftKey) {
+    e.preventDefault()
+    void onUndoKey()
+    return true
+  }
+  if (k === 'y' || (k === 'z' && e.shiftKey)) {
+    e.preventDefault()
+    void onRedoKey()
+    return true
+  }
+  if (k === 'c') {
+    e.preventDefault()
+    onCopyKey()
+    return true
+  }
+  if (k === 'v') {
+    e.preventDefault()
+    void onPasteKey()
+    return true
+  }
+  if (k === 'd') {
+    e.preventDefault()
+    void onDuplicateKey()
+    return true
+  }
+  return false
+}
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return
   const snapshot = JSON.parse(JSON.stringify(buttonConfig.value))
@@ -3444,6 +3658,7 @@ watch(
 )
 
 const onKeyDown = (event: KeyboardEvent) => {
+  if (onEditKeys(event)) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     const anyDialog = document.querySelector('dialog[open]')
@@ -3573,6 +3788,10 @@ onMounted(async () => {
     /* RTC opcional */
   }
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('dragenter', onSdDragEnter)
+  window.addEventListener('dragover', onSdDragOver)
+  window.addEventListener('dragleave', onSdDragLeave)
+  window.addEventListener('drop', onSdDrop)
   document.addEventListener('click', onDocClickHeader)
   document.addEventListener('keydown', onDocKeyProfile)
   window.addEventListener('resize', onViewportChangeCloseProfile)
@@ -3626,6 +3845,10 @@ onUnmounted(() => {
   marqueeRO?.disconnect()
   marqueeRO = null
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('dragenter', onSdDragEnter)
+  window.removeEventListener('dragover', onSdDragOver)
+  window.removeEventListener('dragleave', onSdDragLeave)
+  window.removeEventListener('drop', onSdDrop)
   document.removeEventListener('click', onDocClickHeader)
   document.removeEventListener('keydown', onDocKeyProfile)
   window.removeEventListener('resize', onViewportChangeCloseProfile)
