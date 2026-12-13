@@ -82,9 +82,9 @@ describe('P0 flow/system batch', () => {
 
     it('flow expone counter/random/cycle con widget visible y valida', () => {
         const m = new FlowControlPlugin(noopCtx).getManifest()
-        expect(m.version).toBe('1.1.0')
+        expect(m.version).toBe('1.2.0')
         const ids = m.actions.map((a: any) => a.id)
-        for (const id of ['counter', 'random', 'cycle']) expect(ids).toContain(id)
+        for (const id of ['counter', 'random', 'cycle', 'if-else', 'wait-until', 'loop', 'try-catch']) expect(ids).toContain(id)
         expect(validateManifest(m).errors).toEqual([])
         for (const id of ['counter', 'random', 'cycle']) {
             const a = m.actions.find((x: any) => x.id === id)
