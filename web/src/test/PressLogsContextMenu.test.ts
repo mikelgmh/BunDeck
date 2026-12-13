@@ -225,10 +225,16 @@ describe('StageBoard contextmenu de duplicar', () => {
     // …que comparte núcleo con onDuplicateKey (la vía de Ctrl+D).
     expect(appSrc).toMatch(/const onDuplicateKeyAt/)
     expect(appSrc).toMatch(/const duplicateDataToFreeSlot/)
-    const onDupBody = appSrc.slice(appSrc.indexOf('const onDuplicateKey ='))
-    expect(onDupBody).toMatch(/await duplicateDataToFreeSlot\(source\)/)
-    const onDupAtBody = appSrc.slice(appSrc.indexOf('const onDuplicateKeyAt'))
-    expect(onDupAtBody).toMatch(/await duplicateDataToFreeSlot\(source\)/)
+    const dupStart = appSrc.indexOf('const onDuplicateKey =')
+    const dupAtStart = appSrc.indexOf('const onDuplicateKeyAt')
+    const coreStart = appSrc.indexOf('const duplicateDataToFreeSlot')
+    expect(dupStart).toBeGreaterThanOrEqual(0)
+    expect(dupAtStart).toBeGreaterThan(dupStart)
+    expect(coreStart).toBeGreaterThan(dupAtStart)
+    // Cada porción acotada a su propio cuerpo: si una vía pierde la
+    // delegación, su aserción falla aunque la otra siga delegando.
+    expect(appSrc.slice(dupStart, dupAtStart)).toMatch(/await duplicateDataToFreeSlot\(source\)/)
+    expect(appSrc.slice(dupAtStart, coreStart)).toMatch(/await duplicateDataToFreeSlot\(source\)/)
     // Ctrl+D sigue intacto.
     expect(appSrc).toMatch(/if\s*\(k\s*===\s*'d'\)[\s\S]{0,120}void onDuplicateKey\(\)/)
   })
