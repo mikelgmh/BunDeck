@@ -66,6 +66,7 @@ import { LaunchersExtraPlugin } from './launchers-extra.plugin'
 import { AiQuickPlugin } from './ai-quick.plugin'
 import { DiceShoutoutPlugin } from './dice-shoutout.plugin'
 import { SimhubTelemetryPlugin } from './simhub-telemetry.plugin'
+import { VtuberStudioPlugin } from './vtuber-studio.plugin'
 import { GitDeckPlugin } from './git-deck.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
@@ -155,6 +156,7 @@ export function getNativeManifests(): any[] {
     new AiQuickPlugin(noop),
     new DiceShoutoutPlugin(noop),
     new SimhubTelemetryPlugin(noop),
+    new VtuberStudioPlugin(noop),
     new GitDeckPlugin(noop),
     new VlcProPlugin(noop),
     new TelegramBotPlugin(noop),
@@ -235,6 +237,7 @@ export {
     AiQuickPlugin,
     DiceShoutoutPlugin,
     SimhubTelemetryPlugin,
+    VtuberStudioPlugin,
     GitDeckPlugin,
     VlcProPlugin,
     TelegramBotPlugin

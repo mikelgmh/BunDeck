@@ -1229,7 +1229,7 @@ type BuiltInPluginEntry = { id: string; class: any };
 
 async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   // Import estático para evitar problemas de dynamic import
-  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, InputMacroPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, DiceShoutoutPlugin, SimhubTelemetryPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
+  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, InputMacroPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, DiceShoutoutPlugin, SimhubTelemetryPlugin, VtuberStudioPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
 
   return [
     { id: 'shell', class: ShellPlugin },
@@ -1296,6 +1296,7 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
     { id: 'ai-quick', class: AiQuickPlugin },
     { id: 'dice-shoutout', class: DiceShoutoutPlugin },
     { id: 'simhub-telemetry', class: SimhubTelemetryPlugin },
+    { id: 'vtuber-studio', class: VtuberStudioPlugin },
     { id: 'git-deck', class: GitDeckPlugin },
     { id: 'vlc-pro', class: VlcProPlugin },
     { id: 'telegram-bot', class: TelegramBotPlugin }
@@ -1343,6 +1344,7 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'dice-shoutout',
   'git-deck',
   'simhub-telemetry',
+  'vtuber-studio',
   'vlc-pro',
   'telegram-bot',
 ]);
