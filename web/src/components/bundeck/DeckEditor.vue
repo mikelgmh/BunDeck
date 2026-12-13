@@ -176,6 +176,7 @@
         @widget-press="(w) => $emit('widget-press', w)"
         @widget-select="(id) => $emit('widget-select', id)"
         @widget-move="(id, x, y) => $emit('widget-move', id, x, y)"
+        @widget-duplicate="(id) => $emit('widget-duplicate', id)"
         @resize-widget="(id, w, h) => $emit('resize-widget', id, w, h)"
         @remove-widget="(id) => $emit('remove-widget', id)"
         @resize-layout="(c, r) => $emit('resize-layout', c, r)"
@@ -211,6 +212,7 @@ interface Emits {
   (e: 'widget-press', widget: DeckWidget): void
   (e: 'widget-select', id: string | null): void
   (e: 'widget-move', id: string, x: number, y: number): void
+  (e: 'widget-duplicate', id: string): void
   (e: 'resize-widget', id: string, w: number, h: number): void
   (e: 'remove-widget', id: string): void
   (e: 'resize-layout', cols: number, rows: number): void

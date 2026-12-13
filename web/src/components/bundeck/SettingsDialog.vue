@@ -35,7 +35,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -86,7 +86,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -138,7 +138,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -185,7 +185,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -317,7 +317,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -395,7 +395,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -498,7 +498,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -584,7 +584,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -645,7 +645,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -693,7 +693,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -734,7 +734,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -773,7 +773,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -846,7 +846,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -886,7 +886,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -929,7 +929,7 @@
                 :placeholder="t('bd.settingsSearch')"
                 :aria-label="t('bd.settingsSearch')"
                 data-cy="bd-settings-search"
-                @keydown.escape="closeSearch"
+                @keydown.escape="onSearchEscape"
               />
               <button class="bd-ibtn" :aria-label="t('bd.settingsClear')" :title="t('bd.settingsClear')" @click="clearOrCollapse">
                 <X :size="14" stroke-width="1.75" aria-hidden="true" />
@@ -1127,6 +1127,14 @@ const openSearch = () => {
 const closeSearch = () => {
   query.value = ''
   searchOpen.value = false
+}
+const onSearchEscape = (e: KeyboardEvent) => {
+  // Primer Esc: solo repliega la búsqueda (sin cerrar el diálogo). Si ya
+  // está replegada y vacía, burbujea al <dialog> y Esc cierra (cancel nativo).
+  if (query.value || searchOpen.value) {
+    e.stopPropagation()
+    closeSearch()
+  }
 }
 const clearOrCollapse = () => {
   if (query.value) query.value = ''
