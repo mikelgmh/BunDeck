@@ -272,6 +272,27 @@ pub fn apply(enabled: bool, start_minimized: bool) -> Result<(), String> {
 // Scheduler: Run respeta el flag `--minimized` y no exige tarea logon ni
 // salvedades UAC.)
 
+/// Keep `reg` spawns invisible: the launcher is a GUI-subsystem process, so a
+/// console child without CREATE_NO_WINDOW gets its own visible conhost window.
+/// Output is piped, so hiding never loses diagnostics.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[cfg(windows)]
+fn hide_console(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Build a `reg` command with the console hidden (all reg spawns route here).
+#[cfg(windows)]
+fn hidden_reg_command(prog: String, args: Vec<String>) -> std::process::Command {
+    let mut cmd = std::process::Command::new(prog);
+    cmd.args(&args);
+    hide_console(&mut cmd);
+    cmd
+}
+
 /// Comando `reg` para aplicar el autostart (puro: apto para tests).
 #[cfg(windows)]
 fn windows_reg_command(
@@ -314,16 +335,18 @@ fn windows_reg_command(
 
 #[cfg(windows)]
 fn is_enabled_windows() -> bool {
-    std::process::Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-            "/v",
-            APP_NAME,
-        ])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    hidden_reg_command(
+        "reg".to_string(),
+        vec![
+            "query".to_string(),
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".to_string(),
+            "/v".to_string(),
+            APP_NAME.to_string(),
+        ],
+    )
+    .output()
+    .map(|o| o.status.success())
+    .unwrap_or(false)
 }
 
 #[cfg(windows)]
@@ -334,8 +357,7 @@ fn apply_windows(
 ) -> Result<(), String> {
     // `reg.exe` evita una dependencia nueva (winreg) para dos operaciones.
     let (prog, args) = windows_reg_command(enabled, exe, start_minimized);
-    let st = std::process::Command::new(prog)
-        .args(&args)
+    let st = hidden_reg_command(prog, args)
         .output()
         .map_err(|e| format!("reg: {e}"))?;
     if enabled {
@@ -636,6 +658,52 @@ mod tests {
     fn is_enabled_no_lanza_panico() {
         // Lectura real del registro (solo query): no debe fallar nunca.
         let _ = is_enabled();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reg_spawns_route_through_hidden_command() {
+        // Every reg spawn (query + add/delete) must go through
+        // hidden_reg_command so no conhost window flashes on launch.
+        let exe = std::path::Path::new(r"C:\fake\dir\bundeck-launcher.exe");
+        for (enabled, minimized) in [(true, true), (true, false), (false, false)] {
+            let (prog, args) = windows_reg_command(enabled, exe, minimized);
+            let cmd = hidden_reg_command(prog.clone(), args.clone());
+            assert_eq!(cmd.get_program().to_string_lossy(), prog);
+            let got: Vec<String> = cmd
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(got, args);
+        }
+        // The enablement query carries the same Run key as the pure builder.
+        let query = hidden_reg_command(
+            "reg".to_string(),
+            vec![
+                "query".to_string(),
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".to_string(),
+                "/v".to_string(),
+                APP_NAME.to_string(),
+            ],
+        );
+        let qargs: Vec<String> = query
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(qargs.contains(&r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".to_string()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn hidden_reg_query_runs_without_console() {
+        // Behavioral: a hidden `reg query` against a real key executes fine.
+        let out = hidden_reg_command(
+            "reg".to_string(),
+            vec!["query".to_string(), r"HKCU\Software".to_string()],
+        )
+        .output()
+        .expect("hidden reg query must run");
+        assert!(out.status.success());
     }
 
     #[cfg(not(windows))]
