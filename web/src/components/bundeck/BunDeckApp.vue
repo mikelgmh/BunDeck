@@ -565,6 +565,8 @@
     <PluginSettingsDialog
       ref="pluginSettingsDialog"
       :api-base="`${API_BASE}`"
+      :plugins="plugins"
+      :detailed="pluginsDetailed"
       @saved="loadPlugins"
       @notify="(msg) => bdShowToast(msg)"
     />
