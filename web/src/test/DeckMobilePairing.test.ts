@@ -70,7 +70,7 @@ describe('MobileDeck: solo-uso sin editor', () => {
     wrapper.unmount()
   })
 
-  it('layoutId desconocido muestra vacío', () => {
+  it('layoutId desconocido cae al primer panel (nunca pantalla muerta)', () => {
     localStorage.setItem('bundeck:deck-layouts-v1', JSON.stringify([
       { id: 'otro', name: 'O', cols: 2, rows: 2, widgets: [] }
     ]))
@@ -79,7 +79,8 @@ describe('MobileDeck: solo-uso sin editor', () => {
       writable: true
     })
     const wrapper = mount(MobileDeck)
-    expect(wrapper.find('[data-cy="bd-mobile-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-mobile-empty"]').exists()).toBe(false)
+    expect(wrapper.find('h1').text()).toBe('O')
     wrapper.unmount()
   })
 })
