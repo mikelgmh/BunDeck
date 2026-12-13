@@ -91,7 +91,7 @@ function broadcast(event: string, payload: unknown, topic = 'input-macro'): void
 async function runCmd(cmd: string[], timeoutMs = EVENT_TIMEOUT_MS): Promise<void> {
   let proc: any;
   try {
-    proc = (Bun as any).spawn({ cmd, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = (Bun as any).spawn({ cmd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   } catch (cause) {
     throw new Error(`Cannot replay input: failed to launch ${cmd[0]} (${cause})`);
   }
