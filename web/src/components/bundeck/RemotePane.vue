@@ -794,7 +794,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from 'vue'
 import { useRemote, toggleInList, isValidPairCode, parseRemoteQr, isMobileLike, isValidRelayUrlInput, type RemoteQrPayload, type UiPendingItem } from '../../composables/useRemote'
-import { buildLanInviteUrl } from '../../utils/lanInvite'
+import { buildLanInviteUrl, rankLanIps } from '../../utils/lanInvite'
 import { loadLanEnabled, saveLanEnabled } from '../../composables/useLanBind'
 import { withKioskParam } from '../../composables/useKiosk'
 import RemoteQrScan from './RemoteQrScan.vue'
@@ -1466,7 +1466,8 @@ const lanSecsLeft = computed(() =>
 const lanExpired = computed(() => !!lanInvite.value && lanSecsLeft.value <= 0)
 
 /** Base del enlace: el propio origen si ya es LAN; si el panel está en
- *  localhost, la primera IP LAN del daemon. */
+ *  localhost, la primera IP LAN del daemon (rankeada por alcance: la primera
+ *  sin rankear suele ser una VPN/virtual sin hairpin local). */
 const resolveLanBase = async (): Promise<string> => {
   try {
     const host = window.location.hostname
@@ -1475,7 +1476,8 @@ const resolveLanBase = async (): Promise<string> => {
     if (res.ok) {
       const data = await res.json()
       const ips: string[] = Array.isArray(data?.ips) ? data.ips : []
-      if (ips.length > 0) return `${window.location.protocol}//${ips[0]}:${window.location.port}`
+      const ranked = rankLanIps(ips)
+      if (ranked.length > 0) return `${window.location.protocol}//${ranked[0]}:${window.location.port}`
     }
   } catch { /* fallback abajo */ }
   return window.location.origin
