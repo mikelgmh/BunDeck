@@ -540,6 +540,7 @@
       @activate-profile="(id) => handleAutoActivate(id)"
       @update-status-changed="refreshUpdateBadge"
       @streamdeck-imported="() => loadProfiles().catch(() => {})"
+      @gallery-installed="() => loadProfiles().catch(() => {})"
       @toggle-plugin="onTogglePlugin"
       @remove-plugin="(id, name) => onRemovePlugin(id, name)"
       @install-file="onInstallFile"
