@@ -9,6 +9,7 @@ import { HttpPlugin } from './http.plugin'
 import { UtilityPlugin } from './utility.plugin'
 import { HotkeyPlugin } from './hotkey.plugin'
 import { TypeTextPlugin } from './type-text.plugin'
+import { InputMacroPlugin } from './input-macro.plugin'
 import { OpenAppPlugin } from './open-app.plugin'
 import { PagePlugin } from './page.plugin'
 import { BrowserPlugin } from './browser.plugin'
@@ -96,6 +97,7 @@ export function getNativeManifests(): any[] {
     new UtilityPlugin(noop),
     new HotkeyPlugin(noop),
     new TypeTextPlugin(noop),
+    new InputMacroPlugin(noop),
     new OpenAppPlugin(noop),
     new PagePlugin(noop),
     new BrowserPlugin(noop),
@@ -173,6 +175,7 @@ export {
     UtilityPlugin,
     HotkeyPlugin,
     TypeTextPlugin,
+    InputMacroPlugin,
     OpenAppPlugin,
     PagePlugin,
     BrowserPlugin,

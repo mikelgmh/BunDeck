@@ -8,6 +8,7 @@ import {
   UtilityPlugin,
   HotkeyPlugin,
   TypeTextPlugin,
+  InputMacroPlugin,
   OpenAppPlugin,
   PagePlugin,
   BrowserPlugin,
@@ -255,6 +256,7 @@ export class ActionRunner {
     const utilityPlugin = new UtilityPlugin(this.makePluginContext('utility'));
     const hotkeyPlugin = new HotkeyPlugin(this.makePluginContext('hotkey'));
     const typeTextPlugin = new TypeTextPlugin(this.makePluginContext('type-text'));
+    const inputMacroPlugin = new InputMacroPlugin(this.makePluginContext('input-macro'));
     const openAppPlugin = new OpenAppPlugin(this.makePluginContext('open-app'));
     const pagePlugin = new PagePlugin(this.makePluginContext('page'));
     const browserPlugin = new BrowserPlugin(this.makePluginContext('browser'));
@@ -336,6 +338,7 @@ export class ActionRunner {
       utilityPlugin,
       hotkeyPlugin,
       typeTextPlugin,
+      inputMacroPlugin,
       openAppPlugin,
       pagePlugin,
       browserPlugin,

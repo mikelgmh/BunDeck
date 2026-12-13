@@ -1229,13 +1229,14 @@ type BuiltInPluginEntry = { id: string; class: any };
 
 async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   // Import estático para evitar problemas de dynamic import
-  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
+  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, InputMacroPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
 
   return [
     { id: 'shell', class: ShellPlugin },
     { id: 'http', class: HttpPlugin },
     { id: 'hotkey', class: HotkeyPlugin },
     { id: 'type-text', class: TypeTextPlugin },
+    { id: 'input-macro', class: InputMacroPlugin },
     { id: 'multimedia', class: MultimediaPlugin },
     { id: 'open-app', class: OpenAppPlugin },
     { id: 'page', class: PagePlugin },

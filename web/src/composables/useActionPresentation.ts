@@ -28,6 +28,7 @@ export const CONTROL_COMPONENTS = [
   'pomodoro',
   'status-cards',
   'workflow-control',
+  'input-macro',
   'git-deck',
 ] as const
 export type ControlComponent = (typeof CONTROL_COMPONENTS)[number]
@@ -113,6 +114,9 @@ export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
   'timer.resume': 'pomodoro',
   'timer.toggle': 'pomodoro',
   'timer.reset': 'pomodoro',
+  'input-macro.play': 'input-macro',
+  'input-macro.stop': 'input-macro',
+  'input-macro.list': 'input-macro',
   'pc-vitals.summary': 'status-cards',
   'pc-vitals.monitor': 'status-cards',
   'pc-vitals.fan-speed': 'status-cards',
