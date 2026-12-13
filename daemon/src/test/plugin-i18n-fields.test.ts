@@ -42,8 +42,12 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'obs', 'notepad', 'streaming', 'localhost',
   // Términos técnicos idénticos en ES/EN del lote P0 de sistema
   // (siglas de conectores, marcas de radio y ruta de ejemplo de herramienta).
+  // Tokens técnicos de los lotes fusionados en develop (voz, presets):
+  // 'es'/'base' = código ISO y modelo Whisper (idénticos por definición);
+  // 'Streaming' = preset con anglicismo (como 'Just Chatting').
   'HDMI 1', 'HDMI 2', 'DisplayPort', 'WiFi', 'Bluetooth',
   'C:\\tools\\ControlMyMonitor.exe',
+  'Streaming', 'es', 'base',
 ]);
 
 /** ¿El valor es neutro (no necesita traducción)? */
