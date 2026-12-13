@@ -63,8 +63,10 @@ const components: Record<string, any> = {
   'creative-tools': defineAsyncComponent(() => import('./widgets/CreativeToolsControl.vue')),
   'calendar-agenda': defineAsyncComponent(() => import('./widgets/CalendarAgenda.vue')),
   pomodoro: defineAsyncComponent(() => import('./widgets/PomodoroControl.vue')),
+  'input-macro': defineAsyncComponent(() => import('./widgets/InputMacroControl.vue')),
   'status-cards': defineAsyncComponent(() => import('./widgets/StatusCards.vue')),
   'workflow-control': defineAsyncComponent(() => import('./widgets/WorkflowControl.vue')),
+  'git-deck': defineAsyncComponent(() => import('./widgets/GitDeckControl.vue')),
 }
 
 const componentName = computed(() => controlComponentOf(props.action?.type ?? '') ?? '')

@@ -1229,13 +1229,14 @@ type BuiltInPluginEntry = { id: string; class: any };
 
 async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   // Import estático para evitar problemas de dynamic import
-  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin } = await import('./plugins/index');
+  const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, InputMacroPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, DiceShoutoutPlugin, SimhubTelemetryPlugin, VtuberStudioPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
 
   return [
     { id: 'shell', class: ShellPlugin },
     { id: 'http', class: HttpPlugin },
     { id: 'hotkey', class: HotkeyPlugin },
     { id: 'type-text', class: TypeTextPlugin },
+    { id: 'input-macro', class: InputMacroPlugin },
     { id: 'multimedia', class: MultimediaPlugin },
     { id: 'open-app', class: OpenAppPlugin },
     { id: 'page', class: PagePlugin },
@@ -1261,6 +1262,8 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
     { id: 'steam', class: SteamPlugin },
     { id: 'minecraft', class: MinecraftPlugin },
     { id: 'hue-extra', class: HueExtraPlugin },
+    { id: 'wled', class: WledPlugin },
+    { id: 'nanoleaf-shelly', class: NanoleafShellyPlugin },
     { id: 'govee', class: GoveePlugin },
     { id: 'tuya', class: TuyaPlugin },
     { id: 'tapo', class: TapoPlugin },
@@ -1289,7 +1292,14 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
     { id: 'mqtt-generic', class: MqttGenericPlugin },
     { id: 'docker-dev', class: DockerDevPlugin },
     { id: 'launchers-extra', class: LaunchersExtraPlugin },
-    { id: 'ai-quick', class: AiQuickPlugin }
+    { id: 'ai-quick', class: AiQuickPlugin },
+    { id: 'ai-quick', class: AiQuickPlugin },
+    { id: 'dice-shoutout', class: DiceShoutoutPlugin },
+    { id: 'simhub-telemetry', class: SimhubTelemetryPlugin },
+    { id: 'vtuber-studio', class: VtuberStudioPlugin },
+    { id: 'git-deck', class: GitDeckPlugin },
+    { id: 'vlc-pro', class: VlcProPlugin },
+    { id: 'telegram-bot', class: TelegramBotPlugin }
   ];
 }
 
@@ -1305,6 +1315,8 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'govee',
   'homeassistant',
   'hue-extra',
+  'wled',
+  'nanoleaf-shelly',
   'meetings',
   'midi-osc',
   'minecraft',
@@ -1328,6 +1340,13 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'docker-dev',
   'launchers-extra',
   'ai-quick',
+  'ai-quick',
+  'dice-shoutout',
+  'git-deck',
+  'simhub-telemetry',
+  'vtuber-studio',
+  'vlc-pro',
+  'telegram-bot',
 ]);
 
 /** Inserta/actualiza los plugins built-in (preserva `enabled` en existentes). */

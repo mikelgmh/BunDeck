@@ -8,6 +8,7 @@ import {
   UtilityPlugin,
   HotkeyPlugin,
   TypeTextPlugin,
+  InputMacroPlugin,
   OpenAppPlugin,
   PagePlugin,
   BrowserPlugin,
@@ -31,6 +32,8 @@ import {
   SteamPlugin,
   MinecraftPlugin,
   HueExtraPlugin,
+  WledPlugin,
+  NanoleafShellyPlugin,
   GoveePlugin,
   TuyaPlugin,
   TapoPlugin,
@@ -56,6 +59,11 @@ import {
   DockerDevPlugin,
   LaunchersExtraPlugin,
   AiQuickPlugin,
+  DiceShoutoutPlugin,
+  SimhubTelemetryPlugin,
+  VtuberStudioPlugin,
+  VlcProPlugin,
+  TelegramBotPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -251,6 +259,7 @@ export class ActionRunner {
     const utilityPlugin = new UtilityPlugin(this.makePluginContext('utility'));
     const hotkeyPlugin = new HotkeyPlugin(this.makePluginContext('hotkey'));
     const typeTextPlugin = new TypeTextPlugin(this.makePluginContext('type-text'));
+    const inputMacroPlugin = new InputMacroPlugin(this.makePluginContext('input-macro'));
     const openAppPlugin = new OpenAppPlugin(this.makePluginContext('open-app'));
     const pagePlugin = new PagePlugin(this.makePluginContext('page'));
     const browserPlugin = new BrowserPlugin(this.makePluginContext('browser'));
@@ -274,6 +283,8 @@ export class ActionRunner {
     const steamPlugin = new SteamPlugin(this.makePluginContext('steam'));
     const minecraftPlugin = new MinecraftPlugin(this.makePluginContext('minecraft'));
     const hueExtraPlugin = new HueExtraPlugin(this.makePluginContext('hue-extra'));
+    const wledPlugin = new WledPlugin(this.makePluginContext('wled'));
+    const nanoleafShellyPlugin = new NanoleafShellyPlugin(this.makePluginContext('nanoleaf-shelly'));
     const goveePlugin = new GoveePlugin(this.makePluginContext('govee'));
     const tuyaPlugin = new TuyaPlugin(this.makePluginContext('tuya'));
     const tapoPlugin = new TapoPlugin(this.makePluginContext('tapo'));
@@ -304,6 +315,11 @@ export class ActionRunner {
     const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
     const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
     const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
+    const diceShoutoutPlugin = new DiceShoutoutPlugin(this.makePluginContext('dice-shoutout'));
+    const simhubTelemetryPlugin = new SimhubTelemetryPlugin(this.makePluginContext('simhub-telemetry'));
+    const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
+    const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
+    const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -328,6 +344,7 @@ export class ActionRunner {
       utilityPlugin,
       hotkeyPlugin,
       typeTextPlugin,
+      inputMacroPlugin,
       openAppPlugin,
       pagePlugin,
       browserPlugin,
@@ -351,6 +368,8 @@ export class ActionRunner {
       steamPlugin,
       minecraftPlugin,
       hueExtraPlugin,
+      wledPlugin,
+      nanoleafShellyPlugin,
       goveePlugin,
       tuyaPlugin,
       tapoPlugin,
@@ -379,7 +398,12 @@ export class ActionRunner {
       mqttGenericPlugin,
       dockerDevPlugin,
       launchersExtraPlugin,
-      aiQuickPlugin
+      aiQuickPlugin,
+      diceShoutoutPlugin,
+      simhubTelemetryPlugin,
+      vtuberStudioPlugin,
+      vlcProPlugin,
+      telegramBotPlugin
     );
 
     // Register all action handlers from native plugins

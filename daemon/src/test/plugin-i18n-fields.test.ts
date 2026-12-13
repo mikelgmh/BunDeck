@@ -43,6 +43,10 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'Key Light', 'Epic Games', 'GOG Galaxy', 'Xbox', 'pihole', 'Bits',
   // Unidades con nombre propio (precedente: Celsius/Fahrenheit).
   'Kelvin',
+  // Marcas de la hornada de huecos VLC/Telegram (nombres propios de producto).
+  'VLC Pro',
+  // Marcas de la hornada sim/vtuber (nombres propios de producto).
+  'VTube Studio',
   // Nombres de presets/layouts: etiquetas propias, no se traducen.
   'Streaming',
   // Tokens de ejemplo en minúsculas (apps/hosts/comandos).

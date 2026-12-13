@@ -396,7 +396,7 @@ import 'gridstack/dist/gridstack.min.css'
 // imports estáticos engordan el chunk inicial y gridstack rompe el SSR
 // de Astro (gridstack-engine sin extensión).
 import {
-  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock
+  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import Marquee from './widgets/shared/Marquee.vue'
@@ -476,6 +476,7 @@ interface Emits {
   /** Soltar físico en modo uso (hold-to-mute): el engine ejecuta la lista `release` + reglas touch-end. */
   (e: 'button-release', position: number): void
   (e: 'button-delete', position: number): void
+  (e: 'button-duplicate', position: number): void
   (e: 'button-export', position: number): void
   (e: 'button-import', position: number): void
   (e: 'button-logs', position: number): void
@@ -1714,6 +1715,7 @@ const contextMenuItems = computed(() => {
       { id: 'import', label: t('bd.importKey'), icon: FileDown, danger: false }
     ]
     if (props.mode === 'edit') {
+      items.push({ id: 'duplicate', label: t('bd.keyDuplicate'), icon: CopyPlus, danger: false })
       items.push({ id: 'delete', label: t('bd.delete'), icon: Trash2, danger: false })
     }
     return items
@@ -1736,6 +1738,7 @@ const handleContextMenuItem = (item: any) => {
   if (item.id === 'execute') emit('button-execute', contextMenu.value.position)
   else if (item.id === 'logs') emit('button-logs', contextMenu.value.position)
   else if (item.id === 'delete') emit('button-delete', contextMenu.value.position)
+  else if (item.id === 'duplicate') emit('button-duplicate', contextMenu.value.position)
   else if (item.id === 'export') emit('button-export', contextMenu.value.position)
   else if (item.id === 'import') emit('button-import', contextMenu.value.position)
   else emit('button-click', contextMenu.value.position)
