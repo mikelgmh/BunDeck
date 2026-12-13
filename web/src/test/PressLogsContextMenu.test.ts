@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import StageBoard from '../components/bundeck/StageBoard.vue'
 import KeyInspector from '../components/bundeck/KeyInspector.vue'
 import ActionsPanel from '../components/bundeck/ActionsPanel.vue'
@@ -159,5 +162,74 @@ describe('ActionsPanel registros', () => {
     await item.trigger('click')
     expect(wrapper.emitted('action-logs')).toEqual([[{ actionType: 'page.page' }]])
     wrapper.unmount()
+  })
+})
+
+describe('StageBoard contextmenu de duplicar', () => {
+  it('muestra Duplicar (bd-ctx-duplicate) y emite button-duplicate con la posición', async () => {
+    const wrapper = mount(StageBoard, { props: boardProps([{ id: 'b1', position: 0 }]) })
+    await flushPromises()
+
+    const key = wrapper.findAll('[data-cy="bd-key"]')[0]
+    await key.trigger('contextmenu', { clientX: 10, clientY: 20 } as any)
+    await flushPromises()
+
+    const dupItem = wrapper.find('[data-cy="bd-ctx-duplicate"]')
+    expect(dupItem.exists()).toBe(true)
+    await dupItem.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.emitted('button-duplicate')).toEqual([[0]])
+    wrapper.unmount()
+  })
+
+  it('sin botón no hay item de duplicar', async () => {
+    const wrapper = mount(StageBoard, { props: boardProps([]) })
+    await flushPromises()
+
+    const key = wrapper.findAll('[data-cy="bd-key"]')[0]
+    await key.trigger('contextmenu', { clientX: 10, clientY: 20 } as any)
+    await flushPromises()
+
+    expect(wrapper.find('[data-cy="bd-ctx-duplicate"]').exists()).toBe(false)
+    expect(wrapper.emitted('button-duplicate')).toBeFalsy()
+    wrapper.unmount()
+  })
+
+  it('en modo uso no hay item de duplicar (solo edición, como Ctrl+D)', async () => {
+    const wrapper = mount(StageBoard, {
+      props: { ...boardProps([{ id: 'b1', position: 0 }]), mode: 'use' },
+    })
+    await flushPromises()
+
+    const key = wrapper.findAll('[data-cy="bd-key"]')[0]
+    await key.trigger('contextmenu', { clientX: 10, clientY: 20 } as any)
+    await flushPromises()
+
+    expect(wrapper.find('[data-cy="bd-ctx-duplicate"]').exists()).toBe(false)
+    expect(wrapper.emitted('button-duplicate')).toBeFalsy()
+    wrapper.unmount()
+  })
+
+  it('el menú contextual usa la misma vía que Ctrl+D (núcleo compartido)', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const stageSrc = readFileSync(resolve(here, '../components/bundeck/StageBoard.vue'), 'utf8')
+    const appSrc = readFileSync(resolve(here, '../components/bundeck/BunDeckApp.vue'), 'utf8')
+
+    // StageBoard: el item existe solo con botón en edición y emite button-duplicate.
+    expect(stageSrc).toMatch(/id:\s*'duplicate'/)
+    expect(stageSrc).toMatch(/t\('bd\.keyDuplicate'\)/)
+    expect(stageSrc).toMatch(/emit\('button-duplicate',\s*contextMenu\.value\.position\)/)
+    // BunDeckApp: el evento del menú llama a onDuplicateKeyAt…
+    expect(appSrc).toMatch(/@button-duplicate="\(pos\)\s*=>\s*onDuplicateKeyAt\(pos\)"/)
+    // …que comparte núcleo con onDuplicateKey (la vía de Ctrl+D).
+    expect(appSrc).toMatch(/const onDuplicateKeyAt/)
+    expect(appSrc).toMatch(/const duplicateDataToFreeSlot/)
+    const onDupBody = appSrc.slice(appSrc.indexOf('const onDuplicateKey ='))
+    expect(onDupBody).toMatch(/await duplicateDataToFreeSlot\(source\)/)
+    const onDupAtBody = appSrc.slice(appSrc.indexOf('const onDuplicateKeyAt'))
+    expect(onDupAtBody).toMatch(/await duplicateDataToFreeSlot\(source\)/)
+    // Ctrl+D sigue intacto.
+    expect(appSrc).toMatch(/if\s*\(k\s*===\s*'d'\)[\s\S]{0,120}void onDuplicateKey\(\)/)
   })
 })
