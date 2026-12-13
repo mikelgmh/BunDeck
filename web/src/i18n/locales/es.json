@@ -1464,6 +1464,9 @@
             "toastPlaceholder": "Texto con {vars}"
         },
         "actionRemove": "Eliminar acción",
+        "actionTest": "Probar acción sin tecla física",
+        "actionTestOk": "Acción ejecutada",
+        "actionTestFail": "La prueba falló",
         "actionReorder": "Arrastrar para reordenar",
         "actionNoConfig": "Configuración no disponible para esta acción"
     }

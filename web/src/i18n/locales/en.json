@@ -1464,6 +1464,9 @@
             "toastPlaceholder": "Text with {vars}"
         },
         "actionRemove": "Remove action",
+        "actionTest": "Test action without a physical key",
+        "actionTestOk": "Action executed",
+        "actionTestFail": "Test failed",
         "actionReorder": "Drag to reorder",
         "actionNoConfig": "No configuration available for this action"
     }
