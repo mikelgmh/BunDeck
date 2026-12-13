@@ -112,7 +112,7 @@ not the side effect.
 | `ux-iconpicker.spec.ts` | Icon picker: suggestions, recents, bilingual search |
 | `ux-onboarding.spec.ts` | Onboarding checklist completion survives reload |
 | `ux-settings.spec.ts` | Unified settings modal: sections, plugin settings entry, search + Esc |
-| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists, invite link + expiry, guest join → reload → revoke, API-denied renders no-permission copy |
+| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest join → reload → revoke, API-denied renders no-permission copy |
 
 ## 4. Gaps (no dedicated spec today)
 
@@ -192,14 +192,22 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   reference them.
 - Root `test:e2e` boots the stack via `start-server-and-test` then runs the
   web suite; root `test:e2e:open` chains to the web UI variant.
-- `release.yml` currently runs **no e2e job** — unit tests only. When e2e
-  reaches CI: run headed-off on ubuntu, `bunx playwright` with the dev stack
+- `release.yml` currently runs **no e2e job** — unit tests only (`bun run test`:
+  daemon + relay + web + host + cli). **Every e2e spec, including
+  `lan-invite.spec.ts`, is local-only today**: run it with the dev stack up
+  (`bun run dev`, then `cd web && bunx playwright test lan-invite`). The CI
+  safety net for LAN invites is the unit layer, which does run in CI:
+  `daemon/src/test/network-ips.test.ts` (sorted IPs),
+  `settings-lan-roundtrip.test.ts` (LAN key default + write/read-back),
+  `lan-bind.test.ts` + `lan-invites.test.ts` (bind + guard/token), and web
+  `LanBind.test.ts` (incl. fail-loud toggle state) + `LanInvite.test.ts`
+  (rank + link host/port). When e2e reaches CI: run headed-off on ubuntu, `bunx playwright` with the dev stack
   already up (config has no `webServer`), upload `web/test-results/` +
   `playwright-report/` as failure artifacts, keep the serial worker (do not
   shard until daemon isolation exists).
 
 Failure triage: `screenshot: only-on-failure` lands in `web/test-results/`;
-start with the screenshot + the `127 tests in 39 files` list output to find the
+start with the screenshot + the `131 tests in 40 files` list output to find the
 flaky spec; residue from a crashed run is swept by the next `global-setup`.
 
 ## 7. Add a new spec in 5 minutes

@@ -49,6 +49,16 @@ describe('lanInvite: parse/build/strip del enlace', () => {
     expect(url2).not.toContain('CODE-1')
   })
 
+  it('the link keeps the reachable LAN host and port (never loopback, never stale)', () => {
+    const url = buildLanInviteUrl('http://192.168.68.56:4321/', 'CODE-9')
+    const u = new URL(url)
+    expect(u.hostname).toBe('192.168.68.56')
+    expect(u.port).toBe('4321')
+    expect(u.searchParams.get(LAN_INVITE_PARAM)).toBe('CODE-9')
+    expect(u.hostname).not.toBe('localhost')
+    expect(u.hostname).not.toBe('127.0.0.1')
+  })
+
   it('strip quita el código (un solo uso: no reenviarlo al recargar)', () => {
     const clean = stripLanInviteFromUrl('http://h:3002/?invite=ABC&kiosk=1')
     expect(clean).not.toContain('invite=')

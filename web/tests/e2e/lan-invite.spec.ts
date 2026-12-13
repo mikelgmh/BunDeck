@@ -77,9 +77,19 @@ test.describe('LAN invite lifecycle', () => {
     const orig = await apiJson(request, 'GET', `/settings?key=${LAN_KEY}`);
     const origValue: string | null = orig?.value ?? null;
     try {
-      await openRemote(page);
+      // Attach the GET waiter before opening the section: the read fires on mount.
+      await page.getByTestId('bd-open-settings').click();
+      await expect(page.getByTestId('bd-settings')).toBeVisible();
+      const got = page.waitForResponse(
+        (res) =>
+          res.url().includes(`/settings?key=${LAN_KEY}`) && res.request().method() === 'GET',
+        { timeout: 15000 },
+      );
+      await page.locator('[data-sec="remote"]').click();
+      await expect(page.getByTestId('remote-pane')).toBeVisible();
+      await got;
       const toggle = page.getByTestId('remote-lan-bind-toggle');
-      await expect(toggle).toBeVisible({ timeout: 15000 });
+      await expect(toggle).toBeEnabled({ timeout: 15000 });
       const target = !(await toggle.isChecked());
       const put = page.waitForResponse(
         (res) =>
@@ -96,6 +106,11 @@ test.describe('LAN invite lifecycle', () => {
       await closeSettings(page);
       await openRemote(page);
       await expect(page.getByTestId('remote-lan-bind-toggle')).toBeChecked({ checked: target });
+      // Full reload: the value survives in the daemon, not just in memory.
+      await page.reload();
+      await expect(page.getByTestId('bd-profile-tab').first()).toBeVisible({ timeout: 30000 });
+      await openRemote(page);
+      await expect(page.getByTestId('remote-lan-bind-toggle')).toBeChecked({ checked: target });
     } finally {
       await apiJson(request, 'POST', '/settings', { key: LAN_KEY, value: origValue ?? '0' });
     }
@@ -109,6 +124,31 @@ test.describe('LAN invite lifecycle', () => {
     const link = page.getByTestId('remote-lan-url');
     await expect(link).toContainText('?invite=', { timeout: 10000 });
     await expect(page.getByTestId('remote-lan-exp')).toBeVisible();
+  });
+
+  test('invite link uses the ranked-first LAN IP (never a VPN-first raw order)', async ({
+    page,
+    request,
+  }) => {
+    // The daemon sorts /network/ips by reachability; the panel link must be
+    // built from that first entry so the QR never points at a VPN/virtual
+    // adapter without local hairpin.
+    const ips = ((await apiJson(request, 'GET', '/network/ips')) as any)?.ips ?? [];
+    await openRemote(page);
+    await page.getByTestId('remote-lan-generate').click();
+    const link = page.getByTestId('remote-lan-url');
+    await expect(link).toContainText('?invite=', { timeout: 15000 });
+    const text = (await link.textContent())?.trim() ?? '';
+    expect(text, 'invite link shown').toBeTruthy();
+    if (ips.length > 0) {
+      const expectedHost = ips[0] as string;
+      const u = new URL(text);
+      expect(u.hostname, `link host is the ranked-first LAN IP (${expectedHost})`).toBe(expectedHost);
+      // No port pinning: Astro dev (:4321) vs embedded (:3002) depends on setup.
+      expect(u.port, 'link keeps a port').toBeTruthy();
+      expect(u.hostname).not.toBe('localhost');
+      expect(u.hostname).not.toBe('127.0.0.1');
+    }
   });
 
   test('guest joins with the link, reloads without the code, revoke removes the session', async ({
