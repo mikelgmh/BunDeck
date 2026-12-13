@@ -19,6 +19,8 @@ export interface DeckWidget {
   color?: string
   /** Fondo propio. */
   bg?: string
+  /** Tamaño de letra de la tecla de acción (px, 8–48; como StageBoard). */
+  fontSize?: number
   /** action: posición de tecla legacy o id de botón; slider: variable enlazada. */
   buttonPosition?: number | null
   varName?: string

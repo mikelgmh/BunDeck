@@ -22,6 +22,7 @@
       :aria-busy="executing || undefined"
       :aria-label="widget.label || t('bd.emptyKey')"
       data-cy="bd-widget-action-btn"
+      :style="actionStyle"
       @click="$emit('action-press', widget)"
     >
       <component
@@ -114,6 +115,27 @@ const iconComp = computed(() => {
 const ariaLabel = computed(() => {
   const w = props.widget
   return w.label || (w.kind === 'slider' ? w.varName : w.kind) || w.kind
+})
+
+/**
+ * Pintura de la tecla de acción: tamaño + colores del widget, con los
+ * mismos valores que el editor (DeckEditor) y que la vista de uso/móvil.
+ * Solo se inyecta inline lo personalizado (sin fontSize = CSS clásico).
+ */
+const actionStyle = computed((): Record<string, string> | undefined => {
+  if (props.widget.kind !== 'action') return undefined
+  const style: Record<string, string> = {}
+  const fs = Number(props.widget.fontSize)
+  if (Number.isFinite(fs) && fs > 0) {
+    style.fontSize = `${Math.min(48, Math.max(8, Math.round(fs)))}px`
+  }
+  if (typeof props.widget.bg === 'string' && props.widget.bg) {
+    style.background = props.widget.bg
+  }
+  if (typeof props.widget.color === 'string' && props.widget.color) {
+    style.color = props.widget.color
+  }
+  return Object.keys(style).length ? style : undefined
 })
 
 // --- Slider enlazado a variable ---
