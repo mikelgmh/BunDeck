@@ -19,6 +19,8 @@ export interface DeckWidget {
   color?: string
   /** Fondo propio. */
   bg?: string
+  /** Tamaño de letra de la tecla de acción (px, 8–48; como StageBoard). */
+  fontSize?: number
   /** action: posición de tecla legacy o id de botón; slider: variable enlazada. */
   buttonPosition?: number | null
   varName?: string
@@ -111,6 +113,27 @@ export function clampWidget(w: DeckWidget, cols: number, rows: number): DeckWidg
 
 export function rectsOverlap(a: DeckWidget, b: DeckWidget): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/**
+ * Duplica un widget (Ctrl+D en el grid): copia con id nuevo, desplazada una
+ * celda a la derecha (o debajo si no cabe) dentro del layout. Puede
+ * solaparse: el usuario la reubica (igual que el drop nuevo sobre hueco).
+ */
+export function duplicateWidget(layout: DeckLayout, id: string): DeckLayout {
+  const w = layout.widgets.find((x) => x.id === id)
+  if (!w) return layout
+  const cols = Math.max(1, Math.round(layout.cols) || 1)
+  const rows = Math.max(1, Math.round(layout.rows) || 1)
+  const others = layout.widgets.filter((o) => o.id !== id)
+  const right = clampWidget({ ...w, id: uid('w'), x: w.x + w.w }, cols, rows)
+  const blocked = others.some((o) => rectsOverlap(right, o))
+  // Bloqueada a la derecha: debajo si cabe; si no, se solapa (el usuario
+  // la reubica, igual que el drop nuevo sobre hueco ocupado).
+  const copy = blocked && w.y + 2 * w.h <= rows
+    ? clampWidget({ ...right, y: w.y + w.h }, cols, rows)
+    : right
+  return { ...layout, widgets: [...layout.widgets, copy] }
 }
 
 /** ¿Cabe el contenido actual en cols×rows tras un resize?

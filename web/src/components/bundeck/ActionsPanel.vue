@@ -20,7 +20,7 @@
     </div>
     <div>
       <template v-for="group in groups" :key="group.name">
-        <div v-if="group.items.length" class="bd-grp">
+        <div v-if="group.items.length" class="bd-grp" :data-cy="group.pid === '__intent' ? 'bd-intent-group' : undefined">
           <button
             v-if="isUnconfigured(group.pid)"
             class="bd-ibtn bd-warn"
@@ -70,6 +70,7 @@
           :title="action.disabled ? t('bd.pluginDisabledHint') : (isUnconfigured(action.pid) ? t('bd.pluginNotConfigured') : action.name)"
           data-cy="bd-action-item"
           :data-action-type="action.type"
+          :data-intent="group.pid === '__intent' ? 'true' : undefined"
           :data-plugin-disabled="action.disabled ? 'true' : undefined"
           @dragstart="onDragStart($event, action)"
           @click="onPick(action)"
@@ -100,6 +101,12 @@
         </button>
       </template>
       <p v-if="!flat.length" class="bd-hint">{{ t('bd.noActionMatch') }}</p>
+      <button
+        v-else-if="hiddenCount > 0"
+        class="bd-btn bd-wide"
+        data-cy="bd-actions-show-all"
+        @click="showAll"
+      >{{ t('bd.showAllActions', { n: hiddenCount }) }}</button>
     </div>
     <ContextMenu
       :show="menu.show"
@@ -113,13 +120,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, Settings, Ellipsis, BookOpen, TriangleAlert, Variable, ToggleLeft, MessageSquare, ScrollText, SlidersHorizontal, Smartphone, Activity } from 'lucide-vue-next'
 import ContextMenu from '../ContextMenu.vue'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
 import { actionSurfaceKind, matchesActionQuery } from '../../composables/useActionPresentation'
+import { intentTypesFor, matchesActionQueryWithIntent } from '../../composables/useActionIntent'
 import { LOCAL_ACTIONS } from '../../composables/useKeyEngine'
 
 const { t } = useI18nStore()
@@ -205,7 +213,7 @@ const isDisabled = (pid: string) => {
   return false
 }
 
-const flat = computed(() => {
+const all = computed(() => {
   const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
@@ -259,19 +267,60 @@ const flat = computed(() => {
       })
     }
   }
+  return list
+})
+
+const flat = computed(() => {
   const q = debouncedQuery.value.trim().toLowerCase()
-  if (!q) return list
-  return list.filter((a) => matchesActionQuery(a, q))
+  if (!q) return all.value
+  // Intención ES/EN ("quiero mutear") además del texto literal.
+  return all.value.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
+})
+
+/**
+ * Rescatadas por intención: el tipo está sugerido para la consulta pero el
+ * nombre/grupo no matchea el texto. Van en un grupo "Sugeridas" primero,
+ * sin duplicarse en su grupo de plugin.
+ */
+const intentOnly = computed(() => {
+  const q = debouncedQuery.value.trim().toLowerCase()
+  if (!q) return []
+  const wanted = intentTypesFor(q)
+  if (!wanted.length) return []
+  return all.value.filter((a) => wanted.includes(a.type) && !matchesActionQuery(a, q))
 })
 
 const groups = computed(() => {
+  const rescued = new Set(intentOnly.value.map((a) => a.type))
   const map = new Map<string, { name: string; pid: string; items: typeof flat.value }>()
-  for (const a of flat.value) {
+  if (intentOnly.value.length) {
+    map.set('__intent', { name: t('bd.intentGroup'), pid: '__intent', items: intentOnly.value })
+  }
+  for (const a of shownFlat.value) {
+    if (rescued.has(a.type)) continue
     if (!map.has(a.group)) map.set(a.group, { name: a.group, pid: a.pid, items: [] })
     map.get(a.group)!.items.push(a)
   }
   return [...map.values()]
 })
+
+/**
+ * Render progresivo: la biblioteca (plugins × acciones) supera las 50 filas
+ * fácil; el grid clásico no (máx 8×6 = 48 celdas), así que la ventana vive
+ * aquí. Las rescatadas por intención siempre entran en la primera ventana.
+ */
+const VISIBLE_PAGE = 50
+const visibleLimit = ref(VISIBLE_PAGE)
+watch(debouncedQuery, () => { visibleLimit.value = VISIBLE_PAGE })
+const shownFlat = computed(() => {
+  if (flat.value.length <= visibleLimit.value) return flat.value
+  const rescued = new Set(intentOnly.value.map((a) => a.type))
+  const head = flat.value.filter((a) => rescued.has(a.type))
+  const room = Math.max(0, visibleLimit.value - head.length)
+  return [...head, ...flat.value.filter((a) => !rescued.has(a.type)).slice(0, room)]
+})
+const hiddenCount = computed(() => Math.max(0, flat.value.length - shownFlat.value.length))
+const showAll = () => { visibleLimit.value = Number.POSITIVE_INFINITY }
 
 const onDragStart = (event: DragEvent, action: { type: string; name: string; pid: string; disabled?: boolean }) => {
   if (isUnconfigured(action.pid) || (action as any).disabled || isDisabled(action.pid)) {

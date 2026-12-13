@@ -1,8 +1,8 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 49 built-in pero solo 26
- * habilitados (núcleo + populares, incluido el lote P0 de sistema).
+ * Contrato: instalaciones frescas registran los 50 built-in pero solo 27
+ * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
  * Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
  */
@@ -14,7 +14,7 @@ const TIER1_2 = [
   'shell', 'http', 'hotkey', 'type-text', 'multimedia', 'open-app', 'page',
   'utility', 'browser', 'pc-vitals', 'obs', 'spotify', 'discord', 'twitch',
   'youtube', 'steam', 'window-manager', 'timer', 'clipboard', 'flow', 'multiaction',
-  'notify', 'system-power', 'display', 'net', 'push-to-talk',
+  'notify', 'system-power', 'display', 'net', 'push-to-talk', 'voice',
 ];
 
 describe('builtin defaults Tier 1+2', () => {
@@ -31,13 +31,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (23+26=49)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (23+27=50)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(49);
+    expect(ids.length).toBe(50);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
     expect(disabled.length).toBe(23);
-    expect(enabled.length).toBe(26);
-    expect(new Set([...disabled, ...enabled]).size).toBe(49);
+    expect(enabled.length).toBe(27);
+    expect(new Set([...disabled, ...enabled]).size).toBe(50);
   });
 });

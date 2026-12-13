@@ -499,14 +499,27 @@ mod platform {
 /// primer KeyPress. Sin DISPLAY (Wayland puro…) → Unsupported.
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{combo_from_parts, normalize_key_name, CaptureResult};
+    use super::{combo_from_parts, normalize_key_name, CaptureResult, Mods};
     use std::time::{Duration, Instant};
+    use x11rb::protocol::xproto::KeyButMask;
 
     // Máscaras de X.h (sin depender de la API exacta de ModMask de x11rb).
     const SHIFT_MASK: u16 = 1 << 0;
     const CONTROL_MASK: u16 = 1 << 2;
     const ALT_MASK: u16 = 1 << 3; // Mod1
     const META_MASK: u16 = 1 << 6; // Mod4 (Win/Super)
+
+    /// Traduce el `state` de un KeyPress X11 a modificadores canónicos.
+    /// `KeyButMask` no se compara con enteros (`& mask != 0` no compila):
+    /// se usa su API `contains`, como el `CGEventFlags::contains` de macOS.
+    pub fn mods_from_state(state: KeyButMask) -> Mods {
+        Mods {
+            ctrl: state.contains(CONTROL_MASK),
+            alt: state.contains(ALT_MASK),
+            shift: state.contains(SHIFT_MASK),
+            meta: state.contains(META_MASK),
+        }
+    }
 
     /// Keysym X11 → nombre canónico. `None` = modificador o no expresable.
     pub fn keysym_name(keysym: u32) -> Option<String> {
@@ -584,12 +597,7 @@ mod platform {
             };
             match ev {
                 Some(Event::KeyPress(e)) => {
-                    let mods = super::Mods {
-                        ctrl: e.state & CONTROL_MASK != 0,
-                        alt: e.state & ALT_MASK != 0,
-                        shift: e.state & SHIFT_MASK != 0,
-                        meta: e.state & META_MASK != 0,
-                    };
+                    let mods = mods_from_state(e.state);
                     let shift = mods.shift;
                     let keysyms = conn
                         .get_keyboard_mapping(e.detail, 1)
@@ -619,12 +627,11 @@ mod platform {
     }
 }
 
-/// macOS: CGEventTap a nivel de sesión (supresión devolviendo NULL).
+/// macOS: CGEventTap a nivel de sesión (supresión neutralizando a Null).
 /// Sin permiso de accesibilidad la creación falla → Unsupported.
 #[cfg(target_os = "macos")]
 mod platform {
     use super::{combo_from_parts, CaptureResult, Mods};
-    use std::ffi::c_void;
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
 
@@ -661,34 +668,37 @@ mod platform {
         OUTCOME.get_or_init(|| Mutex::new(None))
     }
 
-    extern "C" fn tap_callback(
+    /// Callback del tap (core-graphics 0.23): recibe `&CGEvent` y devuelve
+    /// `Option<CGEvent>`. 0.23 no permite devolver NULL para tragar la tecla,
+    /// así que la supresión se hace neutralizando el evento a `Null`
+    /// (el sistema ignora los eventos Null) y devolviendo `None`
+    /// (el wrapper reenvía el evento ya neutralizado).
+    fn tap_callback(
         _proxy: core_graphics::event::CGEventTapProxy,
         _etype: core_graphics::event::CGEventType,
-        event: core_graphics::event::CGEventRef,
-        _user: *mut c_void,
-    ) -> *const c_void {
-        use core_graphics::event::{CGEventFlags, EventField};
+        event: &core_graphics::event::CGEvent,
+    ) -> Option<core_graphics::event::CGEvent> {
+        use core_graphics::event::{CGEventFlags, CGEventType, EventField};
         let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) as u32;
         let flags = event.get_flags();
         let mods = Mods {
-            ctrl: flags.contains(CGEventFlags::CGEventFlagMaskControl),
-            alt: flags.contains(CGEventFlags::CGEventFlagMaskAlternate),
-            shift: flags.contains(CGEventFlags::CGEventFlagMaskShift),
-            meta: flags.contains(CGEventFlags::CGEventFlagMaskCommand),
+            ctrl: flags.contains(CGEventFlags::CGEventFlagControl),
+            alt: flags.contains(CGEventFlags::CGEventFlagAlternate),
+            shift: flags.contains(CGEventFlags::CGEventFlagShift),
+            meta: flags.contains(CGEventFlags::CGEventFlagCommand),
         };
         if code == 53 && !mods.any() {
             *slot().lock().unwrap() = Some(CaptureResult::Cancelled);
             core_foundation::runloop::CFRunLoop::get_current().stop();
-            return std::ptr::null();
-        }
-        if !is_modifier_code(code) {
+        } else if !is_modifier_code(code) {
             if let Some(name) = mac_key_name(code) {
                 *slot().lock().unwrap() = Some(CaptureResult::Combo(combo_from_parts(mods, &name)));
                 core_foundation::runloop::CFRunLoop::get_current().stop();
             }
         }
         // SUPRIMIR siempre durante la captura (también modificadores puros).
-        std::ptr::null()
+        event.set_type(CGEventType::Null);
+        None
     }
 
     pub(super) fn capture_blocking(timeout: Duration) -> CaptureResult {
@@ -701,15 +711,14 @@ mod platform {
             CGEventTapLocation::Session,
             CGEventTapPlacement::HeadInsertEventTap,
             CGEventTapOptions::Default,
-            1 << (CGEventType::KeyDown as u64),
+            vec![CGEventType::KeyDown],
             tap_callback,
-            std::ptr::null_mut(),
         ) {
             Ok(t) => t,
             Err(_) => return CaptureResult::Unsupported,
         };
         tap.enable();
-        let source = match tap.mach_port().create_runloop_source(0) {
+        let source = match tap.mach_port.create_runloop_source(0) {
             Ok(s) => s,
             Err(_) => return CaptureResult::Unsupported,
         };
@@ -759,6 +768,35 @@ mod tests {
         // Modificadores puros no completan.
         assert_eq!(keysym_name(0xffe1), None);
         assert_eq!(keysym_name(0xffe3), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn mods_from_state_basicos() {
+        use super::platform::mods_from_state;
+        use x11rb::protocol::xproto::KeyButMask;
+        assert_eq!(mods_from_state(KeyButMask::default()), Mods::default());
+        assert_eq!(
+            mods_from_state(KeyButMask::CONTROL),
+            Mods { ctrl: true, ..Default::default() }
+        );
+        // Mod1 = Alt, Mod4 = Win/Super (máscaras de X.h).
+        assert_eq!(
+            mods_from_state(KeyButMask::MOD1),
+            Mods { alt: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::SHIFT),
+            Mods { shift: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::MOD4),
+            Mods { meta: true, ..Default::default() }
+        );
+        assert_eq!(
+            mods_from_state(KeyButMask::CONTROL | KeyButMask::SHIFT),
+            Mods { ctrl: true, shift: true, ..Default::default() }
+        );
     }
 
     #[test]

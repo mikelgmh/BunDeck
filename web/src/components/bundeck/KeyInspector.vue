@@ -36,7 +36,7 @@
         <span class="bd-pvov" aria-hidden="true"><ImagePlus :size="20" stroke-width="1.75" /></span>
       </button>
       <div class="bd-it">
-        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}</p>
+        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}<span v-if="isDisabled" class="bd-tag-def" data-cy="bd-key-disabled-badge" style="margin-left:8px">{{ t('bd.keyDisabledBadge') }}</span></p>
         <label class="bd-sr" for="bd-ft">{{ t('bd.keyTitle') }}</label>
         <input
           type="text"
@@ -53,6 +53,7 @@
         <button
           ref="menuBtn"
           class="bd-ibtn"
+          data-cy="bd-key-menu-btn"
           :aria-label="t('bd.keyOptions')"
           :title="t('bd.keyOptions')"
           aria-haspopup="menu"
@@ -74,6 +75,24 @@
           </button>
           <button role="menuitem" @click="onMenuAction('import')">
             <FileDown :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.importKey') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-maintenance" @click="onMenuAction('maintenance')">
+            <Pause v-if="!isDisabled" :size="16" stroke-width="1.75" aria-hidden="true" /><Play v-else :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ isDisabled ? t('bd.keyResume') : t('bd.keyMaintenance') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-copy" @click="onMenuAction('copy')">
+            <Copy :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyCopy') }}</span>
+          </button>
+          <button role="menuitem" data-cy="bd-key-menu-paste" @click="onMenuAction('paste')">
+            <ClipboardPaste :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyPaste') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-duplicate" @click="onMenuAction('duplicate')">
+            <CopyPlus :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyDuplicate') }}</span>
+          </button>
+          <button v-if="canUndo" role="menuitem" data-cy="bd-key-menu-undo" @click="onMenuAction('undo')">
+            <Undo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyUndo') }}</span>
+          </button>
+          <button v-if="canRedo" role="menuitem" data-cy="bd-key-menu-redo" @click="onMenuAction('redo')">
+            <Redo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyRedo') }}</span>
           </button>
           <button v-if="hasButton" role="menuitem" class="bd-dng" @click="onMenuAction('clear')">
             <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.clear') }}</span>
@@ -146,6 +165,7 @@
           </button>
         </div>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.pressKindHint') }}</p>
+        <p v-if="statsText" class="bd-hint" :class="{ 'bd-err': statsFailing }" style="margin: 0 0 12px" data-cy="bd-key-stats" role="status">{{ statsText }}</p>
         <div class="bd-fld" style="margin: 0 0 12px">
           <label class="bd-lb" for="bd-exec-mode">{{ t('bd.onPress') }}</label>
           <select
@@ -181,9 +201,12 @@
                   :index="i"
                   :plugins="plugins"
                   :available-pages="availablePages"
+                  :start-collapsed="(pressList?.length ?? 0) > 4"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
                   @update-params="(idx, p) => updPressParams(idx, p)"
                   @remove="(idx) => rmPressAction(idx)"
+                  @test="(idx) => emit('test-action', pressTab, idx)"
+                  @toggle-enabled="(idx) => togglePressEnabled(idx)"
                   @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
                 >
                   <template #handle>
@@ -305,9 +328,12 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'then', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'then', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'then', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.then`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
             </div>
@@ -323,9 +349,12 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'else', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'else', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'else', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.else`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
             </div>
@@ -958,7 +987,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
@@ -974,6 +1003,8 @@ import { vars, getVar, getEnv, setVarValue, displayTick, pushVarToDaemon } from 
 import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } from '../../composables/useExposedVariables'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
+import { isButtonDisabled } from '../../utils/buttonState'
+import { fetchButtonLogs, summarizeButtonStats, type ButtonStatSummary } from '../../composables/useButtonStats'
 
 const { t } = useI18nStore()
 
@@ -994,6 +1025,11 @@ interface Props {
   pageName?: string
   /** Base de la API (puerto 3001): los assets `/assets/…` cuelgan de ahí. */
   apiBase?: string
+  /** Id del botón seleccionado (para las estadísticas de uso). */
+  buttonId?: string | null
+  /** Hay historia para deshacer/rehacer en la tecla seleccionada. */
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 interface Emits {
@@ -1005,6 +1041,8 @@ interface Emits {
   (e: 'focus-library'): void
   (e: 'open-palette', path: string): void
   (e: 'test'): void
+  /** Probar una sola fila (kind = pressTab o `r{i}.then|else`). */
+  (e: 'test-action', kind: string, index: number): void
   (e: 'clear'): void
   (e: 'export-key'): void
   (e: 'import-key'): void
@@ -1013,11 +1051,17 @@ interface Emits {
   (e: 'clear-image'): void
   (e: 'action-drop-selected', actionType: string, kind?: PressKind): void
   (e: 'view-logs'): void
+  (e: 'toggle-disabled'): void
+  (e: 'copy-key'): void
+  (e: 'paste-key'): void
+  (e: 'duplicate-key'): void
+  (e: 'undo'): void
+  (e: 'redo'): void
   (e: 'action-logs', payload: { kind: string; index: number; actionType: string }): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
 
-const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '' })
+const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '', canUndo: false, canRedo: false, buttonId: null })
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
@@ -1048,6 +1092,37 @@ const pressKindLabel: Record<PressKind, string> = {
   triple: 'bd.pressTriple',
   long: 'bd.pressLong',
 }
+/** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
+const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
+/** Estadísticas de uso (press logs existentes): ayuda, no telemetría. */
+const keyStats = ref<ButtonStatSummary | null>(null)
+const loadKeyStats = async () => {
+  keyStats.value = null
+  const id = props.buttonId
+  if (!id || !props.apiBase) return
+  try {
+    keyStats.value = summarizeButtonStats(await fetchButtonLogs(props.apiBase, id, 100))
+  } catch {
+    keyStats.value = null
+  }
+}
+watch(
+  () => props.buttonId,
+  () => {
+    void loadKeyStats()
+  },
+  { immediate: true },
+)
+const statsFailing = computed(() => (keyStats.value?.errorRate ?? 0) >= 0.2 && (keyStats.value?.presses ?? 0) >= 3)
+const statsText = computed(() => {
+  const s = keyStats.value
+  if (!s) return ''
+  const pct = Math.round(s.errorRate * 100)
+  const when = typeof s.lastRun === 'number' ? new Date(s.lastRun).toLocaleString() : '—'
+  const base = t('bd.keyStatsSummary', { presses: s.presses, when, pct })
+  if (s.worst) return `${t('bd.keyStatsFailing', { pct, type: s.worst.type })} ${base}`
+  return base
+})
 const pressTab = ref<PressKind>('click')
 /** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
 const pressLists = computed(() => normalizePressActions(props.buttonConfig))
@@ -1069,6 +1144,24 @@ const movePressAction = (i: number, dir: -1 | 1) => {
   if (j < 0 || j >= list.length) return
   ;[list[i], list[j]] = [list[j], list[i]]
   setPressList(list)
+}
+/** On/off por fila (`enabled !== false`): se persiste en la acción y lo
+ *  honran el motor web y el daemon al ejecutar (ver informe). */
+const togglePressEnabled = (i: number) => {
+  const list = [...pressList.value]
+  if (!list[i]) return
+  const cur = (list[i] as any)?.enabled !== false
+  list[i] = { ...list[i], enabled: cur ? false : true }
+  setPressList(list)
+}
+const toggleRuleEnabled = (ri: number, side: 'then' | 'else', i: number) => {
+  const next = [...ruleList.value]
+  const cur = Array.isArray(next[ri]?.[side]) ? [...next[ri][side]] : []
+  if (!cur[i]) return
+  const isOn = (cur[i] as any)?.enabled !== false
+  cur[i] = { ...cur[i], enabled: isOn ? false : true }
+  next[ri] = { ...next[ri], [side]: cur }
+  setRules(next)
 }
 const updPressParam = (i: number, k: string, v: any) => {
   const list = [...pressList.value]
@@ -1712,12 +1805,18 @@ const onGripKey = (e: KeyboardEvent, i: number) => {
   })
 }
 
-const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs') => {
+const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance' | 'copy' | 'paste' | 'duplicate' | 'undo' | 'redo') => {
   menuOpen.value = false
   if (a === 'test') emit('test')
   else if (a === 'logs') emit('view-logs')
   else if (a === 'export') emit('export-key')
   else if (a === 'import') emit('import-key')
+  else if (a === 'maintenance') emit('toggle-disabled')
+  else if (a === 'copy') emit('copy-key')
+  else if (a === 'paste') emit('paste-key')
+  else if (a === 'duplicate') emit('duplicate-key')
+  else if (a === 'undo') emit('undo')
+  else if (a === 'redo') emit('redo')
   else emit('clear')
 }
 const onMenuBtnKey = (e: KeyboardEvent) => {

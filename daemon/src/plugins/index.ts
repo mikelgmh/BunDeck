@@ -52,6 +52,7 @@ import { SystemPowerPlugin } from './system-power.plugin'
 import { DisplayPlugin } from './display.plugin'
 import { NetPlugin } from './net.plugin'
 import { PushToTalkPlugin } from './push-to-talk.plugin'
+import { VoicePlugin } from './voice.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -124,6 +125,7 @@ export function getNativeManifests(): any[] {
     new DisplayPlugin(noop),
     new NetPlugin(noop),
     new PushToTalkPlugin(noop),
+    new VoicePlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -186,5 +188,6 @@ export {
     SystemPowerPlugin,
     DisplayPlugin,
     NetPlugin,
-    PushToTalkPlugin
+    PushToTalkPlugin,
+    VoicePlugin
 }
