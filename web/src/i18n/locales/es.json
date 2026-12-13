@@ -345,6 +345,7 @@
         "kioskKeepAwakeOff": "La pantalla podría apagarse: toca la pantalla o pon Bloqueo automático en Nunca",
         "actionsTitle": "Acciones",
         "searchActions": "Buscar acción…",
+        "showAllActions": "Mostrar todo ({n} más)",
         "actionsHint": "Arrastra una acción a una tecla o púlsala para añadirla a la seleccionada. También con Ctrl + K.",
         "intentGroup": "Sugeridas para tu búsqueda",
         "noActionMatch": "Ninguna acción coincide.",

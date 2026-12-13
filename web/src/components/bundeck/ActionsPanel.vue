@@ -101,6 +101,12 @@
         </button>
       </template>
       <p v-if="!flat.length" class="bd-hint">{{ t('bd.noActionMatch') }}</p>
+      <button
+        v-else-if="hiddenCount > 0"
+        class="bd-btn bd-wide"
+        data-cy="bd-actions-show-all"
+        @click="showAll"
+      >{{ t('bd.showAllActions', { n: hiddenCount }) }}</button>
     </div>
     <ContextMenu
       :show="menu.show"
@@ -114,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, Settings, Ellipsis, BookOpen, TriangleAlert, Variable, ToggleLeft, MessageSquare, ScrollText, SlidersHorizontal, Smartphone, Activity } from 'lucide-vue-next'
 import ContextMenu from '../ContextMenu.vue'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
@@ -290,13 +296,31 @@ const groups = computed(() => {
   if (intentOnly.value.length) {
     map.set('__intent', { name: t('bd.intentGroup'), pid: '__intent', items: intentOnly.value })
   }
-  for (const a of flat.value) {
+  for (const a of shownFlat.value) {
     if (rescued.has(a.type)) continue
     if (!map.has(a.group)) map.set(a.group, { name: a.group, pid: a.pid, items: [] })
     map.get(a.group)!.items.push(a)
   }
   return [...map.values()]
 })
+
+/**
+ * Render progresivo: la biblioteca (plugins × acciones) supera las 50 filas
+ * fácil; el grid clásico no (máx 8×6 = 48 celdas), así que la ventana vive
+ * aquí. Las rescatadas por intención siempre entran en la primera ventana.
+ */
+const VISIBLE_PAGE = 50
+const visibleLimit = ref(VISIBLE_PAGE)
+watch(debouncedQuery, () => { visibleLimit.value = VISIBLE_PAGE })
+const shownFlat = computed(() => {
+  if (flat.value.length <= visibleLimit.value) return flat.value
+  const rescued = new Set(intentOnly.value.map((a) => a.type))
+  const head = flat.value.filter((a) => rescued.has(a.type))
+  const room = Math.max(0, visibleLimit.value - head.length)
+  return [...head, ...flat.value.filter((a) => !rescued.has(a.type)).slice(0, room)]
+})
+const hiddenCount = computed(() => Math.max(0, flat.value.length - shownFlat.value.length))
+const showAll = () => { visibleLimit.value = Number.POSITIVE_INFINITY }
 
 const onDragStart = (event: DragEvent, action: { type: string; name: string; pid: string; disabled?: boolean }) => {
   if (isUnconfigured(action.pid) || (action as any).disabled || isDisabled(action.pid)) {
