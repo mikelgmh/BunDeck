@@ -181,6 +181,8 @@ export function createKeyEngine(deps: EngineDeps) {
   async function execKey(pos: number, trigger: Trigger = 'press'): Promise<void> {
     const K = deps.getExecData(pos)
     if (!K) return
+    // Mantenimiento: la tecla en dry-run no ejecuta nada (ni local ni remoto).
+    if ((K as any)?.disabled === true) return
     // Un long consume el tap pendiente (no debe caer después un click).
     if (trigger === 'long') cancelTap(pos)
     const rules = Array.isArray(K.rules) ? K.rules : []
