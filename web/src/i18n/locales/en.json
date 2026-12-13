@@ -1463,6 +1463,10 @@
         },
         "actionRemove": "Remove action",
         "actionReorder": "Drag to reorder",
-        "actionNoConfig": "No configuration available for this action"
+        "actionNoConfig": "No configuration available for this action",
+        "testAction": "Test this action",
+        "toggleAction": "Enable or disable this action",
+        "collapseAction": "Collapse action",
+        "expandAction": "Expand action"
     }
 }

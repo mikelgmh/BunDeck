@@ -181,9 +181,12 @@
                   :index="i"
                   :plugins="plugins"
                   :available-pages="availablePages"
+                  :start-collapsed="(pressList?.length ?? 0) > 4"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
                   @update-params="(idx, p) => updPressParams(idx, p)"
                   @remove="(idx) => rmPressAction(idx)"
+                  @test="(idx) => emit('test-action', pressTab, idx)"
+                  @toggle-enabled="(idx) => togglePressEnabled(idx)"
                   @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
                 >
                   <template #handle>
@@ -305,9 +308,12 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'then', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'then', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'then', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.then`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
             </div>
@@ -323,9 +329,12 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'else', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'else', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'else', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.else`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
               />
             </div>
@@ -1005,6 +1014,8 @@ interface Emits {
   (e: 'focus-library'): void
   (e: 'open-palette', path: string): void
   (e: 'test'): void
+  /** Probar una sola fila (kind = pressTab o `r{i}.then|else`). */
+  (e: 'test-action', kind: string, index: number): void
   (e: 'clear'): void
   (e: 'export-key'): void
   (e: 'import-key'): void
@@ -1069,6 +1080,24 @@ const movePressAction = (i: number, dir: -1 | 1) => {
   if (j < 0 || j >= list.length) return
   ;[list[i], list[j]] = [list[j], list[i]]
   setPressList(list)
+}
+/** On/off por fila (`enabled !== false`): se persiste en la acción y lo
+ *  honran el motor web y el daemon al ejecutar (ver informe). */
+const togglePressEnabled = (i: number) => {
+  const list = [...pressList.value]
+  if (!list[i]) return
+  const cur = (list[i] as any)?.enabled !== false
+  list[i] = { ...list[i], enabled: cur ? false : true }
+  setPressList(list)
+}
+const toggleRuleEnabled = (ri: number, side: 'then' | 'else', i: number) => {
+  const next = [...ruleList.value]
+  const cur = Array.isArray(next[ri]?.[side]) ? [...next[ri][side]] : []
+  if (!cur[i]) return
+  const isOn = (cur[i] as any)?.enabled !== false
+  cur[i] = { ...cur[i], enabled: isOn ? false : true }
+  next[ri] = { ...next[ri], [side]: cur }
+  setRules(next)
 }
 const updPressParam = (i: number, k: string, v: any) => {
   const list = [...pressList.value]

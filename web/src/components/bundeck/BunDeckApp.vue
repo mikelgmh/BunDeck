@@ -361,6 +361,7 @@
             @focus-library="focusLibrary"
             @open-palette="(path) => openPalette(path)"
             @test="onTest"
+            @test-action="(kind, idx) => onTestAction(kind, idx)"
             @clear="onClearKey"
             @export-key="openExport(selectedButton ?? undefined)"
             @import-key="openImport(selectedButton ?? undefined)"
@@ -2165,6 +2166,40 @@ const onMoveAction = (index: number, dir: -1 | 1) => {
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
+}
+/**
+ * Probar UNA fila del inspector (gesto explícito: se ejecuta aunque la fila
+ * esté apagada; el on/off solo afecta a la pulsación real). Resuelve la
+ * acción en el borrador actual (pressTab o regla `r{i}.then|else`).
+ */
+const onTestAction = async (kind: string, index: number) => {
+  if (selectedButton.value === null) return
+  const cfg: any = buttonConfig.value
+  let action: any = null
+  const m = /^r(\d+)\.(then|else)$/.exec(kind)
+  if (m) {
+    const r = (cfg?.rules ?? [])[+m[1]]
+    action = (r?.[m[2] as 'then' | 'else'] ?? [])[index] ?? null
+  } else {
+    action = getActionsForKind(cfg, kind as PressKind)[index] ?? null
+  }
+  if (!action) return
+  try {
+    const btn = getButton(selectedButton.value)
+    const res: any = await executeSingleAction(action, {
+      buttonId: btn?.id ?? null,
+      pageId: currentPage.value?.id ?? null,
+      profileId: currentProfile.value?.id ?? null,
+      position: selectedButton.value,
+      pressType: 'short',
+      source: 'web',
+    })
+    if (res?.success === false) {
+      bdShowToast(`${t('bd.testAction')}: ${res?.error ?? 'error'}`)
+    }
+  } catch (e) {
+    bdShowToast(`${t('bd.testAction')}: ${String((e as Error)?.message ?? e)}`)
+  }
 }
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return

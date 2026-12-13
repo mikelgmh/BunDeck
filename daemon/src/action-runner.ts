@@ -753,10 +753,12 @@ export class ActionRunner {
     let finalNodes = nodes;
     if (mode === 'alt' && pressType === 'short') {
       // `pressActions.click` manda si tiene contenido (espejo de `actions[]`).
+      // Las filas apagadas (`enabled: false`) no rotan: se filtran antes.
       const rawClick = (data as any)?.pressActions?.click
-      const actions = Array.isArray(rawClick) && rawClick.length
+      const all = Array.isArray(rawClick) && rawClick.length
         ? rawClick
         : (Array.isArray(data?.actions) ? data.actions : []);
+      const actions = all.filter((a: any) => (a as any)?.enabled !== false)
       if (!actions.length) {
         return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
       }

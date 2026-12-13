@@ -1463,6 +1463,10 @@
         },
         "actionRemove": "Eliminar acción",
         "actionReorder": "Arrastrar para reordenar",
-        "actionNoConfig": "Configuración no disponible para esta acción"
+        "actionNoConfig": "Configuración no disponible para esta acción",
+        "testAction": "Probar esta acción",
+        "toggleAction": "Activar o desactivar esta acción",
+        "collapseAction": "Contraer acción",
+        "expandAction": "Expandir acción"
     }
 }
