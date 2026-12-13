@@ -83,6 +83,8 @@ export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
   'wled.effect': 'smart-home',
   'wled.segment': 'smart-home',
   'wled.status': 'smart-home',
+  'nanoleaf-shelly.nanoleaf': 'smart-home',
+  'nanoleaf-shelly.shelly': 'smart-home',
   'spotify.now-playing': 'spotify-player',
   'discord.toggle-mute': 'voice-panel',
   'discord.status': 'voice-panel',

@@ -43,6 +43,7 @@ import { SteamPlugin } from './steam.plugin'
 import { MinecraftPlugin } from './minecraft.plugin'
 import { HueExtraPlugin } from './hue-extra.plugin'
 import { WledPlugin } from './wled.plugin'
+import { NanoleafShellyPlugin } from './nanoleaf-shelly.plugin'
 import { GoveePlugin } from './govee.plugin'
 import { TuyaPlugin } from './tuya.plugin'
 import { TapoPlugin } from './tapo.plugin'
@@ -125,6 +126,7 @@ export function getNativeManifests(): any[] {
     new MinecraftPlugin(noop),
     new HueExtraPlugin(noop),
     new WledPlugin(noop),
+    new NanoleafShellyPlugin(noop),
     new GoveePlugin(noop),
     new TuyaPlugin(noop),
     new TapoPlugin(noop),
@@ -198,6 +200,7 @@ export {
     MinecraftPlugin,
     HueExtraPlugin,
     WledPlugin,
+    NanoleafShellyPlugin,
     GoveePlugin,
     TuyaPlugin,
     TapoPlugin,
