@@ -8,6 +8,8 @@ import {
   setStoredLanSession,
   clearStoredLanSession,
   isLanDeniedError,
+  rankLanIp,
+  rankLanIps,
   LAN_INVITE_PARAM,
 } from '../utils/lanInvite'
 
@@ -45,6 +47,16 @@ describe('lanInvite: parse/build/strip del enlace', () => {
     const url2 = buildLanInviteUrl('http://192.168.1.10:3002/', 'CODE-2')
     expect(url2).toContain('CODE-2')
     expect(url2).not.toContain('CODE-1')
+  })
+
+  it('the link keeps the reachable LAN host and port (never loopback, never stale)', () => {
+    const url = buildLanInviteUrl('http://192.168.68.56:4321/', 'CODE-9')
+    const u = new URL(url)
+    expect(u.hostname).toBe('192.168.68.56')
+    expect(u.port).toBe('4321')
+    expect(u.searchParams.get(LAN_INVITE_PARAM)).toBe('CODE-9')
+    expect(u.hostname).not.toBe('localhost')
+    expect(u.hostname).not.toBe('127.0.0.1')
   })
 
   it('strip quita el código (un solo uso: no reenviarlo al recargar)', () => {
@@ -90,6 +102,31 @@ describe('lanInvite: escape al relay (?relayFallback=<urlCode>)', () => {
     expect(parseRelayFallbackFromUrl('')).toBeNull()
     expect(parseRelayFallbackFromUrl('?relayFallback=<script>alert(1)</script>')).toBeNull()
     expect(parseRelayFallbackFromUrl('?relayFallback=ab')).toBeNull()
+  })
+})
+
+describe('lanInvite: IP ranking (same logic as the daemon rankLanIp)', () => {
+  it('192.168 > 10 > 172.16-31 > rest (VPN/virtual last)', () => {
+    expect(rankLanIps(['100.107.241.26', '192.168.68.56', '172.25.80.1'])).toEqual([
+      '192.168.68.56',
+      '172.25.80.1',
+      '100.107.241.26',
+    ])
+    expect(rankLanIps(['10.0.0.5', '192.168.1.50', '172.20.5.4'])).toEqual([
+      '192.168.1.50',
+      '10.0.0.5',
+      '172.20.5.4',
+    ])
+  })
+
+  it('no filtering: a tailnet (100.x) stays available even when ranked last', () => {
+    expect(rankLanIps(['100.64.0.3'])).toEqual(['100.64.0.3'])
+  })
+
+  it('stable and tolerant: empty and invalid inputs do not break', () => {
+    expect(rankLanIps([])).toEqual([])
+    expect(rankLanIp('')).toBe(3)
+    expect(rankLanIp('  192.168.0.1  ')).toBe(0)
   })
 })
 

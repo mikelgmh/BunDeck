@@ -11,6 +11,8 @@
  * sobreviva a los updates: se crea una vez (perfil privado) y listo.
  */
 
+import { ref, type Ref } from 'vue'
+
 export const LAN_ENABLED_KEY = 'network.lan_enabled'
 
 /** Normaliza lo que devuelva el daemon a booleano (apagado por defecto). */
@@ -48,4 +50,58 @@ export async function saveLanEnabled(apiBase: string, enabled: boolean): Promise
     const body = await res.json().catch(() => null)
     throw new Error(body?.error || `HTTP ${res.status}`)
   }
+}
+
+export interface LanBindSetting {
+  /** Current value; null = unknown (never loaded, or the load failed). Never
+   *  silently false: callers must render the error state instead of "off". */
+  enabled: Ref<boolean | null>
+  /** A load or save is in flight (toggle stays disabled meanwhile). */
+  loading: Ref<boolean>
+  /** Last load/save failure message, if any. */
+  error: Ref<string | null>
+  /** (Re)read the setting from the daemon. */
+  refresh: () => Promise<void>
+  /** Persist a new value; on failure `error` is set and `enabled` is untouched. */
+  setEnabled: (on: boolean) => Promise<void>
+}
+
+/**
+ * Fail-loud state machine for the LAN toggle. A failed GET used to render
+ * the toggle as OFF with no message, which is indistinguishable from
+ * "disabled by default" — the exact silent failure behind the LAN reports.
+ * Here `enabled` stays null and `error` is set, so the UI can say "unknown,
+ * retry" instead of lying about the state.
+ */
+export function useLanBindSetting(apiBase: () => string): LanBindSetting {
+  const enabled = ref<boolean | null>(null)
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+
+  const refresh = async (): Promise<void> => {
+    loading.value = true
+    error.value = null
+    try {
+      enabled.value = await loadLanEnabled(apiBase())
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const setEnabled = async (on: boolean): Promise<void> => {
+    loading.value = true
+    error.value = null
+    try {
+      await saveLanEnabled(apiBase(), on)
+      enabled.value = on
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  return { enabled, loading, error, refresh, setEnabled }
 }

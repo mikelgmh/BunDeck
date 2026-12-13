@@ -189,14 +189,14 @@
         <div>
           <b>{{ t('bd.lanBindTitle') }}</b>
           <p>{{ t('bd.lanBindHint') }}</p>
-          <p v-if="lanBindError" class="bd-err" role="alert" data-cy="remote-lan-bind-error">{{ lanBindError }}</p>
+          <p v-if="lanBind.error.value" class="bd-err" role="alert" data-cy="remote-lan-bind-error">{{ lanBind.error.value }}</p>
         </div>
         <div class="bd-ctl">
           <label class="bd-sw">
             <input
               type="checkbox"
-              :checked="lanBindEnabled"
-              :disabled="lanBindLoading"
+              :checked="lanBind.enabled.value === true"
+              :disabled="lanBind.loading.value || lanBind.enabled.value === null"
               data-cy="remote-lan-bind-toggle"
               :aria-label="t('bd.lanBindTitle')"
               @change="onLanBindToggle(($event.target as HTMLInputElement).checked)"
@@ -794,8 +794,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from 'vue'
 import { useRemote, toggleInList, isValidPairCode, parseRemoteQr, isMobileLike, isValidRelayUrlInput, type RemoteQrPayload, type UiPendingItem } from '../../composables/useRemote'
-import { buildLanInviteUrl } from '../../utils/lanInvite'
-import { loadLanEnabled, saveLanEnabled } from '../../composables/useLanBind'
+import { buildLanInviteUrl, rankLanIps } from '../../utils/lanInvite'
+import { useLanBindSetting } from '../../composables/useLanBind'
 import { withKioskParam } from '../../composables/useKiosk'
 import RemoteQrScan from './RemoteQrScan.vue'
 import { useDevices, type LogicalDevice } from '../../composables/useDevices'
@@ -1465,8 +1465,10 @@ const lanSecsLeft = computed(() =>
 )
 const lanExpired = computed(() => !!lanInvite.value && lanSecsLeft.value <= 0)
 
-/** Base del enlace: el propio origen si ya es LAN; si el panel está en
- *  localhost, la primera IP LAN del daemon. */
+/** Link base: the current origin when already on LAN; when the panel runs
+ *  on localhost, the daemon's first LAN IP (ranked by reachability: the
+ *  unranked first entry is often a VPN/virtual adapter without local
+ *  hairpin). */
 const resolveLanBase = async (): Promise<string> => {
   try {
     const host = window.location.hostname
@@ -1475,7 +1477,8 @@ const resolveLanBase = async (): Promise<string> => {
     if (res.ok) {
       const data = await res.json()
       const ips: string[] = Array.isArray(data?.ips) ? data.ips : []
-      if (ips.length > 0) return `${window.location.protocol}//${ips[0]}:${window.location.port}`
+      const ranked = rankLanIps(ips)
+      if (ranked.length > 0) return `${window.location.protocol}//${ranked[0]}:${window.location.port}`
     }
   } catch { /* fallback abajo */ }
   return window.location.origin
@@ -1515,34 +1518,16 @@ const onCopyLanLink = async () => {
   if (lanLinkCopied.value) window.setTimeout(() => { lanLinkCopied.value = false }, 2000)
 }
 
-// --- Bind LAN opt-in (anti-firewall): loopback por defecto, 0.0.0.0 solo si
-// se activa aquí. Requiere reiniciar el daemon (el bind se decide al arrancar).
-// El shim estable hace que la regla del firewall sobreviva a los updates.
-const lanBindEnabled = ref(false)
-const lanBindLoading = ref(false)
-const lanBindError = ref('')
+// LAN bind opt-in (anti-firewall): loopback by default, 0.0.0.0 only when
+// enabled here. Requires a daemon restart (the bind is decided at startup).
+// The stable shim keeps the firewall rule across updates.
+// Fail-loud state: while the setting cannot be read the toggle stays
+// disabled with the error below instead of rendering a lying "off".
+const lanBind = useLanBindSetting(apiBase)
 
-const loadLanBind = async () => {
-  lanBindError.value = ''
-  try {
-    lanBindEnabled.value = await loadLanEnabled(apiBase())
-  } catch (e) {
-    // Sin daemon o sin clave: se muestra apagado, el error solo al intentar guardar.
-  }
-}
+const loadLanBind = () => lanBind.refresh()
 
-const onLanBindToggle = async (checked: boolean) => {
-  lanBindLoading.value = true
-  lanBindError.value = ''
-  try {
-    await saveLanEnabled(apiBase(), checked)
-    lanBindEnabled.value = checked
-  } catch (e) {
-    lanBindError.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    lanBindLoading.value = false
-  }
-}
+const onLanBindToggle = (checked: boolean) => lanBind.setEnabled(checked)
 
 onMounted(() => {
   mobileLike.value = isMobileLike()
