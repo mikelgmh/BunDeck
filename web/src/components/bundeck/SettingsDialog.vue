@@ -375,6 +375,11 @@
             </div>
           </div>
         </section>
+        <BackupHistory
+          :api-base="apiBase()"
+          @notify="(msg) => emit('notify', msg)"
+          @restored="() => emit('backup-restored')"
+        />
       </template>
 
       <!-- Apariencia (funcional) -->
@@ -1015,6 +1020,7 @@ import {
 } from 'lucide-vue-next'
 import PluginsPane, { type PluginsTab } from './PluginsPane.vue'
 import FactoryResetSection from './FactoryResetSection.vue'
+import BackupHistory from './BackupHistory.vue'
 // Paneles secundarios: chunks diferidos. PluginsPane queda estático porque
 // show('plugins') necesita setTab de forma síncrona tras nextTick.
 const McpPane = defineAsyncComponent(() => import('./McpPane.vue'))
@@ -1087,6 +1093,7 @@ interface Emits {
   (e: 'profile-duplicated', profileId: string): void
   (e: 'activate-profile', profileId: string): void
   (e: 'streamdeck-imported'): void
+  (e: 'backup-restored'): void
   (e: 'gallery-installed'): void
   (e: 'notify', message: string, undo?: () => void): void
   (e: 'toggle-plugin', pluginId: string, on: boolean): void
