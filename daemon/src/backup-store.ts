@@ -16,7 +16,6 @@ import path from 'node:path';
 import type { DatabaseService } from './db';
 import { buildBackup, validateBackup, BACKUP_SECTIONS, type BackupObject } from './backup';
 import { getDataDir } from './paths';
-import { getVersion } from './version';
 
 export interface SnapshotMeta {
   id: string;
@@ -43,14 +42,6 @@ export interface BackupDiff {
 }
 
 const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
-
-function safeVersion(): string {
-  try {
-    return getVersion();
-  } catch {
-    return '0.0.0';
-  }
-}
 
 export function getBackupsDir(baseDir?: string): string {
   return path.join(baseDir ?? getDataDir(), 'backups');
@@ -256,6 +247,5 @@ export function diffBackup(db: DatabaseService, snapshotId: string, obj: BackupO
     }
   }
   pages.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  void safeVersion;
   return { snapshotId, createdAt: (obj as any)?.createdAt, sections, pages };
 }
