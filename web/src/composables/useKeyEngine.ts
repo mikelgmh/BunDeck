@@ -18,7 +18,7 @@ export const LOCAL_ACTIONS = [
   { type: 'local.toast', icon: 'MessageSquare', nameKey: 'bd.varToast', defaults: { text: '' } }
 ] as const
 
-export type Trigger = 'press' | 'long' | 'double' | 'triple' | 'load' | 'timer' | 'var'
+export type Trigger = 'press' | 'long' | 'double' | 'triple' | 'touch-start' | 'touch-end' | 'load' | 'timer' | 'var'
 
 export interface EngineDeps {
   getButton: (pos: number) => ButtonEntity | undefined
@@ -143,16 +143,78 @@ export function createKeyEngine(deps: EngineDeps) {
   }
 
   async function runRule(K: any, r: any, ctx: Record<string, any>): Promise<void> {
-    let ok = true
-    try {
-      ok = (r?.cond || '').trim() ? !!ev(r.cond, env()) : true
-    } catch (e: any) {
-      deps.toast(`Regla: ${e?.message ?? e}`)
-      return
-    }
+    const op = typeof r?.op === 'string' ? r.op : 'if'
     if (depth < 4) {
       depth++
       try {
+        if (op === 'wait-until') {
+          const condSrc = String(r?.cond ?? '').trim()
+          if (!condSrc) return
+          const timeoutMs = Math.min(120000, Math.max(0, Number(r?.timeoutMs ?? 10000) || 0))
+          const t0 = Date.now()
+          for (;;) {
+            let ok = false
+            try {
+              ok = !!ev(condSrc, env())
+            } catch (e: any) {
+              deps.toast(`Regla: ${e?.message ?? e}`)
+              return
+            }
+            if (ok) break
+            if (Date.now() - t0 >= timeoutMs) {
+              deps.toast(`Regla: condición no cumplida en ${timeoutMs} ms`)
+              return
+            }
+            await sleep(100)
+          }
+          await runList(r.then, false, ctx)
+          return
+        }
+        if (op === 'loop') {
+          const rawCount = r?.count
+          const count = rawCount === undefined || rawCount === null || String(rawCount).trim() === ''
+            ? NaN
+            : Math.min(100, Math.max(0, Math.floor(Number(rawCount))))
+          if (Number.isFinite(count)) {
+            for (let k = 0; k < count; k++) await runList(r.then, false, { ...ctx, iteration: k })
+            return
+          }
+          const whileSrc = String(r?.while ?? r?.cond ?? '').trim()
+          if (!whileSrc) return
+          let guard = 0
+          for (;;) {
+            if (guard++ >= 100) {
+              deps.toast('Regla: límite de 100 iteraciones superado')
+              return
+            }
+            let ok = false
+            try {
+              ok = !!ev(whileSrc, env())
+            } catch (e: any) {
+              deps.toast(`Regla: ${e?.message ?? e}`)
+              return
+            }
+            if (!ok) break
+            await runList(r.then, false, { ...ctx, iteration: guard - 1 })
+          }
+          return
+        }
+        if (op === 'try-catch') {
+          const attempt = Array.isArray(r?.then) ? r.then : []
+          if (!attempt.length) return
+          // En web `perform` nunca lanza (toast + sigue): el try se
+          // considera cumplido y se ejecuta Entonces. El catch real vive
+          // en el daemon (executeButtonFlow), que sí ve los errores.
+          await runList(attempt, false, ctx)
+          return
+        }
+        let ok = true
+        try {
+          ok = (r?.cond || '').trim() ? !!ev(r.cond, env()) : true
+        } catch (e: any) {
+          deps.toast(`Regla: ${e?.message ?? e}`)
+          return
+        }
         await runList(ok ? r.then : r.else, false, ctx)
       } finally {
         depth--
@@ -182,20 +244,30 @@ export function createKeyEngine(deps: EngineDeps) {
     if (trigger === 'long') cancelTap(pos)
     const rules = Array.isArray(K.rules) ? K.rules : []
     const kind: PressKind =
-      trigger === 'double' ? 'double' : trigger === 'triple' ? 'triple' : trigger === 'long' ? 'long' : 'click'
+      trigger === 'double' ? 'double'
+      : trigger === 'triple' ? 'triple'
+      : trigger === 'long' ? 'long'
+      : trigger === 'touch-start' ? 'press'
+      : trigger === 'touch-end' ? 'release'
+      : 'click'
     const acts = getActionsForKind(K, kind)
     if (kind === 'click' && !acts.length && !rules.some((r: any) => r?.on && r?.when === 'press')) {
       deps.noActionsToast()
       return
     }
-    if ((kind === 'double' || kind === 'triple' || kind === 'long') && !hasKindContent(K, kind)) {
+    // Sin contenido en este gesto físico: no hacer nada (sin toast).
+    if ((kind === 'double' || kind === 'triple' || kind === 'long' || kind === 'press' || kind === 'release') && !hasKindContent(K, kind)) {
       return
     }
     // Bloqueo por tecla: si ya hay una ejecución en curso (local o remota
     // en otro dispositivo), la re-pulsación se ignora (no se encola).
     // Evita ráfagas que lanzaban flujos en paralelo contra el daemon.
-    if (deps.executing.value.includes(pos) || deps.isExternallyExecuting?.(pos)) return
-    deps.executing.value.push(pos)
+    // Excepción: touch-start/touch-end (press/release para mantener) usan
+    // el mismo bloqueo por (tecla+gesto) que el daemon: un press en curso
+    // no bloquea su release (hold-to-mute) ni viceversa.
+    const isHoldGesture = trigger === 'touch-start' || trigger === 'touch-end'
+    if (!isHoldGesture && (deps.executing.value.includes(pos) || deps.isExternallyExecuting?.(pos))) return
+    if (!isHoldGesture) deps.executing.value.push(pos)
     try {
       const ctx = ctxFor(pos, trigger)
       if (acts.length) {
@@ -209,6 +281,8 @@ export function createKeyEngine(deps: EngineDeps) {
           if (o) await perform(o, ctx)
         } else await runList(acts, false, ctx)
       }
+      // Reglas con op estructural (wait-until/loop/try-catch): el daemon las
+      // ejecuta como nodos de flujo; en web se evalúan aquí en el cliente.
       const when = trigger === 'press' ? 'press' : trigger
       for (const r of rules) {
         if (r?.on && r?.when === when) await runRule(K, r, ctx)
@@ -217,8 +291,10 @@ export function createKeyEngine(deps: EngineDeps) {
       // El bloqueo dura exactamente lo que dure la ejecución real (sin
       // mínimo visual: una cola extra crearía una zona muerta que se traga
       // dobles taps legítimos en acciones instantáneas).
-      const i = deps.executing.value.indexOf(pos)
-      if (i > -1) deps.executing.value.splice(i, 1)
+      if (!isHoldGesture) {
+        const i = deps.executing.value.indexOf(pos)
+        if (i > -1) deps.executing.value.splice(i, 1)
+      }
     }
   }
 

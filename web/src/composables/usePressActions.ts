@@ -13,9 +13,9 @@
  * No hay doble semántica: lista primero, reglas después.
  */
 
-export type PressKind = 'click' | 'double' | 'triple' | 'long'
+export type PressKind = 'click' | 'double' | 'triple' | 'long' | 'press' | 'release'
 
-export const PRESS_KINDS: PressKind[] = ['click', 'double', 'triple', 'long']
+export const PRESS_KINDS: PressKind[] = ['click', 'double', 'triple', 'long', 'press', 'release']
 
 /** Ventana multi-tap del prototipo (340 ms, máx 3 toques). */
 export const TAP_WINDOW_MS = 340
@@ -26,6 +26,10 @@ export interface PressActions {
   double?: any[]
   triple?: any[]
   long?: any[]
+  /** Al pulsar físico (press, para mantener): el daemon lo lee como touch-start. */
+  press?: any[]
+  /** Al soltar físico (release, para mantener): el daemon lo lee como touch-end. */
+  release?: any[]
 }
 
 const asList = (v: unknown): any[] => (Array.isArray(v) ? v : [])
@@ -43,6 +47,8 @@ export function normalizePressActions(data: any): Record<PressKind, any[]> {
     double: cleanList(pa.double),
     triple: cleanList(pa.triple),
     long: cleanList(pa.long),
+    press: cleanList(pa.press),
+    release: cleanList(pa.release),
   }
 }
 
@@ -88,7 +94,7 @@ export function setActionsForKind(data: any, kind: PressKind, list: any[]): any 
 export function hasKindContent(data: any, kind: PressKind): boolean {
   if (!data) return false
   if (getActionsForKind(data, kind).length) return true
-  const when = kind === 'click' ? 'press' : kind
+  const when = kind === 'click' ? 'press' : kind === 'press' ? 'touch-start' : kind === 'release' ? 'touch-end' : kind
   return asList(data?.rules).some((r: any) => r?.on !== false && (r?.when ?? 'press') === when)
 }
 
@@ -119,6 +125,8 @@ export function ensurePressMirror(data: any): any {
       double: cleanList(raw.double),
       triple: cleanList(raw.triple),
       long: cleanList(raw.long),
+      press: cleanList(raw.press),
+      release: cleanList(raw.release),
     },
   }
 }
@@ -128,7 +136,7 @@ export function pressExtraCount(data: any): number {
   const raw = data?.pressActions
   if (!raw || typeof raw !== 'object') return 0
   let n = 0
-  for (const k of ['double', 'triple', 'long'] as const) {
+  for (const k of ['double', 'triple', 'long', 'press', 'release'] as const) {
     if (Array.isArray(raw[k])) n += raw[k].length
   }
   return n

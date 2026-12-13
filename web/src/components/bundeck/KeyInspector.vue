@@ -131,7 +131,9 @@
         <!-- Subtabs por tipo de pulsación: cada tipo tiene su propia lista.
              `click` equivale al `actions[]` legacy (espejo en lectura y
              escritura). Las reglas `when: double/triple` conviven: se
-             ejecutan DESPUÉS de la lista del mismo tipo. -->
+             ejecutan DESPUÉS de la lista del mismo tipo.
+             `press`/`release` son el pulsar/soltar físico (hold-to-mute):
+             el daemon los ejecuta como touch-start/touch-end. -->
         <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')" style="margin-bottom: 12px">
           <button
             v-for="k in pressKinds"
@@ -256,6 +258,8 @@
               <option value="double">{{ t('bd.whenDouble') }}</option>
               <option value="triple">{{ t('bd.whenTriple') }}</option>
               <option value="long">{{ t('bd.whenLong') }}</option>
+              <option value="touch-start">{{ t('bd.whenTouchStart') }}</option>
+              <option value="touch-end">{{ t('bd.whenTouchEnd') }}</option>
               <option value="load">{{ t('bd.whenLoad') }}</option>
               <option value="timer">{{ t('bd.whenTimer') }}</option>
               <option value="var">{{ t('bd.whenVar') }}</option>
@@ -283,6 +287,57 @@
               <option v-for="v in varList" :key="v.n" :value="v.n">{{ v.n }}</option>
             </select>
           </div>
+          <div class="bd-fld" style="margin-top: 8px">
+            <label class="bd-lb" :for="`bd-ro-${ri}`">{{ t('bd.ruleOp') }}</label>
+            <select :id="`bd-ro-${ri}`" class="bd-inp" :data-cy="`bd-rule-op-${ri}`" :value="r.op ?? 'if'" @change="setRule(ri, { op: ($event.target as HTMLSelectElement).value })">
+              <option value="if">{{ t('bd.ruleOpIf') }}</option>
+              <option value="wait-until">{{ t('bd.ruleOpWaitUntil') }}</option>
+              <option value="loop">{{ t('bd.ruleOpLoop') }}</option>
+              <option value="try-catch">{{ t('bd.ruleOpTryCatch') }}</option>
+            </select>
+            <p class="bd-hint" style="margin: 4px 0 0">{{ t('bd.ruleOpHint') }}</p>
+          </div>
+          <div v-if="(r.op ?? 'if') === 'wait-until'" class="bd-fld">
+            <label class="bd-lb" :for="`bd-rt-${ri}`">{{ t('bd.ruleTimeoutMs') }}</label>
+            <input
+              :id="`bd-rt-${ri}`"
+              type="number"
+              class="bd-inp"
+              :value="r.timeoutMs ?? 10000"
+              min="0"
+              max="120000"
+              step="100"
+              @input="setRule(ri, { timeoutMs: Math.min(120000, Math.max(0, +($event.target as HTMLInputElement).value || 0)) })"
+            />
+          </div>
+          <template v-if="(r.op ?? 'if') === 'loop'">
+            <div class="bd-fld">
+              <label class="bd-lb" :for="`bd-rlc-${ri}`">{{ t('bd.ruleLoopCount') }}</label>
+              <input
+                :id="`bd-rlc-${ri}`"
+                type="number"
+                class="bd-inp bd-mono"
+                :value="r.count ?? ''"
+                min="0"
+                max="1000"
+                :placeholder="t('bd.ruleLoopCountPh')"
+                @input="setRule(ri, { count: ($event.target as HTMLInputElement).value === '' ? undefined : Math.min(1000, Math.max(0, +($event.target as HTMLInputElement).value || 0)) })"
+              />
+            </div>
+            <div class="bd-fld">
+              <label class="bd-lb" :for="`bd-rlw-${ri}`">{{ t('bd.ruleLoopWhile') }}</label>
+              <input
+                :id="`bd-rlw-${ri}`"
+                type="text"
+                class="bd-inp bd-mono"
+                :value="r.while ?? ''"
+                :placeholder="t('bd.ruleLoopWhilePh')"
+                spellcheck="false"
+                autocomplete="off"
+                @input="setRule(ri, { while: ($event.target as HTMLInputElement).value })"
+              />
+            </div>
+          </template>
           <div class="bd-fld">
             <label class="bd-lb" :for="`bd-rc-${ri}`">{{ t('bd.ruleIf') }}</label>
             <input
@@ -1041,12 +1096,14 @@ const isMarqueeCustom = computed(() => {
   return v !== undefined && v !== null && String(v) !== ''
 })
 // Subtab por tipo de pulsación dentro de Acciones.
-const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long']
+const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long', 'press', 'release']
 const pressKindLabel: Record<PressKind, string> = {
   click: 'bd.pressClick',
   double: 'bd.pressDouble',
   triple: 'bd.pressTriple',
   long: 'bd.pressLong',
+  press: 'bd.pressPress',
+  release: 'bd.pressRelease',
 }
 const pressTab = ref<PressKind>('click')
 /** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
