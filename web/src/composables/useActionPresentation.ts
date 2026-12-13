@@ -28,6 +28,7 @@ export const CONTROL_COMPONENTS = [
   'pomodoro',
   'status-cards',
   'workflow-control',
+  'git-deck',
 ] as const
 export type ControlComponent = (typeof CONTROL_COMPONENTS)[number]
 
@@ -139,6 +140,7 @@ export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
   'flow.random': 'workflow-control',
   'flow.cycle': 'workflow-control',
   'voice.speak-clipboard': 'workflow-control',
+  'git-deck.status': 'git-deck',
   'profile-auto.status': 'workflow-control',
   'profile-auto.switch-profile': 'workflow-control',
   'page.page': 'workflow-control',
