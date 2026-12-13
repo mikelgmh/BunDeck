@@ -9,7 +9,7 @@ vi.mock('../composables/useWidgetAction', () => ({ executeWidgetAction: vi.fn() 
 
 const execute = vi.mocked(executeWidgetAction)
 
-describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
+describe('SmartHomeControl LAN (wled / nanoleaf / shelly)', () => {
   beforeEach(() => {
     execute.mockReset()
     execute.mockResolvedValue({ result: { success: true } })
@@ -25,8 +25,9 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
       'wled.effect',
       'wled.segment',
       'wled.status',
-      'nanoleaf-shelly.nanoleaf',
-      'nanoleaf-shelly.shelly',
+      'nanoleaf.nanoleaf',
+      'nanoleaf.pair',
+      'shelly.shelly',
     ]) {
       expect(controlComponentOf(type)).toBe('smart-home')
     }
@@ -109,7 +110,7 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
   it('drives Nanoleaf brightness, white temperature and scenes', async () => {
     const wrapper = mount(SmartHomeControl, {
       props: {
-        action: { type: 'nanoleaf-shelly.nanoleaf', parameters: { host: '192.168.1.51', token: 'tok' } },
+        action: { type: 'nanoleaf.nanoleaf', parameters: { host: '192.168.1.51', token: 'tok' } },
         apiBase: '',
       },
     })
@@ -118,7 +119,7 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
     await wrapper.get('[aria-label="Target light brightness"]').setValue('60')
     await wrapper.get('[aria-label="Target light brightness"]').trigger('change')
     await flushPromises()
-    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf-shelly.nanoleaf', {
+    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf.nanoleaf', {
       host: '192.168.1.51',
       token: 'tok',
       action: 'brightness',
@@ -128,7 +129,7 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
     await wrapper.get('[aria-label="White temperature"]').setValue('4500')
     await wrapper.get('[aria-label="White temperature"]').trigger('change')
     await flushPromises()
-    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf-shelly.nanoleaf', {
+    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf.nanoleaf', {
       host: '192.168.1.51',
       token: 'tok',
       action: 'color-temp',
@@ -138,7 +139,7 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
     await wrapper.get('[aria-label="Scene name"]').setValue('Fireworks')
     await wrapper.find('.action-button').trigger('click')
     await flushPromises()
-    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf-shelly.nanoleaf', {
+    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf.nanoleaf', {
       host: '192.168.1.51',
       token: 'tok',
       action: 'scene',
@@ -151,14 +152,14 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
     execute.mockResolvedValue({ result: { success: true, powerW: 42.5, state: 'on' } })
     const wrapper = mount(SmartHomeControl, {
       props: {
-        action: { type: 'nanoleaf-shelly.shelly', parameters: { host: '192.168.1.52' } },
+        action: { type: 'shelly.shelly', parameters: { host: '192.168.1.52' } },
         apiBase: '',
       },
     })
     await flushPromises()
     await wrapper.find('.action-button').trigger('click')
     await flushPromises()
-    expect(execute).toHaveBeenLastCalledWith('', 'nanoleaf-shelly.shelly', {
+    expect(execute).toHaveBeenLastCalledWith('', 'shelly.shelly', {
       host: '192.168.1.52',
       action: 'power',
     })
@@ -169,7 +170,8 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
   it('shows NeedsConfig without executing when the host is missing', async () => {
     for (const action of [
       { type: 'wled.power', parameters: {} },
-      { type: 'nanoleaf-shelly.shelly', parameters: {} },
+      { type: 'shelly.shelly', parameters: {} },
+      { type: 'nanoleaf.nanoleaf', parameters: {} },
     ]) {
       const wrapper = mount(SmartHomeControl, { props: { action, apiBase: '' } })
       await flushPromises()
@@ -190,14 +192,24 @@ describe('SmartHomeControl LAN (wled / nanoleaf-shelly)', () => {
     es.unmount()
 
     useI18nStore().setLocale('en')
-    const en = mount(SmartHomeControl, {
+    const nano = mount(SmartHomeControl, {
       props: {
-        action: { type: 'nanoleaf-shelly.shelly', parameters: { host: '192.168.1.52' } },
+        action: { type: 'nanoleaf.nanoleaf', parameters: { host: '192.168.1.51', token: 'tok' } },
         apiBase: '',
       },
     })
     await flushPromises()
-    expect(en.text()).toContain('Nanoleaf + Shelly')
-    en.unmount()
+    expect(nano.text()).toContain('Nanoleaf')
+    nano.unmount()
+
+    const shelly = mount(SmartHomeControl, {
+      props: {
+        action: { type: 'shelly.shelly', parameters: { host: '192.168.1.52' } },
+        apiBase: '',
+      },
+    })
+    await flushPromises()
+    expect(shelly.text()).toContain('Shelly')
+    shelly.unmount()
   })
 })
