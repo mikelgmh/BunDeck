@@ -361,6 +361,7 @@
             @focus-library="focusLibrary"
             @open-palette="(path) => openPalette(path)"
             @test="onTest"
+            @toggle-disabled="onToggleDisabled"
             @clear="onClearKey"
             @export-key="openExport(selectedButton ?? undefined)"
             @import-key="openImport(selectedButton ?? undefined)"
@@ -719,6 +720,7 @@ import {
   type PressKind,
 } from '../../composables/usePressActions'
 import { applySingleActionDefaults } from '../../composables/useActionDefaults'
+import { isButtonDisabled } from '../../utils/buttonState'
 import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSettings'
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
@@ -2165,6 +2167,12 @@ const onMoveAction = (index: number, dir: -1 | 1) => {
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
+}
+/** Mantenimiento: desactiva la tecla sin borrarla (dry-run reversible). */
+const onToggleDisabled = async () => {
+  if (selectedButton.value === null || !getButton(selectedButton.value)) return
+  onUpdateField('disabled', !isButtonDisabled(buttonConfig.value))
+  await saveButtonConfig()
 }
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return

@@ -36,7 +36,7 @@
         <span class="bd-pvov" aria-hidden="true"><ImagePlus :size="20" stroke-width="1.75" /></span>
       </button>
       <div class="bd-it">
-        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}</p>
+        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}<span v-if="isDisabled" class="bd-tag-def" data-cy="bd-key-disabled-badge" style="margin-left:8px">{{ t('bd.keyDisabledBadge') }}</span></p>
         <label class="bd-sr" for="bd-ft">{{ t('bd.keyTitle') }}</label>
         <input
           type="text"
@@ -74,6 +74,9 @@
           </button>
           <button role="menuitem" @click="onMenuAction('import')">
             <FileDown :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.importKey') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-maintenance" @click="onMenuAction('maintenance')">
+            <Pause v-if="!isDisabled" :size="16" stroke-width="1.75" aria-hidden="true" /><Play v-else :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ isDisabled ? t('bd.keyResume') : t('bd.keyMaintenance') }}</span>
           </button>
           <button v-if="hasButton" role="menuitem" class="bd-dng" @click="onMenuAction('clear')">
             <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.clear') }}</span>
@@ -958,7 +961,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, Pause, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
@@ -974,6 +977,7 @@ import { vars, getVar, getEnv, setVarValue, displayTick, pushVarToDaemon } from 
 import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } from '../../composables/useExposedVariables'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
+import { isButtonDisabled } from '../../utils/buttonState'
 
 const { t } = useI18nStore()
 
@@ -1013,6 +1017,7 @@ interface Emits {
   (e: 'clear-image'): void
   (e: 'action-drop-selected', actionType: string, kind?: PressKind): void
   (e: 'view-logs'): void
+  (e: 'toggle-disabled'): void
   (e: 'action-logs', payload: { kind: string; index: number; actionType: string }): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
@@ -1048,6 +1053,8 @@ const pressKindLabel: Record<PressKind, string> = {
   triple: 'bd.pressTriple',
   long: 'bd.pressLong',
 }
+/** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
+const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
 const pressTab = ref<PressKind>('click')
 /** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
 const pressLists = computed(() => normalizePressActions(props.buttonConfig))
@@ -1712,12 +1719,13 @@ const onGripKey = (e: KeyboardEvent, i: number) => {
   })
 }
 
-const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs') => {
+const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance') => {
   menuOpen.value = false
   if (a === 'test') emit('test')
   else if (a === 'logs') emit('view-logs')
   else if (a === 'export') emit('export-key')
   else if (a === 'import') emit('import-key')
+  else if (a === 'maintenance') emit('toggle-disabled')
   else emit('clear')
 }
 const onMenuBtnKey = (e: KeyboardEvent) => {

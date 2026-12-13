@@ -736,12 +736,18 @@ export class ActionRunner {
     button: { id?: string; page_id?: string; pageId?: string; position?: number; data?: any } | any,
     ctx: ActionContext,
     opts: { canExecute?: (type: string) => boolean } = {},
-  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean }> {
+  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean; disabled?: boolean }> {
     const data = button?.data ?? button ?? {};
     const pressType = this.normalizePressType((ctx as any)?.pressType) ?? 'short';
     const buttonId = button?.id ?? (ctx as any)?.buttonId;
     const pageId = button?.page_id ?? button?.pageId ?? (ctx as any)?.pageId;
     const position = button?.position ?? (ctx as any)?.position;
+    // Mantenimiento: la tecla está desactivada sin borrarse (dry-run).
+    // No ejecuta nada ni escribe press logs; el llamante distingue por
+    // `disabled: true` (la UI atenúa la tecla en vez de ocultarla).
+    if (data && (data as any).disabled === true) {
+      return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, disabled: true, empty: true };
+    }
     const fullCtx: FlowContext = {
       ...(ctx as any),
       buttonId, pageId, position,
