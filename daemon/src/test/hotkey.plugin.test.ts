@@ -34,11 +34,14 @@ describe('HotkeyPlugin', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('hotkey')
-        expect(manifest.version).toBe('1.0.1')
+        expect(manifest.version).toBe('1.1.0')
         expect(manifest.actions).toHaveLength(1)
         expect(manifest.actions[0].id).toBe('hotkey')
         expect(manifest.actions[0].schema.required).toEqual(['keys'])
         expect(manifest.actions[0].schema.properties.keys.title).toBeString()
+        expect(manifest.actions[0].schema.properties.repeatCount.default).toBe(1)
+        expect(manifest.actions[0].schema.properties.repeatDelayMs.default).toBe(60)
+        expect(manifest.actions[0].schema.properties.pressBehavior.enum).toContain('release')
         expect(JSON.parse(JSON.stringify(manifest.actions[0].schema))).toEqual(manifest.actions[0].schema)
     })
 
@@ -73,6 +76,24 @@ describe('HotkeyPlugin', () => {
         await expect(
             plugin.getActionHandlers().get('hotkey')!({ keys: 'tecla-que-no-existe-xyz', modifiers: [] }, {})
         ).rejects.toThrow(/Unknown key/)
+    })
+
+    it('repite N veces con pausa (repeatCount/repeatDelayMs)', async () => {
+        const { plugin } = makePlugin()
+        const seen: Array<{ cmd: string[] }> = []
+        stubSpawnOk(seen)
+        const res = await plugin.getActionHandlers().get('hotkey')!({ keys: 'c', modifiers: ['ctrl'], repeatCount: 3, repeatDelayMs: 5 }, {})
+        expect(res.repeatCount).toBe(3)
+        expect(seen.length).toBe(3)
+    })
+
+    it('limita repeatCount al rango 1-10', async () => {
+        const { plugin } = makePlugin()
+        const seen: Array<{ cmd: string[] }> = []
+        stubSpawnOk(seen)
+        const res = await plugin.getActionHandlers().get('hotkey')!({ keys: 'c', repeatCount: 99 }, {})
+        expect(res.repeatCount).toBe(10)
+        expect(seen.length).toBe(10)
     })
 
     it('dispose no falla', () => {
