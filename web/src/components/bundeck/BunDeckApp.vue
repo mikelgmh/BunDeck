@@ -314,6 +314,8 @@
         @button-execute="(pos) => onExecute(pos)"
         @button-long-press="(pos) => engine.execKey(pos, 'long')"
         @button-tap="(pos) => engine.tapKey(pos)"
+        @button-press="(pos) => engine.execKey(pos, 'touch-start')"
+        @button-release="(pos) => engine.execKey(pos, 'touch-end')"
         @button-delete="(pos) => onDeleteButton(pos)"
         @swap="handleSwap"
         @grid-size-change="onGridSizeChange"

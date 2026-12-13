@@ -471,6 +471,10 @@ interface Emits {
   (e: 'button-long-press', position: number): void
   /** Toque corto en modo uso (el engine decide click/double/triple). */
   (e: 'button-tap', position: number): void
+  /** Pulsar físico en modo uso (hold-to-mute): el engine ejecuta la lista `press` + reglas touch-start. */
+  (e: 'button-press', position: number): void
+  /** Soltar físico en modo uso (hold-to-mute): el engine ejecuta la lista `release` + reglas touch-end. */
+  (e: 'button-release', position: number): void
   (e: 'button-delete', position: number): void
   (e: 'button-export', position: number): void
   (e: 'button-import', position: number): void
@@ -1491,6 +1495,9 @@ const onPressStart = (event: PointerEvent, position: number) => {
   if (suppressClickPos !== null && suppressClickPos !== position) suppressClickPos = null
   if (isControlSurface(position) || !props.getButton(position)) return
   downPos = position
+  // Gesto físico press (hold-to-mute): se emite siempre en modo uso; el
+  // engine lo ignora si la tecla no tiene contenido press/touch-start.
+  emit('button-press', position)
   if (!hasLongContent(bdata(position))) return
   const el = event.currentTarget as HTMLElement | null
   fx.onPressDown(el, position, effLongMs(), animOn())
@@ -1534,6 +1541,9 @@ const onPressUp = (event: PointerEvent, position: number) => {
   }
   holdFired = false
   if (isControlSurface(position) || !props.getButton(position)) return
+  // Gesto físico release (hold-to-mute): el engine lo ignora si la tecla
+  // no tiene contenido release/touch-end.
+  emit('button-release', position)
   // Solo cuenta si hubo pointerdown previo (evita doble tap con el click).
   lastPointer.pos = position
   lastPointer.t = Date.now()
@@ -1558,7 +1568,7 @@ const actionCount = (position: number) => {
   const d = bdata(position)
   const pa = (d?.pressActions ?? {}) as Record<string, unknown>
   let extra = 0
-  for (const k of ['click', 'double', 'triple', 'long']) {
+  for (const k of ['click', 'double', 'triple', 'long', 'press', 'release']) {
     if (Array.isArray(pa[k])) extra += (pa[k] as unknown[]).length
   }
   return (d?.actions?.length ?? 0) + extra + (d?.rules?.length ?? 0)
