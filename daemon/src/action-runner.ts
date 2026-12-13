@@ -59,6 +59,7 @@ import {
   DockerDevPlugin,
   LaunchersExtraPlugin,
   AiQuickPlugin,
+  DiceShoutoutPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
   SystemPowerPlugin,
@@ -312,6 +313,7 @@ export class ActionRunner {
     const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
     const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
     const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
+    const diceShoutoutPlugin = new DiceShoutoutPlugin(this.makePluginContext('dice-shoutout'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
 
@@ -393,6 +395,7 @@ export class ActionRunner {
       dockerDevPlugin,
       launchersExtraPlugin,
       aiQuickPlugin,
+      diceShoutoutPlugin,
       vlcProPlugin,
       telegramBotPlugin
     );

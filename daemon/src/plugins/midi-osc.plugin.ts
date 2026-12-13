@@ -45,6 +45,66 @@ function encodeOscFloat(value: number): Uint8Array {
 
 export type OscArg = number | string
 
+export type MidiFeedbackEvent = 'note-on' | 'note-off' | 'cc'
+
+export interface MidiFeedbackInput {
+    event: MidiFeedbackEvent
+    channel: number
+    note: number | null
+    control: number | null
+    velocity: number
+    value: number
+}
+
+/**
+ * Normalize an incoming MIDI message into feedback state.
+ * Pure: maps note-on/note-off/CC to a key state plus a display label
+ * and a text-widget payload (no MIDI library needed — the caller feeds
+ * the message in, e.g. from a bridge or a manual trigger).
+ */
+export function normalizeMidiFeedback(params: any): MidiFeedbackInput {
+    const event = String(params?.event ?? '').toLowerCase()
+    if (event !== 'note-on' && event !== 'note-off' && event !== 'cc') {
+        throw new Error(`Invalid MIDI event "${params?.event}". Use one of: note-on, note-off, cc.`)
+    }
+    const channel = params?.channel === undefined ? 1 : Number(params.channel)
+    if (!Number.isInteger(channel) || channel < 1 || channel > 16) {
+        throw new Error(`Invalid MIDI channel "${params?.channel}". Use an integer between 1 and 16.`)
+    }
+    const read7bit = (v: unknown, name: string, optional: boolean): number | null => {
+        if (v === undefined || v === null) {
+            if (optional) return null
+            throw new Error(`MIDI ${event} needs the "${name}" parameter (0-127).`)
+        }
+        const n = Number(v)
+        if (!Number.isInteger(n) || n < 0 || n > 127) {
+            throw new Error(`Invalid MIDI ${name} "${v}". Use an integer between 0 and 127.`)
+        }
+        return n
+    }
+    if (event === 'cc') {
+        const control = read7bit(params?.control, 'control', false) as number
+        const value = read7bit(params?.value ?? params?.velocity, 'value', false) as number
+        return { event, channel, note: null, control, velocity: value, value }
+    }
+    const note = read7bit(params?.note, 'note', false) as number
+    const velocity = params?.velocity === undefined ? 100 : (read7bit(params.velocity, 'velocity', false) as number)
+    return { event, channel, note, control: null, velocity, value: velocity }
+}
+
+/**
+ * Key state + display label + text-widget payload for a MIDI message.
+ * note-off (or note-on with velocity 0, per MIDI convention) is idle;
+ * anything else is active. Pure.
+ */
+export function midiFeedbackResult(input: MidiFeedbackInput): { state: 'active' | 'idle'; value: number; label: string; widget: { text: string } } {
+    const released = input.event === 'note-off' || input.velocity === 0
+    const state = released ? 'idle' : 'active'
+    const what = input.event === 'cc' ? `CC ${input.control}` : `NOTE ${input.note}`
+    const label = `CH${input.channel} ${what} ${state === 'active' ? `@${input.value}` : 'off'}`
+    return { state, value: input.value, label, widget: { text: label } }
+}
+
 /**
  * Codifica un mensaje OSC 1.0: dirección + type tags + argumentos.
  * Soporta int32 ('i'), float32 ('f') y string ('s'). Función pura,
@@ -86,11 +146,14 @@ export class MidiOscPlugin {
         return {
             id: 'midi-osc',
             name: 'MIDI / OSC',
-            version: '1.0.2',
-            description: 'Envía mensajes OSC por UDP a consolas, Resolume o DAWs; incluye ayuda MIDI degradada sin librerías extra',
-            i18n: { es: { name: 'MIDI / OSC', description: 'Envía mensajes OSC por UDP a consolas, Resolume o DAWs; incluye ayuda MIDI degradada sin librerías extra' }, en: { name: 'MIDI / OSC', description: 'Send OSC messages over UDP to consoles, Resolume or DAWs; includes degraded MIDI help' } },
+            version: '1.1.0',
+            description: 'Send OSC messages over UDP to consoles, Resolume or DAWs; map incoming MIDI notes to key state',
+            i18n: { es: { name: 'MIDI / OSC', description: 'Envía mensajes OSC por UDP a consolas, Resolume o DAWs; asigna notas MIDI entrantes al estado de la tecla' }, en: { name: 'MIDI / OSC', description: 'Send OSC messages over UDP to consoles, Resolume or DAWs; map incoming MIDI notes to key state' } },
             author: 'BunDeck',
             permissions: ['network'],
+            widgets: [
+                { id: 'midi-last-note', kind: 'text', title: 'Last MIDI message', description: 'Latest incoming MIDI note/CC mapped to key state', sourceAction: 'midi-feedback', refreshMs: 1000 }
+            ],
             actions: [
                 {
                     id: 'send-osc',
@@ -182,6 +245,53 @@ export class MidiOscPlugin {
                     icon: 'List',
                     schema: { type: 'object', properties: {}, required: [] },
                 },
+                {
+                    id: 'midi-feedback',
+                    name: 'MIDI feedback',
+                    description: 'Map an incoming MIDI note/CC to key state and widget text (local, no MIDI library needed)',
+                    i18n: { es: { name: 'Respuesta MIDI', description: 'Asigna una nota/CC MIDI entrante al estado de la tecla y al widget (local, sin librería MIDI)' }, en: { name: 'MIDI feedback', description: 'Map an incoming MIDI note/CC to key state and widget text (local, no MIDI library needed)' } },
+                    icon: 'AudioLines',
+                    states: [
+                        { value: 'active', label: 'Active', icon: 'AudioLines', i18n: { es: { label: 'Activa' }, en: { label: 'Active' } } },
+                        { value: 'idle', label: 'Idle', icon: 'Circle', i18n: { es: { label: 'En reposo' }, en: { label: 'Idle' } } },
+                    ],
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            event: {
+                                type: 'string', title: 'Event',
+                                description: 'Incoming MIDI message kind',
+                                enum: ['note-on', 'note-off', 'cc'], default: 'note-on',
+                                ui: { component: 'select', options: [{ value: 'note-on', label: 'Note on' }, { value: 'note-off', label: 'Note off' }, { value: 'cc', label: 'Control change' }] },
+                                i18n: { es: { 'title': 'Evento', 'description': 'Tipo de mensaje MIDI entrante', 'options': { 'note-on': 'Nota activada', 'note-off': 'Nota liberada', 'cc': 'Cambio de control' } }, en: { 'title': 'Event', 'description': 'Incoming MIDI message kind', 'options': { 'note-on': 'Note on', 'note-off': 'Note off', 'cc': 'Control change' } } },},
+                            note: {
+                                type: 'number', title: 'Note',
+                                description: 'MIDI note for note-on/note-off (0-127)',
+                                minimum: 0, maximum: 127,
+                                ui: { component: 'input', type: 'number', placeholder: '60' },
+                                i18n: { es: { 'title': 'Nota', 'description': 'Nota MIDI para note-on/note-off (0-127)', 'placeholder': '60' }, en: { 'title': 'Note', 'description': 'MIDI note for note-on/note-off (0-127)', 'placeholder': '60' } },},
+                            control: {
+                                type: 'number', title: 'Control',
+                                description: 'CC number for cc events (0-127)',
+                                minimum: 0, maximum: 127,
+                                ui: { component: 'input', type: 'number', placeholder: '7' },
+                                i18n: { es: { 'title': 'Control (CC)', 'description': 'Número de CC para eventos cc (0-127)', 'placeholder': '7' }, en: { 'title': 'CC number', 'description': 'CC number for cc events (0-127)', 'placeholder': '7' } },},
+                            velocity: {
+                                type: 'number', title: 'Velocity',
+                                description: 'Note velocity, or CC value (0-127; 0 releases the key)',
+                                minimum: 0, maximum: 127, default: 100,
+                                ui: { component: 'input', type: 'number', placeholder: '100' },
+                                i18n: { es: { 'title': 'Velocidad', 'description': 'Velocidad de nota o valor de CC (0-127; 0 libera la tecla)', 'placeholder': '100' }, en: { 'title': 'Velocity', 'description': 'Note velocity, or CC value (0-127; 0 releases the key)', 'placeholder': '100' } },},
+                            channel: {
+                                type: 'number', title: 'Channel',
+                                description: 'MIDI channel (1-16)',
+                                minimum: 1, maximum: 16, default: 1,
+                                ui: { component: 'input', type: 'number', placeholder: '1' },
+                                i18n: { es: { 'title': 'Canal', 'description': 'Canal MIDI (1-16)', 'placeholder': '1' }, en: { 'title': 'Channel', 'description': 'MIDI channel (1-16)', 'placeholder': '1' } },},
+                        },
+                        required: ['event'],
+                    },
+                },
             ],
         }
     }
@@ -191,6 +301,7 @@ export class MidiOscPlugin {
         handlers.set('send-osc', this.executeSendOsc.bind(this))
         handlers.set('send-midi', this.executeSendMidi.bind(this))
         handlers.set('list-ports', this.executeListPorts.bind(this))
+        handlers.set('midi-feedback', this.executeMidiFeedback.bind(this))
         return handlers
     }
 
@@ -265,6 +376,23 @@ export class MidiOscPlugin {
                 outputs: [],
                 note: 'Sin librería MIDI incluida: no se enumeran puertos. Usa OSC o un puente externo.',
             },
+        }
+    }
+
+    private async executeMidiFeedback(params: any, _context: any): Promise<any> {
+        const input = normalizeMidiFeedback(params)
+        const result = midiFeedbackResult(input)
+        this.context.log('info', `MIDI feedback: ${result.label}`)
+        return {
+            action: 'midi-feedback',
+            event: input.event,
+            channel: input.channel,
+            note: input.note,
+            control: input.control,
+            state: result.state,
+            value: result.value,
+            label: result.label,
+            widget: result.widget,
         }
     }
 
