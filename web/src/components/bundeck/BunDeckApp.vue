@@ -317,6 +317,7 @@
         @button-press="(pos) => engine.execKey(pos, 'touch-start')"
         @button-release="(pos) => engine.execKey(pos, 'touch-end')"
         @button-delete="(pos) => onDeleteButton(pos)"
+        @button-duplicate="(pos) => onDuplicateKeyAt(pos)"
         @swap="handleSwap"
         @grid-size-change="onGridSizeChange"
         @mode-change="(m) => setMode(m)"
@@ -2317,6 +2318,31 @@ const onDuplicateKey = async () => {
     bdShowToast(t('bd.keyPasteEmpty'))
     return
   }
+  await duplicateDataToFreeSlot(source)
+}
+/** Duplicar la tecla del menú contextual (clic derecho): misma vía que Ctrl+D. */
+const onDuplicateKeyAt = async (position: number) => {
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (!currentPage.value) return
+  const target = getButton(position)
+  if (!target) return
+  // La tecla seleccionada aporta el borrador (con ediciones sin guardar,
+  // igual que Ctrl+D); el resto copia su `data` guardado.
+  const source = position === selectedButton.value
+    ? cloneButtonData(buttonConfig.value)
+    : cloneButtonData(target.data)
+  if (!source) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  await duplicateDataToFreeSlot(source)
+}
+/** Núcleo compartido Ctrl+D / menú contextual: primera celda libre + toast con deshacer. */
+const duplicateDataToFreeSlot = async (source: any) => {
+  if (!currentPage.value) return
   const total = Math.max(1, (gridCols.value || 0) * (gridRows.value || 0))
   const occupied = new Set(currentButtons.value.map((b) => b.position))
   let free = -1
