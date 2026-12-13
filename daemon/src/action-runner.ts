@@ -46,7 +46,20 @@ import {
   WeatherPlugin,
   EmailPlugin,
   NotifyPlugin,
+  VoicePlugin,
   FlowControlPlugin,
+  PresenterPlugin,
+  OfficeCapturePlugin,
+  StreamingExtraPlugin,
+  KeylightPlugin,
+  MqttGenericPlugin,
+  DockerDevPlugin,
+  LaunchersExtraPlugin,
+  AiQuickPlugin,
+  SystemPowerPlugin,
+  DisplayPlugin,
+  NetPlugin,
+  PushToTalkPlugin,
   type NativePlugin
 } from './plugins';
 import { PluginSandbox } from './plugin-system/sandbox';
@@ -130,10 +143,12 @@ function flattenPressActionLeaves(
       return;
     }
     if (node?.kind === 'wait') return; // retardo estructural, no acción
-    // Contenedores: sequence/if/switch/repeat/script/parallel.
+    // Contenedores: sequence/if/switch/repeat/try/script/parallel.
     const subResults: any[] = Array.isArray(r?.result?.results)
       ? r.result.results
-      : Array.isArray(r?.result?.branches)
+      : Array.isArray(r?.result?.caught)
+        ? [...(r.result.results ?? []), ...r.result.caught]
+        : Array.isArray(r?.result?.branches)
         ? (r.result.branches as Array<{ results?: any[] }>).flatMap((b) => b?.results ?? [])
         : [];
     const subNodes: any[] = Array.isArray(node?.nodes)
@@ -269,22 +284,42 @@ export class ActionRunner {
     const calendarPlugin = new CalendarPlugin(this.makePluginContext('calendar'));
     const timerPlugin = new TimerPlugin(this.makePluginContext('timer'));
     const clipboardPlugin = new ClipboardPlugin(this.makePluginContext('clipboard'));
+    timerPlugin.setActionExecutor((a, c) => this.executeAction(a as ActionDescriptor, c as ActionContext));
     const flowPlugin = new FlowControlPlugin(this.makePluginContext('flow'));
     const multiactionPlugin = new MultiactionPlugin(this.makePluginContext('multiaction'));
     const profileAutoPlugin = new ProfileAutoPlugin(this.makePluginContext('profile-auto'));
     const weatherPlugin = new WeatherPlugin(this.makePluginContext('weather'));
     const emailPlugin = new EmailPlugin(this.makePluginContext('email'));
     const notifyPlugin = new NotifyPlugin(this.makePluginContext('notify'));
+    const systemPowerPlugin = new SystemPowerPlugin(this.makePluginContext('system-power'));
+    const displayPlugin = new DisplayPlugin(this.makePluginContext('display'));
+    const netPlugin = new NetPlugin(this.makePluginContext('net'));
+    const pushToTalkPlugin = new PushToTalkPlugin(this.makePluginContext('push-to-talk'));
+    const voicePlugin = new VoicePlugin(this.makePluginContext('voice'));
+    const presenterPlugin = new PresenterPlugin(this.makePluginContext('presenter'));
+    const officeCapturePlugin = new OfficeCapturePlugin(this.makePluginContext('office-capture'));
+    const streamingExtraPlugin = new StreamingExtraPlugin(this.makePluginContext('streaming-extra'));
+    const keylightPlugin = new KeylightPlugin(this.makePluginContext('keylight'));
+    const mqttGenericPlugin = new MqttGenericPlugin(this.makePluginContext('mqtt-generic'));
+    const dockerDevPlugin = new DockerDevPlugin(this.makePluginContext('docker-dev'));
+    const launchersExtraPlugin = new LaunchersExtraPlugin(this.makePluginContext('launchers-extra'));
+    const aiQuickPlugin = new AiQuickPlugin(this.makePluginContext('ai-quick'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
     // Set action executor for multiaction plugin (usa el ActionRunner existente)
     multiactionPlugin.setActionExecutor(this.executeAction.bind(this));
+    // Silencio universal: el micro del sistema se delega en audio-mixer
+    pushToTalkPlugin.setActionExecutor(this.executeAction.bind(this));
     // Variables del motor de flujos para las primitivas flow.set-var/toggle-var/get-var
     flowPlugin.setVarHooks({
       getVar: (name) => this.getFlowVar(name) ?? undefined,
       setVar: (name, value) => this.setFlowVar(name, value),
+      listVars: () => this.listFlowVars(),
     });
+    // Ejecutor para las ramas estructurales flow.if-else/loop/try-catch
+    // (ejecutan sub-acciones {type, parameters} con el runner existente).
+    flowPlugin.setActionExecutor((a, c) => this.executeAction(a as ActionDescriptor, c as ActionContext));
 
     this.nativePlugins.push(
       multimediaPlugin,
@@ -331,7 +366,20 @@ export class ActionRunner {
       profileAutoPlugin,
       weatherPlugin,
       emailPlugin,
-      notifyPlugin
+      notifyPlugin,
+      systemPowerPlugin,
+      displayPlugin,
+      netPlugin,
+      pushToTalkPlugin,
+      voicePlugin,
+      presenterPlugin,
+      officeCapturePlugin,
+      streamingExtraPlugin,
+      keylightPlugin,
+      mqttGenericPlugin,
+      dockerDevPlugin,
+      launchersExtraPlugin,
+      aiQuickPlugin
     );
 
     // Register all action handlers from native plugins
@@ -736,12 +784,18 @@ export class ActionRunner {
     button: { id?: string; page_id?: string; pageId?: string; position?: number; data?: any } | any,
     ctx: ActionContext,
     opts: { canExecute?: (type: string) => boolean } = {},
-  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean }> {
+  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean; busy?: boolean; disabled?: boolean }> {
     const data = button?.data ?? button ?? {};
     const pressType = this.normalizePressType((ctx as any)?.pressType) ?? 'short';
     const buttonId = button?.id ?? (ctx as any)?.buttonId;
     const pageId = button?.page_id ?? button?.pageId ?? (ctx as any)?.pageId;
     const position = button?.position ?? (ctx as any)?.position;
+    // Mantenimiento: la tecla está desactivada sin borrarse (dry-run).
+    // No ejecuta nada ni escribe press logs; el llamante distingue por
+    // `disabled: true` (la UI atenúa la tecla en vez de ocultarla).
+    if (data && (data as any).disabled === true) {
+      return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, disabled: true, empty: true };
+    }
     const fullCtx: FlowContext = {
       ...(ctx as any),
       buttonId, pageId, position,
@@ -753,10 +807,12 @@ export class ActionRunner {
     let finalNodes = nodes;
     if (mode === 'alt' && pressType === 'short') {
       // `pressActions.click` manda si tiene contenido (espejo de `actions[]`).
+      // Las filas apagadas (`enabled: false`) no rotan: se filtran antes.
       const rawClick = (data as any)?.pressActions?.click
-      const actions = Array.isArray(rawClick) && rawClick.length
+      const all = Array.isArray(rawClick) && rawClick.length
         ? rawClick
         : (Array.isArray(data?.actions) ? data.actions : []);
+      const actions = all.filter((a: any) => (a as any)?.enabled !== false)
       if (!actions.length) {
         return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
       }

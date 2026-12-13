@@ -17,11 +17,40 @@
       :title="t('bd.actDataHint')"
       data-cy="bd-action-badge-data"
     >{{ t('bd.actData') }}</span>
+    <button
+      data-cy="bd-action-collapse"
+      :aria-expanded="open"
+      :aria-label="open ? t('bd.collapseAction') : t('bd.expandAction')"
+      :title="open ? t('bd.collapseAction') : t('bd.expandAction')"
+      @click="toggleOpen"
+    >
+      <ChevronDown :size="16" stroke-width="1.75" aria-hidden="true" :style="open ? undefined : 'transform: rotate(-90deg)'" />
+    </button>
+    <label class="bd-sw" :title="t('bd.toggleAction')" data-cy="bd-action-enabled">
+      <input
+        type="checkbox"
+        :checked="!isOff"
+        :aria-label="`${t('bd.toggleAction')}: ${actionName(action.type)}`"
+        @change="emit('toggle-enabled', index)"
+      />
+      <span></span>
+    </label>
+    <button
+      data-cy="bd-action-test"
+      :aria-label="`${t('bd.testAction')}: ${actionName(action.type)}`"
+      :title="t('bd.testAction')"
+      @click="emit('test', index)"
+    >
+      <Play :size="16" stroke-width="1.75" aria-hidden="true" />
+    </button>
     <slot name="extra-buttons"></slot>
     <button :aria-label="'Quitar'" title="Quitar" @click="emit('remove', index)">
       <X :size="16" stroke-width="1.75" aria-hidden="true" />
     </button>
   </div>
+
+  <!-- Cuerpo plegable (el inspector lo pliega con 5+ acciones). -->
+  <div v-show="open" class="bd-ab" data-cy="bd-action-body" :class="{ 'is-off': isOff }">
 
   <!-- Acciones locales: controles propios -->
   <template v-if="action.type === 'local.set-var'">
@@ -176,11 +205,12 @@
       </div>
     </template>
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { X, Settings, Variable, ToggleLeft, MessageSquare } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { X, Settings, Variable, ToggleLeft, MessageSquare, Play, ChevronDown } from 'lucide-vue-next'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import SchemaForm from '../SchemaForm.vue'
 import { useI18nStore } from '../../composables/useI18n'
@@ -196,6 +226,8 @@ interface Props {
   index: number
   plugins: any[]
   availablePages: Array<{ id: string; name: string; disabled?: boolean; disabledReason?: string }>
+  /** Plegado inicial (el inspector lo activa con 5+ acciones). */
+  startCollapsed?: boolean
 }
 
 interface Emits {
@@ -204,10 +236,21 @@ interface Emits {
   (e: 'update-params', index: number, params: Record<string, any>): void
   (e: 'remove', index: number): void
   (e: 'open-plugin-settings', pluginId: string): void
+  /** Probar solo esta fila (gesto explícito: se ejecuta aunque esté apagada). */
+  (e: 'test', index: number): void
+  /** On/off de la fila (lo honra el daemon al ejecutar; ver informe). */
+  (e: 'toggle-enabled', index: number): void
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { startCollapsed: false })
 const emit = defineEmits<Emits>()
+
+/** Cuerpo plegable: abierto por defecto salvo `startCollapsed`. */
+const open = ref(!props.startCollapsed)
+watch(() => props.startCollapsed, (v) => { open.value = !v })
+const toggleOpen = () => { open.value = !open.value }
+/** Apagada = `enabled === false` (ausente = habilitada, como las reglas). */
+const isOff = computed(() => (props.action as any)?.enabled === false)
 
 const varList = computed(() => vars.value)
 /** Locales: sincrónicos (tree-shaken). Plugins: diferidos por nombre. */
@@ -350,5 +393,9 @@ const coerce = (raw: string, prev: any) => (typeof prev === 'number' ? +raw || 0
 }
 .bd-action-config-note p {
   margin: 0;
+}
+/* Fila apagada: el cuerpo se atenúa (la cabecera sigue operable). */
+.bd-ab.is-off {
+  opacity: 0.55;
 }
 </style>

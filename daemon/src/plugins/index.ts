@@ -48,6 +48,19 @@ import { TapoPlugin } from './tapo.plugin'
 import { WeatherPlugin } from './weather.plugin'
 import { EmailPlugin } from './email.plugin'
 import { NotifyPlugin } from './notify.plugin'
+import { SystemPowerPlugin } from './system-power.plugin'
+import { DisplayPlugin } from './display.plugin'
+import { NetPlugin } from './net.plugin'
+import { PushToTalkPlugin } from './push-to-talk.plugin'
+import { VoicePlugin } from './voice.plugin'
+import { PresenterPlugin } from './presenter.plugin'
+import { OfficeCapturePlugin } from './office-capture.plugin'
+import { StreamingExtraPlugin } from './streaming-extra.plugin'
+import { KeylightPlugin } from './keylight.plugin'
+import { MqttGenericPlugin } from './mqtt-generic.plugin'
+import { DockerDevPlugin } from './docker-dev.plugin'
+import { LaunchersExtraPlugin } from './launchers-extra.plugin'
+import { AiQuickPlugin } from './ai-quick.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -116,6 +129,19 @@ export function getNativeManifests(): any[] {
     new WeatherPlugin(noop),
     new EmailPlugin(noop),
     new NotifyPlugin(noop),
+    new SystemPowerPlugin(noop),
+    new DisplayPlugin(noop),
+    new NetPlugin(noop),
+    new PushToTalkPlugin(noop),
+    new VoicePlugin(noop),
+    new PresenterPlugin(noop),
+    new OfficeCapturePlugin(noop),
+    new StreamingExtraPlugin(noop),
+    new KeylightPlugin(noop),
+    new MqttGenericPlugin(noop),
+    new DockerDevPlugin(noop),
+    new LaunchersExtraPlugin(noop),
+    new AiQuickPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -174,5 +200,18 @@ export {
     TapoPlugin,
     WeatherPlugin,
     EmailPlugin,
-    NotifyPlugin
+    NotifyPlugin,
+    SystemPowerPlugin,
+    DisplayPlugin,
+    NetPlugin,
+    PushToTalkPlugin,
+    VoicePlugin,
+    PresenterPlugin,
+    OfficeCapturePlugin,
+    StreamingExtraPlugin,
+    KeylightPlugin,
+    MqttGenericPlugin,
+    DockerDevPlugin,
+    LaunchersExtraPlugin,
+    AiQuickPlugin
 }

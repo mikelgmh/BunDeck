@@ -5,6 +5,45 @@
     <main class="bd-deck-use">
       <header class="bd-deck-use-head">
         <h1>{{ layout?.name ?? t('bd.deckLayouts') }}</h1>
+        <!-- Cambio de panel: el móvil/tablet al lado del PC salta entre
+             diseños sin pedir otro QR (modo cambio de página táctil). -->
+        <nav
+          v-if="layouts.length > 1"
+          class="bd-mobile-bar"
+          :aria-label="t('bd.mobileLayout')"
+          data-cy="bd-mobile-bar"
+        >
+          <button
+            class="bd-ibtn"
+            data-cy="bd-mobile-prev"
+            :aria-label="t('bd.mobilePrevLayout')"
+            :title="t('bd.mobilePrevLayout')"
+            :disabled="!canPrev"
+            @click="step(-1)"
+          >
+            <ChevronLeft :size="18" stroke-width="1.75" aria-hidden="true" />
+          </button>
+          <label class="bd-sr" for="bd-mobile-layout">{{ t('bd.mobileLayout') }}</label>
+          <select
+            id="bd-mobile-layout"
+            class="bd-inp"
+            data-cy="bd-mobile-layout"
+            :value="layoutId"
+            @change="layoutId = ($event.target as HTMLSelectElement).value"
+          >
+            <option v-for="l in layouts" :key="l.id" :value="l.id">{{ l.name }}</option>
+          </select>
+          <button
+            class="bd-ibtn"
+            data-cy="bd-mobile-next"
+            :aria-label="t('bd.mobileNextLayout')"
+            :title="t('bd.mobileNextLayout')"
+            :disabled="!canNext"
+            @click="step(1)"
+          >
+            <ChevronRight :size="18" stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </nav>
       </header>
       <DeckUseView v-if="layout" :layout="layout" :executing-ids="[...busyIds]" @widget-press="onPress" />
       <p v-else class="bd-hint" data-cy="bd-mobile-empty">{{ t('bd.deckEmpty') }}</p>
@@ -14,7 +53,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import DeckUseView from './DeckUseView.vue'
 import { useDeckLayouts, type DeckWidget } from '../../composables/useDeckLayouts'
 import { pressFeedback } from '../../composables/useFeedback'
@@ -35,11 +75,31 @@ const queryLayoutId = (): string | null => {
   }
 }
 
+/** Panel visible: el del QR, el elegido en el selector o el primero. */
+const layoutId = ref<string | null>(queryLayoutId())
 const layout = computed(() => {
-  const id = queryLayoutId()
-  if (!id) return layouts.value[0] ?? null
-  return layouts.value.find((l) => l.id === id) ?? null
+  if (layoutId.value) {
+    const found = layouts.value.find((l) => l.id === layoutId.value)
+    if (found) return found
+  }
+  return layouts.value[0] ?? null
 })
+watch(
+  () => layouts.value.map((l) => l.id).join(','),
+  () => {
+    if (!layoutId.value || !layouts.value.some((l) => l.id === layoutId.value)) {
+      layoutId.value = queryLayoutId() ?? layouts.value[0]?.id ?? null
+    }
+  },
+)
+const layoutIndex = computed(() => Math.max(0, layouts.value.findIndex((l) => l.id === layout.value?.id)))
+const canPrev = computed(() => layouts.value.length > 1 && layoutIndex.value > 0)
+const canNext = computed(() => layouts.value.length > 1 && layoutIndex.value < layouts.value.length - 1)
+const step = (dir: 1 | -1) => {
+  const i = layoutIndex.value + dir
+  const target = layouts.value[i]
+  if (target) layoutId.value = target.id
+}
 
 const onPress = async (widget: DeckWidget) => {
   // Solo-uso: los widgets action ejecutan contra el daemon vía API/WS si hay

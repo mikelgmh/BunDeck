@@ -62,15 +62,15 @@ describe('manifiestos de sistema', () => {
         ]
         const expected: Record<string, string[]> = {
             'audio-mixer': ['app-volume', 'output-switch', 'mic-mute', 'get-levels', 'volume-control'],
-            'window-manager': ['window-action', 'layout-save', 'layout-restore', 'layout-list'],
+            'window-manager': ['window-action', 'layout-save', 'layout-restore', 'layout-list', 'virtual-desktop', 'layout-preset'],
             'meetings': ['control', 'join'],
             'slack': ['open-channel', 'open-dm', 'unread-count', 'send-message'],
             'calendar': ['next-event', 'countdown', 'open-event', 'today-count'],
-            'timer': ['start', 'stop', 'status'],
-            'clipboard': ['save-slot', 'paste-slot', 'list-slots', 'history'],
+            'timer': ['start', 'pause', 'resume', 'toggle', 'reset', 'stop', 'status'],
+            'clipboard': ['save-slot', 'paste-slot', 'list-slots', 'history', 'search'],
             'multiaction': ['run-sequence'],
             'profile-auto': ['add-rule', 'remove-rule', 'list-rules', 'set-enabled', 'status', 'switch-profile', 'restore'],
-            'utility': ['delay', 'macro'],
+            'utility': ['delay', 'macro', 'random-value'],
         }
         for (const plugin of instances) {
             const manifest = plugin.getManifest()
