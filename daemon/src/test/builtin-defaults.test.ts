@@ -1,7 +1,7 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 61 built-in pero solo 27
+ * Contrato: instalaciones frescas registran los 63 built-in pero solo 27
  * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
  * Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
@@ -18,9 +18,9 @@ const TIER1_2 = [
 ];
 
 describe('builtin defaults Tier 1+2', () => {
-  it('desactiva exactamente 34 de nicho/pro', () => {
-    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(34);
-    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'git-deck', 'vlc-pro', 'telegram-bot']) {
+  it('desactiva exactamente 36 de nicho/pro', () => {
+    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(36);
+    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'wled', 'nanoleaf-shelly', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'git-deck', 'vlc-pro', 'telegram-bot']) {
       expect(DEFAULT_DISABLED_BUILTINS.has(id)).toBe(true);
     }
   });
@@ -31,13 +31,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (34+27=61)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (36+27=63)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(61);
+    expect(ids.length).toBe(63);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
-    expect(disabled.length).toBe(34);
+    expect(disabled.length).toBe(36);
     expect(enabled.length).toBe(27);
-    expect(new Set([...disabled, ...enabled]).size).toBe(61);
+    expect(new Set([...disabled, ...enabled]).size).toBe(63);
   });
 });
