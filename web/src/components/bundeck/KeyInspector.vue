@@ -53,6 +53,7 @@
         <button
           ref="menuBtn"
           class="bd-ibtn"
+          data-cy="bd-key-menu-btn"
           :aria-label="t('bd.keyOptions')"
           :title="t('bd.keyOptions')"
           aria-haspopup="menu"
