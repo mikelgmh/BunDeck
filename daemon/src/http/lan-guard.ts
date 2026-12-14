@@ -10,8 +10,10 @@
  *   abierta para que el invitado pueda arrancar y canjear.
  * - Resto (`/api/*` de control, UI, assets, WS): solo con sesión LAN válida
  *   (header `Authorization: Bearer`, `x-lan-invite`, cookie `ld_lan` o query
- *   `?invite=`) o canjeando al vuelo un código de invitación vigente vía
- *   `?invite=<code>` (un solo uso: crea sesión + fija cookie).
+ *   `?invite=`). La API además canjea al vuelo un código vigente vía
+ *   `?invite=<code>` (un solo uso: crea sesión + fija cookie); la UI solo
+ *   valida el código sin consumirlo (peek) para que el canje explícito del
+ *   guest JS (POST /lan-redeem) siga siendo el único que lo consume.
  * - Gestión de invitaciones/sesiones (`/lan-invite*`, `/lan-sessions*`) y
  *   operaciones destructivas (`POST /api/v1/admin/reset`,
  *   `POST /api/v1/admin/shutdown` — ver `api/admin.ts::denyLanGuest`):
@@ -33,6 +35,7 @@
 import type { DatabaseService } from '../db';
 import {
   redeemLanInvite,
+  peekLanInvite,
   validateLanSession,
 } from '../remote/lan-invites';
 import { RateLimiter } from './rate-limit';
@@ -172,10 +175,16 @@ export function evaluateLanAccess(
     return { ok: true, via: 'invite' };
   }
 
-  // 2) ¿Código de invitación de un solo uso? Se canjea al vuelo (sirve la
-  // UI + fija cookie de sesión). Se prueban el valor presentado y el resto
-  // de params (un token de sesión ajeno falla sin efectos: redeem solo
-  // muta ante el código vigente exacto).
+  // 2) Invite code handling (single-use). Split by surface so the UI shell
+  // never burns the code before the guest JS redeems it:
+  // - API (`/api/*`): redeem on the fly (serves the request + sets the
+  //   session cookie). Single-request clients (curl) keep working.
+  // - UI/documents/assets: peek only (validate without consuming). The guest
+  //   JS then redeems explicitly via POST /api/v1/remote/lan-redeem, which is
+  //   the ONLY path that consumes the code and returns the session token to
+  //   JS. Without this split, opening the invite link in a browser consumed
+  //   the code to serve the HTML, the follow-up redeem failed as already
+  //   used, and the guest was rejected as direct access.
   if (!isLanManagementPath(path, method)) {
     const candidates: string[] = [];
     if (presented) candidates.push(presented);
@@ -185,10 +194,15 @@ export function evaluateLanAccess(
         if (v && !candidates.includes(v)) candidates.push(v);
       }
     } catch { /* noop */ }
+    const isApi = path.startsWith('/api/');
     for (const code of candidates) {
-      const r = redeemLanInvite(db, code, { ua: opts?.ua ?? req.headers.get('user-agent') ?? '', ip: peerIp });
-      if (r.ok && r.token && r.exp) {
-        return { ok: true, via: 'invite', setCookie: { token: r.token, exp: r.exp } };
+      if (isApi) {
+        const r = redeemLanInvite(db, code, { ua: opts?.ua ?? req.headers.get('user-agent') ?? '', ip: peerIp });
+        if (r.ok && r.token && r.exp) {
+          return { ok: true, via: 'invite', setCookie: { token: r.token, exp: r.exp } };
+        }
+      } else if (peekLanInvite(db, code).ok) {
+        return { ok: true, via: 'invite' };
       }
     }
   }

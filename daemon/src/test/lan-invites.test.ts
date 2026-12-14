@@ -30,6 +30,7 @@ import { handleRemote } from '../api/remote';
 import {
   createLanInvite,
   redeemLanInvite,
+  peekLanInvite,
   revokeLanInvite,
   getLanInviteMeta,
   validateLanSession,
@@ -253,19 +254,43 @@ describe('lan-guard: HTTP', () => {
     expect(evaluateLanAccess(db, lanReq('/api/v1/profiles', { token }), '192.168.1.20').ok).toBe(false);
   });
 
-  it('?invite=<código> canjea al vuelo + fija cookie; reutilizar → denegado', () => {
+  it('UI with ?invite=<code> validates without consuming; explicit redeem is the only consumer', () => {
     const inv = createLanInvite(db);
-    const v = evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.20');
+    // Guest opens the invite link: the UI shell validates (peek) without
+    // burning the single-use code, so no session cookie is minted here.
+    const ui = evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.20');
+    expect(ui.ok).toBe(true);
+    if (ui.ok) {
+      expect(ui.via).toBe('invite');
+      expect((ui as { setCookie?: unknown }).setCookie).toBeUndefined();
+    }
+    // The code is still valid: peeking twice does not consume it.
+    expect(peekLanInvite(db, inv.code).ok).toBe(true);
+    const uiAgain = evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.21');
+    expect(uiAgain.ok).toBe(true);
+    // Explicit guest redeem consumes the code and mints the session.
+    const r = redeemLanInvite(db, inv.code, { ua: 'guest', ip: '192.168.1.20' });
+    expect(r.ok).toBe(true);
+    const api = evaluateLanAccess(
+      db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${r.token}` }), '192.168.1.20');
+    expect(api).toMatchObject({ ok: true, via: 'invite' });
+    // Code is now consumed: UI peek without a session is denied.
+    expect(evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.99').ok).toBe(false);
+  });
+
+  it('API with ?invite=<code> redeems on the fly + sets cookie; reuse is denied', () => {
+    const inv = createLanInvite(db);
+    const v = evaluateLanAccess(db, lanReq('/api/v1/profiles', { code: inv.code }), '192.168.1.20');
     expect(v.ok).toBe(true);
     if (v.ok) {
       expect(v.via).toBe('invite');
       expect(v.setCookie?.token).toBeDefined();
-      // La sesión creada sirve para la API.
+      // The minted session serves the API.
       const api = evaluateLanAccess(
         db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${v.setCookie!.token}` }), '192.168.1.20');
       expect(api).toMatchObject({ ok: true, via: 'invite' });
     }
-    // El código ya se consumió: sin cookie → denegado.
+    // The code was consumed by the API redeem: UI peek without a session is denied.
     expect(evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.99').ok).toBe(false);
   });
 
@@ -279,6 +304,44 @@ describe('lan-guard: HTTP', () => {
     expect(anon.ok).toBe(false);
     const host = evaluateLanAccess(db, lanReq('/api/v1/remote/lan-sessions'), '127.0.0.1');
     expect(host).toMatchObject({ ok: true, via: 'loopback' });
+  });
+
+  it('guest round-trip: QR/link URL (?invite= + kiosk) peeks UI, redeems once, controls API', () => {
+    // Host generates the invite; the QR and the copyable link carry the same
+    // URL with the same single-use ?invite= code (see QrDialog).
+    const inv = createLanInvite(db, 'e2e-guest');
+    const link = new URL('http://192.168.1.10:3002/');
+    link.searchParams.set('invite', inv.code);
+    link.searchParams.set('kiosk', '1');
+    expect(link.searchParams.get('invite')).toBe(inv.code);
+
+    // Guest opens the link: UI shell is served (peek, no consume).
+    const codeFromLink = link.searchParams.get('invite')!;
+    const ui = evaluateLanAccess(db, lanReq(`/${link.search}`, { code: codeFromLink }), '192.168.1.20');
+    expect(ui.ok).toBe(true);
+
+    // Guest JS redeems explicitly and gets control (session works for API/WS).
+    const redeemed = redeemLanInvite(db, codeFromLink, { ua: 'guest', ip: '192.168.1.20' });
+    expect(redeemed.ok).toBe(true);
+    expect(validateLanSession(db, redeemed.token!).ok).toBe(true);
+    const api = evaluateLanAccess(
+      db, lanReq('/api/v1/actions/execute', { method: 'POST', token: redeemed.token }), '192.168.1.20');
+    expect(api).toMatchObject({ ok: true, via: 'invite' });
+
+    // Truly direct access (no code, no session) is still denied.
+    const direct = evaluateLanAccess(db, lanReq('/'), '192.168.1.99');
+    expect(direct.ok).toBe(false);
+    if (!direct.ok) expect(direct.code).toBe(LAN_DENIED_CODE);
+  });
+
+  it('peekLanInvite is read-only: unknown/consumed/expired codes stay denied', () => {
+    expect(peekLanInvite(db, '').ok).toBe(false);
+    expect(peekLanInvite(db, 'AAAAAAAAAAAAAAAAAAAAAA').ok).toBe(false);
+    const inv = createLanInvite(db);
+    expect(peekLanInvite(db, inv.code).ok).toBe(true);
+    // Peeking never consumes: redeem still works afterwards.
+    expect(redeemLanInvite(db, inv.code).ok).toBe(true);
+    expect(peekLanInvite(db, inv.code).ok).toBe(false);
   });
 });
 

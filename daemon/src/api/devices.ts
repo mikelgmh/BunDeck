@@ -22,6 +22,7 @@ import {
   guessDeckModel,
   isHardwareDeviceId,
   isKeypadCaptureMode,
+  pageLockedBy,
   validateKeypadLayout,
   KEYPAD_MODELS,
   DECK_MODELS,
@@ -162,7 +163,8 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
   try {
     db.purgeStaleDeviceSessions?.(Date.now() - 30 * 24 * 3600 * 1000);
   } catch { /* mejor esfuerzo */ }
-  // Auto-reparación: cada sesión persistida tiene su fila.
+  // Auto-repair: each persisted session gets its row. Tombstoned ids
+  // stay forgotten (explicit DELETE): never resurrect them here.
   try {
     const sessions = db.listDeviceSessions();
     for (const s of sessions) {
@@ -170,6 +172,9 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
       if (!id || id.startsWith('tunnel:')) continue;
       const sk = String(s?.kind ?? '').toLowerCase();
       if (sk === 'cli' || sk === 'api') continue;
+      try {
+        if (typeof db.isDeviceForgotten === 'function' && db.isDeviceForgotten(id)) continue;
+      } catch { /* best-effort */ }
       if (!db.getDevice(id)) {
         const hw = isHardwareDeviceId(id) || sk === 'hardware' || sk === 'streamdeck' || sk === 'elgato';
         const label = (typeof s?.name === 'string' && s.name.trim())
@@ -234,25 +239,74 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
  * Olvidar un dispositivo = prohibirle la entrada:
  * - Revoca sus sesiones de acceso vinculadas (UI remota / LAN).
  * - Borra fila `devices`, sesión persistida, enlaces y asignaciones.
+ * - Borra sus pantallas fantasma (páginas `lockedByDevice` + botones).
  * - Cierra sus WS vivos y avisa por WS (`device.deleted` + presencia).
  * Las llamadas desde el revocador de sesiones usan `revokeTokens: false`
  * (el token ya se revocó ahí; evita auditorías duplicadas).
+ * Returns the undo snapshot (device + assignments + locked pages) so the
+ * DELETE route can hand it to the frontend.
  */
 export function forgetDeviceEverywhere(
   db: any,
   services: any,
   deviceId: string,
   opts?: { revokeTokens?: boolean },
-): { forgotten: boolean } {
+): { forgotten: boolean; snapshot?: any } {
   const id = String(deviceId ?? '');
   if (!id) return { forgotten: false };
   // El hardware físico no se puede olvidar ni prohibir: siempre existe.
   if (isHardwareDeviceId(id)) return { forgotten: false };
+  let snapshot: any = null;
   try {
-    if (!db.getDevice(id)) return { forgotten: false };
+    snapshot = db.getDevice(id) ?? null;
+    if (!snapshot) return { forgotten: false };
   } catch {
     return { forgotten: false };
   }
+  // Snapshot for undo (device + per-profile assignments + locked screens).
+  let undo: any = null;
+  try {
+    const profiles = db.getProfiles();
+    undo = {
+      device: { ...snapshot },
+      assignments: profiles.map((p: any) => ({
+        profileId: p.id,
+        pageId: db.getAssignments(p.id)[id] ?? null,
+      })),
+      lockedPages: [] as Array<{ page: any; buttons: any[] }>,
+    };
+  } catch {
+    undo = { device: { ...snapshot }, assignments: [], lockedPages: [] };
+  }
+  // Phantom screens: pages locked by this device ("add screen") die with
+  // it, including their buttons/bindings. Unlink keeps them by design
+  // (the orphan row may be re-adopted); only forget cleans them.
+  const lockedIds: string[] = [];
+  try {
+    const seen = new Set<string>();
+    const profiles = db.getProfiles();
+    for (const p of profiles) {
+      let pages: any[] = [];
+      try {
+        pages = db.getPagesByProfile(p.id) ?? [];
+      } catch { continue; }
+      for (const pg of pages) {
+        if (!pg || seen.has(pg.id)) continue;
+        let locker: string | null = null;
+        try {
+          locker = pageLockedBy((pg as any).data);
+        } catch { locker = null; }
+        if (locker !== id) continue;
+        seen.add(pg.id);
+        lockedIds.push(pg.id);
+        let buttons: any[] = [];
+        try {
+          buttons = (db.getButtonsByPage(pg.id) ?? []).map((b: any) => ({ ...b }));
+        } catch { buttons = []; }
+        undo.lockedPages.push({ page: { ...pg }, buttons });
+      }
+    }
+  } catch { /* best-effort: device row is still forgotten below */ }
   if (opts?.revokeTokens !== false) {
     for (const kind of ['ui', 'lan'] as const) {
       let prefix: string | null = null;
@@ -277,12 +331,32 @@ export function forgetDeviceEverywhere(
   try {
     db.deleteDevice(id);
   } catch { /* noop */ }
+  // Ghost-device tombstone: remember id + hardware identity so
+  // auto-provision, auto-repair and backfill cannot resurrect it.
+  // Explicit re-POST with the same id (undo) clears the entry.
+  try {
+    if (typeof db.rememberDeletedDevice === 'function') {
+      db.rememberDeletedDevice({
+        device_id: id,
+        hw_vid: (snapshot as any)?.hw_vid ?? null,
+        hw_pid: (snapshot as any)?.hw_pid ?? null,
+        hw_serial: (snapshot as any)?.hw_serial ?? null,
+        hw_path: (snapshot as any)?.hw_path ?? null,
+      });
+    }
+  } catch { /* noop */ }
   try {
     db.deleteDeviceSession(id);
   } catch { /* sin sesión: noop */ }
   try {
     unbindDevice(db, id);
   } catch { /* noop */ }
+  // Delete the phantom screens (cascade removes buttons + assignments).
+  for (const pageId of lockedIds) {
+    try {
+      db.deletePage(pageId);
+    } catch { /* noop */ }
+  }
   try {
     services?.wsManager?.disconnectDevice?.(id);
   } catch { /* noop */ }
@@ -293,8 +367,17 @@ export function forgetDeviceEverywhere(
     services?.wsManager?.broadcast?.('device.deleted', { deviceId: id }, 'pages');
     services?.wsManager?.broadcast?.('device.offline', { deviceId: id, online: false }, 'devices');
     services?.wsManager?.broadcast?.('assignment.updated', { deviceDeleted: id }, 'pages');
+    for (const pageId of lockedIds) {
+      try {
+        if (typeof services?.wsManager?.broadcastPageDeleted === 'function') {
+          services.wsManager.broadcastPageDeleted(pageId);
+        } else {
+          services?.wsManager?.broadcast?.('page.deleted', { pageId }, 'pages');
+        }
+      } catch { /* noop */ }
+    }
   } catch { /* noop */ }
-  return { forgotten: true };
+  return { forgotten: true, snapshot: undo };
 }
 
 function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: boolean; error?: string; value?: any } {
@@ -640,6 +723,13 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const body = (await _req.json()) as any ?? {};
       const cleaned = cleanDeviceInput(body, true);
       if (!cleaned.ok) return jsonResponse({ error: cleaned.error }, 400);
+      // Explicit id (undo) wins over orphan reuse: restoring a deleted row
+      // must not hijack an unrelated unlink orphan. Duplicate-hw still
+      // wins over everything (never two rows for one apparatus).
+      const wantId = typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64
+        && !db.getDevice(body.id)
+        ? body.id as string
+        : null;
       // Defensa en profundidad: adopt repetido (doble-click, reapertura,
       // reintento de red) con la misma identidad USB reutiliza la fila en
       // vez de crear un duplicado. No se pisa layout_map: el frontend hace
@@ -652,15 +742,45 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           dupe = findDuplicateKeypad(db.listDevices(), cleaned.value as any);
         } catch { dupe = null; }
         if (dupe) {
+          if (wantId) {
+            try {
+              if (typeof db.clearDeletedDevice === 'function') db.clearDeletedDevice(wantId);
+            } catch { /* noop */ }
+          }
           return jsonResponse({ ...dupe, reused: true }, 200);
+        }
+        // Re-adopt reuses the most recent unlink orphan (hw_* all null)
+        // instead of piling up duplicate rows for the same apparatus.
+        // Skipped for explicit-id posts (undo restores its own row).
+        if (!wantId) {
+          try {
+            const orphan = typeof db.findMostRecentOrphanKeypad === 'function'
+              ? db.findMostRecentOrphanKeypad()
+              : null;
+            if (orphan) {
+              const updated = db.updateDevice((orphan as any).id, cleaned.value);
+              try {
+                services.wsManager.broadcast('device.updated', { device: updated }, 'pages');
+              } catch { /* noop */ }
+              return jsonResponse({ ...updated, reused: true }, 200);
+            }
+          } catch { /* best-effort: fall through to create */ }
         }
       }
       // Se acepta id explícito (deshacer borrado); si está en uso se ignora.
       let id = uuidv4();
-      if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64 && !db.getDevice(body.id)) {
-        id = body.id;
+      let isUndo = false;
+      if (wantId) {
+        id = wantId;
+        isUndo = true;
       }
       const created = db.createDevice({ id, ...cleaned.value });
+      // Explicit re-POST by id (undo) clears the tombstone entry.
+      if (isUndo) {
+        try {
+          if (typeof db.clearDeletedDevice === 'function') db.clearDeletedDevice(id);
+        } catch { /* noop */ }
+      }
       services.wsManager.broadcast('device.created', { device: created }, 'pages');
       return jsonResponse(created, 201);
     }
@@ -723,14 +843,12 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       }
       const existing = db.getDevice(id);
       if (!existing) return jsonResponse({ error: 'Device not found' }, 404);
-      const snapshot = {
-        device: existing,
-        assignments: db.getProfiles().map((p) => ({ profileId: p.id, pageId: db.getAssignments(p.id)[id] ?? null })),
-      };
       // Olvidar = prohibir: revoca sesiones vinculadas, borra filas y
-      // cierra sus WS (ver forgetDeviceEverywhere).
-      forgetDeviceEverywhere(db, services, id);
-      // Snapshot para deshacer en el frontend (re-crea dispositivo + asignaciones).
+      // cierra sus WS (ver forgetDeviceEverywhere). The returned snapshot
+      // (device + assignments + locked screens) feeds frontend undo.
+      const { forgotten, snapshot } = forgetDeviceEverywhere(db, services, id);
+      if (!forgotten || !snapshot) return jsonResponse({ error: 'Device not found' }, 404);
+      // Snapshot para deshacer en el frontend (re-crea dispositivo + asignaciones + pantallas).
       return jsonResponse({ success: true, snapshot });
     }
     return null;

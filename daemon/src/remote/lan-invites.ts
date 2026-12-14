@@ -163,6 +163,26 @@ export function revokeLanInvite(db: DatabaseService): boolean {
 }
 
 /**
+ * Checks whether an invite code is currently redeemable WITHOUT consuming it.
+ * Read-only: never creates sessions, never marks consumed, never deletes the
+ * invite. Used by the UI/document guard so serving the HTML shell does not
+ * burn the single-use code before the guest JS redeems it explicitly via
+ * POST /api/v1/remote/lan-redeem (which is the only path that consumes).
+ */
+export function peekLanInvite(
+  db: DatabaseService,
+  code: string,
+): { ok: boolean; reason?: string } {
+  const c = String(code ?? '');
+  if (!c) return { ok: false, reason: 'missing' };
+  if (isConsumed(db, c)) return { ok: false, reason: 'consumed' };
+  const cur = readInvite(db);
+  if (!cur || !safeEqual(cur.code, c)) return { ok: false, reason: 'unknown' };
+  if (cur.expiresAt < Date.now()) return { ok: false, reason: 'expired' };
+  return { ok: true };
+}
+
+/**
  * Canjea un código de invitación por una sesión portadora. Un solo uso:
  * éxito o caducidad consumen el código. Devuelve el token COMPLETO (mostrar
  * UNA vez / fijar como cookie UNA vez); el listado solo expone prefijos.
