@@ -135,6 +135,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Volume2, VolumeX } from 'lucide-vue-next'
 import { normalizeApiBase } from '../../composables/useKeyShare'
 import { useI18nStore } from '../../composables/useI18n'
+import { getVar, onVarChange } from '../../composables/useVars'
 
 const { t } = useI18nStore()
 
@@ -167,6 +168,7 @@ const orient = ref<'square' | 'h' | 'v'>('square')
 let ro: ResizeObserver | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let setTimer: ReturnType<typeof setTimeout> | null = null
+let offLiveVars: (() => void) | null = null
 /** Evita que el poll pise un ajuste en curso (respuestas viejas). */
 let applying = false
 
@@ -334,6 +336,24 @@ watch(() => props.app, () => void refresh())
 onMounted(() => {
   void refresh()
   pollTimer = setInterval(() => void refresh(), 5000)
+  // Live sync (daemon audio watcher → `variable.changed` → vars store):
+  // external OS changes update the slider/mute without waiting for the
+  // 5 s REST poll. Never fights an in-progress drag (pending/applying).
+  try {
+    offLiveVars = onVarChange((name) => {
+      if (applying || pending.value !== null) return
+      if (name === 'multimediaVolume') {
+        const v = getVar('multimediaVolume')
+        const n = Number((v as any)?.v)
+        if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
+      } else if (name === 'multimediaMuted') {
+        const v = getVar('multimediaMuted')
+        if (v) muted.value = (v as any).v === true || (v as any).v === 1 || (v as any).v === 'true'
+      }
+    })
+  } catch {
+    /* best-effort: the REST poll still works */
+  }
   updateOrient()
   if (typeof ResizeObserver !== 'undefined' && root.value) {
     ro = new ResizeObserver(() => updateOrient())
@@ -344,6 +364,12 @@ onMounted(() => {
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (setTimer) clearTimeout(setTimer)
+  try {
+    offLiveVars?.()
+  } catch {
+    /* noop */
+  }
+  offLiveVars = null
   ro?.disconnect()
 })
 </script>
