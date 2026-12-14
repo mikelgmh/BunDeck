@@ -115,6 +115,7 @@ not the side effect.
 | `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest join → reload → revoke, API-denied renders no-permission copy |
 | `lan-invite-guest.spec.ts` | LAN invite guest via real LAN IP (local-only, skips in CI): QR/link guest gets control with no lan-denied, reload without code keeps session (regression for UI-shell consuming the single-use code) |
 | `custom-color-picker.spec.ts` | Shared custom color picker: type a hex in the real drawer → key keeps it, star persists to `ui.colorFavorites`, another selector (base background, conditional-appearance bg) reads/applies the same list |
+| `conditional-bg.spec.ts` | Conditional appearance: Fondo chip opens its picker with no base bg color + applies color; first swatch keeps the override open |
 
 ## 4. Gaps (no dedicated spec today)
 

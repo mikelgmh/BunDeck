@@ -988,7 +988,7 @@
               :popover-cy="`bd-look-bg-${li}`"
               :popover-color="lookCustomBg(li)"
               :api-base="props.apiBase"
-              @swatch="(i: number) => setLook(li, { bg: i })"
+              @swatch="(i: number) => setLook(li, { bg: i === 0 ? '#2d3036' : i })"
               @custom="(hex: string) => setLook(li, { bg: hex })"
             />
           </div>
@@ -1743,8 +1743,8 @@ const toggleLookOv = (li: number, k: string) => {
   else if (k === 'i') setLook(li, { i: String(base?.icon ?? '') })
   else if (k === 'fs') setLook(li, { fs: clampFs(base?.fontSize ?? 14) })
   else if (k === 'sh') setLook(li, { sh: base?.textRelief === true })
-  else if (k === 'c') setLook(li, { c: typeof base?.textColor === 'string' ? base.textColor : null })
-  else if (k === 'bg') setLook(li, { bg: typeof base?.backgroundColor === 'string' && base.backgroundColor ? base.backgroundColor : 0 })
+  else if (k === 'c') setLook(li, { c: typeof base?.textColor === 'string' && base.textColor ? base.textColor : 0 })
+  else if (k === 'bg') setLook(li, { bg: typeof base?.backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(base.backgroundColor) ? base.backgroundColor : 1 })
 }
 const lookIcon = (li: number) => {
   const n = typeof lookList.value[li]?.i === 'string' && lookList.value[li].i
