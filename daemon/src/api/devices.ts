@@ -162,7 +162,8 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
   try {
     db.purgeStaleDeviceSessions?.(Date.now() - 30 * 24 * 3600 * 1000);
   } catch { /* mejor esfuerzo */ }
-  // Auto-reparación: cada sesión persistida tiene su fila.
+  // Auto-repair: each persisted session gets its row. Tombstoned ids
+  // stay forgotten (explicit DELETE): never resurrect them here.
   try {
     const sessions = db.listDeviceSessions();
     for (const s of sessions) {
@@ -170,6 +171,9 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
       if (!id || id.startsWith('tunnel:')) continue;
       const sk = String(s?.kind ?? '').toLowerCase();
       if (sk === 'cli' || sk === 'api') continue;
+      try {
+        if (typeof db.isDeviceForgotten === 'function' && db.isDeviceForgotten(id)) continue;
+      } catch { /* best-effort */ }
       if (!db.getDevice(id)) {
         const hw = isHardwareDeviceId(id) || sk === 'hardware' || sk === 'streamdeck' || sk === 'elgato';
         const label = (typeof s?.name === 'string' && s.name.trim())
@@ -248,8 +252,10 @@ export function forgetDeviceEverywhere(
   if (!id) return { forgotten: false };
   // El hardware físico no se puede olvidar ni prohibir: siempre existe.
   if (isHardwareDeviceId(id)) return { forgotten: false };
+  let snapshot: any = null;
   try {
-    if (!db.getDevice(id)) return { forgotten: false };
+    snapshot = db.getDevice(id) ?? null;
+    if (!snapshot) return { forgotten: false };
   } catch {
     return { forgotten: false };
   }
@@ -276,6 +282,20 @@ export function forgetDeviceEverywhere(
   }
   try {
     db.deleteDevice(id);
+  } catch { /* noop */ }
+  // Ghost-device tombstone: remember id + hardware identity so
+  // auto-provision, auto-repair and backfill cannot resurrect it.
+  // Explicit re-POST with the same id (undo) clears the entry.
+  try {
+    if (typeof db.rememberDeletedDevice === 'function') {
+      db.rememberDeletedDevice({
+        device_id: id,
+        hw_vid: (snapshot as any)?.hw_vid ?? null,
+        hw_pid: (snapshot as any)?.hw_pid ?? null,
+        hw_serial: (snapshot as any)?.hw_serial ?? null,
+        hw_path: (snapshot as any)?.hw_path ?? null,
+      });
+    }
   } catch { /* noop */ }
   try {
     db.deleteDeviceSession(id);
@@ -640,6 +660,13 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const body = (await _req.json()) as any ?? {};
       const cleaned = cleanDeviceInput(body, true);
       if (!cleaned.ok) return jsonResponse({ error: cleaned.error }, 400);
+      // Explicit id (undo) wins over orphan reuse: restoring a deleted row
+      // must not hijack an unrelated unlink orphan. Duplicate-hw still
+      // wins over everything (never two rows for one apparatus).
+      const wantId = typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64
+        && !db.getDevice(body.id)
+        ? body.id as string
+        : null;
       // Defensa en profundidad: adopt repetido (doble-click, reapertura,
       // reintento de red) con la misma identidad USB reutiliza la fila en
       // vez de crear un duplicado. No se pisa layout_map: el frontend hace
@@ -652,15 +679,45 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           dupe = findDuplicateKeypad(db.listDevices(), cleaned.value as any);
         } catch { dupe = null; }
         if (dupe) {
+          if (wantId) {
+            try {
+              if (typeof db.clearDeletedDevice === 'function') db.clearDeletedDevice(wantId);
+            } catch { /* noop */ }
+          }
           return jsonResponse({ ...dupe, reused: true }, 200);
+        }
+        // Re-adopt reuses the most recent unlink orphan (hw_* all null)
+        // instead of piling up duplicate rows for the same apparatus.
+        // Skipped for explicit-id posts (undo restores its own row).
+        if (!wantId) {
+          try {
+            const orphan = typeof db.findMostRecentOrphanKeypad === 'function'
+              ? db.findMostRecentOrphanKeypad()
+              : null;
+            if (orphan) {
+              const updated = db.updateDevice((orphan as any).id, cleaned.value);
+              try {
+                services.wsManager.broadcast('device.updated', { device: updated }, 'pages');
+              } catch { /* noop */ }
+              return jsonResponse({ ...updated, reused: true }, 200);
+            }
+          } catch { /* best-effort: fall through to create */ }
         }
       }
       // Se acepta id explícito (deshacer borrado); si está en uso se ignora.
       let id = uuidv4();
-      if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64 && !db.getDevice(body.id)) {
-        id = body.id;
+      let isUndo = false;
+      if (wantId) {
+        id = wantId;
+        isUndo = true;
       }
       const created = db.createDevice({ id, ...cleaned.value });
+      // Explicit re-POST by id (undo) clears the tombstone entry.
+      if (isUndo) {
+        try {
+          if (typeof db.clearDeletedDevice === 'function') db.clearDeletedDevice(id);
+        } catch { /* noop */ }
+      }
       services.wsManager.broadcast('device.created', { device: created }, 'pages');
       return jsonResponse(created, 201);
     }

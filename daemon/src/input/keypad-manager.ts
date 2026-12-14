@@ -60,6 +60,9 @@ import { API_PORT } from '../config';
 /* ---------------- Protocolo (puro, testeable) ---------------- */
 
 export const KEYPAD_LEARN_TIMEOUT_MS = 30_000;
+/** Timeout for key-event liveness: a bound row with a recent key counts as
+ *  connected even if the helper enumeration is momentarily stale. */
+export const KEYPAD_LIVENESS_MS = 60_000;
 /** Timeout del modo detección (paso 1 del wizard): escucha inocua con
  *  monitor-grabs `swallow=false` hasta que el usuario pulsa una tecla. */
 export const KEYPAD_DETECT_TIMEOUT_MS = 60_000;
@@ -281,6 +284,9 @@ export interface DbLike {
   getAssignments?(profileId: string): Record<string, string>;
   getSetting?(key: string): string | null;
   upsertDeviceSession?(s: any): unknown;
+  /** Ghost-device tombstones (best-effort, DatabaseService only). */
+  isDeviceForgotten?(id: string): boolean;
+  isKeypadHwForgotten?(hw: unknown): boolean;
 }
 
 /** Id estable de fila lógica para un dispositivo del helper. */
@@ -396,6 +402,14 @@ export function resolveKeyTarget(
   const canon = code ?? KEYPAD_USAGE_TO_CODE[hid] ?? `Usage${hid}`;
   let logical = matchLogicalDevice(db.listDevices(), helperDev);
   if (!logical) {
+    // Ghost-device tombstone: a forgotten apparatus must not be
+    // auto-provisioned back on every helper key event.
+    try {
+      const forgotten = typeof (db as any).isKeypadHwForgotten === 'function'
+        ? (db as any).isKeypadHwForgotten(helperDev)
+        : false;
+      if (forgotten) return { reason: 'device forgotten: re-adopt it explicitly to undo' };
+    } catch { /* best-effort: fall through to provision */ }
     try {
       logical = db.createDevice({
         id: logicalIdForHelper(helperDev.id),
@@ -483,6 +497,8 @@ export interface KeypadKeyboardView {
   hw: { vid: number | null; pid: number | null; serial: string | null };
   present: boolean;
   grabbed: boolean;
+  /** Last key-event timestamp (liveness); null when never seen. */
+  lastSeen: number | null;
 }
 
 export interface KeypadManagerDeps {
@@ -561,6 +577,8 @@ export class KeypadManager {
   private helperDevices = new Map<string, HelperDeviceInfo>();
   private grabState = new Map<string, { ok: boolean | null }>();
   private permissions = new Map<string, { status: HelperPermStatus; hint: string | null }>();
+  /** Key-event liveness per logical device id (drives Connected badge). */
+  private lastKeyAt = new Map<string, number>();
   private learn: { sessionId: string; deviceId: string; expiresAt: number; timer: unknown; devs: string[] } | null = null;
   /**
    * Sesión de detección (paso 1 del wizard): `monitorDevs` son los helper
@@ -703,6 +721,10 @@ export class KeypadManager {
       const helperId = [...this.helperDevices.values()].find((h) =>
         matchLogicalDevice([r], h) !== null)?.id ?? null;
       const grabbed = helperId !== null && this.grabState.get(helperId)?.ok === true;
+      const lastSeen = this.lastKeyAt.get(r.id) ?? null;
+      // Presence drives the Connected badge: live helper enumeration wins,
+      // falling back to recent key-event liveness when enumeration is stale.
+      const present = helperId !== null || (lastSeen !== null && this.now() - lastSeen < KEYPAD_LIVENESS_MS);
       return {
         id: r.id,
         name: r.name,
@@ -712,8 +734,9 @@ export class KeypadManager {
         capture_mode: (r as any).capture_mode ?? null,
         swallow: ((r as any).swallow ?? 1) === 1,
         hw: { vid: (r as any).hw_vid ?? null, pid: (r as any).hw_pid ?? null, serial: (r as any).hw_serial ?? null },
-        present: helperId !== null,
+        present,
         grabbed,
+        lastSeen,
       };
     });
   }
@@ -725,6 +748,8 @@ export class KeypadManager {
       for (const h of this.helperDevices.values()) {
         if (matchLogicalDevice([row], h) !== null) return true;
       }
+      const lastSeen = this.lastKeyAt.get(logicalId) ?? null;
+      if (lastSeen !== null && this.now() - lastSeen < KEYPAD_LIVENESS_MS) return true;
       return false;
     } catch {
       return false;
@@ -970,12 +995,29 @@ export class KeypadManager {
   }
 
   private async handleDevices(list: HelperDeviceInfo[]): Promise<void> {
+    const prevHelpers = [...this.helperDevices.values()];
     const before = new Set(this.helperDevices.keys());
     // `isPrimary` se reenvía tal cual lo envía el helper (sin auto-marcado
     // en el helper: siempre `false`; se conserva por compatibilidad).
     this.helperDevices = new Map(list.map((d) => [d.id, d]));
     // Descubrimiento: difunde siempre (monitor de presencia de la UI).
     this.broadcastFn('input.devices', { list: this.devicesView() }, 'input');
+    // Presence transitions: a bound apparatus that vanishes from the
+    // helper enumeration drives the Connected badge via device.offline
+    // (and device.online on return). Tombstoned hardware never matches
+    // a row, so deleted devices stay silent here.
+    try {
+      const rows = (this.dbFn().listDevices() ?? []).filter((r) => (r as any).kind === 'keypad');
+      for (const row of rows) {
+        const wasPresent = prevHelpers.some((h) => matchLogicalDevice([row], h) !== null);
+        const isNow = list.some((h) => matchLogicalDevice([row], h) !== null);
+        if (wasPresent && !isNow) {
+          this.broadcastFn('device.offline', { deviceId: row.id, online: false }, 'devices');
+        } else if (!wasPresent && isNow) {
+          this.broadcastFn('device.online', { deviceId: row.id, online: true }, 'devices');
+        }
+      }
+    } catch { /* best-effort */ }
     // Re-grab al (re)aparecer: todo keypad deseado y presente sin grab.
     // Antes: backfill vid/pid en filas huérfanas que solo matchean por path.
     try {
@@ -1028,9 +1070,13 @@ export class KeypadManager {
    * Backfill: si la fila solo matcheó por `hw_path` (base sin `#handle:`)
    * y tiene hw_vid/hw_pid nulos, persiste los del helper para que el
    * match vid:pid funcione aunque el path volátil cambie. Best-effort.
+   * Tombstoned hardware is never backfilled (deleted stays deleted).
    */
   private backfillRowFromHelper(row: LogicalDevice, h: HelperDeviceInfo): void {
     try {
+      const dbAny = this.dbFn() as any;
+      if (typeof dbAny?.isKeypadHwForgotten === 'function' && dbAny.isKeypadHwForgotten(h)) return;
+      if (typeof dbAny?.isDeviceForgotten === 'function' && dbAny.isDeviceForgotten(row.id)) return;
       const vid = (row as any).hw_vid;
       const pid = (row as any).hw_pid;
       const needsIds = vid == null || pid == null;
@@ -1119,11 +1165,14 @@ export class KeypadManager {
     // Se adjunta la identidad del aparato (vid/pid/serial/path, aditivo):
     // el wizard reconstruye el teclado aunque su lista esté rancia
     // (los ids del helper rotan con `#handle:` al reconectar).
+    // Key-event liveness: a live key marks its bound row as recently seen,
+    // so the Connected badge survives stale helper enumerations.
     let unassigned: boolean | undefined;
     if (msg.down) {
       try {
         const row = matchLogicalDevice(this.dbFn().listDevices(), h);
         unassigned = !!row && resolveKeypadPosition(row as any, hid, msg.code) == null;
+        if (row) this.lastKeyAt.set(row.id, this.now());
       } catch {
         unassigned = undefined;
       }
