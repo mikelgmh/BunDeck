@@ -10,6 +10,26 @@
 export const LAN_INVITE_PARAM = 'invite'
 export const LAN_SESSION_KEY = 'bundeck_lan_session'
 export const LAN_DENIED_CODE = 'LAN_INVITE_REQUIRED'
+
+/**
+ * Rank a LAN IPv4 by likely reachability from a phone on the same wifi.
+ * Mirrors the daemon `rankLanIp` (daemon/src/remote/ui-policy.ts): plain
+ * 192.168/10/172.16-31 home ranges first, anything else (VPN, virtual
+ * adapters, tailnets) last. Sort only, never filter: a tailnet IP can still
+ * be the right host for some setups.
+ */
+export function rankLanIp(ip: string): number {
+  const clean = String(ip ?? '').trim()
+  if (clean.startsWith('192.168.')) return 0
+  if (clean.startsWith('10.')) return 1
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(clean)) return 2
+  return 3
+}
+
+/** Sort LAN IPs by reachability (stable: keeps OS order within a rank). */
+export function rankLanIps(ips: string[]): string[] {
+  return [...(ips ?? [])].sort((a, b) => rankLanIp(a) - rankLanIp(b))
+}
 /**
  * Vía de escape al relay cuando el canje LAN falla (`?relayFallback=<urlCode>`).
  * Lo pone la waiting del relay al redirigir al fast-path LAN. Solo es un

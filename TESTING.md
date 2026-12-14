@@ -1,4 +1,4 @@
-# BunDeck Testing
+﻿# BunDeck Testing
 
 Esta guía explica cómo ejecutar los tests en BunDeck.
 
@@ -63,7 +63,7 @@ web/
 │   │   └── ButtonEditor.test.ts
 │   └── ...
 ├── tests/
-│   └── e2e/                    # Playwright: 39 specs, 127 tests (verificado con --list)
+│   └── e2e/                    # Playwright: 40 specs, 131 tests (verificado con --list)
 │       ├── ../../playwright.config.ts  # baseURL :4321, 1 worker, sin webServer
 │       ├── global-setup.ts     # crea el perfil "E2E Runner" + e2e.safe_mode
 │       ├── global-teardown.ts  # limpia y restaura la vista del usuario
@@ -159,7 +159,7 @@ cd daemon && bun test --coverage
 bun run dev             # daemon :3001 + web :4321 (+ launcher)
 # o por separado: cd daemon && bun run dev | cd web && bun run dev
 
-# Ejecutar la suite E2E (39 specs, 127 tests, 1 worker serie)
+# Ejecutar la suite E2E (40 specs, 131 tests, 1 worker serie)
 cd web && bun run test:e2e
 # Solo un spec: cd web && bunx playwright test profiles
 # Solo listar (sin servidores): cd web && bunx playwright test --list

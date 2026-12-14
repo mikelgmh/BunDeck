@@ -13,6 +13,7 @@ import { getUpdateChannel, getVersion } from '../version';
 import { jsonResponse } from './http-helpers';
 import { isRelaySecretSetting } from '../remote/public-relay';
 import { normalizeSeedLocale } from '../default-profile';
+import { rankLanIp } from '../remote/ui-policy';
 import type { ApiHandler } from './types';
 
 /** Degradado honesto: nulls + motivo, nunca datos aleatorios. */
@@ -770,8 +771,14 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // IPs LAN del host (el QR del panel necesita la IP LAN, no localhost,
-  // y el WebRTC del navegador ya no la expone: Chrome devuelve .local por privacidad)
+  // Host LAN IPs (the panel QR needs the LAN IP, not localhost; the
+  // browser WebRTC no longer exposes it: Chrome returns .local for privacy).
+  // Sorted by likely reachability (same rank as `QrDialog.getDaemonLanIp`
+  // in web and `filterAndRankLanIps` in the daemon: 192.168/10/172.16-31
+  // first): `networkInterfaces()` yields OS order and the first entry is
+  // often a VPN/virtual adapter without local hairpin, which left the QR
+  // pointing at an unreachable IP. Sorted only, never filtered: a tailnet
+  // (100.x) can still be the right host.
   if (path === '/api/v1/network/ips') {
     if (method === 'GET') {
       try {
@@ -783,6 +790,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             if (a.family === 'IPv4' && !a.internal) ips.push(a.address);
           }
         }
+        ips.sort((a, b) => rankLanIp(a) - rankLanIp(b));
         return jsonResponse({ ips });
       } catch (error) {
         console.error('Failed to list network interfaces:', error);

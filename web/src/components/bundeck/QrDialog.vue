@@ -258,7 +258,7 @@ import { X, Globe, Check } from 'lucide-vue-next'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import { getTunnelToken, tunnelApiBase } from '../../composables/useTunnel'
-import { buildLanInviteUrl } from '../../utils/lanInvite'
+import { buildLanInviteUrl, rankLanIps } from '../../utils/lanInvite'
 import { withKioskParam } from '../../composables/useKiosk'
 import { deviceDefaultName } from '../../utils/sessionRouting'
 import { useRemote } from '../../composables/useRemote'
@@ -813,10 +813,8 @@ const getDaemonLanIp = async (): Promise<string | null> => {
     if (!res.ok) return null
     const data = await res.json()
     const ips: string[] = Array.isArray(data?.ips) ? data.ips : []
-    const rank = (ip: string) =>
-      ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3
-    ips.sort((a, b) => rank(a) - rank(b))
-    return ips[0] ?? null
+    const ranked = rankLanIps(ips)
+    return ranked[0] ?? null
   } catch {
     return null
   }

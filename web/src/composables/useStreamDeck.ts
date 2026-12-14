@@ -350,9 +350,14 @@ export function useStreamDeck() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       const hostname = window.location.hostname
       const base = `${protocol}//${hostname}:${config.value.wsPort}`
-      // Invitado LAN: el upgrade también exige invitación; la cookie viaja
-      // sola, pero el query cubre el caso sin cookies.
-      if (lanSession.value) return `${base}?invite=${encodeURIComponent(lanSession.value)}`
+      // Guest LAN: upgrades need the invite too; the cookie travels on its
+      // own, but the query covers cookie-less clients. Read through to the
+      // persisted session (see apiRequest).
+      const sess = lanSession.value ?? getStoredLanSession()
+      if (sess) {
+        lanSession.value = sess
+        return `${base}?invite=${encodeURIComponent(sess)}`
+      }
       return base
     }
     return 'ws://localhost:3003'
@@ -627,10 +632,20 @@ export function useStreamDeck() {
       'Content-Type': 'application/json',
       ...((rest.headers as Record<string, string>) ?? {}),
     }
-    // Invitado LAN: el navegador ya envía la cookie `ld_lan`, pero el
-    // header cubre clientes sin cookies y evita depender de ellas.
-    if (!getTunnelToken() && lanSession.value && !headers['Authorization']) {
-      headers['Authorization'] = `Bearer ${lanSession.value}`
+    // Guest LAN: the browser already sends the `ld_lan` cookie, but the
+    // header covers clients without cookies and avoids depending on them.
+    // Read through to the persisted session: each useStreamDeck() call owns
+    // its refs, so the instance that redeemed (?invite= at boot) is usually
+    // not the one firing this request. Cross-port fetches never carry the
+    // cookie (no credentials:include by design), so without this fallback the
+    // guest first load is a patchwork of 401s until a reload rehydrates
+    // every instance from storage.
+    if (!getTunnelToken() && !headers['Authorization']) {
+      const sess = lanSession.value ?? getStoredLanSession()
+      if (sess) {
+        lanSession.value = sess
+        headers['Authorization'] = `Bearer ${sess}`
+      }
     }
     // P2P WebRTC primero cuando estamos en túnel y el DataChannel está listo:
     // evita rate-limit del relay y baja latencia. Fallback a fetch si no.

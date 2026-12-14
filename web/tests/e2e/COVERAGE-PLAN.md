@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-13 via `bunx playwright test --list` in `web/`):
-**39 spec files, 127 tests, 1 chromium project.** This doc is the plan to cover
+**40 spec files, 131 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -112,6 +112,7 @@ not the side effect.
 | `ux-iconpicker.spec.ts` | Icon picker: suggestions, recents, bilingual search |
 | `ux-onboarding.spec.ts` | Onboarding checklist completion survives reload |
 | `ux-settings.spec.ts` | Unified settings modal: sections, plugin settings entry, search + Esc |
+| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest join → reload → revoke, API-denied renders no-permission copy |
 
 ## 4. Gaps (no dedicated spec today)
 
@@ -129,8 +130,10 @@ everything below has at most incidental coverage.
    the full-file download → restore round-trip (and corrupt-file refusal) is not.
 5. **Remote pairing accept flow** — only the invalid-code error path is covered;
    valid accept → device row → revoke is not.
-6. **QR invite lifecycle** — only dialog size is covered; approve/deny/expired
-   link paths are not.
+6. **QR invite lifecycle** — LAN half covered by `lan-invite.spec.ts`
+   (create → link/expiry → join → reload → revoke, denied-copy render);
+   the relay/UI-code half (approve/deny/expired link across two contexts,
+   `tunnelGoneMsg`) is still open — see backlog item 6.
 7. **WS drop + reconnect** — no spec kills the socket; the offline hint
    (`diagWsHint`) and resync-without-reload are unasserted.
 8. **Variables management UI** — reactions to API-set variables are covered;
@@ -167,9 +170,9 @@ Propose in this order; one PR per spec, each following §2 and the template in
    changes.
 5. `web/tests/e2e/remote-pairing.spec.ts` — accept with valid code (mocked
    pairing): device row appears with policy toggles; revoke removes it.
-6. `web/tests/e2e/qr-pairing.spec.ts` — generate invite, approve on second
-   context: device navigates to assigned page; deny and expired-link paths show
-   the documented copy (`tunnelGoneMsg`).
+6. `web/tests/e2e/qr-pairing.spec.ts` — relay/UI-code half of the invite
+   lifecycle (approve on second context, deny, expired link → `tunnelGoneMsg`).
+   The LAN half is covered by `lan-invite.spec.ts` since 2026-12-13.
 7. `web/tests/e2e/ws-reconnect.spec.ts` — abort WS via `page.route`: offline hint
    appears, edits queue visibly; restore route: grid resyncs without reload.
 8. `web/tests/e2e/variables-ui.spec.ts` — create/set/delete variable from UI;
@@ -189,14 +192,22 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   reference them.
 - Root `test:e2e` boots the stack via `start-server-and-test` then runs the
   web suite; root `test:e2e:open` chains to the web UI variant.
-- `release.yml` currently runs **no e2e job** — unit tests only. When e2e
-  reaches CI: run headed-off on ubuntu, `bunx playwright` with the dev stack
+- `release.yml` currently runs **no e2e job** — unit tests only (`bun run test`:
+  daemon + relay + web + host + cli). **Every e2e spec, including
+  `lan-invite.spec.ts`, is local-only today**: run it with the dev stack up
+  (`bun run dev`, then `cd web && bunx playwright test lan-invite`). The CI
+  safety net for LAN invites is the unit layer, which does run in CI:
+  `daemon/src/test/network-ips.test.ts` (sorted IPs),
+  `settings-lan-roundtrip.test.ts` (LAN key default + write/read-back),
+  `lan-bind.test.ts` + `lan-invites.test.ts` (bind + guard/token), and web
+  `LanBind.test.ts` (incl. fail-loud toggle state) + `LanInvite.test.ts`
+  (rank + link host/port). When e2e reaches CI: run headed-off on ubuntu, `bunx playwright` with the dev stack
   already up (config has no `webServer`), upload `web/test-results/` +
   `playwright-report/` as failure artifacts, keep the serial worker (do not
   shard until daemon isolation exists).
 
 Failure triage: `screenshot: only-on-failure` lands in `web/test-results/`;
-start with the screenshot + the `127 tests in 39 files` list output to find the
+start with the screenshot + the `131 tests in 40 files` list output to find the
 flaky spec; residue from a crashed run is swept by the next `global-setup`.
 
 ## 7. Add a new spec in 5 minutes

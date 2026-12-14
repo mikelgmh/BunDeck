@@ -123,7 +123,7 @@ function defaultSpawnWebBuild(webDir: string): void {
     const t0 = Date.now();
     const cmd =
       process.platform === 'win32' ? ['cmd', '/c', 'npm', 'run', 'build'] : ['npm', 'run', 'build'];
-    const proc = Bun.spawn(cmd, { cwd: webDir, stdio: ['ignore', 'ignore', 'ignore'] });
+    const proc = Bun.spawn(cmd, { cwd: webDir, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true });
     void proc.exited
       .then(() => {
         webBuildRunning = false;
