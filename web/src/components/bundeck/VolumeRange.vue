@@ -162,13 +162,15 @@ const muted = ref(false)
 const pending = ref<number | null>(null)
 const root = ref<HTMLElement | null>(null)
 const arcSvg = ref<SVGSVGElement | null>(null)
-/** Espejo JS de la orientación (las queries CSS mandan en el layout;
- *  esto solo expone data-orient para tests/ARIA). */
+/** JS mirror of the orientation (CSS queries own the layout;
+ *  this only exposes data-orient for tests/ARIA). */
 const orient = ref<'square' | 'h' | 'v'>('square')
 let ro: ResizeObserver | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let setTimer: ReturnType<typeof setTimeout> | null = null
 let offLiveVars: (() => void) | null = null
+/** Last live (WS) update: lets in-flight REST responses lose to newer live values. */
+let liveAt = 0
 /** Keeps the poll from stomping an in-progress adjustment (stale responses). */
 let applying = false
 
@@ -200,18 +202,22 @@ const runAction = async (type: string, parameters: Record<string, any> = {}) => 
 }
 
 const refresh = async () => {
-  // No pisar lo que el usuario está arrastrando ni una escritura en curso:
-  // ya se sincroniza al soltar (flush).
+  // Don't stomp what the user is dragging or an in-flight write:
+  // it re-syncs on release (flush).
   if (applying || pending.value !== null) return
+  const t0 = Date.now()
   try {
     const r = await runAction('audio-mixer.get-levels', {})
+    // A live (WS) update that arrived while this request was in flight
+    // is newer than this response: keep the live values.
+    if (liveAt > t0) return
     const lv = r?.result?.master ?? r?.master
     const n = Number(lv)
     if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
     const m = r?.result?.muted ?? r?.muted
     if (typeof m === 'boolean') muted.value = m
   } catch {
-    /* sin daemon o sin herramienta: se conserva el último valor optimista */
+    /* without a daemon or tooling the last optimistic value is kept */
   }
 }
 
@@ -346,9 +352,11 @@ onMounted(() => {
         const v = getVar('multimediaVolume')
         const n = Number((v as any)?.v)
         if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
+        liveAt = Date.now()
       } else if (name === 'multimediaMuted') {
         const v = getVar('multimediaMuted')
         if (v) muted.value = (v as any).v === true || (v as any).v === 1 || (v as any).v === 'true'
+        liveAt = Date.now()
       }
     })
   } catch {

@@ -266,7 +266,19 @@ class BunDeckDaemon {
         const { audioStateWatcher } = await import('./plugins/audio-state-watcher');
         (globalThis as any).__bundeckAudioWatcher = audioStateWatcher;
         const dbForAudio = new DatabaseService();
-        await audioStateWatcher.start(dbForAudio);
+        await audioStateWatcher.start(dbForAudio, {
+          // Lets the watcher converge when a press wrote the variable
+          // without the OS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
         const ast = audioStateWatcher.getStatus();
         console.log(
           ast.trackedMaster || ast.trackedMic

@@ -199,8 +199,15 @@ export function extractExposedValues(
     case 'audio-mixer.get-levels':
     case 'audio-mixer.volume-control': {
       // Real levels when the OS exposes them (master/muted from get-levels
-      // and app-volume coreaudio/pactl reads). No optimistic writes: a press
-      // without a real read publishes nothing; the watcher fills the gap.
+      // and app-volume coreaudio/pactl reads). Simulated example values
+      // (tool missing) are never stored as real state.
+      if ((r as any)?.simulated === true) return null
+      // Per-app writes tune one app, not the master output: publishing
+      // them as master volume/mute would corrupt every master button.
+      const appName = (p as any)?.app ?? (r as any)?.app
+      if (appName && appName !== '(maestro)') return null
+      // No optimistic writes: a press without a real read publishes nothing;
+      // the watcher fills the gap.
       const out: Record<string, boolean | number> = {};
       const vol = pickVolume(r.master ?? r.volume);
       if (vol != null) out.multimediaVolume = vol;

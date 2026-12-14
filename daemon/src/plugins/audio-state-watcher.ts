@@ -30,14 +30,17 @@
  *   costs 1-2 short process spawns (~50-200 ms, well under 1% average CPU);
  *   3 s keeps the button lag imperceptible without spawn churn. Windows
  *   PowerShell startup (~300 ms) is the reason this is 3 s and not 1 s.
- * - No tracked buttons -> the timer stops entirely (zero cost, same idle
- *   idea as the HA watcher with no entities configured).
+ * - TRACK_REFRESH_MS = 15000 supervisor: re-scans saved buttons so adding
+ *   the first audio button starts polling (and removing the last one stops
+ *   it) without a restart. One cheap DB scan; zero OS spawns while idle.
  * - Errors back off exponentially (3 s -> 6 s -> 12 s -> max 30 s, same
  *   ceiling as the HA watcher) and never throw: a missing `pactl` or a
  *   denied PowerShell must degrade to stale buttons, never a daemon crash.
+ *   Unreadable-but-expected states (simulated reads) back off the same way.
  * - Noise-safe: values are rounded (volume int) and only actual changes are
- *   published (diff against `lastValues`, same as HA `syncAllFromRest`).
- *   Simulated reads (tool missing) are never published.
+ *   published (diff against the stored variable, so a press-time write that
+ *   the OS later reverts still converges). Simulated reads are never
+ *   published.
  *
  * Variables published (global scope):
  * - `multimediaMuted` (bool) + `multimediaVolume` (numeric 0-100): only when
@@ -57,6 +60,13 @@ import { getVariableStore } from '../variables/store'
 export const AUDIO_ACTIVE_POLL_MS = 3000
 /** Backoff ceiling on repeated read errors (matches HA watcher). */
 export const AUDIO_MAX_BACKOFF_MS = 30_000
+/**
+ * Tracking refresh while idle or active: re-scans saved buttons so adding
+ * the first audio button starts polling (and removing the last one stops
+ * it) without a daemon restart. 15 s keeps the steady-state cost to one
+ * cheap DB scan; the active 3 s poll does its own refresh every tick.
+ */
+export const AUDIO_TRACK_REFRESH_MS = 15_000
 
 const MASTER_TYPES = new Set([
   'multimedia.multimedia',
@@ -124,6 +134,13 @@ export interface AudioWatcherDeps {
   readState?: () => Promise<AudioState>
   /** Override the publish step (tests capture instead of touching the DB). */
   publish?: (name: string, value: boolean | number, type: string) => Promise<void> | void
+  /**
+   * Read the currently stored variable value (production: VariableStore).
+   * Lets the watcher converge when a press wrote the variable without the
+   * OS changing: the reading is compared against the store, not just the
+   * watcher's own cache. Omit (unit tests) for cache-only comparison.
+   */
+  readStore?: (name: string) => unknown
   /** Unit tests set false to avoid real timers. */
   autoPoll?: boolean
   /** Injectable platform for the default reader (tests). */
@@ -142,7 +159,8 @@ export interface AudioWatcherStatus {
 }
 
 export class AudioStateWatcher {
-  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private activeTimer: ReturnType<typeof setInterval> | null = null
+  private supervisorTimer: ReturnType<typeof setInterval> | null = null
   private usage: AudioUsage = { master: false, mic: false }
   private lastValues = new Map<string, boolean | number>()
   private lastEventTs: number | null = null
@@ -163,7 +181,7 @@ export class AudioStateWatcher {
 
   getStatus(): AudioWatcherStatus {
     return {
-      active: this.pollTimer != null,
+      active: this.activeTimer != null,
       trackedMaster: this.usage.master,
       trackedMic: this.usage.mic,
       lastEventTs: this.lastEventTs,
@@ -174,19 +192,23 @@ export class AudioStateWatcher {
     }
   }
 
-  async start(dbLike?: any): Promise<void> {
+  async start(dbLike?: any, opts?: { readStore?: (name: string) => unknown }): Promise<void> {
     if (this.starting) return
     this.starting = true
     this.stopped = false
     try {
       if (dbLike) this.dbRef = dbLike
+      if (opts?.readStore) this.deps.readStore = opts.readStore
+      // Fresh (re)start: drop any previous backoff/error state.
+      this.failures = 0
+      this.currentDelay = AUDIO_ACTIVE_POLL_MS
+      this.lastError = null
       this.refreshTracked(dbLike ?? this.dbRef)
-      if (!this.usage.master && !this.usage.mic) {
-        this.stopTimer()
-        return
-      }
       if (this.deps.autoPoll === false) return
-      this.ensureTimer()
+      this.ensureSupervisor()
+      // The supervisor starts active polling when audio buttons appear, so
+      // a daemon booted with no audio buttons still picks them up later.
+      this.refreshTrackedAndEnsure()
       // Initial sync so boot state is correct without pressing anything.
       void this.syncOnce().catch(() => {})
     } finally {
@@ -201,7 +223,8 @@ export class AudioStateWatcher {
 
   stop(): void {
     this.stopped = true
-    this.stopTimer()
+    this.stopActive()
+    this.stopSupervisor()
   }
 
   refreshTracked(dbLike?: any): void {
@@ -211,6 +234,24 @@ export class AudioStateWatcher {
       this.usage = collectAudioUsage(db)
     } catch {
       /* keep previous */
+    }
+  }
+
+  /**
+   * Re-scan buttons and start/stop active polling accordingly. Called by
+   * the supervisor tick; button-mutation paths can call it too for an
+   * immediate reaction instead of waiting for the next tick.
+   */
+  refreshTrackedAndEnsure(dbLike?: any): void {
+    this.refreshTracked(dbLike ?? this.dbRef)
+    if (this.deps.autoPoll === false || this.stopped) return
+    if (this.usage.master || this.usage.mic) {
+      const wasActive = this.activeTimer != null
+      this.ensureActive()
+      // Transition idle -> tracked: sync now instead of waiting one tick.
+      if (!wasActive) void this.syncOnce().catch(() => {})
+    } else {
+      this.stopActive()
     }
   }
 
@@ -231,7 +272,7 @@ export class AudioStateWatcher {
     try {
       if (this.dbRef) this.refreshTracked(this.dbRef)
       if (!this.usage.master && !this.usage.mic) {
-        this.stopTimer()
+        this.stopActive()
         return 0
       }
       let state: AudioState
@@ -242,12 +283,20 @@ export class AudioStateWatcher {
       }
       this.simulated = state.simulated
       this.source = state.source ?? null
-      if (state.simulated) return 0
+      if (state.simulated) {
+        // Unreadable right now (missing tool, unsupported platform): never
+        // publish, but back off like a read error instead of spawning a
+        // failing process every 3 s forever.
+        this.noteSoftFailure('OS audio state is currently unreadable (missing tool or unsupported platform)')
+        return 0
+      }
       let updated = 0
-      // Master mute + volume only when a master button exists.
+      // Master mute + volume only when a master button exists. Each reading
+      // is compared against the stored variable (a press may have written
+      // it without the OS changing), falling back to the watcher's cache.
       if (this.usage.master) {
         if (typeof state.muted === 'boolean') {
-          if (this.changed('multimediaMuted', state.muted)) {
+          if (this.differs('multimediaMuted', state.muted)) {
             await this.publish('multimediaMuted', state.muted, 'bool')
             this.lastValues.set('multimediaMuted', state.muted)
             updated++
@@ -255,7 +304,7 @@ export class AudioStateWatcher {
         }
         if (typeof state.master === 'number' && Number.isFinite(state.master)) {
           const vol = Math.min(100, Math.max(0, Math.round(state.master)))
-          if (this.changed('multimediaVolume', vol)) {
+          if (this.differs('multimediaVolume', vol)) {
             await this.publish('multimediaVolume', vol, 'numeric')
             this.lastValues.set('multimediaVolume', vol)
             updated++
@@ -264,18 +313,21 @@ export class AudioStateWatcher {
       }
       // Mic mute only when a mic button exists and the OS reports it.
       if (this.usage.mic && typeof state.micMuted === 'boolean') {
-        if (this.changed('audioMicMuted', state.micMuted)) {
+        if (this.differs('audioMicMuted', state.micMuted)) {
           await this.publish('audioMicMuted', state.micMuted, 'bool')
           this.lastValues.set('audioMicMuted', state.micMuted)
           updated++
         }
       }
-      if (updated > 0) {
-        this.lastEventTs = Date.now()
+      // A successful real read clears failure state even when nothing
+      // changed; only the event timestamp waits for an actual publication.
+      if (this.failures !== 0 || this.currentDelay !== AUDIO_ACTIVE_POLL_MS || this.lastError !== null) {
         this.failures = 0
         this.currentDelay = AUDIO_ACTIVE_POLL_MS
         this.lastError = null
+        this.recreateActive()
       }
+      if (updated > 0) this.lastEventTs = Date.now()
       return updated
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e)
@@ -292,8 +344,28 @@ export class AudioStateWatcher {
     }
   }
 
-  private changed(name: string, value: boolean | number): boolean {
+  /** True when the OS reading differs from the stored (or cached) value. */
+  private differs(name: string, value: boolean | number): boolean {
+    try {
+      if (this.deps.readStore) {
+        const stored = this.deps.readStore(name)
+        if (stored !== undefined) return stored !== value
+      }
+    } catch {
+      /* fall through to the cache */
+    }
     return this.lastValues.get(name) !== value
+  }
+
+  /** Soft failure (unreadable, not an exception): back off without publishing. */
+  private noteSoftFailure(message: string): void {
+    this.lastError = message
+    this.failures++
+    this.currentDelay = Math.min(
+      AUDIO_ACTIVE_POLL_MS * Math.pow(2, Math.min(this.failures, 4)),
+      AUDIO_MAX_BACKOFF_MS,
+    )
+    this.reschedule()
   }
 
   private async publish(name: string, value: boolean | number, type: string): Promise<void> {
@@ -305,52 +377,79 @@ export class AudioStateWatcher {
     await store.set(name, value, { type, source: 'integration:audio' })
   }
 
-  private ensureTimer(): void {
-    if (this.pollTimer || this.stopped) return
-    this.currentDelay = AUDIO_ACTIVE_POLL_MS
-    this.pollTimer = setInterval(() => {
+  private ensureActive(): void {
+    if (this.activeTimer || this.stopped || this.deps.autoPoll === false) return
+    if (!this.usage.master && !this.usage.mic) return
+    this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})
     }, this.currentDelay)
-    if (typeof (this.pollTimer as any)?.unref === 'function') {
+    unrefTimer(this.activeTimer)
+  }
+
+  /** Restart the active interval at the current delay (e.g. after recovery). */
+  private recreateActive(): void {
+    if (this.deps.autoPoll === false || this.stopped) return
+    if (!this.activeTimer) return
+    this.stopActive()
+    this.ensureActive()
+  }
+
+  private ensureSupervisor(): void {
+    if (this.supervisorTimer || this.stopped || this.deps.autoPoll === false) return
+    this.supervisorTimer = setInterval(() => {
+      if (this.stopped) return
       try {
-        ;(this.pollTimer as any).unref()
+        this.refreshTrackedAndEnsure()
       } catch {
-        /* noop */
+        /* best-effort */
       }
-    }
+    }, AUDIO_TRACK_REFRESH_MS)
+    unrefTimer(this.supervisorTimer)
   }
 
   private reschedule(): void {
     if (this.stopped || this.deps.autoPoll === false) return
-    if (!this.pollTimer) {
-      this.ensureTimerWithDelay()
+    if (!this.activeTimer) {
+      this.ensureActiveWithDelay()
       return
     }
     // Apply the new backoff delay to the running timer.
-    this.stopTimer()
-    this.ensureTimerWithDelay()
+    this.stopActive()
+    this.ensureActiveWithDelay()
   }
 
-  private ensureTimerWithDelay(): void {
-    if (this.stopped) return
-    this.pollTimer = setInterval(() => {
+  private ensureActiveWithDelay(): void {
+    if (this.stopped || this.deps.autoPoll === false) return
+    if (!this.usage.master && !this.usage.mic) return
+    this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})
     }, this.currentDelay)
-    if (typeof (this.pollTimer as any)?.unref === 'function') {
-      try {
-        ;(this.pollTimer as any).unref()
-      } catch {
-        /* noop */
-      }
+    unrefTimer(this.activeTimer)
+  }
+
+  private stopActive(): void {
+    if (this.activeTimer) {
+      clearInterval(this.activeTimer)
+      this.activeTimer = null
     }
   }
 
-  private stopTimer(): void {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer)
-      this.pollTimer = null
+  private stopSupervisor(): void {
+    if (this.supervisorTimer) {
+      clearInterval(this.supervisorTimer)
+      this.supervisorTimer = null
+    }
+  }
+}
+
+function unrefTimer(t: unknown): void {
+  if (typeof (t as any)?.unref === 'function') {
+    try {
+      ;(t as any).unref()
+    } catch {
+      /* noop */
     }
   }
 }

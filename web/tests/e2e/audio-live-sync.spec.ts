@@ -9,7 +9,9 @@ import { test, expect } from '@playwright/test';
  * button appearance. The spec injects the variable through the daemon REST
  * API — exactly what the watcher publishes when the OS reports
  * muted/unmuted — so it runs in CI/dev without touching the real sound card
- * (safe mode also stubs the press side effect).
+ * (safe mode also stubs the press side effect). The button itself is seeded
+ * through the API with the exact `multimedia.multimedia` mute action (no
+ * palette search involved).
  *
  * What it does NOT prove (local-only, manual): a real OS mute
  * (tray slider / keyboard key) flipping the button. Try it with the dev
@@ -78,45 +80,32 @@ test.afterEach(async ({ request }) => {
 });
 
 test('multimedia mute button follows an external mute change live', async ({ page, request }) => {
-  // Empty key + multimedia mute via the palette (same flow as live-looks).
+  // Seed the key through the API with the exact mute action + muted pair
+  // (deterministic: no palette search involved).
+  const seedRes = await request.post(`${API}/buttons`, {
+    data: {
+      page_id: testPageId,
+      position: 0,
+      data: {
+        label: 'E2E Audio Mute',
+        actions: [{ type: 'multimedia.multimedia', parameters: { action: 'mute' } }],
+        looks: [
+          { cond: 'multimediaMuted', t: 'Muted' },
+          { cond: 'multimediaMuted == falso', t: 'Sound' },
+        ],
+      },
+    },
+  });
+  expect(seedRes.status()).toBe(201);
+
+  // Reload so the board picks up the API-seeded key.
+  await page.reload();
+  await dismissWelcome(page);
+  await expect(page.locator('[data-cy=bd-profile-tab]').first()).toBeVisible({ timeout: 30000 });
+
+  // Open the key inspector on the seeded key.
   await page.locator('[data-swapy-slot="slot-0"] [data-cy=bd-key]').click();
   await expect(page.locator('[data-cy=bd-key-title]')).toBeVisible({ timeout: 5000 });
-  await page.getByRole('button', { name: /Add action|Add|action/i }).first().click().catch(async () => {
-    await page.getByRole('button', { name: /Añadir acción/ }).first().click();
-  });
-  // Palette search: type mute and pick the multimedia mute entry.
-  const search = page.locator('#bd-cq');
-  if (await search.count()) {
-    await search.fill('mute');
-    const item = page.locator('[data-cy=bd-palette-item]', { hasText: /Mute|Silenciar|mute/i }).first();
-    await expect(item).toBeVisible({ timeout: 10000 });
-    const putPromise = page.waitForResponse(
-      (res: any) =>
-        res.url().includes('/api/v1/buttons/') &&
-        res.request().method() === 'PUT' &&
-        (res.request().postData()?.includes('multimediaMuted') ?? false),
-      { timeout: 15000 },
-    );
-    await item.click();
-    await putPromise;
-  } else {
-    // Fallback: seed the button directly via API (same resulting state).
-    const buttons = await (await request.get(`${API}/buttons?pageId=${testPageId}`)).json();
-    const btn = (buttons as any[])[0];
-    expect(btn, 'empty key exists').toBeTruthy();
-    await request.put(`${API}/buttons/${btn.id}`, {
-      data: {
-        data: {
-          ...btn.data,
-          actions: [{ type: 'multimedia.multimedia', parameters: { action: 'mute' } }],
-          looks: [
-            { cond: 'multimediaMuted', t: 'Muted' },
-            { cond: 'multimediaMuted == falso', t: 'Sound' },
-          ],
-        },
-      },
-    });
-  }
 
   // Appearance tab: the muted pair is there.
   await page.locator('[data-cy=bd-tab-appearance]').click();

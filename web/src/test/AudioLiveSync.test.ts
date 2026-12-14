@@ -96,4 +96,40 @@ describe('audio live sync (watcher → variable.changed → button)', () => {
       g.fetch = prevFetch
     }
   })
+
+  it('a stale in-flight REST response does not undo a newer live update', async () => {
+    let resolveLevels!: (v: any) => void
+    const levelsPromise = new Promise((r) => {
+      resolveLevels = r
+    })
+    const g = globalThis as any
+    const prevFetch = g.fetch
+    // First call (mount refresh) hangs; later calls resolve immediately.
+    let calls = 0
+    g.fetch = async (url: string, init: any) => {
+      const body = JSON.parse(init.body)
+      if (body.action?.type === 'audio-mixer.get-levels') {
+        calls++
+        if (calls === 1) return levelsPromise as any
+        return { ok: true, json: async () => ({ result: { master: 10, muted: false } }) } as any
+      }
+      return { ok: true, json: async () => ({ result: { applied: true } }) } as any
+    }
+    try {
+      const wrapper = mount(VolumeRange, { props: { apiBase: 'http://localhost:3001' } })
+      await flush()
+      // Live update arrives while the mount REST request is in flight.
+      upsertRemoteVar('multimediaVolume', 77, 'numeric')
+      upsertRemoteVar('multimediaMuted', true, 'bool')
+      await flush()
+      // The stale mount response resolves with older values: it must lose.
+      resolveLevels({ ok: true, json: async () => ({ result: { master: 10, muted: false } }) })
+      await flush()
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-cy="vol-arc-slider"]').attributes('aria-valuenow')).toBe('77')
+      wrapper.unmount()
+    } finally {
+      g.fetch = prevFetch
+    }
+  })
 })

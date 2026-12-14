@@ -205,6 +205,107 @@ describe('AudioStateWatcher publish path', () => {  test('syncOnce publishes mut
     watcher.stop()
   })
 
+  test('buttons added later are picked up by a tracking refresh', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const watcher = new AudioStateWatcher({
+      readState: async () => ({ master: 60, muted: true, micMuted: null, simulated: false, source: 'coreaudio' }),
+      publish: async (n, v, t) => {
+        published.push([n, v, t])
+      },
+      autoPoll: false,
+    })
+    // Same DB object throughout (like the daemon's DatabaseService): boot
+    // with no audio buttons, then the user adds one later.
+    const buttons: any[] = []
+    const db = {
+      getProfiles: () => [{ id: 'p1' }],
+      getPagesByProfile: () => [{ id: 'page1' }],
+      getButtonsByPage: () => buttons,
+    }
+    await watcher.start(db as any)
+    expect(watcher.getStatus().trackedMaster).toBe(false)
+    buttons.push({ id: 'b1', data: { actions: [{ type: 'audio-mixer.get-levels' }] } })
+    watcher.refreshTrackedAndEnsure()
+    expect(watcher.getStatus().trackedMaster).toBe(true)
+    expect(await watcher.syncOnce()).toBe(2)
+    expect(published).toEqual([
+      ['multimediaMuted', true, 'bool'],
+      ['multimediaVolume', 60, 'numeric'],
+    ])
+    watcher.stop()
+  })
+
+  test('simulated reads back off without publishing', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const watcher = new AudioStateWatcher({
+      readState: async () => ({ master: null, muted: null, micMuted: null, simulated: true, source: 'none' }),
+      publish: async (n, v, t) => {
+        published.push([n, v, t])
+      },
+      autoPoll: false,
+    })
+    await watcher.start(fakeDb([{ id: 'b1', data: { actions: [{ type: 'audio-mixer.get-levels' }] } }]) as any)
+    expect(await watcher.syncOnce()).toBe(0)
+    expect(published).toEqual([])
+    const st = watcher.getStatus()
+    expect(st.lastError).toMatch(/unreadable/)
+    expect(st.pollMs).toBeGreaterThan(AUDIO_ACTIVE_POLL_MS)
+    watcher.stop()
+  })
+
+  test('recovery clears failure state even when nothing changed', async () => {
+    let failReads = 0
+    const watcher = new AudioStateWatcher({
+      readState: async () => {
+        if (failReads > 0) {
+          failReads--
+          throw new Error('pactl missing')
+        }
+        return { master: 50, muted: false, micMuted: null, simulated: false, source: 'pactl' }
+      },
+      publish: async () => {},
+      autoPoll: false,
+    })
+    await watcher.start(fakeDb([{ id: 'b1', data: { actions: [{ type: 'audio-mixer.volume-control' }] } }]) as any)
+    // First good read publishes into the empty cache.
+    expect(await watcher.syncOnce()).toBe(2)
+    // One failed read backs off...
+    failReads = 1
+    expect(await watcher.syncOnce()).toBe(0)
+    expect(watcher.getStatus().pollMs).toBeGreaterThan(AUDIO_ACTIVE_POLL_MS)
+    // ...and the next identical (unchanged) successful read recovers cleanly.
+    expect(await watcher.syncOnce()).toBe(0)
+    const st = watcher.getStatus()
+    expect(st.lastError).toBeNull()
+    expect(st.pollMs).toBe(AUDIO_ACTIVE_POLL_MS)
+    watcher.stop()
+  })
+
+  test('store comparison converges when a press wrote without the OS changing', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const store = new Map<string, unknown>()
+    const watcher = new AudioStateWatcher({
+      readState: async () => ({ master: 50, muted: false, micMuted: null, simulated: false, source: 'coreaudio' }),
+      publish: async (n, v, t) => {
+        published.push([n, v, t])
+        store.set(n, v)
+      },
+      readStore: (n) => store.get(n),
+      autoPoll: false,
+    })
+    await watcher.start(fakeDb([{ id: 'b1', data: { actions: [{ type: 'multimedia.multimedia', parameters: { action: 'mute' } }] } }]) as any)
+    // Watcher publishes the OS state 50/false.
+    expect(await watcher.syncOnce()).toBe(2)
+    // A press writes 30 to the store without the watcher seeing it
+    // (press-time path); the OS still reports 50.
+    store.set('multimediaVolume', 30)
+    published.length = 0
+    // The watcher compares against the store and republishes reality.
+    expect(await watcher.syncOnce()).toBe(1)
+    expect(published).toEqual([['multimediaVolume', 50, 'numeric']])
+    watcher.stop()
+  })
+
   test('read errors back off and never throw', async () => {
     const watcher = new AudioStateWatcher({
       readState: async () => {

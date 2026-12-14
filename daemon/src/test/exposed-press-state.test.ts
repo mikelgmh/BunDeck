@@ -37,6 +37,20 @@ describe('press-time state for previously dead declared variables', () => {
     expect(extractExposedValues('push-to-talk.talk', { muted: false }, {}, prev)).toEqual({ pttMuted: false })
   })
 
+  test('per-app writes and simulated reads publish nothing', async () => {
+    // Per-app write: tunes one app, must not touch master variables.
+    expect(
+      extractExposedValues('audio-mixer.app-volume', { volume: 30, mute: 'true' }, { app: 'spotify.exe' }, prev),
+    ).toBeNull()
+    // Simulated example values (tool missing): never stored as real state.
+    expect(extractExposedValues('audio-mixer.get-levels', { master: 50, muted: false, simulated: true }, {}, prev)).toBeNull()
+    expect(
+      extractExposedValues('audio-mixer.volume-control', { master: 50, muted: false, simulated: true }, {}, prev),
+    ).toBeNull()
+    expect(extractExposedValues('audio-mixer.app-volume', { applied: true }, {}, prev)).toBeNull()
+    expect(extractExposedValues('multimedia.multimedia', { action: 'volumeup' }, {}, prev)).toBeNull()
+  })
+
   test('applyExposedResult stores each new variable with bool type', async () => {
     const sets: Array<{ name: string; type?: string }> = []
     const storeLike = {
