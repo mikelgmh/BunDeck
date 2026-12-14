@@ -1,3 +1,15 @@
+# [1.57.0](https://github.com/mikelgmh/BunDeck/compare/v1.56.0...v1.57.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **key-inspector:** conditional bg chip opens picker with no base color ([6b01e3d](https://github.com/mikelgmh/BunDeck/commit/6b01e3d6843efca2649c89c3d588561bd283f7bf))
+
+
+### Features
+
+* **web:** shared custom color picker with synced favorites ([cb0f21c](https://github.com/mikelgmh/BunDeck/commit/cb0f21cf1015eae4b02d8d86aa044729344f9041))
+
 # [1.56.0](https://github.com/mikelgmh/BunDeck/compare/v1.55.0...v1.56.0) (2026-12-14)
 
 
