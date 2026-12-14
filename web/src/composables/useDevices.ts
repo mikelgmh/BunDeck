@@ -362,6 +362,16 @@ export function useDevices(apiBase: () => string) {
       body: JSON.stringify({
         id: d.id, name: d.name, kind: d.kind, model: d.model,
         cols: d.cols, rows: d.rows, hw_path: d.hw_path,
+        // Keypad undo must restore the hardware binding too: without it
+        // the row comes back as an unlink orphan and the tombstone clear
+        // (re-POST by id) would leave the device unusable.
+        hw_vid: (d as any).hw_vid ?? null,
+        hw_pid: (d as any).hw_pid ?? null,
+        hw_serial: (d as any).hw_serial ?? null,
+        capture_mode: (d as any).capture_mode ?? undefined,
+        swallow: (d as any).swallow ?? undefined,
+        layout_model: (d as any).layout_model ?? undefined,
+        layout_map: (d as any).layout_map ?? undefined,
       }),
     })
     for (const a of snapshot.assignments ?? []) {
