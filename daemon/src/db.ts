@@ -582,6 +582,19 @@ const SQL_SCHEMA = `
     updated_at INTEGER
   );
   CREATE INDEX IF NOT EXISTS idx_webhooks_token ON webhooks(token);
+  -- Deleted-device tombstones (ghost-device fix): rows deleted via
+  -- DELETE /devices/:id stay forgotten so helper key events, list
+  -- auto-repair and path backfill cannot resurrect them. Cleared only by
+  -- explicit re-POST with the same id (undo).
+  CREATE TABLE IF NOT EXISTS deleted_devices (
+    device_id TEXT PRIMARY KEY,
+    hw_vid INTEGER,
+    hw_pid INTEGER,
+    hw_serial TEXT,
+    hw_path TEXT,
+    deleted_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_deleted_devices_hw ON deleted_devices(hw_vid, hw_pid);
   -- NOTA Fase C+D: los índices extra (pages.parent_id, variables.scope,
   -- flow_runs.started_at...) NO van aquí sino en la migración 8, uno por uno
   -- con try/catch: en DBs antiguas la tabla puede existir sin esa columna
@@ -1196,6 +1209,29 @@ function runMigrations(db: Database) {
     console.log('✅ Migration 12 completed: columnas keypad + semilla de modelos');
   } catch (error) {
     console.error('❌ Migration 12 failed:', error);
+  }
+
+  // Migration 13: ghost-device tombstones. Deleted device rows stay
+  // forgotten (by id and by hardware identity) so auto-provision,
+  // list auto-repair and path backfill cannot resurrect them.
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS deleted_devices (
+      device_id TEXT PRIMARY KEY,
+      hw_vid INTEGER,
+      hw_pid INTEGER,
+      hw_serial TEXT,
+      hw_path TEXT,
+      deleted_at INTEGER NOT NULL
+    )`);
+    console.log('✅ Migration 13: deleted_devices table');
+  } catch (error) {
+    console.error('❌ Migration 13 failed (table):', error);
+  }
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_deleted_devices_hw ON deleted_devices(hw_vid, hw_pid)');
+    console.log('✅ Migration 13 completed: deleted_devices index');
+  } catch (error) {
+    console.error('❌ Migration 13 failed (index):', error);
   }
 
   console.log('✅ Database migrations completed');
@@ -2018,6 +2054,116 @@ export class DatabaseService {
   deleteDevice(id: string): void {
     this.db.prepare('DELETE FROM profile_assignments WHERE device_id = ?').run(id);
     this.db.prepare('DELETE FROM devices WHERE id = ?').run(id);
+  }
+
+  // ---- Deleted-device tombstones (ghost-device fix) ----
+  // A deleted row stays forgotten by id and by hardware identity so
+  // helper key events (auto-provision), list auto-repair and path
+  // backfill cannot resurrect it. Explicit re-POST with the same id
+  // (undo) clears the entry.
+
+  rememberDeletedDevice(entry: {
+    device_id: string;
+    hw_vid?: unknown;
+    hw_pid?: unknown;
+    hw_serial?: unknown;
+    hw_path?: unknown;
+  }): void {
+    const id = String(entry?.device_id ?? '').trim();
+    if (!id) return;
+    const numOrNull = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = typeof v === 'number' ? v : Number(String(v).trim());
+      return Number.isInteger(n) ? n : null;
+    };
+    const strOrNull = (v: unknown): string | null =>
+      typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null;
+    try {
+      this.db.prepare(`INSERT OR REPLACE INTO deleted_devices
+        (device_id, hw_vid, hw_pid, hw_serial, hw_path, deleted_at)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(
+        id,
+        numOrNull(entry.hw_vid),
+        numOrNull(entry.hw_pid),
+        strOrNull(entry.hw_serial),
+        strOrNull(entry.hw_path),
+        Date.now(),
+      );
+    } catch { /* best-effort: forgetting must never break DELETE */ }
+  }
+
+  isDeviceForgotten(deviceId: string): boolean {
+    const id = String(deviceId ?? '').trim();
+    if (!id) return false;
+    try {
+      const row = this.db.prepare('SELECT device_id FROM deleted_devices WHERE device_id = ?').get(id) as any;
+      return !!row;
+    } catch { return false; }
+  }
+
+  clearDeletedDevice(deviceId: string): void {
+    const id = String(deviceId ?? '').trim();
+    if (!id) return;
+    try {
+      this.db.prepare('DELETE FROM deleted_devices WHERE device_id = ?').run(id);
+    } catch { /* best-effort */ }
+  }
+
+  listDeletedDevices(): Array<{
+    device_id: string; hw_vid: number | null; hw_pid: number | null;
+    hw_serial: string | null; hw_path: string | null; deleted_at: number;
+  }> {
+    try {
+      return this.db.prepare('SELECT * FROM deleted_devices ORDER BY deleted_at DESC').all() as any[];
+    } catch { return []; }
+  }
+
+  /** True when the helper hardware identity matches a tombstone. */
+  isKeypadHwForgotten(hw: {
+    hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown; hw_path?: unknown;
+  } | null | undefined): boolean {
+    if (!hw || typeof hw !== 'object') return false;
+    try {
+      const rows = this.db.prepare('SELECT * FROM deleted_devices').all() as any[];
+      if (!rows.length) return false;
+      const numEq = (a: unknown, b: unknown): boolean => {
+        if (a === null || a === undefined || b === null || b === undefined) return false;
+        const x = typeof a === 'number' ? a : Number(String(a).trim());
+        const y = typeof b === 'number' ? b : Number(String(b).trim());
+        return Number.isFinite(x) && Number.isFinite(y) && x === y;
+      };
+      const sKey = (v: unknown): string | null =>
+        typeof v === 'string' && v.trim() ? v.trim() : null;
+      const hSerial = sKey((hw as any).hw_serial ?? (hw as any).serial);
+      const hVid = (hw as any).hw_vid ?? (hw as any).vid ?? null;
+      const hPid = (hw as any).hw_pid ?? (hw as any).pid ?? null;
+      const hPath = sKey((hw as any).hw_path ?? (hw as any).path);
+      for (const t of rows) {
+        const tSerial = sKey(t.hw_serial);
+        if (hSerial && tSerial && hSerial === tSerial
+          && numEq(t.hw_vid, hVid) && numEq(t.hw_pid, hPid)) return true;
+        if (!tSerial && !hSerial && hVid != null && hPid != null
+          && numEq(t.hw_vid, hVid) && numEq(t.hw_pid, hPid)) return true;
+        const tPath = sKey(t.hw_path);
+        if (tPath && hPath && tPath === hPath) return true;
+      }
+      return false;
+    } catch { return false; }
+  }
+
+  /** Most recently updated unbound keypad row (unlink orphan) for adopt reuse. */
+  findMostRecentOrphanKeypad(): LogicalDevice | null {
+    try {
+      const rows = this.db.prepare(
+        `SELECT * FROM devices WHERE kind = 'keypad'
+         AND hw_vid IS NULL AND hw_pid IS NULL
+         AND (hw_serial IS NULL OR hw_serial = '')
+         AND (hw_path IS NULL OR hw_path = '')
+         ORDER BY updated_at DESC LIMIT 1`,
+      ).all() as any[];
+      if (!rows.length) return null;
+      return normalizeDeviceRow(rows[0]);
+    } catch { return null; }
   }
 
   /** deviceId → pageId (solo filas con página asignada). */
