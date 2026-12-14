@@ -324,6 +324,28 @@
 .bundeck .bd-cs { width: 28px; height: 28px; border-radius: 50%; background: var(--bd-s); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.4) inset; }
 .bundeck .bd-cs[aria-pressed='true'] { outline: 2px solid var(--bd-ink); outline-offset: 4px; }
 .bundeck .bd-bg-default { background: linear-gradient(180deg, var(--bd-k1), var(--bd-k2)); }
+/* — Shared custom color picker (swatch row trigger + popover). One look in
+   every same-style selector: palette chips, the multicolor circle, and the
+   SV + hue + preview + star popover. */
+.bundeck .bd-cus { box-sizing: border-box; position: relative; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid var(--bd-sf); box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.4); background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); padding: 0; }
+.bundeck .bd-cus.has::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 0 2px var(--bd-sf); }
+.bundeck .bd-cus[aria-pressed='true'] { outline: 2px solid var(--bd-ink); outline-offset: 4px; }
+.bundeck .bd-cus:focus-visible { outline: 2px solid var(--bd-ink); outline-offset: 4px; }
+.bundeck .bd-pop { position: fixed; z-index: 60; width: 292px; padding: 12px; background: var(--bd-sf); color: var(--bd-ink); border: 1px solid var(--bd-ln); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 12px; animation: bd-pop 0.14s ease; }
+.bundeck .bd-sv { position: relative; height: 150px; border-radius: 10px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); touch-action: none; cursor: crosshair; }
+.bundeck .bd-sv:focus-visible { outline: 2px solid var(--bd-ink); outline-offset: 2px; }
+.bundeck .bd-sv i, .bundeck .bd-hue i { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.bundeck .bd-hue { position: relative; height: 16px; border-radius: 99px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.bundeck .bd-hue i { top: 50%; }
+.bundeck .bd-hue input { position: absolute; left: 0; top: -6px; width: 100%; height: 28px; opacity: 0; margin: 0; padding: 0; cursor: ew-resize; }
+.bundeck .bd-pr { display: flex; gap: 8px; align-items: center; }
+.bundeck .bd-pr .bd-inp { min-width: 0; flex: 1; }
+.bundeck .bd-cur { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--bd-ln); flex: none; }
+.bundeck .bd-star { cursor: pointer; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--bd-ln); display: grid; place-items: center; flex: none; background: transparent; color: var(--bd-ink); padding: 0; }
+.bundeck .bd-star:hover { background: var(--bd-bg); }
+.bundeck .bd-pop .bd-cols.bd-favs { flex-wrap: wrap; }
+.bundeck .bd-pop .bd-cs { border: 0; padding: 0; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bundeck .bd-pop { animation: none; } }
 
 /* â Lista de acciones (inspector) â */
 .bundeck .bd-al { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }

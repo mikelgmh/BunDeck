@@ -34,6 +34,27 @@ function mountInspector(buttonConfig: any = baseConfig, extra: any = {}) {
   })
 }
 
+/** Attached mount (real document): needed for focus assertions. */
+function mountAttached(buttonConfig: any = baseConfig, extra: any = {}) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const wrapper = mount(KeyInspector as any, {
+    props: {
+      mode: 'edit',
+      row: 0,
+      col: 0,
+      plugins: [],
+      availablePages: [],
+      buttonConfig,
+      selectedPosition: 0,
+      hasButton: true,
+      ...extra,
+    },
+    attachTo: host,
+  })
+  return { wrapper, host }
+}
+
 async function openAppearance(wrapper: any) {
   await wrapper.find('[data-cy="bd-tab-appearance"]').trigger('click')
 }
@@ -166,12 +187,25 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
   })
 
   it('color de icono libre (picker) junto a los predefinidos', async () => {
-    const wrapper = mountInspector()
-    await openAppearance(wrapper)
-    const picker = wrapper.find('[data-cy="bd-icon-custom-color"]')
-    expect(picker.exists()).toBe(true)
-    await picker.setValue('#ff0000')
-    expect(wrapper.emitted('update-field')).toContainEqual(['textColor', '#ff0000'])
+    const { wrapper, host } = mountAttached()
+    try {
+      await openAppearance(wrapper)
+      const trigger = wrapper.find('[data-cy="bd-icon-custom-color"]')
+      expect(trigger.exists()).toBe(true)
+      expect(trigger.element.tagName).toBe('BUTTON')
+      await trigger.trigger('click')
+      const hex = wrapper.find('[data-cy="bd-color-icon-hex"]')
+      expect(hex.exists()).toBe(true)
+      await hex.setValue('#ff0000')
+      expect(wrapper.emitted('update-field')).toContainEqual(['textColor', '#ff0000'])
+      // Esc cierra y devuelve el foco al círculo multicolor.
+      await wrapper.find('[data-cy="bd-color-icon-popover"]').trigger('keydown.esc')
+      expect(wrapper.find('[data-cy="bd-color-icon-popover"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(trigger.element)
+    } finally {
+      wrapper.unmount()
+      host.remove()
+    }
   })
 
   it('cada condición tiene color libre de icono y de fondo', async () => {
@@ -191,12 +225,14 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     await applyLooks()
     await wrapper.find('[data-cy="bd-ovchip-bg-0"]').trigger('click')
     await applyLooks()
-    const iconPicker = wrapper.find('[data-cy="bd-look-custom-color-0"]')
-    const bgPicker = wrapper.find('[data-cy="bd-look-custom-bg-0"]')
-    expect(iconPicker.exists()).toBe(true)
-    expect(bgPicker.exists()).toBe(true)
-    await iconPicker.setValue('#123abc')
-    await bgPicker.setValue('#abcdef')
+    const iconTrigger = wrapper.find('[data-cy="bd-look-custom-color-0"]')
+    const bgTrigger = wrapper.find('[data-cy="bd-look-custom-bg-0"]')
+    expect(iconTrigger.exists()).toBe(true)
+    expect(bgTrigger.exists()).toBe(true)
+    await iconTrigger.trigger('click')
+    await wrapper.find('[data-cy="bd-look-color-0-hex"]').setValue('#123abc')
+    await bgTrigger.trigger('click')
+    await wrapper.find('[data-cy="bd-look-bg-0-hex"]').setValue('#abcdef')
     const emitted = wrapper.emitted('update-field') as Array<[string, any]> | undefined
     const looksEmits = emitted!.filter(([k]) => k === 'looks').map(([, v]) => v)
     expect(looksEmits).toContainEqual(
@@ -261,6 +297,39 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     expect(wrapper.find('[data-cy="bd-state-add"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-state-var-input"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-trans-click"]').exists()).toBe(false)
+  })
+
+  it('fondo con base sin color: el chip abre el picker y aplica color (regresión)', async () => {
+    const noBg = { ...baseConfig, backgroundColor: '', looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 0 }] }
+    const wrapper = mountInspector(noBg)
+    await openAppearance(wrapper)
+    expect(wrapper.find('[data-cy="bd-look-custom-bg-0"]').exists()).toBe(false)
+    await wrapper.find('[data-cy="bd-ovchip-bg-0"]').trigger('click')
+    const last = (wrapper.emitted('update-field') as Array<[string, any]>)
+      .filter(([k]) => k === 'looks').at(-1)?.[1]
+    // El override queda activado (índice de paleta, nunca 0/off ni null)
+    expect(last?.[0]?.bg).not.toBe(0)
+    expect(last?.[0]?.bg).not.toBeNull()
+    await wrapper.setProps({ buttonConfig: { ...noBg, looks: last } })
+    const bgTrigger = wrapper.find('[data-cy="bd-look-custom-bg-0"]')
+    expect(bgTrigger.exists()).toBe(true)
+    await bgTrigger.trigger('click')
+    await wrapper.find('[data-cy="bd-look-bg-0-hex"]').setValue('#abcdef')
+    const emitted = wrapper.emitted('update-field') as Array<[string, any]> | undefined
+    const looksEmits = emitted!.filter(([k]) => k === 'looks').map(([, v]) => v)
+    expect(looksEmits).toContainEqual(
+      expect.arrayContaining([expect.objectContaining({ bg: '#abcdef' })])
+    )
+  })
+
+  it('la primera muestra de fondo no desactiva el override', async () => {
+    const wrapper = mountInspector({
+      ...baseConfig,
+      looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 1 }],
+    })
+    await openAppearance(wrapper)
+    expect(wrapper.find('[data-cy="bd-ovchip-bg-0"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-cy="bd-look-custom-bg-0"]').exists()).toBe(true)
   })
 
   it('la variable de estados aparece entre las disponibles', async () => {
