@@ -29,8 +29,17 @@
  * - multimediaPlaying(bool) ← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→optimistic toggle)
  * - multimediaVolume (numeric 0-100) ← audio-mixer app-volume/get-levels/volume-control + multimedia.multimedia (live-synced by the audio watcher; no optimistic write on press)
  * - tuyaOn           (bool) ← tuya.device               (real `state` 'on'/'off'; `read` brings `on` bool|null)
+ * - tapoOn           (bool) ← tapo.device               (same shape as tuya)
  * - hueOn            (bool) ← hue-extra.toggle          (real `on`) + brightness/color (success ⇒ on)
  * - goveeOn          (bool) ← govee.toggle              (real `state`) + brightness/color (success ⇒ on)
+ * - wledOn           (bool) ← wled.power/brightness/color/effect/segment/status (real `on`; preset carries no state)
+ * - shellyOn         (bool) ← shelly.shelly             (real `on`/`state` read back; `on: null` ⇒ nothing)
+ * - nanoleafOn       (bool) ← nanoleaf.nanoleaf         (same shape as shelly)
+ * - netWifiOn        (bool) ← net.wifi                  (real `enabled` on status and set)
+ * - netBluetoothOn   (bool) ← net.bluetooth             (real `enabled` on status and set)
+ * - netVpnOn         (bool) ← net.vpn                   (real `connected` on status and connect/disconnect)
+ * - netHostReachable (bool) ← net.ping                  (real `reachable`; last ping wins, like homeassistantOn)
+ * - pttMuted         (bool) ← push-to-talk.mute/talk    (applied `muted`; momentary talk publishes each phase)
  * - homeassistantOn  (bool) ← homeassistant.entity/light/switch (`discreteState` or `rawState` 'on'/'off';
  *   fallback to the full state object: cover `open`/`closed`, climate with
  *   active hvac mode ⇒ on, `off` ⇒ off). LEGACY global variable: written by
@@ -83,6 +92,20 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
   'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
   'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'wled.power': [{ name: 'wledOn', type: 'bool', action: 'wled.power' }],
+  'wled.brightness': [{ name: 'wledOn', type: 'bool', action: 'wled.brightness' }],
+  'wled.color': [{ name: 'wledOn', type: 'bool', action: 'wled.color' }],
+  'wled.effect': [{ name: 'wledOn', type: 'bool', action: 'wled.effect' }],
+  'wled.segment': [{ name: 'wledOn', type: 'bool', action: 'wled.segment' }],
+  'wled.status': [{ name: 'wledOn', type: 'bool', action: 'wled.status' }],
+  'shelly.shelly': [{ name: 'shellyOn', type: 'bool', action: 'shelly.shelly' }],
+  'nanoleaf.nanoleaf': [{ name: 'nanoleafOn', type: 'bool', action: 'nanoleaf.nanoleaf' }],
+  'net.wifi': [{ name: 'netWifiOn', type: 'bool', action: 'net.wifi' }],
+  'net.bluetooth': [{ name: 'netBluetoothOn', type: 'bool', action: 'net.bluetooth' }],
+  'net.vpn': [{ name: 'netVpnOn', type: 'bool', action: 'net.vpn' }],
+  'net.ping': [{ name: 'netHostReachable', type: 'bool', action: 'net.ping' }],
+  'push-to-talk.mute': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.mute' }],
+  'push-to-talk.talk': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.talk' }],
   'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
   'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
   'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
@@ -225,6 +248,60 @@ export function extractExposedValues(
     case 'govee.color': {
       // The command implies on (no real device read).
       return { goveeOn: true };
+    }
+    case 'wled.power':
+    case 'wled.brightness':
+    case 'wled.color':
+    case 'wled.effect':
+    case 'wled.segment':
+    case 'wled.status': {
+      // Power/brightness/color/effect/segment/status all return the real
+      // `on` (status reads it; the rest apply it). Preset carries no state.
+      if (typeof r.on === 'boolean') return { wledOn: r.on };
+      return null;
+    }
+    case 'shelly.shelly': {
+      // `on`/`state` are read back from the relay after every action;
+      // `on: null` (unparseable Gen1/Gen2 payload) publishes nothing.
+      if (r.state === 'on') return { shellyOn: true };
+      if (r.state === 'off') return { shellyOn: false };
+      if (typeof r.on === 'boolean') return { shellyOn: r.on };
+      return null;
+    }
+    case 'nanoleaf.nanoleaf': {
+      // Same shape as shelly: `on` may be null on `read` when the panel
+      // payload is unparseable.
+      if (r.state === 'on') return { nanoleafOn: true };
+      if (r.state === 'off') return { nanoleafOn: false };
+      if (typeof r.on === 'boolean') return { nanoleafOn: r.on };
+      return null;
+    }
+    case 'net.wifi': {
+      // Both `status` reads and set actions return the real `enabled`.
+      if (typeof r.enabled === 'boolean') return { netWifiOn: r.enabled };
+      return null;
+    }
+    case 'net.bluetooth': {
+      if (typeof r.enabled === 'boolean') return { netBluetoothOn: r.enabled };
+      return null;
+    }
+    case 'net.vpn': {
+      // `status` reads and connect/disconnect return the real `connected`.
+      if (typeof r.connected === 'boolean') return { netVpnOn: r.connected };
+      return null;
+    }
+    case 'net.ping': {
+      // Per-host reachability; last ping wins (same legacy pattern as
+      // `homeassistantOn`: one global bool shared by all buttons).
+      if (typeof r.reachable === 'boolean') return { netHostReachable: r.reachable };
+      return null;
+    }
+    case 'push-to-talk.mute':
+    case 'push-to-talk.talk': {
+      // Both phases return the applied `muted`; momentary talk start/stop
+      // each publish their own phase.
+      if (typeof r.muted === 'boolean') return { pttMuted: r.muted };
+      return null;
     }
     case 'homeassistant.entity':
     case 'homeassistant.light':

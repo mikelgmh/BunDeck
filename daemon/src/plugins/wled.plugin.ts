@@ -375,6 +375,7 @@ export class WledPlugin {
                     i18n: { es: { name: 'Aplicar efecto', description: 'Ejecuta un efecto WLED por id con velocidad e intensidad opcionales' }, en: { name: 'Apply effect', description: 'Run a WLED effect by id with optional speed and intensity' } },
                     surface: 'control',
                     component: 'smart-home',
+                    variables: [{ name: 'wledOn', type: 'bool', label: 'WLED strip on', i18n: { es: { label: 'Tira WLED encendida' }, en: { label: 'WLED strip on' } } }],
                     schema: {
                         type: 'object',
                         properties: {
@@ -481,6 +482,7 @@ export class WledPlugin {
                     dynamic: true,
                     pollMs: 15000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
+                    variables: [{ name: 'wledOn', type: 'bool', label: 'WLED strip on', i18n: { es: { label: 'Tira WLED encendida' }, en: { label: 'WLED strip on' } } }],
                     schema: {
                         type: 'object',
                         properties: { host: hostProp, port: portProp },
