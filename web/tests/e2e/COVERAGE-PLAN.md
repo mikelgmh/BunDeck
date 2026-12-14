@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-14 via `bunx playwright test --list` in `web/`):
-**41 spec files, 133 tests, 1 chromium project.** This doc is the plan to cover
+**42 spec files, 135 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -114,6 +114,7 @@ not the side effect.
 | `ux-settings.spec.ts` | Unified settings modal: sections, plugin settings entry, search + Esc |
 | `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest join → reload → revoke, API-denied renders no-permission copy |
 | `lan-invite-guest.spec.ts` | LAN invite guest via real LAN IP (local-only, skips in CI): QR/link guest gets control with no lan-denied, reload without code keeps session (regression for UI-shell consuming the single-use code) |
+| `conditional-bg.spec.ts` | Conditional appearance: Fondo chip opens its picker with no base bg color + applies color; first swatch keeps the override open |
 
 ## 4. Gaps (no dedicated spec today)
 

@@ -263,6 +263,38 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     expect(wrapper.find('[data-cy="bd-trans-click"]').exists()).toBe(false)
   })
 
+  it('fondo con base sin color: el chip abre el picker y aplica color (regresión)', async () => {
+    const noBg = { ...baseConfig, backgroundColor: '', looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 0 }] }
+    const wrapper = mountInspector(noBg)
+    await openAppearance(wrapper)
+    expect(wrapper.find('[data-cy="bd-look-custom-bg-0"]').exists()).toBe(false)
+    await wrapper.find('[data-cy="bd-ovchip-bg-0"]').trigger('click')
+    const last = (wrapper.emitted('update-field') as Array<[string, any]>)
+      .filter(([k]) => k === 'looks').at(-1)?.[1]
+    // El override queda activado (índice de paleta, nunca 0/off ni null)
+    expect(last?.[0]?.bg).not.toBe(0)
+    expect(last?.[0]?.bg).not.toBeNull()
+    await wrapper.setProps({ buttonConfig: { ...noBg, looks: last } })
+    const bgPicker = wrapper.find('[data-cy="bd-look-custom-bg-0"]')
+    expect(bgPicker.exists()).toBe(true)
+    await bgPicker.setValue('#abcdef')
+    const emitted = wrapper.emitted('update-field') as Array<[string, any]> | undefined
+    const looksEmits = emitted!.filter(([k]) => k === 'looks').map(([, v]) => v)
+    expect(looksEmits).toContainEqual(
+      expect.arrayContaining([expect.objectContaining({ bg: '#abcdef' })])
+    )
+  })
+
+  it('la primera muestra de fondo no desactiva el override', async () => {
+    const wrapper = mountInspector({
+      ...baseConfig,
+      looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 1 }],
+    })
+    await openAppearance(wrapper)
+    expect(wrapper.find('[data-cy="bd-ovchip-bg-0"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-cy="bd-look-custom-bg-0"]').exists()).toBe(true)
+  })
+
   it('la variable de estados aparece entre las disponibles', async () => {
     const wrapper = mountInspector({ ...baseConfig, stateVar: 'estadoTest3' })
     await openAppearance(wrapper)
