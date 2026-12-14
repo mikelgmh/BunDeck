@@ -241,8 +241,8 @@ class BunDeckDaemon {
       }
 
       // Home Assistant realtime watcher: WS subscribe_events(state_changed)
-      // + REST fallback. Sin esto los cambios externos (móvil, automatización)
-      // nunca llegaban a `ha_*` hasta la próxima pulsación.
+      // + REST fallback. Without it external changes (mobile, automation)
+      // never reached `ha_*` until the next press.
       try {
         const { homeAssistantWatcher } = await import('./plugins/homeassistant-watcher');
         (globalThis as any).__bundeckHAWatcher = homeAssistantWatcher;
@@ -255,6 +255,26 @@ class BunDeckDaemon {
         );
       } catch (e) {
         console.error('⚠️ Home Assistant watcher failed to start (sigue sin realtime):', e);
+      }
+
+      // Audio live-state watcher (HA-watcher style): master mute + volume
+      // and mic mute follow external OS changes. Poll-based on all OSes
+      // (see audio-state-provider.ts matrix); publishes through the same
+      // VariableStore → `variable.changed` path. Idle with zero cost when no
+      // audio button exists. Best-effort: never breaks boot.
+      try {
+        const { audioStateWatcher } = await import('./plugins/audio-state-watcher');
+        (globalThis as any).__bundeckAudioWatcher = audioStateWatcher;
+        const dbForAudio = new DatabaseService();
+        await audioStateWatcher.start(dbForAudio);
+        const ast = audioStateWatcher.getStatus();
+        console.log(
+          ast.trackedMaster || ast.trackedMic
+            ? `✓ Audio state watcher started (master:${ast.trackedMaster} mic:${ast.trackedMic})`
+            : '○ Audio state watcher idle (no audio buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
       }
 
       console.log('✓ Services initialized');
@@ -621,6 +641,9 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckHAWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckAudioWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }
