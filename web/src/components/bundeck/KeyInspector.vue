@@ -153,7 +153,7 @@
              ejecutan DESPUÉS de la lista del mismo tipo.
              `press`/`release` son el pulsar/soltar físico (hold-to-mute):
              el daemon los ejecuta como touch-start/touch-end. -->
-        <div class="bd-kinds" style="margin-bottom: 12px">
+        <div class="bd-kinds" ref="kindsRoot" style="margin-bottom: 12px">
           <button
             type="button"
             class="bd-kinds-nav"
@@ -163,26 +163,44 @@
             :aria-label="t('bd.pressKindsPrev')"
             :title="t('bd.pressKindsPrev')"
             tabindex="0"
-            @click="pageKinds(-1)"
+            @click="slideKinds(-1)"
           >
             <ChevronLeft :size="16" stroke-width="2" aria-hidden="true" />
           </button>
-          <div ref="kindsView" class="bd-kinds-view">
-            <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')">
+          <Swiper
+            class="bd-kinds-swiper"
+            data-cy="bd-presskinds-swiper"
+            role="tablist"
+            :aria-label="t('bd.pressKind')"
+            :slides-per-view="'auto'"
+            :space-between="4"
+            :slides-per-group="2"
+            :watch-overflow="true"
+            :resistance-ratio="0.85"
+            :speed="kindsInstant ? 0 : 220"
+            @swiper="onKindsSwiper"
+            @slide-change="syncKindsNav"
+            @reach-beginning="syncKindsNav"
+            @reach-end="syncKindsNav"
+            @from-edge="syncKindsNav"
+            @lock="syncKindsNav"
+            @unlock="syncKindsNav"
+            @resize="syncKindsNav"
+          >
+            <SwiperSlide v-for="k in pressKinds" :key="k" class="bd-kinds-slide">
               <button
-                v-for="k in pressKinds"
-                :key="k"
                 role="tab"
                 :data-cy="`bd-press-kind-${k}`"
                 :aria-selected="pressTab === k"
                 :aria-pressed="pressTab === k"
                 :title="t(pressKindTip[k])"
                 @click="pressTab = k"
+                @keydown="onKindKey($event, k)"
               >
                 {{ t(pressKindLabel[k]) }} <span class="bd-cnt">{{ pressCount(k) }}</span>
               </button>
-            </div>
-          </div>
+            </SwiperSlide>
+          </Swiper>
           <button
             type="button"
             class="bd-kinds-nav"
@@ -192,7 +210,7 @@
             :aria-label="t('bd.pressKindsNext')"
             :title="t('bd.pressKindsNext')"
             tabindex="0"
-            @click="pageKinds(1)"
+            @click="slideKinds(1)"
           >
             <ChevronRight :size="16" stroke-width="2" aria-hidden="true" />
           </button>
@@ -1026,6 +1044,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { Swiper, SwiperSlide } from 'swiper/vue'
+import type { Swiper as SwiperCore } from 'swiper'
+import 'swiper/css'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
@@ -1142,38 +1163,156 @@ const pressKindTip: Record<PressKind, string> = {
   press: 'bd.pressTipPress',
   release: 'bd.pressTipRelease',
 }
-/** Mini overflow pager for the press-kind strip (custom, no Swiper:
- *  one row of 6 tabs only needs scrollBy paging + ResizeObserver;
- *  zero deps, native tab semantics kept). Arrows keep their 28px slot
- *  with visibility (not display) so show/hide never shifts layout. */
-const kindsView = ref<HTMLElement | null>(null)
+/** Press-kind strip pager (Swiper): one row of 6 tabs with snap paging.
+ *  The border lives on the Swiper container (which never scrolls), so paging
+ *  never repaints it and no seam renders where tabs meet. Arrows keep their
+ *  28px slot with visibility (not display) so show/hide never shifts layout.
+ *
+ *  Lock state is measured, not taken from Swiper: with `slidesPerView:
+ *  'auto'` Swiper's own `isLocked` (`snapGrid.length === 1`) never engages,
+ *  so arrows would stay enabled even when everything fits. Instead the strip
+ *  is locked when the natural slide widths fit the container; the `is-fit`
+ *  class then stretches slides to fill the full width. */
+const kindsSwiper = ref<SwiperCore | null>(null)
+const kindsRoot = ref<HTMLElement | null>(null)
 const kindsCanPrev = ref(false)
 const kindsCanNext = ref(false)
+/** Honor reduced motion: instant slides instead of the 220 ms animation. */
+const kindsInstant = ref(false)
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  try {
+    kindsInstant.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    kindsInstant.value = false
+  }
+}
+const onKindsSwiper = (sw: SwiperCore) => {
+  kindsSwiper.value = sw
+  startKindsObservers()
+  syncKindsNav(sw)
+}
+const kindsContentWidth = (s: SwiperCore): number | null => {
+  // Live layout first: always fresh (action counts change tab widths) and
+  // immune to Swiper's cached grids. Falls back to those grids when the
+  // strip has no layout (jsdom tests, hidden tab).
+  const root = kindsRoot.value
+  if (root && typeof root.querySelectorAll === 'function') {
+    const slides = root.querySelectorAll('.bd-kinds-slide')
+    if (slides.length) {
+      const gap = Number(s.params?.spaceBetween ?? 0) || 0
+      let total = 0
+      let measured = 0
+      slides.forEach((sl) => {
+        const w = (sl as HTMLElement).offsetWidth || 0
+        if (w > 0) measured += 1
+        total += w
+      })
+      if (measured > 0) return total + gap * (slides.length - 1)
+    }
+  }
+  const sizes = (s as { slidesSizesGrid?: unknown }).slidesSizesGrid
+  if (!Array.isArray(sizes) || !sizes.length) return null
+  const gap = Number(s.params?.spaceBetween ?? 0) || 0
+  return sizes.reduce((n: number, w: unknown) => n + (Number(w) || 0), 0) + gap * (sizes.length - 1)
+}
+const kindsStripWidth = (s: SwiperCore): number => {
+  const el = s.el as HTMLElement | undefined
+  if (el && typeof el.clientWidth === 'number' && el.clientWidth > 0) return el.clientWidth
+  return Number(s.size ?? 0) || 0
+}
+/** Keep arrow state fresh without re-entering Swiper: a ResizeObserver on
+ *  the strip (drawer/layout changes) and a MutationObserver on the strip
+ *  subtree (counts/labels change tab widths). Both only call syncKindsNav,
+ *  which toggles a class at most once per state change — no update() calls,
+ *  so there is no feedback loop. Attribute mutations are not observed, so
+ *  the is-fit toggle itself never retriggers. */
 let kindsRO: ResizeObserver | null = null
-const updateKindsNav = () => {
-  const el = kindsView.value
-  if (!el) {
+let kindsMO: MutationObserver | null = null
+const stopKindsObservers = () => {
+  kindsRO?.disconnect()
+  kindsRO = null
+  kindsMO?.disconnect()
+  kindsMO = null
+}
+const startKindsObservers = () => {
+  stopKindsObservers()
+  const el = kindsSwiper.value?.el as HTMLElement | undefined
+  if (typeof ResizeObserver !== 'undefined' && el) {
+    kindsRO = new ResizeObserver(() => syncKindsNav())
+    kindsRO.observe(el)
+  }
+  if (typeof MutationObserver !== 'undefined' && kindsRoot.value) {
+    kindsMO = new MutationObserver(() => syncKindsNav())
+    kindsMO.observe(kindsRoot.value, { childList: true, subtree: true, characterData: true })
+  }
+}
+const syncKindsNav = (sw?: SwiperCore | unknown) => {
+  const s = (sw as SwiperCore | undefined) ?? kindsSwiper.value
+  if (!s) {
     kindsCanPrev.value = false
     kindsCanNext.value = false
     return
   }
-  const overflow = el.scrollWidth > el.clientWidth + 1
-  kindsCanPrev.value = overflow && el.scrollLeft > 1
-  kindsCanNext.value = overflow && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+  const content = kindsContentWidth(s)
+  const size = kindsStripWidth(s)
+  const el = s.el as HTMLElement | undefined
+  // Locked when every tab fits (1px tolerance for subpixel rounding).
+  // Note: no swiper.update() here — syncKindsNav runs inside Swiper's own
+  // events (slideChange/reachBeginning/reachEnd/fromEdge/lock/unlock/resize)
+  // and re-entering update() flaps the strip into a resize loop. The fill
+  // is pure CSS (is-fit); Swiper refreshes its own grids on container
+  // resizes and tab switches (see the tab watcher).
+  const locked = content !== null && content <= size + 1
+  if (el && el.classList.contains('is-fit') !== locked) {
+    el.classList.toggle('is-fit', locked)
+  }
+  const isFit = el ? el.classList.contains('is-fit') : locked
+  if (content === null || isFit) {
+    kindsCanPrev.value = false
+    kindsCanNext.value = false
+    return
+  }
+  kindsCanPrev.value = !s.isBeginning
+  kindsCanNext.value = !s.isEnd
 }
-const pageKinds = (dir: 1 | -1) => {
-  const el = kindsView.value
-  if (!el) return
-  const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  el.scrollBy({ left: dir * Math.max(48, Math.floor(el.clientWidth * 0.8)), behavior: reduce ? 'auto' : 'smooth' })
+const slideKinds = (dir: 1 | -1) => {
+  const s = kindsSwiper.value
+  if (!s) return
+  if (dir < 0) s.slidePrev()
+  else s.slideNext()
 }
+const kindIndex = (kind: PressKind): number => pressKinds.indexOf(kind)
 const revealKind = (kind: PressKind) => {
-  const root = kindsView.value
-  if (!root) return
-  const btn = root.querySelector(`[data-cy="bd-press-kind-${kind}"]`)
+  const s = kindsSwiper.value
+  const i = kindIndex(kind)
+  if (s && typeof s.slideTo === 'function' && i >= 0) {
+    s.slideTo(i, kindsInstant.value ? 0 : 220)
+    return
+  }
+  const scope: ParentNode | null = kindsRoot.value ?? (typeof document !== 'undefined' ? document : null)
+  const btn = scope?.querySelector?.(`[data-cy="bd-press-kind-${kind}"]`)
   if (btn instanceof HTMLElement && typeof btn.scrollIntoView === 'function') {
     btn.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
+}
+/** Arrow-key travel across press-kind tabs: arrows move focus and selection
+ *  together, Home/End jump to the ends. Tab order itself stays native so
+ *  keyboard users can always Tab into and out of the strip. */
+const onKindKey = (e: KeyboardEvent, kind: PressKind) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
+  e.preventDefault()
+  const i = kindIndex(kind)
+  let next = i
+  if (e.key === 'ArrowRight') next = (i + 1) % pressKinds.length
+  else if (e.key === 'ArrowLeft') next = (i - 1 + pressKinds.length) % pressKinds.length
+  else if (e.key === 'Home') next = 0
+  else next = pressKinds.length - 1
+  pressTab.value = pressKinds[next]
+  void nextTick(() => {
+    const scope: ParentNode | null = kindsRoot.value ?? (typeof document !== 'undefined' ? document : null)
+    const btn = scope?.querySelector?.(`[data-cy="bd-press-kind-${pressKinds[next]}"]`)
+    if (btn instanceof HTMLElement) btn.focus()
+  })
 }
 /** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
 const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
@@ -1394,7 +1533,7 @@ watch(pressTab, async (kind) => {
   await initSwapy()
   await nextTick()
   revealKind(kind)
-  updateKindsNav()
+  syncKindsNav()
 })
 watch(() => props.selectedPosition, async () => {
   await initSwapy()
@@ -1402,7 +1541,8 @@ watch(() => props.selectedPosition, async () => {
 watch(tab, async () => {
   await initSwapy()
   await nextTick()
-  updateKindsNav()
+  kindsSwiper.value?.update()
+  syncKindsNav()
 })
 
 onMounted(() => {
@@ -1410,27 +1550,19 @@ onMounted(() => {
   document.addEventListener('dragstart', onGlobalDragStart)
   document.addEventListener('dragend', onGlobalDragEnd)
   document.addEventListener('click', onDocClick)
-  updateKindsNav()
-  kindsView.value?.addEventListener('scroll', updateKindsNav, { passive: true })
-  if (typeof ResizeObserver !== 'undefined' && kindsView.value) {
-    kindsRO = new ResizeObserver(() => updateKindsNav())
-    kindsRO.observe(kindsView.value)
-  }
-  if (typeof window !== 'undefined') {
-    window.addEventListener('resize', updateKindsNav)
-  }
+  startKindsObservers()
+  void nextTick(() => {
+    kindsSwiper.value?.update()
+    syncKindsNav()
+  })
 })
 onUnmounted(() => {
   destroySwapy()
   document.removeEventListener('dragstart', onGlobalDragStart)
   document.removeEventListener('dragend', onGlobalDragEnd)
   document.removeEventListener('click', onDocClick)
-  kindsView.value?.removeEventListener('scroll', updateKindsNav)
-  kindsRO?.disconnect()
-  kindsRO = null
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updateKindsNav)
-  }
+  stopKindsObservers()
+  kindsSwiper.value = null
 })
 
 const onDocClick = (e: MouseEvent) => {
