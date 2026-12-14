@@ -1,3 +1,21 @@
+# [1.56.0](https://github.com/mikelgmh/BunDeck/compare/v1.55.0...v1.56.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **daemon:** hide console spawns on Windows (windowsHide) ([9f3593b](https://github.com/mikelgmh/BunDeck/commit/9f3593b4716f8e5baec47d7e767de28721fa14b7))
+* **ghost-device:** forget cleans phantom locked screens, undo restores them ([5102b41](https://github.com/mikelgmh/BunDeck/commit/5102b41394985df216cf44464abf67ca25ee5b33))
+* **lan:** reachable invite host and shared guest session token ([9161ec4](https://github.com/mikelgmh/BunDeck/commit/9161ec437a544b83c5a53970b97d1e15c091cae9)), closes [#25](https://github.com/mikelgmh/BunDeck/issues/25)
+* **lan:** serve invite-link HTML without consuming the single-use code ([76c812f](https://github.com/mikelgmh/BunDeck/commit/76c812f843de1ce72f525512008f2e2d6e042c48))
+* **launcher:** hide console spawns on Windows (CREATE_NO_WINDOW) ([6ce0aa3](https://github.com/mikelgmh/BunDeck/commit/6ce0aa32b6d91fdbdc88670dc92270a1d70789db))
+* **rtc:** hermetic loopback ICE for P2P test, mocked DataChannel coverage ([1b20326](https://github.com/mikelgmh/BunDeck/commit/1b20326d092330501ee0264695126ccbbc130fd8))
+
+
+### Features
+
+* **daemon:** ghost-device tombstones with orphan reuse ([b914b0e](https://github.com/mikelgmh/BunDeck/commit/b914b0e602ba166b50ac419a2a28b82a9ca7cb4a))
+* **web:** keypad presence badge and undo binding restore ([8a718cf](https://github.com/mikelgmh/BunDeck/commit/8a718cf8108a945bb064ade704f4449482c26aaf))
+
 # [1.55.0](https://github.com/mikelgmh/BunDeck/compare/v1.54.0...v1.55.0) (2026-12-13)
 
 
