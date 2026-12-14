@@ -626,24 +626,18 @@
         <div class="bd-fld">
           <span class="bd-lb">{{ t('bd.iconColor') }}</span>
           <div class="bd-cols">
-            <button
-              v-for="(hex, j) in SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="activeSwatch === j"
-              :aria-label="`Color ${j + 1}`"
-              @click="emit('update-field', 'textColor', hex)"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="toColorInput(buttonConfig.textColor)"
-              :aria-label="t('bd.iconCustom')"
-              :title="t('bd.iconCustom')"
-              data-cy="bd-icon-custom-color"
-              @input="emit('update-field', 'textColor', ($event.target as HTMLInputElement).value)"
+            <ColorSwatches
+              :swatches="SWATCHES"
+              :active-index="activeSwatch"
+              :custom-hex="iconCustomHex"
+              custom-cy="bd-icon-custom-color"
+              :custom-label="t('bd.iconCustom')"
+              :swatch-label="(i: number) => `Color ${i + 1}`"
+              popover-cy="bd-color-icon"
+              :popover-color="toColorInput(buttonConfig.textColor)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => emit('update-field', 'textColor', SWATCHES[i])"
+              @custom="(hex: string) => emit('update-field', 'textColor', hex)"
             />
           </div>
         </div>
@@ -651,31 +645,20 @@
         <div class="bd-fld">
           <span class="bd-lb">{{ t('bd.keyBackground') }}</span>
           <div class="bd-cols">
-            <button
-              type="button"
-              class="bd-cs bd-bg-default"
-              :aria-pressed="!buttonConfig.backgroundColor"
-              :aria-label="t('bd.keyBackgroundDefault')"
-              :title="t('bd.keyBackgroundDefault')"
-              data-cy="bd-bg-default"
-              @click="emit('update-field', 'backgroundColor', '')"
-            ></button>
-            <button
-              v-for="(hex, j) in BG_SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="activeBg === j"
-              :aria-label="`${t('bd.background')} ${j + 1}`"
-              @click="emit('update-field', 'backgroundColor', hex)"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="toColorInput(buttonConfig.backgroundColor, '#374151')"
-              :aria-label="t('bd.background')"
-              @input="emit('update-field', 'backgroundColor', ($event.target as HTMLInputElement).value)"
+            <ColorSwatches
+              :swatches="BG_SWATCHES"
+              :active-index="activeBg"
+              :custom-hex="bgCustomHex"
+              :default-chip="{ active: !buttonConfig.backgroundColor, label: t('bd.keyBackgroundDefault'), cy: 'bd-bg-default' }"
+              custom-cy="bd-bg-custom-color"
+              :custom-label="t('bd.background')"
+              :swatch-label="(i: number) => `${t('bd.background')} ${i + 1}`"
+              popover-cy="bd-color-bg"
+              :popover-color="toColorInput(buttonConfig.backgroundColor, '#374151')"
+              :api-base="props.apiBase"
+              @default="emit('update-field', 'backgroundColor', '')"
+              @swatch="(i: number) => emit('update-field', 'backgroundColor', BG_SWATCHES[i])"
+              @custom="(hex: string) => emit('update-field', 'backgroundColor', hex)"
             />
           </div>
         </div>
@@ -980,47 +963,33 @@
             </template>
           </div>
           <div v-if="lookHas(li, 'c')" class="bd-cols" style="margin-bottom: 12px" role="group" :aria-label="t('bd.iconColor')">
-            <button
-              v-for="(hex, j) in SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="l.c === j"
-              :aria-label="`Color ${j + 1}`"
-              @click="setLook(li, { c: l.c === j ? null : j })"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="lookCustomColor(li)"
-              :aria-pressed="isLookCustomColor(li)"
-              :aria-label="t('bd.iconCustom')"
-              :title="t('bd.iconCustom')"
-              :data-cy="`bd-look-custom-color-${li}`"
-              @input="setLook(li, { c: ($event.target as HTMLInputElement).value })"
+            <ColorSwatches
+              :swatches="SWATCHES"
+              :active-index="typeof lookList[li]?.c === 'number' ? (lookList[li].c as number) : -1"
+              :custom-hex="lookHex(lookList[li]?.c)"
+              :custom-cy="`bd-look-custom-color-${li}`"
+              :custom-label="t('bd.iconCustom')"
+              :swatch-label="(i: number) => `Color ${i + 1}`"
+              :popover-cy="`bd-look-color-${li}`"
+              :popover-color="lookCustomColor(li)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => setLook(li, { c: lookList[li]?.c === i ? null : i })"
+              @custom="(hex: string) => setLook(li, { c: hex })"
             />
           </div>
           <div v-if="lookHas(li, 'bg')" class="bd-cols" role="group" :aria-label="t('bd.keyBackground')">
-            <button
-              v-for="(hex, j) in LOOK_BGS"
-              :key="String(hex)"
-              class="bd-cs"
-              :style="{ '--bd-s': hex ?? '#2d3036' }"
-              :aria-pressed="(l.bg ?? 0) === j"
-              :aria-label="`${t('bd.background')} ${j + 1}`"
-              @click="setLook(li, { bg: j === 0 ? '#2d3036' : j })"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="lookCustomBg(li)"
-              :aria-pressed="isLookCustomBg(li)"
-              :aria-label="t('bd.background')"
-              :title="t('bd.background')"
-              :data-cy="`bd-look-custom-bg-${li}`"
-              @input="setLook(li, { bg: ($event.target as HTMLInputElement).value })"
+            <ColorSwatches
+              :swatches="LOOK_BGS.map((h) => h ?? '')"
+              :active-index="typeof lookList[li]?.bg === 'number' ? (lookList[li].bg as number) : -1"
+              :custom-hex="lookHex(lookList[li]?.bg)"
+              :custom-cy="`bd-look-custom-bg-${li}`"
+              :custom-label="t('bd.background')"
+              :swatch-label="(i: number) => `${t('bd.background')} ${i + 1}`"
+              :popover-cy="`bd-look-bg-${li}`"
+              :popover-color="lookCustomBg(li)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => setLook(li, { bg: i === 0 ? '#2d3036' : i })"
+              @custom="(hex: string) => setLook(li, { bg: hex })"
             />
           </div>
           </div>
@@ -1060,6 +1029,7 @@ import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Plus, GripVertical, 
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
+import ColorSwatches from './ColorSwatches.vue'
 import ContextMenu from '../ContextMenu.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import {
@@ -1479,6 +1449,14 @@ const activeBg = computed(() => {
   const cur = String(props.buttonConfig?.backgroundColor ?? '').toLowerCase()
   return BG_SWATCHES.findIndex((h) => h.toLowerCase() === cur)
 })
+/** Custom `#rrggbb` on the base fields (a palette hit or empty = not custom). */
+const customHexOf = (v: unknown, palette: string[]): string | null => {
+  const n = typeof v === 'string' ? v.trim().toLowerCase() : ''
+  if (!/^#[0-9a-f]{6}$/.test(n)) return null
+  return palette.some((h) => h.toLowerCase() === n) ? null : n
+}
+const iconCustomHex = computed(() => customHexOf(props.buttonConfig?.textColor, SWATCHES))
+const bgCustomHex = computed(() => customHexOf(props.buttonConfig?.backgroundColor, BG_SWATCHES))
 const toColorInput = (v: any, fallback = '#e8e9eb') => {
   if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v
   return fallback
@@ -1486,8 +1464,6 @@ const toColorInput = (v: any, fallback = '#e8e9eb') => {
 /** Color libre `#rrggbb` en un look (frente a índice de paleta). */
 const lookHex = (v: unknown): string | null =>
   (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null)
-const isLookCustomColor = (li: number): boolean => lookHex(lookList.value[li]?.c) !== null
-const isLookCustomBg = (li: number): boolean => lookHex(lookList.value[li]?.bg) !== null
 const lookCustomColor = (li: number): string => lookHex(lookList.value[li]?.c) ?? '#e8e9eb'
 const lookCustomBg = (li: number): string => lookHex(lookList.value[li]?.bg) ?? '#374151'
 

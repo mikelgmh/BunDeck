@@ -21,7 +21,10 @@ export default defineConfig({
     timeout: 10_000,
   },
   use: {
-    baseURL: 'http://localhost:4321',
+    // Override for parallel stacks (e.g. a feature branch serving Astro on
+    // another port while :4321 belongs to another checkout):
+    // BUNDECK_E2E_URL=http://localhost:4322 bunx playwright test …
+    baseURL: process.env.BUNDECK_E2E_URL ?? 'http://localhost:4321',
     testIdAttribute: 'data-cy',
     screenshot: 'only-on-failure',
     video: 'off',

@@ -122,10 +122,14 @@ test('el chip Fondo abre el picker sin color base y aplica el color', async ({ p
   await chip.click();
   await putPromise;
 
-  const picker = page.locator('[data-cy=bd-look-custom-bg-0]');
-  await expect(picker).toBeVisible({ timeout: 10000 });
+  const trigger = page.locator('[data-cy=bd-look-custom-bg-0]');
+  await expect(trigger).toBeVisible({ timeout: 10000 });
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 
+  // The custom trigger now opens the shared picker popover (not a native
+  // input): type the hex there.
+  await trigger.click();
+  await expect(page.locator('[data-cy=bd-look-bg-0-popover]')).toBeVisible({ timeout: 10000 });
   const putColor = page.waitForResponse(
     (res: any) =>
       res.url().includes('/api/v1/buttons/') &&
@@ -133,11 +137,7 @@ test('el chip Fondo abre el picker sin color base y aplica el color', async ({ p
       (res.request().postData()?.includes('#abcdef') ?? false),
     { timeout: 15000 },
   );
-  await picker.evaluate((el: any, v: string) => {
-    el.value = v;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }, '#abcdef');
+  await page.locator('[data-cy=bd-look-bg-0-hex]').fill('#abcdef');
   await putColor;
 
   const rows = await (await request.get(`${API}/buttons?pageId=${testPageId}`)).json();
