@@ -169,7 +169,7 @@ let ro: ResizeObserver | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let setTimer: ReturnType<typeof setTimeout> | null = null
 let offLiveVars: (() => void) | null = null
-/** Evita que el poll pise un ajuste en curso (respuestas viejas). */
+/** Keeps the poll from stomping an in-progress adjustment (stale responses). */
 let applying = false
 
 const shown = computed(() => {
