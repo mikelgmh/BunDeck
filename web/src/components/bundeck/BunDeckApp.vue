@@ -1035,9 +1035,13 @@ const countPressActions = (cfg: any): number => {
   for (const k of ['click', 'double', 'triple', 'long'] as const) n += getActionsForKind(cfg, k).length
   return n
 }
-/** Tras añadir la acción: auto-presets si es la única y no hay
- *  condiciones; si ya había acciones o condiciones, preguntar.
- *  `params` afina el preset (p. ej. dominio de `entityId` en HA). */
+/** After adding the action: auto-presets when it is the only one and there
+ *  are no conditions yet; otherwise ask (ignore/add/replace).
+ *  `params` refine the preset (e.g. `entityId` domain for HA, or the
+ *  operation for multimedia). Seeding happens only on ADD: changing the
+ *  operation afterwards never rewrites looks (the user keeps everything and
+ *  can add presets from the Aspect tab). Auto-seeded looks carry the `auto`
+ *  mark; manual ones survive every merge (see mergePresetLooks). */
 const afterActionAdded = async (type: string, priorActions: number, params?: Record<string, any> | null) => {
   const current = cleanLooksList(buttonConfig.value.looks)
   const offer = presetOfferFor(current, type, params)

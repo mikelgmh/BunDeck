@@ -168,6 +168,80 @@ export function haPresetDefFor(entityId: unknown): HaPresetDef | null {
 }
 
 /**
+ * Provenance for auto-seeded conditional aspects ("looks").
+ *
+ * An auto-seeded look carries `auto: true` plus `autoAction` (the action type
+ * that seeded it) and `autoVar` (the state variable). Anything the user
+ * creates by hand (Aspect preset buttons, "add condition", clause edits) has
+ * no `auto` flag, and any content edit clears it. Later merges can therefore
+ * tell pristine auto-seeds from user-owned aspects and never delete or
+ * overwrite the latter.
+ *
+ * Policy (documented behaviour, see mergePresetLooks):
+ * - A fresh add seeds only defaults relevant to the concrete action and
+ *   operation (e.g. multimedia `mute` seeds the muted pair only, `next`
+ *   seeds nothing).
+ * - Merges never touch user-owned looks: `add` appends missing conditions
+ *   only; `replace` swaps pristine auto-seeds for the new set and keeps every
+ *   manual look, even when a condition string collides (the user version wins).
+ * - Changing an action's operation afterwards never rewrites looks: the user
+ *   keeps everything and adds new presets from the Aspect tab if wanted.
+ */
+export interface AutoLookProvenance {
+  auto?: boolean
+  autoAction?: string
+  autoVar?: string
+}
+
+/** A look is a pristine auto-seed only when explicitly flagged (legacy looks lack the flag and count as manual). */
+export function isAutoLook(look: unknown): boolean {
+  return !!look && typeof look === 'object' && (look as Record<string, unknown>).auto === true
+}
+
+/** Strip provenance: mark a look as user-owned after any content edit. */
+export function markLookManual<T extends object>(look: T): T {
+  const next = { ...(look as Record<string, unknown>) } as Record<string, unknown>
+  delete next.auto
+  delete next.autoAction
+  delete next.autoVar
+  return next as T
+}
+
+/**
+ * Stable signature of an auto preset set (sorted conditions, FNV-1a hex).
+ * Lets callers detect divergence between the seeded set and current looks.
+ */
+export function autoPresetSignature(
+  groups: VarStatePresetGroup[],
+): string {
+  const conds = groups.flatMap((g) => [g.on.cond, g.off.cond]).sort()
+  let h = 0x811c9dc5
+  const s = conds.join('\n')
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/**
+ * Which multimedia state (if any) an operation actually drives. Mirrors the
+ * daemon runtime (`variables/exposed.ts::extractExposedValues`) and the
+ * Aspect variable list below: `mute` toggles the muted flag, transport
+ * operations drive the playing flag, and navigation/volume steps expose no
+ * useful state, so they seed no conditional aspects.
+ */
+const MM_MUTE_OPS = new Set(['mute', 'volumemute'])
+const MM_PLAY_OPS = new Set(['play', 'pause', 'playpause', 'stop'])
+
+export function multimediaPresetKind(actionParam: unknown): 'muted' | 'playing' | null {
+  const a = String(actionParam ?? '').toLowerCase()
+  if (MM_MUTE_OPS.has(a)) return 'muted'
+  if (MM_PLAY_OPS.has(a)) return 'playing'
+  return null
+}
+
+/**
  * Pares on/off predefinidos para las variables de estado DE ESTA TECLA.
  * Un clic añade el look correspondiente (se omite si la cond ya existe).
  */
@@ -184,11 +258,27 @@ export function presetsFor(buttonConfig: any): VarStatePresetGroup[] {
   return out
 }
 
-/** Pares on/off de UNA acción (los que aporta al añadirla a la tecla). */
+/** on/off pairs of ONE action (what it contributes when added to the key). Only those relevant to the concrete operation: e.g. multimedia `mute` contributes the muted pair, `play`/`pause` the playing pair, and `next`/`previous`/volume none. */
 export function presetsForAction(type: string, params?: Record<string, any> | null): VarStatePresetGroup[] {
   const out: VarStatePresetGroup[] = []
-  for (const d of EXPOSED_ACTION_VARS[String(type ?? '')] ?? []) {
+  const t = String(type ?? '')
+  // Multimedia: filter by operation. Navigation (`next`/`previous`) and
+  // volume steps expose no state, so they seed nothing; `mute` seeds only
+  // the muted pair and transport ops only the playing pair. Without an
+  // operation yet (action just added, defaults apply) fall back to the
+  // default operation's pair instead of seeding everything.
+  let mmKind: 'muted' | 'playing' | null | undefined
+  if (t === 'multimedia.multimedia') {
+    const raw = (params as Record<string, any> | null | undefined)?.action
+    mmKind = raw == null || String(raw).trim() === '' ? 'playing' : multimediaPresetKind(raw)
+    if (mmKind == null) return []
+  }
+  for (const d of EXPOSED_ACTION_VARS[t] ?? []) {
     if (d.type !== 'bool') continue
+    if (t === 'multimedia.multimedia') {
+      if (d.name === 'multimediaMuted' && mmKind !== 'muted') continue
+      if (d.name === 'multimediaPlaying' && mmKind !== 'playing') continue
+    }
     // Home Assistant: iconos según el dominio de la entidad elegida y
     // variable POR ENTIDAD (cada botón sigue a la suya; la legada global
     // `homeassistantOn` la comparten todos y mostraba estados cruzados).
@@ -302,9 +392,14 @@ export function upgradeHaLooksForEntity(
   const [on, off] = current
   if (String(on?.i ?? '') !== generic.iconOn || String(off?.i ?? '') !== generic.iconOff) return null
   if (String(on?.t ?? '') !== t(generic.titleOnKey) || String(off?.t ?? '') !== t(generic.titleOffKey)) return null
+  // Keep provenance when the source pair was a pristine auto-seed (re-point
+  // the variable; the looks stay automatic). Manual pairs never reach here
+  // (content checks above reject them), so user content is never rewritten.
+  const keepAuto = isAutoLook(on) && isAutoLook(off)
+  const autoAction = String((on as any)?.autoAction ?? (off as any)?.autoAction ?? 'homeassistant.entity')
   return [
-    { ...on, cond: varName, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn },
-    { ...off, cond: `${varName} == falso`, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0 },
+    { ...on, cond: varName, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn, ...(keepAuto ? { auto: true, autoAction, autoVar: varName } : {}) },
+    { ...off, cond: `${varName} == falso`, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0, ...(keepAuto ? { auto: true, autoAction, autoVar: varName } : {}) },
   ]
 }
 
@@ -351,23 +446,26 @@ export function resolvePresetLook(
   }
 }
 
-/** Resuelve el par on/off de varios grupos (orden: on, off, on, off…). */
+/** Resolve the on/off pair of several groups (order: on, off, on, off…). Auto-seeded looks carry provenance (`auto`); looks the user adds from the Aspect shortcuts use resolvePresetLook (unmarked) and stay manual. */
 export function resolvePresetLooks(
   groups: VarStatePresetGroup[],
   base: PresetBase | null | undefined,
   t: (key: string) => string,
-): Array<{ cond: string; t: string; i: string; c: number | null; bg: number }> {
+): Array<{ cond: string; t: string; i: string; c: number | null; bg: number; auto: true; autoAction: string; autoVar: string }> {
   return groups.flatMap((g) => [
-    resolvePresetLook(g.on, false, base, t),
-    resolvePresetLook(g.off, true, base, t),
+    { ...resolvePresetLook(g.on, false, base, t), auto: true as const, autoAction: g.fromAction, autoVar: g.varName },
+    { ...resolvePresetLook(g.off, true, base, t), auto: true as const, autoAction: g.fromAction, autoVar: g.varName },
   ])
 }
 
 /**
- * Fusión pura de presets según el modo del diálogo:
- * - ignore: se queda todo como está.
- * - add: añade los que falten (respeta las condiciones existentes).
- * - replace: sustituye todas por las del par nuevo.
+ * Pure preset merge for the dialog mode:
+ * - ignore: keep everything as is.
+ * - add: append missing conditions only (existing ones are never touched).
+ * - replace: swap pristine auto-seeds for the new pair and keep EVERYTHING
+ *   manual (created or edited by the user, or unmarked legacy looks): even a
+ *   condition collision keeps the user version (never overwritten).
+ * Unmarked legacy looks count as manual (always kept).
  */
 export function mergePresetLooks(
   currentLooks: unknown,
@@ -376,9 +474,15 @@ export function mergePresetLooks(
 ): any[] {
   const current = cleanLooksList(currentLooks)
   if (mode === 'ignore') return current
-  if (mode === 'replace') return [...resolved]
+  if (mode === 'replace') {
+    // Only pristine auto-seeds are swapped out; every manual look survives,
+    // and on a condition collision the user version wins (never overwritten).
+    const manual = current.filter((l) => !isAutoLook(l))
+    const manualConds = new Set(manual.map((l) => String(l?.cond ?? '').trim()))
+    return [...manual, ...resolved.filter((r) => !manualConds.has(String(r?.cond ?? '').trim()))]
+  }
   const have = new Set(current.map((l) => String(l?.cond ?? '').trim()))
-  return [...current, ...resolved.filter((r) => !have.has(r.cond))]
+  return [...current, ...resolved.filter((r) => !have.has(String(r?.cond ?? '').trim()))]
 }
 
 function asList(v: unknown): any[] {
@@ -408,13 +512,14 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
   const out: AvailableVar[] = []
   for (const a of keyActionsOf(buttonConfig)) {
     const t = String(a?.type ?? '')
-    // Solo cuenta el `multimedia` que realmente cambia estado (play/pause/
-    // stop/mute/playpause): subir volumen no expone nada útil.
+    // Only `multimedia` that actually changes state counts: same criterion
+    // as presetsForAction (mute → muted; play/pause/stop → playing;
+    // next/previous/volume expose nothing useful).
     const decls = (EXPOSED_ACTION_VARS[t] ?? []).filter((d) => {
       if (t !== 'multimedia.multimedia') return true
-      const act = String(a?.parameters?.action ?? '').toLowerCase()
-      if (d.name === 'multimediaMuted') return act === 'mute' || act === 'volumemute'
-      return ['play', 'pause', 'playpause', 'stop'].includes(act)
+      const kind = multimediaPresetKind((a as any)?.parameters?.action)
+      if (d.name === 'multimediaMuted') return kind === 'muted'
+      return kind === 'playing'
     })
     for (const d of decls) {
       if (seen.has(d.name)) continue

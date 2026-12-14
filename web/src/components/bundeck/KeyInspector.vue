@@ -1039,7 +1039,7 @@ import {
 } from '../../composables/usePressActions'
 import { ev, fmt, intp, usedVarNames } from '../../composables/useExpressions'
 import { vars, getVar, getEnv, setVarValue, displayTick, pushVarToDaemon } from '../../composables/useVars'
-import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } from '../../composables/useExposedVariables'
+import { availableVarsOf, presetsFor, resolvePresetLook, markLookManual, type VarStatePreset } from '../../composables/useExposedVariables'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
 import { isButtonDisabled } from '../../utils/buttonState'
@@ -1558,9 +1558,11 @@ const delRuleAction = (ri: number, side: 'then' | 'else', i: number) => {
 }
 
 const setLooks = (next: any[]) => emit('update-field', 'looks', next)
+/** Any content edit makes the look user-owned: pristine auto-seeds lose
+ *  their `auto` mark, so later merges never delete or overwrite them. */
 const setLook = (li: number, patch: Record<string, any>) => {
   const next = [...lookList.value]
-  next[li] = { ...next[li], ...patch }
+  next[li] = markLookManual({ ...next[li], ...patch })
   setLooks(next)
 }
 /** Tarjetas de apariencia plegables: estado local (no se persiste). */
@@ -1569,7 +1571,7 @@ const isLookOpen = (li: number): boolean => lookOpen.value[li] ?? li === 0
 const toggleLook = (li: number) => {
   lookOpen.value[li] = !isLookOpen(li)
 }
-/** Reordena condiciones (la primera que se cumple manda). */
+/** Reorder conditions (first match wins). Reorder only: provenance untouched (content unchanged). */
 const moveLook = (li: number, dir: -1 | 1) => {
   const j = li + dir
   if (j < 0 || j >= lookList.value.length) return
@@ -1733,7 +1735,7 @@ const toggleLookOv = (li: number, k: string) => {
     const next = [...lookList.value]
     const o = { ...(next[li] as any) }
     delete o[k]
-    next[li] = o
+    next[li] = markLookManual(o)
     setLooks(next)
     return
   }
