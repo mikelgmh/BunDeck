@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-14 via `bunx playwright test --list` in `web/`):
-**43 spec files, 137 tests, 1 chromium project.** This doc is the plan to cover
+**44 spec files, 139 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -116,6 +116,7 @@ not the side effect.
 | `lan-invite-guest.spec.ts` | LAN invite guest via real LAN IP (local-only, skips in CI): QR/link guest gets control with no lan-denied, reload without code keeps session (regression for UI-shell consuming the single-use code) |
 | `custom-color-picker.spec.ts` | Shared custom color picker: type a hex in the real drawer → key keeps it, star persists to `ui.colorFavorites`, another selector (base background, conditional-appearance bg) reads/applies the same list |
 | `conditional-bg.spec.ts` | Conditional appearance: Fondo chip opens its picker with no base bg color + applies color; first swatch keeps the override open |
+| `conditional-defaults-per-action.spec.ts` | Per-action conditional defaults with provenance: fresh multimedia add seeds only the playing pair (never muted); customized aspects survive an operation change to `next` with no dialog, and navigation offers no presets |
 
 ## 4. Gaps (no dedicated spec today)
 
@@ -215,7 +216,7 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   shard until daemon isolation exists).
 
 Failure triage: `screenshot: only-on-failure` lands in `web/test-results/`;
-start with the screenshot + the `137 tests in 43 files` list output to find the
+start with the screenshot + the `139 tests in 44 files` list output to find the
 flaky spec; residue from a crashed run is swept by the next `global-setup`.
 
 ## 7. Add a new spec in 5 minutes
