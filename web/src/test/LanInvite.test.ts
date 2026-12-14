@@ -130,8 +130,44 @@ describe('lanInvite: IP ranking (same logic as the daemon rankLanIp)', () => {
   })
 })
 
-describe('lanInvite: copiado del enlace (clipboard)', () => {
-  it('usa navigator.clipboard.writeText con el enlace completo', async () => {
+describe('lanInvite: guest round-trip (QR/link code is not the session token)', () => {
+  it('build -> parse returns the same single-use code (QR and link share it)', () => {
+    const code = 'AbC123xYz-CODE-1'
+    const base = 'http://192.168.1.10:3002/'
+    const url = buildLanInviteUrl(base, code)
+    const u = new URL(url)
+    // The QR/link URL carries the invite code plus kiosk mode.
+    expect(u.searchParams.get(LAN_INVITE_PARAM)).toBe(code)
+    expect(u.searchParams.get('kiosk')).toBe('1')
+    // The guest parses the same code back from the link search string.
+    expect(parseLanInviteFromUrl(u.search)).toBe(code)
+  })
+
+  it('the invite code and the redeemed session token live in separate stores', () => {
+    const s = memStorage()
+    const code = 'SINGLE-USE-CODE'
+    const sessionToken = 'a'.repeat(64)
+    // The code travels in the URL; the session token lives in storage.
+    const url = buildLanInviteUrl('http://192.168.1.10:4321/', code)
+    expect(parseLanInviteFromUrl(new URL(url).search)).toBe(code)
+    expect(getStoredLanSession(s)).toBeNull()
+    // Guest redeem stores the session token (never the code itself).
+    setStoredLanSession(sessionToken, s)
+    expect(getStoredLanSession(s)).toBe(sessionToken)
+    expect(getStoredLanSession(s)).not.toBe(code)
+    // Stripping the URL removes the single-use code but keeps kiosk mode,
+    // so a reload never re-sends the burned code.
+    const clean = stripLanInviteFromUrl(url)
+    expect(clean).not.toContain(code)
+    expect(clean).toContain('kiosk=1')
+    expect(parseLanInviteFromUrl(new URL(clean, 'http://x').search)).toBeNull()
+    // The stored session still authenticates the guest after the strip.
+    expect(getStoredLanSession(s)).toBe(sessionToken)
+  })
+})
+
+describe('lanInvite: link copy (clipboard)', () => {
+  it('uses navigator.clipboard.writeText with the full link', async () => {
     const writeText = vi.fn(async (_s: string) => {})
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const url = buildLanInviteUrl('http://192.168.1.10:3002/', 'CODE-9')
