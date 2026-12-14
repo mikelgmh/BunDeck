@@ -22,60 +22,70 @@ describe('rtc p2p werift', () => {
   test('offer browser-mock → answer daemon + DataChannel hello/api', async () => {
     const { RTCPeerConnection } = await import('werift');
 
-    const apiCalls: string[] = [];
-    const mgr = new RtcManager({
-      handleApi: async (req: Request) => {
-        apiCalls.push(`${req.method} ${new URL(req.url).pathname}`);
-        return Response.json({ ok: true, via: 'rtc' });
-      },
-      wsManager: null,
-      db: { getSetting: (k: string) => (k.startsWith('remote.ui.session.') ? JSON.stringify({ exp: Date.now() + 3600_000 }) : null) },
-    });
+    // Hermetic test: both endpoints run in-process on localhost, so host
+    // candidates suffice. Force empty iceServers on both sides (no public
+    // STUN) so the test is deterministic and works offline.
+    const prevStun = process.env.RTC_STUN_URLS;
+    process.env.RTC_STUN_URLS = '';
+    try {
+      const apiCalls: string[] = [];
+      const mgr = new RtcManager({
+        handleApi: async (req: Request) => {
+          apiCalls.push(`${req.method} ${new URL(req.url).pathname}`);
+          return Response.json({ ok: true, via: 'rtc' });
+        },
+        wsManager: null,
+        db: { getSetting: (k: string) => (k.startsWith('remote.ui.session.') ? JSON.stringify({ exp: Date.now() + 3600_000 }) : null) },
+      });
 
-    // Browser mock (werift pc1)
-    const browser = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }] });
-    const dcBrowser = browser.createDataChannel('bundeck-rpc', { ordered: true });
-    const browserOpen = new Promise<void>((resolve, reject) => {
-      const to = setTimeout(() => reject(new Error('browser dc open timeout')), 15000);
-      const check = (s: unknown) => {
-        const st = Array.isArray(s) ? (s[0] as string) : (s as string);
-        if (st === 'open') {
-          clearTimeout(to);
-          resolve();
+      // Browser mock (werift pc1) — host-only candidates, no STUN.
+      const browser = new RTCPeerConnection({ iceServers: [] });
+      const dcBrowser = browser.createDataChannel('bundeck-rpc', { ordered: true });
+      const browserOpen = new Promise<void>((resolve, reject) => {
+        const to = setTimeout(() => reject(new Error('browser dc open timeout')), 15000);
+        const check = (s: unknown) => {
+          const st = Array.isArray(s) ? (s[0] as string) : (s as string);
+          if (st === 'open') {
+            clearTimeout(to);
+            resolve();
+          }
+        };
+        try {
+          (dcBrowser as unknown as { stateChange: { subscribe: (fn: (s: unknown) => void) => void } }).stateChange.subscribe(check);
+        } catch {
+          /* noop */
         }
-      };
-      try {
-        (dcBrowser as unknown as { stateChange: { subscribe: (fn: (s: unknown) => void) => void } }).stateChange.subscribe(check);
-      } catch {
-        /* noop */
-      }
-    });
-    const browserMsgs: string[] = [];
-    (dcBrowser as unknown as { onMessage: { subscribe: (fn: (v: unknown) => void) => void } }).onMessage.subscribe((raw: unknown) => {
-      const v = Array.isArray(raw) ? raw[0] : raw;
-      browserMsgs.push(String(v));
-    });
+      });
+      const browserMsgs: string[] = [];
+      (dcBrowser as unknown as { onMessage: { subscribe: (fn: (v: unknown) => void) => void } }).onMessage.subscribe((raw: unknown) => {
+        const v = Array.isArray(raw) ? raw[0] : raw;
+        browserMsgs.push(String(v));
+      });
 
-    const offer = await browser.createOffer();
-    await browser.setLocalDescription(offer);
-    const res = await mgr.handleOffer('bridge-test-1', offer.sdp);
-    expect('sdp' in res).toBe(true);
-    await browser.setRemoteDescription({ type: 'answer', sdp: (res as { sdp: string }).sdp } as never);
+      const offer = await browser.createOffer();
+      await browser.setLocalDescription(offer);
+      const res = await mgr.handleOffer('bridge-test-1', offer.sdp);
+      expect('sdp' in res).toBe(true);
+      await browser.setRemoteDescription({ type: 'answer', sdp: (res as { sdp: string }).sdp } as never);
 
-    await browserOpen;
+      await browserOpen;
 
-    // hello → welcome
-    dcBrowser.send(JSON.stringify({ t: 'hello', sessionToken: 'ab'.repeat(32) }));
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(browserMsgs.some((m) => m.includes('"welcome"'))).toBe(true);
+      // hello → welcome
+      dcBrowser.send(JSON.stringify({ t: 'hello', sessionToken: 'ab'.repeat(32) }));
+      await new Promise((r) => setTimeout(r, 1500));
+      expect(browserMsgs.some((m) => m.includes('"welcome"'))).toBe(true);
 
-    // api-req → api-res
-    dcBrowser.send(JSON.stringify({ t: 'api-req', id: 'req-1', method: 'GET', path: '/api/v1/profiles', headers: {} }));
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(apiCalls).toContain('GET /api/v1/profiles');
-    expect(browserMsgs.some((m) => m.includes('req-1') && m.includes('api-res'))).toBe(true);
+      // api-req → api-res
+      dcBrowser.send(JSON.stringify({ t: 'api-req', id: 'req-1', method: 'GET', path: '/api/v1/profiles', headers: {} }));
+      await new Promise((r) => setTimeout(r, 1500));
+      expect(apiCalls).toContain('GET /api/v1/profiles');
+      expect(browserMsgs.some((m) => m.includes('req-1') && m.includes('api-res'))).toBe(true);
 
-    mgr.close('bridge-test-1');
-    await browser.close();
+      mgr.close('bridge-test-1');
+      await browser.close();
+    } finally {
+      if (prevStun === undefined) delete process.env.RTC_STUN_URLS;
+      else process.env.RTC_STUN_URLS = prevStun;
+    }
   }, 30000);
 });
