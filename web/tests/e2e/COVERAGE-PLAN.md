@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-14 via `bunx playwright test --list` in `web/`):
-**42 spec files, 135 tests, 1 chromium project.** This doc is the plan to cover
+**43 spec files, 137 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -215,7 +215,7 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   shard until daemon isolation exists).
 
 Failure triage: `screenshot: only-on-failure` lands in `web/test-results/`;
-start with the screenshot + the `135 tests in 42 files` list output to find the
+start with the screenshot + the `137 tests in 43 files` list output to find the
 flaky spec; residue from a crashed run is swept by the next `global-setup`.
 
 ## 7. Add a new spec in 5 minutes
