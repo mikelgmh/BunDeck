@@ -7,6 +7,10 @@
  * - buildUnifiedDevices auto-repair skips tombstoned ids.
  * - POST /devices reuses the most recent unlink orphan instead of
  *   duplicating rows; explicit re-POST by id (undo) clears the tombstone.
+ * - forgetDeviceEverywhere cleans phantom locked screens (lockedByDevice
+ *   pages + their buttons/bindings) with a page.deleted broadcast, and the
+ *   DELETE snapshot carries them so undo restores screens losslessly.
+ * - POST /pages and POST /buttons accept explicit ids (undo restore path).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';

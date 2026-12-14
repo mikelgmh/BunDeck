@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import DeviceSettingsDialog from '../components/bundeck/DeviceSettingsDialog.vue'
 import KeypadsPane from '../components/bundeck/KeypadsPane.vue'
+import { useDevices } from '../composables/useDevices'
 
 vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({
@@ -142,5 +143,70 @@ describe('Ghost device: KeypadsPane unplugged + orphan behavior', () => {
     expect(wrapper.find('[data-cy="bd-device-row-kp-orph"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-cy^="keypad-kb-"]')).toHaveLength(1)
     wrapper.unmount()
+  })
+})
+
+describe('Ghost device: undo restores locked screens', () => {
+  it('restoreDevice re-creates device, locked page, buttons, then assignments', async () => {
+    const calls: Array<{ url: string; init?: any }> = []
+    const localFetch = vi.fn(async (url: string, init?: any) => {
+      calls.push({ url: String(url), init })
+      return { ok: true, status: 200, json: async () => ({}) } as any
+    })
+    vi.stubGlobal('fetch', localFetch)
+    const store = useDevices(() => 'http://localhost:3001/api/v1')
+    await store.restoreDevice({
+      device: { id: 'kp1', name: 'Razer', kind: 'keypad', model: null, cols: 4, rows: 5, hw_path: null } as any,
+      assignments: [{ profileId: 'prof1', pageId: 'page-locked' }],
+      lockedPages: [{
+        page: {
+          id: 'page-locked', profile_id: 'prof1', name: 'Screen', order_idx: 0,
+          is_folder: 0, parent_id: null, grid_cols: 4, grid_rows: 5,
+          data: { layoutMode: 'gridstack', lockedByDevice: 'kp1' },
+        },
+        buttons: [
+          { id: 'btn-12', position: 12, data: { actions: [{ type: 'local.toast' }] } },
+          { id: 'w-1', position: 0, data: {}, widget_type: 'action_button', x: 0, y: 0, w: 1, h: 1 },
+        ],
+      }],
+    })
+    const posts = calls.filter((c) => (c.init as any)?.method === 'POST')
+    const byUrl = (suffix: string) => posts.filter((c) => c.url.endsWith(suffix))
+    expect(byUrl('/devices')).toHaveLength(1)
+    expect(String(byUrl('/devices')[0].init.body)).toContain('kp1')
+    expect(byUrl('/pages')).toHaveLength(1)
+    expect(String(byUrl('/pages')[0].init.body)).toContain('page-locked')
+    expect(byUrl('/buttons')).toHaveLength(2)
+    // Order: device, then locked page, then buttons, then assignments (PUT).
+    const order = calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url.split('/api/v1')[1]}`)
+    expect(order).toEqual([
+      'POST /devices',
+      'POST /pages',
+      'POST /buttons',
+      'POST /buttons',
+      'PUT /profiles/prof1/assignments',
+      'GET /devices',
+    ])
+    // Widget button keeps its geometry on the widget path.
+    const widgetBody = String(byUrl('/buttons')[1].init.body)
+    expect(widgetBody).toContain('action_button')
+    vi.unstubAllGlobals()
+  })
+
+  it('restoreDevice without lockedPages keeps the old device+assignments flow', async () => {
+    const calls: Array<{ url: string; init?: any }> = []
+    const localFetch = vi.fn(async (url: string, init?: any) => {
+      calls.push({ url: String(url), init })
+      return { ok: true, status: 200, json: async () => ({}) } as any
+    })
+    vi.stubGlobal('fetch', localFetch)
+    const store = useDevices(() => 'http://localhost:3001/api/v1')
+    await store.restoreDevice({
+      device: { id: 'br1', name: 'Browser', kind: 'browser', model: null, cols: null, rows: null, hw_path: null } as any,
+      assignments: [{ profileId: 'prof1', pageId: 'p1' }],
+    })
+    const urls = calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url.split('/api/v1')[1]}`)
+    expect(urls).toEqual(['POST /devices', 'PUT /profiles/prof1/assignments', 'GET /devices'])
+    vi.unstubAllGlobals()
   })
 })
