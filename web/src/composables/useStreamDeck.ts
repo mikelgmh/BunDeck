@@ -3397,9 +3397,15 @@ export function useStreamDeck() {
       const actionKey = dynamicActionKey(button, dynamicAction)
       if (dynamicActionsInFlight.has(actionKey)) continue
       const configuredInterval = Number(dynamicAction?.parameters?.updateInterval ?? dynamicAction?.parameters?.intervalMs)
+      // http.api-poll declares 5000-600000 ms: clamp hand-edited values to
+      // the schema range so a stale/foreign interval cannot hammer or stall
+      // the poller. Other actions keep their updateInterval behavior.
+      const clampedInterval = dynamicAction?.type === 'http.api-poll' && Number.isFinite(configuredInterval)
+        ? Math.min(600000, Math.max(5000, configuredInterval))
+        : configuredInterval
       const manifestInterval = actionTypeIndex.value.get(dynamicAction.type)?.pollMs
-      const base = (Number.isFinite(configuredInterval) && configuredInterval > 0
-        ? configuredInterval
+      const base = (Number.isFinite(clampedInterval) && (clampedInterval as number) > 0
+        ? clampedInterval
         : manifestInterval) || 1000
       const last = dynamicLastRun.get(position) ?? 0
       if (!isDynamicDue(now, last, base, isTunnel)) continue

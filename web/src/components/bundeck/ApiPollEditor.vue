@@ -13,7 +13,7 @@
         autocomplete="off"
         @input="setParam('url', ($event.target as HTMLInputElement).value)"
       />
-      <p class="bd-hint">JSON API URL to poll. Supports {{variables}}.</p>
+      <p class="bd-hint" v-pre>JSON API URL to poll. Supports {{variables}}.</p>
     </div>
 
     <div class="bd-fld">
@@ -46,7 +46,7 @@
         spellcheck="false"
         autocomplete="off"
       ></textarea>
-      <p class="bd-hint">Values support {{variables}}. Authorization values are never logged.</p>
+      <p class="bd-hint" v-pre>Values support {{variables}}. Authorization values are never logged.</p>
       <p v-if="jsonErr.headers" class="bd-hint">{{ jsonErr.headers }}</p>
     </div>
 
@@ -63,7 +63,7 @@
         spellcheck="false"
         autocomplete="off"
       ></textarea>
-      <p class="bd-hint">Query string parameters as JSON. Values support {{variables}}.</p>
+      <p class="bd-hint" v-pre>Query string parameters as JSON. Values support {{variables}}.</p>
       <p v-if="jsonErr.queryParams" class="bd-hint">{{ jsonErr.queryParams }}</p>
     </div>
 
@@ -80,7 +80,7 @@
         spellcheck="false"
         autocomplete="off"
       ></textarea>
-      <p class="bd-hint">Sent for POST/PUT/PATCH. An object is sent as JSON, text is sent raw. Supports {{variables}}.</p>
+      <p class="bd-hint" v-pre>Sent for POST/PUT/PATCH. An object is sent as JSON, text is sent raw. Supports {{variables}}.</p>
     </div>
 
     <div class="bd-r2">
@@ -117,7 +117,7 @@
 
     <div class="bd-fld">
       <span class="bd-lb">Mappings</span>
-      <p class="bd-hint">JSON paths to global variables, e.g. data[0].readings[0].glucose. Variables update live (titles {{var}} and looks).</p>
+      <p class="bd-hint" v-pre>JSON paths to global variables, e.g. data[0].readings[0].glucose. Variables update live (titles {{var}} and looks).</p>
       <div v-for="(m, i) in mappings" :key="i" class="bd-apipoll-map" :data-cy="`apipoll-mapping-${i}`">
         <input
           type="text"
@@ -205,6 +205,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { getTunnelToken, tunnelApiBase } from '../../composables/useTunnel'
+import { getStoredLanSession } from '../../utils/lanInvite'
 
 interface ApiPollMapping {
   path?: string
@@ -365,12 +366,21 @@ const leaves = computed<Leaf[]>(() => {
   try { return flattenJson(testResult.value.json) } catch { return [] }
 })
 
+const SUGGEST_RESERVED = new Set([
+  'y', 'o', 'no', 'and', 'or', 'not', 'true', 'false', 'verdadero', 'falso',
+  'hora', 'minuto', 'segundo', 'dia', 'perfil', 'pagina', 'vars',
+])
+
 function suggestVarName(path: string): string {
   const parts = String(path).split(/[.\[\]]+/).filter(Boolean)
   for (let i = parts.length - 1; i >= 0; i--) {
     let s = parts[i].replace(/["']/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
     if (/^[0-9]/.test(s)) s = `v_${s}`
-    if (s) return s.slice(0, 40)
+    if (!s) continue
+    // Reserved evaluator names are rejected by the daemon: prefix them so
+    // the suggestion is always usable as-is.
+    if (SUGGEST_RESERVED.has(s)) s = `v_${s}`
+    return s.slice(0, 40)
   }
   return 'apiValue'
 }
@@ -381,12 +391,13 @@ const addMappingFromLeaf = (leaf: Leaf) => {
   addMapping({ path: leaf.path, varName: suggestVarName(leaf.path), type: leaf.type })
 }
 
-/** Same base resolution as SchemaForm/apiRequest (tunnel-aware). */
+/** API v1 root with exactly one `/api/v1` suffix (the inspector passes a
+ *  base that already ends with it; the local fallback does not). */
 let cachedApiPort: number | null = null
 let cachedApiPortAt = 0
-const resolveApiBase = async (): Promise<string> => {
-  const explicit = String(props.apiBase ?? '').replace(/\/$/, '')
-  if (explicit) return explicit
+const resolveApiV1 = async (): Promise<string> => {
+  const explicit = String(props.apiBase ?? '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
+  if (explicit) return `${explicit}/api/v1`
   try {
     const tunnelToken = getTunnelToken()
     if (tunnelToken) return tunnelApiBase(tunnelToken)
@@ -408,7 +419,18 @@ const resolveApiBase = async (): Promise<string> => {
     } catch { /* fallback to canonical port */ }
   }
   const port = cachedApiPort ?? 3001
-  return `${window.location.protocol}//${window.location.hostname}:${port}`
+  return `${window.location.protocol}//${window.location.hostname}:${port}/api/v1`
+}
+
+/** Same LAN credential carrier as apiRequest: guests authenticate via the
+ *  stored bearer session (tunnel traffic already carries its session). */
+const lanAuthHeaders = (): Record<string, string> => {
+  try {
+    if (getTunnelToken()) return {}
+    const sess = getStoredLanSession()
+    if (sess) return { Authorization: `Bearer ${sess}` }
+  } catch { /* no session: anonymous loopback */ }
+  return {}
 }
 
 const testFetch = async () => {
@@ -416,10 +438,10 @@ const testFetch = async () => {
   testError.value = ''
   testResult.value = null
   try {
-    const base = await resolveApiBase()
-    const res = await fetch(`${base}/api/v1/actions/execute`, {
+    const base = await resolveApiV1()
+    const res = await fetch(`${base}/actions/execute`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...lanAuthHeaders() },
       body: JSON.stringify({
         action: { type: 'http.api-poll', parameters: { ...(props.modelValue ?? {}) } },
         context: { quiet: true, source: 'api-poll-editor-test' },
@@ -430,14 +452,20 @@ const testFetch = async () => {
     const result = payload?.result ?? payload?.data ?? payload
     if (payload?.success === false) throw new Error(typeof payload?.error === 'string' ? payload.error : 'Action failed')
     const status = typeof result?.status === 'number' ? result.status : null
-    // Re-fetch the raw body for the tree is not possible; rebuild from values is
-    // not lossless, so only show the tree when the daemon echoes JSON. The
-    // daemon returns values, not the raw payload; refetch raw via same URL is
-    // out of scope — show values as the tree instead.
-    const json = (result?.values && typeof result.values === 'object' && Object.keys(result.values).length > 0)
-      ? result.values
-      : result
-    testResult.value = { status, preview: JSON.stringify(result, null, 2), json }
+    // The suggestion tree must resolve against the SOURCE JSON, not the
+    // daemon's mapped values (paths are source paths). The daemon returns
+    // a truncated `preview` of the raw response body for exactly this.
+    const previewText = typeof result?.preview === 'string' ? result.preview : ''
+    let json: unknown = null
+    if (previewText) {
+      try { json = JSON.parse(previewText) } catch { json = null }
+    }
+    if (json === null || typeof json !== 'object') {
+      json = (result?.values && typeof result.values === 'object' && Object.keys(result.values).length > 0)
+        ? result.values
+        : result
+    }
+    testResult.value = { status, preview: previewText || JSON.stringify(result, null, 2), json }
     if (result?.httpOk === false) {
       testError.value = typeof result?.error === 'string' && result.error
         ? result.error

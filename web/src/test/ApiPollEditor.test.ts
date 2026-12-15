@@ -8,7 +8,8 @@ afterEach(() => {
 
 const baseProps = {
   modelValue: { url: 'https://api.example.com/status', method: 'GET', mappings: [] },
-  apiBase: 'http://localhost:3001',
+  // Real inspector prop shape (already ends with /api/v1).
+  apiBase: 'http://localhost:3001/api/v1',
 }
 
 describe('ApiPollEditor', () => {
@@ -38,10 +39,10 @@ describe('ApiPollEditor', () => {
     wrapper.unmount()
   })
 
-  it('test fetch shows leaf fields and clicking adds a suggested mapping', async () => {
+  it('test fetch uses the api base exactly once', async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
-        JSON.stringify({ result: { status: 200, ok: true, httpOk: true, values: { glucose: 123 }, state: 'ok' }, success: true }),
+        JSON.stringify({ result: { status: 200, ok: true, httpOk: true, values: {}, state: 'ok', preview: '{"v":1}' }, success: true }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
     )
@@ -52,16 +53,45 @@ describe('ApiPollEditor', () => {
     await wrapper.vm.$nextTick()
     expect(fetchMock).toHaveBeenCalledOnce()
     const [url, init] = fetchMock.mock.calls[0] as any[]
-    expect(String(url)).toContain('/api/v1/actions/execute')
+    expect(String(url)).toBe('http://localhost:3001/api/v1/actions/execute')
     expect(JSON.parse(init.body).action.type).toBe('http.api-poll')
+    wrapper.unmount()
+  })
+
+  it('test fetch builds the tree from the source preview, not mapped values', async () => {
+    const source = { data: [{ glucose: 123, and: true }] }
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          result: {
+            status: 200, ok: true, httpOk: true, state: 'ok',
+            values: { glucose: 123, v_and: true },
+            preview: JSON.stringify(source),
+          },
+          success: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(ApiPollEditor, { props: baseProps })
+    await wrapper.find('[data-cy="apipoll-test"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    await wrapper.vm.$nextTick()
     expect(wrapper.find('[data-cy="apipoll-result"]').exists()).toBe(true)
-    // The values object flattens to leaf `glucose`.
-    expect(wrapper.find('[data-cy="apipoll-leaf-glucose"]').exists()).toBe(true)
-    await wrapper.find('[data-cy="apipoll-leaf-glucose"]').trigger('click')
+    // Source paths, not value keys: data[0].glucose resolves on next poll.
+    expect(wrapper.find('[data-cy="apipoll-leaf-data[0].glucose"]').exists()).toBe(true)
+    await wrapper.find('[data-cy="apipoll-leaf-data[0].glucose"]').trigger('click')
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any
     expect(emitted.mappings ?? []).toEqual([
-      expect.objectContaining({ path: 'glucose', varName: 'glucose', type: 'numeric' }),
+      expect.objectContaining({ path: 'data[0].glucose', varName: 'glucose', type: 'numeric' }),
     ])
+    // Reserved evaluator names are prefixed so the suggestion stays usable.
+    await wrapper.find('[data-cy="apipoll-leaf-data[0].and"]').trigger('click')
+    const emitted2 = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emitted2.mappings ?? []).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'data[0].and', varName: 'v_and', type: 'bool' })]),
+    )
     wrapper.unmount()
   })
 

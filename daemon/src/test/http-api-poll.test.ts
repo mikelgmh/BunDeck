@@ -7,6 +7,7 @@ import {
     HttpPlugin,
     resolvePath,
     coerceType,
+    isValidMappingVarName,
     normalizeMappings,
     normalizeStringMap,
     buildUrlWithQuery,
@@ -80,6 +81,23 @@ describe('http.api-poll pure helpers', () => {
         expect(resolvePath(LEVELCAST_PAYLOAD, '')).toBeUndefined()
     })
 
+    it('resolvePath decodes single-quoted escapes', () => {
+        expect(resolvePath({ "a'b": 1 }, `['a\\'b']`)).toBe(1)
+        expect(resolvePath({ a: { 'b"c': 2 } }, `a["b\\"c"]`)).toBe(2)
+    })
+
+    it('isValidMappingVarName uses the shared store rules', () => {
+        expect(isValidMappingVarName('glucose')).toBe(true)
+        expect(isValidMappingVarName('glucose_2')).toBe(true)
+        expect(isValidMappingVarName('and')).toBe(false)
+        expect(isValidMappingVarName('true')).toBe(false)
+        expect(isValidMappingVarName('__proto__')).toBe(false)
+        expect(isValidMappingVarName('constructor')).toBe(false)
+        expect(isValidMappingVarName('has-dash')).toBe(false)
+        expect(isValidMappingVarName('')).toBe(false)
+        expect(isValidMappingVarName('9lives')).toBe(false)
+    })
+
     it('coerceType converts to bool/numeric/txt', () => {
         expect(coerceType(123, 'numeric')).toBe(123)
         expect(coerceType('123', 'numeric')).toBe(123)
@@ -107,17 +125,39 @@ describe('http.api-poll pure helpers', () => {
         })
     })
 
+    it('extractMappedValues skips absent paths (last value kept)', () => {
+        const mappings = normalizeMappings([
+            { path: 'v', varName: 'v', type: 'numeric' },
+            { path: 'missing.deep', varName: 'gone', type: 'txt' },
+        ])
+        // No 'missing' key: only the present mapping is returned, so the
+        // handler never resets 'gone' to the type default.
+        expect(extractMappedValues({ v: 7 }, mappings)).toEqual({ v: 7 })
+        // An explicit JSON null IS published (coerced to the declared type).
+        expect(extractMappedValues({ v: null }, [{ path: 'v', varName: 'v', type: 'txt' }])).toEqual({ v: '' })
+    })
+
     it('normalizeMappings skips invalid entries and accepts JSON strings', () => {
         expect(normalizeMappings([
             { path: 'a', varName: 'good', type: 'numeric' },
             { path: '', varName: 'bad', type: 'txt' },
             { path: 'a', varName: 'has-dash', type: 'txt' },
+            { path: 'a', varName: 'and', type: 'txt' },
+            { path: 'a', varName: '__proto__', type: 'txt' },
             null,
         ])).toEqual([{ path: 'a', varName: 'good', type: 'numeric' }])
         expect(normalizeMappings('[{"path":"a","varName":"x","type":"bool"}]')).toEqual([
             { path: 'a', varName: 'x', type: 'bool' },
         ])
         expect(normalizeMappings('not json')).toEqual([])
+    })
+
+    it('normalizeStringMap keeps __proto__ as an own key', () => {
+        const map = normalizeStringMap(JSON.parse('{"__proto__":"x","a":"b"}'))
+        expect(Object.prototype.hasOwnProperty.call(map, '__proto__')).toBe(true)
+        // Note: a plain '{"__proto__":"x"}' literal would set the prototype
+        // instead, so compare through JSON (own data properties on both sides).
+        expect(JSON.parse(JSON.stringify(map))).toEqual(JSON.parse('{"__proto__":"x","a":"b"}'))
     })
 
     it('normalizeStringMap / buildUrlWithQuery handle objects and JSON strings', () => {
@@ -141,6 +181,7 @@ describe('http.api-poll pure helpers', () => {
         expect(parseJsonSafe('nope').ok).toBe(false)
         expect(suggestVarName('data[0].readings[0].glucose')).toBe('glucose')
         expect(suggestVarName('[0]')).toBe('apiValue')
+        expect(suggestVarName('and')).toBe('v_and')
         expect(inferMappingType(true)).toBe('bool')
         expect(inferMappingType(1.5)).toBe('numeric')
         expect(inferMappingType('x')).toBe('txt')
@@ -161,8 +202,9 @@ describe('http.api-poll manifest', () => {
         for (const key of ['url', 'method', 'headers', 'queryParams', 'body', 'timeoutMs', 'intervalMs', 'mappings']) {
             expect(poll.schema.properties[key]).toBeDefined()
         }
+        // The per-request timeout stays within the runner default deadline.
         expect(poll.schema.properties.timeoutMs.minimum).toBe(500)
-        expect(poll.schema.properties.timeoutMs.maximum).toBe(60000)
+        expect(poll.schema.properties.timeoutMs.maximum).toBe(30000)
         expect(poll.schema.properties.intervalMs.minimum).toBe(5000)
         expect(poll.schema.properties.intervalMs.maximum).toBe(600000)
         expect(plugin.getActionHandlers().has('api-poll')).toBe(true)
@@ -194,6 +236,8 @@ describe('http.api-poll handler', () => {
         expect(res.ok).toBe(true)
         expect(res.httpOk).toBe(true)
         expect(res.values).toEqual({ glucose: 123, glucoseTrend: 'up' })
+        expect(typeof res.preview).toBe('string')
+        expect(res.preview).toContain('glucose')
         expect(getVariableStore().get('glucose')?.value).toBe(123)
         expect(getVariableStore().get('glucoseTrend')?.value).toBe('up')
         // Authorization values are never logged.
@@ -218,6 +262,49 @@ describe('http.api-poll handler', () => {
         expect(JSON.parse(seen[0].body)).toEqual({ v: 1 })
         expect(JSON.stringify(logs)).not.toContain('secret-1')
         expect(store.get('v1')?.value).toBe(1)
+    })
+
+    it('interpolates variables nested inside JSON bodies', async () => {
+        const { plugin } = makePlugin()
+        const store = getVariableStore()
+        await store.set('token', 'abc', { type: 'text' })
+        const seen = stubFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+        await plugin.getActionHandlers().get('api-poll')!({
+            url: 'https://api.example.com/s',
+            method: 'POST',
+            body: { nested: { token: '{{token}}', n: 2 }, list: ['{{token}}'] },
+            mappings: [],
+        }, {})
+        expect(JSON.parse(seen[0].body)).toEqual({ nested: { token: 'abc', n: 2 }, list: ['abc'] })
+    })
+
+    it('reports the stored value when the mapping type conflicts', async () => {
+        const { plugin } = makePlugin()
+        const store = getVariableStore()
+        await store.set('v', 0, { type: 'numeric' })
+        stubFetch(() => new Response(JSON.stringify({ v: 'up' }), { status: 200 }))
+        const res = await plugin.getActionHandlers().get('api-poll')!({
+            url: 'https://api.example.com/s',
+            mappings: [{ path: 'v', varName: 'v', type: 'txt' }],
+        }, {})
+        // The store keeps its numeric type: values reflects what was published.
+        expect(store.get('v')?.value).toBe(0)
+        expect(res.values).toEqual({ v: 0 })
+    })
+
+    it('warns about dropped mappings', async () => {
+        const { plugin, logs } = makePlugin()
+        stubFetch(() => new Response(JSON.stringify({ v: 1 }), { status: 200 }))
+        await plugin.getActionHandlers().get('api-poll')!({
+            url: 'https://api.example.com/s',
+            mappings: [
+                { path: 'v', varName: 'v', type: 'numeric' },
+                { path: '', varName: 'bad', type: 'txt' },
+                { path: 'v', varName: 'and', type: 'txt' },
+            ],
+        }, {})
+        expect(logs.some((l) => l.level === 'warn' && /mapping.*ignored/i.test(l.message))).toBe(true)
+        expect(getVariableStore().get('v')?.value).toBe(1)
     })
 
     it('rejects non-http(s) URLs', async () => {

@@ -7,6 +7,7 @@
 
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
 import { getVariableStore } from '../variables/store'
+import { validateVarName } from '../variables/types'
 
 export interface PluginContext {
     log: (level: string, message: string, meta?: any) => void
@@ -23,13 +24,13 @@ const POLL_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
 
 export const API_POLL_DEFAULT_TIMEOUT_MS = 15000
+export const API_POLL_PREVIEW_MAX_CHARS = 20000
 export const API_POLL_DEFAULT_INTERVAL_MS = 60000
 export const API_POLL_MIN_TIMEOUT_MS = 500
-export const API_POLL_MAX_TIMEOUT_MS = 60000
+export const API_POLL_MAX_TIMEOUT_MS = 30000
 export const API_POLL_MIN_INTERVAL_MS = 5000
 export const API_POLL_MAX_INTERVAL_MS = 600000
 
-const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const VAR_NAME_MAX = 40
 
 export type ApiPollVarType = 'bool' | 'numeric' | 'txt'
@@ -53,7 +54,9 @@ export function parsePathTokens(path: string): Array<string | number> {
                 try {
                     s = JSON.parse(`${quote}${s}${quote}`)
                 } catch {
-                    // keep raw inner text when unescaping fails
+                    // single-quoted escapes (e.g. ['a\'b']) are not valid
+                    // JSON, so unescape backslash sequences manually
+                    s = s.replace(/\\(.)/g, '$1')
                 }
                 out.push(s)
             }
@@ -132,12 +135,19 @@ export function varStoreTypeFor(type: string): 'bool' | 'numeric' | 'text' {
     return 'text'
 }
 
-/** Validate a mapping varName (dotless, validator-compatible). Pure. */
+const DUNDER_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/** Validate a mapping varName with the shared VariableStore rules. Pure. */
 export function isValidMappingVarName(name: unknown): boolean {
     if (typeof name !== 'string') return false
     const s = name.trim()
-    if (s.length === 0 || s.length > VAR_NAME_MAX) return false
-    return VAR_NAME_RE.test(s)
+    if (DUNDER_KEYS.has(s)) return false
+    try {
+        validateVarName(s)
+        return true
+    } catch {
+        return false
+    }
 }
 
 /** Normalize a mapping entry; returns null when unusable. Pure. */
@@ -177,18 +187,21 @@ export function normalizeMappings(input: unknown): Array<{ path: string; varName
 
 /** Accept an object or a JSON string of string key-values. Pure. */
 export function normalizeStringMap(input: unknown): Record<string, string> {
+    const empty = (): Record<string, string> => Object.create(null)
     let obj: unknown = input
     if (typeof obj === 'string') {
         const s = obj.trim()
-        if (!s) return {}
+        if (!s) return empty()
         try {
             obj = JSON.parse(s)
         } catch {
-            return {}
+            return empty()
         }
     }
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {}
-    const out: Record<string, string> = {}
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return empty()
+    // Null-prototype: user-supplied keys such as __proto__ must survive
+    // as own properties instead of hitting Object.prototype setters.
+    const out: Record<string, string> = empty()
     for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
         if (v === undefined || v === null) continue
         out[String(k)] = typeof v === 'string' ? v : String(v)
@@ -209,7 +222,7 @@ export function buildUrlWithQuery(url: string, queryParams: unknown): string {
 /** Copy of headers with secret values redacted for logs. Pure. */
 export function sanitizeHeadersForLog(headers: unknown): Record<string, string> {
     const map = normalizeStringMap(headers)
-    const out: Record<string, string> = {}
+    const out: Record<string, string> = Object.create(null)
     for (const [k, v] of Object.entries(map)) {
         if (k.toLowerCase() === 'authorization') out[k] = '[redacted]'
         else out[k] = v
@@ -226,17 +239,29 @@ export function parseJsonSafe(text: string): { ok: boolean; data?: unknown; erro
     }
 }
 
-/** Apply mappings to a parsed JSON payload. Pure (no store writes). */
+/**
+ * Apply mappings to a parsed JSON payload. Pure (no store writes).
+ * Mappings whose path is absent (undefined) are SKIPPED so the previously
+ * published global value is retained; an explicit JSON null IS published
+ * (coerced to the declared type).
+ */
 export function extractMappedValues(
     payload: unknown,
     mappings: Array<{ path: string; varName: string; type: ApiPollVarType }>,
 ): Record<string, boolean | number | string> {
     const values: Record<string, boolean | number | string> = {}
     for (const m of mappings) {
-        values[m.varName] = coerceType(resolvePath(payload, m.path), m.type)
+        const raw = resolvePath(payload, m.path)
+        if (raw === undefined) continue
+        values[m.varName] = coerceType(raw, m.type)
     }
     return values
 }
+
+const SUGGEST_RESERVED = new Set([
+    'y', 'o', 'no', 'and', 'or', 'not', 'true', 'false', 'verdadero', 'falso',
+    'hora', 'minuto', 'segundo', 'dia', 'perfil', 'pagina', 'vars',
+])
 
 /** Suggest a variable name from a path's last segment. Pure. */
 export function suggestVarName(path: string): string {
@@ -246,7 +271,11 @@ export function suggestVarName(path: string): string {
         if (typeof t === 'string' && t.trim()) {
             let s = t.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
             if (/^[0-9]/.test(s)) s = `v_${s}`
-            if (s) return s.slice(0, VAR_NAME_MAX)
+            if (!s) continue
+            // The VariableStore rejects reserved names: prefix them so the
+            // suggestion is always usable as-is.
+            if (SUGGEST_RESERVED.has(s)) s = `v_${s}`
+            return s.slice(0, VAR_NAME_MAX)
         }
     }
     return 'apiValue'
@@ -439,9 +468,9 @@ export class HttpPlugin {
                                 description: 'Per-request timeout in ms (500-60000, default 15000)',
                                 default: API_POLL_DEFAULT_TIMEOUT_MS,
                                 minimum: 500,
-                                maximum: 60000,
-                                ui: { component: 'input', type: 'number', min: 500, max: 60000, placeholder: '15000' },
-                                i18n: { es: { title: 'Tiempo límite (ms)', description: 'Timeout por petición en ms (500-60000, por defecto 15000)', placeholder: '15000' }, en: { title: 'Timeout (ms)', description: 'Per-request timeout in ms (500-60000, default 15000)', placeholder: '15000' } },
+                                maximum: 30000,
+                                ui: { component: 'input', type: 'number', min: 500, max: 30000, placeholder: '15000' },
+                                i18n: { es: { title: 'Tiempo límite (ms)', description: 'Timeout por petición en ms (500-30000, por defecto 15000; el ejecutor responde a los 30 s)', placeholder: '15000' }, en: { title: 'Timeout (ms)', description: 'Per-request timeout in ms (500-30000, default 15000; the runner answers at 30 s)', placeholder: '15000' } },
                             },
                             intervalMs: {
                                 type: 'number',
@@ -460,7 +489,7 @@ export class HttpPlugin {
                                 default: [],
                                 items: { type: 'object' },
                                 ui: { component: 'textarea', placeholder: '[{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]', rows: 5 },
-                                i18n: { es: { title: 'Mapeos', description: 'Rutas JSON a variables globales, p. ej. [{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]. Tipos: bool, numeric, txt. Las variables se actualizan en vivo (títulos {{var}} y aspectos).', placeholder: '[{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]' }, en: { title: 'Mappings', description: 'JSON paths to global variables, e.g. [{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]. Types: bool, numeric, txt. Variables update live (titles {{var}} and looks).', placeholder: '[{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]' } },
+                                i18n: { es: { title: 'Mapeos', description: 'Rutas JSON a variables globales, p. ej. [{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]. Tipos: bool, numeric, txt. Las variables se actualizan en vivo (títulos {{var}} y aspectos). Los campos ausentes se omiten (se conserva el último valor).', placeholder: '[{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]' }, en: { title: 'Mappings', description: 'JSON paths to global variables, e.g. [{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]. Types: bool, numeric, txt. Variables update live (titles {{var}} and looks). Absent fields are skipped (last value kept).', placeholder: '[{"path":"data[0].glucose","varName":"glucose","type":"numeric"}]' } },
                             },
                         },
                         required: ['url']
@@ -483,6 +512,36 @@ export class HttpPlugin {
         } catch {
             return value
         }
+    }
+
+    /**
+     * Recursively interpolate {{variables}} in string leaves of JSON bodies.
+     * Unknown names stay intact (renderLenient), so Home Assistant Jinja
+     * templates and other literal {{}} survive; only known daemon
+     * variables are substituted. Non-string values pass through untouched.
+     */
+    private deepInterpolate(value: unknown): unknown {
+        if (typeof value === 'string') {
+            return value.includes('{{') ? this.renderLenient(value) : value
+        }
+        if (Array.isArray(value)) return value.map((v) => this.deepInterpolate(v))
+        if (value && typeof value === 'object') {
+            const out: Record<string, unknown> = Object.create(null)
+            for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+                out[k] = this.deepInterpolate(v)
+            }
+            return out
+        }
+        return value
+    }
+
+    /** Encode a body param: objects as JSON (interpolated), strings as-is. */
+    private encodeBody(rawBody: unknown): string | undefined {
+        if (!rawBody) return undefined
+        if (typeof rawBody === 'string') {
+            return rawBody.includes('{{') ? this.renderLenient(rawBody) : rawBody
+        }
+        return JSON.stringify(this.deepInterpolate(rawBody))
     }
 
     private interpolateStringMap(input: unknown): Record<string, string> {
@@ -534,18 +593,15 @@ export class HttpPlugin {
         const controller = new AbortController()
         const timer = setTimeout(() => controller.abort(), timeout)
         try {
-            let body: string | undefined
-            if (rawBody !== undefined && rawBody !== null && rawBody !== '') {
-                if (typeof rawBody === 'string') {
-                    body = rawBody.includes('{{') ? this.renderLenient(rawBody) : rawBody
-                } else {
-                    body = JSON.stringify(rawBody)
-                }
-            }
+            // Legacy serialization (unchanged behavior): any provided body
+            // is sent on any method, JSON-encoded (so a string body goes
+            // quoted). Nested {{variables}} in objects are interpolated;
+            // unknown names stay intact for Jinja-style templates.
+            const body = rawBody ? JSON.stringify(this.deepInterpolate(rawBody)) : undefined
             const response = await fetch(finalUrl, {
                 method: upperMethod,
                 headers,
-                body: body !== undefined && ['POST', 'PUT', 'PATCH'].includes(upperMethod) ? body : undefined,
+                body,
                 signal: controller.signal
             })
 
@@ -619,6 +675,9 @@ export class HttpPlugin {
         const timeout = Math.min(Math.max(Number(timeoutMs) || API_POLL_DEFAULT_TIMEOUT_MS, API_POLL_MIN_TIMEOUT_MS), API_POLL_MAX_TIMEOUT_MS)
         const interval = Math.min(Math.max(Number(intervalMs) || API_POLL_DEFAULT_INTERVAL_MS, API_POLL_MIN_INTERVAL_MS), API_POLL_MAX_INTERVAL_MS)
         const mappings = normalizeMappings(rawMappings)
+        if (Array.isArray(rawMappings) && rawMappings.length > mappings.length) {
+            this.context.log('warn', `HTTP API poll: ${rawMappings.length - mappings.length} mapping(s) ignored (each needs a JSON path and a valid, non-reserved global variable name)`, {})
+        }
 
         this.context.log('info', `Polling HTTP API: ${upperMethod} ${parsed.hostname}${parsed.pathname}`, {
             headers: sanitizeHeadersForLog(headers),
@@ -628,14 +687,7 @@ export class HttpPlugin {
         const controller = new AbortController()
         const timer = setTimeout(() => controller.abort(), timeout)
         try {
-            let body: string | undefined
-            if (rawBody !== undefined && rawBody !== null && rawBody !== '') {
-                if (typeof rawBody === 'string') {
-                    body = rawBody.includes('{{') ? this.renderLenient(rawBody) : rawBody
-                } else {
-                    body = JSON.stringify(rawBody)
-                }
-            }
+            const body = this.encodeBody(rawBody)
             const response = await fetch(finalUrl, {
                 method: upperMethod,
                 headers,
@@ -663,30 +715,32 @@ export class HttpPlugin {
                 })
                 return { status, ok: false, httpOk: false, values: {}, intervalMs: interval, state: 'error', error: 'Response is not JSON' }
             }
-            const values = extractMappedValues(parsedJson.data, mappings)
+            const extracted = extractMappedValues(parsedJson.data, mappings)
             // Publish live (global scope) so {{var}} titles and looks[] follow.
             // Best-effort per variable: one bad name never blocks the rest.
+            // The declared mapping type applies to NEW variables; existing
+            // ones keep their stored type, so values are read BACK from the
+            // store to never report a value that differs from the published one.
+            let values: Record<string, boolean | number | string> = { ...extracted }
             try {
                 const store = getVariableStore()
+                const published: Record<string, boolean | number | string> = {}
                 for (const m of mappings) {
                     try {
-                        const v = values[m.varName]
+                        const v = extracted[m.varName]
                         if (v === undefined) continue
-                        const existing = store.get(m.varName, 'global', '')
-                        if (existing) {
-                            await store.set(m.varName, v, { scope: 'global', scopeId: '', source: 'action:http.api-poll' })
-                        } else {
-                            await store.set(m.varName, v, { scope: 'global', scopeId: '', type: varStoreTypeFor(m.type), source: 'action:http.api-poll' })
-                        }
+                        const updated = await store.set(m.varName, v, { scope: 'global', scopeId: '', type: varStoreTypeFor(m.type), source: 'action:http.api-poll' })
+                        published[m.varName] = updated.value as boolean | number | string
                     } catch {
                         // best-effort per variable
                     }
                 }
+                values = published
             } catch {
-                // store unavailable (tests with stubbed handlers): values still returned
+                // store unavailable (tests with stubbed handlers): extracted values still returned
             }
             this.context.log('info', `HTTP API poll completed: ${upperMethod} ${parsed.hostname}${parsed.pathname}`, { status, vars: Object.keys(values).length })
-            return { status, ok: true, httpOk: true, values, intervalMs: interval, state: 'ok' }
+            return { status, ok: true, httpOk: true, values, intervalMs: interval, state: 'ok', preview: text.slice(0, API_POLL_PREVIEW_MAX_CHARS) }
         } catch (error: any) {
             if (error?.name === 'AbortError') {
                 this.context.log('error', `HTTP API poll timed out after ${timeout} ms: ${upperMethod} ${parsed.hostname}`, {})

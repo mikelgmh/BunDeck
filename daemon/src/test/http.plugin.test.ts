@@ -85,6 +85,29 @@ describe('HttpPlugin', () => {
         expect(seen[0].method).toBe('GET')
     })
 
+    it('body string legacy: se envía como JSON entrecomillado', async () => {
+        const { plugin } = makePlugin()
+        const seen = stubFetch(() => new Response('{}', { status: 200 }))
+        await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/items',
+            method: 'POST',
+            body: 'hello',
+        }, {})
+        expect(seen[0].body).toBe('"hello"')
+    })
+
+    it('DELETE conserva el body (comportamiento legacy)', async () => {
+        const { plugin } = makePlugin()
+        const seen = stubFetch(() => new Response('{}', { status: 200 }))
+        await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/items/1',
+            method: 'DELETE',
+            body: { id: 1 },
+        }, {})
+        expect(seen[0].method).toBe('DELETE')
+        expect(JSON.parse(seen[0].body)).toEqual({ id: 1 })
+    })
+
     it('exige url', async () => {
         const { plugin } = makePlugin()
         stubFetch(() => new Response('ok'))
