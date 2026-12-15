@@ -1432,6 +1432,18 @@ export class PluginLoader {
         } catch { /* noop */ }
       }
     }
+    // Discord: reconnect the voice watcher with the new token/settings.
+    // Best-effort: never breaks saving settings.
+    if (canonicalId === 'discord') {
+      try {
+        const mod = require('./plugins/discord-voice-watcher') as typeof import('./plugins/discord-voice-watcher');
+        void mod.discordVoiceWatcher?.restart?.().catch(() => {});
+      } catch {
+        try {
+          void (globalThis as any).__bundeckDiscordVoiceWatcher?.restart?.()?.catch?.(() => {});
+        } catch { /* noop */ }
+      }
+    }
     return this.db.getPluginSettings(canonicalId);
   }
 
