@@ -228,6 +228,41 @@ describe('obs watcher handshake', () => {
   })
 })
 
+describe('obs auth construction (obs-websocket v5 protocol pin)', () => {
+  test('matches the protocol fixed vectors exactly', () => {
+    // Pinned wire values: base64(sha256(challenge + base64(sha256(password + salt)))).
+    // Any construction change (order, encoding, hash) breaks OBS auth, so these
+    // must fail loudly instead of silently sending a wrong Identify payload.
+    expect(obsComputeAuth('secret', 'salt123', 'chal123')).toBe('QOyvU5/lS/V5IX2MorKxlUeWJkueNO3wyVwR8ciwiXQ=')
+    expect(obsComputeAuth('obs-password', 'somesalt==', 'somechallenge==')).toBe(
+      'aUMsmbgv0dXBb3psB/UQnFVLR6axqGdZArMHxLZowhg=',
+    )
+  })
+
+  test('follows the mandated two-step construction step by step', async () => {
+    const { createHash } = await import('node:crypto')
+    const password = 'secret'
+    const salt = 'salt123'
+    const challenge = 'chal123'
+    // Step 1 of the protocol: base64 secret from password + salt.
+    const secret = createHash('sha256').update(password + salt).digest('base64')
+    expect(secret).toBe('JlNehE1ySMNAV1WZ9o08tgy1Xxca9j4SDKUC2uTAoRQ=')
+    // Step 2 of the protocol: base64 auth from secret + challenge.
+    expect(createHash('sha256').update(secret + challenge).digest('base64')).toBe(
+      obsComputeAuth(password, salt, challenge),
+    )
+  })
+
+  test('binds every input: password, salt and challenge all affect the output', () => {
+    const base = obsComputeAuth('secret', 'salt123', 'chal123')
+    expect(obsComputeAuth('other', 'salt123', 'chal123')).not.toBe(base)
+    expect(obsComputeAuth('secret', 'other', 'chal123')).not.toBe(base)
+    expect(obsComputeAuth('secret', 'salt123', 'other')).not.toBe(base)
+    // Order matters: secret + challenge is not challenge + secret.
+    expect(obsComputeAuth('salt123', 'secret', 'chal123')).not.toBe(base)
+  })
+})
+
 describe('obs watcher events and diff-publish', () => {
   async function connected(s: Setup): Promise<FakeSocket> {
     await s.watcher.start((s as any).db)
