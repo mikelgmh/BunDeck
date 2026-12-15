@@ -1,3 +1,39 @@
+# [1.58.0](https://github.com/mikelgmh/BunDeck/compare/v1.57.0...v1.58.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **exposed:** publish real press-time state for net, wled, shelly, nanoleaf, push-to-talk ([ad363f8](https://github.com/mikelgmh/BunDeck/commit/ad363f8c2603fe5f3b717ffb0dad82d4c0c5bb77))
+* live verification findings for real VPN support ([74e4887](https://github.com/mikelgmh/BunDeck/commit/74e488787b5a2b3faa136db2ff0f11bdad1f6cb2))
+* **review:** address CodeRabbit findings on http.api-poll ([29dfa76](https://github.com/mikelgmh/BunDeck/commit/29dfa769be4033ae3c04463bf93d9472fb1e353f))
+* **review:** address live-sync review findings ([6d1a3cf](https://github.com/mikelgmh/BunDeck/commit/6d1a3cf60b37eec5c74d4767a9c01fdf56b5b0bd))
+* **security:** make OBS auth CodeQL suppression durable ([56ea672](https://github.com/mikelgmh/BunDeck/commit/56ea672c5ae4f28d94276f67042beb3dabf92a9e))
+* **security:** suppress CodeQL false positive on protocol-mandated OBS auth hash ([e3a9a07](https://github.com/mikelgmh/BunDeck/commit/e3a9a076a5aa5ed109a8ec712f35070b201eb77d))
+* **security:** use own-line CodeQL suppressions for protocol-mandated OBS auth hash ([5327f0f](https://github.com/mikelgmh/BunDeck/commit/5327f0f0de2a154194708ee762f9bc670b03904b))
+* **test:** align focus-lock e2e pactl mock with asserted volume ([02b8b33](https://github.com/mikelgmh/BunDeck/commit/02b8b33c6a16456d543d686ee52bc63755a0ed2d))
+* **test:** make VPN tests hermetic via platform seam in NetPlugin ([e49cd93](https://github.com/mikelgmh/BunDeck/commit/e49cd934a1c22731e47bd964996a255e6bc64985))
+* **web:** English comment in VolumeRange live-sync block ([c4fe760](https://github.com/mikelgmh/BunDeck/commit/c4fe7607ee34838e35d48d218c88207381031a72))
+* **web:** simplify api-poll JSON path builder, drop dead mappings hint ([9e41983](https://github.com/mikelgmh/BunDeck/commit/9e41983a4d840d9cc7df7c47a0463b3ef060488c))
+* **web:** sync package-lock with swiper 14.5.0 ([3eec1ad](https://github.com/mikelgmh/BunDeck/commit/3eec1ad343a149fc1cee9213f86d847d7f0c1330))
+
+
+### Features
+
+* **audio:** per-window volume with focus-lock ([#78](https://github.com/mikelgmh/BunDeck/issues/78)) ([0204b65](https://github.com/mikelgmh/BunDeck/commit/0204b657308c41d26c6ddac6a5ab120d4cea7054))
+* **daemon:** live external-state sync for audio (HA-watcher style) ([e3ab3d6](https://github.com/mikelgmh/BunDeck/commit/e3ab3d66a263e1de42b3083357e10f12918fd893))
+* **discord:** live-sync voice buttons with Discord app mutes ([f663af6](https://github.com/mikelgmh/BunDeck/commit/f663af66faf770d1e1391c863c355eda9309f86d))
+* **http:** generic HTTP API poll action with JSON-to-variable mapping ([98757cd](https://github.com/mikelgmh/BunDeck/commit/98757cd63dcd887397fca529d65ee9303a144855))
+* **lan:** require host approval for QR/link invites ([282a189](https://github.com/mikelgmh/BunDeck/commit/282a1898fa5e999cfe9e68e8d91af9709971db7e))
+* **net:** live external-state sync for wifi/bluetooth/vpn radio ([d2dc7f5](https://github.com/mikelgmh/BunDeck/commit/d2dc7f502c7c6889ba990950103b46b26deb9261))
+* **obs:** event-subscription watcher for live stream/record/mute sync ([92ceb22](https://github.com/mikelgmh/BunDeck/commit/92ceb2201d5e8718c98deb8edd4adf78ee2f77a7))
+* real VPN support with discovery and conditional status ([2104ef1](https://github.com/mikelgmh/BunDeck/commit/2104ef1961df0c191e1a50aab210eea0db256492))
+* **smarthome:** LAN watchers so buttons follow physical-switch and vendor-app changes ([5b39204](https://github.com/mikelgmh/BunDeck/commit/5b3920481236fe216f33ede1c5901ca9b2daeaef))
+* **watcher:** live-sync multimediaPlaying from OS transport state ([28893a2](https://github.com/mikelgmh/BunDeck/commit/28893a2b1acb77d262dc57b247e916bf86e417b3))
+* **watcher:** live-sync screen brightness from OS Fn-key changes ([719c394](https://github.com/mikelgmh/BunDeck/commit/719c394a1c8ea29c951796390c9d078347e6b3a3)), closes [#5](https://github.com/mikelgmh/BunDeck/issues/5)
+* **web:** live audio state in buttons and volume widget ([d22778d](https://github.com/mikelgmh/BunDeck/commit/d22778d10c94017d781709faa97fb9e33d78d834))
+* **web:** per-action conditional defaults with auto-seed provenance ([88e09d9](https://github.com/mikelgmh/BunDeck/commit/88e09d959535c023f1b1d976355678bec65e9689))
+* **web:** replace press-kinds overflow pager with Swiper ([a760668](https://github.com/mikelgmh/BunDeck/commit/a7606686974dba08b3c3b89513428e7b0c3ab3c5))
+
 # [1.57.0](https://github.com/mikelgmh/BunDeck/compare/v1.56.0...v1.57.0) (2026-12-14)
 
 
