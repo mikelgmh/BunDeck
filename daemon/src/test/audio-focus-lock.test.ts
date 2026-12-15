@@ -479,7 +479,7 @@ describe('e2e: lock -> volume locked -> unlock -> master (real plugin + real ext
     const { ctx, settings } = ctxWithStore()
     const seen: string[][] = []
     const sessions = [{ app: 'game.exe', title: 'Game', id: '7' }]
-    const { run } = makeRun({ sessions, seen })
+    const { run } = makeRun({ sessions, seen, pactlVolume: '70' })
     const plugin = new FakeMixer(ctx, run as any)
     const h = handlersOf(plugin)
     const storeLike = {
