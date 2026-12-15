@@ -6,6 +6,7 @@
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
+import { parseNetshInterfaceEnabled } from './net-radio-provider'
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
 
 export interface PluginContext {
@@ -295,7 +296,10 @@ export class NetPlugin {
     private async winWifiEnabled(iface: string): Promise<boolean> {
         const r = await this.run(['netsh', 'interface', 'show', 'interface', `name="${iface}"`])
         this.checkOk(r, 'consultar el WiFi')
-        return /enabled|habilitado|connected|conectado/i.test(r.stdout)
+        // Admin-State parsing lives in the provider so press-time status and
+        // the live watcher agree (`Disabled` contains `enabled`: a naive
+        // substring test reads a disabled interface as enabled).
+        return parseNetshInterfaceEnabled(r.stdout)
     }
 
     private async linuxWifi(state: string): Promise<any> {

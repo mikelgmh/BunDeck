@@ -328,6 +328,39 @@ class BunDeckDaemon {
         console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
       }
 
+      // Net radio live-state watcher (HA-watcher style): WiFi, Bluetooth and
+      // VPN switches follow external OS changes (settings app, hardware
+      // switch). Poll-based on all OSes (see net-radio-provider.ts matrix);
+      // publishes through the same VariableStore → `variable.changed` path.
+      // Idle with zero cost when no net button exists. Best-effort: never
+      // breaks boot.
+      try {
+        const { netRadioWatcher } = await import('./plugins/net-radio-watcher');
+        (globalThis as any).__bundeckNetWatcher = netRadioWatcher;
+        const dbForNet = new DatabaseService();
+        await netRadioWatcher.start(dbForNet, {
+          // Lets the watcher converge when a press wrote the variable
+          // without the OS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const nst = netRadioWatcher.getStatus();
+        console.log(
+          nst.trackedWifi || nst.trackedBluetooth || nst.trackedVpn
+            ? `✓ Net radio watcher started (wifi:${nst.trackedWifi} bluetooth:${nst.trackedBluetooth} vpn:${nst.trackedVpn})`
+            : '○ Net radio watcher idle (no net buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Net radio watcher failed to start (buttons stay press-only):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
