@@ -118,8 +118,9 @@ export function obsReconnectDelayMs(retry: number): number {
  * function is a false positive (accepted risk, protocol-mandated).
  */
 export function obsComputeAuth(password: string, salt: string, challenge: string): string {
-  const secret = createHash('sha256').update(password + salt).digest('base64') // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
-  return createHash('sha256').update(secret + challenge).digest('base64') // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
+  // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
+  const secret = createHash('sha256').update(password + salt).digest('base64')
+  return createHash('sha256').update(secret + challenge).digest('base64')
 }
 
 /** Buttons using OBS live state: streaming/recording tracked globally, mute per source. */
