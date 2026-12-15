@@ -164,7 +164,6 @@
       <button type="button" class="bd-btn bd-wide" data-cy="apipoll-add-mapping" @click="addMapping()">
         + Add mapping
       </button>
-      <p v-if="mappingsJsonError" class="bd-hint">{{ mappingsJsonError }}</p>
     </div>
 
     <div class="bd-fld">
@@ -283,10 +282,7 @@ const mappings = computed<ApiPollMapping[]>(() => {
   return []
 })
 
-const mappingsJsonError = ref('')
-
 const writeMappings = (list: ApiPollMapping[]) => {
-  mappingsJsonError.value = ''
   setParam('mappings', list)
 }
 
@@ -351,8 +347,8 @@ function flattenJson(root: unknown): Leaf[] {
     }
     if (node !== null && typeof node === 'object') {
       for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-        const seg = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? (path ? `.${k}` : k) : `${path}["${k}"]`
-        const p = path ? `${path}${seg.startsWith('[') ? seg : seg}` : seg.replace(/^\./, '')
+        const seg = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? (path ? `.${k}` : k) : `["${k}"]`
+        const p = path ? `${path}${seg}` : seg.replace(/^\./, '')
         if (v !== null && typeof v === 'object') walk(v, p, depth + 1)
         else if (out.length < MAX_LEAVES) out.push({ path: p, type: inferType(v), preview: leafPreview(v), value: v })
       }
