@@ -36,6 +36,7 @@ import { NanoleafPlugin } from '../plugins/nanoleaf.plugin';
 import { NetPlugin } from '../plugins/net.plugin';
 import { PushToTalkPlugin } from '../plugins/push-to-talk.plugin';
 import { HomeAssistantPlugin } from '../plugins/homeassistant.plugin';
+import { DisplayPlugin } from '../plugins/display.plugin';
 
 function stubCtx() {
   const settings = new Map<string, string>();
@@ -84,6 +85,7 @@ describe('contract: manifest ↔ EXPOSED_ACTION_VARS', () => {
       ...manifestVars(new NetPlugin(stubCtx() as any)),
       ...manifestVars(new PushToTalkPlugin(stubCtx() as any)),
       ...manifestVars(new HomeAssistantPlugin(stubCtx() as any)),
+      ...manifestVars(new DisplayPlugin(stubCtx() as any)),
     };
     for (const [action, decls] of Object.entries(EXPOSED_ACTION_VARS)) {
       expect(decls.length).toBeGreaterThan(0);

@@ -39,6 +39,8 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaVolume', type: 'numeric', action: 'multimedia.multimedia' },
   ],
+  'display.brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.brightness' }],
+  'display.get-brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.get-brightness' }],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
   'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
   'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],

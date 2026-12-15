@@ -57,7 +57,7 @@ describe('manifiestos P0', () => {
         ]
         const expected: Record<string, string[]> = {
             'system-power': ['power'],
-            'display': ['brightness', 'night-light', 'screens-off', 'display-switch', 'input-source'],
+            'display': ['brightness', 'get-brightness', 'night-light', 'screens-off', 'display-switch', 'input-source'],
             'net': ['wifi', 'bluetooth', 'vpn', 'wake', 'ping'],
             'push-to-talk': ['mute', 'talk'],
         }
@@ -90,12 +90,12 @@ describe('manifiestos P0', () => {
 // ---------- ActionRunner ----------
 
 describe('cableado con ActionRunner', () => {
-    test('registra las 13 acciones nuevas', () => {
+    test('registra las 14 acciones nuevas', () => {
         const runner = new ActionRunner({} as any)
         try {
             for (const type of [
                 'system-power.power',
-                'display.brightness', 'display.night-light', 'display.screens-off', 'display.display-switch', 'display.input-source',
+                'display.brightness', 'display.get-brightness', 'display.night-light', 'display.screens-off', 'display.display-switch', 'display.input-source',
                 'net.wifi', 'net.bluetooth', 'net.vpn', 'net.wake', 'net.ping',
                 'push-to-talk.mute', 'push-to-talk.talk',
             ]) {

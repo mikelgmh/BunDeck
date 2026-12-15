@@ -289,6 +289,36 @@ class BunDeckDaemon {
         console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
       }
 
+      // Brightness live-state watcher (same HA-watcher style): screen
+      // brightness follows external Fn-key / OS-slider changes. Poll-based
+      // (see brightness-state-provider.ts matrix); publishes through the
+      // same VariableStore → `variable.changed` path. Idle with zero cost
+      // when no brightness button exists. Best-effort: never breaks boot.
+      try {
+        const { brightnessStateWatcher } = await import('./plugins/brightness-state-watcher');
+        (globalThis as any).__bundeckBrightnessWatcher = brightnessStateWatcher;
+        const dbForBrightness = new DatabaseService();
+        await brightnessStateWatcher.start(dbForBrightness, {
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const bst = brightnessStateWatcher.getStatus();
+        console.log(
+          bst.trackedBrightness
+            ? '✓ Brightness state watcher started (brightness tracked)'
+            : '○ Brightness state watcher idle (no brightness buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Brightness state watcher failed to start (buttons stay press-only):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -656,6 +686,9 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckAudioWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckBrightnessWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }
