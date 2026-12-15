@@ -82,6 +82,9 @@ export class DisplayPlugin {
                     description: 'Fija el brillo de la pantalla (0-100)',
                     i18n: { es: { name: 'Brillo', description: 'Fija el brillo de la pantalla (0-100)' }, en: { name: 'Brightness', description: 'Set the screen brightness (0-100)' } },
                     icon: 'Sun',
+                    variables: [
+                        { name: 'displayBrightness', type: 'numeric', label: 'Brillo de pantalla', i18n: { es: { label: 'Brillo de pantalla' }, en: { label: 'Screen brightness' } } },
+                    ],
                     schema: {
                         type: 'object',
                         properties: {
@@ -104,6 +107,17 @@ export class DisplayPlugin {
                         },
                         required: ['level']
                     }
+                },
+                {
+                    id: 'get-brightness',
+                    name: 'Ver brillo',
+                    description: 'Devuelve el brillo actual de la pantalla (0-100, real si el sistema lo permite)',
+                    i18n: { es: { name: 'Ver brillo', description: 'Devuelve el brillo actual de la pantalla (0-100, real si el sistema lo permite)' }, en: { name: 'View brightness', description: 'Return the current screen brightness (0-100, real when the system allows it)' } },
+                    icon: 'SunMedium',
+                    variables: [
+                        { name: 'displayBrightness', type: 'numeric', label: 'Brillo de pantalla', i18n: { es: { label: 'Brillo de pantalla' }, en: { label: 'Screen brightness' } } },
+                    ],
+                    schema: { type: 'object', properties: {} }
                 },
                 {
                     id: 'night-light',
@@ -194,6 +208,7 @@ export class DisplayPlugin {
     public getActionHandlers(): Map<string, ActionHandler> {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('brightness', this.executeBrightness.bind(this))
+        handlers.set('get-brightness', this.executeGetBrightness.bind(this))
         handlers.set('night-light', this.executeNightLight.bind(this))
         handlers.set('screens-off', this.executeScreensOff.bind(this))
         handlers.set('display-switch', this.executeDisplaySwitch.bind(this))
@@ -216,6 +231,36 @@ export class DisplayPlugin {
             throw new Error('En macOS no hay herramienta de sistema para el brillo: ajústalo en Ajustes del Sistema → Pantallas.')
         } catch (error) {
             this.context.log('error', `Pantallas: no se pudo fijar el brillo: ${this.msg(error)}`)
+            throw error
+        }
+    }
+
+    /**
+     * Read action: returns the real current brightness when the OS exposes
+     * it, otherwise a simulated example value (same contract as
+     * audio-mixer get-levels: callers must ignore `simulated: true` reads
+     * for state). Never throws for missing tools: the watcher and the
+     * exposed-variable layer skip simulated reads.
+     */
+    private async executeGetBrightness(_params: any, _context: any): Promise<any> {
+        const platform = process.platform
+        this.context.log('info', 'Pantallas: leer brillo', { platform })
+        try {
+            const { readBrightnessState } = await import('./brightness-state-provider')
+            const run = (cmd: string[], opts?: { timeoutMs?: number }) => this.run(cmd, opts)
+            const state = await readBrightnessState(platform, run as any)
+            if (state.simulated || typeof state.level !== 'number') {
+                return {
+                    platform,
+                    level: 50,
+                    simulated: true,
+                    source: 'none',
+                    note: 'Example value: the system does not expose brightness with the available tools.',
+                }
+            }
+            return { platform, level: state.level, simulated: false, source: state.source }
+        } catch (error) {
+            this.context.log('error', `Pantallas: no se pudo leer el brillo: ${this.msg(error)}`)
             throw error
         }
     }
