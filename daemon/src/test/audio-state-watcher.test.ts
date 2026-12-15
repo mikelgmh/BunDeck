@@ -87,7 +87,7 @@ describe('collectAudioUsage', () => {
         data: { pressActions: { click: [{ type: 'audio-mixer.mic-mute', parameters: {} }] } },
       },
     ])
-    expect(collectAudioUsage(db)).toEqual({ master: true, mic: true, transport: false })
+    expect(collectAudioUsage(db)).toEqual({ master: true, mic: true, transport: false, focus: false })
   })
 
   test('volume-control counts as master, unrelated actions do not', () => {
@@ -95,11 +95,11 @@ describe('collectAudioUsage', () => {
       { id: 'b1', data: { actions: [{ type: 'audio-mixer.volume-control', parameters: {} }] } },
       { id: 'b2', data: { actions: [{ type: 'shell.run', parameters: {} }] } },
     ])
-    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false, transport: false })
+    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false, transport: false, focus: false })
   })
 
   test('empty db tracks nothing', () => {
-    expect(collectAudioUsage(fakeDb([]))).toEqual({ master: false, mic: false, transport: false })
+    expect(collectAudioUsage(fakeDb([]))).toEqual({ master: false, mic: false, transport: false, focus: false })
   })
 })
 
@@ -381,5 +381,123 @@ describe('press-time exposed values for audio levels', () => {
       { name: 'multimediaVolume', value: 64, type: 'numeric' },
       { name: 'multimediaMuted', value: true, type: 'bool' },
     ])
+  })
+
+  test('applyExposedResult stores focus text vars with the text type', async () => {
+    const { applyExposedResult } = await import('../variables/exposed')
+    const sets: Array<{ name: string; value: unknown; type?: string }> = []
+    const storeLike = {
+      get: () => null,
+      set: (name: string, value: unknown, opts?: { type?: string }) => {
+        sets.push({ name, value, type: opts?.type })
+      },
+    }
+    await applyExposedResult(
+      storeLike as any,
+      'audio-mixer.focus-lock',
+      { focusLocked: true, focusApp: 'game.exe', focusTitle: 'Game', focusVolume: 42, focusMuted: false },
+      { app: 'game.exe' },
+    )
+    expect(sets).toEqual([
+      { name: 'audioFocusLocked', value: true, type: 'bool' },
+      { name: 'audioFocusApp', value: 'game.exe', type: 'text' },
+      { name: 'audioFocusTitle', value: 'Game', type: 'text' },
+      { name: 'audioFocusVolume', value: 42, type: 'numeric' },
+      { name: 'audioFocusMuted', value: false, type: 'bool' },
+    ])
+  })
+})
+
+describe('collectAudioUsage: focus tracking', () => {
+  test('focus-lock/unlock actions track focus', () => {
+    const db = fakeDb([
+      { id: 'b1', data: { actions: [{ type: 'audio-mixer.focus-lock', parameters: {} }] } },
+    ])
+    expect(collectAudioUsage(db)).toEqual({ master: false, mic: false, transport: false, focus: true })
+  })
+
+  test('level actions track focus only with target locked', () => {
+    const lockedDb = fakeDb([
+      { id: 'b1', data: { actions: [{ type: 'audio-mixer.app-volume', parameters: { target: 'locked' } }] } },
+    ])
+    expect(collectAudioUsage(lockedDb).focus).toBe(true)
+    const customDb = fakeDb([
+      { id: 'b1', data: { actions: [{ type: 'audio-mixer.app-volume', parameters: { target: 'custom', app: 'a.exe' } }] } },
+    ])
+    expect(collectAudioUsage(customDb).focus).toBe(false)
+    const masterDb = fakeDb([
+      { id: 'b1', data: { actions: [{ type: 'audio-mixer.get-levels', parameters: {} }] } },
+    ])
+    expect(collectAudioUsage(masterDb)).toEqual({ master: true, mic: false, transport: false, focus: false })
+  })
+})
+
+describe('AudioStateWatcher focus sync', () => {
+  function focusDb() {
+    const settings = new Map<string, string>([['plugin.audio-mixer.focus.app', 'game.exe']])
+    return {
+      getProfiles: () => [{ id: 'p1' }],
+      getPagesByProfile: () => [{ id: 'page1' }],
+      getButtonsByPage: () => [{ id: 'b1', data: { actions: [{ type: 'audio-mixer.focus-lock', parameters: {} }] } }],
+      getSetting: (k: string) => settings.get(k) ?? null,
+      setSetting: (k: string, v: string) => { settings.set(k, v) },
+      deleteSetting: (k: string) => { settings.delete(k) },
+      settings,
+    }
+  }
+
+  test('syncOnce publishes locked + app + live level/mute', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const watcher = new AudioStateWatcher({
+      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: 42, muted: false, sessionGone: false, readable: true }),
+      publish: async (n, v, t) => { published.push([n, v, t]) },
+      autoPoll: false,
+    })
+    await watcher.start(focusDb() as any)
+    expect(watcher.getStatus().trackedFocus).toBe(true)
+    expect(await watcher.syncOnce()).toBe(4)
+    expect(published).toEqual([
+      ['audioFocusLocked', true, 'bool'],
+      ['audioFocusApp', 'game.exe', 'text'],
+      ['audioFocusVolume', 42, 'numeric'],
+      ['audioFocusMuted', false, 'bool'],
+    ])
+    // Identical feed publishes nothing (noise-safe).
+    published.length = 0
+    expect(await watcher.syncOnce()).toBe(0)
+    watcher.stop()
+  })
+
+  test('sessionGone clears the stored lock and publishes unlocked', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const db = focusDb()
+    const watcher = new AudioStateWatcher({
+      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: null, muted: null, sessionGone: true, readable: false }),
+      publish: async (n, v, t) => { published.push([n, v, t]) },
+      autoPoll: false,
+    })
+    await watcher.start(db as any)
+    expect(await watcher.syncOnce()).toBe(3)
+    expect(published).toEqual([
+      ['audioFocusLocked', false, 'bool'],
+      ['audioFocusApp', '', 'text'],
+      ['audioFocusTitle', '', 'text'],
+    ])
+    expect(db.settings.has('plugin.audio-mixer.focus.app')).toBe(false)
+    watcher.stop()
+  })
+
+  test('focus-only board skips the master OS read', async () => {
+    let reads = 0
+    const watcher = new AudioStateWatcher({
+      readState: async () => { reads++; return { master: 50, muted: false, micMuted: null, simulated: false, source: 'pactl' } },
+      readFocus: async () => ({ app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false }),
+      publish: async () => {},
+      autoPoll: false,
+    })
+    await watcher.start(focusDb() as any)
+    await watcher.syncOnce()
+    expect(reads).toBe(0)
+    watcher.stop()
   })
 })

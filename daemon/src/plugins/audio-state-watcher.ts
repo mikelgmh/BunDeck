@@ -85,6 +85,8 @@ const MASTER_TYPES = new Set([
   'audio-mixer.volume-control',
 ])
 const MIC_TYPES = new Set(['audio-mixer.mic-mute'])
+/** Actions that pin or consume the audio focus lock. */
+const FOCUS_LOCK_TYPES = new Set(['audio-mixer.focus-lock', 'audio-mixer.focus-unlock'])
 /**
  * Transport ops that drive `multimediaPlaying`. Mirrors the web
  * (`useExposedVariables.ts::multimediaPresetKind`) and the daemon runtime
@@ -97,11 +99,17 @@ export interface AudioUsage {
   master: boolean
   mic: boolean
   transport: boolean
+  /**
+   * A focus button exists: a focus-lock/unlock action, or a level action
+   * with `target: 'locked'` (the only target that follows the stored lock).
+   * `focused-now`/`custom` read the OS directly per press and need no sync.
+   */
+  focus: boolean
 }
 
-/** Scan saved buttons for audio + transport actions (any nesting, like the HA scan). */
+/** Scan saved buttons for audio + focus + transport actions (any nesting, like the HA scan). */
 export function collectAudioUsage(dbLike: any): AudioUsage {
-  const out: AudioUsage = { master: false, mic: false, transport: false }
+  const out: AudioUsage = { master: false, mic: false, transport: false, focus: false }
   try {
     const profiles: any[] = dbLike?.getProfiles?.() ?? []
     for (const profile of profiles) {
@@ -120,7 +128,7 @@ export function collectAudioUsage(dbLike: any): AudioUsage {
         }
         for (const b of buttons) {
           scanValue((b as any)?.data, out)
-          if (out.master && out.mic && out.transport) return out
+          if (out.master && out.mic && out.transport && out.focus) return out
         }
       }
     }
@@ -140,6 +148,13 @@ function scanValue(v: any, out: AudioUsage): void {
   if (typeof t === 'string') {
     if (MASTER_TYPES.has(t)) out.master = true
     if (MIC_TYPES.has(t)) out.mic = true
+    if (FOCUS_LOCK_TYPES.has(t)) out.focus = true
+    if ((t === 'audio-mixer.app-volume' || t === 'audio-mixer.get-levels' || t === 'audio-mixer.volume-control')) {
+      const target = String((v as any)?.parameters?.target ?? '').trim()
+      // Only `locked` follows the stored focus (focused-now/custom resolve
+      // per press; master/empty follow the master levels).
+      if (target === 'locked') out.focus = true
+    }
     if (t === 'multimedia.multimedia') {
       const act = String((v as any)?.parameters?.action ?? '').toLowerCase().trim()
       if (act === '' || TRANSPORT_OPS.has(act)) out.transport = true
@@ -156,8 +171,15 @@ export interface AudioWatcherDeps {
   readState?: () => Promise<AudioState>
   /** Override the OS transport read (tests inject a fake feed). */
   readTransport?: () => Promise<TransportState>
+  /**
+   * Override the focus read (tests inject a fake feed). Production reads the
+   * stored lock (`plugin.audio-mixer.focus.app`) plus the per-app level
+   * where readable (Linux pactl), and auto-expires the lock when the
+   * session is gone.
+   */
+  readFocus?: () => Promise<FocusRead>
   /** Override the publish step (tests capture instead of touching the DB). */
-  publish?: (name: string, value: boolean | number, type: string) => Promise<void> | void
+  publish?: (name: string, value: boolean | number | string, type: string) => Promise<void> | void
   /**
    * Read the currently stored variable value (production: VariableStore).
    * Lets the watcher converge when a press wrote the variable without the
@@ -171,11 +193,29 @@ export interface AudioWatcherDeps {
   platform?: string
 }
 
+/**
+ * Focus read for one sync tick. `app` is null when no lock is stored.
+ * `sessionGone` means the locked app no longer has an audio session: the
+ * watcher clears the stored lock (auto-expire) and publishes the unlocked
+ * state. `title` is only known at lock time (press path), so it is null
+ * here and never overwritten by the watcher.
+ */
+export interface FocusRead {
+  app: string | null
+  title: string | null
+  locked: boolean
+  volume: number | null
+  muted: boolean | null
+  sessionGone: boolean
+  readable: boolean
+}
+
 export interface AudioWatcherStatus {
   active: boolean
   trackedMaster: boolean
   trackedMic: boolean
   trackedTransport: boolean
+  trackedFocus: boolean
   lastEventTs: number | null
   lastError: string | null
   pollMs: number
@@ -187,8 +227,8 @@ export interface AudioWatcherStatus {
 export class AudioStateWatcher {
   private activeTimer: ReturnType<typeof setInterval> | null = null
   private supervisorTimer: ReturnType<typeof setInterval> | null = null
-  private usage: AudioUsage = { master: false, mic: false, transport: false }
-  private lastValues = new Map<string, boolean | number>()
+  private usage: AudioUsage = { master: false, mic: false, transport: false, focus: false }
+  private lastValues = new Map<string, boolean | number | string>()
   private lastEventTs: number | null = null
   private lastError: string | null = null
   private failures = 0
@@ -212,6 +252,7 @@ export class AudioStateWatcher {
       trackedMaster: this.usage.master,
       trackedMic: this.usage.mic,
       trackedTransport: this.usage.transport,
+      trackedFocus: this.usage.focus,
       lastEventTs: this.lastEventTs,
       lastError: this.lastError,
       pollMs: this.currentDelay,
@@ -274,7 +315,7 @@ export class AudioStateWatcher {
   refreshTrackedAndEnsure(dbLike?: any): void {
     this.refreshTracked(dbLike ?? this.dbRef)
     if (this.deps.autoPoll === false || this.stopped) return
-    if (this.usage.master || this.usage.mic || this.usage.transport) {
+    if (this.usage.master || this.usage.mic || this.usage.transport || this.usage.focus) {
       const wasActive = this.activeTimer != null
       this.ensureActive()
       // Transition idle -> tracked: sync now instead of waiting one tick.
@@ -300,7 +341,7 @@ export class AudioStateWatcher {
     this.syncing = true
     try {
       if (this.dbRef) this.refreshTracked(this.dbRef)
-      if (!this.usage.master && !this.usage.mic && !this.usage.transport) {
+      if (!this.usage.master && !this.usage.mic && !this.usage.transport && !this.usage.focus) {
         this.stopActive()
         return 0
       }
@@ -393,15 +434,79 @@ export class AudioStateWatcher {
       } else {
         this.transportSource = null
       }
-      if (!this.usage.master && !this.usage.mic) {
+      if (!this.usage.master && !this.usage.mic && !this.usage.focus) {
         // Transport-only board: overall readability follows transport.
         this.simulated = !transportReal
+      }
+      // Focus lock: identity + live per-app level (Linux) while a focus
+      // button exists. Auto-expires the lock when the session is gone.
+      let focusReal = false
+      if (this.usage.focus) {
+        try {
+          const f = this.deps.readFocus
+            ? await this.deps.readFocus()
+            : await this.readFocusDefault()
+          if (f.sessionGone) {
+            // The locked app closed: clear settings + publish unlocked.
+            this.clearStoredFocus()
+            if (this.differs('audioFocusLocked', false)) {
+              await this.publish('audioFocusLocked', false, 'bool')
+              this.lastValues.set('audioFocusLocked', false)
+              updated++
+            }
+            for (const [name, type] of [['audioFocusApp', 'text'], ['audioFocusTitle', 'text']] as const) {
+              if (this.differs(name, '')) {
+                await this.publish(name, '', type)
+                this.lastValues.set(name, '')
+                updated++
+              }
+            }
+            focusReal = true
+          } else if (f.app) {
+            if (this.differs('audioFocusLocked', true)) {
+              await this.publish('audioFocusLocked', true, 'bool')
+              this.lastValues.set('audioFocusLocked', true)
+              updated++
+            }
+            if (this.differs('audioFocusApp', f.app)) {
+              await this.publish('audioFocusApp', f.app, 'text')
+              this.lastValues.set('audioFocusApp', f.app)
+              updated++
+            }
+            if (typeof f.volume === 'number' && Number.isFinite(f.volume)) {
+              const vol = Math.min(100, Math.max(0, Math.round(f.volume)))
+              if (this.differs('audioFocusVolume', vol)) {
+                await this.publish('audioFocusVolume', vol, 'numeric')
+                this.lastValues.set('audioFocusVolume', vol)
+                updated++
+              }
+            }
+            if (typeof f.muted === 'boolean') {
+              if (this.differs('audioFocusMuted', f.muted)) {
+                await this.publish('audioFocusMuted', f.muted, 'bool')
+                this.lastValues.set('audioFocusMuted', f.muted)
+                updated++
+              }
+            }
+            if (f.readable) focusReal = true
+          } else {
+            // No lock stored: converge unlocked state without OS reads.
+            if (this.differs('audioFocusLocked', false)) {
+              await this.publish('audioFocusLocked', false, 'bool')
+              this.lastValues.set('audioFocusLocked', false)
+              updated++
+            }
+            focusReal = true
+          }
+        } catch {
+          /* focus unknown: skip, never crash */
+        }
       }
       // A successful real read on either side clears failure state even when
       // nothing changed; only the event timestamp waits for an actual
       // publication. When nothing was readable, back off like a read error
       // instead of spawning failing processes every 3 s forever.
-      if (audioReal || transportReal) {
+      if (audioReal || transportReal || focusReal) {
         if (this.failures !== 0 || this.currentDelay !== AUDIO_ACTIVE_POLL_MS || this.lastError !== null) {
           this.failures = 0
           this.currentDelay = AUDIO_ACTIVE_POLL_MS
@@ -426,7 +531,7 @@ export class AudioStateWatcher {
   }
 
   /** True when the OS reading differs from the stored (or cached) value. */
-  private differs(name: string, value: boolean | number): boolean {
+  private differs(name: string, value: boolean | number | string): boolean {
     try {
       if (this.deps.readStore) {
         const stored = this.deps.readStore(name)
@@ -455,7 +560,7 @@ export class AudioStateWatcher {
     this.reschedule()
   }
 
-  private async publish(name: string, value: boolean | number, type: string): Promise<void> {
+  private async publish(name: string, value: boolean | number | string, type: string): Promise<void> {
     if (this.deps.publish) {
       await this.deps.publish(name, value, type)
       return
@@ -464,9 +569,73 @@ export class AudioStateWatcher {
     await store.set(name, value, { type, source: 'integration:audio' })
   }
 
+  /**
+   * Default focus read: stored lock (`plugin.audio-mixer.focus.*` settings)
+   * plus the per-app level where readable (Linux pactl). Best-effort:
+   * never throws; a failed session listing keeps the lock (the volume
+   * step surfaces the tool error instead of clearing).
+   */
+  private async readFocusDefault(): Promise<FocusRead> {
+    const empty: FocusRead = { app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false }
+    let app: string | null = null
+    try {
+      const db = this.dbRef ?? lazyDb()
+      const raw = db?.getSetting?.('plugin.audio-mixer.focus.app')
+      app = typeof raw === 'string' && raw.trim() ? raw.trim() : null
+    } catch {
+      return empty
+    }
+    if (!app) return empty
+    const platform = this.deps.platform ?? process.platform
+    try {
+      const { listAudioApps, readPerAppLevel, focusMatchesSession } = await import('./audio-mixer.plugin')
+      const { runCommand } = await import('./sysrun')
+      const run = (cmd: string[], opts?: { timeoutMs?: number }) => runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000 })
+      const listed = await listAudioApps(platform, run)
+      if (!listed.unsupported && (listed.apps ?? []).length > 0) {
+        const found = (listed.apps ?? []).some((a) => focusMatchesSession(app as string, a.app))
+        if (!found) return { ...empty, app, locked: true, sessionGone: true }
+      }
+      if (platform === 'linux') {
+        const idx = await this.sinkInputFor(app, run).catch(() => null)
+        if (idx == null) return { ...empty, app, locked: true, sessionGone: true }
+        const live = await readPerAppLevel(platform, app, run)
+        return { app, title: null, locked: true, volume: live.volume, muted: live.muted, sessionGone: false, readable: live.volume != null || live.muted != null }
+      }
+      return { ...empty, app, locked: true, readable: false }
+    } catch {
+      return { ...empty, app, locked: true, readable: false }
+    }
+  }
+
+  /** Sink-input index for an app (Linux pactl), null when none matches. */
+  private async sinkInputFor(app: string, run: (cmd: string[], opts?: { timeoutMs?: number }) => Promise<{ stdout: string; stderr: string; exitCode: number }>): Promise<string | null> {
+    const r = await run(['pactl', 'list', 'sink-inputs'])
+    if (r.exitCode !== 0) throw new Error(`pactl exit ${r.exitCode}`)
+    const needle = app.toLowerCase()
+    let current: string | null = null
+    for (const line of r.stdout.split('\n')) {
+      const idMatch = line.match(/^Sink Input #(\d+)/)
+      if (idMatch) current = idMatch[1]
+      if (current && /application\.process\.binary|application\.name|media\.name/i.test(line) && line.toLowerCase().includes(needle)) {
+        return current
+      }
+    }
+    return null
+  }
+
+  /** Clear the persisted focus lock (auto-expire path). Best-effort. */
+  private clearStoredFocus(): void {
+    try {
+      const db = this.dbRef ?? lazyDb()
+      db?.deleteSetting?.('plugin.audio-mixer.focus.app')
+      db?.deleteSetting?.('plugin.audio-mixer.focus.title')
+    } catch { /* best-effort */ }
+  }
+
   private ensureActive(): void {
     if (this.activeTimer || this.stopped || this.deps.autoPoll === false) return
-    if (!this.usage.master && !this.usage.mic && !this.usage.transport) return
+    if (!this.usage.master && !this.usage.mic && !this.usage.transport && !this.usage.focus) return
     this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})
@@ -508,7 +677,7 @@ export class AudioStateWatcher {
 
   private ensureActiveWithDelay(): void {
     if (this.stopped || this.deps.autoPoll === false) return
-    if (!this.usage.master && !this.usage.mic && !this.usage.transport) return
+    if (!this.usage.master && !this.usage.mic && !this.usage.transport && !this.usage.focus) return
     this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})

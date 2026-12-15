@@ -68,6 +68,27 @@ describe('audio live sync (watcher → variable.changed → button)', () => {
     }
   })
 
+  it('focus actions expose the audioFocus family (daemon mirror)', () => {
+    const lockNames = availableVarsOf({ actions: [{ type: 'audio-mixer.focus-lock', parameters: {} }] }).map((v) => v.name)
+    for (const n of ['audioFocusApp', 'audioFocusTitle', 'audioFocusLocked', 'audioFocusVolume', 'audioFocusMuted']) {
+      expect(lockNames).toContain(n)
+    }
+    const unlockNames = availableVarsOf({ actions: [{ type: 'audio-mixer.focus-unlock', parameters: {} }] }).map((v) => v.name)
+    for (const n of ['audioFocusApp', 'audioFocusTitle', 'audioFocusLocked']) {
+      expect(unlockNames).toContain(n)
+    }
+    expect(unlockNames).not.toContain('audioFocusVolume')
+  })
+
+  it('focus-lock seeds a locked/free conditional pair (text vars seed nothing)', () => {
+    const groups = presetsForAction('audio-mixer.focus-lock', {})
+    const focus = groups.find((g) => g.varName === 'audioFocusLocked')
+    expect(focus).toBeDefined()
+    expect(focus!.on.cond).toBe('audioFocusLocked')
+    expect(focus!.off.cond).toBe('audioFocusLocked == falso')
+    expect(groups.every((g) => g.varName !== 'audioFocusApp')).toBe(true)
+  })
+
   it('VolumeRange follows live variable.changed without waiting for the REST poll', async () => {
     const fetchMock = async (url: string, init: any) => {
       const body = JSON.parse(init.body)
