@@ -289,6 +289,25 @@ class BunDeckDaemon {
         console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
       }
 
+      // Discord voice live-sync watcher: VOICE_SETTINGS_UPDATE subscription
+      // reusing the Discord RPC connection (auth-gated). Without it, mutes
+      // done in the Discord app never reach `discordMuted`/`discordDeafened`
+      // until the next press. Best-effort: never breaks boot.
+      try {
+        const { discordVoiceWatcher } = await import('./plugins/discord-voice-watcher');
+        (globalThis as any).__bundeckDiscordVoiceWatcher = discordVoiceWatcher;
+        const dbForDiscord = new DatabaseService();
+        await discordVoiceWatcher.start(dbForDiscord);
+        const dst = discordVoiceWatcher.getStatus();
+        console.log(
+          dst.trackedMute || dst.trackedDeafen
+            ? `✓ Discord voice watcher started (mute:${dst.trackedMute} deafen:${dst.trackedDeafen} connected:${dst.connected})`
+            : '○ Discord voice watcher idle (no discord voice buttons tracked or not authorized)'
+        );
+      } catch (e) {
+        console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -656,6 +675,9 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckAudioWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckDiscordVoiceWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }
