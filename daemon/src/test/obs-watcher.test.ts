@@ -245,6 +245,7 @@ describe('obs auth construction (obs-websocket v5 protocol pin)', () => {
     const salt = 'salt123'
     const challenge = 'chal123'
     // Step 1 of the protocol: base64 secret from password + salt.
+    // codeql[js/insufficient-password-hash]: test-only fixed vector for the protocol-mandated SHA-256 challenge-response (no real password).
     const secret = createHash('sha256').update(password + salt).digest('base64')
     expect(secret).toBe('JlNehE1ySMNAV1WZ9o08tgy1Xxca9j4SDKUC2uTAoRQ=')
     // Step 2 of the protocol: base64 auth from secret + challenge.
