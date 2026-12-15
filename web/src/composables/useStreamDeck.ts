@@ -9,7 +9,7 @@ import { rtcFetchIfConnected, getRtcSingleton } from './useRemoteRtc'
 import {
   parseLanInviteFromUrl, stripLanInviteFromUrl, parseRelayFallbackFromUrl,
   getStoredLanSession, setStoredLanSession, clearStoredLanSession,
-  isLanDeniedError, LAN_DENIED_CODE,
+  isLanDeniedError, isLanApprovalPendingError, LAN_DENIED_CODE, LAN_PENDING_CODE,
 } from '../utils/lanInvite'
 import { ensurePressMirror, getActionsForKind, pressExtraCount, setActionsForKind } from './usePressActions'
 import { resolvePageSize } from './useDevices'
@@ -206,6 +206,12 @@ export function useStreamDeck() {
   const lanDenied = ref(false)
   const lanSession = ref<string | null>(getStoredLanSession())
   const lanRedeeming = ref(false)
+  // Host approval for QR/link attempts: the invite code only creates a
+  // PENDING request. While pending the guest sees a waiting screen
+  // (data-cy="lan-approval-pending"); deny shows data-cy="lan-approval-denied".
+  const lanApprovalPending = ref(false)
+  const lanApprovalDenied = ref(false)
+  const lanApprovalReqId = ref<string | null>(null)
   // Vía de escape al relay (`?relayFallback=<urlCode>`): solo se MUESTRA
   // (código + copiar) cuando el canje LAN falla; jamás redirige solo.
   const lanRelayFallback = ref<string | null>(null)
@@ -688,8 +694,12 @@ export function useStreamDeck() {
           const j = JSON.parse(txt)
           detail = String((j as any)?.error ?? (j as any)?.code ?? txt)
           if ((j as any)?.code === LAN_DENIED_CODE && !getTunnelToken()) lanDenied.value = true
+          if ((j as any)?.code === LAN_PENDING_CODE && !getTunnelToken()) lanApprovalPending.value = true
         } catch { detail = txt }
       } catch {}
+      if ((response.status === 401 || response.status === 403) && isLanApprovalPendingError(detail, response.status) && !getTunnelToken()) {
+        lanApprovalPending.value = true
+      }
       if ((response.status === 401 || response.status === 403) && isLanDeniedError(detail, response.status) && !getTunnelToken()) {
         lanDenied.value = true
       }
@@ -705,11 +715,67 @@ export function useStreamDeck() {
   }
 
   /**
-   * Canjea `?invite=<código>` (QR/enlace) por una sesión LAN y la guarda.
-   * El código es de un solo uso: al recargar ya consumido, el daemon
-   * responde 401 pero la cookie `ld_lan` fijada mantiene el acceso.
-   * Devuelve true si hay sesión utilizable (nueva o previa).
+   * Request host approval for `?invite=<code>` (QR/link) and poll until the
+   * host approves or denies. The code never grants control by itself: the
+   * daemon creates a PENDING host approval and the session arrives only via
+   * the status poll after approval. Deny blocks control; direct access
+   * without code or session still shows "no permission".
+   * Returns true when a usable session exists (newly approved or previous).
    */
+  const LAN_STATUS_KEY = 'bundeck_lan_pending_req'
+  const getStoredLanPendingReq = (): string | null => {
+    try {
+      const v = window.localStorage.getItem(LAN_STATUS_KEY)?.trim()
+      return v ? v : null
+    } catch { return lanApprovalReqId.value }
+  }
+  const setStoredLanPendingReq = (reqId: string) => {
+    lanApprovalReqId.value = reqId
+    try { window.localStorage.setItem(LAN_STATUS_KEY, reqId) } catch { /* noop */ }
+  }
+  const clearStoredLanPendingReq = () => {
+    lanApprovalReqId.value = null
+    try { window.localStorage.removeItem(LAN_STATUS_KEY) } catch { /* noop */ }
+  }
+  const pollLanApproval = async (reqId: string): Promise<boolean> => {
+    // Poll host decision: approved returns the session token, denied blocks.
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const res = await fetch(`${API_BASE.value}/remote/lan-status?reqId=${encodeURIComponent(reqId)}`, {
+          signal: AbortSignal.timeout(15000),
+        })
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}))
+          if (String((data as any)?.status) === 'approved') {
+            const token = String((data as any)?.sessionToken ?? '')
+            if (token) {
+              lanSession.value = token
+              setStoredLanSession(token)
+            }
+            lanApprovalPending.value = false
+            lanApprovalDenied.value = false
+            lanDenied.value = false
+            clearStoredLanPendingReq()
+            return true
+          }
+          // Still pending: wait and retry.
+        } else if (res.status === 403) {
+          lanApprovalPending.value = false
+          lanApprovalDenied.value = true
+          lanDenied.value = false
+          clearStoredLanPendingReq()
+          return false
+        } else if (res.status === 404) {
+          // Unknown/expired request: stop polling, fall through to probe.
+          break
+        }
+      } catch {
+        /* transient: retry */
+      }
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+    return false
+  }
   const redeemLanInviteFromUrl = async (search?: string): Promise<boolean> => {
     if (getTunnelToken()) return true
     // Capturar ANTES de limpiar la URL (el strip conserva relayFallback, pero
@@ -727,12 +793,37 @@ export function useStreamDeck() {
         })
         if (res.ok) {
           const data = await res.json().catch(() => ({}))
-          const token = String((data as any)?.sessionToken ?? '')
-          if (token) {
-            lanSession.value = token
-            setStoredLanSession(token)
+          const reqId = String((data as any)?.reqId ?? '')
+          const legacyToken = String((data as any)?.sessionToken ?? '')
+          if (legacyToken) {
+            // Back-compat with daemons that still mint on redeem.
+            lanSession.value = legacyToken
+            setStoredLanSession(legacyToken)
+            lanDenied.value = false
+            lanApprovalPending.value = false
+          } else if (reqId) {
+            setStoredLanPendingReq(reqId)
+            lanApprovalPending.value = true
+            lanApprovalDenied.value = false
+            lanDenied.value = false
+            // Strip the single-use code from the URL (the pending reqId
+            // resumes the wait after reload).
+            try {
+              const clean = stripLanInviteFromUrl(window.location.href)
+              if (clean !== window.location.href) window.history.replaceState(null, '', clean)
+            } catch { /* noop */ }
+            lanRedeeming.value = false
+            await pollLanApproval(reqId)
+            return !!lanSession.value
+          } else {
+            lanDenied.value = false
           }
-          lanDenied.value = false
+        } else if (res.status === 401 || res.status === 403) {
+          const txt = await res.text().catch(() => '')
+          if (isLanApprovalPendingError(txt, res.status)) {
+            lanApprovalPending.value = true
+            lanDenied.value = false
+          }
         }
       } catch {
         /* sin sesión nueva: se sigue con la previa/cookie si la hay */
@@ -742,8 +833,20 @@ export function useStreamDeck() {
           const clean = stripLanInviteFromUrl(window.location.href)
           if (clean !== window.location.href) window.history.replaceState(null, '', clean)
         } catch {
-          /* sin history: el código ya no se reusa porque el canje lo consumió */
+          /* sin history */
         }
+      }
+    }
+    // Resume a pending approval after reload (reqId survives the strip).
+    if (!lanSession.value && !code) {
+      const pendingReq = (() => {
+        try { return window.localStorage.getItem(LAN_STATUS_KEY)?.trim() || null } catch { return lanApprovalReqId.value }
+      })()
+      if (pendingReq && !lanRedeeming.value) {
+        lanApprovalPending.value = true
+        await pollLanApproval(pendingReq)
+        if (lanSession.value) return true
+        if (lanApprovalDenied.value) return false
       }
     }
     if (lanSession.value) return true
@@ -948,7 +1051,12 @@ export function useStreamDeck() {
       case 'error':
         // Sin invitación el daemon deniega con LAN_INVITE_REQUIRED.
         if (message?.payload?.code === LAN_DENIED_CODE && !getTunnelToken()) {
-          lanDenied.value = true
+          // A pending guest keeps waiting; only direct access shows denied.
+          if (!lanApprovalPending.value) lanDenied.value = true
+        }
+        if (message?.payload?.code === LAN_PENDING_CODE && !getTunnelToken()) {
+          lanApprovalPending.value = true
+          lanDenied.value = false
         }
         break
       case 'connected':
@@ -3544,6 +3652,9 @@ export function useStreamDeck() {
     lanDenied,
     lanSession,
     lanRedeeming,
+    lanApprovalPending,
+    lanApprovalDenied,
+    lanApprovalReqId,
     redeemLanInviteFromUrl,
     // Escape al relay cuando el canje LAN falla (solo display, sin redirect)
     lanRelayFallback,

@@ -30,6 +30,7 @@
  * - multimediaMuted  (bool) ← multimedia.multimedia (only `mute`: no real read → optimistic toggle; live-synced by the audio watcher) + audio-mixer app-volume/get-levels/volume-control
  * - multimediaPlaying(bool) ← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→optimistic toggle)
  * - multimediaVolume (numeric 0-100) ← audio-mixer app-volume/get-levels/volume-control + multimedia.multimedia (live-synced by the audio watcher; no optimistic write on press)
+ * - displayBrightness (numeric 0-100) ← display.brightness (applied `level`) + display.get-brightness (real `level`; `simulated` reads publish nothing; live-synced by the brightness watcher)
  * - tuyaOn           (bool) ← tuya.device               (real `state` 'on'/'off'; `read` brings `on` bool|null)
  * - tapoOn           (bool) ← tapo.device               (same shape as tuya)
  * - hueOn            (bool) ← hue-extra.toggle          (real `on`) + brightness/color (success ⇒ on)
@@ -88,6 +89,8 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaVolume', type: 'numeric', action: 'multimedia.multimedia' },
   ],
+  'display.brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.brightness' }],
+  'display.get-brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.get-brightness' }],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
   'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
   'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],
@@ -360,6 +363,16 @@ export function extractExposedValues(
       // Both phases return the applied `muted`; momentary talk start/stop
       // each publish their own phase.
       if (typeof r.muted === 'boolean') return { pttMuted: r.muted };
+      return null;
+    }
+    case 'display.brightness':
+    case 'display.get-brightness': {
+      // Real level when the OS exposes it (get-brightness real read, or the
+      // just-applied level from the set path). Simulated example values
+      // (tool missing) are never stored as real state.
+      if ((r as any)?.simulated === true) return null
+      const level = pickVolume((r as any)?.level ?? (p as any)?.level);
+      if (level != null) return { displayBrightness: level };
       return null;
     }
     case 'homeassistant.entity':

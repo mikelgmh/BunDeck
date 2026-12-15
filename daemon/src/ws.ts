@@ -3,8 +3,8 @@ import { BIND_HOST } from './config';
 import { streamDeckDriver } from './hw-driver/streamdeck-driver';
 import { windowWatcher } from './window-watcher';
 import { DatabaseService } from './db';
-import { isLoopbackIp, hasValidLanSession, LAN_DENIED_CODE } from './http/lan-guard';
-import { redeemLanInvite, validateLanSession } from './remote/lan-invites';
+import { isLoopbackIp, hasValidLanSession, LAN_DENIED_CODE, LAN_PENDING_CODE } from './http/lan-guard';
+import { peekLanInvite, requestLanApproval, validateLanSession } from './remote/lan-invites';
 import { validateUiSession } from './remote/ui-policy';
 import { bindDeviceToToken } from './remote/device-bindings';
 import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice } from './devices';
@@ -443,23 +443,33 @@ export class WebSocketManager {
       }
     }
 
-    // Autenticación LAN en `hello` (solo si aún no está autorizado):
-    // acepta sesión portadora o código de invitación de un solo uso.
+    // LAN auth in `hello` (only if not yet authorized): bearer session
+    // grants control; an invite code only creates a PENDING host approval
+    // (same as internet UI approval) and stays blocked until approved.
     if (!client.lanAuthed) {
       const presented = presentedLan || presentedUi || presentedLegacy;
       let authed = false;
-      let freshToken: string | null = null;
+      const freshToken: string | null = null;
       if (presented) {
         if (validateLanSession(this.db, presented).ok) {
           authed = true;
-        } else {
-          // ¿Código de un solo uso? Se canjea aquí mismo y se devuelve la
-          // sesión en `session.state` para que el cliente la reuse en HTTP.
-          const r = redeemLanInvite(this.db, presented, { ua: '', ip: client.ip ?? '' });
-          if (r.ok && r.token) {
-            authed = true;
-            freshToken = r.token;
-          }
+        } else if (peekLanInvite(this.db, presented).ok) {
+          try {
+            const req = requestLanApproval(this.db, presented, { ua: '', ip: client.ip ?? '' });
+            if (req.ok) {
+              try {
+                (globalThis as any).__bundeckWs?.broadcast?.('lan-approval-requested', { reqId: req.reqId, ip: client.ip ?? '', ts: Date.now() }, 'remote');
+              } catch { /* noop */ }
+            }
+          } catch { /* noop */ }
+          this.sendToClient(clientId, {
+            type: 'error',
+            payload: {
+              code: LAN_PENDING_CODE,
+              message: 'Waiting for host approval: the host has received your request from the QR/invite link. Stay on this page until the host approves or denies it.',
+            },
+          });
+          return;
         }
       }
       if (!authed) {

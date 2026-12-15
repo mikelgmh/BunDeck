@@ -8,9 +8,11 @@ import {
   setStoredLanSession,
   clearStoredLanSession,
   isLanDeniedError,
+  isLanApprovalPendingError,
   rankLanIp,
   rankLanIps,
   LAN_INVITE_PARAM,
+  LAN_PENDING_CODE,
 } from '../utils/lanInvite'
 
 function memStorage(): Storage {
@@ -86,6 +88,15 @@ describe('lanInvite: parse/build/strip del enlace', () => {
     expect(isLanDeniedError(new Error('Sin permiso: entra con el QR'), 403)).toBe(true)
     expect(isLanDeniedError(new Error('API Error: 500'), 500)).toBe(false)
     expect(isLanDeniedError(null)).toBe(false)
+    // Pending approval is NOT a denial: the guest waits instead of seeing "no permission".
+    expect(isLanDeniedError({ code: LAN_PENDING_CODE }, 401)).toBe(false)
+  })
+
+  it('detects host-approval pending (guest waits, deny still blocks)', () => {
+    expect(isLanApprovalPendingError({ code: LAN_PENDING_CODE }, 401)).toBe(true)
+    expect(isLanApprovalPendingError(new Error('Waiting for host approval'), 401)).toBe(true)
+    expect(isLanApprovalPendingError({ code: 'LAN_INVITE_REQUIRED' }, 401)).toBe(false)
+    expect(isLanApprovalPendingError(new Error('API Error: 500'), 500)).toBe(false)
   })
 })
 
