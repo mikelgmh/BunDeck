@@ -22,21 +22,21 @@ describe('collectAudioUsage transport tracking', () => {
   test('transport ops track playing (play/pause/playpause/stop)', () => {
     for (const op of ['play', 'pause', 'playpause', 'stop']) {
       expect(collectAudioUsage(fakeDb([multimediaButton(op)]))).toEqual({
-        master: true, mic: false, transport: true,
+        master: true, mic: false, transport: true, focus: false,
       })
     }
   })
 
   test('missing action defaults to playpause: transport tracked', () => {
     expect(collectAudioUsage(fakeDb([multimediaButton()]))).toEqual({
-      master: true, mic: false, transport: true,
+      master: true, mic: false, transport: true, focus: false,
     })
   })
 
   test('navigation/volume/mute ops track master but not transport', () => {
     for (const op of ['mute', 'next', 'previous', 'volumeup', 'volumedown']) {
       expect(collectAudioUsage(fakeDb([multimediaButton(op)]))).toEqual({
-        master: true, mic: false, transport: false,
+        master: true, mic: false, transport: false, focus: false,
       })
     }
   })
@@ -45,7 +45,7 @@ describe('collectAudioUsage transport tracking', () => {
     const db = fakeDb([
       { id: 'b1', data: { actions: [{ type: 'audio-mixer.get-levels', parameters: {} }] } },
     ])
-    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false, transport: false })
+    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false, transport: false, focus: false })
   })
 })
 
