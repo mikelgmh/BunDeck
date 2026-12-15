@@ -60,6 +60,8 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-unlock' },
     { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-unlock' },
     { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-unlock' },
   ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },

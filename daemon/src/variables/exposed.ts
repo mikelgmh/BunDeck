@@ -115,6 +115,8 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
     { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-unlock' },
     { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-unlock' },
     { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-unlock' },
   ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
@@ -283,7 +285,19 @@ export function extractExposedValues(
       return Object.keys(out).length > 0 ? out : null
     }
     case 'audio-mixer.focus-unlock': {
-      // Clearing publishes the unlocked state (app/title emptied).
+      // Plain unlock publishes the cleared state (locked:false + emptied
+      // identity). The toggle path delegates to focus-lock when nothing is
+      // locked, so a result carrying `focusLocked: true` publishes
+      // lock-style (including any read-back levels).
+      if ((r as any)?.focusLocked === true) {
+        const out: Record<string, boolean | number | string> = { audioFocusLocked: true }
+        if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
+        if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle
+        const vol = pickVolume((r as any).focusVolume)
+        if (vol != null) out.audioFocusVolume = vol
+        if (typeof (r as any).focusMuted === 'boolean') out.audioFocusMuted = (r as any).focusMuted
+        return Object.keys(out).length > 0 ? out : null
+      }
       const out: Record<string, boolean | number | string> = { audioFocusLocked: false }
       if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
       if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle

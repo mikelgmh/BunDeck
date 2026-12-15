@@ -208,6 +208,8 @@ export interface FocusRead {
   muted: boolean | null
   sessionGone: boolean
   readable: boolean
+  /** Lock revision at read time (guards the auto-expire clear). */
+  rev: string
 }
 
 export interface AudioWatcherStatus {
@@ -447,21 +449,27 @@ export class AudioStateWatcher {
             ? await this.deps.readFocus()
             : await this.readFocusDefault()
           if (f.sessionGone) {
-            // The locked app closed: clear settings + publish unlocked.
-            this.clearStoredFocus()
-            if (this.differs('audioFocusLocked', false)) {
-              await this.publish('audioFocusLocked', false, 'bool')
-              this.lastValues.set('audioFocusLocked', false)
-              updated++
-            }
-            for (const [name, type] of [['audioFocusApp', 'text'], ['audioFocusTitle', 'text']] as const) {
-              if (this.differs(name, '')) {
-                await this.publish(name, '', type)
-                this.lastValues.set(name, '')
+            // The locked app closed: clear settings + publish unlocked —
+            // but only when the checked revision is still current (a
+            // concurrent relock, even of the same app, wins and keeps
+            // everything).
+            if (!this.clearStoredFocus(f.rev)) {
+              focusReal = true
+            } else {
+              if (this.differs('audioFocusLocked', false)) {
+                await this.publish('audioFocusLocked', false, 'bool')
+                this.lastValues.set('audioFocusLocked', false)
                 updated++
               }
+              for (const [name, type] of [['audioFocusApp', 'text'], ['audioFocusTitle', 'text']] as const) {
+                if (this.differs(name, '')) {
+                  await this.publish(name, '', type)
+                  this.lastValues.set(name, '')
+                  updated++
+                }
+              }
+              focusReal = true
             }
-            focusReal = true
           } else if (f.app) {
             if (this.differs('audioFocusLocked', true)) {
               await this.publish('audioFocusLocked', true, 'bool')
@@ -571,66 +579,63 @@ export class AudioStateWatcher {
 
   /**
    * Default focus read: stored lock (`plugin.audio-mixer.focus.*` settings)
-   * plus the per-app level where readable (Linux pactl). Best-effort:
-   * never throws; a failed session listing keeps the lock (the volume
-   * step surfaces the tool error instead of clearing).
+   * plus the per-app level where readable. Rules:
+   * - ONE authoritative `pactl list sink-inputs` query on Linux (C locale):
+   *   the same entries decide session presence (exact match) and levels —
+   *   no second query, no cross-input values.
+   * - A failed query never expires (fail-open); only a successful query
+   *   with no exact session match sets `sessionGone`.
+   * - Non-Linux: no session evidence either way; the lock is kept and only
+   *   identity converges (levels come from press-time values).
    */
   private async readFocusDefault(): Promise<FocusRead> {
-    const empty: FocusRead = { app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false }
+    const empty: FocusRead = { app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false, rev: '' }
     let app: string | null = null
+    let rev = ''
     try {
       const db = this.dbRef ?? lazyDb()
       const raw = db?.getSetting?.('plugin.audio-mixer.focus.app')
       app = typeof raw === 'string' && raw.trim() ? raw.trim() : null
+      const rawRev = db?.getSetting?.('plugin.audio-mixer.focus.rev')
+      rev = typeof rawRev === 'string' ? rawRev : ''
     } catch {
       return empty
     }
     if (!app) return empty
     const platform = this.deps.platform ?? process.platform
-    try {
-      const { listAudioApps, readPerAppLevel, focusMatchesSession } = await import('./audio-mixer.plugin')
+    if (platform === 'linux') {
+      const { listSinkEntries, findSinkEntry } = await import('./audio-mixer.plugin')
       const { runCommand } = await import('./sysrun')
-      const run = (cmd: string[], opts?: { timeoutMs?: number }) => runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000 })
-      const listed = await listAudioApps(platform, run)
-      if (!listed.unsupported && (listed.apps ?? []).length > 0) {
-        const found = (listed.apps ?? []).some((a) => focusMatchesSession(app as string, a.app))
-        if (!found) return { ...empty, app, locked: true, sessionGone: true }
-      }
-      if (platform === 'linux') {
-        const idx = await this.sinkInputFor(app, run).catch(() => null)
-        if (idx == null) return { ...empty, app, locked: true, sessionGone: true }
-        const live = await readPerAppLevel(platform, app, run)
-        return { app, title: null, locked: true, volume: live.volume, muted: live.muted, sessionGone: false, readable: live.volume != null || live.muted != null }
-      }
-      return { ...empty, app, locked: true, readable: false }
-    } catch {
-      return { ...empty, app, locked: true, readable: false }
+      const run = (cmd: string[], opts?: { timeoutMs?: number; env?: Record<string, string> }) =>
+        runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000, ...(opts?.env ? { env: opts.env } : {}) })
+      // Throws on query failure → outer catch in syncOnce keeps the lock.
+      const entries = await listSinkEntries(run)
+      const entry = findSinkEntry(entries, app, { exactOnly: true })
+      if (!entry) return { ...empty, app, locked: true, sessionGone: true, rev }
+      return { app, title: null, locked: true, volume: entry.volume, muted: entry.muted, sessionGone: false, readable: entry.volume != null || entry.muted != null, rev }
     }
+    return { ...empty, app, locked: true, readable: false, rev }
   }
 
-  /** Sink-input index for an app (Linux pactl), null when none matches. */
-  private async sinkInputFor(app: string, run: (cmd: string[], opts?: { timeoutMs?: number }) => Promise<{ stdout: string; stderr: string; exitCode: number }>): Promise<string | null> {
-    const r = await run(['pactl', 'list', 'sink-inputs'])
-    if (r.exitCode !== 0) throw new Error(`pactl exit ${r.exitCode}`)
-    const needle = app.toLowerCase()
-    let current: string | null = null
-    for (const line of r.stdout.split('\n')) {
-      const idMatch = line.match(/^Sink Input #(\d+)/)
-      if (idMatch) current = idMatch[1]
-      if (current && /application\.process\.binary|application\.name|media\.name/i.test(line) && line.toLowerCase().includes(needle)) {
-        return current
-      }
-    }
-    return null
-  }
-
-  /** Clear the persisted focus lock (auto-expire path). Best-effort. */
-  private clearStoredFocus(): void {
+  /**
+   * Clear the persisted focus lock (auto-expire path), but only when `rev`
+   * still matches — a concurrent relock (even of the same app) wins.
+   * Best-effort; returns whether the lock was cleared.
+   */
+  private clearStoredFocus(rev?: string): boolean {
     try {
       const db = this.dbRef ?? lazyDb()
+      if (rev) {
+        const cur = db?.getSetting?.('plugin.audio-mixer.focus.rev')
+        if (typeof cur !== 'string' || cur !== rev) return false
+      }
       db?.deleteSetting?.('plugin.audio-mixer.focus.app')
       db?.deleteSetting?.('plugin.audio-mixer.focus.title')
-    } catch { /* best-effort */ }
+      db?.deleteSetting?.('plugin.audio-mixer.focus.rev')
+      return true
+    } catch {
+      return false
+    }
   }
 
   private ensureActive(): void {

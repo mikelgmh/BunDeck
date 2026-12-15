@@ -25,8 +25,11 @@ import {
   readPerAppLevel,
   listAudioApps,
   readStoredFocus,
+  parseSinkInputs,
+  findSinkEntry,
   FOCUS_APP_KEY,
   FOCUS_TITLE_KEY,
+  FOCUS_REV_KEY,
 } from '../plugins/audio-mixer.plugin'
 import { extractExposedValues, applyExposedResult } from '../variables/exposed'
 
@@ -59,11 +62,17 @@ function makeRun(opts: {
   masterVolume?: string
   masterMuted?: boolean
   seen?: string[][]
+  seenOpts?: Array<Record<string, any> | undefined>
+  /** Hook fired for every command (lets tests interleave a concurrent op). */
+  onCommand?: (cmd: string[]) => void
 } = {}) {
   const seen = opts.seen ?? []
+  const seenOpts = opts.seenOpts ?? []
   const sessions = opts.sessions ?? [{ app: 'game.exe', title: 'Game', id: '7' }]
-  const run = async (cmd: string[]): Promise<RunResult> => {
+  const run = async (cmd: string[], runOpts?: any): Promise<RunResult> => {
     seen.push(cmd)
+    seenOpts.push(runOpts)
+    try { opts.onCommand?.(cmd) } catch { /* test hook must not break the run */ }
     const joined = cmd.join(' ')
     // --- powershell (windows) ---
     if (cmd[0] === 'powershell.exe') {
@@ -78,6 +87,14 @@ function makeRun(opts: {
       }
       if (joined.includes('MainWindowTitle')) {
         return { stdout: JSON.stringify(sessions.map((s) => ({ Name: s.app.replace(/\.exe$/i, ''), MainWindowTitle: s.title ?? '', Path: `C:\\Games\\${s.app}` }))), stderr: '', exitCode: 0 }
+      }
+      if (joined.includes('Get-Process -Name')) {
+        const m = joined.match(/Get-Process -Name '([^']+)'/)
+        const wanted = (m?.[1] ?? '').toLowerCase()
+        const alive = sessions.some((s) => s.app.replace(/\.exe$/i, '').toLowerCase() === wanted)
+        return alive
+          ? { stdout: '', stderr: '', exitCode: 0 }
+          : { stdout: '', stderr: `Cannot find a process with the name "${m?.[1] ?? ''}".`, exitCode: 1 }
       }
       if (joined.includes('BdAudio')) {
         const v = opts.masterVolume ?? '55'
@@ -188,8 +205,32 @@ describe('helpers', () => {
 
   test('readStoredFocus', () => {
     expect(readStoredFocus(() => null)).toBeNull()
-    const m = new Map([[FOCUS_APP_KEY, 'game.exe'], [FOCUS_TITLE_KEY, 'Game']])
-    expect(readStoredFocus((k) => m.get(k) ?? null)).toEqual({ app: 'game.exe', title: 'Game' })
+    const m = new Map([[FOCUS_APP_KEY, 'game.exe'], [FOCUS_TITLE_KEY, 'Game'], [FOCUS_REV_KEY, 'r1']])
+    expect(readStoredFocus((k) => m.get(k) ?? null)).toEqual({ app: 'game.exe', title: 'Game', rev: 'r1' })
+  })
+
+  test('parseSinkInputs tolerates localized headers and keeps per-input values', () => {
+    const out = [
+      'Entrada del destino #8',
+      'controlled by ...',
+      '\tapplication.process.binary = "game"',
+      '\tmedia.name = "Game"',
+      '\tVolume: front-left: 26214 / 42%',
+      '\tMute: no',
+    ].join('\n')
+    const entries = parseSinkInputs(out)
+    expect(entries).toEqual([{ idx: '8', app: 'game', title: 'Game', volume: 42, muted: false }])
+  })
+
+  test('findSinkEntry: exact wins over substring (game vs game-helper)', () => {
+    const entries = [
+      { idx: '7', app: 'game-helper', title: '', volume: 10, muted: false },
+      { idx: '8', app: 'game', title: '', volume: 42, muted: false },
+    ]
+    expect(findSinkEntry(entries, 'game', { exactOnly: true })?.idx).toBe('8')
+    expect(findSinkEntry(entries, 'game')?.idx).toBe('8')
+    expect(findSinkEntry(entries, 'helper', { exactOnly: true })).toBeNull()
+    expect(findSinkEntry(entries, 'helper')?.idx).toBe('7')
   })
 })
 
@@ -222,11 +263,19 @@ describe('per-app reads and list-apps', () => {
   })
 
   test('list-apps parses linux sink-inputs and filters by q', async () => {
-    const { run } = makeRun({ sessions: [{ app: 'game', title: 'Game' }, { app: 'music', title: 'Music' }] })
+    const seen: string[][] = []
+    const seenOpts: Array<Record<string, any> | undefined> = []
+    const { run } = makeRun({ sessions: [{ app: 'game', title: 'Game' }, { app: 'music', title: 'Music' }], seen, seenOpts })
     const all = await listAudioApps('linux', run as any)
     expect(all.apps.map((a) => a.app).sort()).toEqual(['game', 'music'])
     const filtered = await listAudioApps('linux', run as any, 'gam')
     expect(filtered.apps.map((a) => a.app)).toEqual(['game'])
+    // Every parsed pactl call runs under the C locale so a localized
+    // PulseAudio cannot hide audible sessions.
+    expect(seen.length).toBeGreaterThan(0)
+    for (let i = 0; i < seen.length; i++) {
+      if (seen[i][0] === 'pactl') expect(seenOpts[i]?.env).toMatchObject({ LC_ALL: 'C' })
+    }
   })
 
   test('list-apps on macos is unsupported but never throws', async () => {
@@ -302,13 +351,71 @@ describe('focus-lock / focus-unlock runtime', () => {
     // Session validation runs through list-apps of the CURRENT platform:
     // on macOS (unsupported) the lock is kept and the volume step throws
     // the macOS per-app error instead. Both are descriptive, never silent.
+    // On Windows expiry additionally requires the process itself to be
+    // gone (windowless audio processes keep their lock).
     if (process.platform === 'darwin') {
       await expect(h.get('app-volume')!({ target: 'locked', volume: 50 }, {})).rejects.toThrow(/macOS/)
       expect(settings.get(FOCUS_APP_KEY)).toBe('closed-game.exe')
     } else {
-      await expect(h.get('app-volume')!({ target: 'locked', volume: 50 }, {})).rejects.toThrow(/no longer producing audio/)
+      await expect(h.get('app-volume')!({ target: 'locked', volume: 50 }, {})).rejects.toThrow(/no longer (producing audio|running)|Focus cleared/)
       expect(settings.has(FOCUS_APP_KEY)).toBe(false)
     }
+  })
+
+  test('windowless-but-running process keeps its lock on Windows', async () => {
+    const { ctx, settings } = ctxWithStore()
+    settings.set(FOCUS_APP_KEY, 'bg-audio.exe')
+    settings.set(FOCUS_TITLE_KEY, 'Background')
+    // Listed windows do not include it, but the process is alive.
+    const { run } = makeRun({ sessions: [{ app: 'other.exe', title: 'Other' }, { app: 'bg-audio.exe', title: '' }] })
+    const h = handlersOf(new FakeMixer(ctx, run as any))
+    if (process.platform === 'darwin') {
+      await expect(h.get('app-volume')!({ target: 'locked', volume: 50 }, {})).rejects.toThrow(/macOS/)
+    } else {
+      // No expiry: the write itself throws only for the real tool reason.
+      const out = (await h.get('app-volume')!({ target: 'locked', volume: 50 }, {})) as any
+      expect(out.target).toBe('locked')
+      expect(settings.get(FOCUS_APP_KEY)).toBe('bg-audio.exe')
+    }
+  })
+
+  test('a concurrent relock wins: stale volume publishes nothing for focus', async () => {
+    if (process.platform === 'darwin') {
+      const { ctx } = ctxWithStore()
+      const { run } = makeRun()
+      const h = handlersOf(new FakeMixer(ctx, run as any))
+      await h.get('focus-lock')!({ app: 'game-a.exe', title: 'A' }, {})
+      // macOS cannot do per-app volume at all: descriptive error, no stale path.
+      await expect(h.get('app-volume')!({ target: 'locked', volume: 70 }, {})).rejects.toThrow(/macOS/)
+      return
+    }
+    const { ctx, settings } = ctxWithStore()
+    const relock = async () => {
+      try {
+        const p = new FakeMixer(ctx, (async () => ({ stdout: '', stderr: '', exitCode: 0 })) as any)
+        await handlersOf(p).get('focus-lock')!({ app: 'game-b.exe', title: 'B' }, {})
+      } catch { /* the hook must not break the run */ }
+    }
+    const { run } = makeRun({
+      sessions: [{ app: 'game-a.exe', title: 'A' }, { app: 'game-b.exe', title: 'B' }],
+      onCommand: (cmd) => {
+        // Interleave: the OS write for A lands after the lock moved to B.
+        // relock() writes B synchronously before its first await, so the
+        // post-write revision check in the A operation sees the new lock.
+        if (cmd[0] === 'nircmd.exe' || (cmd[0] === 'pactl' && cmd.join(' ').includes('set-'))) {
+          void relock()
+        }
+      },
+    })
+    const plugin = new FakeMixer(ctx, run as any)
+    const h = handlersOf(plugin)
+    await h.get('focus-lock')!({ app: 'game-a.exe', title: 'A' }, {})
+    const out = (await h.get('app-volume')!({ target: 'locked', volume: 70 }, {})) as any
+    expect(settings.get(FOCUS_APP_KEY)).toBe('game-b.exe')
+    expect(out.stale).toBe(true)
+    expect(out).not.toHaveProperty('focusApp')
+    const applied = extractExposedValues('audio-mixer.app-volume', out, { target: 'locked', volume: 70 }, () => undefined)
+    expect(applied).toBeNull()
   })
 
   test('locked volume without any lock throws (never falls back to master)', async () => {
@@ -340,6 +447,11 @@ describe('extractExposedValues: focus family', () => {
   test('focus-unlock publishes cleared state', () => {
     expect(extractExposedValues('audio-mixer.focus-unlock', { focusLocked: false, focusApp: '', focusTitle: '' }, {}, prev(true))).toEqual({
       audioFocusLocked: false, audioFocusApp: '', audioFocusTitle: '',
+    })
+  })
+  test('focus-unlock in toggle mode publishes the created lock (with levels)', () => {
+    expect(extractExposedValues('audio-mixer.focus-unlock', { focusLocked: true, focusApp: 'game.exe', focusTitle: 'Game', focusVolume: 42, focusMuted: false }, { toggle: true }, prev(false))).toEqual({
+      audioFocusLocked: true, audioFocusApp: 'game.exe', audioFocusTitle: 'Game', audioFocusVolume: 42, audioFocusMuted: false,
     })
   })
   test('locked app-volume publishes focus vars (never master)', () => {

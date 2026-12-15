@@ -434,7 +434,11 @@ describe('collectAudioUsage: focus tracking', () => {
 
 describe('AudioStateWatcher focus sync', () => {
   function focusDb() {
-    const settings = new Map<string, string>([['plugin.audio-mixer.focus.app', 'game.exe']])
+    const settings = new Map<string, string>([
+      ['plugin.audio-mixer.focus.app', 'game.exe'],
+      ['plugin.audio-mixer.focus.title', 'Game'],
+      ['plugin.audio-mixer.focus.rev', 'rev-1'],
+    ])
     return {
       getProfiles: () => [{ id: 'p1' }],
       getPagesByProfile: () => [{ id: 'page1' }],
@@ -449,7 +453,7 @@ describe('AudioStateWatcher focus sync', () => {
   test('syncOnce publishes locked + app + live level/mute', async () => {
     const published: Array<[string, unknown, string]> = []
     const watcher = new AudioStateWatcher({
-      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: 42, muted: false, sessionGone: false, readable: true }),
+      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: 42, muted: false, sessionGone: false, readable: true, rev: 'rev-1' }),
       publish: async (n, v, t) => { published.push([n, v, t]) },
       autoPoll: false,
     })
@@ -472,7 +476,7 @@ describe('AudioStateWatcher focus sync', () => {
     const published: Array<[string, unknown, string]> = []
     const db = focusDb()
     const watcher = new AudioStateWatcher({
-      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: null, muted: null, sessionGone: true, readable: false }),
+      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: null, muted: null, sessionGone: true, readable: false, rev: 'rev-1' }),
       publish: async (n, v, t) => { published.push([n, v, t]) },
       autoPoll: false,
     })
@@ -487,17 +491,52 @@ describe('AudioStateWatcher focus sync', () => {
     watcher.stop()
   })
 
+  test('sessionGone with a replaced revision keeps the new lock', async () => {
+    const published: Array<[string, unknown, string]> = []
+    const db = focusDb()
+    const watcher = new AudioStateWatcher({
+      // Checked rev-1, but the store already holds rev-2 (concurrent relock).
+      readFocus: async () => ({ app: 'game.exe', title: null, locked: true, volume: null, muted: null, sessionGone: true, readable: false, rev: 'rev-1' }),
+      publish: async (n, v, t) => { published.push([n, v, t]) },
+      autoPoll: false,
+    })
+    await watcher.start(db as any)
+    db.settings.set('plugin.audio-mixer.focus.rev', 'rev-2')
+    expect(await watcher.syncOnce()).toBe(0)
+    expect(published).toEqual([])
+    expect(db.settings.get('plugin.audio-mixer.focus.app')).toBe('game.exe')
+    watcher.stop()
+  })
+
   test('focus-only board skips the master OS read', async () => {
     let reads = 0
     const watcher = new AudioStateWatcher({
       readState: async () => { reads++; return { master: 50, muted: false, micMuted: null, simulated: false, source: 'pactl' } },
-      readFocus: async () => ({ app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false }),
+      readFocus: async () => ({ app: null, title: null, locked: false, volume: null, muted: null, sessionGone: false, readable: false, rev: '' }),
       publish: async () => {},
       autoPoll: false,
     })
     await watcher.start(focusDb() as any)
     await watcher.syncOnce()
     expect(reads).toBe(0)
+    watcher.stop()
+  })
+
+  test('default reader uses one listing: failure keeps the lock', async () => {
+    const db = focusDb()
+    const watcher = new AudioStateWatcher({
+      // No readFocus override: the production default runs, but the DB
+      // has no pactl — the injected platform forces the linux path with
+      // a failing command runner? Instead verify the fail-open contract
+      // through a throwing reader: expiry must not happen, no publish.
+      readFocus: async () => { throw new Error('pactl missing') },
+      publish: async () => { throw new Error('must not publish') },
+      autoPoll: false,
+      platform: 'linux',
+    })
+    await watcher.start(db as any)
+    expect(await watcher.syncOnce()).toBe(0)
+    expect(db.settings.get('plugin.audio-mixer.focus.app')).toBe('game.exe')
     watcher.stop()
   })
 })

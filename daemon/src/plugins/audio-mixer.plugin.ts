@@ -40,14 +40,109 @@ const AUDIODEV_HINT = 'Instala el módulo AudioDeviceCmdlets en PowerShell (Inst
 
 export const FOCUS_APP_KEY = 'focus.app'
 export const FOCUS_TITLE_KEY = 'focus.title'
+/**
+ * Lock revision (`<epochMs>-<random>`): written by every `focus-lock` and
+ * checked across awaits before any expiry or shared-state publication, so a
+ * stale operation can never delete or republish a newer lock (not even a
+ * relock of the same app).
+ */
+export const FOCUS_REV_KEY = 'focus.rev'
 
 export type VolumeTarget = 'master' | 'locked' | 'focused-now' | 'custom'
 export const VOLUME_TARGETS: VolumeTarget[] = ['master', 'locked', 'focused-now', 'custom']
 
 export type RunFn = (
     cmd: string[],
-    opts?: { timeoutMs?: number },
+    opts?: { timeoutMs?: number; env?: Record<string, string> },
 ) => Promise<{ stdout: string; stderr: string; exitCode: number }>
+
+/** `pactl` output is localized (e.g. Spanish PulseAudio); force C locale. */
+export function pactlEnv(): Record<string, string> {
+    return { LC_ALL: 'C' }
+}
+
+/** One parsed `pactl list sink-inputs` entry (single authoritative listing). */
+export interface SinkEntry {
+    idx: string
+    app: string
+    title: string
+    volume: number | null
+    muted: boolean | null
+}
+
+/**
+ * Parse `pactl list sink-inputs` (C locale) into entries. The block header
+ * (`Sink Input #N`) is matched by `#N` so localized labels cannot hide
+ * inputs; property keys are never translated. Volume/mute are read from the
+ * same block only — never mixed across inputs.
+ */
+export function parseSinkInputs(stdout: string): SinkEntry[] {
+    const entries: SinkEntry[] = []
+    let cur: { idx: string; binary: string; name: string; media: string; vol: string | null; mute: string | null } | null = null
+    const flush = () => {
+        if (!cur) return
+        const app = (cur.binary || cur.name).trim()
+        if (cur.idx && app) {
+            const vn = cur.vol !== null ? Number(cur.vol) : NaN
+            entries.push({
+                idx: cur.idx,
+                app: exeBaseName(app),
+                title: cur.media.trim(),
+                volume: Number.isFinite(vn) ? Math.min(100, Math.max(0, Math.round(vn))) : null,
+                muted: cur.mute !== null ? /yes/i.test(cur.mute) : null,
+            })
+        }
+        cur = null
+    }
+    for (const line of stdout.split('\n')) {
+        const idMatch = line.match(/#(\d+)\s*$/)
+        if (idMatch && !line.includes('=')) {
+            flush()
+            cur = { idx: idMatch[1], binary: '', name: '', media: '', vol: null, mute: null }
+            continue
+        }
+        if (!cur) continue
+        const binary = line.match(/^\s*application\.process\.binary\s*=\s*"([^"]*)"/)
+        if (binary) cur.binary = binary[1]
+        const name = line.match(/^\s*application\.name\s*=\s*"([^"]*)"/)
+        if (name) cur.name = name[1]
+        const media = line.match(/^\s*media\.name\s*=\s*"([^"]*)"/)
+        if (media) cur.media = media[1]
+        if (cur.vol === null) {
+            const pct = line.match(/(\d+)%/)
+            if (pct && /volume/i.test(line)) cur.vol = pct[1]
+        }
+        if (cur.mute === null) {
+            const mm = line.match(/mute\s*:\s*(\S+)/i)
+            if (mm) cur.mute = mm[1]
+        }
+    }
+    flush()
+    return entries
+}
+
+/** Single authoritative `pactl list sink-inputs` query (C locale). Throws on failure. */
+export async function listSinkEntries(run: RunFn): Promise<SinkEntry[]> {
+    const r = await run(['pactl', 'list', 'sink-inputs'], { env: pactlEnv() })
+    if (r.exitCode !== 0) throw new Error(`pactl exit ${r.exitCode}`)
+    return parseSinkInputs(r.stdout)
+}
+
+/**
+ * Find the entry for an app: exact match first (exe-tolerant,
+ * case-insensitive), legacy substring fallback second. Resolved targets
+ * (locked/focused-now) must use `{ exactOnly: true }` so `game-helper`
+ * can never stand in for `game`; the explicit `custom` app keeps the
+ * legacy fallback for backward compatibility.
+ */
+export function findSinkEntry(entries: SinkEntry[], app: string, opts?: { exactOnly?: boolean }): SinkEntry | null {
+    const exact = entries.find((e) => focusMatchesSession(app, e.app))
+    if (exact) return exact
+    if (opts?.exactOnly) return null
+    const needle = String(app ?? '').trim().toLowerCase()
+    if (!needle) return null
+    return entries.find((e) => e.app.toLowerCase().includes(needle) || (e.title ?? '').toLowerCase().includes(needle)) ?? null
+}
 
 export interface ForegroundWindow {
     /** Process exe / binary name (e.g. `spotify.exe`, `firefox`). */
@@ -70,14 +165,19 @@ export interface ListedAudioApp {
 }
 
 /** Stored focus (`getSetting` namespace of the plugin context). */
-export function readStoredFocus(getSetting?: (key: string) => string | null): { app: string; title: string } | null {
+export function readStoredFocus(getSetting?: (key: string) => string | null): { app: string; title: string; rev: string } | null {
     try {
         const app = (getSetting?.(FOCUS_APP_KEY) ?? '').trim()
         if (!app) return null
-        return { app, title: (getSetting?.(FOCUS_TITLE_KEY) ?? '').trim() }
+        return { app, title: (getSetting?.(FOCUS_TITLE_KEY) ?? '').trim(), rev: (getSetting?.(FOCUS_REV_KEY) ?? '').trim() }
     } catch {
         return null
     }
+}
+
+/** New lock revision (epoch + random: unique even within the same ms). */
+export function newFocusRev(): string {
+    return `${Date.now()}-${Math.floor(Math.random() * 1e9)}`
 }
 
 /** Validate the `target` enum (throws on unknown values). */
@@ -246,34 +346,15 @@ export async function listAudioApps(
         return app.toLowerCase().includes(needle) || (title ?? '').toLowerCase().includes(needle)
     }
     if (platform === 'linux') {
-        const r = await run(['pactl', 'list', 'sink-inputs'])
-        if (r.exitCode !== 0) {
+        let entries: SinkEntry[]
+        try {
+            entries = await listSinkEntries(run)
+        } catch {
             const { missingToolError } = await import('./sysrun')
             throw missingToolError('pactl', PACTL_HINT)
         }
         const apps: ListedAudioApp[] = []
-        let current: string | null = null
-        let binary = '', name = '', media = ''
-        const flush = () => {
-            const app = (binary || name).trim()
-            if (current && app) apps.push({ app: exeBaseName(app), title: media.trim(), id: current })
-            current = null; binary = ''; name = ''; media = ''
-        }
-        for (const line of r.stdout.split('\n')) {
-            const idMatch = line.match(/^Sink Input #(\d+)/)
-            if (idMatch) {
-                if (current) flush()
-                current = idMatch[1]
-                continue
-            }
-            const m = line.match(/^\s*application\.process\.binary\s*=\s*"([^"]*)"/)
-            if (m) binary = m[1]
-            const n = line.match(/^\s*application\.name\s*=\s*"([^"]*)"/)
-            if (n) name = n[1]
-            const md = line.match(/^\s*media\.name\s*=\s*"([^"]*)"/)
-            if (md) media = md[1]
-        }
-        if (current) flush()
+        for (const e of entries) apps.push({ app: e.app, title: e.title, id: e.idx })
         const seen = new Set<string>()
         const deduped = apps.filter((a) => {
             const k = a.app.toLowerCase()
@@ -340,7 +421,7 @@ export async function readPerAppLevel(
         let volume: number | null = null
         let muted: boolean | null = null
         try {
-            const v = await run(['pactl', 'get-sink-input-volume', idx])
+            const v = await run(['pactl', 'get-sink-input-volume', idx], { env: pactlEnv() })
             if (v.exitCode === 0) {
                 const pct = v.stdout.match(/(\d+)%/)?.[1]
                 if (pct !== undefined) {
@@ -350,29 +431,19 @@ export async function readPerAppLevel(
             }
         } catch { /* older pactl without the getter */ }
         try {
-            const m = await run(['pactl', 'get-sink-input-mute', idx])
+            const m = await run(['pactl', 'get-sink-input-mute', idx], { env: pactlEnv() })
             if (m.exitCode === 0) muted = /yes/i.test(m.stdout)
         } catch { /* ignore */ }
         if (volume == null || muted == null) {
-            // Fallback: parse the `pactl list sink-inputs` block.
+            // Fallback: the resolved input's own block from a single fresh
+            // listing — never values from a different input.
             try {
-                const list = await run(['pactl', 'list', 'sink-inputs'])
-                if (list.exitCode === 0) {
-                    const blocks = list.stdout.split(/^Sink Input #/m)
-                    const needle = app.toLowerCase()
-                    for (const b of blocks) {
-                        if (!b.toLowerCase().includes(needle)) continue
-                        const pct = b.match(/Volume:[^\n]*?(\d+)%/)?.[1]
-                        if (volume == null && pct !== undefined) {
-                            const n = Number(pct)
-                            if (Number.isFinite(n)) volume = Math.min(100, Math.max(0, Math.round(n)))
-                        }
-                        const mm = b.match(/Mute:\s*(yes|no)/i)?.[1]
-                        if (muted == null && mm) muted = /yes/i.test(mm)
-                        if (volume != null && muted != null) break
-                    }
+                const entry = (await listSinkEntries(run)).find((e) => e.idx === idx) ?? null
+                if (entry) {
+                    if (volume == null) volume = entry.volume
+                    if (muted == null) muted = entry.muted
                 }
-            } catch { /* best-effort */ }
+            } catch { /* best-effort: keep what the getters returned */ }
         }
         return { volume, muted }
     } catch {
@@ -525,6 +596,8 @@ export class AudioMixerPlugin {
                         { name: 'audioFocusApp', type: 'text', label: 'Focus app', i18n: { es: { label: 'App con focus' }, en: { label: 'Focus app' } } },
                         { name: 'audioFocusTitle', type: 'text', label: 'Focus title', i18n: { es: { label: 'Título con focus' }, en: { label: 'Focus title' } } },
                         { name: 'audioFocusLocked', type: 'bool', label: 'Focus locked', i18n: { es: { label: 'Focus fijado' }, en: { label: 'Focus locked' } } },
+                        { name: 'audioFocusVolume', type: 'numeric', label: 'Focus volume', i18n: { es: { label: 'Volumen con focus' }, en: { label: 'Focus volume' } } },
+                        { name: 'audioFocusMuted', type: 'bool', label: 'Focus muted', i18n: { es: { label: 'Focus silenciado' }, en: { label: 'Focus muted' } } },
                     ],
                     schema: {
                         type: 'object',
@@ -733,14 +806,37 @@ export class AudioMixerPlugin {
         return readStoredFocus(this.context.getSetting)?.app ?? null
     }
 
-    private writeFocus(app: string, title: string): void {
+    /** Store a lock and return its revision. */
+    private writeFocus(app: string, title: string): string {
+        const rev = newFocusRev()
         this.context.setSetting?.(FOCUS_APP_KEY, app)
         this.context.setSetting?.(FOCUS_TITLE_KEY, title)
+        this.context.setSetting?.(FOCUS_REV_KEY, rev)
+        return rev
+    }
+
+    /**
+     * Clear the stored lock, but only when `rev` (falsy = any) still matches
+     * the current one — a stale validation must never delete a newer lock,
+     * not even a relock of the same app.
+     */
+    private clearFocusIfCurrent(rev?: string): boolean {
+        try {
+            if (rev) {
+                const cur = readStoredFocus(this.context.getSetting)
+                if (!cur || cur.rev !== rev) return false
+            }
+            this.context.deleteSetting?.(FOCUS_APP_KEY)
+            this.context.deleteSetting?.(FOCUS_TITLE_KEY)
+            this.context.deleteSetting?.(FOCUS_REV_KEY)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private clearFocus(): void {
-        try { this.context.deleteSetting?.(FOCUS_APP_KEY) } catch { /* best-effort */ }
-        try { this.context.deleteSetting?.(FOCUS_TITLE_KEY) } catch { /* best-effort */ }
+        this.clearFocusIfCurrent()
     }
 
     /**
@@ -749,9 +845,9 @@ export class AudioMixerPlugin {
      * session still exists and auto-expires the lock (clears settings +
      * descriptive error) when the app is gone.
      */
-    private async resolveEffectiveApp(params: any): Promise<ResolvedVolumeTarget> {
-        const stored = this.readFocusApp()
-        const resolved = resolveVolumeTarget(params, stored)
+    private async resolveEffectiveApp(params: any): Promise<ResolvedVolumeTarget & { rev?: string }> {
+        const stored = readStoredFocus(this.context.getSetting)
+        const resolved = resolveVolumeTarget(params, stored?.app ?? null)
         const platform = process.platform
         if (resolved.target === 'focused-now') {
             const fg = await readForegroundWindow(platform, (cmd, opts) => this.run(cmd, opts))
@@ -759,31 +855,71 @@ export class AudioMixerPlugin {
             return { kind: 'per-app', app: fg.app, target: resolved.target }
         }
         if (resolved.target === 'locked' && resolved.app) {
-            await this.ensureFocusSessionValid(resolved.app)
+            await this.ensureFocusSessionValid(resolved.app, stored?.rev ?? '')
         }
-        return resolved
+        return { ...resolved, rev: stored?.rev ?? '' }
     }
 
     /**
-     * Auto-expire: when the locked app no longer has an audible session
-     * (or a matching windowed process on Windows), clear the stored lock
-     * and throw a descriptive error. A failed listing never clears (the
-     * tool error surfaces at the volume step instead).
+     * Auto-expire: when the locked app is positively gone, clear the stored
+     * lock and throw a descriptive error. Expiry needs positive evidence of
+     * absence; anything inconclusive (failed listing, unknown platform,
+     * windowless-but-running process) retains the lock and the volume step
+     * surfaces the tool error instead. The clear only applies when the
+     * checked revision is still current (a concurrent relock wins).
      */
-    private async ensureFocusSessionValid(app: string): Promise<void> {
-        let apps: ListedAudioApp[] = []
-        try {
-            const res = await listAudioApps(process.platform, (cmd, opts) => this.run(cmd, opts))
-            if (res.unsupported) return
-            apps = res.apps ?? []
-        } catch {
+    private async ensureFocusSessionValid(app: string, rev: string): Promise<void> {
+        const platform = process.platform
+        if (platform === 'linux') {
+            let entries: SinkEntry[]
+            try {
+                entries = await listSinkEntries((cmd, opts) => this.run(cmd, opts))
+            } catch {
+                return // inconclusive: retain; the volume step reports the tool error
+            }
+            if (!entries.some((e) => focusMatchesSession(app, e.app))) {
+                if (this.clearFocusIfCurrent(rev)) {
+                    throw new Error(`Locked app "${app}" is no longer producing audio (it may have closed). Focus cleared; lock it again with focus-lock.`)
+                }
+                // A concurrent relock replaced the checked lock: keep going
+                // with the requested app; the newer op owns the state.
+            }
             return
         }
-        if (apps.length === 0) return
-        const found = apps.find((a) => focusMatchesSession(app, a.app))
-        if (!found) {
-            this.clearFocus()
-            throw new Error(`Locked app "${app}" is no longer producing audio (it may have closed). Focus cleared; lock it again with focus-lock.`)
+        if (platform === 'win32') {
+            // The titled-window picker list is only candidates: a running
+            // audio process may have no MainWindowTitle. Expire only when
+            // the process itself is gone too.
+            let listed: ListedAudioApp[] = []
+            try {
+                const res = await listAudioApps(platform, (cmd, opts) => this.run(cmd, opts))
+                listed = res.apps ?? []
+            } catch {
+                return // inconclusive: retain
+            }
+            if (listed.some((a) => focusMatchesSession(app, a.app))) return
+            if (await this.windowsProcessAlive(app)) return // retain: still running (or unknown)
+            if (this.clearFocusIfCurrent(rev)) {
+                throw new Error(`Locked app "${app}" is no longer running (it may have closed). Focus cleared; lock it again with focus-lock.`)
+            }
+            return
+        }
+        // macOS/others: no per-app session evidence — never expire here.
+    }
+
+    /** True when a Windows process with this exe name is running (fail-open: unknown → true). */
+    private async windowsProcessAlive(app: string): Promise<boolean> {
+        const base = exeBaseName(app).replace(/\.exe$/i, '').trim()
+        if (!base) return true
+        const name = base.replace(/'/g, "''").replace(/[*?[\]]/g, '`$&')
+        try {
+            const r = await this.run(
+                ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction Stop | Out-Null`],
+                { timeoutMs: 30000 },
+            )
+            return r.exitCode === 0
+        } catch {
+            return true // inconclusive (PowerShell missing, permissions…): retain the lock
         }
     }
 
@@ -805,9 +941,19 @@ export class AudioMixerPlugin {
                 via = 'foreground'
             }
             const previous = readStoredFocus(this.context.getSetting)
-            this.writeFocus(app, title)
+            const rev = this.writeFocus(app, title)
             // Best-effort live values for the focus variables (Linux only).
-            const { volume, muted } = await readPerAppLevel(platform, app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a))
+            const { volume, muted } = await readPerAppLevel(platform, app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a, { exactOnly: true }))
+            // A concurrent unlock/relock owns the shared state now: rebuild
+            // the identity from the current store instead of republishing
+            // this operation as the current lock.
+            const current = readStoredFocus(this.context.getSetting)
+            if (!current || current.rev !== rev) {
+                if (!current) {
+                    return { platform, locked: false, focusLocked: false, focusApp: '', focusTitle: '', previous: previous?.app ?? null, stale: true, applied: true }
+                }
+                return { platform, locked: true, focusLocked: true, focusApp: current.app, focusTitle: current.title, previous: previous?.app ?? null, stale: true, applied: true }
+            }
             const out = {
                 platform, locked: true, focusLocked: true, focusApp: app, focusTitle: title,
                 focusVolume: volume, focusMuted: muted,
@@ -872,12 +1018,18 @@ export class AudioMixerPlugin {
             else out = await this.macAppVolume(app, volume, mute)
             if (resolved.target === 'locked') {
                 const focus = readStoredFocus(this.context.getSetting)
+                // The lock changed mid-operation (relock/unlock): the newer
+                // op owns the shared focus state, so this result carries no
+                // focus fields and publishes nothing for the focus family.
+                if (!focus || focus.rev !== resolved.rev || focus.app !== resolved.app) {
+                    return { ...out, target: resolved.target, stale: true }
+                }
                 // Read-back for live focus variables where readable.
                 let focusVolume: number | null = typeof volume === 'number' ? volume : null
                 let focusMuted: boolean | null = mute === 'true' ? true : mute === 'false' ? false : null
                 if (platform === 'linux' && resolved.app) {
                     try {
-                        const live = await readPerAppLevel(platform, resolved.app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a))
+                        const live = await readPerAppLevel(platform, resolved.app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a, { exactOnly: true }))
                         if (live.volume != null) focusVolume = live.volume
                         if (live.muted != null) focusMuted = live.muted
                     } catch { /* requested values stand */ }
@@ -1007,14 +1159,14 @@ export class AudioMixerPlugin {
             if (mute !== undefined) {
                 const state = mute === 'true' ? '1' : mute === 'false' ? '0' : 'toggle'
                 const cmd = app ? ['pactl', 'set-sink-input-mute', sinkRef, state] : ['pactl', 'set-sink-mute', sinkRef, state]
-                const r = await this.run(cmd)
+                const r = await this.run(cmd, { env: pactlEnv() })
                 this.checkOk(r, 'ajustar el silencio')
             }
             if (volume !== undefined) {
                 const cmd = app
                     ? ['pactl', 'set-sink-input-volume', sinkRef, `${Math.round(volume)}%`]
                     : ['pactl', 'set-sink-volume', sinkRef, `${Math.round(volume)}%`]
-                const r = await this.run(cmd)
+                const r = await this.run(cmd, { env: pactlEnv() })
                 this.checkOk(r, 'ajustar el volumen')
             }
             return { platform: 'linux', method: 'pactl', app: app ?? '(maestro)', volume: volume ?? null, mute: mute ?? null, applied: true }
@@ -1024,17 +1176,17 @@ export class AudioMixerPlugin {
         }
     }
 
-    private async linuxSinkInputFor(app: string): Promise<string> {
-        const r = await this.run(['pactl', 'list', 'sink-inputs'])
+    private async linuxSinkInputFor(app: string, opts?: { exactOnly?: boolean }): Promise<string> {
+        const r = await this.run(['pactl', 'list', 'sink-inputs'], { env: pactlEnv() })
         this.checkOk(r, 'listar las aplicaciones con audio')
-        const needle = app.toLowerCase()
-        let current: string | null = null
-        for (const line of r.stdout.split('\n')) {
-            const idMatch = line.match(/^Sink Input #(\d+)/)
-            if (idMatch) current = idMatch[1]
-            if (current && /application\.process\.binary|application\.name|media\.name/i.test(line) && line.toLowerCase().includes(needle)) {
-                return current
-            }
+        const entries = parseSinkInputs(r.stdout)
+        // Exact session identity first (so `game-helper` can never stand in
+        // for `game`); legacy substring fallback only for explicit custom apps.
+        const exact = entries.find((e) => focusMatchesSession(app, e.app))
+        if (exact) return exact.idx
+        if (!opts?.exactOnly) {
+            const legacy = findSinkEntry(entries, app)
+            if (legacy) return legacy.idx
         }
         throw new Error(`No hay ninguna aplicación con audio que coincida con "${app}". Ábrela y reproduce algo primero.`)
     }
@@ -1074,7 +1226,7 @@ export class AudioMixerPlugin {
 
     private async linuxOutput(device: string | undefined): Promise<any> {
         try {
-            const list = await this.run(['pactl', 'list', 'short', 'sinks'])
+            const list = await this.run(['pactl', 'list', 'short', 'sinks'], { env: pactlEnv() })
             this.checkOk(list, 'listar las salidas de audio')
             const sinks = list.stdout.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
                 const parts = l.split('\t')
@@ -1084,7 +1236,7 @@ export class AudioMixerPlugin {
             const match = sinks.find(s => s.name === device || s.id === device)
                 ?? sinks.find(s => s.name.toLowerCase().includes(device.toLowerCase()))
             if (!match) throw new Error(`No se encontró la salida "${device}". Disponibles: ${sinks.map(s => s.name).join(', ') || '(ninguna)'}.`)
-            const r = await this.run(['pactl', 'set-default-sink', match.name])
+            const r = await this.run(['pactl', 'set-default-sink', match.name], { env: pactlEnv() })
             this.checkOk(r, 'fijar la salida')
             return { platform: 'linux', devices: sinks, selected: match.name, applied: true }
         } catch (error) {
@@ -1139,9 +1291,9 @@ export class AudioMixerPlugin {
     private async linuxMic(muted: boolean | undefined): Promise<any> {
         try {
             const state = muted === undefined ? 'toggle' : muted ? '1' : '0'
-            const r = await this.run(['pactl', 'set-source-mute', '@DEFAULT_SOURCE@', state])
+            const r = await this.run(['pactl', 'set-source-mute', '@DEFAULT_SOURCE@', state], { env: pactlEnv() })
             this.checkOk(r, 'silenciar el micrófono')
-            const q = await this.run(['pactl', 'get-source-mute', '@DEFAULT_SOURCE@'])
+            const q = await this.run(['pactl', 'get-source-mute', '@DEFAULT_SOURCE@'], { env: pactlEnv() })
             const isMuted = /yes/i.test(q.stdout)
             return { platform: 'linux', method: 'pactl', muted: isMuted, applied: true }
         } catch (error) {
@@ -1200,37 +1352,49 @@ export class AudioMixerPlugin {
         const app = resolved.app
         if (!app) return { ...(await this.readLevels()), target: resolved.target }
         // Focused/custom reads return the per-app level without touching the
-        // stored focus variables; only `locked` publishes them.
+        // stored focus variables; only `locked` publishes them — and only
+        // while the checked revision is still current (a concurrent
+        // relock/unlock owns the shared state).
+        const lockedRevCurrent = resolved.target === 'locked'
+            && (() => {
+                const focus = readStoredFocus(this.context.getSetting)
+                return !!focus && focus.rev === resolved.rev && focus.app === resolved.app
+            })()
         const platform = process.platform
         if (platform === 'darwin') {
             throw new Error('macOS does not support per-app volume with the system tools: omit "app" to use the master volume.')
         }
         if (platform !== 'linux') {
             // Windows cannot read per-app levels back with built-in tools.
-            const focus = resolved.target === 'locked' ? readStoredFocus(this.context.getSetting) : null
+            const focus = lockedRevCurrent ? readStoredFocus(this.context.getSetting) : null
             return {
                 platform, app, target: resolved.target,
                 volume: null, muted: null, readable: false,
-                ...(resolved.target === 'locked'
+                ...(lockedRevCurrent
                     ? { focusLocked: true, focusApp: app, focusTitle: focus?.title ?? '', focusVolume: null, focusMuted: null }
                     : {}),
+                ...(resolved.target === 'locked' && !lockedRevCurrent ? { stale: true } : {}),
                 hint: 'Per-app level reads are not supported on Windows with the built-in tools; applied values are echoed by app-volume.',
             }
         }
         let volume: number | null = null
         let muted: boolean | null = null
         try {
-            const live = await readPerAppLevel(platform, app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a))
+            // Locked reads use the validated exact session; foreground and
+            // custom reads keep the legacy fallback for robustness.
+            const exact = resolved.target === 'locked'
+            const live = await readPerAppLevel(platform, app, (cmd, opts) => this.run(cmd, opts), (a) => this.linuxSinkInputFor(a, exact ? { exactOnly: true } : undefined))
             volume = live.volume
             muted = live.muted
         } catch { /* unreadable: nulls below */ }
-        const focus = resolved.target === 'locked' ? readStoredFocus(this.context.getSetting) : null
+        const focus = lockedRevCurrent ? readStoredFocus(this.context.getSetting) : null
         return {
             platform, app, target: resolved.target, volume, muted,
             readable: volume != null || muted != null,
-            ...(resolved.target === 'locked'
+            ...(lockedRevCurrent
                 ? { focusLocked: true, focusApp: app, focusTitle: focus?.title ?? '', focusVolume: volume, focusMuted: muted }
                 : {}),
+            ...(resolved.target === 'locked' && !lockedRevCurrent ? { stale: true } : {}),
         }
     }
 
@@ -1248,8 +1412,8 @@ export class AudioMixerPlugin {
     private async readLevels(): Promise<any> {
         if (process.platform === 'linux') {
             try {
-                const v = await this.run(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'])
-                const m = await this.run(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'])
+                const v = await this.run(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'], { env: pactlEnv() })
+                const m = await this.run(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'], { env: pactlEnv() })
                 const pct = v.stdout.match(/(\d+)%/)?.[1]
                 const muted = /yes/i.test(m.stdout)
                 return {
