@@ -1431,6 +1431,18 @@ export class PluginLoader {
         } catch { /* noop */ }
       }
     }
+    // OBS: reconnect the event watcher with the new settings
+    // (host/port/password). Best-effort: never breaks saving settings.
+    if (canonicalId === 'obs') {
+      try {
+        const mod = require('./plugins/obs-watcher') as typeof import('./plugins/obs-watcher');
+        void mod.obsEventWatcher?.restart?.().catch(() => {});
+      } catch {
+        try {
+          void (globalThis as any).__bundeckObsWatcher?.restart?.()?.catch?.(() => {});
+        } catch { /* noop */ }
+      }
+    }
     return this.db.getPluginSettings(canonicalId);
   }
 

@@ -373,6 +373,38 @@ class BunDeckDaemon {
         console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
       }
 
+      // OBS event-subscription watcher: persistent obs-websocket connection
+      // with Outputs|Inputs subscriptions, so streaming/recording/mute
+      // toggles in the OBS UI itself follow live on BunDeck keys (same
+      // VariableStore → `variable.changed` path as HA/audio). Idle with
+      // zero cost when no OBS button exists. Best-effort: never breaks boot.
+      try {
+        const { obsEventWatcher } = await import('./plugins/obs-watcher');
+        (globalThis as any).__bundeckObsWatcher = obsEventWatcher;
+        const dbForObs = new DatabaseService();
+        await obsEventWatcher.start(dbForObs, {
+          // Lets the watcher converge when a press wrote the variable
+          // without OBS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const obst = obsEventWatcher.getStatus();
+        console.log(
+          obst.connected
+            ? `✓ OBS event watcher started (stream:${obst.trackedStream} record:${obst.trackedRecord} muted:${obst.trackedSources.length} sources)`
+            : '○ OBS event watcher idle (no OBS buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ OBS event watcher failed to start (buttons stay press-only):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -749,6 +781,9 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckDiscordVoiceWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckObsWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }
