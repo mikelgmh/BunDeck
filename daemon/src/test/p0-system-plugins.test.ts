@@ -57,8 +57,8 @@ describe('manifiestos P0', () => {
         ]
         const expected: Record<string, string[]> = {
             'system-power': ['power'],
-            'display': ['brightness', 'night-light', 'screens-off', 'display-switch', 'input-source'],
-            'net': ['wifi', 'bluetooth', 'vpn', 'wake', 'ping'],
+            'display': ['brightness', 'get-brightness', 'night-light', 'screens-off', 'display-switch', 'input-source'],
+            'net': ['wifi', 'bluetooth', 'vpn', 'vpn-list', 'wake', 'ping'],
             'push-to-talk': ['mute', 'talk'],
         }
         for (const plugin of instances) {
@@ -90,13 +90,13 @@ describe('manifiestos P0', () => {
 // ---------- ActionRunner ----------
 
 describe('cableado con ActionRunner', () => {
-    test('registra las 13 acciones nuevas', () => {
+    test('registra las 14 acciones nuevas', () => {
         const runner = new ActionRunner({} as any)
         try {
             for (const type of [
                 'system-power.power',
-                'display.brightness', 'display.night-light', 'display.screens-off', 'display.display-switch', 'display.input-source',
-                'net.wifi', 'net.bluetooth', 'net.vpn', 'net.wake', 'net.ping',
+                'display.brightness', 'display.get-brightness', 'display.night-light', 'display.screens-off', 'display.display-switch', 'display.input-source',
+                'net.wifi', 'net.bluetooth', 'net.vpn', 'net.vpn-list', 'net.wake', 'net.ping',
                 'push-to-talk.mute', 'push-to-talk.talk',
             ]) {
                 expect((runner as any).actionHandlers.has(type)).toBe(true)

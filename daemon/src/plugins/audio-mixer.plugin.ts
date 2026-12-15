@@ -59,6 +59,10 @@ export class AudioMixerPlugin {
                     description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)',
                     i18n: { es: { name: 'Volumen de app', description: 'Fija el volumen (0-100) o el silencio de una aplicación (o del maestro si se omite)' }, en: { name: 'App volume', description: 'Set the volume (0-100) or mute of an app (or master if omitted)' } },
                     icon: 'SlidersHorizontal',
+                    variables: [
+                        { name: 'multimediaMuted', type: 'bool', label: 'Silenciado', i18n: { es: { label: 'Silenciado' }, en: { label: 'Muted' } } },
+                        { name: 'multimediaVolume', type: 'numeric', label: 'Volumen maestro', i18n: { es: { label: 'Volumen maestro' }, en: { label: 'Master volume' } } },
+                    ],
                     schema: {
                         type: 'object',
                         properties: {
@@ -153,6 +157,10 @@ export class AudioMixerPlugin {
                     description: 'Devuelve los niveles actuales (reales si el sistema lo permite)',
                     i18n: { es: { name: 'Ver niveles', description: 'Devuelve los niveles actuales (reales si el sistema lo permite)' }, en: { name: 'View levels', description: 'Return the current levels (real ones when the system allows it)' } },
                     icon: 'Activity',
+                    variables: [
+                        { name: 'multimediaMuted', type: 'bool', label: 'Silenciado', i18n: { es: { label: 'Silenciado' }, en: { label: 'Muted' } } },
+                        { name: 'multimediaVolume', type: 'numeric', label: 'Volumen maestro', i18n: { es: { label: 'Volumen maestro' }, en: { label: 'Master volume' } } },
+                    ],
                     schema: { type: 'object', properties: {} }
                 },
                 {
@@ -163,6 +171,10 @@ export class AudioMixerPlugin {
                     icon: 'SlidersHorizontal',
                     surface: 'control',
                     component: 'volume-range',
+                    variables: [
+                        { name: 'multimediaMuted', type: 'bool', label: 'Silenciado', i18n: { es: { label: 'Silenciado' }, en: { label: 'Muted' } } },
+                        { name: 'multimediaVolume', type: 'numeric', label: 'Volumen maestro', i18n: { es: { label: 'Volumen maestro' }, en: { label: 'Master volume' } } },
+                    ],
                     schema: { type: 'object', properties: {} }
                 }
             ]

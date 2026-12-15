@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
-Status quo (verified 2026-12-14 via `bunx playwright test --list` in `web/`):
-**43 spec files, 137 tests, 1 chromium project.** This doc is the plan to cover
+Status quo (verified 2026-12-15 via `bunx playwright test --list` in `web/`):
+**53 spec files, 152 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -89,6 +89,13 @@ not the side effect.
 | `kiosk-press.spec.ts` | Kiosk touch: click/double/triple/hold behave like use mode |
 | `preset-conditions.spec.ts` | Presets: mute/unmute pair, icon + second action with states |
 | `live-looks.spec.ts` | Appearance reacts to live variable change (incl. manual numeric condition) |
+| `audio-live-sync.spec.ts` | Audio live sync: multimedia mute button follows an external `multimediaMuted` change (simulated watcher publish via REST; real OS mute → watcher path is manual local-only) |
+| `smarthome-live-sync.spec.ts` | Smart-home live sync: WLED strip button follows an external `wledOn` change (simulated watcher publish via REST; real physical-switch/vendor-app toggle → watcher poll/push path is manual local-only) |
+| `brightness-live-sync.spec.ts` | Brightness live sync: display button follows an external `displayBrightness` change (simulated watcher publish via REST; real Fn-key press → watcher path is manual local-only) |
+| `discord-live-sync.spec.ts` | Discord live sync: `discord.toggle-mute` button follows an external `discordMuted` change (simulated watcher publish via REST; real in-app mute → RPC push path is manual local-only, needs authorized Discord client) |
+| `media-transport-sync.spec.ts` | Transport live sync: multimedia playpause button follows an external `multimediaPlaying` change (simulated watcher publish via REST; real keyboard media key / another app → SMTC/playerctl path is manual local-only) |
+| `net-live-sync.spec.ts` | Net live sync: Bluetooth toggle button follows an external `netBluetoothOn` change (simulated watcher publish via REST; real OS/hardware-switch toggle → watcher path is manual local-only) |
+| `obs-live-sync.spec.ts` | OBS live sync: stream button follows an external `obsStreaming` change (simulated watcher publish via REST; real OBS UI toggle → watcher path is manual local-only) |
 | `rules-load.spec.ts` | `load` rule with toast persists + runs on page open |
 | `press-logs.spec.ts` | Per-press logs: context menu → view logs, beacon row, pagination |
 | `diagnostics.spec.ts` | Logs/diagnostics section placement + services |
@@ -112,10 +119,13 @@ not the side effect.
 | `ux-iconpicker.spec.ts` | Icon picker: suggestions, recents, bilingual search |
 | `ux-onboarding.spec.ts` | Onboarding checklist completion survives reload |
 | `ux-settings.spec.ts` | Unified settings modal: sections, plugin settings entry, search + Esc |
-| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest join → reload → revoke, API-denied renders no-permission copy |
-| `lan-invite-guest.spec.ts` | LAN invite guest via real LAN IP (local-only, skips in CI): QR/link guest gets control with no lan-denied, reload without code keeps session (regression for UI-shell consuming the single-use code) |
+| `lan-invite.spec.ts` | LAN invite lifecycle: bind toggle persists across close/reopen + reload, invite link + expiry, link host is the ranked-first LAN IP, guest waits for approval → approve → join → reload → revoke, API-denied renders no-permission copy |
+| `lan-invite-guest.spec.ts` | LAN invite guest via real LAN IP (local-only, skips in CI): QR/link guest waits for approval then gets control with no lan-denied, reload without code keeps session (regression for UI-shell consuming the single-use code) |
+| `lan-invite-approval.spec.ts` | LAN invite host approval (local-only): QR/link attempt shows the host approval dialog (same as internet), deny shows lan-approval-denied and blocks control, approve grants the board (regression for direct entry without a modal) |
 | `custom-color-picker.spec.ts` | Shared custom color picker: type a hex in the real drawer → key keeps it, star persists to `ui.colorFavorites`, another selector (base background, conditional-appearance bg) reads/applies the same list |
 | `conditional-bg.spec.ts` | Conditional appearance: Fondo chip opens its picker with no base bg color + applies color; first swatch keeps the override open |
+| `conditional-defaults-per-action.spec.ts` | Per-action conditional defaults with provenance: fresh multimedia add seeds only the playing pair (never muted); customized aspects survive an operation change to `next` with no dialog, and navigation offers no presets |
+| `presskinds-swiper.spec.ts` | Press-kind strip Swiper pager: full-width strip + stable arrow slots, chunk paging, selection persists and stays visible, no-arrow locked state, keyboard arrows/Home/End with visible focus |
 
 ## 4. Gaps (no dedicated spec today)
 
@@ -197,17 +207,18 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   web suite; root `test:e2e:open` chains to the web UI variant.
 - `release.yml` currently runs **no e2e job** — unit tests only (`bun run test`:
   daemon + relay + web + host + cli). **Every e2e spec, including
-  `lan-invite.spec.ts` and `lan-invite-guest.spec.ts`, is local-only today**:
+  `lan-invite.spec.ts`, `lan-invite-guest.spec.ts` and
+  `lan-invite-approval.spec.ts`, is local-only today**:
   run it with the dev stack up with LAN bind
   (`./dev.sh dev` or `BUNDECK_BIND_LAN=1`, then
-  `cd web && bunx playwright test lan-invite-guest`). `lan-invite-guest`
+  `cd web && bunx playwright test lan-invite-approval`). `lan-invite-guest`
   additionally skips (not fails) when the LAN frontend is unreachable, so CI
   stays green if it ever runs there. The CI safety net for this LAN-invite
-  regression is the unit layer, which does run in CI:
-  `daemon/src/test/lan-invites.test.ts` (UI peek without consuming + explicit
-  redeem round-trip + API on-the-fly redeem) and web
-  `src/test/LanInvite.test.ts` (QR/link build/parse round-trip, code vs
-  session-token separation). The older docs (`network-ips.test.ts`,
+  approval regression is the unit layer, which does run in CI:
+  `daemon/src/test/lan-invites.test.ts` (pending → approved/denied
+  transitions, direct access still denied, WS pending) and web
+  `src/test/LanInvite.test.ts` (QR/link build/parse round-trip, pending vs
+  denied error helpers). The older docs (`network-ips.test.ts`,
   `settings-lan-roundtrip.test.ts`, `lan-bind.test.ts`, web `LanBind.test.ts`)
   still cover bind + ranking. When e2e reaches CI: run headed-off on ubuntu, `bunx playwright` with the dev stack
   already up (config has no `webServer`), upload `web/test-results/` +
@@ -215,7 +226,7 @@ Verified today (read `package.json`, `web/package.json`, `.github/workflows/`):
   shard until daemon isolation exists).
 
 Failure triage: `screenshot: only-on-failure` lands in `web/test-results/`;
-start with the screenshot + the `137 tests in 43 files` list output to find the
+start with the screenshot + the `144 tests in 45 files` list output to find the
 flaky spec; residue from a crashed run is swept by the next `global-setup`.
 
 ## 7. Add a new spec in 5 minutes

@@ -205,21 +205,24 @@
 .bundeck .bd-seg button { padding: 4px 12px; min-height: 32px; border-radius: 8px; color: var(--bd-mu); font-weight: 500; white-space: nowrap; flex: none; }
 .bundeck .bd-seg button { padding: 4px 12px; min-height: 32px; border-radius: 8px; color: var(--bd-mu); font-weight: 500; white-space: nowrap; flex: none; }
 .bundeck .bd-seg button[aria-pressed='true'] { background: var(--bd-sf); color: var(--bd-ink); box-shadow: 0 0 0 1px var(--bd-ln); }
-/* Subtabs de tipo de pulsación (Click/doble/triple/mantener): misma densidad
-   que las tabs principales .bd-itabs (12px, 32px alto), sin cambiar el UI
-   pill — solo tamaño. */
-.bundeck .bd-seg--kinds { width: 100%; padding: 2px; gap: 2px; border-radius: 10px; }
-.bundeck .bd-seg--kinds button { flex: 1 1 0; padding: 7px 6px; min-height: 32px; font-size: 12px; font-weight: 500; display: flex; gap: 5px; align-items: center; justify-content: center; }
-.bundeck .bd-seg--kinds .bd-cnt { padding: 0 5px; font-size: 10px; border-radius: 4px; }
-/* Mini overflow pager for the press-kind strip: custom scroll pager (no
-   carousel lib). Nav arrows keep a fixed 28px slot with visibility so
-   show/hide never shifts layout. Viewport scrolls natively; the seg
-   inside is max-content so it can overflow and page by chunks. */
+/* Press-kind strip pager (Swiper): the bordered pill is the Swiper
+   container itself, which never scrolls — only .swiper-wrapper translates.
+   That keeps the border fixed while paging, so no seam renders where tabs
+   meet. Slides share extra space (flex-grow) so the strip always fills the
+   full width; content minimums force overflow (and arrows) when narrow.
+   Nav arrows keep a fixed 28px slot with visibility so show/hide never
+   shifts layout. */
 .bundeck .bd-kinds { display: flex; align-items: stretch; gap: 4px; }
-.bundeck .bd-kinds-view { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 10px; }
-.bundeck .bd-kinds-view::-webkit-scrollbar { display: none; }
-.bundeck .bd-kinds-view .bd-seg--kinds { width: max-content; min-width: 100%; }
-.bundeck .bd-kinds-view .bd-seg--kinds button { flex: 1 0 auto; }
+.bundeck .bd-kinds-swiper { flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; overflow: hidden; background: var(--bd-bg); border: 1px solid var(--bd-ln); border-radius: 10px; padding: 2px; }
+.bundeck .bd-kinds-swiper .swiper-wrapper { align-items: stretch; }
+.bundeck .bd-kinds-slide { width: auto; flex: 0 0 auto; flex-shrink: 0; display: flex; min-width: 0; height: auto; }
+/* Everything fits: slides stretch so the strip always fills the full width. */
+.bundeck .bd-kinds-swiper.is-fit .bd-kinds-slide { flex: 1 0 auto; }
+.bundeck .bd-kinds-slide button[role='tab'] { flex: 1 1 auto; width: 100%; padding: 7px 6px; min-height: 32px; font-size: 12px; font-weight: 500; border-radius: 8px; color: var(--bd-mu); white-space: nowrap; display: flex; gap: 5px; align-items: center; justify-content: center; }
+.bundeck .bd-kinds-slide button[role='tab']:hover { color: var(--bd-ink); }
+.bundeck .bd-kinds-slide button[role='tab'][aria-pressed='true'] { background: var(--bd-sf); color: var(--bd-ink); box-shadow: 0 0 0 1px var(--bd-ln); }
+.bundeck .bd-kinds-slide button[role='tab']:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 1px; }
+.bundeck .bd-kinds-slide .bd-cnt { padding: 0 5px; font-size: 10px; border-radius: 4px; }
 .bundeck .bd-kinds-nav { flex: none; width: 28px; min-height: 32px; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--bd-ln); background: var(--bd-bg); color: var(--bd-mu); }
 .bundeck .bd-kinds-nav:hover { color: var(--bd-ink); }
 .bundeck .bd-kinds-nav:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 1px; }

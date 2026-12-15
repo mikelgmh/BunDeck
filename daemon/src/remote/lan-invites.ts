@@ -30,6 +30,8 @@ const LAN_SESSION_PREFIX = 'remote.lan.session.';
 
 export const LAN_INVITE_TTL_MS = 15 * 60 * 1000; // 15 min, como pairing/urlCode
 export const LAN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 h, como ui sessions
+export const LAN_PENDING_TTL_MS = 2 * 60 * 1000; // same window as UI approval (ui-policy UI_PENDING_TTL_MS)
+export const LAN_APPROVAL_PENDING_CODE = 'LAN_APPROVAL_PENDING';
 
 export interface LanInvite {
   code: string;
@@ -308,4 +310,175 @@ export function clearLanForTests(db: DatabaseService): void {
       }
     }
   } catch { /* noop */ }
+  clearLanPendingForTests();
+}
+
+// ---------- Pending approval (host must approve QR/link attempts) ----------
+//
+// LAN invites no longer mint a session on redeem. A QR/link attempt creates a
+// PENDING request on the host (same model as internet UI approval in
+// `remote/ui-policy.ts`): the host dialog approves/denies, approve mints the
+// session, deny blocks control without consuming the invite. Direct access
+// (no code, no session) stays denied via the LAN guard.
+
+export interface LanPendingRequest {
+  reqId: string;
+  /** Invite code this attempt arrived with (single-use, consumed on approve). */
+  code: string;
+  ua: string;
+  ip: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface LanPendingView {
+  reqId: string;
+  ua: string;
+  ip: string;
+  createdAt: number;
+  kind: 'lan';
+}
+
+const lanPending = new Map<string, LanPendingRequest>();
+const lanApproved = new Map<string, { token: string; exp: number; expiresAt: number }>();
+const lanDeniedIds = new Map<string, number>();
+
+const LAN_APPROVAL_RESULT_TTL_MS = 5 * 60 * 1000;
+
+function pruneLanPending(): void {
+  const now = Date.now();
+  for (const [id, p] of lanPending) {
+    if (p.expiresAt < now) lanPending.delete(id);
+  }
+  for (const [id, exp] of lanDeniedIds) {
+    if (exp < now) lanDeniedIds.delete(id);
+  }
+  for (const [id, v] of lanApproved) {
+    if (v.expiresAt < now) lanApproved.delete(id);
+  }
+}
+
+/** Solo tests: vacia la cola de pendientes LAN. */
+export function clearLanPendingForTests(): void {
+  lanPending.clear();
+  lanApproved.clear();
+  lanDeniedIds.clear();
+}
+
+/**
+ * Request host approval for a LAN invite code. Validates the code with
+ * `peekLanInvite` (never consumes here). Idempotent by code: a second attempt
+ * with the same valid code returns the existing pending request instead of
+ * spamming the host dialog.
+ */
+export function requestLanApproval(
+  db: DatabaseService,
+  code: string,
+  input?: { ua?: string; ip?: string },
+): { ok: boolean; reqId?: string; expiresAt?: number; error?: string; reason?: string } {
+  pruneLanPending();
+  const c = String(code ?? '');
+  if (!c) return { ok: false, error: 'Invite code required', reason: 'missing' };
+  const peek = peekLanInvite(db, c);
+  if (!peek.ok) {
+    const reason = peek.reason ?? 'unknown';
+    if (reason === 'consumed') return { ok: false, error: 'Invite already used: ask the host for a new QR', reason };
+    if (reason === 'expired') return { ok: false, error: 'Invite expired: ask the host for a new QR', reason };
+    return { ok: false, error: 'Invite denied or expired: ask the host for the QR', reason };
+  }
+  for (const p of lanPending.values()) {
+    if (safeEqual(p.code, c) && p.expiresAt > Date.now()) {
+      return { ok: true, reqId: p.reqId, expiresAt: p.expiresAt };
+    }
+  }
+  const now = Date.now();
+  const entry: LanPendingRequest = {
+    reqId: `lan_${randomBytes(8).toString('hex')}`,
+    code: c,
+    ua: String(input?.ua ?? ''),
+    ip: String(input?.ip ?? ''),
+    createdAt: now,
+    expiresAt: now + LAN_PENDING_TTL_MS,
+  };
+  while (lanPending.size >= 20) {
+    const oldest = lanPending.keys().next().value as string | undefined;
+    if (!oldest) break;
+    lanPending.delete(oldest);
+  }
+  lanPending.set(entry.reqId, entry);
+  audit(db, `[lan] approval requested (req ${entry.reqId})`);
+  return { ok: true, reqId: entry.reqId, expiresAt: entry.expiresAt };
+}
+
+/** Pending LAN approval requests for the host dialog (prunes expired). */
+export function listLanPending(): LanPendingView[] {
+  pruneLanPending();
+  return [...lanPending.values()]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((p) => ({ reqId: p.reqId, ua: p.ua, ip: p.ip, createdAt: p.createdAt, kind: 'lan' as const }));
+}
+
+/**
+ * Approve a pending LAN request: consumes the single-use invite and mints
+ * the bearer session. The guest fetches the token via status poll by reqId.
+ */
+export function approveLanPending(
+  db: DatabaseService,
+  reqId: string,
+): { ok: boolean; token?: string; exp?: number; error?: string } {
+  pruneLanPending();
+  const id = String(reqId ?? '');
+  const p = lanPending.get(id) ?? null;
+  if (!p) return { ok: false, error: 'Unknown or expired request' };
+  lanPending.delete(id);
+  if (p.expiresAt < Date.now()) return { ok: false, error: 'Unknown or expired request' };
+  const r = redeemLanInvite(db, p.code, { ua: p.ua, ip: p.ip });
+  if (!r.ok || !r.token || !r.exp) {
+    return { ok: false, error: r.error ?? 'Invite no longer valid' };
+  }
+  lanApproved.set(id, { token: r.token, exp: r.exp, expiresAt: Date.now() + LAN_APPROVAL_RESULT_TTL_MS });
+  return { ok: true, token: r.token, exp: r.exp };
+}
+
+/** Deny a pending LAN request. The invite stays valid; control stays blocked. */
+export function denyLanPending(
+  db: DatabaseService,
+  reqId: string,
+): { ok: boolean; error?: string } {
+  pruneLanPending();
+  const id = String(reqId ?? '');
+  const p = lanPending.get(id) ?? null;
+  if (!p) return { ok: false, error: 'Unknown or expired request' };
+  lanPending.delete(id);
+  lanDeniedIds.set(id, Date.now() + LAN_APPROVAL_RESULT_TTL_MS);
+  audit(db, `[lan] guest denied (req ${id})`);
+  return { ok: true };
+}
+
+/** Guest poll status for a LAN approval request. */
+export function lanApprovalStatus(
+  _db: DatabaseService,
+  reqId: string,
+): { status: 'pending' | 'approved' | 'denied' | 'unknown'; token?: string; exp?: number } {
+  pruneLanPending();
+  const id = String(reqId ?? '');
+  if (!id) return { status: 'unknown' };
+  const p = lanPending.get(id);
+  if (p) {
+    if (p.expiresAt < Date.now()) {
+      lanPending.delete(id);
+      return { status: 'unknown' };
+    }
+    return { status: 'pending' };
+  }
+  const a = lanApproved.get(id);
+  if (a) {
+    if (a.expiresAt < Date.now()) {
+      lanApproved.delete(id);
+      return { status: 'unknown' };
+    }
+    return { status: 'approved', token: a.token, exp: a.exp };
+  }
+  if (lanDeniedIds.has(id)) return { status: 'denied' };
+  return { status: 'unknown' };
 }

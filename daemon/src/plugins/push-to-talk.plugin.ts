@@ -125,6 +125,7 @@ export class PushToTalkPlugin {
                     description: 'Abre el micro al empezar (start) y lo cierra al soltar (stop)',
                     i18n: { es: { name: 'Hablar (momentáneo)', description: 'Abre el micro al empezar (start) y lo cierra al soltar (stop)' }, en: { name: 'Talk (momentary)', description: 'Open the mic on start and close it on stop' } },
                     icon: 'Mic',
+                    variables: [{ name: 'pttMuted', type: 'bool', label: 'Todo silenciado', i18n: { es: { label: 'Todo silenciado' }, en: { label: 'All muted' } } }],
                     schema: {
                         type: 'object',
                         properties: {

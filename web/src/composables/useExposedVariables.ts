@@ -11,7 +11,7 @@ import { fmt } from './useExpressions'
  */
 export interface ExposedVarDecl {
   name: string
-  type: 'bool'
+  type: 'bool' | 'numeric'
   action: string
 }
 
@@ -22,10 +22,25 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'obs.stream': [{ name: 'obsStreaming', type: 'bool', action: 'obs.stream' }],
   'obs.record': [{ name: 'obsRecording', type: 'bool', action: 'obs.record' }],
   'audio-mixer.mic-mute': [{ name: 'audioMicMuted', type: 'bool', action: 'audio-mixer.mic-mute' }],
+  'audio-mixer.app-volume': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.app-volume' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+  ],
+  'audio-mixer.get-levels': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.get-levels' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+  ],
+  'audio-mixer.volume-control': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.volume-control' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+  ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'multimedia.multimedia' },
   ],
+  'display.brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.brightness' }],
+  'display.get-brightness': [{ name: 'displayBrightness', type: 'numeric', action: 'display.get-brightness' }],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
   'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
   'hue-extra.toggle': [{ name: 'hueOn', type: 'bool', action: 'hue-extra.toggle' }],
@@ -34,6 +49,20 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
   'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
   'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'wled.power': [{ name: 'wledOn', type: 'bool', action: 'wled.power' }],
+  'wled.brightness': [{ name: 'wledOn', type: 'bool', action: 'wled.brightness' }],
+  'wled.color': [{ name: 'wledOn', type: 'bool', action: 'wled.color' }],
+  'wled.effect': [{ name: 'wledOn', type: 'bool', action: 'wled.effect' }],
+  'wled.segment': [{ name: 'wledOn', type: 'bool', action: 'wled.segment' }],
+  'wled.status': [{ name: 'wledOn', type: 'bool', action: 'wled.status' }],
+  'shelly.shelly': [{ name: 'shellyOn', type: 'bool', action: 'shelly.shelly' }],
+  'nanoleaf.nanoleaf': [{ name: 'nanoleafOn', type: 'bool', action: 'nanoleaf.nanoleaf' }],
+  'net.wifi': [{ name: 'netWifiOn', type: 'bool', action: 'net.wifi' }],
+  'net.bluetooth': [{ name: 'netBluetoothOn', type: 'bool', action: 'net.bluetooth' }],
+  'net.vpn': [{ name: 'netVpnOn', type: 'bool', action: 'net.vpn' }],
+  'net.ping': [{ name: 'netHostReachable', type: 'bool', action: 'net.ping' }],
+  'push-to-talk.mute': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.mute' }],
+  'push-to-talk.talk': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.talk' }],
   'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
   'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
   'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
@@ -86,6 +115,9 @@ const VAR_STATE_PRESET_DEFS: Record<
   hueOn: { action: 'hue-extra.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
   goveeOn: { action: 'govee.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
   homeassistantOn: { action: 'homeassistant.entity', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  netWifiOn: { action: 'net.wifi', iconOn: 'Wifi', iconOff: 'WifiOff', titleOnKey: 'bd.presetWifiOn', titleOffKey: 'bd.presetWifiOff', colorOn: 2, bgOn: 0 },
+  netBluetoothOn: { action: 'net.bluetooth', iconOn: 'Bluetooth', iconOff: 'BluetoothOff', titleOnKey: 'bd.presetBtOn', titleOffKey: 'bd.presetBtOff', colorOn: 2, bgOn: 0 },
+  netVpnOn: { action: 'net.vpn', iconOn: 'ShieldCheck', iconOff: 'ShieldOff', titleOnKey: 'bd.presetVpnOn', titleOffKey: 'bd.presetVpnOff', colorOn: 2, bgOn: 0 },
 }
 
 /** Dominio HA (`light` de `light.salon`): decide los iconos del preset. */
@@ -128,6 +160,54 @@ export function haStateVarFor(entityId: unknown): string {
   return haVarNameFor(entityId) ?? 'homeassistantOn'
 }
 
+/**
+ * Per-interface variable for net WiFi (`netwifi_wi_fi`, …).
+ * Same rule as the daemon (`variables/exposed.ts::netWifiVarFor`):
+ * lowercase, anything not `[a-z0-9]` → `_`, 40 cap; when truncated, hash
+ * suffix to avoid collisions. Without a valid interface → null (the legacy
+ * `netWifiOn` is used).
+ */
+export function netWifiVarFor(iface: unknown): string | null {
+  const s = String(iface ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!s) return null
+  const full = `netwifi_${s}`
+  if (full.length <= 40) return full
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6)
+  return `netwifi_${s.slice(0, 40 - 8 - 1 - 6)}_${hex}`
+}
+
+/**
+ * Per-connection variable for net VPN (`netvpn_my_vpn`, …).
+ * Same rule as `netWifiVarFor`; without a valid name → null (the legacy
+ * `netVpnOn` is used).
+ */
+export function netVpnVarFor(name: unknown): string | null {
+  const s = String(name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!s) return null
+  const full = `netvpn_${s}`
+  if (full.length <= 40) return full
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6)
+  return `netvpn_${s.slice(0, 40 - 7 - 1 - 6)}_${hex}`
+}
+
+/** State variable used by the net preset: per-interface when known, legacy otherwise. */
+export function netWifiStateVarFor(iface: unknown): string {
+  return netWifiVarFor(iface) ?? 'netWifiOn'
+}
+
+/** State variable used by the VPN preset: per-name when known, legacy otherwise. */
+export function netVpnStateVarFor(name: unknown): string {
+  return netVpnVarFor(name) ?? 'netVpnOn'
+}
+
 interface HaPresetDef {
   iconOn: string
   iconOff: string
@@ -168,6 +248,80 @@ export function haPresetDefFor(entityId: unknown): HaPresetDef | null {
 }
 
 /**
+ * Provenance for auto-seeded conditional aspects ("looks").
+ *
+ * An auto-seeded look carries `auto: true` plus `autoAction` (the action type
+ * that seeded it) and `autoVar` (the state variable). Anything the user
+ * creates by hand (Aspect preset buttons, "add condition", clause edits) has
+ * no `auto` flag, and any content edit clears it. Later merges can therefore
+ * tell pristine auto-seeds from user-owned aspects and never delete or
+ * overwrite the latter.
+ *
+ * Policy (documented behaviour, see mergePresetLooks):
+ * - A fresh add seeds only defaults relevant to the concrete action and
+ *   operation (e.g. multimedia `mute` seeds the muted pair only, `next`
+ *   seeds nothing).
+ * - Merges never touch user-owned looks: `add` appends missing conditions
+ *   only; `replace` swaps pristine auto-seeds for the new set and keeps every
+ *   manual look, even when a condition string collides (the user version wins).
+ * - Changing an action's operation afterwards never rewrites looks: the user
+ *   keeps everything and adds new presets from the Aspect tab if wanted.
+ */
+export interface AutoLookProvenance {
+  auto?: boolean
+  autoAction?: string
+  autoVar?: string
+}
+
+/** A look is a pristine auto-seed only when explicitly flagged (legacy looks lack the flag and count as manual). */
+export function isAutoLook(look: unknown): boolean {
+  return !!look && typeof look === 'object' && (look as Record<string, unknown>).auto === true
+}
+
+/** Strip provenance: mark a look as user-owned after any content edit. */
+export function markLookManual<T extends object>(look: T): T {
+  const next = { ...(look as Record<string, unknown>) } as Record<string, unknown>
+  delete next.auto
+  delete next.autoAction
+  delete next.autoVar
+  return next as T
+}
+
+/**
+ * Stable signature of an auto preset set (sorted conditions, FNV-1a hex).
+ * Lets callers detect divergence between the seeded set and current looks.
+ */
+export function autoPresetSignature(
+  groups: VarStatePresetGroup[],
+): string {
+  const conds = groups.flatMap((g) => [g.on.cond, g.off.cond]).sort()
+  let h = 0x811c9dc5
+  const s = conds.join('\n')
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/**
+ * Which multimedia state (if any) an operation actually drives. Mirrors the
+ * daemon runtime (`variables/exposed.ts::extractExposedValues`) and the
+ * Aspect variable list below: `mute` toggles the muted flag, transport
+ * operations drive the playing flag, and navigation/volume steps expose no
+ * useful state, so they seed no conditional aspects.
+ */
+const MM_MUTE_OPS = new Set(['mute', 'volumemute'])
+const MM_PLAY_OPS = new Set(['play', 'pause', 'playpause', 'stop'])
+
+export function multimediaPresetKind(actionParam: unknown): 'muted' | 'playing' | null {
+  const a = String(actionParam ?? '').toLowerCase()
+  if (MM_MUTE_OPS.has(a)) return 'muted'
+  if (MM_PLAY_OPS.has(a)) return 'playing'
+  return null
+}
+
+/**
  * Pares on/off predefinidos para las variables de estado DE ESTA TECLA.
  * Un clic añade el look correspondiente (se omite si la cond ya existe).
  */
@@ -184,11 +338,27 @@ export function presetsFor(buttonConfig: any): VarStatePresetGroup[] {
   return out
 }
 
-/** Pares on/off de UNA acción (los que aporta al añadirla a la tecla). */
+/** on/off pairs of ONE action (what it contributes when added to the key). Only those relevant to the concrete operation: e.g. multimedia `mute` contributes the muted pair, `play`/`pause` the playing pair, and `next`/`previous`/volume none. */
 export function presetsForAction(type: string, params?: Record<string, any> | null): VarStatePresetGroup[] {
   const out: VarStatePresetGroup[] = []
-  for (const d of EXPOSED_ACTION_VARS[String(type ?? '')] ?? []) {
+  const t = String(type ?? '')
+  // Multimedia: filter by operation. Navigation (`next`/`previous`) and
+  // volume steps expose no state, so they seed nothing; `mute` seeds only
+  // the muted pair and transport ops only the playing pair. Without an
+  // operation yet (action just added, defaults apply) fall back to the
+  // default operation's pair instead of seeding everything.
+  let mmKind: 'muted' | 'playing' | null | undefined
+  if (t === 'multimedia.multimedia') {
+    const raw = (params as Record<string, any> | null | undefined)?.action
+    mmKind = raw == null || String(raw).trim() === '' ? 'playing' : multimediaPresetKind(raw)
+    if (mmKind == null) return []
+  }
+  for (const d of EXPOSED_ACTION_VARS[t] ?? []) {
     if (d.type !== 'bool') continue
+    if (t === 'multimedia.multimedia') {
+      if (d.name === 'multimediaMuted' && mmKind !== 'muted') continue
+      if (d.name === 'multimediaPlaying' && mmKind !== 'playing') continue
+    }
     // Home Assistant: iconos según el dominio de la entidad elegida y
     // variable POR ENTIDAD (cada botón sigue a la suya; la legada global
     // `homeassistantOn` la comparten todos y mostraba estados cruzados).
@@ -201,6 +371,33 @@ export function presetsForAction(type: string, params?: Record<string, any> | nu
         fromAction: String(type ?? ''),
         on: { varName, cond: varName, titleKey: ha.titleOnKey, icon: ha.iconOn, color: ha.colorOn, bg: ha.bgOn },
         off: { varName, cond: `${varName} == falso`, titleKey: ha.titleOffKey, icon: ha.iconOff, color: null, bg: 0 },
+      })
+      continue
+    }
+    // Net: with an interface/name the per-interface/per-VPN variable is used
+    // (each button follows its own, HA per-entity style); without one, the
+    // legacy global from the `def`.
+    if (d.name === 'netWifiOn') {
+      const varName = netWifiStateVarFor(params?.interface)
+      const def = VAR_STATE_PRESET_DEFS.netWifiOn
+      if (!def) continue
+      out.push({
+        varName,
+        fromAction: String(type ?? ''),
+        on: { varName, cond: varName, titleKey: def.titleOnKey, icon: def.iconOn, color: def.colorOn, bg: def.bgOn },
+        off: { varName, cond: `${varName} == falso`, titleKey: def.titleOffKey, icon: def.iconOff, color: null, bg: 0 },
+      })
+      continue
+    }
+    if (d.name === 'netVpnOn') {
+      const varName = netVpnStateVarFor(params?.name)
+      const def = VAR_STATE_PRESET_DEFS.netVpnOn
+      if (!def) continue
+      out.push({
+        varName,
+        fromAction: String(type ?? ''),
+        on: { varName, cond: varName, titleKey: def.titleOnKey, icon: def.iconOn, color: def.colorOn, bg: def.bgOn },
+        off: { varName, cond: `${varName} == falso`, titleKey: def.titleOffKey, icon: def.iconOff, color: null, bg: 0 },
       })
       continue
     }
@@ -302,9 +499,14 @@ export function upgradeHaLooksForEntity(
   const [on, off] = current
   if (String(on?.i ?? '') !== generic.iconOn || String(off?.i ?? '') !== generic.iconOff) return null
   if (String(on?.t ?? '') !== t(generic.titleOnKey) || String(off?.t ?? '') !== t(generic.titleOffKey)) return null
+  // Keep provenance when the source pair was a pristine auto-seed (re-point
+  // the variable; the looks stay automatic). Manual pairs never reach here
+  // (content checks above reject them), so user content is never rewritten.
+  const keepAuto = isAutoLook(on) && isAutoLook(off)
+  const autoAction = String((on as any)?.autoAction ?? (off as any)?.autoAction ?? 'homeassistant.entity')
   return [
-    { ...on, cond: varName, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn },
-    { ...off, cond: `${varName} == falso`, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0 },
+    { ...on, cond: varName, t: t(ha.titleOnKey), i: ha.iconOn, c: ha.colorOn, bg: ha.bgOn, ...(keepAuto ? { auto: true, autoAction, autoVar: varName } : {}) },
+    { ...off, cond: `${varName} == falso`, t: t(ha.titleOffKey), i: ha.iconOff, c: null, bg: 0, ...(keepAuto ? { auto: true, autoAction, autoVar: varName } : {}) },
   ]
 }
 
@@ -351,23 +553,26 @@ export function resolvePresetLook(
   }
 }
 
-/** Resuelve el par on/off de varios grupos (orden: on, off, on, off…). */
+/** Resolve the on/off pair of several groups (order: on, off, on, off…). Auto-seeded looks carry provenance (`auto`); looks the user adds from the Aspect shortcuts use resolvePresetLook (unmarked) and stay manual. */
 export function resolvePresetLooks(
   groups: VarStatePresetGroup[],
   base: PresetBase | null | undefined,
   t: (key: string) => string,
-): Array<{ cond: string; t: string; i: string; c: number | null; bg: number }> {
+): Array<{ cond: string; t: string; i: string; c: number | null; bg: number; auto: true; autoAction: string; autoVar: string }> {
   return groups.flatMap((g) => [
-    resolvePresetLook(g.on, false, base, t),
-    resolvePresetLook(g.off, true, base, t),
+    { ...resolvePresetLook(g.on, false, base, t), auto: true as const, autoAction: g.fromAction, autoVar: g.varName },
+    { ...resolvePresetLook(g.off, true, base, t), auto: true as const, autoAction: g.fromAction, autoVar: g.varName },
   ])
 }
 
 /**
- * Fusión pura de presets según el modo del diálogo:
- * - ignore: se queda todo como está.
- * - add: añade los que falten (respeta las condiciones existentes).
- * - replace: sustituye todas por las del par nuevo.
+ * Pure preset merge for the dialog mode:
+ * - ignore: keep everything as is.
+ * - add: append missing conditions only (existing ones are never touched).
+ * - replace: swap pristine auto-seeds for the new pair and keep EVERYTHING
+ *   manual (created or edited by the user, or unmarked legacy looks): even a
+ *   condition collision keeps the user version (never overwritten).
+ * Unmarked legacy looks count as manual (always kept).
  */
 export function mergePresetLooks(
   currentLooks: unknown,
@@ -376,9 +581,15 @@ export function mergePresetLooks(
 ): any[] {
   const current = cleanLooksList(currentLooks)
   if (mode === 'ignore') return current
-  if (mode === 'replace') return [...resolved]
+  if (mode === 'replace') {
+    // Only pristine auto-seeds are swapped out; every manual look survives,
+    // and on a condition collision the user version wins (never overwritten).
+    const manual = current.filter((l) => !isAutoLook(l))
+    const manualConds = new Set(manual.map((l) => String(l?.cond ?? '').trim()))
+    return [...manual, ...resolved.filter((r) => !manualConds.has(String(r?.cond ?? '').trim()))]
+  }
   const have = new Set(current.map((l) => String(l?.cond ?? '').trim()))
-  return [...current, ...resolved.filter((r) => !have.has(r.cond))]
+  return [...current, ...resolved.filter((r) => !have.has(String(r?.cond ?? '').trim()))]
 }
 
 function asList(v: unknown): any[] {
@@ -408,13 +619,17 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
   const out: AvailableVar[] = []
   for (const a of keyActionsOf(buttonConfig)) {
     const t = String(a?.type ?? '')
-    // Solo cuenta el `multimedia` que realmente cambia estado (play/pause/
-    // stop/mute/playpause): subir volumen no expone nada útil.
+    // Only `multimedia` that actually changes state counts: same criterion
+    // as presetsForAction (mute → muted; play/pause/stop → playing;
+    // next/previous expose nothing), plus the live volume for any
+    // volume-affecting op (mute/volume steps; the watcher fills the value).
     const decls = (EXPOSED_ACTION_VARS[t] ?? []).filter((d) => {
       if (t !== 'multimedia.multimedia') return true
-      const act = String(a?.parameters?.action ?? '').toLowerCase()
-      if (d.name === 'multimediaMuted') return act === 'mute' || act === 'volumemute'
-      return ['play', 'pause', 'playpause', 'stop'].includes(act)
+      const act = String((a as any)?.parameters?.action ?? '').toLowerCase()
+      if (d.name === 'multimediaMuted') return multimediaPresetKind((a as any)?.parameters?.action) === 'muted'
+      if (d.name === 'multimediaVolume')
+        return ['mute', 'volumemute', 'volumeup', 'volumedown'].includes(act)
+      return multimediaPresetKind((a as any)?.parameters?.action) === 'playing'
     })
     for (const d of decls) {
       if (seen.has(d.name)) continue
@@ -438,6 +653,36 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
         const v = getVar(perEntity)
         out.push({
           name: perEntity,
+          type: 'bool',
+          origin: 'action',
+          fromAction: t,
+          live: v ? fmt(v.v) : '',
+        })
+      }
+    }
+    // Net: besides the legacy global, the per-interface/per-VPN variable of
+    // this action (each button follows its own).
+    if (t === 'net.wifi') {
+      const perIface = netWifiVarFor((a as any)?.parameters?.interface)
+      if (perIface && !seen.has(perIface)) {
+        seen.add(perIface)
+        const v = getVar(perIface)
+        out.push({
+          name: perIface,
+          type: 'bool',
+          origin: 'action',
+          fromAction: t,
+          live: v ? fmt(v.v) : '',
+        })
+      }
+    }
+    if (t === 'net.vpn') {
+      const perVpn = netVpnVarFor((a as any)?.parameters?.name)
+      if (perVpn && !seen.has(perVpn)) {
+        seen.add(perVpn)
+        const v = getVar(perVpn)
+        out.push({
+          name: perVpn,
           type: 'bool',
           origin: 'action',
           fromAction: t,

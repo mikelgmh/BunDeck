@@ -1,6 +1,6 @@
 import type { APIRequestContext } from '@playwright/test';
 
-const API = 'http://localhost:3001/api/v1';
+const API = process.env.BUNDECK_E2E_API ?? 'http://localhost:3001/api/v1';
 
 export const RUNNER_PROFILE = 'E2E Runner';
 /** Página suelta que crea dragdrop.spec.ts (puede vivir en cualquier perfil). */

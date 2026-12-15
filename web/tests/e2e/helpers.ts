@@ -8,7 +8,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
  * http://localhost:4321 y el daemon en http://localhost:3001/api/v1.
  */
 
-export const API_BASE = 'http://localhost:3001/api/v1';
+export const API_BASE = process.env.BUNDECK_E2E_API ?? 'http://localhost:3001/api/v1';
 
 export interface Profile {
   id: string;
