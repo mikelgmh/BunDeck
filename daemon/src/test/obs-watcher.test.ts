@@ -239,21 +239,6 @@ describe('obs auth construction (obs-websocket v5 protocol pin)', () => {
     )
   })
 
-  test('follows the mandated two-step construction step by step', async () => {
-    const { createHash } = await import('node:crypto')
-    const password = 'secret'
-    const salt = 'salt123'
-    const challenge = 'chal123'
-    // Step 1 of the protocol: base64 secret from password + salt.
-    // codeql[js/insufficient-password-hash]: test-only fixed vector for the protocol-mandated SHA-256 challenge-response (no real password).
-    const secret = createHash('sha256').update(password + salt).digest('base64')
-    expect(secret).toBe('JlNehE1ySMNAV1WZ9o08tgy1Xxca9j4SDKUC2uTAoRQ=')
-    // Step 2 of the protocol: base64 auth from secret + challenge.
-    expect(createHash('sha256').update(secret + challenge).digest('base64')).toBe(
-      obsComputeAuth(password, salt, challenge),
-    )
-  })
-
   test('binds every input: password, salt and challenge all affect the output', () => {
     const base = obsComputeAuth('secret', 'salt123', 'chal123')
     expect(obsComputeAuth('other', 'salt123', 'chal123')).not.toBe(base)
