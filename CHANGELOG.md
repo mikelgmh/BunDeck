@@ -1,3 +1,50 @@
+# [1.57.0](https://github.com/mikelgmh/BunDeck/compare/v1.56.0...v1.57.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **key-inspector:** conditional bg chip opens picker with no base color ([6b01e3d](https://github.com/mikelgmh/BunDeck/commit/6b01e3d6843efca2649c89c3d588561bd283f7bf))
+
+
+### Features
+
+* **web:** shared custom color picker with synced favorites ([cb0f21c](https://github.com/mikelgmh/BunDeck/commit/cb0f21cf1015eae4b02d8d86aa044729344f9041))
+
+# [1.56.0](https://github.com/mikelgmh/BunDeck/compare/v1.55.0...v1.56.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **daemon:** hide console spawns on Windows (windowsHide) ([9f3593b](https://github.com/mikelgmh/BunDeck/commit/9f3593b4716f8e5baec47d7e767de28721fa14b7))
+* **ghost-device:** forget cleans phantom locked screens, undo restores them ([5102b41](https://github.com/mikelgmh/BunDeck/commit/5102b41394985df216cf44464abf67ca25ee5b33))
+* **lan:** reachable invite host and shared guest session token ([9161ec4](https://github.com/mikelgmh/BunDeck/commit/9161ec437a544b83c5a53970b97d1e15c091cae9)), closes [#25](https://github.com/mikelgmh/BunDeck/issues/25)
+* **lan:** serve invite-link HTML without consuming the single-use code ([76c812f](https://github.com/mikelgmh/BunDeck/commit/76c812f843de1ce72f525512008f2e2d6e042c48))
+* **launcher:** hide console spawns on Windows (CREATE_NO_WINDOW) ([6ce0aa3](https://github.com/mikelgmh/BunDeck/commit/6ce0aa32b6d91fdbdc88670dc92270a1d70789db))
+* **rtc:** hermetic loopback ICE for P2P test, mocked DataChannel coverage ([1b20326](https://github.com/mikelgmh/BunDeck/commit/1b20326d092330501ee0264695126ccbbc130fd8))
+
+
+### Features
+
+* **daemon:** ghost-device tombstones with orphan reuse ([b914b0e](https://github.com/mikelgmh/BunDeck/commit/b914b0e602ba166b50ac419a2a28b82a9ca7cb4a))
+* **web:** keypad presence badge and undo binding restore ([8a718cf](https://github.com/mikelgmh/BunDeck/commit/8a718cf8108a945bb064ade704f4449482c26aaf))
+
+# [1.55.0](https://github.com/mikelgmh/BunDeck/compare/v1.54.0...v1.55.0) (2026-12-13)
+
+
+### Features
+
+* **git-deck:** add guided git flow plugin with branch widget ([314a1ad](https://github.com/mikelgmh/BunDeck/commit/314a1adce76eae3f6db1d0fdd6e25b4e80eac661))
+* **input-macro:** record/replay keyboard+mouse macros with deck widget ([34f41da](https://github.com/mikelgmh/BunDeck/commit/34f41dacd28563a54eb662703b6cdf69a8014daa))
+* **keys:** add Duplicate to key context menu ([0bcb1e0](https://github.com/mikelgmh/BunDeck/commit/0bcb1e07f1113809bf8ca727a0ec2625c54b2d1a))
+* **nanoleaf-shelly:** add Nanoleaf panels + Shelly relay LAN plugin ([f33773f](https://github.com/mikelgmh/BunDeck/commit/f33773f089786985e291f1a605632ec5ff4ba603))
+* **plugins:** add dice-shoutout and midi-feedback, verify office-capture ([d1f880d](https://github.com/mikelgmh/BunDeck/commit/d1f880d8453315d5536e79b06fb533c43e2c5344))
+* **presskinds:** add overflow pager with prev/next arrows and fire-moment hints ([4f1940e](https://github.com/mikelgmh/BunDeck/commit/4f1940e56c99c3e1231529922ab6a90b7b62c0f1))
+* **simhub-telemetry:** race telemetry from SimHub JSON feed with Windows-gated SimConnect status ([01303ea](https://github.com/mikelgmh/BunDeck/commit/01303eade623988a13f9834fe2257844f994e1b9))
+* **telegram-bot:** send messages via the Telegram Bot API ([7dc14f7](https://github.com/mikelgmh/BunDeck/commit/7dc14f7ef0da443cfc897b4172e37e2f7954c3a1))
+* **vlc-pro:** precise VLC control over its HTTP interface ([486156e](https://github.com/mikelgmh/BunDeck/commit/486156eb21297f8ecd51102ae7a8dc494bbba05e))
+* **vtuber-studio:** control VTube Studio over its WebSocket API with graceful offline errors ([9c7e87d](https://github.com/mikelgmh/BunDeck/commit/9c7e87d2367f86101434c8051702d604e1620262))
+* **wled:** add WLED strip LAN plugin with SmartHomeControl UI ([fae4815](https://github.com/mikelgmh/BunDeck/commit/fae4815842136ead9d5904c0ae5c075e88125dbb))
+
 # [1.54.0](https://github.com/mikelgmh/BunDeck/compare/v1.53.0...v1.54.0) (2026-12-13)
 
 
