@@ -87,7 +87,7 @@ describe('collectAudioUsage', () => {
         data: { pressActions: { click: [{ type: 'audio-mixer.mic-mute', parameters: {} }] } },
       },
     ])
-    expect(collectAudioUsage(db)).toEqual({ master: true, mic: true })
+    expect(collectAudioUsage(db)).toEqual({ master: true, mic: true, transport: false })
   })
 
   test('volume-control counts as master, unrelated actions do not', () => {
@@ -95,11 +95,11 @@ describe('collectAudioUsage', () => {
       { id: 'b1', data: { actions: [{ type: 'audio-mixer.volume-control', parameters: {} }] } },
       { id: 'b2', data: { actions: [{ type: 'shell.run', parameters: {} }] } },
     ])
-    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false })
+    expect(collectAudioUsage(db)).toEqual({ master: true, mic: false, transport: false })
   })
 
   test('empty db tracks nothing', () => {
-    expect(collectAudioUsage(fakeDb([]))).toEqual({ master: false, mic: false })
+    expect(collectAudioUsage(fakeDb([]))).toEqual({ master: false, mic: false, transport: false })
   })
 })
 
