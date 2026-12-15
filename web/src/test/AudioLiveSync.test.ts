@@ -73,11 +73,12 @@ describe('audio live sync (watcher → variable.changed → button)', () => {
     for (const n of ['audioFocusApp', 'audioFocusTitle', 'audioFocusLocked', 'audioFocusVolume', 'audioFocusMuted']) {
       expect(lockNames).toContain(n)
     }
+    // focus-unlock also declares the levels: the toggle path (no lock yet)
+    // delegates to focus-lock and publishes them.
     const unlockNames = availableVarsOf({ actions: [{ type: 'audio-mixer.focus-unlock', parameters: {} }] }).map((v) => v.name)
-    for (const n of ['audioFocusApp', 'audioFocusTitle', 'audioFocusLocked']) {
+    for (const n of ['audioFocusApp', 'audioFocusTitle', 'audioFocusLocked', 'audioFocusVolume', 'audioFocusMuted']) {
       expect(unlockNames).toContain(n)
     }
-    expect(unlockNames).not.toContain('audioFocusVolume')
   })
 
   it('focus-lock seeds a locked/free conditional pair (text vars seed nothing)', () => {
