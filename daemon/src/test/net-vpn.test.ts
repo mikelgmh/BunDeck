@@ -38,9 +38,14 @@ function memCtx() {
   }
 }
 
-/** NetPlugin with scripted `run` responses keyed by command prefix. */
-function rigged(routes: Array<{ match: (cmd: string[]) => boolean; stdout?: string | ((cmd: string[]) => string); stderr?: string; exitCode?: number; throwsMissing?: string }>) {
+/** NetPlugin with scripted `run` responses keyed by command prefix.
+ * The stubs below simulate the Windows owner-PC shape (rasdial +
+ * powershell Get-NetAdapter/Get-VpnConnection), so the platform seam is
+ * pinned to win32: hermetic on Linux/macOS CI instead of branching on the
+ * real runner OS. Pass another platform to cover other code paths. */
+function rigged(routes: Array<{ match: (cmd: string[]) => boolean; stdout?: string | ((cmd: string[]) => string); stderr?: string; exitCode?: number; throwsMissing?: string }>, platform: NodeJS.Platform = 'win32') {
   const plugin = new NetPlugin(memCtx() as any)
+  ;(plugin as any).currentPlatform = () => platform
   const calls: string[][] = []
   ;(plugin as any).run = async (cmd: string[]) => {
     calls.push(cmd)
@@ -271,15 +276,18 @@ describe('net.vpn-list aggregates without throwing', () => {  test('owner-PC sha
     expect(names).toContain('NordVPN')
     expect(out.vpns.find((v: any) => v.name === 'NetBird')).toMatchObject({ connected: true })
   })
-  test('all tools missing degrades to empty list + notes (never throws)', async () => {
-    const plugin = new NetPlugin(memCtx() as any)
-    ;(plugin as any).run = async () => {
-      const e = new Error('No se encontró el comando "x"') as any
-      e.code = 'COMMAND_NOT_FOUND'
-      throw e
+  test('all tools missing degrades to empty list + notes on every platform (never throws)', async () => {
+    for (const platform of ['win32', 'linux', 'darwin'] as const) {
+      const plugin = new NetPlugin(memCtx() as any)
+      ;(plugin as any).currentPlatform = () => platform
+      ;(plugin as any).run = async () => {
+        const e = new Error('No se encontró el comando "x"') as any
+        e.code = 'COMMAND_NOT_FOUND'
+        throw e
+      }
+      const out = await plugin.getActionHandlers().get('vpn-list')!({}, {})
+      expect(out.vpns).toEqual([])
+      expect(out.notes.length).toBeGreaterThan(0)
     }
-    const out = await plugin.getActionHandlers().get('vpn-list')!({}, {})
-    expect(out.vpns).toEqual([])
-    expect(out.notes.length).toBeGreaterThan(0)
   })
 })

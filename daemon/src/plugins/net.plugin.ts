@@ -53,6 +53,11 @@ export class NetPlugin {
         return runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000, ...opts })
     }
 
+    /** Injection point for tests (defaults to the real platform). */
+    protected currentPlatform(): NodeJS.Platform {
+        return process.platform
+    }
+
     /** Punto de inyección para tests (envío UDP real del magic packet). */
     protected async sendPacket(data: Uint8Array, port: number, host: string): Promise<void> {
         const dgram = await import('node:dgram')
@@ -296,7 +301,7 @@ export class NetPlugin {
     private async executeWifi(params: any, _context: any): Promise<any> {
         const { interface: iface } = params ?? {}
         const state = this.needState(params?.state ?? 'toggle', TOGGLE_STATES, 'wifi')
-        const platform = process.platform
+        const platform = this.currentPlatform()
         this.context.log('info', `Red: wifi ${state}`, { platform })
         try {
             if (platform === 'win32') return await this.winWifi(state, typeof iface === 'string' && iface ? iface : 'Wi-Fi')
@@ -371,7 +376,7 @@ export class NetPlugin {
 
     private async executeBluetooth(params: any, _context: any): Promise<any> {
         const state = this.needState(params?.state ?? 'toggle', TOGGLE_STATES, 'bluetooth')
-        const platform = process.platform
+        const platform = this.currentPlatform()
         this.context.log('info', `Red: bluetooth ${state}`, { platform })
         try {
             if (platform === 'linux') return await this.linuxBluetooth(state)
@@ -449,7 +454,7 @@ export class NetPlugin {
             throw new Error('Indica el "name" de la conexión VPN (perfil nativo, "NetBird"/"wt0" o "NordVPN"). Usa net.vpn-list para descubrir nombres.')
         }
         const state = this.needState(params?.state ?? 'toggle', VPN_STATES, 'vpn')
-        const platform = process.platform
+        const platform = this.currentPlatform()
         this.context.log('info', `Red: vpn "${name}" ${state}`, { platform })
         try {
             if (platform === 'win32') return await this.winVpn(name.trim(), state)
@@ -720,7 +725,7 @@ export class NetPlugin {
         const nb = await this.netbirdStatus()
         if (nb) return { connected: nb.connected, method: 'netbird', details: `netbird status: management ${nb.managementConnected ? 'Connected' : 'Down'}, signal ${nb.signalConnected ? 'Connected' : 'Down'}${nb.peersTotal != null ? `, peers ${nb.peersConnected}/${nb.peersTotal}` : ''}` }
         try {
-            const adapters = process.platform === 'win32' ? await this.windowsVpnAdapters() : []
+            const adapters = this.currentPlatform() === 'win32' ? await this.windowsVpnAdapters() : []
             const wt = adapters.find((a) => /^wt\d*$/i.test(a.name) || /netbird/i.test(a.description))
             if (wt) return { connected: wt.up, method: 'adapter', details: `NetBird adapter "${wt.name}" status ${wt.status || 'unknown'} (CLI missing, adapter fallback)` }
         } catch { /* ignore */ }
@@ -801,7 +806,7 @@ export class NetPlugin {
     // ---------- vpn-list ----------
 
     private async executeVpnList(_params: any, _context: any): Promise<any> {
-        const platform = process.platform
+        const platform = this.currentPlatform()
         this.context.log('info', 'Red: vpn-list', { platform })
         const vpns: DiscoveredVpn[] = []
         const notes: string[] = []
@@ -1003,7 +1008,7 @@ export class NetPlugin {
         if (!Number.isFinite(timeout) || timeout < 500 || timeout > 10000) {
             throw new Error('El "timeoutMs" debe estar entre 500 y 10000.')
         }
-        const platform = process.platform
+        const platform = this.currentPlatform()
         let cmd: string[]
         if (platform === 'win32') cmd = ['ping', '-n', '1', '-w', String(Math.round(timeout)), target]
         else if (platform === 'darwin') cmd = ['ping', '-c', '1', '-t', String(Math.max(1, Math.ceil(timeout / 1000))), target]
