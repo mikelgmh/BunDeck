@@ -11,14 +11,19 @@
  * - Windows: WiFi per interface via `netsh interface show interface`
  *   (`enabled|habilitado|connected|conectado`); Bluetooth via the `bthserv`
  *   service state through PowerShell (requires no extra tools); VPN per
- *   connection name via `rasdial` (a listed name means connected).
+ *   connection name via `rasdial` (a listed name means connected) plus
+ *   `Get-VpnConnection`, `netbird status` for NetBird names (`NetBird`/`wt0`),
+ *   `nordvpn status` or the NordLynx adapter for NordVPN names, and VPN-like
+ *   adapters as fallback (same sources as `net.vpn-list`).
  * - Linux: WiFi via `nmcli -t -f WIFI radio`; Bluetooth via
  *   `rfkill list bluetooth` (`Soft blocked: yes` means off); VPN per
- *   connection name via `nmcli -t -f NAME,TYPE connection show --active`.
- *   Missing nmcli/rfkill degrades that kind to unknown.
+ *   connection name via `nmcli -t -f NAME,TYPE connection show --active`,
+ *   plus `netbird status` for NetBird names and `nordvpn status` for
+ *   NordVPN names. Missing nmcli/rfkill degrades that kind to unknown.
  * - macOS: WiFi via `networksetup -getairportpower Wi-Fi`; Bluetooth via
  *   `blueutil --power` (`1` means on, install separately); VPN per service
- *   name via `scutil --nc status <name>` (connected and not disconnected).
+ *   name via `scutil --nc status <name>` (connected and not disconnected),
+ *   plus `netbird status` for NetBird names.
  * - Other platforms: simulated (no publish).
  *
  * Event-driven story: none of these OSes offer a cheap always-on TS-level
@@ -33,6 +38,14 @@
  */
 
 import { runCommand } from './sysrun'
+import {
+  classifyVpnTarget,
+  parseGetVpnConnectionJson,
+  parseNetAdapterJson,
+  parseNetbirdStatus,
+  parseNordvpnStatus,
+  parseRasdialList,
+} from './net-vpn'
 
 export interface NetRadioTargets {
     /** Windows interface names as written on buttons (ignored elsewhere). */
@@ -134,35 +147,163 @@ async function readWindowsBluetooth(run: NetRunFn): Promise<boolean> {
 async function readWindowsVpn(run: NetRunFn, names: string[]): Promise<Record<string, boolean | null>> {
     const out: Record<string, boolean | null> = {}
     if (names.length === 0) return out
-    // One `rasdial` listing serves every tracked name (it prints one line per
-    // connected entry, exactly like the net plugin's status read).
-    const r = await run(['rasdial'])
-    if (r.exitCode !== 0) throw new Error(`rasdial exit ${r.exitCode}`)
-    const lines = r.stdout.split('\n').map((l) => l.trim().toLowerCase())
-    for (const name of names) out[name] = lines.includes(name.toLowerCase())
+    // 1. Native rasdial listing (backward compat: one spawn serves all names).
+    let rasdialNames: string[] | null = null
+    try {
+        const r = await run(['rasdial'])
+        if (r.exitCode === 0) rasdialNames = parseRasdialList(r.stdout)
+    } catch { /* app/adapter fallback below */ }
+    // 2. One NetBird status read when a NetBird-like name is tracked.
+    let netbirdConnected: boolean | null = null
+    if (names.some((n) => classifyVpnTarget(n) === 'netbird')) {
+        try {
+            const r = await run(['netbird', 'status'])
+            if (r.exitCode === 0) netbirdConnected = parseNetbirdStatus(r.stdout).connected
+        } catch { /* CLI missing: adapter fallback below */ }
+    }
+    // 3. NordVPN status for Nord names via the NordLynx adapter. NOTE: the
+    // Windows CLI has no `status` subcommand (`nordvpn status` exits 0 with
+    // empty output), so the adapter is the signal — never the CLI.
+    let nordConnected: boolean | null = null
+    if (names.some((n) => classifyVpnTarget(n) === 'nordvpn')) {
+        try {
+            const adapters = await windowsVpnAdapters(run)
+            const lynx = adapters.find((a) => /nordlynx/i.test(a.name) || /nord/i.test(a.description))
+            if (lynx) nordConnected = lynx.up
+        } catch { /* unknown stays null */ }
+    }
+    // 4. Generic adapter fallback for NetBird CLI-missing (wt0 Up).
+    let wtUp: boolean | null = null
+    if (netbirdConnected == null && names.some((n) => classifyVpnTarget(n) === 'netbird')) {
+        try {
+            const adapters = await windowsVpnAdapters(run)
+            const wt = adapters.find((a) => /^wt\d*$/i.test(a.name) || /netbird/i.test(a.description))
+            if (wt) wtUp = wt.up
+        } catch { /* unknown stays null */ }
+    }
+    // 5. Native Get-VpnConnection exact matches (beyond rasdial).
+    let vpnConn: Array<{ name: string; connected: boolean }> | null = null
+    try {
+        const r = await run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+            'Get-VpnConnection | Select-Object Name,ConnectionStatus | ConvertTo-Json -Compress'])
+        if (r.exitCode === 0 && r.stdout.trim()) vpnConn = parseGetVpnConnectionJson(r.stdout)
+    } catch { /* optional */ }
+    let anyKnown = false
+    for (const name of names) {
+        const kind = classifyVpnTarget(name)
+        if (kind === 'netbird') {
+            const v = netbirdConnected ?? wtUp
+            out[name] = v
+            if (v != null) anyKnown = true
+            continue
+        }
+        if (kind === 'nordvpn') {
+            out[name] = nordConnected
+            if (nordConnected != null) anyKnown = true
+            continue
+        }
+        if (rasdialNames != null) {
+            const hit = rasdialNames.some((n) => n.toLowerCase() === name.toLowerCase())
+            if (hit) {
+                out[name] = true
+                anyKnown = true
+                continue
+            }
+        }
+        if (vpnConn) {
+            const hit = vpnConn.find((x) => x.name.toLowerCase() === name.toLowerCase())
+            if (hit) {
+                out[name] = hit.connected
+                anyKnown = true
+                continue
+            }
+        }
+        out[name] = rasdialNames != null || vpnConn != null ? false : null
+        if (out[name] != null) anyKnown = true
+    }
+    if (!anyKnown) throw new Error('windows VPN state unreadable (rasdial + Get-VpnConnection + app checks failed)')
     return out
+}
+
+async function windowsVpnAdapters(run: NetRunFn): Promise<Array<{ name: string; description: string; status: string; up: boolean }>> {
+    const r = await run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+        'Get-NetAdapter | Select-Object Name,InterfaceDescription,Status | ConvertTo-Json -Compress'])
+    if (r.exitCode !== 0) throw new Error(`Get-NetAdapter exit ${r.exitCode}`)
+    const { filterVpnAdapters } = await import('./net-vpn')
+    return filterVpnAdapters(parseNetAdapterJson(r.stdout))
 }
 
 async function readLinuxVpn(run: NetRunFn, names: string[]): Promise<Record<string, boolean | null>> {
     const out: Record<string, boolean | null> = {}
     if (names.length === 0) return out
-    // One `nmcli ... --active` listing serves every tracked name.
-    const r = await run(['nmcli', '-t', '-f', 'NAME,TYPE', 'connection', 'show', '--active'])
-    if (r.exitCode !== 0) throw new Error(`nmcli exit ${r.exitCode}`)
-    const active = r.stdout.split('\n')
-    for (const name of names) {
-        out[name] = active.some((l) => l.split(':')[0] === name && /:vpn$/i.test(l.trim()))
+    // One `nmcli ... --active` listing serves native names; NetBird names use
+    // `netbird status` (same source the net plugin controls).
+    let active: string[] | null = null
+    try {
+        const r = await run(['nmcli', '-t', '-f', 'NAME,TYPE', 'connection', 'show', '--active'])
+        if (r.exitCode !== 0) throw new Error(`nmcli exit ${r.exitCode}`)
+        active = r.stdout.split('\n')
+    } catch { /* netbird names may still resolve */ }
+    let netbirdConnected: boolean | null = null
+    if (names.some((n) => classifyVpnTarget(n) === 'netbird')) {
+        try {
+            const r = await run(['netbird', 'status'])
+            if (r.exitCode === 0) netbirdConnected = parseNetbirdStatus(r.stdout).connected
+        } catch { /* CLI missing → unknown */ }
     }
+    let nordConnected: boolean | null = null
+    if (names.some((n) => classifyVpnTarget(n) === 'nordvpn')) {
+        try {
+            const r = await run(['nordvpn', 'status'])
+            if (r.exitCode === 0) nordConnected = parseNordvpnStatus(r.stdout)
+        } catch { /* CLI missing → unknown */ }
+    }
+    let anyKnown = false
+    for (const name of names) {
+        const kind = classifyVpnTarget(name)
+        if (kind === 'netbird') {
+            out[name] = netbirdConnected
+            if (netbirdConnected != null) anyKnown = true
+            continue
+        }
+        if (kind === 'nordvpn') {
+            out[name] = nordConnected
+            if (nordConnected != null) anyKnown = true
+            continue
+        }
+        if (active != null) {
+            out[name] = active.some((l) => l.split(':')[0] === name && /:vpn$/i.test(l.trim()))
+            anyKnown = true
+        } else {
+            out[name] = null
+        }
+    }
+    if (!anyKnown) throw new Error('linux VPN state unreadable (nmcli + netbird/nordvpn checks failed)')
     return out
 }
 
 async function readMacVpn(run: NetRunFn, names: string[]): Promise<Record<string, boolean | null>> {
     const out: Record<string, boolean | null> = {}
+    let netbirdConnected: boolean | null = null
+    if (names.some((n) => classifyVpnTarget(n) === 'netbird')) {
+        try {
+            const r = await run(['netbird', 'status'])
+            if (r.exitCode === 0) netbirdConnected = parseNetbirdStatus(r.stdout).connected
+        } catch { /* CLI missing → per-name scutil still runs */ }
+    }
     for (const name of names) {
-        // `scutil --nc status` exits non-zero for unknown services; that
-        // means "not connected", not a failure — only a spawn error is.
-        const r = await run(['scutil', '--nc', 'status', name])
-        out[name] = r.exitCode === 0 && /connected/i.test(r.stdout) && !/disconnected/i.test(r.stdout)
+        if (classifyVpnTarget(name) === 'netbird' && netbirdConnected != null) {
+            out[name] = netbirdConnected
+            continue
+        }
+        try {
+            // `scutil --nc status` exits non-zero for unknown services; that
+            // means "not connected", not a failure — only a spawn error is.
+            const r = await run(['scutil', '--nc', 'status', name])
+            out[name] = r.exitCode === 0 && /connected/i.test(r.stdout) && !/disconnected/i.test(r.stdout)
+        } catch {
+            out[name] = netbirdConnected
+        }
     }
     return out
 }
