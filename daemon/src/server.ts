@@ -289,6 +289,26 @@ class BunDeckDaemon {
         console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
       }
 
+      // Smart-home LAN watcher: per-integration polling for the `*On`
+      // variables of tuya/tapo/hue/govee/wled/shelly/nanoleaf (Hue SSE +
+      // Shelly WS push where offered, poll fallback otherwise). Without it
+      // external changes (physical switch, vendor app) never reach the
+      // buttons until the next press.
+      try {
+        const { smartHomeLanWatcher } = await import('./plugins/smarthome-lan-watcher');
+        (globalThis as any).__bundeckSmartHomeWatcher = smartHomeLanWatcher;
+        const dbForSmartHome = new DatabaseService();
+        await smartHomeLanWatcher.start(dbForSmartHome);
+        const sst = smartHomeLanWatcher.getStatus();
+        console.log(
+          sst.tracked > 0
+            ? `✓ Smart-home LAN watcher started (${sst.tracked} devices tracked)`
+            : '○ Smart-home LAN watcher idle (no smart-home buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Smart-home LAN watcher failed to start (buttons stay press-only):', e);
+      }
+
       console.log('✓ Services initialized');
 
       // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
@@ -656,6 +676,9 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckAudioWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckSmartHomeWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }

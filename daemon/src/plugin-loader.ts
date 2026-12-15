@@ -1419,6 +1419,19 @@ export class PluginLoader {
         } catch { /* noop */ }
       }
     }
+    // Smart-home LAN watcher: rescan targets + re-read settings when any of
+    // the seven watched integrations changes (host/token/credentials).
+    // Best-effort: never breaks saving settings.
+    if (['tuya', 'tapo', 'hue-extra', 'govee', 'wled', 'shelly', 'nanoleaf'].includes(canonicalId)) {
+      try {
+        const mod = require('./plugins/smarthome-lan-watcher') as typeof import('./plugins/smarthome-lan-watcher');
+        void mod.smartHomeLanWatcher?.restart?.().catch(() => {});
+      } catch {
+        try {
+          void (globalThis as any).__bundeckSmartHomeWatcher?.restart?.()?.catch?.(() => {});
+        } catch { /* noop */ }
+      }
+    }
     return this.db.getPluginSettings(canonicalId);
   }
 
