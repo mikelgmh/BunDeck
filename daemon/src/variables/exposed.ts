@@ -9,8 +9,9 @@
  *   action, `applyExposedResult` updates those variables in the global
  *   VariableStore (scope `global`). Each write emits `variable.changed` over
  *   WS (topic `variables`), so the frontend receives live values.
- * - Live external sync (see `plugins/audio-state-watcher.ts`) publishes
- *   through the same store, so buttons follow OS changes without pressing.
+ * - Live external sync (see `plugins/audio-state-watcher.ts` and
+ *   `plugins/discord-voice-watcher.ts`) publishes
+ *   through the same store, so buttons follow OS/Discord changes without pressing.
  *
  * Selection criteria (toggles/states that make sense for icons, plus the
  * numeric master volume for sliders):
@@ -19,8 +20,8 @@
  * stored value (optimistic, documented per variable).
  *
  * Exposed variables (scope global):
- * - discordMuted     (bool) ← discord.toggle-mute   (RPC: real `mute`; hotkey: optimistic toggle)
- * - discordDeafened  (bool) ← discord.toggle-deafen (RPC: real `deaf`; hotkey: optimistic toggle)
+ * - discordMuted     (bool) ← discord.toggle-mute   (RPC: real `mute`; hotkey: optimistic toggle; live-synced by the Discord voice watcher)
+ * - discordDeafened  (bool) ← discord.toggle-deafen (RPC: real `deaf`; hotkey: optimistic toggle; live-synced by the Discord voice watcher)
  * - obsMuted         (bool) ← obs.mute              (real `muted`; null → optimistic toggle)
  * - obsStreaming     (bool) ← obs.stream            (real `outputActive`; null → from `requested`)
  * - obsRecording     (bool) ← obs.record            (real `outputActive`; null → from `requested`)
