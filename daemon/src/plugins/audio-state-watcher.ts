@@ -26,10 +26,13 @@
  *   immediate `syncOnce()`, the poll loop stays as fallback. No busy loops.
  *
  * Polling discipline (no battery/CPU abuse):
- * - ACTIVE_POLL_MS = 3000 while at least one audio button exists. One OS read
- *   costs 1-2 short process spawns (~50-200 ms, well under 1% average CPU);
- *   3 s keeps the button lag imperceptible without spawn churn. Windows
- *   PowerShell startup (~300 ms) is the reason this is 3 s and not 1 s.
+ * - ACTIVE_POLL_MS = 3000 while at least one audio or transport button
+ *   exists. One OS read costs 1-2 short process spawns (~50-200 ms, well
+ *   under 1% average CPU); 3 s keeps the button lag imperceptible without
+ *   spawn churn. Windows PowerShell startup (~300 ms) is the reason this is
+ *   3 s and not 1 s. The transport read (SMTC/playerctl) shares this tick
+ *   and spawns only while a transport button exists: volume-only boards pay
+ *   zero extra spawns, and no extra timers exist anywhere.
  * - TRACK_REFRESH_MS = 15000 supervisor: re-scans saved buttons so adding
  *   the first audio button starts polling (and removing the last one stops
  *   it) without a restart. One cheap DB scan; zero OS spawns while idle.
@@ -48,12 +51,19 @@
  *   `audio-mixer.get-levels`, `audio-mixer.volume-control`).
  * - `audioMicMuted` (bool): only when an `audio-mixer.mic-mute` button exists
  *   and the OS actually reports it (null on Windows -> skipped).
+ * - `multimediaPlaying` (bool): only when a transport button exists
+ *   (`multimedia.multimedia` with `play`/`pause`/`playpause`/`stop` or the
+ *   default empty action) and the OS actually reports it (SMTC on Windows,
+ *   playerctl on Linux; null/unknown -> skipped, macOS stays optimistic).
+ *   External change covered: pressing play/pause outside BunDeck (keyboard
+ *   media key, another app) flips the button within one poll tick.
  *
  * Lifecycle: started from `server.ts` after services init (next to the HA
  * watcher). Best-effort everywhere: never throws, never breaks daemon boot.
  */
 
 import { readAudioState, type AudioState } from './audio-state-provider'
+import { readTransportState, type TransportState } from './media-transport-provider'
 import { getVariableStore } from '../variables/store'
 
 /** Active poll while audio buttons exist (see header for why 3 s). */
@@ -75,15 +85,23 @@ const MASTER_TYPES = new Set([
   'audio-mixer.volume-control',
 ])
 const MIC_TYPES = new Set(['audio-mixer.mic-mute'])
+/**
+ * Transport ops that drive `multimediaPlaying`. Mirrors the web
+ * (`useExposedVariables.ts::multimediaPresetKind`) and the daemon runtime
+ * (`variables/exposed.ts`): mute/volume/navigation expose no playing state.
+ * An empty action counts as transport (the plugin default is `playpause`).
+ */
+const TRANSPORT_OPS = new Set(['play', 'pause', 'playpause', 'stop'])
 
 export interface AudioUsage {
   master: boolean
   mic: boolean
+  transport: boolean
 }
 
-/** Scan saved buttons for audio actions (any nesting, like the HA scan). */
+/** Scan saved buttons for audio + transport actions (any nesting, like the HA scan). */
 export function collectAudioUsage(dbLike: any): AudioUsage {
-  const out: AudioUsage = { master: false, mic: false }
+  const out: AudioUsage = { master: false, mic: false, transport: false }
   try {
     const profiles: any[] = dbLike?.getProfiles?.() ?? []
     for (const profile of profiles) {
@@ -102,7 +120,7 @@ export function collectAudioUsage(dbLike: any): AudioUsage {
         }
         for (const b of buttons) {
           scanValue((b as any)?.data, out)
-          if (out.master && out.mic) return out
+          if (out.master && out.mic && out.transport) return out
         }
       }
     }
@@ -122,6 +140,10 @@ function scanValue(v: any, out: AudioUsage): void {
   if (typeof t === 'string') {
     if (MASTER_TYPES.has(t)) out.master = true
     if (MIC_TYPES.has(t)) out.mic = true
+    if (t === 'multimedia.multimedia') {
+      const act = String((v as any)?.parameters?.action ?? '').toLowerCase().trim()
+      if (act === '' || TRANSPORT_OPS.has(act)) out.transport = true
+    }
   }
   for (const k of Object.keys(v)) {
     const child = (v as any)[k]
@@ -132,6 +154,8 @@ function scanValue(v: any, out: AudioUsage): void {
 export interface AudioWatcherDeps {
   /** Override the OS read (tests inject a fake feed). */
   readState?: () => Promise<AudioState>
+  /** Override the OS transport read (tests inject a fake feed). */
+  readTransport?: () => Promise<TransportState>
   /** Override the publish step (tests capture instead of touching the DB). */
   publish?: (name: string, value: boolean | number, type: string) => Promise<void> | void
   /**
@@ -151,17 +175,19 @@ export interface AudioWatcherStatus {
   active: boolean
   trackedMaster: boolean
   trackedMic: boolean
+  trackedTransport: boolean
   lastEventTs: number | null
   lastError: string | null
   pollMs: number
   simulated: boolean
   source: string | null
+  transportSource: string | null
 }
 
 export class AudioStateWatcher {
   private activeTimer: ReturnType<typeof setInterval> | null = null
   private supervisorTimer: ReturnType<typeof setInterval> | null = null
-  private usage: AudioUsage = { master: false, mic: false }
+  private usage: AudioUsage = { master: false, mic: false, transport: false }
   private lastValues = new Map<string, boolean | number>()
   private lastEventTs: number | null = null
   private lastError: string | null = null
@@ -169,6 +195,7 @@ export class AudioStateWatcher {
   private currentDelay = AUDIO_ACTIVE_POLL_MS
   private simulated = false
   private source: string | null = null
+  private transportSource: string | null = null
   private dbRef: any | null = null
   private starting = false
   private stopped = false
@@ -184,11 +211,13 @@ export class AudioStateWatcher {
       active: this.activeTimer != null,
       trackedMaster: this.usage.master,
       trackedMic: this.usage.mic,
+      trackedTransport: this.usage.transport,
       lastEventTs: this.lastEventTs,
       lastError: this.lastError,
       pollMs: this.currentDelay,
       simulated: this.simulated,
       source: this.source,
+      transportSource: this.transportSource,
     }
   }
 
@@ -245,7 +274,7 @@ export class AudioStateWatcher {
   refreshTrackedAndEnsure(dbLike?: any): void {
     this.refreshTracked(dbLike ?? this.dbRef)
     if (this.deps.autoPoll === false || this.stopped) return
-    if (this.usage.master || this.usage.mic) {
+    if (this.usage.master || this.usage.mic || this.usage.transport) {
       const wasActive = this.activeTimer != null
       this.ensureActive()
       // Transition idle -> tracked: sync now instead of waiting one tick.
@@ -257,9 +286,9 @@ export class AudioStateWatcher {
 
   /**
    * External-event seam (future IMMNotificationClient / `pactl subscribe` /
-   * CoreAudio listeners): an OS event calls this to sync immediately instead
-   * of waiting for the next poll tick. Safe to call at any rate: concurrent
-   * syncs collapse into one.
+   * SMTC events / `playerctl --follow`): an OS event calls this to sync
+   * immediately instead of waiting for the next poll tick. Safe to call at
+   * any rate: concurrent syncs collapse into one.
    */
   async notifyExternalChange(): Promise<void> {
     await this.syncOnce()
@@ -271,73 +300,125 @@ export class AudioStateWatcher {
     this.syncing = true
     try {
       if (this.dbRef) this.refreshTracked(this.dbRef)
-      if (!this.usage.master && !this.usage.mic) {
+      if (!this.usage.master && !this.usage.mic && !this.usage.transport) {
         this.stopActive()
         return 0
       }
-      let state: AudioState
-      if (this.deps.readState) {
-        state = await this.deps.readState()
-      } else {
-        state = await readAudioState(this.deps.platform ?? process.platform)
-      }
-      this.simulated = state.simulated
-      this.source = state.source ?? null
-      if (state.simulated) {
-        // Unreadable right now (missing tool, unsupported platform): never
-        // publish, but back off like a read error instead of spawning a
-        // failing process every 3 s forever.
-        this.noteSoftFailure('OS audio state is currently unreadable (missing tool or unsupported platform)')
-        return 0
-      }
       let updated = 0
-      // Master mute + volume only when a master button exists. Each reading
-      // is compared against the stored variable (a press may have written
-      // it without the OS changing), falling back to the watcher's cache.
-      if (this.usage.master) {
-        if (typeof state.muted === 'boolean') {
-          if (this.differs('multimediaMuted', state.muted)) {
-            await this.publish('multimediaMuted', state.muted, 'bool')
-            this.lastValues.set('multimediaMuted', state.muted)
-            updated++
+      let audioReal = false
+      let audioUnreadable = false
+      let backedOff = false
+      // Master mute + volume only when a master button exists. Skipped
+      // entirely for transport-only boards (zero extra spawns there).
+      if (this.usage.master || this.usage.mic) {
+        let state: AudioState | null = null
+        try {
+          if (this.deps.readState) {
+            state = await this.deps.readState()
+          } else {
+            state = await readAudioState(this.deps.platform ?? process.platform)
           }
+        } catch (e) {
+          // Audio read failed: back off exactly like before, but still give
+          // transport a chance below instead of aborting the whole tick.
+          this.registerFailure(e instanceof Error ? e.message : String(e))
+          backedOff = true
         }
-        if (typeof state.master === 'number' && Number.isFinite(state.master)) {
-          const vol = Math.min(100, Math.max(0, Math.round(state.master)))
-          if (this.differs('multimediaVolume', vol)) {
-            await this.publish('multimediaVolume', vol, 'numeric')
-            this.lastValues.set('multimediaVolume', vol)
-            updated++
+        if (state) {
+          this.simulated = state.simulated
+          this.source = state.source ?? null
+          if (state.simulated) {
+            // Unreadable right now (missing tool, unsupported platform):
+            // never publish (see transport section for the shared backoff).
+            audioUnreadable = true
+          } else {
+            // Each reading is compared against the stored variable (a press
+            // may have written it without the OS changing), falling back to
+            // the watcher's cache.
+            if (this.usage.master) {
+              if (typeof state.muted === 'boolean') {
+                if (this.differs('multimediaMuted', state.muted)) {
+                  await this.publish('multimediaMuted', state.muted, 'bool')
+                  this.lastValues.set('multimediaMuted', state.muted)
+                  updated++
+                }
+              }
+              if (typeof state.master === 'number' && Number.isFinite(state.master)) {
+                const vol = Math.min(100, Math.max(0, Math.round(state.master)))
+                if (this.differs('multimediaVolume', vol)) {
+                  await this.publish('multimediaVolume', vol, 'numeric')
+                  this.lastValues.set('multimediaVolume', vol)
+                  updated++
+                }
+              }
+            }
+            // Mic mute only when a mic button exists and the OS reports it.
+            if (this.usage.mic && typeof state.micMuted === 'boolean') {
+              if (this.differs('audioMicMuted', state.micMuted)) {
+                await this.publish('audioMicMuted', state.micMuted, 'bool')
+                this.lastValues.set('audioMicMuted', state.micMuted)
+                updated++
+              }
+            }
+            audioReal = true
           }
         }
       }
-      // Mic mute only when a mic button exists and the OS reports it.
-      if (this.usage.mic && typeof state.micMuted === 'boolean') {
-        if (this.differs('audioMicMuted', state.micMuted)) {
-          await this.publish('audioMicMuted', state.micMuted, 'bool')
-          this.lastValues.set('audioMicMuted', state.micMuted)
-          updated++
+      // Transport state only when a transport button exists (`play`/`pause`/
+      // `playpause`/`stop` or the default empty action). Unknown (null: no
+      // player session, macOS, missing playerctl) is skipped, never
+      // published as a stale-wrong guess. Transport failures never throw:
+      // worst case the button keeps its press-time value.
+      let transportReal = false
+      if (this.usage.transport) {
+        try {
+          let t: TransportState
+          if (this.deps.readTransport) {
+            t = await this.deps.readTransport()
+          } else {
+            t = await readTransportState(this.deps.platform ?? process.platform)
+          }
+          this.transportSource = t.source ?? null
+          if (!t.simulated) transportReal = true
+          if (typeof t.playing === 'boolean') {
+            if (this.differs('multimediaPlaying', t.playing)) {
+              await this.publish('multimediaPlaying', t.playing, 'bool')
+              this.lastValues.set('multimediaPlaying', t.playing)
+              updated++
+            }
+          }
+        } catch {
+          /* transport unknown: skip, never crash */
         }
+      } else {
+        this.transportSource = null
       }
-      // A successful real read clears failure state even when nothing
-      // changed; only the event timestamp waits for an actual publication.
-      if (this.failures !== 0 || this.currentDelay !== AUDIO_ACTIVE_POLL_MS || this.lastError !== null) {
-        this.failures = 0
-        this.currentDelay = AUDIO_ACTIVE_POLL_MS
-        this.lastError = null
-        this.recreateActive()
+      if (!this.usage.master && !this.usage.mic) {
+        // Transport-only board: overall readability follows transport.
+        this.simulated = !transportReal
+      }
+      // A successful real read on either side clears failure state even when
+      // nothing changed; only the event timestamp waits for an actual
+      // publication. When nothing was readable, back off like a read error
+      // instead of spawning failing processes every 3 s forever.
+      if (audioReal || transportReal) {
+        if (this.failures !== 0 || this.currentDelay !== AUDIO_ACTIVE_POLL_MS || this.lastError !== null) {
+          this.failures = 0
+          this.currentDelay = AUDIO_ACTIVE_POLL_MS
+          this.lastError = null
+          this.recreateActive()
+        }
+      } else if (!backedOff) {
+        this.noteSoftFailure(
+          audioUnreadable
+            ? 'OS audio state is currently unreadable (missing tool or unsupported platform)'
+            : 'OS media transport state is currently unreadable (no player session, missing playerctl, or unsupported platform)',
+        )
       }
       if (updated > 0) this.lastEventTs = Date.now()
       return updated
     } catch (e) {
-      this.lastError = e instanceof Error ? e.message : String(e)
-      this.failures++
-      // Exponential backoff with the same 30 s ceiling as the HA watcher.
-      this.currentDelay = Math.min(
-        AUDIO_ACTIVE_POLL_MS * Math.pow(2, Math.min(this.failures, 4)),
-        AUDIO_MAX_BACKOFF_MS,
-      )
-      this.reschedule()
+      this.registerFailure(e instanceof Error ? e.message : String(e))
       return 0
     } finally {
       this.syncing = false
@@ -359,8 +440,14 @@ export class AudioStateWatcher {
 
   /** Soft failure (unreadable, not an exception): back off without publishing. */
   private noteSoftFailure(message: string): void {
+    this.registerFailure(message)
+  }
+
+  /** Record a failure with exponential backoff (same 30 s ceiling as HA). */
+  private registerFailure(message: string): void {
     this.lastError = message
     this.failures++
+    // Exponential backoff with the same 30 s ceiling as the HA watcher.
     this.currentDelay = Math.min(
       AUDIO_ACTIVE_POLL_MS * Math.pow(2, Math.min(this.failures, 4)),
       AUDIO_MAX_BACKOFF_MS,
@@ -379,7 +466,7 @@ export class AudioStateWatcher {
 
   private ensureActive(): void {
     if (this.activeTimer || this.stopped || this.deps.autoPoll === false) return
-    if (!this.usage.master && !this.usage.mic) return
+    if (!this.usage.master && !this.usage.mic && !this.usage.transport) return
     this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})
@@ -421,7 +508,7 @@ export class AudioStateWatcher {
 
   private ensureActiveWithDelay(): void {
     if (this.stopped || this.deps.autoPoll === false) return
-    if (!this.usage.master && !this.usage.mic) return
+    if (!this.usage.master && !this.usage.mic && !this.usage.transport) return
     this.activeTimer = setInterval(() => {
       if (this.stopped) return
       void this.syncOnce().catch(() => {})
