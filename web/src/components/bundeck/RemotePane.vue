@@ -241,6 +241,38 @@
         </div>
       </div>
 
+      <h4 class="bd-remote-subheading">{{ t('bd.lanPendingTitle') }}</h4>
+      <p v-if="!lanPending.length" class="bd-hint" data-cy="remote-lan-pending-empty">{{ t('bd.lanPendingEmpty') }}</p>
+      <ul v-else class="bd-remote-list" data-cy="remote-lan-pending-list">
+        <li v-for="p in lanPending" :key="p.reqId" class="bd-remote-row" data-cy="remote-lan-pending-item">
+          <div class="bd-remote-row__info">
+            <b class="bd-remote-row__title">{{ t('bd.lanPendingTitle') }}</b>
+            <p class="bd-remote-agent" :title="p.ua || t('bd.remoteUiEmptyUa')">{{ p.ua || t('bd.remoteUiEmptyUa') }}</p>
+            <p class="bd-remote-meta"><span class="bd-mono">{{ p.ip }}</span><span>{{ formatDateTime(p.createdAt) }}</span></p>
+          </div>
+          <div class="bd-remote-row__actions">
+            <button
+              class="bd-btn bd-pri"
+              :disabled="lanLoading"
+              data-cy="remote-lan-allow"
+              :data-req="p.reqId"
+              @click="onAllow(p.reqId)"
+            >
+              {{ t('bd.remoteUiApprove') }}
+            </button>
+            <button
+              class="bd-btn"
+              :disabled="lanLoading"
+              data-cy="remote-lan-deny"
+              :data-req="p.reqId"
+              @click="onDeny(p.reqId)"
+            >
+              {{ t('bd.remoteUiDeny') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+
       <h4 class="bd-remote-subheading">{{ t('bd.lanSessionsTitle') }}</h4>
       <p v-if="!lanSessions.length" class="bd-hint" data-cy="remote-lan-sessions-empty">{{ t('bd.lanSessionsEmpty') }}</p>
       <ul v-else class="bd-remote-list" data-cy="remote-lan-sessions">
@@ -809,7 +841,7 @@ const { status, devices, pair, events, loading, error, qr, qrDataUrl, qrUnsuppor
   uiPrivacy, UI_PRIVACY_VERSION,
   setUiEnabled, requestUiCode, revokeUiCode, loadUiPending, loadUiSessions, allowPending, denyPending, revokeSession, setSessionDeviceName, clearJustToken, onRemoteEvent,
   setRelayUrl, relayUrl, relayEnvOverride, relayLoading,
-  apiBase, lanInvite, lanSessions, lanLoading, lanError, requestLanInvite, revokeLanInvite, loadLanSessions, revokeLanSession,
+  apiBase, lanInvite, lanSessions, lanPending, lanLoading, lanError, requestLanInvite, revokeLanInvite, loadLanSessions, loadLanPending, allowLanPending, denyLanPending, revokeLanSession,
   unlinkRelay, rotateRelayToken, relayLinkLoading, relayLinkError } = useRemote()
 
 /** Relay público por defecto (espejo del daemon `DEFAULT_PUBLIC_RELAY_URL`). */
@@ -935,8 +967,24 @@ const sessionTransports = ref<Record<string, 'p2p' | 'relay'>>({})
 const transportOf = (prefix: string): 'p2p' | 'relay' => sessionTransports.value[prefix] ?? 'relay'
 const transportLabel = (tr: 'p2p' | 'relay'): string =>
   tr === 'p2p' ? t('bd.remoteUiTransportP2p') : t('bd.remoteUiTransportRelay')
+// Combined approval queue: internet (ui) + LAN (qr/link). Both use the SAME
+// host dialog; LAN entries carry kind 'lan' and no urlCode.
+const combinedPending = computed<UiPendingItem[]>(() => {
+  const ui = (uiPending.value ?? []).map((p) => ({ ...p, kind: (p.kind ?? 'ui') as 'ui' | 'lan' }))
+  const lan = (lanPending.value ?? []).map((p) => ({
+    reqId: p.reqId,
+    urlCode: '',
+    ua: p.ua,
+    ip: p.ip,
+    createdAt: p.createdAt,
+    kind: 'lan' as const,
+  }))
+  return [...ui, ...lan].sort((a, b) => b.createdAt - a.createdAt)
+})
+const isLanApprovalId = (reqId: string): boolean =>
+  reqId.startsWith('lan_') || (lanPending.value ?? []).some((p) => p.reqId === reqId)
 const activeApproval = computed<UiPendingItem | null>(() =>
-  uiPending.value.find((item) => item.reqId === activeApprovalId.value) ?? null
+  combinedPending.value.find((item) => item.reqId === activeApprovalId.value) ?? null
 )
 // Tras aprobar, el diálogo no se cierra: muestra la vista de éxito con el
 // transporte real en vivo (P2P cuando llega `remote.rtc-connected`, Relay si
@@ -960,8 +1008,8 @@ const approvedTransportLabel = computed(() =>
 )
 
 const activateNextApproval = () => {
-  if (activeApprovalId.value || !uiEnabled.value) return
-  const pendingIds = new Set(uiPending.value.map((item) => item.reqId))
+  if (activeApprovalId.value) return
+  const pendingIds = new Set(combinedPending.value.map((item) => item.reqId))
   while (approvalQueue.value.length) {
     const nextId = approvalQueue.value.shift()!
     if (pendingIds.has(nextId)) {
@@ -971,10 +1019,11 @@ const activateNextApproval = () => {
   }
 }
 
-watch(uiPending, (pending) => {
+watch(combinedPending, (pending) => {
   const pendingIds = new Set(pending.map((item) => item.reqId))
   for (const item of pending) {
-    if (uiEnabled.value && !seenApprovalRequests.has(item.reqId)) {
+    const isLan = item.kind === 'lan' || item.reqId.startsWith('lan_')
+    if ((isLan || uiEnabled.value) && !seenApprovalRequests.has(item.reqId)) {
       seenApprovalRequests.add(item.reqId)
       approvalQueue.value.push(item.reqId)
     }
@@ -1159,6 +1208,17 @@ const onRevokeUiCode = async () => {
 
 const onAllow = async (reqId: string): Promise<string | undefined> => {
   tokenCopied.value = false
+  if (isLanApprovalId(reqId)) {
+    try {
+      await allowLanPending(reqId)
+      await Promise.all([loadLanPending().catch(() => {}), loadLanSessions().catch(() => {})])
+    } catch (e) {
+      if (!lanError.value) lanError.value = e instanceof Error ? e.message : String(e)
+      if (!uiError.value) uiError.value = e instanceof Error ? e.message : String(e)
+      throw e
+    }
+    return ''
+  }
   try {
     const token = await allowPending(reqId)
     // El URL aprobado es de un solo uso. Sustituirlo de inmediato para que
@@ -1172,6 +1232,14 @@ const onAllow = async (reqId: string): Promise<string | undefined> => {
 }
 
 const onDeny = async (reqId: string) => {
+  if (isLanApprovalId(reqId)) {
+    try {
+      await denyLanPending(reqId)
+    } catch {
+      /* noop */
+    }
+    return
+  }
   try {
     await denyPending(reqId)
     // El QR denegado ya no vale: regenerar para no dejar un QR muerto.
@@ -1224,6 +1292,22 @@ const resolveApproval = async (allow: boolean) => {
     dismissApproval()
     await nextTick()
     await onDeny(requestId)
+    activateNextApproval()
+    return
+  }
+  // LAN approval mints the guest session server-side (the guest polls for
+  // it): no token to show here, just close and refresh the session list.
+  if (isLanApprovalId(requestId)) {
+    approvingReqId = requestId
+    activeApprovalId.value = ''
+    try {
+      await onAllow(requestId)
+    } catch {
+      /* error already exposed */
+    }
+    approvingReqId = ''
+    dismissApproval()
+    approvalQueue.value = approvalQueue.value.filter((id) => id !== requestId)
     activateNextApproval()
     return
   }
@@ -1302,6 +1386,9 @@ const onCopyUiToken = async () => {
 const startUiPoll = () => {
   stopUiPoll()
   uiPollTimer = window.setInterval(async () => {
+    try {
+      await loadLanPending()
+    } catch { /* LAN pending is host-only; guest view ignores it */ }
     if (!uiEnabled.value || uiUnsupported.value) return
     try {
       await loadUiPending()
@@ -1534,6 +1621,7 @@ onMounted(() => {
   refresh().catch(() => {}).finally(() => { syncRelayForm() })
   loadLanBind().catch(() => {})
   loadLanSessions().catch(() => {})
+  loadLanPending().catch(() => {})
   // LAN primero por defecto: generar la invitación al abrir para que el
   // QR/enlace local sea lo visible sin clic extra (best-effort, sin romper
   // el resto del panel si falla).
@@ -1545,7 +1633,6 @@ onMounted(() => {
   try {
     if (typeof onRemoteEvent === 'function') {
       uiUnsub = onRemoteEvent((msg) => {
-        if (!uiEnabled.value || uiUnsupported.value) return
         const type = typeof msg?.type === 'string' ? msg.type : ''
         const payload = (msg as { payload?: { tokenPrefix?: unknown } })?.payload
         const prefix = typeof payload?.tokenPrefix === 'string' ? payload.tokenPrefix : ''
@@ -1559,6 +1646,12 @@ onMounted(() => {
           loadUiSessions().catch(() => {})
           return
         }
+        if (type === 'lan-approval-requested' || type === 'remote.lan-pending' || type.startsWith('remote.lan')) {
+          loadLanPending().catch(() => {})
+          loadLanSessions().catch(() => {})
+          return
+        }
+        if (!uiEnabled.value || uiUnsupported.value) return
         if (type.startsWith('remote.')) {
           loadUiPending().catch(() => {})
           loadUiSessions().catch(() => {})

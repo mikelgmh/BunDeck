@@ -37,7 +37,13 @@ import {
   listLanSessions,
   revokeLanSessionByPrefix,
   clearLanForTests,
+  requestLanApproval,
+  listLanPending,
+  approveLanPending,
+  denyLanPending,
+  lanApprovalStatus,
   LAN_SESSION_TTL_MS,
+  LAN_APPROVAL_PENDING_CODE,
 } from '../remote/lan-invites';
 import {
   evaluateLanAccess,
@@ -46,6 +52,7 @@ import {
   hasValidLanSession,
   resetLanRedeemLimiter,
   LAN_DENIED_CODE,
+  LAN_PENDING_CODE,
 } from '../http/lan-guard';
 import { WebSocketManager } from '../ws';
 
@@ -254,44 +261,54 @@ describe('lan-guard: HTTP', () => {
     expect(evaluateLanAccess(db, lanReq('/api/v1/profiles', { token }), '192.168.1.20').ok).toBe(false);
   });
 
-  it('UI with ?invite=<code> validates without consuming; explicit redeem is the only consumer', () => {
+  it('UI with ?invite=<code> serves shell but creates pending approval; API stays blocked', () => {
     const inv = createLanInvite(db);
-    // Guest opens the invite link: the UI shell validates (peek) without
-    // burning the single-use code, so no session cookie is minted here.
+    // Guest opens the invite link: the UI shell is served (peek, no consume)
+    // AND a pending host approval is created (same dialog as internet).
     const ui = evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.20');
     expect(ui.ok).toBe(true);
     if (ui.ok) {
       expect(ui.via).toBe('invite');
       expect((ui as { setCookie?: unknown }).setCookie).toBeUndefined();
     }
-    // The code is still valid: peeking twice does not consume it.
+    expect(listLanPending()).toHaveLength(1);
+    // The code is still valid: peeking twice does not consume it (idempotent by code).
     expect(peekLanInvite(db, inv.code).ok).toBe(true);
     const uiAgain = evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.21');
     expect(uiAgain.ok).toBe(true);
-    // Explicit guest redeem consumes the code and mints the session.
-    const r = redeemLanInvite(db, inv.code, { ua: 'guest', ip: '192.168.1.20' });
-    expect(r.ok).toBe(true);
+    expect(listLanPending()).toHaveLength(1);
+    // API with just the code is BLOCKED until the host approves (no direct entry).
+    const apiBlocked = evaluateLanAccess(db, lanReq('/api/v1/profiles', { code: inv.code }), '192.168.1.20');
+    expect(apiBlocked.ok).toBe(false);
+    if (!apiBlocked.ok) expect(apiBlocked.code).toBe(LAN_PENDING_CODE);
+    // Host approves: session minted, guest controls API with the session.
+    const reqId = listLanPending()[0].reqId;
+    const appr = approveLanPending(db, reqId);
+    expect(appr.ok).toBe(true);
     const api = evaluateLanAccess(
-      db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${r.token}` }), '192.168.1.20');
+      db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${appr.token}` }), '192.168.1.20');
     expect(api).toMatchObject({ ok: true, via: 'invite' });
     // Code is now consumed: UI peek without a session is denied.
     expect(evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.99').ok).toBe(false);
   });
 
-  it('API with ?invite=<code> redeems on the fly + sets cookie; reuse is denied', () => {
+  it('API with ?invite=<code> is denied pending approval (no direct entry)', () => {
     const inv = createLanInvite(db);
     const v = evaluateLanAccess(db, lanReq('/api/v1/profiles', { code: inv.code }), '192.168.1.20');
-    expect(v.ok).toBe(true);
-    if (v.ok) {
-      expect(v.via).toBe('invite');
-      expect(v.setCookie?.token).toBeDefined();
-      // The minted session serves the API.
-      const api = evaluateLanAccess(
-        db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${v.setCookie!.token}` }), '192.168.1.20');
-      expect(api).toMatchObject({ ok: true, via: 'invite' });
+    expect(v.ok).toBe(false);
+    if (!v.ok) {
+      expect(v.code).toBe(LAN_PENDING_CODE);
+      expect(v.status).toBe(401);
     }
-    // The code was consumed by the API redeem: UI peek without a session is denied.
-    expect(evaluateLanAccess(db, lanReq('/', { code: inv.code }), '192.168.1.99').ok).toBe(false);
+    // Pending visible to the host dialog.
+    expect(listLanPending()).toHaveLength(1);
+    // Approve grants control via the minted session.
+    const reqId = listLanPending()[0].reqId;
+    const appr = approveLanPending(db, reqId);
+    expect(appr.ok).toBe(true);
+    const api = evaluateLanAccess(
+      db, lanReq('/api/v1/profiles', { cookie: `ld_lan=${appr.token}` }), '192.168.1.20');
+    expect(api).toMatchObject({ ok: true, via: 'invite' });
   });
 
   it('gestión solo-anfitrión: invitado válido → 403, anónimo → 403/401', () => {
@@ -306,7 +323,7 @@ describe('lan-guard: HTTP', () => {
     expect(host).toMatchObject({ ok: true, via: 'loopback' });
   });
 
-  it('guest round-trip: QR/link URL (?invite= + kiosk) peeks UI, redeems once, controls API', () => {
+  it('guest round-trip: QR/link URL (?invite= + kiosk) pends, approve grants, deny blocks', () => {
     // Host generates the invite; the QR and the copyable link carry the same
     // URL with the same single-use ?invite= code (see QrDialog).
     const inv = createLanInvite(db, 'e2e-guest');
@@ -315,23 +332,52 @@ describe('lan-guard: HTTP', () => {
     link.searchParams.set('kiosk', '1');
     expect(link.searchParams.get('invite')).toBe(inv.code);
 
-    // Guest opens the link: UI shell is served (peek, no consume).
+    // Guest opens the link: UI shell is served (peek, no consume) + pending.
     const codeFromLink = link.searchParams.get('invite')!;
     const ui = evaluateLanAccess(db, lanReq(`/${link.search}`, { code: codeFromLink }), '192.168.1.20');
     expect(ui.ok).toBe(true);
+    expect(listLanPending()).toHaveLength(1);
+    expect(lanApprovalStatus(db, listLanPending()[0].reqId).status).toBe('pending');
 
-    // Guest JS redeems explicitly and gets control (session works for API/WS).
-    const redeemed = redeemLanInvite(db, codeFromLink, { ua: 'guest', ip: '192.168.1.20' });
-    expect(redeemed.ok).toBe(true);
-    expect(validateLanSession(db, redeemed.token!).ok).toBe(true);
+    // Control is blocked before approval (API denies with pending code).
+    const blocked = evaluateLanAccess(db, lanReq('/api/v1/actions/execute', { method: 'POST', code: codeFromLink }), '192.168.1.20');
+    expect(blocked.ok).toBe(false);
+
+    // Host approves: guest session works for API/WS.
+    const reqId = listLanPending()[0].reqId;
+    const approved = approveLanPending(db, reqId);
+    expect(approved.ok).toBe(true);
+    expect(validateLanSession(db, approved.token!).ok).toBe(true);
+    expect(lanApprovalStatus(db, reqId).status).toBe('approved');
     const api = evaluateLanAccess(
-      db, lanReq('/api/v1/actions/execute', { method: 'POST', token: redeemed.token }), '192.168.1.20');
+      db, lanReq('/api/v1/actions/execute', { method: 'POST', token: approved.token }), '192.168.1.20');
     expect(api).toMatchObject({ ok: true, via: 'invite' });
 
     // Truly direct access (no code, no session) is still denied.
     const direct = evaluateLanAccess(db, lanReq('/'), '192.168.1.99');
     expect(direct.ok).toBe(false);
     if (!direct.ok) expect(direct.code).toBe(LAN_DENIED_CODE);
+  });
+
+  it('deny blocks control without consuming the invite; approve after deny needs a new request', () => {
+    const inv = createLanInvite(db);
+    const req = requestLanApproval(db, inv.code, { ua: 'guest', ip: '192.168.1.20' });
+    expect(req.ok).toBe(true);
+    const denied = denyLanPending(db, req.reqId!);
+    expect(denied.ok).toBe(true);
+    expect(lanApprovalStatus(db, req.reqId!).status).toBe('denied');
+    // Invite stays valid (deny does not consume), but there is no session:
+    // control stays blocked and direct access stays denied.
+    expect(peekLanInvite(db, inv.code).ok).toBe(true);
+    expect(getLanInviteMeta(db).present).toBe(true);
+    const direct = evaluateLanAccess(db, lanReq('/api/v1/profiles'), '192.168.1.20');
+    expect(direct.ok).toBe(false);
+    // Guest retries: a new pending request, host approves, control granted.
+    const req2 = requestLanApproval(db, inv.code, { ua: 'guest', ip: '192.168.1.20' });
+    expect(req2.ok).toBe(true);
+    const approved = approveLanPending(db, req2.reqId!);
+    expect(approved.ok).toBe(true);
+    expect(validateLanSession(db, approved.token!).ok).toBe(true);
   });
 
   it('peekLanInvite is read-only: unknown/consumed/expired codes stay denied', () => {
@@ -346,7 +392,7 @@ describe('lan-guard: HTTP', () => {
 });
 
 describe('lan API: endpoints remote', () => {
-  it('crear/listar/revocar invitación + sesiones (anfitrión)', async () => {
+  it('crear/listar/revocar invitación + aprobar pendiente + sesiones (anfitrión)', async () => {
     let r = await remoteCall('/api/v1/remote/lan-invite', 'POST', { label: 'salón' });
     expect(r.status).toBe(200);
     expect(r.body.code).toBeDefined();
@@ -357,7 +403,7 @@ describe('lan API: endpoints remote', () => {
     expect(r.status).toBe(200);
     expect(r.body.present).toBe(true);
 
-    // Canje + listado de sesiones (sin token completo).
+    // Guest requests approval (public) + host lists pending + approves.
     const { markLanContext: mark } = await import('../http/lan-guard');
     const redeemReq = new Request('http://127.0.0.1:3001/api/v1/remote/lan-redeem', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
@@ -369,20 +415,49 @@ describe('lan API: endpoints remote', () => {
     });
     expect(redeemRes!.status).toBe(200);
     const redeemBody = await redeemRes!.json();
-    expect(redeemBody.sessionToken).toBeDefined();
-    expect(redeemRes!.headers.get('set-cookie')).toContain('ld_lan=');
+    expect(redeemBody.pending).toBe(true);
+    expect(redeemBody.reqId).toBeDefined();
+
+    r = await remoteCall('/api/v1/remote/lan-pending', 'GET');
+    expect(r.status).toBe(200);
+    expect(r.body.pending).toHaveLength(1);
+
+    // Guest polls: still pending.
+    const statusReq = new Request(`http://127.0.0.1:3001/api/v1/remote/lan-status?reqId=${encodeURIComponent(redeemBody.reqId)}`, { method: 'GET' });
+    mark(statusReq, { via: 'public', peerIp: '192.168.1.20' });
+    const statusRes = await handleRemote(statusReq, {
+      url: new URL(`http://127.0.0.1:3001/api/v1/remote/lan-status?reqId=${encodeURIComponent(redeemBody.reqId)}`),
+      method: 'GET', path: '/api/v1/remote/lan-status', db, services,
+    });
+    expect(statusRes!.status).toBe(200);
+    expect((await statusRes!.json()).status).toBe('pending');
+
+    r = await remoteCall(`/api/v1/remote/lan-pending/${encodeURIComponent(redeemBody.reqId)}/allow`, 'POST');
+    expect(r.status).toBe(200);
+
+    const statusReq2 = new Request(`http://127.0.0.1:3001/api/v1/remote/lan-status?reqId=${encodeURIComponent(redeemBody.reqId)}`, { method: 'GET' });
+    mark(statusReq2, { via: 'public', peerIp: '192.168.1.20' });
+    const statusRes2 = await handleRemote(statusReq2, {
+      url: new URL(`http://127.0.0.1:3001/api/v1/remote/lan-status?reqId=${encodeURIComponent(redeemBody.reqId)}`),
+      method: 'GET', path: '/api/v1/remote/lan-status', db, services,
+    });
+    expect(statusRes2!.status).toBe(200);
+    const approvedBody = await statusRes2!.json();
+    expect(approvedBody.status).toBe('approved');
+    expect(approvedBody.sessionToken).toBeDefined();
+    expect(statusRes2!.headers.get('set-cookie')).toContain('ld_lan=');
 
     r = await remoteCall('/api/v1/remote/lan-sessions', 'GET');
     expect(r.status).toBe(200);
     expect(r.body.sessions).toHaveLength(1);
-    expect(JSON.stringify(r.body)).not.toContain(redeemBody.sessionToken);
+    expect(JSON.stringify(r.body)).not.toContain(approvedBody.sessionToken);
 
-    r = await remoteCall(`/api/v1/remote/lan-sessions/${redeemBody.sessionToken.slice(0, 8)}`, 'DELETE');
+    r = await remoteCall(`/api/v1/remote/lan-sessions/${approvedBody.sessionToken.slice(0, 8)}`, 'DELETE');
     expect(r.status).toBe(200);
-    expect(validateLanSession(db, redeemBody.sessionToken).ok).toBe(false);
+    expect(validateLanSession(db, approvedBody.sessionToken).ok).toBe(false);
 
     r = await remoteCall('/api/v1/remote/lan-invite', 'DELETE');
-    // Ya consumida al canjear → nada que revocar.
+    // Already consumed on approve: nothing left to revoke.
     expect(r.status).toBe(200);
   });
 
@@ -531,28 +606,25 @@ describe('lan-guard: WebSocket en cuarentena', () => {
     }
   });
 
-  it('por LAN con código en hello → session.state autorizado; luego subscribe OK', async () => {
+  it('por LAN con código en hello → pending approval (no direct entry); approve grants control', async () => {
     const ws = await lanConnect();
     if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
     try {
       await wsNext(ws); // connected
       ws.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest2', invite: inviteCode } }));
+      const pending = await wsNext(ws);
+      expect(pending.type).toBe('error');
+      expect(pending.payload.code).toBe(LAN_APPROVAL_PENDING_CODE);
+      // Host dialog shows the pending request.
+      expect(listLanPending().length).toBeGreaterThanOrEqual(1);
+      const reqId = listLanPending()[0].reqId;
+      const appr = approveLanPending(db, reqId);
+      expect(appr.ok).toBe(true);
+      // With the approved session: hello OK, then subscribe OK.
+      ws.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest2', invite: appr.token } }));
       const state = await wsNext(ws);
       expect(state.type).toBe('session.state');
       expect(state.payload.lanAuthed).toBe(true);
-      expect(typeof state.payload.lanSessionToken).toBe('string');
-      // Código consumido: reutilizar por WS → error.
-      const ws2 = await lanConnect();
-      if (!ws2) return; // sin segunda interfaz útil: lo anterior ya validó el canje
-      try {
-        await wsNext(ws2);
-        ws2.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest3', invite: inviteCode } }));
-        const denied = await wsNext(ws2);
-        expect(denied.type).toBe('error');
-      } finally {
-        ws2.close();
-      }
-      // Con la sesión recién creada: subscribe OK.
       ws.send(JSON.stringify({ type: 'subscribe', payload: { topics: ['pages'] } }));
       const sub = await wsNext(ws);
       expect(sub.type).toBe('subscribed');

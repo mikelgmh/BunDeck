@@ -14,7 +14,19 @@
   >
     <!-- Sin permiso (LAN directa sin invitación): tapa la app para no
       mostrar ni operar nada; el anfitrión en localhost nunca la ve. -->
-    <div v-if="lanDenied" class="bd-noperm" role="alert" data-cy="lan-denied">
+    <div v-if="lanApprovalPending" class="bd-noperm" role="alert" data-cy="lan-approval-pending">
+      <div class="bd-noperm__card">
+        <h1>⏳ {{ t('bd.lanApprovalPendingTitle') }}</h1>
+        <p>{{ t('bd.lanApprovalPendingMsg') }}</p>
+      </div>
+    </div>
+    <div v-else-if="lanApprovalDenied" class="bd-noperm" role="alert" data-cy="lan-approval-denied">
+      <div class="bd-noperm__card">
+        <h1>🔒 {{ t('bd.lanApprovalDeniedTitle') }}</h1>
+        <p>{{ t('bd.lanApprovalDeniedMsg') }}</p>
+      </div>
+    </div>
+    <div v-else-if="lanDenied" class="bd-noperm" role="alert" data-cy="lan-denied">
       <div class="bd-noperm__card">
         <h1>🔒 {{ t('bd.lanDeniedTitle') }}</h1>
         <p>{{ t('bd.lanDeniedMsg') }}</p>
@@ -912,7 +924,7 @@ const {
   uploadPluginFile, installPluginFromUrl,
   pluginUpdates, pluginUpdatesCheckedAt, pluginUpdatesLoading, checkPluginUpdates,
   mcpTokens, mcpScopes, loadMcpTokens, loadMcpScopes, createMcpToken, updateMcpToken, revokeMcpToken,
-  lanDenied, redeemLanInviteFromUrl,
+  lanDenied, lanApprovalPending, lanApprovalDenied, redeemLanInviteFromUrl,
   lanRelayFallback,
   tunnelSessionInvalid,
   tunnelRetrying,

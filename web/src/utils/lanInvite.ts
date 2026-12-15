@@ -138,13 +138,27 @@ export function clearStoredLanSession(
   }
 }
 
+export const LAN_PENDING_CODE = 'LAN_APPROVAL_PENDING'
+
 /** ¿Es un error de falta de invitación? (el que muestra "Sin permiso"). */
 export function isLanDeniedError(input: unknown, status?: number): boolean {
   const code = (input as { code?: unknown } | null)?.code
   if (code === LAN_DENIED_CODE) return true
+  if (code === LAN_PENDING_CODE) return false
   const msg = String((input as { message?: unknown } | null)?.message ?? input ?? '')
+  if (msg.includes(LAN_PENDING_CODE)) return false
   if (msg.includes(LAN_DENIED_CODE)) return true
   // Respuesta JSON del daemon: { error, code } con 401/403.
   if ((status === 401 || status === 403) && /sin permiso|LAN_INVITE_REQUIRED/i.test(msg)) return true
+  return false
+}
+
+/** Guest is waiting for the host to approve/deny the QR/link request. */
+export function isLanApprovalPendingError(input: unknown, status?: number): boolean {
+  const code = (input as { code?: unknown } | null)?.code
+  if (code === LAN_PENDING_CODE) return true
+  const msg = String((input as { message?: unknown } | null)?.message ?? input ?? '')
+  if (msg.includes(LAN_PENDING_CODE)) return true
+  if ((status === 401 || status === 403) && /waiting for host approval/i.test(msg)) return true
   return false
 }
