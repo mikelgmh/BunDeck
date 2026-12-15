@@ -11,7 +11,7 @@ import { fmt } from './useExpressions'
  */
 export interface ExposedVarDecl {
   name: string
-  type: 'bool' | 'numeric'
+  type: 'bool' | 'numeric' | 'text'
   action: string
 }
 
@@ -25,14 +25,43 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'audio-mixer.app-volume': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.app-volume' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.app-volume' },
   ],
   'audio-mixer.get-levels': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.get-levels' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.get-levels' },
   ],
   'audio-mixer.volume-control': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.volume-control' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.volume-control' },
+  ],
+  'audio-mixer.focus-lock': [
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-lock' },
+  ],
+  'audio-mixer.focus-unlock': [
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-unlock' },
   ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
@@ -108,6 +137,7 @@ const VAR_STATE_PRESET_DEFS: Record<
   obsStreaming: { action: 'obs.stream', iconOn: 'Radio', iconOff: '', titleOnKey: 'bd.presetObsLive', titleOffKey: 'bd.presetObsOffline', colorOn: 4, bgOn: 1 },
   obsRecording: { action: 'obs.record', iconOn: 'Disc', iconOff: '', titleOnKey: 'bd.presetObsRec', titleOffKey: 'bd.presetObsNotRec', colorOn: 4, bgOn: 1 },
   audioMicMuted: { action: 'audio-mixer.mic-mute', iconOn: 'MicOff', iconOff: 'Mic', titleOnKey: 'bd.presetMicMuted', titleOffKey: 'bd.presetMicOpen', colorOn: 4, bgOn: 1 },
+  audioFocusLocked: { action: 'audio-mixer.focus-lock', iconOn: 'Crosshair', iconOff: 'Crosshair', titleOnKey: 'bd.presetFocusLocked', titleOffKey: 'bd.presetFocusUnlocked', colorOn: 2, bgOn: 1 },
   multimediaMuted: { action: 'multimedia.multimedia', iconOn: 'VolumeX', iconOff: 'Volume2', titleOnKey: 'bd.presetMmMuted', titleOffKey: 'bd.presetMmSound', colorOn: 4, bgOn: 1 },
   multimediaPlaying: { action: 'multimedia.multimedia', iconOn: 'Play', iconOff: 'Pause', titleOnKey: 'bd.presetMmPlaying', titleOffKey: 'bd.presetMmPaused', colorOn: 2, bgOn: 0 },
   tuyaOn: { action: 'tuya.device', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },

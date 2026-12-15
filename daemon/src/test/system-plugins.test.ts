@@ -61,7 +61,7 @@ describe('manifiestos de sistema', () => {
             new UtilityPlugin(memContext()),
         ]
         const expected: Record<string, string[]> = {
-            'audio-mixer': ['app-volume', 'output-switch', 'mic-mute', 'get-levels', 'volume-control'],
+            'audio-mixer': ['app-volume', 'focus-lock', 'focus-unlock', 'list-apps', 'output-switch', 'mic-mute', 'get-levels', 'volume-control'],
             'window-manager': ['window-action', 'layout-save', 'layout-restore', 'layout-list', 'virtual-desktop', 'layout-preset'],
             'meetings': ['control', 'join'],
             'slack': ['open-channel', 'open-dm', 'unread-count', 'send-message'],

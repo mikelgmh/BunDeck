@@ -30,6 +30,11 @@
  * - multimediaMuted  (bool) ← multimedia.multimedia (only `mute`: no real read → optimistic toggle; live-synced by the audio watcher) + audio-mixer app-volume/get-levels/volume-control
  * - multimediaPlaying(bool) ← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→optimistic toggle)
  * - multimediaVolume (numeric 0-100) ← audio-mixer app-volume/get-levels/volume-control + multimedia.multimedia (live-synced by the audio watcher; no optimistic write on press)
+ * - audioFocusApp    (text) ← audio-mixer.focus-lock/unlock (locked app; '' when cleared) + app-volume/get-levels/volume-control with `target: locked` (live-synced by the audio watcher while a focus button exists)
+ * - audioFocusTitle   (text) ← same as audioFocusApp (window title at lock time)
+ * - audioFocusLocked  (bool) ← true on focus-lock / focus-targeted level ops, false on focus-unlock (live-synced by the audio watcher)
+ * - audioFocusVolume (numeric 0-100) ← focus-lock read-back + focus-targeted app-volume/get-levels (Linux read-back; requested value otherwise; live-synced by the audio watcher where readable)
+ * - audioFocusMuted   (bool) ← focus-targeted app-volume (real `focusMuted`; `toggle` without a read inverts the stored value) + focus-lock read-back (live-synced by the audio watcher where readable)
  * - displayBrightness (numeric 0-100) ← display.brightness (applied `level`) + display.get-brightness (real `level`; `simulated` reads publish nothing; live-synced by the brightness watcher)
  * - tuyaOn           (bool) ← tuya.device               (real `state` 'on'/'off'; `read` brings `on` bool|null)
  * - tapoOn           (bool) ← tapo.device               (same shape as tuya)
@@ -60,7 +65,7 @@
 export interface ExposedVarDecl {
   /** Global variable name (valid for validateVarName/IDRE). */
   name: string;
-  type: 'bool' | 'numeric';
+  type: 'bool' | 'numeric' | 'text';
   /** Action exposing it (full id, e.g. `discord.toggle-mute`). */
   action: string;
 }
@@ -75,14 +80,43 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'audio-mixer.app-volume': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.app-volume' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.app-volume' },
   ],
   'audio-mixer.get-levels': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.get-levels' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.get-levels' },
   ],
   'audio-mixer.volume-control': [
     { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.volume-control' },
     { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.volume-control' },
+  ],
+  'audio-mixer.focus-lock': [
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-lock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-lock' },
+  ],
+  'audio-mixer.focus-unlock': [
+    { name: 'audioFocusApp', type: 'text', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusTitle', type: 'text', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusLocked', type: 'bool', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusVolume', type: 'numeric', action: 'audio-mixer.focus-unlock' },
+    { name: 'audioFocusMuted', type: 'bool', action: 'audio-mixer.focus-unlock' },
   ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
@@ -202,7 +236,7 @@ export function extractExposedValues(
   result: any,
   params: any,
   prev: (name: string) => unknown,
-): Record<string, boolean | number> | null {
+): Record<string, boolean | number | string> | null {
   const r = result ?? {};
   const p = params ?? {};
   switch (String(actionType ?? '')) {
@@ -239,9 +273,66 @@ export function extractExposedValues(
       if (typeof p.muted === 'boolean') return { audioMicMuted: p.muted };
       return { audioMicMuted: !asBool(prev('audioMicMuted')) };
     }
+    case 'audio-mixer.focus-lock': {
+      // Pinning publishes the lock + identity (+ live level when readable).
+      if ((r as any)?.simulated === true) return null
+      const out: Record<string, boolean | number | string> = { audioFocusLocked: true }
+      if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
+      if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle
+      const vol = pickVolume(r.focusVolume)
+      if (vol != null) out.audioFocusVolume = vol
+      if (typeof r.focusMuted === 'boolean') out.audioFocusMuted = r.focusMuted
+      return Object.keys(out).length > 0 ? out : null
+    }
+    case 'audio-mixer.focus-unlock': {
+      // Plain unlock publishes the cleared state (locked:false + emptied
+      // identity). The toggle path delegates to focus-lock when nothing is
+      // locked, so a result carrying `focusLocked: true` publishes
+      // lock-style (including any read-back levels).
+      if ((r as any)?.focusLocked === true) {
+        const out: Record<string, boolean | number | string> = { audioFocusLocked: true }
+        if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
+        if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle
+        const vol = pickVolume((r as any).focusVolume)
+        if (vol != null) out.audioFocusVolume = vol
+        if (typeof (r as any).focusMuted === 'boolean') out.audioFocusMuted = (r as any).focusMuted
+        return Object.keys(out).length > 0 ? out : null
+      }
+      const out: Record<string, boolean | number | string> = { audioFocusLocked: false }
+      if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
+      if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle
+      return out
+    }
     case 'audio-mixer.app-volume':
     case 'audio-mixer.get-levels':
     case 'audio-mixer.volume-control': {
+      // Focus-targeted ops carry `focusLocked` (+ identity): they publish
+      // the audioFocus* family and never the master vars.
+      if ((r as any)?.focusLocked === true || typeof (r as any)?.focusApp === 'string') {
+        if ((r as any)?.simulated === true) return null
+        const out: Record<string, boolean | number | string> = {}
+        if (typeof r.focusLocked === 'boolean') out.audioFocusLocked = r.focusLocked
+        else out.audioFocusLocked = true
+        if (typeof r.focusApp === 'string') out.audioFocusApp = r.focusApp
+        if (typeof r.focusTitle === 'string') out.audioFocusTitle = r.focusTitle
+        const vol = pickVolume(r.focusVolume ?? r.volume)
+        if (vol != null) out.audioFocusVolume = vol
+        if (typeof r.focusMuted === 'boolean') {
+          out.audioFocusMuted = r.focusMuted
+        } else if (typeof r.muted === 'boolean') {
+          out.audioFocusMuted = r.muted
+        } else if (typeof r.mute === 'boolean') {
+          out.audioFocusMuted = r.mute
+        } else if (String(p.mute) === 'true') {
+          out.audioFocusMuted = true
+        } else if (String(p.mute) === 'false') {
+          out.audioFocusMuted = false
+        } else if (String(p.mute) === 'toggle') {
+          // No real read (e.g. Windows nircmd): optimistic toggle.
+          out.audioFocusMuted = !asBool(prev('audioFocusMuted'))
+        }
+        return Object.keys(out).length > 0 ? out : null
+      }
       // Real levels when the OS exposes them (master/muted from get-levels
       // and app-volume coreaudio/pactl reads). Simulated example values
       // (tool missing) are never stored as real state.
