@@ -115,6 +115,9 @@ const VAR_STATE_PRESET_DEFS: Record<
   hueOn: { action: 'hue-extra.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
   goveeOn: { action: 'govee.toggle', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
   homeassistantOn: { action: 'homeassistant.entity', iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
+  netWifiOn: { action: 'net.wifi', iconOn: 'Wifi', iconOff: 'WifiOff', titleOnKey: 'bd.presetWifiOn', titleOffKey: 'bd.presetWifiOff', colorOn: 2, bgOn: 0 },
+  netBluetoothOn: { action: 'net.bluetooth', iconOn: 'Bluetooth', iconOff: 'BluetoothOff', titleOnKey: 'bd.presetBtOn', titleOffKey: 'bd.presetBtOff', colorOn: 2, bgOn: 0 },
+  netVpnOn: { action: 'net.vpn', iconOn: 'ShieldCheck', iconOff: 'ShieldOff', titleOnKey: 'bd.presetVpnOn', titleOffKey: 'bd.presetVpnOff', colorOn: 2, bgOn: 0 },
 }
 
 /** Dominio HA (`light` de `light.salon`): decide los iconos del preset. */
@@ -155,6 +158,54 @@ export function haVarNameFor(entityId: unknown): string | null {
 /** Variable de estado que usa el preset HA: por entidad si se conoce, legada si no. */
 export function haStateVarFor(entityId: unknown): string {
   return haVarNameFor(entityId) ?? 'homeassistantOn'
+}
+
+/**
+ * Per-interface variable for net WiFi (`netwifi_wi_fi`, …).
+ * Same rule as the daemon (`variables/exposed.ts::netWifiVarFor`):
+ * lowercase, anything not `[a-z0-9]` → `_`, 40 cap; when truncated, hash
+ * suffix to avoid collisions. Without a valid interface → null (the legacy
+ * `netWifiOn` is used).
+ */
+export function netWifiVarFor(iface: unknown): string | null {
+  const s = String(iface ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!s) return null
+  const full = `netwifi_${s}`
+  if (full.length <= 40) return full
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6)
+  return `netwifi_${s.slice(0, 40 - 8 - 1 - 6)}_${hex}`
+}
+
+/**
+ * Per-connection variable for net VPN (`netvpn_my_vpn`, …).
+ * Same rule as `netWifiVarFor`; without a valid name → null (the legacy
+ * `netVpnOn` is used).
+ */
+export function netVpnVarFor(name: unknown): string | null {
+  const s = String(name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!s) return null
+  const full = `netvpn_${s}`
+  if (full.length <= 40) return full
+  const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6)
+  return `netvpn_${s.slice(0, 40 - 7 - 1 - 6)}_${hex}`
+}
+
+/** State variable used by the net preset: per-interface when known, legacy otherwise. */
+export function netWifiStateVarFor(iface: unknown): string {
+  return netWifiVarFor(iface) ?? 'netWifiOn'
+}
+
+/** State variable used by the VPN preset: per-name when known, legacy otherwise. */
+export function netVpnStateVarFor(name: unknown): string {
+  return netVpnVarFor(name) ?? 'netVpnOn'
 }
 
 interface HaPresetDef {
@@ -320,6 +371,33 @@ export function presetsForAction(type: string, params?: Record<string, any> | nu
         fromAction: String(type ?? ''),
         on: { varName, cond: varName, titleKey: ha.titleOnKey, icon: ha.iconOn, color: ha.colorOn, bg: ha.bgOn },
         off: { varName, cond: `${varName} == falso`, titleKey: ha.titleOffKey, icon: ha.iconOff, color: null, bg: 0 },
+      })
+      continue
+    }
+    // Net: with an interface/name the per-interface/per-VPN variable is used
+    // (each button follows its own, HA per-entity style); without one, the
+    // legacy global from the `def`.
+    if (d.name === 'netWifiOn') {
+      const varName = netWifiStateVarFor(params?.interface)
+      const def = VAR_STATE_PRESET_DEFS.netWifiOn
+      if (!def) continue
+      out.push({
+        varName,
+        fromAction: String(type ?? ''),
+        on: { varName, cond: varName, titleKey: def.titleOnKey, icon: def.iconOn, color: def.colorOn, bg: def.bgOn },
+        off: { varName, cond: `${varName} == falso`, titleKey: def.titleOffKey, icon: def.iconOff, color: null, bg: 0 },
+      })
+      continue
+    }
+    if (d.name === 'netVpnOn') {
+      const varName = netVpnStateVarFor(params?.name)
+      const def = VAR_STATE_PRESET_DEFS.netVpnOn
+      if (!def) continue
+      out.push({
+        varName,
+        fromAction: String(type ?? ''),
+        on: { varName, cond: varName, titleKey: def.titleOnKey, icon: def.iconOn, color: def.colorOn, bg: def.bgOn },
+        off: { varName, cond: `${varName} == falso`, titleKey: def.titleOffKey, icon: def.iconOff, color: null, bg: 0 },
       })
       continue
     }
@@ -575,6 +653,36 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
         const v = getVar(perEntity)
         out.push({
           name: perEntity,
+          type: 'bool',
+          origin: 'action',
+          fromAction: t,
+          live: v ? fmt(v.v) : '',
+        })
+      }
+    }
+    // Net: besides the legacy global, the per-interface/per-VPN variable of
+    // this action (each button follows its own).
+    if (t === 'net.wifi') {
+      const perIface = netWifiVarFor((a as any)?.parameters?.interface)
+      if (perIface && !seen.has(perIface)) {
+        seen.add(perIface)
+        const v = getVar(perIface)
+        out.push({
+          name: perIface,
+          type: 'bool',
+          origin: 'action',
+          fromAction: t,
+          live: v ? fmt(v.v) : '',
+        })
+      }
+    }
+    if (t === 'net.vpn') {
+      const perVpn = netVpnVarFor((a as any)?.parameters?.name)
+      if (perVpn && !seen.has(perVpn)) {
+        seen.add(perVpn)
+        const v = getVar(perVpn)
+        out.push({
+          name: perVpn,
           type: 'bool',
           origin: 'action',
           fromAction: t,
