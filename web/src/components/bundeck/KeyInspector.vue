@@ -254,6 +254,7 @@
                   :index="i"
                   :plugins="plugins"
                   :available-pages="availablePages"
+                  :api-base="props.apiBase"
                   :start-collapsed="(pressList?.length ?? 0) > 4"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
                   @update-params="(idx, p) => updPressParams(idx, p)"
@@ -422,6 +423,7 @@
                 @test="(idx) => emit('test-action', `r${ri}.then`, idx)"
                 @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
+                :api-base="props.apiBase"
               />
             </div>
           </div>
@@ -443,6 +445,7 @@
                 @test="(idx) => emit('test-action', `r${ri}.else`, idx)"
                 @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
+                :api-base="props.apiBase"
               />
             </div>
           </div>

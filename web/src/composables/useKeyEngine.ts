@@ -416,8 +416,14 @@ export function createKeyEngine(deps: EngineDeps) {
     usedVars: string[]
     timeDep: boolean
     envSig: string
+    /** varsVersion at computation: a newer version may carry variables that
+     *  did not exist yet (poll-created), so the dep list must be rebuilt. */
+    vv: number
   }
   const dispCache = new Map<string, DispEntry>()
+  /** Igualdad de listas de dependencias (orden estable: el del store). */
+  const sameStrArr = (a: string[], b: string[]): boolean =>
+    a.length === b.length && a.every((v, i) => v === b[i])
   /** Incorporadas que cambian con el tiempo: solo entonces el tick invalida. */
   const TIME_RE = /(^|[^\p{L}\p{N}_])(hora|minuto|segundo|dia)(?![\p{L}\p{N}_])/u
   /** perfil/pagina también van al env: si cambian, la caché debe invalidar. */
@@ -470,13 +476,26 @@ export function createKeyEngine(deps: EngineDeps) {
     if (cached && cached.sig === sig) {
       usedVars = cached.usedVars
       timeDep = cached.timeDep
+      if (cached.vv !== varsVersion.value) {
+        // El set de variables cambió desde el último cálculo: reconstruir
+        // la lista de dependencias (una variable creada después del primer
+        // pintado —p. ej. por un sondeo http.api-poll— debe entrar en
+        // usedVars para que el título {{var}} y los looks la sigan en
+        // vivo). Si la lista y los valores no cambian, se conserva el
+        // objeto cacheado (memoización ante cambios ajenos).
+        usedVars = usedVarNames(dispTextOf(raw), vars.value.map((v) => v.n))
+      }
       // Sin cambios relevantes: reutilizar sin reevaluar.
       let envSig = timeDep ? `t${tick}\u0000` : ''
       for (const n of usedVars) envSig += String(getVar(n)?.v ?? '') + '\u0000'
-      if (envSig === cached.envSig) return cached.result
+      if (envSig === cached.envSig && sameStrArr(usedVars, cached.usedVars)) return cached.result
     } else {
       const text = dispTextOf(raw)
       const names = vars.value.map((v) => v.n)
+      // La lista de dependencias se recalcula cuando cambia CUALQUIER
+      // variable (vv): una variable creada después del primer pintado
+      // (p. ej. por un sondeo http.api-poll) debe entrar en usedVars para
+      // que el título {{var}} y los looks la sigan en vivo.
       usedVars = usedVarNames(text, names)
       timeDep = TIME_RE.test(text) || SCOPE_RE.test(text)
     }
@@ -521,7 +540,7 @@ export function createKeyEngine(deps: EngineDeps) {
     }
     let envSig = timeDep ? `t${tick}\u0000` : ''
     for (const n of usedVars) envSig += String(getVar(n)?.v ?? '') + '\u0000'
-    const entry: DispEntry = { sig, result, usedVars, timeDep, envSig }
+    const entry: DispEntry = { sig, result, usedVars, timeDep, envSig, vv: varsVersion.value }
     dispCache.set(key, entry)
     if (dispCache.size > 500) {
       const first = dispCache.keys().next()

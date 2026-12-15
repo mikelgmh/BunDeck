@@ -108,6 +108,12 @@
        un update-param por clave en el mismo tick pisa porque cada handler
        relee props.buttonConfig antes del re-render del padre (el último
        gana con datos rancios y revierte lo anterior). -->
+  <ApiPollEditor
+    v-else-if="action.type === 'http.api-poll'"
+    :model-value="action.parameters ?? {}"
+    :api-base="apiBase"
+    @update:model-value="(params: any) => emit('update-params', props.index, params)"
+  />
   <SchemaForm
     v-else-if="hasSchemaFields"
     :schema="actionSchema(action.type)"
@@ -213,6 +219,7 @@ import { computed, ref, watch } from 'vue'
 import { X, Settings, Variable, ToggleLeft, MessageSquare, Play, ChevronDown } from 'lucide-vue-next'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import SchemaForm from '../SchemaForm.vue'
+import ApiPollEditor from './ApiPollEditor.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
 import { actionSurfaceKind } from '../../composables/useActionPresentation'
@@ -228,6 +235,8 @@ interface Props {
   availablePages: Array<{ id: string; name: string; disabled?: boolean; disabledReason?: string }>
   /** Plegado inicial (el inspector lo activa con 5+ acciones). */
   startCollapsed?: boolean
+  /** Base de la API para el Test fetch del editor de API poll. */
+  apiBase?: string
 }
 
 interface Emits {
