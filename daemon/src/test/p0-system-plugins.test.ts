@@ -58,7 +58,7 @@ describe('manifiestos P0', () => {
         const expected: Record<string, string[]> = {
             'system-power': ['power'],
             'display': ['brightness', 'get-brightness', 'night-light', 'screens-off', 'display-switch', 'input-source'],
-            'net': ['wifi', 'bluetooth', 'vpn', 'wake', 'ping'],
+            'net': ['wifi', 'bluetooth', 'vpn', 'vpn-list', 'wake', 'ping'],
             'push-to-talk': ['mute', 'talk'],
         }
         for (const plugin of instances) {
@@ -96,7 +96,7 @@ describe('cableado con ActionRunner', () => {
             for (const type of [
                 'system-power.power',
                 'display.brightness', 'display.get-brightness', 'display.night-light', 'display.screens-off', 'display.display-switch', 'display.input-source',
-                'net.wifi', 'net.bluetooth', 'net.vpn', 'net.wake', 'net.ping',
+                'net.wifi', 'net.bluetooth', 'net.vpn', 'net.vpn-list', 'net.wake', 'net.ping',
                 'push-to-talk.mute', 'push-to-talk.talk',
             ]) {
                 expect((runner as any).actionHandlers.has(type)).toBe(true)
