@@ -90,6 +90,7 @@ not the side effect.
 | `preset-conditions.spec.ts` | Presets: mute/unmute pair, icon + second action with states |
 | `live-looks.spec.ts` | Appearance reacts to live variable change (incl. manual numeric condition) |
 | `audio-live-sync.spec.ts` | Audio live sync: multimedia mute button follows an external `multimediaMuted` change (simulated watcher publish via REST; real OS mute → watcher path is manual local-only) |
+| `discord-live-sync.spec.ts` | Discord live sync: `discord.toggle-mute` button follows an external `discordMuted` change (simulated watcher publish via REST; real in-app mute → RPC push path is manual local-only, needs authorized Discord client) |
 | `rules-load.spec.ts` | `load` rule with toast persists + runs on page open |
 | `press-logs.spec.ts` | Per-press logs: context menu → view logs, beacon row, pagination |
 | `diagnostics.spec.ts` | Logs/diagnostics section placement + services |
