@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-15 via `bunx playwright test --list` in `web/`):
-**52 spec files, 151 tests, 1 chromium project.** This doc is the plan to cover
+**53 spec files, 152 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -95,6 +95,7 @@ not the side effect.
 | `discord-live-sync.spec.ts` | Discord live sync: `discord.toggle-mute` button follows an external `discordMuted` change (simulated watcher publish via REST; real in-app mute → RPC push path is manual local-only, needs authorized Discord client) |
 | `media-transport-sync.spec.ts` | Transport live sync: multimedia playpause button follows an external `multimediaPlaying` change (simulated watcher publish via REST; real keyboard media key / another app → SMTC/playerctl path is manual local-only) |
 | `net-live-sync.spec.ts` | Net live sync: Bluetooth toggle button follows an external `netBluetoothOn` change (simulated watcher publish via REST; real OS/hardware-switch toggle → watcher path is manual local-only) |
+| `obs-live-sync.spec.ts` | OBS live sync: stream button follows an external `obsStreaming` change (simulated watcher publish via REST; real OBS UI toggle → watcher path is manual local-only) |
 | `rules-load.spec.ts` | `load` rule with toast persists + runs on page open |
 | `press-logs.spec.ts` | Per-press logs: context menu → view logs, beacon row, pagination |
 | `diagnostics.spec.ts` | Logs/diagnostics section placement + services |
