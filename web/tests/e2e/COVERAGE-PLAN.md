@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-15 via `bunx playwright test --list` in `web/`):
-**47 spec files, 146 tests, 1 chromium project.** This doc is the plan to cover
+**48 spec files, 147 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -90,6 +90,7 @@ not the side effect.
 | `preset-conditions.spec.ts` | Presets: mute/unmute pair, icon + second action with states |
 | `live-looks.spec.ts` | Appearance reacts to live variable change (incl. manual numeric condition) |
 | `audio-live-sync.spec.ts` | Audio live sync: multimedia mute button follows an external `multimediaMuted` change (simulated watcher publish via REST; real OS mute → watcher path is manual local-only) |
+| `media-transport-sync.spec.ts` | Transport live sync: multimedia playpause button follows an external `multimediaPlaying` change (simulated watcher publish via REST; real keyboard media key / another app → SMTC/playerctl path is manual local-only) |
 | `net-live-sync.spec.ts` | Net live sync: Bluetooth toggle button follows an external `netBluetoothOn` change (simulated watcher publish via REST; real OS/hardware-switch toggle → watcher path is manual local-only) |
 | `rules-load.spec.ts` | `load` rule with toast persists + runs on page open |
 | `press-logs.spec.ts` | Per-press logs: context menu → view logs, beacon row, pagination |
