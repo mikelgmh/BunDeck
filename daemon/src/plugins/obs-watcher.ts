@@ -99,10 +99,27 @@ export function obsReconnectDelayMs(retry: number): number {
   return Math.min(1000 * Math.pow(2, Math.min(r - 1, 5)), MAX_BACKOFF_MS)
 }
 
-/** obs-websocket v5 auth: base64(sha256(challenge + base64(sha256(password + salt)))). */
+/**
+ * obs-websocket v5 authentication challenge-response.
+ *
+ * The wire format is DICTATED by the obs-websocket v5 protocol, not a local
+ * password-storage choice, so it cannot be replaced with bcrypt/scrypt:
+ * authentication = base64(sha256(challenge + base64(sha256(password + salt)))).
+ * The server closes the connection (close code 4009) unless the client sends
+ * exactly this construction. See "Creating an authentication string" in
+ * https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md
+ * and the reference client implementation in
+ * https://github.com/haganbmj/obs-websocket-js/blob/master/src/utils/authenticationHashing.ts
+ * (Base64(SHA256(msg + salt)) then Base64(SHA256(hash + challenge))).
+ *
+ * This is a transient challenge-response over the local WebSocket session:
+ * the password is never stored hashed here, only transformed per handshake.
+ * That is why the CodeQL `js/insufficient-password-hash` finding on this
+ * function is a false positive (accepted risk, protocol-mandated).
+ */
 export function obsComputeAuth(password: string, salt: string, challenge: string): string {
-  const secret = createHash('sha256').update(password + salt).digest('base64')
-  return createHash('sha256').update(secret + challenge).digest('base64')
+  const secret = createHash('sha256').update(password + salt).digest('base64') // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
+  return createHash('sha256').update(secret + challenge).digest('base64') // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
 }
 
 /** Buttons using OBS live state: streaming/recording tracked globally, mute per source. */
