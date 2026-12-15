@@ -12,11 +12,15 @@ const surface = (component: string) => ({ surface: 'control', component })
 describe('first-party widget surface metadata', () => {
     test('audio mixer exposes only mic mute and output switch as audio controls', () => {
         const plugin = new AudioMixerPlugin(context)
-        expect(plugin.getManifest().version).toBe('1.1.3')
+        expect(plugin.getManifest().version).toBe('1.2.0')
         expect(actionFor(plugin, 'mic-mute')).toMatchObject(surface('audio-control'))
         expect(actionFor(plugin, 'output-switch')).toMatchObject(surface('audio-control'))
         expect(actionFor(plugin, 'volume-control')).toMatchObject(surface('volume-range'))
         expect(actionFor(plugin, 'app-volume')).not.toHaveProperty('surface')
+        // Focus actions are plain (SchemaForm) actions, never control surfaces.
+        for (const id of ['focus-lock', 'focus-unlock', 'list-apps']) {
+            expect(actionFor(plugin, id)).not.toHaveProperty('surface')
+        }
     })
 
     test('multimedia action is rendered by the media transport surface', () => {

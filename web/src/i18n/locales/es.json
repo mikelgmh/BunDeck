@@ -545,6 +545,8 @@
         "presetObsNotRec": "Sin grabar",
         "presetMicMuted": "Micro muteado",
         "presetMicOpen": "Micro abierto",
+        "presetFocusLocked": "Focus fijado",
+        "presetFocusUnlocked": "Focus libre",
         "presetMmMuted": "Silenciado",
         "presetMmSound": "Con sonido",
         "presetMmPlaying": "Sonando",

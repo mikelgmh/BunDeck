@@ -10,6 +10,7 @@
       v-if="componentName === 'volume-range'"
       :api-base="apiBase"
       :app="legacyApp ?? (action.parameters?.app as string | null | undefined)"
+      :target="(action.parameters?.target as string | null | undefined)"
       :label="label || 'Volumen'"
       :readonly="readonly"
     />
