@@ -289,6 +289,45 @@ class BunDeckDaemon {
         console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
       }
 
+      // Smart-home LAN watcher: per-integration polling for the `*On`
+      // variables of tuya/tapo/hue/govee/wled/shelly/nanoleaf (Hue SSE +
+      // Shelly WS push where offered, poll fallback otherwise). Without it
+      // external changes (physical switch, vendor app) never reach the
+      // buttons until the next press.
+      try {
+        const { smartHomeLanWatcher } = await import('./plugins/smarthome-lan-watcher');
+        (globalThis as any).__bundeckSmartHomeWatcher = smartHomeLanWatcher;
+        const dbForSmartHome = new DatabaseService();
+        await smartHomeLanWatcher.start(dbForSmartHome);
+        const sst = smartHomeLanWatcher.getStatus();
+        console.log(
+          sst.tracked > 0
+            ? `✓ Smart-home LAN watcher started (${sst.tracked} devices tracked)`
+            : '○ Smart-home LAN watcher idle (no smart-home buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Smart-home LAN watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // Discord voice live-sync watcher: VOICE_SETTINGS_UPDATE subscription
+      // reusing the Discord RPC connection (auth-gated). Without it, mutes
+      // done in the Discord app never reach `discordMuted`/`discordDeafened`
+      // until the next press. Best-effort: never breaks boot.
+      try {
+        const { discordVoiceWatcher } = await import('./plugins/discord-voice-watcher');
+        (globalThis as any).__bundeckDiscordVoiceWatcher = discordVoiceWatcher;
+        const dbForDiscord = new DatabaseService();
+        await discordVoiceWatcher.start(dbForDiscord);
+        const dst = discordVoiceWatcher.getStatus();
+        console.log(
+          dst.trackedMute || dst.trackedDeafen
+            ? `✓ Discord voice watcher started (mute:${dst.trackedMute} deafen:${dst.trackedDeafen} connected:${dst.connected})`
+            : '○ Discord voice watcher idle (no discord voice buttons tracked or not authorized)'
+        );
+      } catch (e) {
+        console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
+      }
+
       // Brightness live-state watcher (same HA-watcher style): screen
       // brightness follows external Fn-key / OS-slider changes. Poll-based
       // (see brightness-state-provider.ts matrix); publishes through the
@@ -352,25 +391,6 @@ class BunDeckDaemon {
         );
       } catch (e) {
         console.error('⚠️ Net radio watcher failed to start (buttons stay press-only):', e);
-      }
-
-      // Discord voice live-sync watcher: VOICE_SETTINGS_UPDATE subscription
-      // reusing the Discord RPC connection (auth-gated). Without it, mutes
-      // done in the Discord app never reach `discordMuted`/`discordDeafened`
-      // until the next press. Best-effort: never breaks boot.
-      try {
-        const { discordVoiceWatcher } = await import('./plugins/discord-voice-watcher');
-        (globalThis as any).__bundeckDiscordVoiceWatcher = discordVoiceWatcher;
-        const dbForDiscord = new DatabaseService();
-        await discordVoiceWatcher.start(dbForDiscord);
-        const dst = discordVoiceWatcher.getStatus();
-        console.log(
-          dst.trackedMute || dst.trackedDeafen
-            ? `✓ Discord voice watcher started (mute:${dst.trackedMute} deafen:${dst.trackedDeafen} connected:${dst.connected})`
-            : '○ Discord voice watcher idle (no discord voice buttons tracked or not authorized)'
-        );
-      } catch (e) {
-        console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
       }
 
       // OBS event-subscription watcher: persistent obs-websocket connection
@@ -771,10 +791,10 @@ class BunDeckDaemon {
       (globalThis as any).__bundeckHAWatcher?.stop?.();
     } catch { /* noop */ }
     try {
-      (globalThis as any).__bundeckNetWatcher?.stop?.();
+      (globalThis as any).__bundeckAudioWatcher?.stop?.();
     } catch { /* noop */ }
     try {
-      (globalThis as any).__bundeckAudioWatcher?.stop?.();
+      (globalThis as any).__bundeckSmartHomeWatcher?.stop?.();
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckBrightnessWatcher?.stop?.();

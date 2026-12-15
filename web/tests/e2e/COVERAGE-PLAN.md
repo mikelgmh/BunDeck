@@ -1,7 +1,7 @@
 # BunDeck Playwright e2e coverage plan
 
 Status quo (verified 2026-12-15 via `bunx playwright test --list` in `web/`):
-**52 spec files, 151 tests, 1 chromium project.** This doc is the plan to cover
+**53 spec files, 152 tests, 1 chromium project.** This doc is the plan to cover
 everything else. It does not add the backlog specs themselves — those are
 separate future work.
 
@@ -90,6 +90,7 @@ not the side effect.
 | `preset-conditions.spec.ts` | Presets: mute/unmute pair, icon + second action with states |
 | `live-looks.spec.ts` | Appearance reacts to live variable change (incl. manual numeric condition) |
 | `audio-live-sync.spec.ts` | Audio live sync: multimedia mute button follows an external `multimediaMuted` change (simulated watcher publish via REST; real OS mute → watcher path is manual local-only) |
+| `smarthome-live-sync.spec.ts` | Smart-home live sync: WLED strip button follows an external `wledOn` change (simulated watcher publish via REST; real physical-switch/vendor-app toggle → watcher poll/push path is manual local-only) |
 | `brightness-live-sync.spec.ts` | Brightness live sync: display button follows an external `displayBrightness` change (simulated watcher publish via REST; real Fn-key press → watcher path is manual local-only) |
 | `discord-live-sync.spec.ts` | Discord live sync: `discord.toggle-mute` button follows an external `discordMuted` change (simulated watcher publish via REST; real in-app mute → RPC push path is manual local-only, needs authorized Discord client) |
 | `media-transport-sync.spec.ts` | Transport live sync: multimedia playpause button follows an external `multimediaPlaying` change (simulated watcher publish via REST; real keyboard media key / another app → SMTC/playerctl path is manual local-only) |
