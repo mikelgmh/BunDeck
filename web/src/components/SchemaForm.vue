@@ -382,12 +382,30 @@
         </div>
       </template>
 
+      <!-- JSON object/array (headers, query, mappings): visible textarea with parse -->
+      <template v-else-if="isJsonField(property)">
+        <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
+        <textarea
+          :id="`sf-${propKey}`"
+          :value="jsonText(propKey, property)"
+          @input="onJsonInput(propKey, ($event.target as HTMLTextAreaElement).value)"
+          :placeholder="property.ui.placeholder"
+          :rows="property.ui.rows || 4"
+          class="bd-inp bd-mono"
+          data-swapy-no-drag
+          spellcheck="false"
+          autocomplete="off"
+          :data-cy="`sf-json-${propKey}`"
+        ></textarea>
+        <p v-if="jsonError(propKey)" class="bd-hint" data-cy="sf-json-error">{{ jsonError(propKey) }}</p>
+      </template>
+
       <!-- Textarea -->
       <template v-else-if="property.ui?.component === 'textarea'">
         <label class="bd-lb" :for="`sf-${propKey}`">{{ property.title || propKey }}</label>
         <textarea
           :id="`sf-${propKey}`"
-          :value="modelValue[propKey] || property.default || ''"
+          :value="textAreaVal(propKey)"
           @input="updateValue(propKey, ($event.target as HTMLTextAreaElement).value)"
           :placeholder="property.ui.placeholder"
           :rows="property.ui.rows || 3"
@@ -988,6 +1006,54 @@ const sliderCoerce = (raw: string, p: SchemaProperty): number => {
 const colorVal = (key: string): string => {
   const v = String(props.modelValue?.[key] ?? '')
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#ffffff'
+}
+
+/* ---------- Campos JSON visibles (http headers/query/mappings) ---------- */
+
+/** Object/array field rendered as an editable JSON textarea. */
+const isJsonField = (p: SchemaProperty): boolean =>
+  (String(p?.type) === 'object' && (p?.ui?.component === 'json' || p?.ui?.component === 'key-value')) ||
+  (String(p?.type) === 'array' && p?.ui?.component === 'textarea')
+
+/** Display text: raw strings pass through, objects/arrays are stringified. */
+const jsonText = (key: string, p: SchemaProperty): string => {
+  const v = props.modelValue?.[key]
+  if (typeof v === 'string') return v
+  if (v === undefined || v === null) {
+    if (p.default !== undefined && p.default !== null) {
+      try { return JSON.stringify(p.default, null, 2) } catch { return '' }
+    }
+    return ''
+  }
+  try { return JSON.stringify(v, null, 2) } catch { return String(v) }
+}
+
+const jsonErrors = ref<Record<string, string>>({})
+const jsonError = (key: string): string => jsonErrors.value[key] ?? ''
+
+/** Parse on input; keep raw text while invalid so typing never loses data. */
+const onJsonInput = (key: string, text: string) => {
+  const t = String(text ?? '')
+  if (!t.trim()) {
+    delete jsonErrors.value[key]
+    updateValue(key, undefined)
+    return
+  }
+  try {
+    updateValue(key, JSON.parse(t))
+    delete jsonErrors.value[key]
+  } catch {
+    jsonErrors.value[key] = es.value ? 'JSON inválido (se guarda el texto hasta que sea válido).' : 'Invalid JSON (text kept until it parses).'
+    updateValue(key, t)
+  }
+}
+
+/** Plain textarea display: stringify objects so they stay editable. */
+const textAreaVal = (key: string): string => {
+  const v = props.modelValue?.[key]
+  if (v === undefined || v === null) return ''
+  if (typeof v === 'string') return v
+  try { return JSON.stringify(v, null, 2) } catch { return String(v) }
 }
 
 /* ---------- Controles visuales (tarjetas HA estilo Lovelace) ---------- */

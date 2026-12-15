@@ -3396,7 +3396,7 @@ export function useStreamDeck() {
       if (!dynamicAction) continue
       const actionKey = dynamicActionKey(button, dynamicAction)
       if (dynamicActionsInFlight.has(actionKey)) continue
-      const configuredInterval = Number(dynamicAction?.parameters?.updateInterval)
+      const configuredInterval = Number(dynamicAction?.parameters?.updateInterval ?? dynamicAction?.parameters?.intervalMs)
       const manifestInterval = actionTypeIndex.value.get(dynamicAction.type)?.pollMs
       const base = (Number.isFinite(configuredInterval) && configuredInterval > 0
         ? configuredInterval
