@@ -11,7 +11,7 @@ import { fmt } from './useExpressions'
  */
 export interface ExposedVarDecl {
   name: string
-  type: 'bool'
+  type: 'bool' | 'numeric'
   action: string
 }
 
@@ -22,9 +22,22 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'obs.stream': [{ name: 'obsStreaming', type: 'bool', action: 'obs.stream' }],
   'obs.record': [{ name: 'obsRecording', type: 'bool', action: 'obs.record' }],
   'audio-mixer.mic-mute': [{ name: 'audioMicMuted', type: 'bool', action: 'audio-mixer.mic-mute' }],
+  'audio-mixer.app-volume': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.app-volume' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+  ],
+  'audio-mixer.get-levels': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.get-levels' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+  ],
+  'audio-mixer.volume-control': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.volume-control' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+  ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'multimedia.multimedia' },
   ],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
   'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
@@ -34,6 +47,20 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
   'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
   'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'wled.power': [{ name: 'wledOn', type: 'bool', action: 'wled.power' }],
+  'wled.brightness': [{ name: 'wledOn', type: 'bool', action: 'wled.brightness' }],
+  'wled.color': [{ name: 'wledOn', type: 'bool', action: 'wled.color' }],
+  'wled.effect': [{ name: 'wledOn', type: 'bool', action: 'wled.effect' }],
+  'wled.segment': [{ name: 'wledOn', type: 'bool', action: 'wled.segment' }],
+  'wled.status': [{ name: 'wledOn', type: 'bool', action: 'wled.status' }],
+  'shelly.shelly': [{ name: 'shellyOn', type: 'bool', action: 'shelly.shelly' }],
+  'nanoleaf.nanoleaf': [{ name: 'nanoleafOn', type: 'bool', action: 'nanoleaf.nanoleaf' }],
+  'net.wifi': [{ name: 'netWifiOn', type: 'bool', action: 'net.wifi' }],
+  'net.bluetooth': [{ name: 'netBluetoothOn', type: 'bool', action: 'net.bluetooth' }],
+  'net.vpn': [{ name: 'netVpnOn', type: 'bool', action: 'net.vpn' }],
+  'net.ping': [{ name: 'netHostReachable', type: 'bool', action: 'net.ping' }],
+  'push-to-talk.mute': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.mute' }],
+  'push-to-talk.talk': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.talk' }],
   'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
   'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
   'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
@@ -514,12 +541,15 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
     const t = String(a?.type ?? '')
     // Only `multimedia` that actually changes state counts: same criterion
     // as presetsForAction (mute → muted; play/pause/stop → playing;
-    // next/previous/volume expose nothing useful).
+    // next/previous expose nothing), plus the live volume for any
+    // volume-affecting op (mute/volume steps; the watcher fills the value).
     const decls = (EXPOSED_ACTION_VARS[t] ?? []).filter((d) => {
       if (t !== 'multimedia.multimedia') return true
-      const kind = multimediaPresetKind((a as any)?.parameters?.action)
-      if (d.name === 'multimediaMuted') return kind === 'muted'
-      return kind === 'playing'
+      const act = String((a as any)?.parameters?.action ?? '').toLowerCase()
+      if (d.name === 'multimediaMuted') return multimediaPresetKind((a as any)?.parameters?.action) === 'muted'
+      if (d.name === 'multimediaVolume')
+        return ['mute', 'volumemute', 'volumeup', 'volumedown'].includes(act)
+      return multimediaPresetKind((a as any)?.parameters?.action) === 'playing'
     })
     for (const d of decls) {
       if (seen.has(d.name)) continue

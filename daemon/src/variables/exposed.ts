@@ -1,50 +1,62 @@
 /**
- * exposed.ts — Variables expuestas por las acciones (contrato + runtime).
+ * exposed.ts — Action-exposed variables (contract + runtime).
  *
- * Modelo (decisión mínima consistente con la infra existente):
- * - El MANIFIESTO de cada plugin declara, por acción, las variables que
- *   expone (`variables: [{ name, type }]` en PluginActionV2). Es solo
- *   declarativo: la UI lo usa para listar "variables disponibles".
- * - El RUNTIME vive aquí: tras cada ejecución EXITOSA de una acción con
- *   estado, `applyExposedResult` actualiza esas variables en el
- *   VariableStore global (scope `global`, tipo `bool`). Cada escritura
- *   emite `variable.changed` por WS (topic `variables`), así el frontend
- *   recibe los valores en vivo sin recargar.
+ * Model (minimal decision consistent with the existing infra):
+ * - Each plugin MANIFEST declares, per action, the variables it exposes
+ *   (`variables: [{ name, type }]` in PluginActionV2). It is declarative only:
+ *   the UI uses it to list "available variables".
+ * - The RUNTIME lives here: after each SUCCESSFUL execution of a stateful
+ *   action, `applyExposedResult` updates those variables in the global
+ *   VariableStore (scope `global`). Each write emits `variable.changed` over
+ *   WS (topic `variables`), so the frontend receives live values.
+ * - Live external sync (see `plugins/audio-state-watcher.ts`) publishes
+ *   through the same store, so buttons follow OS changes without pressing.
  *
- * Criterio de selección (solo toggles/estados con sentido para el icono):
- * acciones cuyo resultado real es un estado booleano conocido, o un toggle
- * cuyo estado no se puede leer (fallback a atajos) y se aproxima por
- * inversión del valor almacenado (optimista, documentado por variable).
+ * Selection criteria (toggles/states that make sense for icons, plus the
+ * numeric master volume for sliders):
+ * actions whose real result is a known boolean state, or a toggle whose
+ * state cannot be read (shortcut fallback) approximated by inverting the
+ * stored value (optimistic, documented per variable).
  *
- * Variables expuestas (todas `bool`, scope global):
- * - discordMuted     ← discord.toggle-mute   (RPC: `mute` real; hotkey: toggle optimista)
- * - discordDeafened  ← discord.toggle-deafen (RPC: `deaf` real; hotkey: toggle optimista)
- * - obsMuted         ← obs.mute              (`muted` real; null → toggle optimista)
- * - obsStreaming     ← obs.stream            (`outputActive` real; null → según `requested`)
- * - obsRecording     ← obs.record            (`outputActive` real; null → según `requested`)
- * - audioMicMuted    ← audio-mixer.mic-mute  (`muted` real en linux/mac; 'toggle' en win → toggle optimista)
- * - multimediaMuted  ← multimedia.multimedia (solo `mute`: sin lectura real → toggle optimista)
- * - multimediaPlaying← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→toggle optimista)
- * - tuyaOn           ← tuya.device               (`state` real 'on'/'off'; `read` trae `on` bool|null)
- * - hueOn            ← hue-extra.toggle          (`on` real) + brightness/color (éxito ⇒ encendida)
- * - goveeOn          ← govee.toggle              (`state` real) + brightness/color (éxito ⇒ encendida)
- * - homeassistantOn  ← homeassistant.entity/light/switch (`discreteState` o `rawState` 'on'/'off';
- *   fallback al objeto de estado completo: cover `open`/`closed`, clima con
- *   modo hvac activo ⇒ on, `off` ⇒ off). Variable LEGADA y global: la escribe
- *   la última entidad accionada (compatibilidad con botones existentes).
- * - ha_<dominio>_<nombre> ← lo mismo pero POR ENTIDAD (p. ej. `ha_light_salon`).
- *   Es la que usan los presets nuevos: cada botón sigue solo a su entidad.
- *   Se publica junto a la legada en cada ejecución con estado interpretable.
+ * Exposed variables (scope global):
+ * - discordMuted     (bool) ← discord.toggle-mute   (RPC: real `mute`; hotkey: optimistic toggle)
+ * - discordDeafened  (bool) ← discord.toggle-deafen (RPC: real `deaf`; hotkey: optimistic toggle)
+ * - obsMuted         (bool) ← obs.mute              (real `muted`; null → optimistic toggle)
+ * - obsStreaming     (bool) ← obs.stream            (real `outputActive`; null → from `requested`)
+ * - obsRecording     (bool) ← obs.record            (real `outputActive`; null → from `requested`)
+ * - audioMicMuted    (bool) ← audio-mixer.mic-mute  (real `muted` on linux/mac; 'toggle' on win → optimistic toggle; live-synced by the audio watcher where readable)
+ * - multimediaMuted  (bool) ← multimedia.multimedia (only `mute`: no real read → optimistic toggle; live-synced by the audio watcher) + audio-mixer app-volume/get-levels/volume-control
+ * - multimediaPlaying(bool) ← multimedia.multimedia (`play`→true, `pause`/`stop`→false, `playpause`→optimistic toggle)
+ * - multimediaVolume (numeric 0-100) ← audio-mixer app-volume/get-levels/volume-control + multimedia.multimedia (live-synced by the audio watcher; no optimistic write on press)
+ * - tuyaOn           (bool) ← tuya.device               (real `state` 'on'/'off'; `read` brings `on` bool|null)
+ * - tapoOn           (bool) ← tapo.device               (same shape as tuya)
+ * - hueOn            (bool) ← hue-extra.toggle          (real `on`) + brightness/color (success ⇒ on)
+ * - goveeOn          (bool) ← govee.toggle              (real `state`) + brightness/color (success ⇒ on)
+ * - wledOn           (bool) ← wled.power/brightness/color/effect/segment/status (real `on`; preset carries no state)
+ * - shellyOn         (bool) ← shelly.shelly             (real `on`/`state` read back; `on: null` ⇒ nothing)
+ * - nanoleafOn       (bool) ← nanoleaf.nanoleaf         (same shape as shelly)
+ * - netWifiOn        (bool) ← net.wifi                  (real `enabled` on status and set)
+ * - netBluetoothOn   (bool) ← net.bluetooth             (real `enabled` on status and set)
+ * - netVpnOn         (bool) ← net.vpn                   (real `connected` on status and connect/disconnect)
+ * - netHostReachable (bool) ← net.ping                  (real `reachable`; last ping wins, like homeassistantOn)
+ * - pttMuted         (bool) ← push-to-talk.mute/talk    (applied `muted`; momentary talk publishes each phase)
+ * - homeassistantOn  (bool) ← homeassistant.entity/light/switch (`discreteState` or `rawState` 'on'/'off';
+ *   fallback to the full state object: cover `open`/`closed`, climate with
+ *   active hvac mode ⇒ on, `off` ⇒ off). LEGACY global variable: written by
+ *   the last acted entity (compatibility with existing buttons).
+ * - ha_<domain>_<name> ← same but PER ENTITY (e.g. `ha_light_salon`).
+ *   New presets use it: each button follows only its own entity.
+ *   Published alongside the legacy one on every interpretable execution.
  *
- * Nombres sin puntos: el validador (daemon `validateVarName` y web `IDRE`)
- * solo admite letras/números/`_` (sin empezar por número).
+ * Dotless names: the validator (daemon `validateVarName` and web `IDRE`)
+ * only allows letters/numbers/`_` (not starting with a number).
  */
 
 export interface ExposedVarDecl {
-  /** Nombre global de la variable (válido para validateVarName/IDRE). */
+  /** Global variable name (valid for validateVarName/IDRE). */
   name: string;
-  type: 'bool';
-  /** Acción que la expone (id completo, p. ej. `discord.toggle-mute`). */
+  type: 'bool' | 'numeric';
+  /** Action exposing it (full id, e.g. `discord.toggle-mute`). */
   action: string;
 }
 
@@ -55,9 +67,22 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'obs.stream': [{ name: 'obsStreaming', type: 'bool', action: 'obs.stream' }],
   'obs.record': [{ name: 'obsRecording', type: 'bool', action: 'obs.record' }],
   'audio-mixer.mic-mute': [{ name: 'audioMicMuted', type: 'bool', action: 'audio-mixer.mic-mute' }],
+  'audio-mixer.app-volume': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.app-volume' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.app-volume' },
+  ],
+  'audio-mixer.get-levels': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.get-levels' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.get-levels' },
+  ],
+  'audio-mixer.volume-control': [
+    { name: 'multimediaMuted', type: 'bool', action: 'audio-mixer.volume-control' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'audio-mixer.volume-control' },
+  ],
   'multimedia.multimedia': [
     { name: 'multimediaMuted', type: 'bool', action: 'multimedia.multimedia' },
     { name: 'multimediaPlaying', type: 'bool', action: 'multimedia.multimedia' },
+    { name: 'multimediaVolume', type: 'numeric', action: 'multimedia.multimedia' },
   ],
   'tuya.device': [{ name: 'tuyaOn', type: 'bool', action: 'tuya.device' }],
   'tapo.device': [{ name: 'tapoOn', type: 'bool', action: 'tapo.device' }],
@@ -67,17 +92,31 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'govee.toggle': [{ name: 'goveeOn', type: 'bool', action: 'govee.toggle' }],
   'govee.brightness': [{ name: 'goveeOn', type: 'bool', action: 'govee.brightness' }],
   'govee.color': [{ name: 'goveeOn', type: 'bool', action: 'govee.color' }],
+  'wled.power': [{ name: 'wledOn', type: 'bool', action: 'wled.power' }],
+  'wled.brightness': [{ name: 'wledOn', type: 'bool', action: 'wled.brightness' }],
+  'wled.color': [{ name: 'wledOn', type: 'bool', action: 'wled.color' }],
+  'wled.effect': [{ name: 'wledOn', type: 'bool', action: 'wled.effect' }],
+  'wled.segment': [{ name: 'wledOn', type: 'bool', action: 'wled.segment' }],
+  'wled.status': [{ name: 'wledOn', type: 'bool', action: 'wled.status' }],
+  'shelly.shelly': [{ name: 'shellyOn', type: 'bool', action: 'shelly.shelly' }],
+  'nanoleaf.nanoleaf': [{ name: 'nanoleafOn', type: 'bool', action: 'nanoleaf.nanoleaf' }],
+  'net.wifi': [{ name: 'netWifiOn', type: 'bool', action: 'net.wifi' }],
+  'net.bluetooth': [{ name: 'netBluetoothOn', type: 'bool', action: 'net.bluetooth' }],
+  'net.vpn': [{ name: 'netVpnOn', type: 'bool', action: 'net.vpn' }],
+  'net.ping': [{ name: 'netHostReachable', type: 'bool', action: 'net.ping' }],
+  'push-to-talk.mute': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.mute' }],
+  'push-to-talk.talk': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.talk' }],
   'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
   'homeassistant.light': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.light' }],
   'homeassistant.switch': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.switch' }],
 };
 
-/** Decl listada para una acción (vacío si no expone nada). */
+/** Decl listed for an action (empty when it exposes nothing). */
 export function exposedDeclsFor(actionType: string): ExposedVarDecl[] {
   return EXPOSED_ACTION_VARS[String(actionType ?? '')] ?? [];
 }
 
-/** FNV-1a 32 bits (mismo algoritmo en la web: nombres idénticos a igualdad de entidad). */
+/** FNV-1a 32 bits (same algorithm on the web: identical names for equal entities). */
 function fnv1a32(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -88,12 +127,12 @@ function fnv1a32(s: string): number {
 }
 
 /**
- * Variable por entidad para Home Assistant (`ha_light_salon`,
+ * Per-entity variable for Home Assistant (`ha_light_salon`,
  * `ha_switch_cafetera`, `ha_cover_salon`…).
- * Regla idéntica a la de la web (`useExposedVariables.ts`): minúsculas,
- * todo lo que no sea `[a-z0-9]` → `_`, tope 40 (validador); si recorta,
- * sufijo hash para no colisionar. Sin entityId válido → null (se usa solo
- * la legada global `homeassistantOn`).
+ * Rule identical to the web one (`useExposedVariables.ts`): lowercase,
+ * anything not `[a-z0-9]` → `_`, 40 cap (validator); when truncated,
+ * hash suffix to avoid collisions. Without a valid entityId → null (only
+ * the legacy global `homeassistantOn` is used).
  */
 export function haVarNameFor(entityId: unknown): string | null {
   const s = String(entityId ?? '')
@@ -109,17 +148,17 @@ export function haVarNameFor(entityId: unknown): string | null {
 }
 
 /**
- * Extrae los valores a publicar desde el resultado REAL de la acción.
- * Devuelve null si no hay nada que publicar (acción sin mapeo, o resultado
- * sin estado interpretable). `prev` lee el valor almacenado (para los
- * toggles optimistas cuando el resultado no trae el estado real).
+ * Extract the values to publish from the REAL action result.
+ * Returns null when there is nothing to publish (unmapped action, or result
+ * without interpretable state). `prev` reads the stored value (for
+ * optimistic toggles when the result carries no real state).
  */
 export function extractExposedValues(
   actionType: string,
   result: any,
   params: any,
   prev: (name: string) => unknown,
-): Record<string, boolean> | null {
+): Record<string, boolean | number> | null {
   const r = result ?? {};
   const p = params ?? {};
   switch (String(actionType ?? '')) {
@@ -133,12 +172,12 @@ export function extractExposedValues(
       return { discordDeafened: !asBool(prev('discordDeafened')) };
     }
     case 'obs.mute': {
-      // `muted` real (Set) o leído tras Toggle; null si OBS no lo devolvió.
+      // Real `muted` (Set) or read after Toggle; null when OBS did not return it.
       if (typeof r.muted === 'boolean') return { obsMuted: r.muted };
       return { obsMuted: !asBool(prev('obsMuted')) };
     }
     case 'obs.stream': {
-      // ToggleStream devuelve `outputActive`; si falta, se deduce del pedido.
+      // ToggleStream returns `outputActive`; when missing, infer from the request.
       if (typeof r.outputActive === 'boolean') return { obsStreaming: r.outputActive };
       if (r.requested === 'start') return { obsStreaming: true };
       if (r.requested === 'stop') return { obsStreaming: false };
@@ -151,14 +190,38 @@ export function extractExposedValues(
       return { obsRecording: !asBool(prev('obsRecording')) };
     }
     case 'audio-mixer.mic-mute': {
-      // linux/mac devuelven `muted` real; win/nircmd devuelve 'toggle'.
+      // linux/mac return the real `muted`; win/nircmd returns 'toggle'.
       if (typeof r.muted === 'boolean') return { audioMicMuted: r.muted };
       if (typeof p.muted === 'boolean') return { audioMicMuted: p.muted };
       return { audioMicMuted: !asBool(prev('audioMicMuted')) };
     }
+    case 'audio-mixer.app-volume':
+    case 'audio-mixer.get-levels':
+    case 'audio-mixer.volume-control': {
+      // Real levels when the OS exposes them (master/muted from get-levels
+      // and app-volume coreaudio/pactl reads). Simulated example values
+      // (tool missing) are never stored as real state.
+      if ((r as any)?.simulated === true) return null
+      // Per-app writes tune one app, not the master output: publishing
+      // them as master volume/mute would corrupt every master button.
+      const appName = (p as any)?.app ?? (r as any)?.app
+      if (appName && appName !== '(maestro)') return null
+      // No optimistic writes: a press without a real read publishes nothing;
+      // the watcher fills the gap.
+      const out: Record<string, boolean | number> = {};
+      const vol = pickVolume(r.master ?? r.volume);
+      if (vol != null) out.multimediaVolume = vol;
+      if (typeof (r.muted ?? r.mute) === 'boolean') out.multimediaMuted = (r.muted ?? r.mute) as boolean;
+      else if (typeof r.master === 'number' && typeof p.mute === 'string') {
+        // app-volume unmutes on explicit volume set (master write path).
+        if (p.mute === 'false') out.multimediaMuted = false;
+        else if (p.mute === 'true') out.multimediaMuted = true;
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    }
     case 'multimedia.multimedia': {
-      // Sin lectura real del sistema: solo el pedido. `mute` y `playpause`
-      // son toggles optimistas; play/pause/stop fijan el estado.
+      // No real system read: request only. `mute` and `playpause`
+      // are optimistic toggles; play/pause/stop set the state.
       const a = String(r.action ?? p.action ?? '').toLowerCase();
       if (a === 'mute' || a === 'volumemute') return { multimediaMuted: !asBool(prev('multimediaMuted')) };
       if (a === 'play') return { multimediaPlaying: true };
@@ -168,7 +231,7 @@ export function extractExposedValues(
     }
     case 'tuya.device':
     case 'tapo.device': {
-      // Estado real en `state` ('on'/'off'); `read` además trae `on` bool|null.
+      // Real state in `state` ('on'/'off'); `read` also brings `on` bool|null.
       if (r.state === 'on') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: true };
       if (r.state === 'off') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: false };
       if (typeof r.on === 'boolean') return { [actionType === 'tapo.device' ? 'tapoOn' : 'tuyaOn']: r.on };
@@ -180,7 +243,7 @@ export function extractExposedValues(
     }
     case 'hue-extra.brightness':
     case 'hue-extra.color': {
-      // El PUT fuerza `on: true`: éxito implica encendida.
+      // The PUT forces `on: true`: success implies on.
       return { hueOn: true };
     }
     case 'govee.toggle': {
@@ -190,17 +253,71 @@ export function extractExposedValues(
     }
     case 'govee.brightness':
     case 'govee.color': {
-      // El comando implica encendido (sin lectura real del dispositivo).
+      // The command implies on (no real device read).
       return { goveeOn: true };
+    }
+    case 'wled.power':
+    case 'wled.brightness':
+    case 'wled.color':
+    case 'wled.effect':
+    case 'wled.segment':
+    case 'wled.status': {
+      // Power/brightness/color/effect/segment/status all return the real
+      // `on` (status reads it; the rest apply it). Preset carries no state.
+      if (typeof r.on === 'boolean') return { wledOn: r.on };
+      return null;
+    }
+    case 'shelly.shelly': {
+      // `on`/`state` are read back from the relay after every action;
+      // `on: null` (unparseable Gen1/Gen2 payload) publishes nothing.
+      if (r.state === 'on') return { shellyOn: true };
+      if (r.state === 'off') return { shellyOn: false };
+      if (typeof r.on === 'boolean') return { shellyOn: r.on };
+      return null;
+    }
+    case 'nanoleaf.nanoleaf': {
+      // Same shape as shelly: `on` may be null on `read` when the panel
+      // payload is unparseable.
+      if (r.state === 'on') return { nanoleafOn: true };
+      if (r.state === 'off') return { nanoleafOn: false };
+      if (typeof r.on === 'boolean') return { nanoleafOn: r.on };
+      return null;
+    }
+    case 'net.wifi': {
+      // Both `status` reads and set actions return the real `enabled`.
+      if (typeof r.enabled === 'boolean') return { netWifiOn: r.enabled };
+      return null;
+    }
+    case 'net.bluetooth': {
+      if (typeof r.enabled === 'boolean') return { netBluetoothOn: r.enabled };
+      return null;
+    }
+    case 'net.vpn': {
+      // `status` reads and connect/disconnect return the real `connected`.
+      if (typeof r.connected === 'boolean') return { netVpnOn: r.connected };
+      return null;
+    }
+    case 'net.ping': {
+      // Per-host reachability; last ping wins (same legacy pattern as
+      // `homeassistantOn`: one global bool shared by all buttons).
+      if (typeof r.reachable === 'boolean') return { netHostReachable: r.reachable };
+      return null;
+    }
+    case 'push-to-talk.mute':
+    case 'push-to-talk.talk': {
+      // Both phases return the applied `muted`; momentary talk start/stop
+      // each publish their own phase.
+      if (typeof r.muted === 'boolean') return { pttMuted: r.muted };
+      return null;
     }
     case 'homeassistant.entity':
     case 'homeassistant.light':
     case 'homeassistant.switch': {
-      // `discreteState` ('on'/'off') tras actuar; `read` trae `rawState`.
+      // `discreteState` ('on'/'off') after acting; `read` brings `rawState`.
       const d = typeof r.discreteState === 'string' ? r.discreteState.trim().toLowerCase() : '';
       const raw = typeof r.rawState === 'string' ? r.rawState.trim().toLowerCase() : '';
-      // Fallback: objeto de estado completo de HA (`state.state`). Cubre
-      // cover (`open`/`closed`) y clima (modo hvac), que no usan on/off.
+      // Fallback: full HA state object (`state.state`). Covers
+      // cover (`open`/`closed`) and climate (hvac mode), which skip on/off.
       const full = r.state != null && typeof r.state === 'object'
         ? String((r.state as any).state ?? '')
         : typeof r.state === 'string' ? r.state : '';
@@ -213,13 +330,13 @@ export function extractExposedValues(
       else {
         const domain = String(p?.entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? '';
         if (domain === 'climate' && s && s !== 'unavailable' && s !== 'unknown') {
-          // `heat`, `cool`, `auto`, `fan_only`, `dry`… ⇒ activo.
+          // `heat`, `cool`, `auto`, `fan_only`, `dry`… ⇒ active.
           v = true;
         }
       }
       if (v == null) return null;
-      // Legada global (compat: la escribe la última entidad) + por entidad
-      // (la que usan los presets nuevos: cada botón sigue a la suya).
+      // Legacy global (compat: written by the last entity) + per-entity
+      // (what new presets use: each button follows its own).
       const perEntity = haVarNameFor((p as any)?.entityId);
       if (perEntity && perEntity !== 'homeassistantOn') {
         return { homeassistantOn: v, [perEntity]: v };
@@ -235,11 +352,16 @@ function asBool(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 'true';
 }
 
+function pickVolume(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : (v as number);
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
+
 /**
- * Publica en el store las variables expuestas por una ejecución exitosa.
- * Best-effort: nunca lanza (un fallo aquí no debe romper la acción).
- * `storeLike` es el subconjunto usado ({ get, set }) para poder testear
- * sin BD real.
+ * Publish the variables exposed by a successful execution into the store.
+ * Best-effort: never throws (a failure here must not break the action).
+ * `storeLike` is the subset used ({ get, set }) so tests run without a DB.
  */
 export async function applyExposedResult(
   storeLike: {
@@ -265,14 +387,16 @@ export async function applyExposedResult(
       },
     );
     if (!values) return;
-    // Un nombre inválido no debe impedir que se publiquen los demás
-    // (p. ej. la legada global aunque falle una derivada por entidad).
+    // An invalid name must not block the rest
+    // (e.g. the legacy global even when a per-entity derived one fails).
+    const decls = EXPOSED_ACTION_VARS[String(actionType ?? '')] ?? [];
+    const typeOf = (name: string): string => decls.find((d) => d.name === name)?.type ?? 'bool';
     for (const [name, value] of Object.entries(values)) {
       try {
-        await storeLike.set(name, value, { type: 'bool', source: `action:${actionType}` });
-      } catch { /* mejor esfuerzo por variable */ }
+        await storeLike.set(name, value, { type: typeOf(name), source: `action:${actionType}` });
+      } catch { /* best-effort per variable */ }
     }
   } catch {
-    /* mejor esfuerzo: la acción ya tuvo éxito */
+    /* best-effort: the action already succeeded */
   }
 }
