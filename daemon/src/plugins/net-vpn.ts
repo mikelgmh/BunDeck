@@ -61,6 +61,8 @@ const RASDIAL_NOISE = [
   /^conectado a$/i,
   /^command completed successfully\.?$/i,
   /^comando completado correctamente\.?$/i,
+  /^el comando se complet/i,
+  /^the command completed/i,
   /^no connections$/i,
   /^no hay conexiones$/i,
   /^no existen conexiones$/i,

@@ -77,6 +77,10 @@ describe('parseRasdialList', () => {
     expect(parseRasdialList('Connected to\n  Corp VPN\nCommand completed successfully.')).toEqual(['Corp VPN'])
     expect(parseRasdialList('A\nB\nCommand completed successfully.')).toEqual(['A', 'B'])
   })
+  test('spanish/english completion lines are noise, never entries', () => {
+    expect(parseRasdialList('No hay conexiones\nEl comando se completó correctamente.')).toEqual([])
+    expect(parseRasdialList('No connections\nThe command completed successfully.')).toEqual([])
+  })
   test('connected check is case-insensitive exact', () => {
     expect(parseRasdialConnected('Corp VPN\nCommand completed successfully.', 'corp vpn')).toBe(true)
     expect(parseRasdialConnected('Corp VPN\nCommand completed successfully.', 'Corp')).toBe(false)
@@ -176,8 +180,8 @@ describe('net.vpn status reflects real app state', () => {
     expect(out.connected).toBe(false)
   })
   test('NordVPN status via NordLynx adapter Up when CLI missing', async () => {
-    const { h: h2 } = rigged([
-      { match: isRasdial, stdout: 'No hay conexiones\n' },
+    const { h: h2, calls } = rigged([
+      { match: isRasdial, stdout: 'No hay conexiones\nEl comando se completó correctamente.\n' },
       { match: (c) => c[0] === 'nordvpn', throwsMissing: 'nordvpn' },
       { match: (c) => c[0].endsWith('nordvpn.exe'), throwsMissing: 'nordvpn' },
       { match: isPowershell, stdout: JSON.stringify([{ Name: 'NordLynx', InterfaceDescription: 'NordLynx Tunnel', Status: 'Up' }]) },
@@ -185,6 +189,10 @@ describe('net.vpn status reflects real app state', () => {
     const out = await h2.get('vpn')!({ name: 'NordVPN', state: 'status' }, {})
     expect(out.connected).toBe(true)
     expect(String(out.details)).toMatch(/NordLynx/i)
+    // Regression (live 2026-12-15): the Windows CLI has no `status`
+    // subcommand (`nordvpn status` exits 0 with empty output), so status must
+    // never consult it — the adapter is the signal.
+    expect(calls.some((c) => c.join(' ') === 'nordvpn status')).toBe(false)
   })
   test('NordVPN toggle without CLI fails gracefully in English', async () => {
     const { h } = rigged([

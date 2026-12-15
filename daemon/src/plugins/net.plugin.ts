@@ -727,19 +727,27 @@ export class NetPlugin {
         return { connected: false, method: 'netbird', details: 'netbird CLI not found in PATH' }
     }
 
-    /** Windows NordVPN status: `nordvpn status` (PATH or install dir), else NordLynx adapter. */
+    /** Windows NordVPN status via the NordLynx adapter (primary signal).
+     *
+     * The Windows CLI (`nordvpn.exe`, present in the install dir but not in
+     * PATH) only supports `-c`/`-d`/`-v` — there is NO `status` subcommand
+     * (it exits 0 with empty output, which must NOT be read as disconnected).
+     * So connected state comes from the NordLynx tunnel adapter (Up + IP when
+     * the app is connected). Returns null when adapters are unreadable.
+     */
     private async nordvpnStatusWindows(): Promise<{ connected: boolean; method: string; details: string } | null> {
-        const cli = await this.tryRun([['nordvpn', 'status'], ...NORDVPN_WINDOWS_EXE_CANDIDATES.map((exe) => [exe, 'status'])])
-        if (cli && cli.exitCode === 0) {
-            return { connected: parseNordvpnStatus(cli.stdout), method: 'nordvpn', details: 'nordvpn status' }
-        }
         try {
             const adapters = await this.windowsVpnAdapters()
             const lynx = adapters.find((a) => /nordlynx/i.test(a.name) || /nord/i.test(a.description))
-            if (lynx) return { connected: lynx.up, method: 'adapter', details: `NordLynx adapter "${lynx.name}" status ${lynx.status || 'unknown'}${cli ? '' : ' (nordvpn CLI not in PATH)'}` }
-            if (cli) return { connected: false, method: 'nordvpn', details: 'nordvpn status did not report connected' }
-        } catch { /* fall through */ }
-        return cli ? { connected: parseNordvpnStatus(cli.stdout), method: 'nordvpn', details: 'nordvpn status' } : null
+            if (lynx) {
+                const cli = await this.tryRun([['nordvpn', '-v'], ...NORDVPN_WINDOWS_EXE_CANDIDATES.map((exe) => [exe, '-v'])])
+                const cliNote = cli && cli.exitCode === 0 ? 'nordvpn CLI available' : 'nordvpn CLI not in PATH'
+                return { connected: lynx.up, method: 'nordvpn', details: `NordLynx adapter "${lynx.name}" status ${lynx.status || 'unknown'} (${cliNote}; Windows CLI has connect/disconnect only, no status)` }
+            }
+            return { connected: false, method: 'nordvpn', details: 'no NordLynx adapter found' }
+        } catch {
+            return null
+        }
     }
 
     /** Linux/macOS NordVPN status via PATH CLI only. */

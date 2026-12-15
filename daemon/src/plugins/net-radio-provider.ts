@@ -161,27 +161,16 @@ async function readWindowsVpn(run: NetRunFn, names: string[]): Promise<Record<st
             if (r.exitCode === 0) netbirdConnected = parseNetbirdStatus(r.stdout).connected
         } catch { /* CLI missing: adapter fallback below */ }
     }
-    // 3. One NordVPN status read (CLI, else NordLynx adapter) when needed.
+    // 3. NordVPN status for Nord names via the NordLynx adapter. NOTE: the
+    // Windows CLI has no `status` subcommand (`nordvpn status` exits 0 with
+    // empty output), so the adapter is the signal — never the CLI.
     let nordConnected: boolean | null = null
-    let nordResolved = false
     if (names.some((n) => classifyVpnTarget(n) === 'nordvpn')) {
         try {
-            const cli = await tryFirst(run, [['nordvpn', 'status']])
-            if (cli && cli.exitCode === 0) {
-                nordConnected = parseNordvpnStatus(cli.stdout)
-                nordResolved = true
-            }
-        } catch { /* fall through to adapter */ }
-        if (!nordResolved) {
-            try {
-                const adapters = await windowsVpnAdapters(run)
-                const lynx = adapters.find((a) => /nordlynx/i.test(a.name) || /nord/i.test(a.description))
-                if (lynx) {
-                    nordConnected = lynx.up
-                    nordResolved = true
-                }
-            } catch { /* unknown stays null */ }
-        }
+            const adapters = await windowsVpnAdapters(run)
+            const lynx = adapters.find((a) => /nordlynx/i.test(a.name) || /nord/i.test(a.description))
+            if (lynx) nordConnected = lynx.up
+        } catch { /* unknown stays null */ }
     }
     // 4. Generic adapter fallback for NetBird CLI-missing (wt0 Up).
     let wtUp: boolean | null = null
@@ -234,17 +223,6 @@ async function readWindowsVpn(run: NetRunFn, names: string[]): Promise<Record<st
     }
     if (!anyKnown) throw new Error('windows VPN state unreadable (rasdial + Get-VpnConnection + app checks failed)')
     return out
-}
-
-async function tryFirst(run: NetRunFn, candidates: string[][]): Promise<{ stdout: string; stderr: string; exitCode: number } | null> {
-    for (const cmd of candidates) {
-        try {
-            return await run(cmd)
-        } catch {
-            continue
-        }
-    }
-    return null
 }
 
 async function windowsVpnAdapters(run: NetRunFn): Promise<Array<{ name: string; description: string; status: string; up: boolean }>> {
