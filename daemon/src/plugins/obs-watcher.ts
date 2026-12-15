@@ -116,6 +116,8 @@ export function obsReconnectDelayMs(retry: number): number {
  * the password is never stored hashed here, only transformed per handshake.
  * That is why the CodeQL `js/insufficient-password-hash` finding on this
  * function is a false positive (accepted risk, protocol-mandated).
+ * Keep the `// codeql[...]` suppression on its own line directly above the
+ * hash: the `codeql` token only covers the next line (a trailing comment is ignored).
  */
 export function obsComputeAuth(password: string, salt: string, challenge: string): string {
   // codeql[js/insufficient-password-hash]: protocol-mandated SHA-256 challenge-response, not password storage (see above).
