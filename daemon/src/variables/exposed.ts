@@ -9,9 +9,10 @@
  *   action, `applyExposedResult` updates those variables in the global
  *   VariableStore (scope `global`). Each write emits `variable.changed` over
  *   WS (topic `variables`), so the frontend receives live values.
- * - Live external sync (see `plugins/audio-state-watcher.ts` and
- *   `plugins/discord-voice-watcher.ts`) publishes
- *   through the same store, so buttons follow OS/Discord changes without pressing.
+ * - Live external sync (see `plugins/audio-state-watcher.ts`,
+ *   `plugins/net-radio-watcher.ts` and `plugins/discord-voice-watcher.ts`)
+ *   publishes through the same store, so buttons follow OS/Discord changes
+ *   without pressing.
  *
  * Selection criteria (toggles/states that make sense for icons, plus the
  * numeric master volume for sliders):
@@ -37,8 +38,10 @@
  * - shellyOn         (bool) ← shelly.shelly             (real `on`/`state` read back; `on: null` ⇒ nothing)
  * - nanoleafOn       (bool) ← nanoleaf.nanoleaf         (same shape as shelly)
  * - netWifiOn        (bool) ← net.wifi                  (real `enabled` on status and set)
+ * - netwifi_<iface>  (bool) ← net.wifi with `interface` param (per-interface, HA per-entity style)
  * - netBluetoothOn   (bool) ← net.bluetooth             (real `enabled` on status and set)
  * - netVpnOn         (bool) ← net.vpn                   (real `connected` on status and connect/disconnect)
+ * - netvpn_<name>    (bool) ← net.vpn with `name` param (per-VPN, HA per-entity style)
  * - netHostReachable (bool) ← net.ping                  (real `reachable`; last ping wins, like homeassistantOn)
  * - pttMuted         (bool) ← push-to-talk.mute/talk    (applied `muted`; momentary talk publishes each phase)
  * - homeassistantOn  (bool) ← homeassistant.entity/light/switch (`discreteState` or `rawState` 'on'/'off';
@@ -146,6 +149,43 @@ export function haVarNameFor(entityId: unknown): string | null {
   if (full.length <= 40) return full;
   const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6);
   return `ha_${s.slice(0, 40 - 3 - 1 - 6)}_${hex}`;
+}
+
+/**
+ * Per-interface variable for net WiFi (`netwifi_wi_fi`, …).
+ * Rule identical to `haVarNameFor`: lowercase, anything not `[a-z0-9]` → `_`,
+ * 40 cap (validator); when truncated, hash suffix to avoid collisions.
+ * Without a valid interface → null (only the legacy global `netWifiOn` is used).
+ */
+export function netWifiVarFor(iface: unknown): string | null {
+    const s = String(iface ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    if (!s) return null;
+    const full = `netwifi_${s}`;
+    if (full.length <= 40) return full;
+    const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6);
+    return `netwifi_${s.slice(0, 40 - 8 - 1 - 6)}_${hex}`;
+}
+
+/**
+ * Per-connection variable for net VPN (`netvpn_my_vpn`, …).
+ * Same rule as `netWifiVarFor`; without a valid name → null (only the
+ * legacy global `netVpnOn` is used).
+ */
+export function netVpnVarFor(name: unknown): string | null {
+    const s = String(name ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    if (!s) return null;
+    const full = `netvpn_${s}`;
+    if (full.length <= 40) return full;
+    const hex = fnv1a32(s).toString(16).padStart(8, '0').slice(0, 6);
+    return `netvpn_${s.slice(0, 40 - 7 - 1 - 6)}_${hex}`;
 }
 
 /**
@@ -286,8 +326,14 @@ export function extractExposedValues(
     }
     case 'net.wifi': {
       // Both `status` reads and set actions return the real `enabled`.
-      if (typeof r.enabled === 'boolean') return { netWifiOn: r.enabled };
-      return null;
+      if (typeof r.enabled !== 'boolean') return null;
+      // Legacy global (compat: written by the last interface) + per-interface
+      // (what the watcher and new presets use: each button follows its own).
+      const perIface = netWifiVarFor((p as any)?.interface);
+      if (perIface && perIface !== 'netWifiOn') {
+        return { netWifiOn: r.enabled, [perIface]: r.enabled };
+      }
+      return { netWifiOn: r.enabled };
     }
     case 'net.bluetooth': {
       if (typeof r.enabled === 'boolean') return { netBluetoothOn: r.enabled };
@@ -295,8 +341,13 @@ export function extractExposedValues(
     }
     case 'net.vpn': {
       // `status` reads and connect/disconnect return the real `connected`.
-      if (typeof r.connected === 'boolean') return { netVpnOn: r.connected };
-      return null;
+      if (typeof r.connected !== 'boolean') return null;
+      // Legacy global (compat) + per-connection (each button follows its own).
+      const perVpn = netVpnVarFor((p as any)?.name);
+      if (perVpn && perVpn !== 'netVpnOn') {
+        return { netVpnOn: r.connected, [perVpn]: r.connected };
+      }
+      return { netVpnOn: r.connected };
     }
     case 'net.ping': {
       // Per-host reachability; last ping wins (same legacy pattern as
