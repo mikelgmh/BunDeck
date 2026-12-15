@@ -151,7 +151,7 @@ test.describe('LAN invite lifecycle', () => {
     }
   });
 
-  test('guest joins with the link, reloads without the code, revoke removes the session', async ({
+  test('guest joins with the link after host approval, reloads without the code, revoke removes the session', async ({
     browser,
     request,
   }) => {
@@ -167,12 +167,28 @@ test.describe('LAN invite lifecycle', () => {
       const guest = await ctx.newPage();
       await guest.goto(`/?invite=${encodeURIComponent(code)}`);
       await dismissWelcome(guest);
-      // Joined: board loads, no "no permission" screen.
+      // Approval flow: the guest waits for the host instead of entering directly.
+      await expect(guest.getByTestId('lan-approval-pending')).toBeVisible({ timeout: 30000 });
+      await expect(guest.getByTestId('bd-profile-tab').first()).toHaveCount(0);
+      // Host approves the pending LAN request (same dialog/flow as internet).
+      const pending = await expect
+        .poll(
+          async () => {
+            const cur = (await apiJson(request, 'GET', '/remote/lan-pending').catch(() => ({ pending: [] }))).pending ?? [];
+            return cur.length > 0 ? cur : null;
+          },
+          { timeout: 15000 },
+        )
+        .not.toBeNull();
+      const reqId = (pending as any[])[0].reqId;
+      await apiJson(request, 'POST', `/remote/lan-pending/${encodeURIComponent(reqId)}/allow`);
+      // Approved: board loads, no "no permission" screen.
       await expect(guest.getByTestId('bd-profile-tab').first()).toBeVisible({ timeout: 30000 });
+      await expect(guest.getByTestId('lan-approval-pending')).toHaveCount(0);
       await expect(guest.getByTestId('lan-denied')).toHaveCount(0);
       guestDeviceId = await guest.evaluate(() => window.localStorage.getItem('bundeck_device_id'));
 
-      // Host side: the redeemed session is listed (prefix only, never the token).
+      // Host side: the approved session is listed (prefix only, never the token).
       await expect
         .poll(
           async () => {
@@ -213,6 +229,11 @@ test.describe('LAN invite lifecycle', () => {
         await request
           .delete(`${API}/devices/${encodeURIComponent(guestDeviceId)}`, { failOnStatusCode: false })
           .catch(() => {});
+      }
+      // Deny any leftover pending approval so the next run starts clean.
+      const pendingLeft = (await apiJson(request, 'GET', '/remote/lan-pending').catch(() => ({ pending: [] }))).pending ?? [];
+      for (const p of pendingLeft) {
+        await apiJson(request, 'POST', `/remote/lan-pending/${encodeURIComponent(p.reqId)}/deny`).catch(() => {});
       }
       await apiJson(request, 'DELETE', '/remote/lan-invite').catch(() => {});
       const leftover = (await apiJson(request, 'GET', '/remote/lan-sessions').catch(() => ({ sessions: [] }))).sessions ?? [];

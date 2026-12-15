@@ -93,7 +93,7 @@ async function dismissWelcome(page: any) {
 test.describe('LAN invite guest via LAN IP (local-only)', () => {
   test.describe.configure({ timeout: 120000 });
 
-  test('QR/link guest via LAN IP gets control (no lan-denied)', async ({ browser, request }) => {
+  test('QR/link guest via LAN IP waits for approval, then gets control (no lan-denied)', async ({ browser, request }) => {
     const base = await lanBaseUrl(request);
     test.skip(!base, 'local-only: LAN frontend unreachable (needs ./dev.sh dev with BUNDECK_BIND_LAN=1)');
     if (!base) return;
@@ -113,15 +113,26 @@ test.describe('LAN invite guest via LAN IP (local-only)', () => {
       // the single-use ?invite= code (kiosk lands the phone in use mode).
       await guest.goto(`${base}/?invite=${encodeURIComponent(code)}&kiosk=1`);
       await dismissWelcome(guest);
-      // Joined: board loads, no "no permission" screen. This is the
-      // regression assertion: before the fix the guest landed on
-      // data-cy="lan-denied" here because the HTML serving had already
-      // burned the single-use code.
+      // Approval flow: the guest waits for the host instead of entering directly.
+      await expect(guest.getByTestId('lan-approval-pending')).toBeVisible({ timeout: 30000 });
+      await expect(guest.getByTestId('lan-denied')).toHaveCount(0);
+      // Host approves the pending LAN request.
+      const pending = await expect
+        .poll(
+          async () => {
+            const cur = (await apiJson(request, 'GET', '/remote/lan-pending').catch(() => ({ pending: [] }))).pending ?? [];
+            return cur.length > 0 ? cur : null;
+          },
+          { timeout: 15000 },
+        )
+        .not.toBeNull();
+      await apiJson(request, 'POST', `/remote/lan-pending/${encodeURIComponent((pending as any[])[0].reqId)}/allow`);
+      // Approved: board loads, no "no permission" screen.
       await expect(guest.getByTestId('bd-profile-tab').first()).toBeVisible({ timeout: 30000 });
       await expect(guest.getByTestId('lan-denied')).toHaveCount(0);
       guestDeviceId = await guest.evaluate(() => window.localStorage.getItem('bundeck_device_id'));
 
-      // The redeemed session is listed host-side (prefix only, never the token).
+      // The approved session is listed host-side (prefix only, never the token).
       await expect
         .poll(
           async () => {
@@ -147,6 +158,10 @@ test.describe('LAN invite guest via LAN IP (local-only)', () => {
         await request
           .delete(`${API}/devices/${encodeURIComponent(guestDeviceId)}`, { failOnStatusCode: false })
           .catch(() => {});
+      }
+      const pendingLeft = (await apiJson(request, 'GET', '/remote/lan-pending').catch(() => ({ pending: [] }))).pending ?? [];
+      for (const p of pendingLeft) {
+        await apiJson(request, 'POST', `/remote/lan-pending/${encodeURIComponent(p.reqId)}/deny`).catch(() => {});
       }
       await apiJson(request, 'DELETE', '/remote/lan-invite').catch(() => {});
       const leftover = (await apiJson(request, 'GET', '/remote/lan-sessions').catch(() => ({ sessions: [] }))).sessions ?? [];

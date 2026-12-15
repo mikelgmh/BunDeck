@@ -22,8 +22,10 @@ import {
   notifyTunnelUiUnbind, queueUiUnbind,
 } from '../remote/ui-policy';
 import {
-  createLanInvite, getLanInviteMeta, revokeLanInvite, redeemLanInvite,
+  createLanInvite, getLanInviteMeta, revokeLanInvite,
   listLanSessions, revokeLanSessionByPrefix,
+  requestLanApproval, listLanPending, approveLanPending, denyLanPending,
+  lanApprovalStatus,
 } from '../remote/lan-invites';
 import { devicesForTokenPrefix } from '../remote/device-bindings';
 import { forgetDeviceEverywhere } from './devices';
@@ -530,21 +532,58 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     }
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
-    const r = redeemLanInvite(db, String(body?.code ?? ''), {
+    // Approval flow: a QR/link attempt creates a PENDING request on the host
+    // (same as internet UI approval). No session is minted here; the guest
+    // polls lan-status by reqId until the host approves/denies.
+    const r = requestLanApproval(db, String(body?.code ?? ''), {
       ua: req.headers.get('user-agent') ?? '',
       ip: ctx?.peerIp ?? '',
-      label: typeof body?.label === 'string' ? body.label : '',
     });
-    if (!r.ok) return jsonResponse({ error: r.error ?? 'Código denegado', code: 'LAN_INVITE_REQUIRED' }, 401);
+    if (!r.ok) return jsonResponse({ error: r.error ?? 'Invite denied', code: 'LAN_INVITE_REQUIRED' }, 401);
+    try { services.wsManager?.broadcast('lan-approval-requested', { reqId: r.reqId, ua: req.headers.get('user-agent') ?? '', ip: ctx?.peerIp ?? '', ts: Date.now() }, 'remote'); } catch { /* noop */ }
+    try { services.wsManager?.broadcast('remote.lan-pending', { reqId: r.reqId, ts: Date.now() }, 'remote'); } catch { /* noop */ }
+    return jsonResponse({ ok: true, pending: true, reqId: r.reqId, expiresAt: r.expiresAt });
+  }
+
+  if (path === '/api/v1/remote/lan-status' && method === 'GET') {
+    const reqId = String(url.searchParams.get('reqId') ?? '');
+    const s = lanApprovalStatus(db, reqId);
+    if (s.status === 'approved') {
+      const res = jsonResponse({ ok: true, status: 'approved', sessionToken: s.token, exp: s.exp });
+      try {
+        const { buildLanSessionCookie } = await import('../http/lan-guard');
+        res.headers.append('Set-Cookie', buildLanSessionCookie(s.token!, s.exp!));
+      } catch { /* without cookie the body token is enough */ }
+      return res;
+    }
+    if (s.status === 'pending') return jsonResponse({ ok: true, status: 'pending' });
+    if (s.status === 'denied') return jsonResponse({ ok: true, status: 'denied' }, 403);
+    return jsonResponse({ error: 'Unknown or expired request', code: 'LAN_INVITE_REQUIRED' }, 404);
+  }
+
+  if (path === '/api/v1/remote/lan-pending' && method === 'GET') {
+    if (!isLanHost()) return lanHostOnly();
+    return jsonResponse({ pending: listLanPending() });
+  }
+
+  const lanAllowMatch = path.match(/^\/api\/v1\/remote\/lan-pending\/([^/]+)\/allow$/);
+  if (lanAllowMatch && method === 'POST') {
+    if (!isLanHost()) return lanHostOnly();
+    const reqId = decodeURIComponent(lanAllowMatch[1]);
+    const r = approveLanPending(db, reqId);
+    if (!r.ok) return jsonResponse({ error: r.error ?? 'Unknown or expired request' }, 404);
     try { services.wsManager?.broadcast('remote.lan-allowed', { tokenPrefix: r.token!.slice(0, 8), ts: Date.now() }, 'remote'); } catch { /* noop */ }
-    const res = jsonResponse({ ok: true, sessionToken: r.token, exp: r.exp });
-    // Cookie de sesión para que la UI (assets/WS del navegador) viaje
-    // autenticada sin que el JS tenga que reenviar el token.
-    try {
-      const { buildLanSessionCookie } = await import('../http/lan-guard');
-      res.headers.append('Set-Cookie', buildLanSessionCookie(r.token!, r.exp!));
-    } catch { /* sin cookie: el token del body basta */ }
-    return res;
+    return jsonResponse({ ok: true, reqId });
+  }
+
+  const lanDenyMatch = path.match(/^\/api\/v1\/remote\/lan-pending\/([^/]+)\/deny$/);
+  if (lanDenyMatch && method === 'POST') {
+    if (!isLanHost()) return lanHostOnly();
+    const reqId = decodeURIComponent(lanDenyMatch[1]);
+    const r = denyLanPending(db, reqId);
+    if (!r.ok) return jsonResponse({ error: r.error ?? 'Unknown or expired request' }, 404);
+    try { services.wsManager?.broadcast('remote.lan-denied', { reqId, ts: Date.now() }, 'remote'); } catch { /* noop */ }
+    return jsonResponse({ ok: true, reqId });
   }
 
   if (path === '/api/v1/remote/lan-sessions' && method === 'GET') {
