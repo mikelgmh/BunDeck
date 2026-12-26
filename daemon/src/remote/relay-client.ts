@@ -90,6 +90,10 @@ export class RelayClient {
   private readonly authDeps: RelayAuthDeps;
   private readonly backoffBaseMs: number;
   private readonly backoffMaxMs: number;
+  /** Vida mínima del socket para considerar la conexión estable y resetear el backoff. */
+  private readonly stableSocketMs: number;
+  /** Epoch ms del último `onopen` (0 = sin abrir en este intento). */
+  private openedAtMs = 0;
   /** Periodo de recuperación de auth (tests: valor corto). */
   private readonly authRecoveryMs: number;
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -99,11 +103,12 @@ export class RelayClient {
   constructor(
     private db: DatabaseService,
     private opts: { deviceId: string; publicKeyB64: string },
-    authDeps?: Partial<RelayAuthDeps> & { backoffBaseMs?: number; backoffMaxMs?: number; authRecoveryMs?: number },
+    authDeps?: Partial<RelayAuthDeps> & { backoffBaseMs?: number; backoffMaxMs?: number; authRecoveryMs?: number; stableSocketMs?: number },
   ) {
-    const { backoffBaseMs, backoffMaxMs, authRecoveryMs, ...deps } = authDeps ?? {};
+    const { backoffBaseMs, backoffMaxMs, authRecoveryMs, stableSocketMs, ...deps } = authDeps ?? {};
     this.backoffBaseMs = backoffBaseMs ?? 1000;
     this.backoffMaxMs = backoffMaxMs ?? MAX_BACKOFF_MS;
+    this.stableSocketMs = stableSocketMs ?? 10_000;
     this.authRecoveryMs = authRecoveryMs ?? AUTH_RECOVERY_MS;
     const d = db;
     this.authDeps = defaultAuthDeps({
@@ -294,6 +299,7 @@ export class RelayClient {
     this.setStatus('connecting');
     this.registered = false;
     this.openedThisAttempt = false;
+    this.openedAtMs = 0;
     try {
       this.ws = new WebSocket(url);
     } catch {
@@ -301,7 +307,10 @@ export class RelayClient {
       return;
     }
     this.ws.onopen = () => {
-      this.backoffMs = this.backoffBaseMs;
+      // NO resetear el backoff en el open: un relay que acepta el upgrade y
+      // muere al instante no debe reiniciar la cuenta atrás. El reset llega
+      // con el `registered` o tras un socket estable (ver scheduleReconnect).
+      this.openedAtMs = Date.now();
       this.openedThisAttempt = true;
       this.auth.noteConnected();
       if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
@@ -412,6 +421,7 @@ export class RelayClient {
     switch (msg.type) {
       case 'registered':
         this.registered = true;
+        this.backoffMs = this.backoffBaseMs;
         this.setStatus('connected');
         break;
       case 'signal': {
@@ -455,6 +465,10 @@ export class RelayClient {
 
   private scheduleReconnect(slow = false): void {
     if (this.closed) return;
+    // Socket estable sin registro explícito: también resetea. Cierre tras
+    // abrir sin llegar a estable/registrado cuenta como fallo (escala).
+    if (this.openedAtMs > 0 && Date.now() - this.openedAtMs >= this.stableSocketMs) this.backoffMs = this.backoffBaseMs;
+    this.openedAtMs = 0;
     const jitter = Math.random() * 500;
     let wait = Math.min(this.backoffMs + jitter, this.backoffMaxMs);
     // Token inválido: backoff lento fijo (nunca girar contra 401s).

@@ -453,7 +453,7 @@ describe('túnel inverso', () => {
     expect(await statusOf(base, CODE)).toEqual({ status: 'denied' });
   });
 
-  test('al caer el socket del daemon se borran publicaciones y sesiones', async () => {
+  test('al caer el socket del daemon se borran las publicaciones pero las sesiones persisten (502 sin daemon)', async () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
     const d = await registeredDaemon(relay.port);
@@ -468,9 +468,11 @@ describe('túnel inverso', () => {
 
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
+    // La publicación/binding caen (poll → expired) pero la sesión persiste:
+    // sin daemon responde 502 daemon-offline, nunca 401 invalid-token.
     expect(await statusOf(base, CODE)).toEqual({ status: 'expired' });
     const res = await fetch(`${base}/t/${TOK}/p`);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(502);
   });
 
   test('setUiPageHandler sirve la página de espera', async () => {
@@ -532,10 +534,11 @@ describe('túnel inverso', () => {
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe('ok-rebind');
 
-    // Cae el daemon (el relay borra todo) y reconecta: re-anuncia y todo vale.
+    // Cae el daemon: la sesión se conserva y sin daemon responde 502.
+    // Al reconectar (con rebind) el tráfico vuelve a fluir.
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
-    expect((await fetch(`${base}/t/${TOK}/p`)).status).toBe(401);
+    expect((await fetch(`${base}/t/${TOK}/p`)).status).toBe(502);
 
     const d2 = await registeredDaemon(relay.port, 'daemon-1');
     echo(d2);

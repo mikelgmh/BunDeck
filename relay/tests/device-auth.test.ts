@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import nacl from 'tweetnacl';
 import { DeviceStore } from '../src/store';
 import { PairingStore } from '../src/pairing';
 import { RelayServer } from '../src/relay';
-import { verifyDeviceRegisterSignature, hashDeviceToken } from '../src/device-auth';
+import { verifyDeviceRegisterSignature, hashDeviceToken, DeviceAuthStore } from '../src/device-auth';
 
 const MASTER = 'master-test-token';
 const PROVISION = 'provision-test-token';
@@ -430,5 +430,40 @@ describe('device-auth (per-device tokens)', () => {
         now,
       }),
     ).toBe(false);
+  });
+
+  // Ítem 225 (b5): higiene de device-tokens.json.
+  test('load() elimina tmp huérfanos y conserva los tokens válidos', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-dtauth-tmp-'));
+    const s1 = new DeviceAuthStore(dir);
+    const token = s1.issue('dev-tmp', 'pk-tmp');
+    writeFileSync(join(dir, 'device-tokens.json.tmp.7'), 'basura');
+    writeFileSync(join(dir, 'device-tokens.json.tmp.999'), '{"roto"');
+    writeFileSync(join(dir, 'otro-fichero.txt'), 'no tocar');
+
+    const s2 = new DeviceAuthStore(dir);
+    expect(existsSync(join(dir, 'device-tokens.json.tmp.7'))).toBe(false);
+    expect(existsSync(join(dir, 'device-tokens.json.tmp.999'))).toBe(false);
+    expect(existsSync(join(dir, 'otro-fichero.txt'))).toBe(true);
+    expect(s2.verify(token)?.deviceId).toBe('dev-tmp');
+  });
+
+  test('verify() no reescribe el JSON dentro de la ventana de throttle (sí tras ella)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-dtauth-throttle-'));
+    let t = 1_700_000_000_000;
+    const store = new DeviceAuthStore(dir, { now: () => t });
+    const token = store.issue('dev-thr', 'pk-thr');
+    const readLastSeen = (): number =>
+      (JSON.parse(readFileSync(join(dir, 'device-tokens.json'), 'utf8')) as any).tokens[hashDeviceToken(token)].lastSeen;
+    const t0 = readLastSeen();
+    expect(t0).toBe(t);
+
+    t += 1000;
+    expect(store.verify(token)).not.toBeNull();
+    expect(readLastSeen()).toBe(t0); // throttled: el fichero no se reescribió
+
+    t += 61_000;
+    expect(store.verify(token)).not.toBeNull();
+    expect(readLastSeen()).toBe(t); // tras la ventana sí persiste
   });
 });

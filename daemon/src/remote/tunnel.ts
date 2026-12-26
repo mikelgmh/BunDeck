@@ -236,6 +236,8 @@ export interface TunnelClientOpts {
   /** Backoff de reconexión (tests): base y máximo en ms. */
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
+  /** Vida mínima del socket para resetear el backoff sin registro (defecto 10 s). */
+  stableSocketMs?: number;
   /** Periodo de recuperación de auth (tests): defecto 5 min. */
   authRecoveryMs?: number;
 }
@@ -297,6 +299,9 @@ export class TunnelClient {
   private rateRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly reconnectBaseMs: number;
   private readonly reconnectMaxMs: number;
+  private readonly stableSocketMs: number;
+  /** Epoch ms del último `onopen` (0 = sin abrir en este intento). */
+  private openedAtMs = 0;
   /** Periodo de recuperación de auth (tests: valor corto). */
   private readonly authRecoveryMs: number;
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -313,6 +318,7 @@ export class TunnelClient {
     this.keepaliveMs = opts.keepaliveMs ?? TUNNEL_KEEPALIVE_MS;
     this.reconnectBaseMs = opts.reconnectBaseMs ?? 1000;
     this.reconnectMaxMs = opts.reconnectMaxMs ?? TUNNEL_MAX_BACKOFF_MS;
+    this.stableSocketMs = opts.stableSocketMs ?? 10_000;
     this.authRecoveryMs = opts.authRecoveryMs ?? TUNNEL_AUTH_RECOVERY_MS;
     const d = db;
     this.authDeps = defaultAuthDeps({
@@ -538,6 +544,7 @@ export class TunnelClient {
     const url = withRelayToken(base, token);
     this.setStatus('connecting');
     this.openedThisAttempt = false;
+    this.openedAtMs = 0;
     try {
       this.ws = new WebSocket(url);
     } catch {
@@ -545,7 +552,9 @@ export class TunnelClient {
       return;
     }
     this.ws.onopen = () => {
-      this.backoffMs = this.reconnectBaseMs;
+      // Sin reset en el open (igual que relay-client): el reset llega con
+      // `tunnel-registered` o tras un socket estable.
+      this.openedAtMs = this.now();
       this.openedThisAttempt = true;
       this.auth.noteConnected();
       if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
@@ -683,6 +692,8 @@ export class TunnelClient {
 
   private scheduleReconnect(slow = false): void {
     if (this.closed) return;
+    if (this.openedAtMs > 0 && this.now() - this.openedAtMs >= this.stableSocketMs) this.backoffMs = this.reconnectBaseMs;
+    this.openedAtMs = 0;
     const jitter = Math.random() * 500;
     let wait = Math.min(this.backoffMs + jitter, this.reconnectMaxMs);
     // Token inválido: backoff lento fijo (nunca girar contra 401s).
@@ -1032,6 +1043,10 @@ export class TunnelClient {
   private async handleRelayMessage(msg: any): Promise<void> {
     if (!msg || typeof msg.kind !== 'string') return;
     switch (msg.kind) {
+      case 'tunnel-registered':
+        // Registro de protocolo OK: el backoff vuelve a la base.
+        this.backoffMs = this.reconnectBaseMs;
+        break;
       case 'tunnel-ping':
         // El relay también puede pingeear: cualquier actividad prueba vida
         // y se responde para que su sweep no purgue el registro.

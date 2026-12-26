@@ -1255,14 +1255,22 @@ export class TunnelState {
     this.devices.delete(deviceId);
     this.deviceSeen.delete(deviceId);
     for (const set of this.wsDevices.values()) set.delete(deviceId);
+    // Publicaciones: se retiran los códigos del dispositivo (sin reusar
+    // dropCode, que también tumba sesiones). Las sesiones ya bindadas se
+    // CONSERVAN en memoria y SQLite hasta su `exp` o revocación explícita:
+    // con el daemon caído responden 502 daemon-offline (nunca 401) y vuelven
+    // a funcionar al reconectar/resincronizar. La revocación (ui-unbind,
+    // republicación, prune por exp) sigue siendo el camino de baja.
     for (const [code, e] of [...this.codes]) {
-      if (e.deviceId === deviceId) this.dropCode(code);
+      if (e.deviceId === deviceId) this.codes.delete(code);
     }
-    for (const [tok, s] of [...this.sessions]) {
-      if (s.deviceId === deviceId) this.dropSession(tok);
+    // Bindings de ese dispositivo: caen con la publicación (el poll del código
+    // pasa a `expired`), pero las sesiones enlazadas persisten (arriba).
+    for (const [code, b] of [...this.bindings]) {
+      if (this.sessions.get(b.sessionToken)?.deviceId === deviceId) this.bindings.delete(code);
     }
-    for (const [sid, s] of [...this.sidSessions]) {
-      if (s.deviceId === deviceId) this.dropSidSession(sid);
+    for (const [code, sb] of [...this.sidBindings]) {
+      if (this.sidSessions.get(sb.sid)?.deviceId === deviceId) this.sidBindings.delete(code);
     }
     for (const [reqId, req] of [...this.pending]) {
       if (req.deviceId === deviceId) {
@@ -1297,7 +1305,7 @@ export class TunnelState {
     }
   }
 
-  /** Al caer un socket de daemon: se borran sus publicaciones y sesiones. */
+  /** Al caer un socket de daemon: se borran sus publicaciones, pendientes y puentes; las sesiones persisten hasta exp/revocación. */
   removeSocket(ws: TunnelSocket): void {
     const devs = this.wsDevices.get(ws);
     if (devs) {
