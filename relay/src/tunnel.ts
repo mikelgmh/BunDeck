@@ -322,6 +322,8 @@ export interface TunnelStateOptions {
 
 /** TTL máximo aceptado al restaurar/enlazar una sesión (24 h + margen). */
 export const MAX_TUNNEL_SESSION_TTL_MS = 24 * 60 * 60 * 1000 + 10 * 60 * 1000;
+/** Cota de sesiones por dispositivo (legacy + split cuentan juntas); al excederla se expulsa la más antigua. */
+export const MAX_TUNNEL_SESSIONS_PER_DEVICE = 32;
 
 function b64(obj: unknown): string {
   return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
@@ -461,6 +463,9 @@ export class TunnelState {
   private readonly uiTimeout: number;
   private readonly genId: (prefix: string) => string;
   private readonly persist: TunnelSessionPersist | null;
+  /** Reloj de inserción unificado (legacy+sid) para expulsar por antigüedad al aplicar la cota por dispositivo. */
+  private sessionClock = 0;
+  private readonly sessionOrder = new Map<string, number>();
 
   constructor(opts: TunnelStateOptions = {}) {
     this.now = opts.now ?? Date.now;
@@ -504,6 +509,7 @@ export class TunnelState {
           turn,
           secretHash,
         });
+        this.stampSession('sid', r.token);
         n += 1;
         continue;
       }
@@ -514,6 +520,7 @@ export class TunnelState {
         urlCode: typeof r?.urlCode === 'string' ? r.urlCode : '',
         turn,
       });
+      this.stampSession('legacy', r.token);
       n += 1;
     }
     return n;
@@ -710,6 +717,7 @@ export class TunnelState {
     // NOTA: no se toca sidBindings aquí: legacy `/t/*` y split-token `/s/*`
     // coexisten para el mismo urlCode (compat transición).
     this.sessions.set(sessionToken as string, { deviceId: entry.deviceId, exp: exp as number, urlCode, turn: turnCreds });
+    this.stampSession('legacy', sessionToken as string);
     this.bindings.set(urlCode, {
       sessionToken: sessionToken as string,
       exp: exp as number,
@@ -718,6 +726,7 @@ export class TunnelState {
       lan: lanHints,
       lanConsumed: false,
     });
+    this.enforceSessionCap(entry.deviceId);
     this.persistSession(sessionToken as string);
     this.usedCodes.set(urlCode, entry.exp);
     const pendingId = this.pendingByCode.get(urlCode);
@@ -750,8 +759,10 @@ export class TunnelState {
     // NOTA: no se toca bindings legacy aquí: `/s/*` y `/t/*` coexisten (compat).
     const secretHash = hashSecret(secret as string);
     this.sidSessions.set(sid as string, { deviceId: entry.deviceId, exp: exp as number, urlCode: urlCode as string, turn: turnCreds, secretHash });
+    this.stampSession('sid', sid as string);
     this.sidBindings.set(urlCode as string, { sid: sid as string, secretHash, exp: exp as number, consumed: false, turn: turnCreds });
     this.pendingSidSecrets.set(sid as string, secret as string);
+    this.enforceSessionCap(entry.deviceId);
     this.persistSidSession(sid as string);
     this.usedCodes.set(urlCode as string, entry.exp);
     const pendingId = this.pendingByCode.get(urlCode as string);
@@ -777,12 +788,16 @@ export class TunnelState {
     const now = this.now();
     if (exp === 0) {
       this.sessions.set(sessionToken as string, { deviceId, exp: 0, urlCode: '', turn: null });
+      this.stampSession('legacy', sessionToken as string);
+      this.enforceSessionCap(deviceId);
       this.persistSession(sessionToken as string);
       return 'ok';
     }
     if (exp <= now) return 'expired';
     if (exp - now > MAX_TUNNEL_SESSION_TTL_MS) return 'bad-exp';
     this.sessions.set(sessionToken as string, { deviceId, exp, urlCode: '', turn: null });
+    this.stampSession('legacy', sessionToken as string);
+    this.enforceSessionCap(deviceId);
     this.persistSession(sessionToken as string);
     return 'ok';
   }
@@ -810,6 +825,8 @@ export class TunnelState {
       secretHash: secretHash as string,
     });
     if (isValidSecret(secret)) this.pendingSidSecrets.set(sid as string, secret as string);
+    this.stampSession('sid', sid as string);
+    this.enforceSessionCap(deviceId);
     this.persistSidSession(sid as string);
     return 'ok';
   }
@@ -854,6 +871,55 @@ export class TunnelState {
   expireSidSession(sid: string): void {
     const s = this.sidSessions.get(sid);
     if (s && s.exp !== 0 && s.exp <= this.now()) this.dropSidSession(sid);
+  }
+
+  /** Marca la antigüedad de una sesión la primera vez que entra (Map.set en clave existente conserva el orden). */
+  private stampSession(kind: 'legacy' | 'sid', key: string): void {
+    const k = `${kind}:${key}`;
+    if (!this.sessionOrder.has(k)) this.sessionOrder.set(k, ++this.sessionClock);
+  }
+
+  /**
+   * Cota por dispositivo: `sessions` + `sidSessions` ≤ MAX_TUNNEL_SESSIONS_PER_DEVICE.
+   * Al excederla expulsa las más antiguas (orden de inserción unificado) con
+   * dropSession/dropSidSession (memoria + fila SQLite fuera).
+   */
+  private enforceSessionCap(deviceId: string): void {
+    const mine: Array<{ kind: 'legacy' | 'sid'; key: string; seq: number }> = [];
+    for (const [tok, s] of this.sessions) {
+      if (s.deviceId === deviceId) mine.push({ kind: 'legacy', key: tok, seq: this.sessionOrder.get(`legacy:${tok}`) ?? 0 });
+    }
+    for (const [sid, s] of this.sidSessions) {
+      if (s.deviceId === deviceId) mine.push({ kind: 'sid', key: sid, seq: this.sessionOrder.get(`sid:${sid}`) ?? 0 });
+    }
+    if (mine.length <= MAX_TUNNEL_SESSIONS_PER_DEVICE) return;
+    mine.sort((a, b) => a.seq - b.seq);
+    let excess = mine.length - MAX_TUNNEL_SESSIONS_PER_DEVICE;
+    for (const m of mine) {
+      if (excess <= 0) break;
+      if (m.kind === 'legacy') this.dropSession(m.key);
+      else this.dropSidSession(m.key);
+      excess--;
+    }
+  }
+
+  /**
+   * Baja TODAS las sesiones de un dispositivo (memoria + SQLite) para la
+   * revocación de credenciales. NO se usa al caer el socket del daemon
+   * (removeDevice conserva las sesiones hasta exp/revocación).
+   */
+  dropDeviceSessions(deviceId: string): void {
+    for (const [tok, s] of [...this.sessions]) {
+      if (s.deviceId === deviceId) this.dropSession(tok);
+    }
+    for (const [sid, s] of [...this.sidSessions]) {
+      if (s.deviceId === deviceId) this.dropSidSession(sid);
+    }
+    try {
+      this.persist?.deleteDeviceSessions(deviceId);
+    } catch {
+      /* best-effort: las filas ya cayeron sesión a sesión vía drop* */
+    }
   }
 
   private persistSession(token: string): void {
@@ -1086,6 +1152,7 @@ export class TunnelState {
   private dropSession(token: string): void {
     const sess = this.sessions.get(token);
     this.sessions.delete(token);
+    this.sessionOrder.delete(`legacy:${token}`);
     try {
       this.persist?.deleteSession(token);
     } catch {
@@ -1151,6 +1218,7 @@ export class TunnelState {
   private dropSidSession(sid: string): void {
     const sess = this.sidSessions.get(sid);
     this.sidSessions.delete(sid);
+    this.sessionOrder.delete(`sid:${sid}`);
     this.pendingSidSecrets.delete(sid);
     try {
       this.persist?.deleteSession(sid);
@@ -1255,14 +1323,22 @@ export class TunnelState {
     this.devices.delete(deviceId);
     this.deviceSeen.delete(deviceId);
     for (const set of this.wsDevices.values()) set.delete(deviceId);
+    // Publicaciones: se retiran los códigos del dispositivo (sin reusar
+    // dropCode, que también tumba sesiones). Las sesiones ya bindadas se
+    // CONSERVAN en memoria y SQLite hasta su `exp` o revocación explícita:
+    // con el daemon caído responden 502 daemon-offline (nunca 401) y vuelven
+    // a funcionar al reconectar/resincronizar. La revocación (ui-unbind,
+    // republicación, prune por exp) sigue siendo el camino de baja.
     for (const [code, e] of [...this.codes]) {
-      if (e.deviceId === deviceId) this.dropCode(code);
+      if (e.deviceId === deviceId) this.codes.delete(code);
     }
-    for (const [tok, s] of [...this.sessions]) {
-      if (s.deviceId === deviceId) this.dropSession(tok);
+    // Bindings de ese dispositivo: caen con la publicación (el poll del código
+    // pasa a `expired`), pero las sesiones enlazadas persisten (arriba).
+    for (const [code, b] of [...this.bindings]) {
+      if (this.sessions.get(b.sessionToken)?.deviceId === deviceId) this.bindings.delete(code);
     }
-    for (const [sid, s] of [...this.sidSessions]) {
-      if (s.deviceId === deviceId) this.dropSidSession(sid);
+    for (const [code, sb] of [...this.sidBindings]) {
+      if (this.sidSessions.get(sb.sid)?.deviceId === deviceId) this.sidBindings.delete(code);
     }
     for (const [reqId, req] of [...this.pending]) {
       if (req.deviceId === deviceId) {
@@ -1297,7 +1373,7 @@ export class TunnelState {
     }
   }
 
-  /** Al caer un socket de daemon: se borran sus publicaciones y sesiones. */
+  /** Al caer un socket de daemon: se borran sus publicaciones, pendientes y puentes; las sesiones persisten hasta exp/revocación. */
   removeSocket(ws: TunnelSocket): void {
     const devs = this.wsDevices.get(ws);
     if (devs) {

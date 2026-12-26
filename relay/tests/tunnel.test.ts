@@ -453,7 +453,7 @@ describe('túnel inverso', () => {
     expect(await statusOf(base, CODE)).toEqual({ status: 'denied' });
   });
 
-  test('al caer el socket del daemon se borran publicaciones y sesiones', async () => {
+  test('al caer el socket del daemon se borran las publicaciones pero las sesiones persisten (502 sin daemon)', async () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
     const d = await registeredDaemon(relay.port);
@@ -468,9 +468,11 @@ describe('túnel inverso', () => {
 
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
+    // La publicación/binding caen (poll → expired) pero la sesión persiste:
+    // sin daemon responde 502 daemon-offline, nunca 401 invalid-token.
     expect(await statusOf(base, CODE)).toEqual({ status: 'expired' });
     const res = await fetch(`${base}/t/${TOK}/p`);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(502);
   });
 
   test('setUiPageHandler sirve la página de espera', async () => {
@@ -532,10 +534,11 @@ describe('túnel inverso', () => {
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe('ok-rebind');
 
-    // Cae el daemon (el relay borra todo) y reconecta: re-anuncia y todo vale.
+    // Cae el daemon: la sesión se conserva y sin daemon responde 502.
+    // Al reconectar (con rebind) el tráfico vuelve a fluir.
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
-    expect((await fetch(`${base}/t/${TOK}/p`)).status).toBe(401);
+    expect((await fetch(`${base}/t/${TOK}/p`)).status).toBe(502);
 
     const d2 = await registeredDaemon(relay.port, 'daemon-1');
     echo(d2);
@@ -544,6 +547,38 @@ describe('túnel inverso', () => {
     const ok2 = await fetch(`${base}/t/${TOK}/p`);
     expect(ok2.status).toBe(200);
     expect(await ok2.text()).toBe('ok-rebind');
+  });
+
+  // Ítem 225 (M2): cota de 32 sesiones por dispositivo; al excederla se
+  // expulsa la más antigua (memoria + SQLite vía drop*).
+  test('cota M2: 33 binds exp=0 del mismo device → la más vieja 401 y total 32', async () => {
+    const relay = startRelay();
+    const base = `http://127.0.0.1:${relay.port}`;
+    const d = await registeredDaemon(relay.port, 'daemon-cap');
+    d.httpHandler = (m) => {
+      d.send({
+        v: 1, kind: 'http-res', id: m.id, status: 200,
+        headers: { 'content-type': 'text/plain' },
+        bodyB64: Buffer.from('ok', 'utf8').toString('base64'),
+      });
+    };
+    const toks: string[] = [];
+    for (let i = 0; i < 33; i++) {
+      const code = `capcode-${String(i).padStart(2, '0')}-xyz`;
+      const tok = i.toString(16).padStart(2, '0').repeat(32);
+      toks.push(tok);
+      await publishedCode(d, code);
+      d.send({ v: 1, kind: 'ui-bind', urlCode: code, sessionToken: tok, exp: 0 });
+      await d.next((m) => m.kind === 'ui-bound');
+    }
+    let total = 0;
+    for (const s of relay.tunnel.sessions.values()) if (s.deviceId === 'daemon-cap') total++;
+    for (const s of relay.tunnel.sidSessions.values()) if (s.deviceId === 'daemon-cap') total++;
+    expect(total).toBe(32);
+    expect(relay.tunnel.sessions.has(toks[0])).toBe(false);
+    expect(relay.tunnel.sessions.has(toks[32])).toBe(true);
+    expect((await fetch(`${base}/t/${toks[0]}/p`)).status).toBe(401);
+    expect((await fetch(`${base}/t/${toks[32]}/p`)).status).toBe(200);
   });
 
   test('ui-rebind valida token, expiración y registro', async () => {

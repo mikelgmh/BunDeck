@@ -79,10 +79,20 @@ interface FakeBehavior {
    */
   wsValidateTokens?: boolean;
   mintPrefix?: string;
+  /** Ítem 225 (b2): cierra el WS a los 10 ms de abrir (tormenta open→close). */
+  wsCloseImmediately?: boolean;
+  /** Ítem 225 (B3a): retardo del cierre inmediato (simula socket estable sin ack). */
+  wsCloseDelayMs?: number;
+  /** Ítem 225 (b2): tras el eco `registered` cierra el socket (registro OK + cierre). */
+  wsRegisterThenClose?: boolean;
+  /** Ítem 225 (b2): acusa `tunnel-registered` ante un `tunnel-register`. */
+  wsAckTunnelRegister?: boolean;
 }
 
 const servers: any[] = [];
 let serverWsList: any[] = [];
+/** Timestamps de aperturas WS del fake (backoff b2). */
+let wsOpenTimes: number[] = [];
 let received: any[] = [];
 /** Clientes relay/túnel vivos: se cierran en afterEach aunque el test falle. */
 const liveClients: Array<{ stop: () => void }> = [];
@@ -96,6 +106,7 @@ function resetFakeCounters(): void {
   minted = 0;
   received = [];
   serverWsList = [];
+  wsOpenTimes = [];
 }
 
 function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () => void; invalidateWsTokens: () => void } {
@@ -173,16 +184,30 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
       return new Response('relay-fake', { status: 200 });
     },
     websocket: {
-      open(ws: any) { serverWsList.push(ws); },
+      open(ws: any) {
+        serverWsList.push(ws);
+        wsOpenTimes.push(Date.now());
+        if (behavior.wsCloseImmediately) {
+          setTimeout(() => { try { ws.close(); } catch { /* noop */ } }, behavior.wsCloseDelayMs ?? 10);
+        }
+      },
       message(ws: any, raw: any) {
         try {
           const msg = JSON.parse(String(raw));
           received.push(msg);
           // Eco mínimo del relay real: confirma el registro para que el
           // cliente pase a `connected` (los tests de wipe lo necesitan).
-          if (msg?.type === 'register') {
+          if (msg?.type === 'register' && !behavior.wsCloseImmediately) {
             try {
               ws.send(JSON.stringify({ v: 1, type: 'registered', to: msg.from ?? null, nonce: 'n', exp: Date.now() + 60_000 }));
+            } catch { /* noop */ }
+            if (behavior.wsRegisterThenClose) {
+              setTimeout(() => { try { ws.close(); } catch { /* noop */ } }, 10);
+            }
+          }
+          if (msg?.kind === 'tunnel-register' && behavior.wsAckTunnelRegister) {
+            try {
+              ws.send(JSON.stringify({ v: 1, kind: 'tunnel-registered', deviceId: msg.deviceId }));
             } catch { /* noop */ }
           }
         } catch { /* noop */ }
@@ -952,4 +977,135 @@ describe('tunnel: register firmado contra relay con deviceAuth', () => {
     expect(tunnel.isDeviceLinked()).toBe(true);
     tunnel.stop();
   });
+});
+
+// ---------- Ítem 225 (b2): backoff honesto (sin reset en onopen) ----------
+
+describe('backoff honesto: open→close sin registro escala; con registro resetea', () => {
+  it('RelayClient: aperturas sin `registered` escalan el backoff hasta el tope', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsCloseImmediately: true, mintPrefix: 'bk' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-backoff', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 30,
+      backoffMaxMs: 240,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => wsOpenTimes.length >= 4, 10000);
+    await waitFor(() => (client as any).backoffMs === 240, 10000);
+    expect((client as any).backoffMs).toBe(240);
+    client.stop();
+  }, 20000);
+
+  it('RelayClient: `registered` en cada ciclo mantiene el backoff en la base', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsRegisterThenClose: true, mintPrefix: 'bkr' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-backoff-ok', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 30,
+      backoffMaxMs: 240,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => received.filter((m) => m?.type === 'register').length >= 3, 10000);
+    // Cada ciclo registra (reset a 30) y el cierre posterior como mucho lo dobla a 60.
+    expect((client as any).backoffMs).toBeLessThanOrEqual(60);
+    client.stop();
+  }, 20000);
+
+  it('TunnelClient: sin `tunnel-registered` escala; al acusar registro resetea', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsCloseImmediately: true, mintPrefix: 'bkt' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const tunnel = new TunnelClient(db as any, null as any, {
+      deviceId: 'dev-tun-bk',
+      relayUrl: `ws://127.0.0.1:${f.port}`,
+      keepaliveMs: 0,
+      reconnectBaseMs: 30,
+      reconnectMaxMs: 240,
+    });
+    liveClients.push(tunnel);
+    tunnel.start();
+    await waitFor(() => wsOpenTimes.length >= 4, 10000);
+    await waitFor(() => (tunnel as any).backoffMs === 240, 10000);
+    expect((tunnel as any).backoffMs).toBe(240);
+
+    behavior.wsCloseImmediately = false;
+    behavior.wsAckTunnelRegister = true;
+    await waitFor(() => (tunnel as any).backoffMs === 30, 10000);
+    tunnel.stop();
+  }, 20000);
+});
+
+// ---------- Ítem 225 (B3): socket estable sin ack resetea; registered tras escalar resetea ----------
+
+describe('backoff honesto (B3): estable sin ack y registered tras escalar', () => {
+  it('RelayClient: escalar a tope sin registered y luego registrar → vuelve a la base', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsCloseImmediately: true, mintPrefix: 'bk2' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-bk-strong', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 30,
+      backoffMaxMs: 240,
+    });
+    liveClients.push(client);
+    client.start();
+    // Fase 1: tormenta open→close sin ack → backoff al tope.
+    await waitFor(() => (client as any).backoffMs === 240, 10000);
+    // Fase 2: el relay deja de cerrar y acusa el registro.
+    behavior.wsCloseImmediately = false;
+    await waitFor(() => client.getState() === 'connected', 10000);
+    await waitFor(() => (client as any).backoffMs === 30, 10000);
+    expect((client as any).backoffMs).toBe(30);
+    client.stop();
+  }, 20000);
+
+  it('RelayClient: cierre tras stableSocketMs sin ack → el backoff vuelve a la base', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsCloseImmediately: true, wsCloseDelayMs: 10, mintPrefix: 'bk3' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const client = new RelayClient(db, { deviceId: 'dev-bk-stable', publicKeyB64: 'eA==' }, {
+      backoffBaseMs: 30,
+      backoffMaxMs: 240,
+      stableSocketMs: 100,
+    });
+    liveClients.push(client);
+    client.start();
+    await waitFor(() => (client as any).backoffMs === 240, 10000);
+    // Ahora el fake mantiene el socket 150 ms (> estable) y cierra sin ack:
+    // al programar la reconexión el backoff se resetea a la base (30) y el
+    // doblado posterior lo deja en 60 — nunca vuelve a escalar a 240.
+    behavior.wsCloseDelayMs = 150;
+    await waitFor(() => (client as any).backoffMs === 60, 10000);
+    expect((client as any).backoffMs).toBeLessThanOrEqual(60);
+    client.stop();
+  }, 20000);
+
+  it('TunnelClient: cierre tras stableSocketMs sin ack → el backoff vuelve a la base', async () => {
+    const behavior: FakeBehavior = { provision: 'prov-1', wsCloseImmediately: true, wsCloseDelayMs: 10, mintPrefix: 'bk4' };
+    const f = startFakeRelay(behavior);
+    process.env.RELAY_PROVISION_TOKEN = 'prov-1';
+    db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
+    const tunnel = new TunnelClient(db as any, null as any, {
+      deviceId: 'dev-tun-stable',
+      relayUrl: `ws://127.0.0.1:${f.port}`,
+      keepaliveMs: 0,
+      reconnectBaseMs: 30,
+      reconnectMaxMs: 240,
+      stableSocketMs: 100,
+    });
+    liveClients.push(tunnel);
+    tunnel.start();
+    await waitFor(() => (tunnel as any).backoffMs === 240, 10000);
+    behavior.wsCloseDelayMs = 150;
+    await waitFor(() => (tunnel as any).backoffMs === 60, 10000);
+    expect((tunnel as any).backoffMs).toBeLessThanOrEqual(60);
+    tunnel.stop();
+  }, 20000);
 });

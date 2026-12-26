@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import nacl from 'tweetnacl';
 
@@ -39,6 +39,8 @@ export interface DeviceTokenEntry {
 export const DEVICE_TOKEN_BYTES = 32;
 export const DEVICE_TOKEN_RE = /^[0-9a-fA-F]{64}$/;
 export const DEVICE_REGISTER_SKEW_MS = 5 * 60_000;
+/** `verify()` solo reescribe el JSON si ha pasado este intervalo (lastSeen es informativo). */
+export const DEVICE_TOKENS_SAVE_THROTTLE_MS = 60_000;
 const SIG_HEX_RE = /^[0-9a-fA-F]{128}$/;
 
 /** sha256 hex de un token (clave del mapa; el token plano jamás se guarda). */
@@ -113,12 +115,33 @@ export class DeviceAuthStore {
   private readonly now: () => number;
   readonly rotateGraceMs: number;
   private readonly file: string | null;
+  /** Última escritura completa a disco (throttle de verify). */
+  private lastSaveAt = 0;
 
   constructor(dataDir: string | null | undefined, opts: DeviceAuthStoreOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.rotateGraceMs = opts.rotateGraceMs ?? 5 * 60_000;
     this.file = typeof dataDir === 'string' && dataDir !== '' ? join(dataDir, 'device-tokens.json') : null;
-    if (this.file) this.load();
+    if (this.file) {
+      this.cleanupTmpOrphans();
+      this.load();
+    }
+  }
+
+  /** Borra `device-tokens.json.tmp.*` huérfanos de crashes a mitad de save(). Best-effort. */
+  private cleanupTmpOrphans(): void {
+    if (!this.file) return;
+    try {
+      const dir = join(this.file, '..');
+      const base = this.file.split(/[\\/]/).pop() ?? '';
+      for (const name of readdirSync(dir)) {
+        if (name.startsWith(`${base}.tmp.`)) {
+          try { unlinkSync(join(dir, name)); } catch { /* noop */ }
+        }
+      }
+    } catch {
+      /* sin dir legible: load() sigue su curso */
+    }
   }
 
   private load(): void {
@@ -169,9 +192,16 @@ export class DeviceAuthStore {
       const tmp = `${this.file}.tmp.${process.pid}`;
       writeFileSync(tmp, JSON.stringify(doc), 'utf8');
       renameSync(tmp, this.file);
+      this.lastSaveAt = this.now();
     } catch {
       /* persistencia best-effort: la memoria sigue mandando */
     }
+  }
+
+  /** Persistencia con throttle para caminos calientes (verify en cada upgrade WS). */
+  private saveThrottled(): void {
+    if (this.file && this.now() - this.lastSaveAt < DEVICE_TOKENS_SAVE_THROTTLE_MS) return;
+    this.save();
   }
 
   /** Emite un token nuevo para {deviceId, pubKeyB64}. Devuelve el token plano (una sola vez). */
@@ -202,13 +232,13 @@ export class DeviceAuthStore {
     if (e.revoked) {
       if (this.inGrace(e, now)) {
         e.lastSeen = now;
-        this.save();
+        this.saveThrottled();
         return { deviceId: e.deviceId, pubKeyB64: e.pubKeyB64, hash };
       }
       return null;
     }
     e.lastSeen = now;
-    this.save();
+    this.saveThrottled();
     return { deviceId: e.deviceId, pubKeyB64: e.pubKeyB64, hash };
   }
 

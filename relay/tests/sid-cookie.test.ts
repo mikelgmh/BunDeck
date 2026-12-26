@@ -143,6 +143,10 @@ describe('split-token /s/<sid>/ + cookie', () => {
     expect(setCookie).toContain('bundeck_s=');
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain(`Path=/s/${sid}/`);
+    // exp numérico (bind a +600 s): Max-Age ≈ exp-now.
+    const maxAge = Number(/Max-Age=(\d+)/.exec(setCookie)?.[1] ?? NaN);
+    expect(maxAge).toBeGreaterThan(590);
+    expect(maxAge).toBeLessThanOrEqual(600);
     expect(setCookie).not.toContain(ticket);
     const cookie = setCookie.split(';')[0];
 
@@ -329,6 +333,141 @@ describe('split-token /s/<sid>/ + cookie', () => {
       rejected = true;
     } catch { rejected = false; }
     expect(rejected).toBe(true);
+  });
+
+  // Ítem 225 (b3+b4): sesión perenne exp=0 → cookie persistente (Max-Age
+  // 400d) y la sesión sobrevive a la caída del daemon (502, nunca 401)
+  // hasta revocación explícita (401 al instante).
+  test('exp=0: Max-Age perenne; caída del daemon = 502; reconexión+resync = 200; revocación = 401', async () => {
+    const relay = startRelay();
+    const base = `http://127.0.0.1:${relay.port}`;
+    const echo = (d: FakeDaemon): void => {
+      d.httpHandler = (m) => {
+        d.send({ v: 1, kind: 'http-res', id: m.id, status: 200, headers: { 'content-type': 'text/plain' }, bodyB64: Buffer.from(`ok:${m.path}`, 'utf8').toString('base64') });
+      };
+    };
+    const d = await registeredDaemon(relay.port);
+    echo(d);
+    d.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
+    await d.next((m) => m.kind === 'ui-published');
+    await fetch(`${base}/ui/${CODE}`);
+    const req = await d.next((m) => m.kind === 'ui-request');
+    d.send({ v: 1, kind: 'ui-decision', reqId: req.reqId, allow: true });
+    await d.next((m) => m.kind === 'ui-decision-ack');
+    d.send({ v: 1, kind: 'ui-bind', urlCode: CODE, sid: SID, secret: SECRET, exp: 0 });
+    await d.next((m) => m.kind === 'ui-bound');
+    const st = await (await fetch(`${base}/ui/${CODE}/status`)).json();
+    expect(st.status).toBe('approved');
+
+    const claim = await fetch(`${base}/s/${SID}/claim?ticket=${st.ticket}`, { redirect: 'manual' });
+    expect(claim.status).toBe(200);
+    const setCookie = claim.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain(`Max-Age=${400 * 24 * 60 * 60}`);
+    const cookie = setCookie.split(';')[0];
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
+
+    // Cae el daemon: sesión conservada → 502 daemon-offline (no 401).
+    d.ws.close();
+    await new Promise((r) => setTimeout(r, 250));
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(502);
+
+    // Reconecta el daemon y re-anuncia (resync): la cookie vuelve a valer.
+    const d2 = await registeredDaemon(relay.port, 'daemon-1');
+    echo(d2);
+    d2.send({ v: 1, kind: 'ui-rebind', sid: SID, secret: SECRET, exp: 0 });
+    await d2.next((m) => m.kind === 'ui-rebound');
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
+
+    // Revocación: mata la sesión al instante (cookie incluida).
+    d2.send({ v: 1, kind: 'ui-unbind', sid: SID, sessionToken: SID });
+    await d2.next((m) => m.kind === 'ui-unbound');
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(401);
+  });
+
+  // Ítem 225 (M1): revocar el dispositivo mata sus sesiones túnel al
+  // instante (401, fila fuera de SQLite), a diferencia de la caída normal
+  // del socket (502, cubierto arriba).
+  test('device-revoke: la cookie pasa a 401 y la fila sale de listTunnelSessions', async () => {
+    // Como en producción (index.ts): relay con persistencia de sesiones.
+    const dir = mkdtempSync(join(tmpdir(), 'relay-m1-'));
+    const store = new DeviceStore(dir);
+    stores.push(store);
+    const relay = new RelayServer({
+      token: TOKEN,
+      store,
+      pairing: new PairingStore(),
+      tunnelPersist: {
+        saveSession: (s) => store.saveTunnelSession(s),
+        deleteSession: (t) => store.deleteTunnelSession(t),
+        deleteDeviceSessions: (d) => store.deleteTunnelSessionsByDevice(d),
+        loadSessions: () => store.listTunnelSessions(),
+        pruneExpired: (now) => store.pruneTunnelSessions(now),
+      },
+    });
+    relay.listen(0, '127.0.0.1');
+    servers.push(relay);
+    const base = `http://127.0.0.1:${relay.port}`;
+    const d = await registeredDaemon(relay.port);
+    d.httpHandler = (m) => {
+      d.send({ v: 1, kind: 'http-res', id: m.id, status: 200, headers: { 'content-type': 'text/plain' }, bodyB64: Buffer.from('ok', 'utf8').toString('base64') });
+    };
+    const { sid, ticket } = await approveSid(d, base);
+    const claim = await fetch(`${base}/s/${sid}/claim?ticket=${ticket}`, { redirect: 'manual' });
+    const cookie = (claim.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await fetch(`${base}/s/${sid}/p`, { headers: { cookie } })).status).toBe(200);
+    expect(store.listTunnelSessions().some((r) => r.token === sid)).toBe(true);
+
+    const rev = await fetch(`${base}/api/device-revoke`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'daemon-1' }),
+    });
+    expect(rev.status).toBe(200);
+    expect((await fetch(`${base}/s/${sid}/p`, { headers: { cookie } })).status).toBe(401);
+    expect(store.listTunnelSessions().some((r) => r.token === sid)).toBe(false);
+  });
+
+  // Ítem 225 (B2): secuencia real de onopen del daemon (tunnel-register →
+  // ui-publish → ui-rebind). El publish intermedio tumba la sesión (401
+  // documentado) y el rebind con secret la recrea (200 final).
+  test('onopen real publish→rebind: 401 intermedio documentado y 200 final', async () => {
+    const relay = startRelay();
+    const base = `http://127.0.0.1:${relay.port}`;
+    const echo = (d: FakeDaemon): void => {
+      d.httpHandler = (m) => {
+        d.send({ v: 1, kind: 'http-res', id: m.id, status: 200, headers: { 'content-type': 'text/plain' }, bodyB64: Buffer.from('ok', 'utf8').toString('base64') });
+      };
+    };
+    const d = await registeredDaemon(relay.port);
+    echo(d);
+    d.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
+    await d.next((m) => m.kind === 'ui-published');
+    await fetch(`${base}/ui/${CODE}`);
+    const req = await d.next((m) => m.kind === 'ui-request');
+    d.send({ v: 1, kind: 'ui-decision', reqId: req.reqId, allow: true });
+    await d.next((m) => m.kind === 'ui-decision-ack');
+    d.send({ v: 1, kind: 'ui-bind', urlCode: CODE, sid: SID, secret: SECRET, exp: 0 });
+    await d.next((m) => m.kind === 'ui-bound');
+    const st = await (await fetch(`${base}/ui/${CODE}/status`)).json();
+    const claim = await fetch(`${base}/s/${SID}/claim?ticket=${st.ticket}`, { redirect: 'manual' });
+    const cookie = (claim.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
+
+    // Cae el daemon: sesión conservada → 502 (b4).
+    d.ws.close();
+    await new Promise((r) => setTimeout(r, 250));
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(502);
+
+    // Reconexión con la secuencia exacta del daemon: register, publish, rebind.
+    const d2 = await registeredDaemon(relay.port, 'daemon-1');
+    echo(d2);
+    d2.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
+    await d2.next((m) => m.kind === 'ui-published');
+    // dropCode del publish tumba la sesión: 401 intermedio (documentado).
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(401);
+    d2.send({ v: 1, kind: 'ui-rebind', sid: SID, secret: SECRET, exp: 0 });
+    await d2.next((m) => m.kind === 'ui-rebound');
+    expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
   });
 
   test('onTunnelBridgeOpen acepta puentes sid vigentes y cierra 4401 los desconocidos', async () => {
