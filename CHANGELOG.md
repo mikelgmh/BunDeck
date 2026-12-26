@@ -1,3 +1,10 @@
+## [1.58.1](https://github.com/mikelgmh/BunDeck/compare/v1.58.0...v1.58.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **relay:** harden WS handlers against SQLITE_FULL, honest backoff and persistent cookie (item 225) ([#84](https://github.com/mikelgmh/BunDeck/issues/84)) ([04d2f8f](https://github.com/mikelgmh/BunDeck/commit/04d2f8fc5c85928dd9eebc75caf480cccf15d74e))
+
 # [1.58.0](https://github.com/mikelgmh/BunDeck/compare/v1.57.0...v1.58.0) (2026-12-15)
 
 
