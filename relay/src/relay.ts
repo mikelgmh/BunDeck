@@ -197,11 +197,11 @@ function logSafe(v: string, max = 120): string {
   return v.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max);
 }
 
-/** `code=… msg=…` acotado de un error para logs estructurados (sin payloads). */
+/** `code=… error=…` acotado de un error para logs (sin message crudo: podría traer payload). */
 function errLogInfo(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
-  const msg = e instanceof Error ? e.message : String(e);
-  return `code=${logSafe(typeof code === 'string' || typeof code === 'number' ? String(code) : 'unknown', 40)} msg=${logSafe(msg)}`;
+  const name = e instanceof Error ? e.name : 'UnknownError';
+  return `code=${logSafe(typeof code === 'string' || typeof code === 'number' ? String(code) : 'unknown', 40)} error=${logSafe(name, 40)}`;
 }
 
 /** Prefijo de deviceId para logs (nunca el id completo ni pubKeys/names). */
@@ -249,6 +249,8 @@ export class RelayServer {
   private storeWriteErrors = 0;
   /** Excepciones escapadas de handlers WS contenidas por la barrera global. */
   private wsHandlerErrors = 0;
+  /** Muestreo de logs de upgrade: máx. 1 línea/min/IP (anti-tormenta de log). */
+  private readonly upgradeLogLimiter: RateLimiter;
   private now: () => number;
   readonly startedAt: number;
   /** Tokens por dispositivo (auto-provisión; JSON persistente en dataDir). */
@@ -277,6 +279,7 @@ export class RelayServer {
     this.wsLimiter = new RateLimiter(opts.rateLimitWs ?? legacy ?? RATE_LIMIT_WS_PER_MIN, 60_000, nowFn);
     this.wsDataLimiter = new RateLimiter(opts.rateLimitWsData ?? RATE_LIMIT_WS_DATA_PER_MIN, 60_000, nowFn);
     this.discordLimiter = new RateLimiter(opts.rateLimitDiscord ?? 30, 60_000, nowFn);
+    this.upgradeLogLimiter = new RateLimiter(1, 60_000, nowFn);
     this.now = opts.now ?? Date.now;
     this.claimPerDay = opts.claimPerDay ?? 200;
     this.claimBurstPerHour = opts.claimBurstPerHour ?? 50;
@@ -367,31 +370,35 @@ export class RelayServer {
       },
       websocket: {
         open(ws) {
-          ws.data.openedAt = self.now();
-          // Los navegadores tuneleados NO reciben el sobre `connected`:
-          // su WS es un puente crudo hacia el daemon.
-          if (ws.data.tunnelBridge) {
-            self.onTunnelBridgeOpen(ws, ws.data.tunnelBridge);
-            return;
-          }
-          // Registra los sockets con device token para poder cerrarlos al
-          // revocar (best-effort), aunque nunca hagan E2E `register`.
-          if (ws.data.authKind === 'device' && ws.data.boundDeviceId) {
-            let set = self.deviceSockets.get(ws.data.boundDeviceId);
-            if (!set) {
-              set = new Set();
-              self.deviceSockets.set(ws.data.boundDeviceId, set);
+          try {
+            ws.data.openedAt = self.now();
+            // Los navegadores tuneleados NO reciben el sobre `connected`:
+            // su WS es un puente crudo hacia el daemon.
+            if (ws.data.tunnelBridge) {
+              self.onTunnelBridgeOpen(ws, ws.data.tunnelBridge);
+              return;
             }
-            set.add(ws);
+            // Registra los sockets con device token para poder cerrarlos al
+            // revocar (best-effort), aunque nunca hagan E2E `register`.
+            if (ws.data.authKind === 'device' && ws.data.boundDeviceId) {
+              let set = self.deviceSockets.get(ws.data.boundDeviceId);
+              if (!set) {
+                set = new Set();
+                self.deviceSockets.set(ws.data.boundDeviceId, set);
+              }
+              set.add(ws);
+            }
+            ws.send(
+              JSON.stringify({
+                v: PROTOCOL_VERSION,
+                type: 'connected',
+                nonce: `srv-${self.now()}`,
+                exp: self.now() + 60_000,
+              }),
+            );
+          } catch (e) {
+            self.onWsHandlerError(ws, e);
           }
-          ws.send(
-            JSON.stringify({
-              v: PROTOCOL_VERSION,
-              type: 'connected',
-              nonce: `srv-${self.now()}`,
-              exp: self.now() + 60_000,
-            }),
-          );
         },
         message(ws, raw) {
           // Barrera de último recurso: ninguna excepción de un handler puede
@@ -404,11 +411,15 @@ export class RelayServer {
           }
         },
         close(ws) {
-          if (ws.data.tunnelBridge) {
-            self.onTunnelBridgeClose(ws.data.tunnelBridge);
-            return;
+          try {
+            if (ws.data.tunnelBridge) {
+              self.onTunnelBridgeClose(ws.data.tunnelBridge);
+              return;
+            }
+            self.handleSocketClose(ws);
+          } catch (e) {
+            self.onWsHandlerError(ws, e);
           }
-          self.handleSocketClose(ws);
         },
       },
     });
@@ -457,8 +468,9 @@ export class RelayServer {
     }
   }
 
-  /** Log acotado de upgrade WS aceptado (sin token: solo IP, authKind, prefijo y UA truncado). */
+  /** Log acotado de upgrade WS aceptado (sin token: solo IP, authKind, prefijo y UA truncado). Muestreado a 1 línea/min/IP. */
   private logUpgrade(req: Request, ip: string, authKind: string, deviceId?: string): void {
+    if (!this.upgradeLogLimiter.allow(ip)) return;
     const ua = logSafe(req.headers.get('user-agent') ?? '-', 60);
     console.log(`[relay] ws upgrade ip=${ip} auth=${authKind} device=${devicePrefix(deviceId)} ua=${ua}`);
   }
@@ -790,12 +802,14 @@ export class RelayServer {
         return Response.json({ error: 'bad-device' }, { status: 400 });
       }
       this.deviceTokens.revokeDevice(deviceId);
+      this.tunnel.dropDeviceSessions(deviceId);
       this.dropDeviceSockets(deviceId);
       return Response.json({ revoked: true });
     }
     const v = this.deviceTokens.verify(cred);
     if (!v) return Response.json({ error: 'invalid-token' }, { status: 401 });
     this.deviceTokens.revokeToken(cred);
+    this.tunnel.dropDeviceSessions(v.deviceId);
     this.dropDeviceSockets(v.deviceId);
     return Response.json({ revoked: true });
   }

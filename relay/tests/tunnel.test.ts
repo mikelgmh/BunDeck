@@ -549,6 +549,38 @@ describe('túnel inverso', () => {
     expect(await ok2.text()).toBe('ok-rebind');
   });
 
+  // Ítem 225 (M2): cota de 32 sesiones por dispositivo; al excederla se
+  // expulsa la más antigua (memoria + SQLite vía drop*).
+  test('cota M2: 33 binds exp=0 del mismo device → la más vieja 401 y total 32', async () => {
+    const relay = startRelay();
+    const base = `http://127.0.0.1:${relay.port}`;
+    const d = await registeredDaemon(relay.port, 'daemon-cap');
+    d.httpHandler = (m) => {
+      d.send({
+        v: 1, kind: 'http-res', id: m.id, status: 200,
+        headers: { 'content-type': 'text/plain' },
+        bodyB64: Buffer.from('ok', 'utf8').toString('base64'),
+      });
+    };
+    const toks: string[] = [];
+    for (let i = 0; i < 33; i++) {
+      const code = `capcode-${String(i).padStart(2, '0')}-xyz`;
+      const tok = i.toString(16).padStart(2, '0').repeat(32);
+      toks.push(tok);
+      await publishedCode(d, code);
+      d.send({ v: 1, kind: 'ui-bind', urlCode: code, sessionToken: tok, exp: 0 });
+      await d.next((m) => m.kind === 'ui-bound');
+    }
+    let total = 0;
+    for (const s of relay.tunnel.sessions.values()) if (s.deviceId === 'daemon-cap') total++;
+    for (const s of relay.tunnel.sidSessions.values()) if (s.deviceId === 'daemon-cap') total++;
+    expect(total).toBe(32);
+    expect(relay.tunnel.sessions.has(toks[0])).toBe(false);
+    expect(relay.tunnel.sessions.has(toks[32])).toBe(true);
+    expect((await fetch(`${base}/t/${toks[0]}/p`)).status).toBe(401);
+    expect((await fetch(`${base}/t/${toks[32]}/p`)).status).toBe(200);
+  });
+
   test('ui-rebind valida token, expiración y registro', async () => {
     const relay = startRelay();
     const d = await registeredDaemon(relay.port);
