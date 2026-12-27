@@ -7,12 +7,12 @@ import { existsSync, appendFileSync } from "fs";
 import path from "path";
 
 /**
- * ROL DEL HOST: Electrobun es dev-only para el ciclo de vida del daemon.
- * En producción/instalado el dueño canónico es el launcher Rust
+ * HOST ROLE: Electrobun is dev-only for the daemon lifecycle.
+ * In production/installed setups the canonical owner is the Rust launcher
  * (launcher/src/main.rs + monitor.rs: ensure_daemon_spawned /
- * shutdown_daemon, tray en launcher/src/tray.rs). Este host NO spawnea el
- * daemon en prod (ver shouldHostManageDaemon) para evitar doble daemon y
- * duplicar iconos; solo lo supervisa en dev (`electrobun dev`).
+ * shutdown_daemon, tray in launcher/src/tray.rs). This host does NOT spawn the
+ * daemon in prod (see shouldHostManageDaemon) to avoid double daemons and
+ * duplicated icons; it only supervises it in dev (`electrobun dev`).
  */
 
 const DEV_MODE = process.env.DEV_MODE === "true" || process.env.NODE_ENV !== "production";
@@ -31,7 +31,7 @@ function log(msg: string) {
     appendFileSync(path.join(process.cwd(), "electrobun-debug.log"), line);
   } catch {}
 }
-// Env canónico BUNDECK_*.
+// Canonical BUNDECK_* env.
 function envCompat(name: string): string | undefined {
   return process.env[`BUNDECK_${name}`];
 }
@@ -44,15 +44,15 @@ if (import.meta.main) {
 const API_PORT = Number(process.env.PORT || 3001);
 const FRONTEND_PORT = Number(process.env.FRONTEND_PORT || 3002);
 const WS_PORT = Number(process.env.WS_PORT || 3003);
-// API de control solo-localhost para el launcher GPUI (abrir ventana, updates).
+// Localhost-only control API for the GPUI launcher (open window, updates).
 const HOST_PORT = Number(process.env.HOST_PORT || 3031);
 
 let daemonProcess: ChildProcess | null = null;
-// Front Astro en dev (electrobun dev lo levanta; en prod no existe).
+// Astro frontend in dev (electrobun dev brings it up; it does not exist in prod).
 let frontendProcess: ChildProcess | null = null;
-// URL real del panel (4321 en dev si Astro responde, si no 3002/views).
+// Real panel URL (4321 in dev if Astro replies, otherwise 3002/views).
 let dashboardUrl = `http://localhost:${FRONTEND_PORT}`;
-// Guardia de apagado (before-quit veta la primera vez, limpia y reintenta).
+// Shutdown guard (before-quit vetoes the first time, cleans up and retries).
 let quitting = false;
 
 async function isDaemonRunning(): Promise<boolean> {
@@ -83,11 +83,11 @@ function findProjectRoot(): string {
 }
 
 /**
- * ¿Debe el host spawnear/supervisar el daemon? En prod el dueño es el
- * launcher Rust: el host no spawnea para evitar doble daemon. Solo dev
- * (o override explícito) lo gestiona.
- * - BUNDECK_HOST_MANAGE_DAEMON=1 fuerza, =0 lo prohíbe.
- * - BUNDECK_MANAGED=1 lo pone el launcher al spawnear (nunca duplicar).
+ * Should the host spawn/supervise the daemon? In prod the owner is the
+ * Rust launcher: the host does not spawn, to avoid double daemons. Dev only
+ * (or an explicit override) manages it.
+ * - BUNDECK_HOST_MANAGE_DAEMON=1 forces it, =0 forbids it.
+ * - BUNDECK_MANAGED=1 is set by the launcher when spawning (never duplicate).
  */
 export function shouldHostManageDaemon(
   env: NodeJS.ProcessEnv = process.env,
@@ -106,9 +106,9 @@ async function spawnDaemon(): Promise<void> {
     return;
   }
   if (!shouldHostManageDaemon()) {
-    // Prod/instalado: el launcher Rust es el dueño del ciclo de vida
-    // (ensure_daemon_spawned en launcher/src/monitor.rs). No spawnear para
-    // evitar doble daemon; el launcher lo levanta si hace falta.
+    // Prod/installed: the Rust launcher owns the lifecycle
+    // (ensure_daemon_spawned in launcher/src/monitor.rs). Do not spawn, to
+    // avoid a double daemon; the launcher brings it up if needed.
     log(`[electrobun] Prod: no spawneo daemon (dueño: launcher Rust). Usa el launcher o bun run dev:daemon`);
     return;
   }
@@ -120,8 +120,8 @@ async function spawnDaemon(): Promise<void> {
     log(`[electrobun] No encuentro daemon entry: ${daemonEntry} (cwd=${process.cwd()} root=${projectRoot} dir=${import.meta.dir})`);
     return;
   }
-  // Host bun: electrobun's bun es dist-win-x64/bun.exe, no tiene los nativos del proyecto.
-  // Usar el bun del host si existe, sino fallback a "bun" del PATH
+  // Host bun: electrobun's bun is dist-win-x64/bun.exe, it lacks the project's natives.
+  // Use the host's bun if it exists, otherwise fall back to "bun" on the PATH
   const hostBun = existsSync("C:\\Users\\mikel\\.bun\\bin\\bun.exe")
     ? "C:\\Users\\mikel\\.bun\\bin\\bun.exe"
     : process.env.BUN_PATH || "bun";
@@ -129,9 +129,9 @@ async function spawnDaemon(): Promise<void> {
 
   try {
     if (DEV_MODE) {
-      // Dev (electrobun dev): igual que `bun run dev:daemon` (watch + sin
-      // frontend embebido; la UI la sirve Astro en :4321). LAN explícita para
-      // QR/móvil (daemon por defecto solo loopback).
+      // Dev (electrobun dev): same as `bun run dev:daemon` (watch + no
+      // embedded frontend; Astro serves the UI on :4321). Explicit LAN for
+      // QR/phone (the daemon defaults to loopback only).
       const daemonDir = path.join(projectRoot, "daemon");
       daemonProcess = spawn(hostBun, ["run", "--watch", "src/server.ts"], {
         cwd: daemonDir,
@@ -154,7 +154,7 @@ async function spawnDaemon(): Promise<void> {
     daemonProcess.on("error", (e) => console.error("[electrobun] spawn error", e));
     daemonProcess.on("exit", (code) => console.log(`[electrobun] daemon exit code=${code}`));
 
-    // Esperar a que esté listo
+    // Wait until it is ready
     for (let i = 0; i < 20; i++) {
       await new Promise(r => setTimeout(r, 500));
       if (await isDaemonRunning()) {
@@ -177,8 +177,8 @@ async function isFrontendRunning(): Promise<boolean> {
   }
 }
 
-// `electrobun dev` también levanta el front (Astro). web usa npm, no bun
-// (convención del repo); en Windows npm es npm.cmd y hace falta shell.
+// `electrobun dev` also brings up the front (Astro). web uses npm, not bun
+// (repo convention); on Windows npm is npm.cmd and a shell is required.
 async function spawnFrontend(): Promise<void> {
   if (!DEV_MODE) return;
   if (await isFrontendRunning()) {
@@ -221,8 +221,8 @@ async function spawnFrontend(): Promise<void> {
 function killTree(child: ChildProcess | null, label: string) {
   if (!child || child.exitCode !== null) return;
   try { child.kill(); } catch {}
-  // En Windows, npm.cmd deja nietos (npm -> node/astro) que kill() no alcanza:
-  // taskkill /T mata el árbol completo.
+  // On Windows, npm.cmd leaves grandchildren (npm -> node/astro) that kill() cannot reach:
+  // taskkill /T kills the whole tree.
   if (process.platform === "win32" && typeof child.pid === "number") {
     try {
       spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true } as any);
@@ -231,8 +231,8 @@ function killTree(child: ChildProcess | null, label: string) {
   log(`[electrobun] ${label} detenido`);
 }
 
-// Apagado ordenado: front (dev) + daemon (siempre, lo hayamos spawneado o no:
-// el tray "Salir" debe cerrar el daemon). Nunca bloquea más de ~6s.
+// Ordered shutdown: front (dev) + daemon (always, spawned by us or not:
+// the "Salir" tray item must close the daemon). Never blocks for more than ~6s.
 export interface ShutdownDeps {
   fetchFn: (url: string, init?: any) => Promise<unknown>;
   killChild: (child: ChildProcess | null, label: string) => void;
@@ -257,10 +257,10 @@ export async function shutdownAll(deps?: Partial<ShutdownDeps>): Promise<void> {
     },
     apiPort = API_PORT,
   } = deps ?? {};
-  // 1. Front Astro (solo existe si lo spawneamos nosotros en dev)
+  // 1. Astro front (only exists if we spawned it in dev)
   killChild(takeFrontend(), "front");
-  // 2. Daemon: vía su propio endpoint (responde al instante, muere en ~2s;
-  // funciona aunque lo hubiera arrancado el usuario por su cuenta)...
+  // 2. Daemon: via its own endpoint (replies instantly, dies in ~2s;
+  // works even if the user started it on their own)...
   try {
     await fetchFn(`http://localhost:${apiPort}/api/v1/admin/shutdown`, {
       method: "POST",
@@ -268,9 +268,9 @@ export async function shutdownAll(deps?: Partial<ShutdownDeps>): Promise<void> {
     } as any);
     log("[electrobun] shutdown del daemon solicitado por API");
   } catch {
-    // Sin daemon a la escucha: nada que apagar por API
+    // No daemon listening: nothing to shut down via API
   }
-  // ...y kill directo al hijo por si el endpoint no bastó.
+  // ...and a direct kill of the child in case the endpoint was not enough.
   killChild(takeDaemon(), "daemon");
 }
 
@@ -303,9 +303,9 @@ async function applyAppUpdate() {
 const LAUNCHER_EXE = process.platform === "win32" ? "bundeck-launcher.exe" : "bundeck-launcher";
 
 /**
- * Localiza el binario del launcher GPUI (ventana de estado):
- * 1) override BUNDECK_LAUNCHER, 2) junto al host (instalado),
- * 3) launcher/target/{release,debug} en dev. null si no existe.
+ * Locates the GPUI launcher binary (status window):
+ * 1) BUNDECK_LAUNCHER override, 2) next to the host (installed),
+ * 3) launcher/target/{release,debug} in dev. Null if absent.
  */
 export function findLauncherBinary(envBin: string | undefined = process.env.BUNDECK_LAUNCHER): string | null {
   if (envBin && existsSync(envBin)) return envBin;
@@ -326,9 +326,9 @@ export interface LauncherDeps {
 }
 
 /**
- * Lanza la ventanita GPUI en detached. Devuelve true si se lanzó: el caller
- * debe entonces saltarse la BrowserWindow de Electrobun (el launcher es la
- * UI de entrada y ofrece "Abrir panel").
+ * Launches the GPUI mini-window detached. Returns true if launched: the caller
+ * must then skip Electrobun's BrowserWindow (the launcher is the entry
+ * UI and offers "Abrir panel").
  */
 export function spawnLauncher(deps?: Partial<LauncherDeps>): boolean {
   const {
@@ -351,8 +351,8 @@ export function spawnLauncher(deps?: Partial<LauncherDeps>): boolean {
 let dashboardWin: any = null;
 
 /**
- * Abre (o reutiliza) la BrowserWindow del dashboard. La usa main() y la
- * expone la Launcher API (__launcher/open-window) para la ventanita GPUI.
+ * Opens (or reuses) the dashboard BrowserWindow. Used by main() and exposed
+ * by the Launcher API (__launcher/open-window) for the GPUI mini-window.
  */
 export function openDashboardWindow(targetUrl: string): { opened: boolean; url?: string; reason?: string } {
   if (dashboardWin) return { opened: false, url: targetUrl, reason: "already-open" };
@@ -370,8 +370,8 @@ export function openDashboardWindow(targetUrl: string): { opened: boolean; url?:
     const win = new BrowserWindow({
       title: "BunDeck",
       url: targetUrl,
-      // Frameless: la barra nativa se sustituye por <TitleBar/> (web).
-      // El drag funciona con la clase .electrobun-webkit-app-region-drag.
+      // Frameless: the native bar is replaced by <TitleBar/> (web).
+      // Drag works with the .electrobun-webkit-app-region-drag class.
       titleBarStyle: "hidden",
       frame: { width: 1280, height: 800, x: 100, y: 100 },
     });
@@ -403,12 +403,12 @@ async function main() {
   await spawnDaemon();
   await spawnFrontend();
 
-  // Ventanita GPUI como puerta de entrada: si se lanza, Electrobun no abre
-  // su BrowserWindow (evita duplicar ventanas; menú/updater siguen, y el
-  // tray es del launcher: ver launcher/src/tray.rs).
+  // GPUI mini-window as the entry door: if it launches, Electrobun does not open
+  // its BrowserWindow (avoids duplicate windows; menu/updater stay, and the
+  // tray belongs to the launcher: see launcher/src/tray.rs).
   const launcherActive = spawnLauncher();
 
-  // Pequeña espera
+  // Short wait
   await new Promise(r => setTimeout(r, 500));
 
   try {
@@ -451,8 +451,8 @@ async function main() {
     console.error("[electrobun] Error menu:", e);
   }
 
-  // Ventana híbrida: en dev electrobun, priorizar views:// si no hay astro dev
-  // Si daemon sirve http://localhost:3002, usar ese (LAN). Si no, fallback views://
+  // Hybrid window: in electrobun dev, prefer views:// if there is no Astro dev
+  // If the daemon serves http://localhost:3002, use that (LAN). Otherwise fall back to views://
   let targetUrl = `http://localhost:${FRONTEND_PORT}`;
   if (DEV_MODE) {
     try {
@@ -461,7 +461,7 @@ async function main() {
     } catch {}
   }
 
-  // Probar si targetUrl responde, si no, usar views:// (incluso en DEV, para fallback offline)
+  // Probe whether targetUrl replies; if not, use views:// (even in DEV, as an offline fallback)
   let useViewsFallback = false;
   try {
     const res = await fetch(targetUrl, { method: "HEAD", signal: AbortSignal.timeout(800) } as any);
@@ -477,10 +477,10 @@ async function main() {
 
   console.log(`[electrobun] Creando ventana → ${targetUrl}`);
 
-  // Sin tray propio: la bandeja es propiedad del launcher GPUI (ver
-  // launcher/src/tray.rs). Clic en el icono -> abre la ventanita del
-  // launcher; su menú ("Abrir panel"/"Salir") gobierna a distancia vía
-  // la Launcher API (__launcher/*) de este host.
+  // No tray of its own: the tray is owned by the GPUI launcher (see
+  // launcher/src/tray.rs). Clicking the icon -> opens the launcher mini-window;
+  // its menu ("Abrir panel"/"Salir") governs it remotely via
+  // this host's Launcher API (__launcher/*).
 
   if (launcherActive) {
     log("[electrobun] Ventana Electrobun omitida: el launcher GPUI es la UI de entrada");
@@ -488,9 +488,9 @@ async function main() {
     openDashboardWindow(targetUrl);
   }
 
-  // API de control para el launcher GPUI (panel de control).
-  // Solo 127.0.0.1; si el puerto está ocupado (otro host), se sigue sin ella.
-  // También la usa <TitleBar/> (web) para min/max/close de la ventana frameless.
+  // Control API for the GPUI launcher (control panel).
+  // 127.0.0.1 only; if the port is taken (another host), carry on without it.
+  // Also used by <TitleBar/> (web) for min/max/close of the frameless window.
   try {
     startLauncherServer(
       {
@@ -528,7 +528,7 @@ async function main() {
   }
 
   process.on("SIGINT", async () => {
-    quitting = true; // el exit posterior ya no se veta (ya limpiamos aquí)
+    quitting = true; // the later exit is no longer vetoed (already cleaned up here)
     await shutdownAll();
     process.exit(0);
   });
@@ -539,11 +539,11 @@ async function main() {
     frontendProcess = null;
   });
 
-  // Apagado ordenado en TODAS las vías de salida (tray "Salir", menú quit,
-  // cierre nativo): veta el primer before-quit, limpia y reintenta.
-  // quitting queda en true hasta salir: el segundo quit() ya no se veta.
+  // Ordered shutdown on ALL exit paths (tray "Salir", quit menu,
+  // native close): veto the first before-quit, clean up and retry.
+  // quitting stays true until exit: the second quit() is no longer vetoed.
   (Electrobun as any).events?.on?.("before-quit", (e: any) => {
-    if (quitting) return; // segunda pasada: dejar salir
+    if (quitting) return; // second pass: let it exit
     quitting = true;
     try {
       e.response = { allow: false };
@@ -555,9 +555,9 @@ async function main() {
       });
   });
 
-  // Login de Spotify sin Client ID: el host pollea login-request y abre
-  // la ventana del Web Player oficial para extraer el token en local.
-  // No interfiere con tests (BUNDECK_HOST_TEST=1 no llega a main()).
+  // Spotify login with no Client ID: the host polls login-request and opens
+  // the official Web Player window to extract the token locally.
+  // Does not interfere with tests (BUNDECK_HOST_TEST=1 never reaches main()).
   try {
     startSpotifyLoginPolling({ apiPort: API_PORT, BrowserWindowCtor: BrowserWindow as any, onLog: log });
   } catch (e) {
@@ -567,10 +567,10 @@ async function main() {
   console.log("[electrobun] Main listo, esperando...");
 }
 
-// Arranque incondicional: el launcher de Electrobun evalúa este fichero
-// como módulo (import.meta.main === false) y si no se arranca main() la app
-// se queda colgada sin ventana ni logs. Los tests ponen
-// BUNDECK_HOST_TEST=1 e importan dinámicamente para no arrancar nada.
+// Unconditional startup: the Electrobun launcher evaluates this file
+// as a module (import.meta.main === false) and if main() is not started the app
+// hangs with no window or logs. Tests set
+// BUNDECK_HOST_TEST=1 and import dynamically so nothing starts.
 if (envCompat('HOST_TEST') !== '1') {
   main().catch(e => console.error("[electrobun] Fatal en main():", e));
 }

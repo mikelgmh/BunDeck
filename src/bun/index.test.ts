@@ -1,14 +1,14 @@
 /**
- * index.test.ts — ciclo de vida del host Electrobun (src/bun/index.ts).
- * - "Salir" del tray debe cerrar el daemon (vía su endpoint admin, que vale
- *   incluso si el daemon lo arrancó el usuario por su cuenta) + matar hijos.
- * - shutdownAll nunca lanza, aunque no haya nada que apagar.
+ * index.test.ts — Electrobun host lifecycle (src/bun/index.ts).
+ * - The tray's "Salir" must close the daemon (via its admin endpoint, which works
+ *   even if the user started the daemon on their own) + kill children.
+ * - shutdownAll never throws, even with nothing to shut down.
  */
 import { describe, it, expect } from 'bun:test';
 
-// El entrypoint arranca solo (el launcher de Electrobun lo evalúa como
-// módulo): para testear sin efectos, fijar el flag ANTES del import
-// dinámico — con import estático main() ya habría arrancado.
+// The entrypoint boots on its own (the Electrobun launcher evaluates it as
+// a module): to test side-effect-free, set the flag BEFORE the dynamic
+// import — with a static import main() would already have booted.
 process.env.BUNDECK_HOST_TEST = '1';
 const { shutdownAll, findLauncherBinary, spawnLauncher, shouldHostManageDaemon } = await import('./index');
 
@@ -18,7 +18,7 @@ function fakeChild() {
     calls,
     proc: {
       exitCode: null as number | null,
-      // Sin pid: killTree no intenta taskkill real en el test
+      // No pid: killTree does not attempt a real taskkill in the test
       pid: undefined as unknown as number,
       kill: () => {
         calls.push('kill');

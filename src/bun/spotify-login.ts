@@ -1,42 +1,42 @@
 /**
- * Login de Spotify sin Client ID (extracción local vía Web Player).
+ * Spotify login with no Client ID (local extraction via the Web Player).
  *
- * Cómo aguanta la sesión más de ~1h sin re-login:
- * el Web Player NO vive del access token (caduca en ~1h), sino de las
- * cookies de sesión (sp_dc/sp_key). Con esas cookies, el endpoint
- * `get_access_token` reacuña un token fresco cuando se le pide, sin
- * interacción. Este módulo mantiene una ventana OCULTA con la sesión y
- * un sniffer que re-publica el token al daemon cada vez que cambia
- * (cada 60s). Solo si las cookies mueren se muestra la ventana al usuario.
+ * How it keeps the session alive for more than ~1h with no re-login:
+ * the Web Player does NOT live off the access token (it expires in ~1h) but off the
+ * session cookies (sp_dc/sp_key). With those cookies, the
+ * `get_access_token` endpoint re-mints a fresh token when asked, with no
+ * interaction. This module keeps a HIDDEN window holding the session and
+ * a sniffer that re-publishes the token to the daemon every time it changes
+ * (every 60s). Only if the cookies die is the window shown to the user.
  *
- * Por qué no un <iframe> en el dialog: accounts.spotify.com/open.spotify.com
- * envían `X-Frame-Options: deny` (+ CSP `frame-ancestors 'none'`), así que
- * cualquier iframe/webview incrustado queda en blanco y, aunque cargara,
- * SOP impediría leer el token cross-origin. Por eso se usa una
- * BrowserWindow Electrobun de primer nivel con el Web Player oficial.
+ * Why not an <iframe> in the dialog: accounts.spotify.com/open.spotify.com
+ * send `X-Frame-Options: deny` (+ CSP `frame-ancestors 'none'`), so
+ * any embedded iframe/webview stays blank and, even if it loaded,
+ * SOP would block reading the token cross-origin. That is why a
+ * top-level Electrobun BrowserWindow with the official Web Player is used.
  *
- * Este módulo separa helpers puros (testeables sin Electrobun) de la
- * parte que toca `BrowserWindow` (solo se ejecuta en el host real).
+ * This module separates pure helpers (testable without Electrobun) from the
+ * part that touches `BrowserWindow` (only runs in the real host).
  */
 import { Session } from 'electrobun/bun';
 
 export const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com';
 export const SPOTIFY_TOKEN_PATH = '/get_access_token?reason=transport&productType=web_player';
 
-/** Margen: renovar cuando falten 5 min para caducar. */
+/** Margin: renew when 5 min remain before expiry. */
 export const SPOTIFY_REFRESH_SKEW_MS = 5 * 60_000;
-/** Gracia silenciosa: intentar oculto antes de mostrar la ventana al usuario. */
+/** Silent grace: try hidden before showing the window to the user. */
 export const SPOTIFY_SILENT_GRACE_MS = 25_000;
-/** Si el minter oculto no consigue token en 60s, las cookies están muertas. */
+/** If the hidden minter gets no token within 60s, the cookies are dead. */
 export const SPOTIFY_MINTER_STALE_MS = 60_000;
-/** Ventana abierta sin éxito tanto tiempo = abandonada: cerrar y limpiar. */
+/** Window open unsuccessfully for that long = abandoned: close and clean up. */
 export const SPOTIFY_WINDOW_MAX_AGE_MS = 10 * 60_000;
-/** Una petición de login más vieja que esto se considera abandonada. */
+/** A login request older than this counts as abandoned. */
 export const SPOTIFY_LOGIN_TTL_MS = 15 * 60_000;
-/** Tras cerrar el usuario la ventana, no auto-reabrir por esta señal. */
+/** After the user closes the window, do not auto-reopen on this signal. */
 export const SPOTIFY_RESIGNAL_COOLDOWN_MS = 5 * 60_000;
 
-/** Daemon base (inyectable en tests). */
+/** Daemon base URL (injectable in tests). */
 export function daemonBase(apiPort: number): string {
   return `http://127.0.0.1:${apiPort}`;
 }
@@ -48,11 +48,11 @@ export interface SpotifySessionCookie {
 }
 
 /**
- * VÍA PRINCIPAL (robusta): lee las cookies de sesión del Web Player desde
- * la sesión por defecto de Electrobun (misma que usa la ventana de login).
- * No depende de inyección JS ni de timers en la página: funciona aunque la
- * ventana esté cerrada, oculta o con la inyección rota.
- * `sessionImpl` solo existe para tests ({ cookies: { get(filter) } }).
+ * MAIN PATH (robust): reads the Web Player's session cookies from
+ * Electrobun's default session (the same one the login window uses).
+ * It does not depend on JS injection or page timers: it works even if the
+ * window is closed, hidden or with broken injection.
+ * `sessionImpl` exists only for tests ({ cookies: { get(filter) } }).
  */
 export function readSpotifySessionCookies(sessionImpl?: {
   cookies: { get: (filter: any) => any[] };
@@ -69,7 +69,7 @@ export function readSpotifySessionCookies(sessionImpl?: {
   }
 }
 
-/** ¿Hay sesión viva? sp_dc es la cookie de sesión del Web Player. */
+/** Is there a live session? sp_dc is the Web Player's session cookie. */
 export function hasSpotifySession(cookies: SpotifySessionCookie[]): boolean {
   return cookies.some((c) => c.name === 'sp_dc' && c.value.length > 10);
 }
@@ -81,8 +81,8 @@ export interface MintedSpotifyToken {
 }
 
 /**
- * Reacuña un token con las cookies de sesión (llamada servidor-a-servidor
- * desde el host: sin CORS, sin webview, sin interacción).
+ * Re-mints a token with the session cookies (server-to-server call
+ * from the host: no CORS, no webview, no interaction).
  */
 export async function mintSpotifyTokenViaCookies(
   fetchFn: typeof fetch,
@@ -119,7 +119,7 @@ export async function mintSpotifyTokenViaCookies(
   }
 }
 
-/** Publica un token en el daemon (reutiliza token-capture). */
+/** Publishes a token to the daemon (reuses token-capture). */
 export async function postSpotifyTokenCapture(
   fetchFn: typeof fetch,
   apiPort: number,
@@ -142,14 +142,14 @@ export async function postSpotifyTokenCapture(
 }
 
 /**
- * Script inyectado en la ventana del Web Player. Corre en el origen
- * https://open.spotify.com, así que el fetch lleva las cookies de sesión.
- * Acuña al instante y luego cada 10s; POSTea al daemon SOLO cuando el
- * token cambia (evita escrituras y broadcasts constantes). No cierra la
- * ventana: debe seguir viva para renovar. Expone `__ldSpotifyNow()` para
- * forzar una acuñación a demanda desde el host.
- * En accounts.spotify.com (pantalla de login) no hace nada: espera al
- * redirect a open.spotify.com (el host reinyecta tras navegar).
+ * Script injected into the Web Player window. Runs at the
+ * https://open.spotify.com origin, so the fetch carries the session cookies.
+ * Mints instantly and then every 10s; POSTs to the daemon ONLY when the
+ * token changes (avoids constant writes and broadcasts). It does not close the
+ * window: it must stay alive to renew. Exposes `__ldSpotifyNow()` to
+ * force an on-demand mint from the host.
+ * On accounts.spotify.com (login screen) it does nothing: it waits for the
+ * redirect to open.spotify.com (the host re-injects after navigating).
  */
 export function buildSpotifySnifferScript(apiPort: number): string {
   const captureUrl = `${daemonBase(apiPort)}/api/v1/plugins/spotify/token-capture`;
@@ -169,7 +169,7 @@ export interface SettingsBundleResponse {
   values?: Record<string, any>;
 }
 
-/** Lee el estado de login pendiente del daemon (el host lo pollea). */
+/** Reads the daemon's pending-login state (polled by the host). */
 export async function fetchSpotifyLoginStatus(
   fetchFn: typeof fetch,
   apiPort: number,
@@ -185,7 +185,7 @@ export async function fetchSpotifyLoginStatus(
   }
 }
 
-/** Lee el bundle de ajustes (configured + tokenExpiresAt) del daemon. */
+/** Reads the daemon's settings bundle (configured + tokenExpiresAt). */
 export async function fetchSpotifySettingsBundle(
   fetchFn: typeof fetch,
   apiPort: number,
@@ -201,7 +201,7 @@ export async function fetchSpotifySettingsBundle(
   }
 }
 
-/** Lee un ajuste genérico del daemon (p. ej. loginDismissedAt). */export async function fetchSpotifyDaemonSetting(
+/** Reads a generic daemon setting (e.g. loginDismissedAt). */export async function fetchSpotifyDaemonSetting(
   fetchFn: typeof fetch,
   apiPort: number,
   key: string,
@@ -218,7 +218,7 @@ export async function fetchSpotifySettingsBundle(
   }
 }
 
-/** Escribe un ajuste genérico del daemon (best-effort). */
+/** Writes a generic daemon setting (best-effort). */
 export async function setSpotifyDaemonSetting(
   fetchFn: typeof fetch,
   apiPort: number,
@@ -236,7 +236,7 @@ export async function setSpotifyDaemonSetting(
   }
 }
 
-/** Limpia la petición pendiente (best-effort). */
+/** Clears the pending request (best-effort). */
 export async function clearSpotifyLoginRequest(
   fetchFn: typeof fetch,
   apiPort: number,
@@ -253,29 +253,29 @@ export async function clearSpotifyLoginRequest(
 export type SpotifyWindowAction = 'none' | 'open-hidden' | 'open-visible' | 'show' | 'close';
 
 export interface SpotifyWindowState {
-  /** ¿Token guardado válido? */
+  /** Is the stored token valid? */
   configured: boolean;
-  /** Ms epoch de caducidad o null si se desconoce (token manual). */
+  /** Expiry epoch ms, or null if unknown (manual token). */
   expiresAtMs: number | null;
-  /** ¿Hay petición de login pendiente? */
+  /** Is there a pending login request? */
   pending: boolean;
-  /** ¿Hay ventana del Web Player abierta? */
+  /** Is a Web Player window open? */
   winOpen: boolean;
-  /** ¿Está oculta? */
+  /** Is it hidden? */
   winHidden: boolean;
-  /** Antigüedad de la ventana abierta (ms). */
+  /** Age of the open window (ms). */
   winAgeMs: number;
   nowMs: number;
 }
 
 /**
- * Decisión pura del ciclo de vida de la ventana (testeable sin Electrobun):
- * - Primer connect (sin token + petición del usuario): ventana VISIBLE de
- *   entrada — el usuario espera ver algo y quizá deba loguearse.
- * - Renovación en segundo plano (token que caduca): minter OCULTO.
- *   Si las cookies viven, el sniffer reacuña solo y nadie ve nada.
- * - Mostrar solo si lo oculto no resuelve (cookies muertas → login manual).
- * - Cerrar al quedar todo fresco (ahorra una webview).
+ * Pure decision of the window lifecycle (testable without Electrobun):
+ * - First connect (no token + user request): VISIBLE entry
+ *   window — the user expects to see something and may need to log in.
+ * - Background renewal (expiring token): HIDDEN minter.
+ *   If the cookies live, the sniffer re-mints on its own and nobody sees anything.
+ * - Show only if hidden does not resolve it (dead cookies → manual login).
+ * - Close once everything is fresh (saves a webview).
  */
 export function decideSpotifyWindowAction(s: SpotifyWindowState): {
   action: SpotifyWindowAction;
@@ -289,16 +289,16 @@ export function decideSpotifyWindowAction(s: SpotifyWindowState): {
     }
     return { action: 'none', reason: 'ventana ya abierta, dando margen silencioso' };
   }
-  // Configurado.
+  // Configured.
   const expiring =
     s.expiresAtMs !== null &&
     Number.isFinite(s.expiresAtMs) &&
     s.nowMs + SPOTIFY_REFRESH_SKEW_MS >= (s.expiresAtMs as number);
   if (expiring) {
-    // La renovación silenciosa la hace el tick vía cookies ANTES de decidir.
-    // Si seguimos aquí es que no hay sesión legible: NO abrir ventanas
-    // desde segundo plano (sorprenderían al usuario y no resolverían nada).
-    // El usuario reconecta explícitamente cuando una acción falle.
+    // Silent renewal is done by the tick via cookies BEFORE deciding.
+    // If we are still here there is no readable session: do NOT open windows
+    // from the background (they would startle the user and solve nothing).
+    // The user reconnects explicitly when an action fails.
     return { action: 'none', reason: 'sin sesión legible: espera al usuario' };
   }
   if (s.winOpen) return { action: 'close', reason: 'token fresco: liberar la webview' };
@@ -310,14 +310,14 @@ export interface AuthWindowDeps {
   apiPort: number;
   hidden?: boolean;
   onLog?: (msg: string) => void;
-  /** Se llama cuando el usuario cierra la ventana (para no reabrirla). */
+  /** Called when the user closes the window (so as not to reopen it). */
   onClose?: () => void;
 }
 
 /**
- * Abre la ventana de login del Web Player y le inyecta el sniffer.
- * Devuelve la ventana para que el llamador la gestione (o null si
- * Electrobun no está disponible, p. ej. en tests o navegador externo).
+ * Opens the Web Player login window and injects the sniffer into it.
+ * Returns the window for the caller to manage (or null if
+ * Electrobun is unavailable, e.g. in tests or an external browser).
  */
 export function openSpotifyLoginWindow(deps: AuthWindowDeps): any | null {
   const { BrowserWindowCtor, apiPort, hidden = false, onLog, onClose } = deps;
@@ -327,17 +327,17 @@ export function openSpotifyLoginWindow(deps: AuthWindowDeps): any | null {
       title: 'Conectar con Spotify — BunDeck',
       url: SPOTIFY_WEB_PLAYER_URL,
       frame: { width: 1024, height: 760, x: 120, y: 80 },
-      // Contenido remoto no confiable: sandbox si el host lo soporta.
+      // Untrusted remote content: sandbox if the host supports it.
       sandbox: true,
       ...(hidden ? { hidden: true } : {}),
     } as any);
     if (typeof onClose === 'function') {
-      // Si el usuario cierra la ventana, NO reabrir: el tick lo sabrá
-      // por onClose (limpia pending + marca dismissed).
+      // If the user closes the window, do NOT reopen: the tick will know
+      // via onClose (clears pending + marks dismissed).
       try {
         win?.on?.('close', onClose);
       } catch {
-        /* sin eventos de ventana en esta versión */
+        /* no window events in this version */
       }
     }
     const inject = () => {
@@ -348,16 +348,16 @@ export function openSpotifyLoginWindow(deps: AuthWindowDeps): any | null {
       }
     };
     try {
-      // Reinyectar en cada navegación (login -> open) porque el contexto se pierde.
+      // Re-inject on every navigation (login -> open) because the context is lost.
       win?.webview?.on?.('did-navigate', inject);
       win?.webview?.on?.('did-commit-navigation', inject);
       win?.webview?.on?.('dom-ready', inject);
     } catch {
-      /* eventos no disponibles en esta versión: seguimos con inyección inicial */
+      /* window events unavailable in this version: carry on with the initial injection */
     }
-    // La navegación login→web-player destruye los timers del sniffer, y los
-    // eventos de navegación pueden no llegar: reinyectar por tiempo es el
-    // camino fiable (el guard __ldSpotifySniff evita duplicados).
+    // The login→web-player navigation destroys the sniffer's timers, and
+    // navigation events may not arrive: re-injecting on a timer is the
+    // reliable path (the __ldSpotifySniff guard prevents duplicates).
     for (const ms of [2500, 7000, 15000, 30000, 60000, 120000]) {
       setTimeout(inject, ms);
     }
@@ -369,7 +369,7 @@ export function openSpotifyLoginWindow(deps: AuthWindowDeps): any | null {
   }
 }
 
-/** Forzar una acuñación inmediata en una ventana ya abierta. */
+/** Forces an immediate mint in an already-open window. */
 export function pokeSpotifyMinter(win: any): void {
   try {
     win?.webview?.executeJavascript?.(
@@ -381,10 +381,10 @@ export function pokeSpotifyMinter(win: any): void {
 }
 
 /**
- * Reinyecta el sniffer completo (idempotente por el guard interno).
- * Las navegaciones tardías (login con varios intentos, redirects) destruyen
- * los timers inyectados; el tick del host lo repone cada pocos segundos
- * mientras la ventana siga abierta.
+ * Re-injects the full sniffer (idempotent thanks to the internal guard).
+ * Late navigations (login with several attempts, redirects) destroy the
+ * injected timers; the host tick restores them every few seconds
+ * while the window stays open.
  */
 export function reinjectSpotifySniffer(win: any, apiPort: number): void {
   try {
@@ -398,9 +398,9 @@ let spotifyPollTimer: ReturnType<typeof setInterval> | null = null;
 let spotifyAuthWin: any | null = null;
 let spotifyWinOpenedAt = 0;
 let spotifyWinHidden = false;
-/** El usuario cerró la ventana a mano: no reabrir por señales viejas. */
+/** The user closed the window by hand: do not reopen on stale signals. */
 let spotifyUserClosedAt = 0;
-/** Último accessToken publicado al daemon (evita POSTs repetidos). */
+/** Last accessToken published to the daemon (avoids repeated POSTs). */
 let spotifyLastMinted = '';
 
 function winAgeMs(): number {
@@ -408,9 +408,9 @@ function winAgeMs(): number {
 }
 
 /**
- * Ventana abierta demasiado tiempo sin conseguir token (p. ej. el evento
- * `close` nunca llegó y la ref quedó stale, o la inyección falla): se
- * considera abandonada y se cierra. Evita el bloqueo eterno en `none`.
+ * Window open too long without getting a token (e.g. the `close` event
+ * never arrived and the ref went stale, or injection fails): it is
+ * considered abandoned and closed. Avoids the eternal `none` block.
  */
 export function shouldReapStaleWindow(
   winOpen: boolean,
@@ -432,18 +432,18 @@ function closeSpotifyWin(onLog?: (msg: string) => void): void {
 }
 
 /**
- * Bucle del host: mantiene el token fresco mientras la app siga abierta.
+ * Host loop: keeps the token fresh while the app stays open.
  *
- * Vía principal: cookies de sesión (servidor-a-servidor, sin ventanas).
- * La ventana del Web Player solo se abre cuando NO hay sesión y el usuario
- * la pidió explícitamente (click en "Conectar"). Las señales de fondo
- * (auto-refresh) JAMÁS abren ventanas visibles.
+ * Main path: session cookies (server-to-server, no windows).
+ * The Web Player window only opens when there is NO session and the user
+ * asked for it explicitly (click on "Conectar con Spotify"). Background signals
+ * (auto-refresh) NEVER open visible windows.
  *
- * - Sin token + petición del usuario + sesión viva → acuña en silencio.
- * - Sin token + petición + sin sesión → ventana visible para login.
- * - Token próximo a caducar + sesión → reacuña en silencio.
- * - Todo fresco → cerrar la webview para ahorrar recursos.
- * Idempotente y seguro de llamar varias veces.
+ * - No token + user request + live session → mints silently.
+ * - No token + request + no session → visible login window.
+ * - Token near expiry + session → re-mints silently.
+ * - Everything fresh → close the webview to save resources.
+ * Idempotent and safe to call several times.
  */
 export function startSpotifyLoginPolling(opts: {
   fetchFn?: typeof fetch;
@@ -451,9 +451,9 @@ export function startSpotifyLoginPolling(opts: {
   BrowserWindowCtor?: any;
   intervalMs?: number;
   onLog?: (msg: string) => void;
-  /** Solo tests: inyecta la sesión ({ cookies: { get() } }). */
+  /** Tests only: injects the session ({ cookies: { get() } }). */
   sessionImpl?: { cookies: { get: (filter: any) => any[] } };
-  /** Solo tests: ejecuta una iteración sin crear intervalo. */
+  /** Tests only: runs one iteration with no interval created. */
   once?: boolean;
 }): void {
   const {
@@ -482,9 +482,9 @@ export function startSpotifyLoginPolling(opts: {
       const dismissedMs = Number(dismissedAt);
       const autoMs = Number(autoReqAt);
       const autoPending = Number.isFinite(autoMs) && now - autoMs < SPOTIFY_LOGIN_TTL_MS;
-      // Petición EXPLÍCITA efectiva: existe, es reciente (TTL) y posterior
-      // al último cierre manual (local o persistido). Cerrar la ventana la
-      // cierra DEFINITIVAMENTE hasta el próximo click en "Conectar".
+      // Effective EXPLICIT request: it exists, is recent (TTL) and posterior
+      // to the last manual close (local or persisted). Closing the window
+      // closes it DEFINITIVELY until the next click on "Conectar con Spotify".
       const pendingFresh =
         login?.pending === true &&
         Number.isFinite(requestedAt) &&
@@ -494,21 +494,21 @@ export function startSpotifyLoginPolling(opts: {
       const pending = pendingFresh;
 
       if (login?.pending === true && !pending) {
-        // Petición rancia o descartada por el usuario: limpiar para que no
-        // reabra nada (ni tras reinicios del host en dev) y cerrar huérfanas.
+        // Stale request or user-dismissed: clear it so nothing
+        // reopens (not even after host restarts in dev) and close orphans.
         await clearSpotifyLoginRequest(fetchFn, apiPort);
         if (spotifyAuthWin) closeSpotifyWin(onLog);
         onLog?.('[spotify-login] tick: petición obsoleta/descartada, limpiada');
         return;
       }
 
-      // Higiene: token fresco + petición colgada → limpiar sin ventanas.
+      // Hygiene: fresh token + hanging request → clear with no windows.
       if (configured && pending && !expiringSoon(expiresAtMs, now) && !spotifyAuthWin) {
         await clearSpotifyLoginRequest(fetchFn, apiPort);
       }
 
-      // Cierre manual del usuario: marca local + persistida, limpia pending.
-      // Persiste en el daemon para sobrevivir a reinicios del host (dev).
+      // User manual close: local + persisted mark, clears pending.
+      // Persists to the daemon to survive host restarts (dev).
       const handleUserClose = () => {
         spotifyUserClosedAt = Date.now();
         spotifyAuthWin = null;
@@ -524,9 +524,9 @@ export function startSpotifyLoginPolling(opts: {
         );
       };
 
-      // VÍA PRINCIPAL: sesión viva → acuñar servidor-a-servidor, sin ventanas.
-      // Cubre: primer connect con sesión previa, renovación por caducidad y
-      // señales de fondo (401/expiry). Solo se publica si el token cambió.
+      // MAIN PATH: live session → mint server-to-server, with no windows.
+      // Covers: first connect with a prior session, expiry renewal and
+      // background signals (401/expiry). Published only if the token changed.
       const cookies = readSpotifySessionCookies(sessionImpl);
       const sessionAlive = hasSpotifySession(cookies);
       const wantMint = !configured || expiringSoon(expiresAtMs, now) || autoPending;
@@ -538,7 +538,7 @@ export function startSpotifyLoginPolling(opts: {
           if (ok) {
             spotifyLastMinted = token.accessToken;
             mintedThisTick = true;
-            // Refrescar estado: la captura ya limpió pendings en el daemon.
+            // Refresh state: the capture already cleared pendings in the daemon.
             const fresh = await fetchSpotifySettingsBundle(fetchFn, apiPort);
             if (fresh) {
               bundle = fresh;
@@ -549,12 +549,12 @@ export function startSpotifyLoginPolling(opts: {
             onLog?.('[spotify-login] token reacuñado vía sesión, sin ventanas');
           }
         } else if (token) {
-          // Mismo token: el daemon ya lo tiene; nada que hacer.
+          // Same token: the daemon already has it; nothing to do.
         }
       }
 
-      // Anti-bloqueo: ventana abierta demasiado tiempo sin éxito (p. ej. el
-      // evento close no llegó y la ref quedó stale) = abandonada.
+      // Anti-block: window open too long without success (e.g. the
+      // close event never arrived and the ref went stale) = abandoned.
       if (shouldReapStaleWindow(!!spotifyAuthWin, winAgeMs(), configured)) {
         onLog?.('[spotify-login] ventana huérfana: cerrando y limpiando');
         closeSpotifyWin(onLog);
@@ -573,10 +573,10 @@ export function startSpotifyLoginPolling(opts: {
       });
 
       if (!BrowserWindowCtor && decision.action !== 'none' && decision.action !== 'close') {
-        return; // sin host (tests/navegador): el daemon guarda el pending
+        return; // no host (tests/browser): the daemon keeps the pending request
       }
-      // Ventana abierta: reponer el sniffer por si una navegación tardía
-      // mató su contexto (idempotente). Además, fuerza acuñación inmediata.
+      // Window open: restore the sniffer in case a late navigation
+      // killed its context (idempotent). Also forces an immediate mint.
       if (spotifyAuthWin) {
         reinjectSpotifySniffer(spotifyAuthWin, apiPort);
         pokeSpotifyMinter(spotifyAuthWin);
@@ -597,7 +597,7 @@ export function startSpotifyLoginPolling(opts: {
             try {
               spotifyAuthWin?.show?.() ?? spotifyAuthWin?.activate?.();
             } catch {
-              /* si no se puede mostrar, se mostrará en el próximo 'show' */
+              /* if it cannot be shown, it will be shown on the next 'show' */
             }
             spotifyWinHidden = false;
           }
@@ -607,7 +607,7 @@ export function startSpotifyLoginPolling(opts: {
           try {
             spotifyAuthWin?.show?.() ?? spotifyAuthWin?.activate?.();
           } catch {
-            // Si no se puede mostrar, reabrir visible.
+            // If it cannot be shown, reopen visibly.
             closeSpotifyWin(onLog);
             spotifyAuthWin = openSpotifyLoginWindow({ BrowserWindowCtor, apiPort, onLog, onClose: handleUserClose });
             spotifyWinOpenedAt = Date.now();
@@ -620,8 +620,8 @@ export function startSpotifyLoginPolling(opts: {
           break;
         case 'none':
         default:
-          // El minter oculto con token fresco pero ventana aún abierta por
-          // una petición reciente: dejar que el próximo tick la cierre.
+          // The hidden minter with a fresh token but the window still open due to
+          // a recent request: let the next tick close it.
           break;
       }
       onLog?.(
@@ -647,7 +647,7 @@ function expiringSoon(expiresAtMs: number | null, nowMs: number): boolean {
   );
 }
 
-/** Solo tests: resetea el estado del módulo. */
+/** Tests only: resets the module state. */
 export function __resetSpotifyLoginStateForTests(): void {
   if (spotifyPollTimer) {
     clearInterval(spotifyPollTimer);

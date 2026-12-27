@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// cli.ts — Solo definición de comandos. La lógica vive en:
+// cli.ts — Command definitions only. The logic lives in:
 //   client.ts  (DaemonClient: apiRequest, health, waitForHealthy/Stopped, plugin install/upload)
 //   process.ts (getLatestDaemonExe, pidfile, killByPid, spawn detached/foreground)
-//   cli-utils.ts (puertos por defecto, resolveDataDir, parseHealth, pid/log paths)
+//   cli-utils.ts (default ports, resolveDataDir, parseHealth, pid/log paths)
 
 import { Command } from 'commander';
 import chalk from 'chalk';
@@ -45,7 +45,7 @@ import { getVersion } from './version';
 
 const program = new Command();
 
-// Opciones globales: el puerto API se propaga a todos los comandos.
+// Global options: the API port is propagated to every command.
 program
   .option('-p, --port <port>', 'Puerto para la API HTTP', String(DEFAULT_API_PORT))
   .option('-w, --ws-port <port>', 'Puerto para WebSocket', String(DEFAULT_WS_PORT))
@@ -54,12 +54,12 @@ program
 
 const DATA_PATH = '../data';
 
-// Utilidades de pegamento CLI (resuelven flags globales -> módulos)
+// CLI glue utilities (resolve global flags -> modules)
 const verboseLog = (...args: any[]) => {
   try {
     if (program.opts().verbose) console.log(chalk.gray('[verbose]'), ...args);
   } catch {
-    // program.opts() puede fallar antes del parse; ignorar
+    // program.opts() can fail before parsing; ignore it
   }
 };
 const logFn = (message: string) => verboseLog(message);
@@ -85,7 +85,7 @@ const getApiBase = (cmdOptions?: { port?: string | number }): string => {
       return undefined;
     }
   })();
-  // El --port del comando tiene prioridad; si no, el global; si no, 3001.
+  // The command's --port takes precedence; failing that, the global one; failing that, 3001.
   const port = cmdOptions?.port ?? globalPort ?? DEFAULT_API_PORT;
   return resolveApiBase(port);
 };
@@ -124,14 +124,14 @@ program
     const dataDir = getDataDir(options);
     const healthTimeout = normalizePort(options.healthTimeout, 30000);
 
-    // Verificar si ya está ejecutándose
+    // Check whether it is already running
     const isRunning = await isDaemonRunning(apiPort, { log: logFn });
     if (isRunning) {
       console.log(chalk.yellow('El daemon ya está ejecutándose'));
       return;
     }
 
-    // Obtener el exe del daemon con la versión más alta
+    // Get the daemon exe with the highest version
     const daemonExe = await getLatestDaemonExe();
     if (!daemonExe) {
       console.error(chalk.red('No se encontró el ejecutable del daemon'));
@@ -140,7 +140,7 @@ program
 
     console.log(chalk.blue(`🚀 Ejecutando daemon: ${daemonExe}`));
 
-    // Configurar variables de entorno
+    // Set environment variables
     const env = {
       ...process.env,
       PORT: String(apiPort),
@@ -148,7 +148,7 @@ program
     };
 
     if (options.detach) {
-      // Detached: spawn desacoplado + pidfile + logs a data/logs/daemon.log.
+      // Detached: decoupled spawn + pidfile + logs to data/logs/daemon.log.
       const spinner = ora('Iniciando BunDeck daemon (detached)...').start();
       try {
         const { pidFile } = await spawnDetached(daemonExe, env, dataDir, { log: logFn });
@@ -166,7 +166,7 @@ program
         process.exit(1);
       }
     } else {
-      // Foreground REAL: proceso atado a la terminal, stdio heredado, Ctrl+C limpio.
+      // REAL Foreground: process bound to the terminal, inherited stdio, clean Ctrl+C.
       console.log(chalk.green(`BunDeck daemon en primer plano en http://localhost:${apiPort} (Ctrl+C para detener)`));
       const code = await runForeground(daemonExe, env);
       console.log(chalk.gray(`Daemon terminado (exit code ${code})`));
@@ -186,7 +186,7 @@ program
     const pidFile = pidFilePath(dataDir);
 
     try {
-      // 1) Vía API (endpoint real)
+      // 1) Via API (real endpoint)
       await apiRequest(ENDPOINTS.shutdown, { method: 'POST' }, apiPort);
       const stopped = await waitForStopped(apiPort, 15000, 500, { log: logFn });
       await removePidFile(pidFile);
@@ -200,7 +200,7 @@ program
       verboseLog('API shutdown failed, trying PID file...', error);
     }
 
-    // 2) Fallback: pidfile (matado dirigido por PID, sin /IM a ciegas)
+    // 2) Fallback: pidfile (targeted kill by PID, no blind /IM)
     const pid = await readPidFile(pidFile);
     if (pid !== null) {
       if (!isPidAlive(pid)) {
@@ -218,7 +218,7 @@ program
       process.exit(1);
     }
 
-    // 3) Último recurso: matar por nombre como antes
+    // 3) Last resort: kill by name as before
     try {
       if (process.platform === 'win32') {
         await runCommand('taskkill', ['/F', '/IM', 'bundeck-daemon.exe']);
@@ -248,7 +248,7 @@ program
       const parsed = parseHealth(health);
       spinner.succeed('Daemon ejecutándose correctamente');
 
-      // Puerto WS: del /health, si no de /config, si no del flag --ws-port.
+      // WS port: from /health, failing that from /config, failing that from the --ws-port flag.
       const wsPort = parsed.wsPort ?? (await discoverWsPort(apiBase, getWsPortFlag()));
       console.log(chalk.green('✓ Estado: Online'));
       console.log(chalk.blue(`📡 API: http://localhost:${apiPort}`));
@@ -391,7 +391,7 @@ profileCommand
       const apiPort = getApiPort();
       const profile = await apiRequest(`${ENDPOINTS.profiles}/${profileId}`, {}, apiPort);
 
-      // También obtener páginas y botones
+      // Also fetch pages and buttons
       const pages = await apiRequest(`${ENDPOINTS.pages}?profileId=${profileId}`, {}, apiPort);
       const exportData = { profile, pages };
 
@@ -441,7 +441,7 @@ program
       logs.forEach(printLogLine);
 
       if (options.follow) {
-        // Tiempo real por WS (topic 'logs'); si falla, polling cada 2s.
+        // Real time over WS (topic 'logs'); on failure, polling every 2s.
         const wsPort = await discoverWsPort(`http://localhost:${apiPort}`, undefined).catch(() => undefined);
         let stopLive: (() => void) | null = null;
         if (wsPort) {
@@ -475,7 +475,7 @@ program
               }
             }
           } catch {
-            // Reintentar en el siguiente tick sin cortar el follow
+            // Retry on the next tick without cutting the follow
           }
         }, 2000);
         process.on('SIGINT', () => {
@@ -489,7 +489,7 @@ program
     }
   });
 
-// Update (manifiesto versionado + sha256; gestionadas -> launcher)
+// Update (versioned manifest + sha256; managed installs -> launcher)
 program
   .command('update')
   .description('Comprobar y aplicar actualizaciones de BunDeck')
@@ -521,7 +521,7 @@ program
         return;
       }
 
-      // Standalone: descarga verificada a fichero versionado; se aplica al reiniciar.
+      // Standalone: verified download to a versioned file; applied on restart.
       const dl = ora(`Descargando daemon v${check.latest}...`).start();
       const dest = await downloadStandaloneDaemon(check, (got, total) => {
         dl.text = total
@@ -548,10 +548,10 @@ devCommand
     try {
       const pluginDir = `${DATA_PATH}/plugins/${pluginId}`;
 
-      // Crear directorio
+      // Create directory
       await runCommand('mkdir', ['-p', pluginDir]);
 
-      // Crear manifest.json
+      // Create manifest.json
       const manifest = {
         id: pluginId,
         name: pluginId,
@@ -573,7 +573,7 @@ devCommand
 
       await Bun.write(`${pluginDir}/manifest.json`, JSON.stringify(manifest, null, 2));
 
-      // Crear main.js
+      // Create main.js
       const mainJs = `// ${pluginId} Plugin
 export function register(api) {
   console.log('Plugin ${pluginId} loaded');
@@ -592,7 +592,7 @@ export function unload() {
 
       await Bun.write(`${pluginDir}/main.js`, mainJs);
 
-      // Crear README
+      // Create README
       const readme = `# ${pluginId} Plugin
 
 Descripción del plugin.
@@ -627,7 +627,7 @@ program
 // Parse command line arguments
 program.parse(process.argv);
 
-// Si no se proporciona comando, mostrar ayuda
+// With no command given, show help
 if (!process.argv.slice(2).length) {
   program.outputHelp();
 }

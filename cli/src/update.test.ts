@@ -1,7 +1,7 @@
 /**
- * update.test.ts — lógica del update standalone del CLI:
- * comparación de versiones, detección de instalación gestionada y
- * descarga verificada (sha256) con extracción del daemon desde bundle.
+ * update.test.ts — standalone CLI update logic:
+ * version comparison, managed-install detection and
+ * verified (sha256) download with daemon extraction from the bundle.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -42,7 +42,7 @@ describe('isManagedInstall', () => {
   });
 });
 
-/** Construye un zip mínimo (STORED) con un único fichero. */
+/** Builds a minimal zip (STORED) with a single file. */
 function tinyZip(name: string, data: Buffer): Buffer {
   const nameBuf = Buffer.from(name, 'utf8');
   const crc = zipCrc(data);
@@ -76,7 +76,7 @@ function tinyZip(name: string, data: Buffer): Buffer {
   return Buffer.concat([lh, nameBuf, comp, cd, nameBuf, end]);
 }
 
-// CRC32 (tabla estándar).
+// CRC32 (standard table).
 const CRC_TABLE = (() => {
   const t = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
