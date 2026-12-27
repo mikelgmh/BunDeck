@@ -3,7 +3,7 @@
 # Usage: ./scripts/make-macos-app.sh <version> [target]
 #   target: darwin-arm64 (default on ARM) | darwin-x64 (Intel)
 # Requires dist/ with: bundeck-daemon, bundeck-cli, bundeck-launcher,
-# bundeck-updater (+ optional spotify-auth/input) and web-dist/.
+# bundeck-updater (+ optional spotify-auth/input/virtual-deck) and web-dist/.
 # On Linux it only produces the .app (no hdiutil); the .dmg needs macOS.
 set -e
 VER="${1:?falta version (p.ej. 1.6.0)}"
@@ -33,7 +33,7 @@ rm -rf "$APP" dmg-staging "$DMG"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "→ Copiando binarios..."
-for f in bundeck-daemon bundeck-cli bundeck-launcher bundeck-updater bundeck-spotify-auth bundeck-input; do
+for f in bundeck-daemon bundeck-cli bundeck-launcher bundeck-updater bundeck-spotify-auth bundeck-input bundeck-virtual-deck; do
   if [ -f "dist/$f" ]; then
     cp "dist/$f" "$APP/Contents/MacOS/$f"
     chmod +x "$APP/Contents/MacOS/$f"

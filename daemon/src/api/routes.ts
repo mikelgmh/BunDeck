@@ -29,6 +29,7 @@ import { handleMcp } from './mcp';
 import { handleBackups } from './backups';
 import { handleGallery } from './gallery';
 import { handleStreamDeck } from './streamdeck';
+import { handleVirtualDecks } from './virtual-decks';
 import { handleVirtualDeck } from './virtual-deck';
 import { handleSessions } from './sessions';
 import { handleShortcuts } from './shortcuts';
@@ -63,6 +64,7 @@ const HANDLERS: ApiHandler[] = [
   handleBackups, // /api/v1/backups/* (export/validate/restore + progreso WS)
   handleGallery, // /api/v1/gallery/* (demo templates installable in 1 click)
   handleStreamDeck, // /api/v1/streamdeck/* (detect/validate/import + progreso WS)
+  handleVirtualDecks, // /api/v1/virtual-decks* (user definitions, item 241; plural: never the dev simulator paths below)
   handleVirtualDeck, // /api/v1/devices/virtual-deck/* (dev simulator, item 234: flag + host-only)
   handleSessions, // /api/v1/sessions/* + /api/v1/navigate (views per device)
   handleShortcuts, // /api/v1/shortcuts/* (global shortcuts: trigger + list)

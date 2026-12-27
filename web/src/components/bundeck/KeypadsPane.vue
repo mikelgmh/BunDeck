@@ -88,6 +88,7 @@
             </div>
             <div class="bd-kp-row__ctl">
               <button
+                v-if="!row.virtualDeck"
                 class="bd-ibtn bd-device-gear"
                 :data-cy="`bd-device-settings-${row.key}`"
                 :aria-label="t('bd.deviceOpenSettings')"
@@ -198,7 +199,7 @@ import {
   type ReqFn,
 } from '../../composables/useKeypads'
 import { conflictKind } from '../../composables/useStreamDeckConflict'
-import type { LogicalDevice } from '../../composables/useDevices'
+import { isVirtualDeckDeviceId, type LogicalDevice } from '../../composables/useDevices'
 
 const DeviceSettingsDialog = defineAsyncComponent(() => import('./DeviceSettingsDialog.vue'))
 const KeyLearnWizard = defineAsyncComponent(() => import('./KeyLearnWizard.vue'))
@@ -376,6 +377,9 @@ interface UnifiedRow {
   deckCols?: number | null
   deckRows?: number | null
   kp?: LogicalDevice
+  /** User Virtual Deck (item 241): no HW gear; its settings live in
+   *  the Virtual Decks subsection of this same screen. */
+  virtualDeck?: boolean
   /** Group representative (name/id to show and adopt). */
   kb?: InputKeyboard
   /** Physical group (detected): all its interfaces for adopting/recording. */
@@ -415,9 +419,16 @@ const deckRows = computed<UnifiedRow[]>(() => {
     || !!String(d.model ?? '').trim()
     || d.cols != null
     || d.rows != null
-  const deckSub = (d: LogicalDevice): string => d.cols && d.rows
-    ? t('bd.deviceDeckSize', { model: (d.model ?? '').trim() || 'Stream Deck', cols: d.cols, rows: d.rows })
-    : ((d.model ?? '').trim() || 'Stream Deck')
+  const deckSub = (d: LogicalDevice): string => {
+    if (isVirtualDeckDeviceId(d.id)) {
+      return d.cols && d.rows
+        ? `${t('bd.virtualDeckUserTitle')} · ${d.cols}×${d.rows}`
+        : t('bd.virtualDeckUserTitle')
+    }
+    return d.cols && d.rows
+      ? t('bd.deviceDeckSize', { model: (d.model ?? '').trim() || 'Stream Deck', cols: d.cols, rows: d.rows })
+      : ((d.model ?? '').trim() || 'Stream Deck')
+  }
   const rows: UnifiedRow[] = []
   const seenPaths = new Set<string>()
   if (streamdecks.value.length) {
@@ -474,7 +485,9 @@ const deckRows = computed<UnifiedRow[]>(() => {
         name: d.name,
         sub: deckSub(d),
         detail: '',
-        connected: false,
+        // Virtual Decks (item 241): presence is the WS link, not a HID path.
+        connected: isVirtualDeckDeviceId(d.id) ? !!d.online : false,
+        virtualDeck: isVirtualDeckDeviceId(d.id),
         deckPath: hwPath,
         deckModel: d.model,
         deckCols: d.cols,
@@ -494,6 +507,7 @@ const deckRows = computed<UnifiedRow[]>(() => {
         sub: deckSub(d),
         detail: '',
         connected: !!d.online,
+        virtualDeck: isVirtualDeckDeviceId(d.id),
         deckPath: hwPath,
         deckModel: d.model,
         deckCols: d.cols,

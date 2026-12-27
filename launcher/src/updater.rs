@@ -1056,11 +1056,19 @@ fn set_executable_permissions(stage: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        // Every supervised/assistant binary the launcher spawns by
+        // path must be executable after a managed update: extracted
+        // files are created 0644 (the zip unix mode is not applied),
+        // so without this list the virtual deck (and helpers) would
+        // die with Permission denied on Unix (item 241 review F3).
         for name in [
             daemon_file_name(),
             "bundeck-cli".to_string(),
             "bundeck-launcher".to_string(),
             "bundeck-updater".to_string(),
+            "bundeck-virtual-deck".to_string(),
+            "bundeck-input".to_string(),
+            "bundeck-spotify-auth".to_string(),
         ] {
             let path = stage.join(name);
             if path.is_file() {
@@ -2174,6 +2182,8 @@ mod tests {
             w.start_file("bundeck-daemon", opts).unwrap();
             use std::io::Write;
             w.write_all(b"fake").unwrap();
+            w.start_file("bundeck-virtual-deck", opts).unwrap();
+            w.write_all(b"fake-vd").unwrap();
             w.start_file("web-dist/index.html", opts).unwrap();
             w.write_all(b"<html></html>").unwrap();
             w.finish().unwrap();
@@ -2182,7 +2192,19 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         extract_bundle(&zip_path, &dest).unwrap();
         assert!(dest.join("bundeck-daemon").is_file());
+        assert!(dest.join("bundeck-virtual-deck").is_file());
         assert!(dest.join("web-dist").join("index.html").is_file());
+        // Unix: extraction creates 0644; the staging permission pass
+        // must mark the supervised binaries executable (review F3).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            set_executable_permissions(&dest).unwrap();
+            for name in ["bundeck-daemon", "bundeck-virtual-deck"] {
+                let mode = std::fs::metadata(dest.join(name)).unwrap().permissions().mode();
+                assert!(mode & 0o111 != 0, "{name} must be executable after staging, got mode {mode:o}");
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

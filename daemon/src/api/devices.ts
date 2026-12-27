@@ -37,6 +37,11 @@ import { revokeLanSessionByPrefix } from '../remote/lan-invites';
 import { streamDeckDriver, getDeckDriverForDevice } from '../hw-driver/streamdeck-driver';
 import { virtualDeckManager, virtualDeckEnabled } from '../hw-driver/virtual-deck-manager';
 import { keypadManager } from '../input/keypad-manager';
+import {
+  isProductVirtualDeckId,
+  parseVirtualDeckSettings,
+  virtualDeckSettingsKey,
+} from '../virtual-deck-definitions';
 
 const KINDS: DeviceKind[] = ['deck', 'phone', 'tablet', 'browser', 'keypad'];
 
@@ -246,11 +251,33 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
     } catch { /* no manager: offline except via WS */ }
     const source: 'hardware' | 'browser' | 'keypad' | 'manual' =
       hw ? 'hardware' : isKeypad ? 'keypad' : (session || d.kind === 'browser') ? 'browser' : 'manual';
+    // Product Virtual Decks (item 241): distinguishable from physical
+    // decks by id prefix (never by a physical serial); their per-device
+    // settings travel flat so the home can grey paused/offline rows.
+    const isVirtualDeck = isProductVirtualDeckId(id);
+    let virtualSettings: ReturnType<typeof parseVirtualDeckSettings> | null = null;
+    if (isVirtualDeck) {
+      try {
+        virtualSettings = parseVirtualDeckSettings(db.getSetting(virtualDeckSettingsKey(id)));
+      } catch { virtualSettings = null; }
+    }
     return {
       ...d,
       online: isOnline,
       source,
       lastSeen: session?.updated_at ?? d.updated_at ?? null,
+      ...(isVirtualDeck
+        ? {
+            virtualDeck: true,
+            virtualModel: d.model === 'plus' ? 'plus' : 'keys',
+            enabled: virtualSettings?.enabled ?? true,
+            paused: !(virtualSettings?.enabled ?? true),
+            opacityRest: virtualSettings?.opacityRest ?? 40,
+            alwaysOnTop: virtualSettings?.alwaysOnTop ?? true,
+            scale: virtualSettings?.scale ?? 'M',
+            autostart: virtualSettings?.autostart ?? false,
+          }
+        : {}),
     };
   });
   // Stable order for the UI: hardware, keypads, online, the rest (by activity).

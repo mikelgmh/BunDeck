@@ -42,6 +42,22 @@ export interface LogicalDevice {
   layout_model?: string | null
   /** Map usage("0x..")->position; the daemon stores it as JSON. */
   layout_map?: Record<string, number> | null
+  // ---- User Virtual Deck (item 241; kind 'deck', id virtual-deck-*) ----
+  virtualDeck?: boolean
+  virtualModel?: string | null
+  enabled?: boolean
+  paused?: boolean
+  opacityRest?: number
+  alwaysOnTop?: boolean
+  scale?: string | null
+  autostart?: boolean
+}
+
+/** Is this a user Virtual Deck (item 241)? Never the dev simulator
+ *  (`virtual-plus-*`, item 234) nor physical hardware. */
+export function isVirtualDeckDeviceId(deviceId: string | null | undefined): boolean {
+  const id = String(deviceId ?? '')
+  return id.startsWith('virtual-deck-') && id.length > 'virtual-deck-'.length
 }
 
 export interface DeckModel {

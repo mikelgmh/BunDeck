@@ -22,7 +22,7 @@ const MENU_UPDATE: usize = 5;
 const MENU_QUIT: usize = 6;
 
 /// Tray events towards the main thread.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum TrayEvent {
     /// Left click or "Abrir en la web": open the dashboard in the browser.
     OpenPanel,
@@ -36,6 +36,58 @@ pub enum TrayEvent {
     CheckUpdates,
     /// "Salir": stops the daemon and closes the launcher.
     Quit,
+    /// Virtual Deck submenu (item 241): spawn/show this deck now.
+    VirtualDeckShow(String),
+    /// Virtual Deck submenu: hide == stop the process (no hidden mode).
+    VirtualDeckHide(String),
+    /// Virtual Deck submenu: toggle always-on-top (persist + restart).
+    VirtualDeckToggleTop(String),
+    /// Virtual Deck submenu: quit this deck's process only.
+    VirtualDeckStop(String),
+}
+
+/// One ready-to-render Virtual Deck tray item (pure; both the Win32
+/// popup menu and the macOS menu are built from this list).
+#[derive(Debug, Clone)]
+pub struct VdTrayItem {
+    pub label: String,
+    pub checked: bool,
+    pub enabled: bool,
+    pub event: TrayEvent,
+}
+
+/// Builds the per-deck tray items from a supervisor snapshot:
+/// Show/Hide toggle, Always-on-top check, Quit (only while running).
+pub fn vd_tray_items(
+    snapshot: &[(crate::virtual_deck_supervisor::VirtualDeckDefinition, bool)],
+) -> Vec<VdTrayItem> {
+    let mut out = Vec::new();
+    for (def, running) in snapshot {
+        let show_label = crate::strings::get(if *running { "tray.vd_hide" } else { "tray.vd_show" });
+        out.push(VdTrayItem {
+            label: format!("{}: {}", def.name, show_label),
+            checked: false,
+            enabled: true,
+            event: if *running {
+                TrayEvent::VirtualDeckHide(def.id.clone())
+            } else {
+                TrayEvent::VirtualDeckShow(def.id.clone())
+            },
+        });
+        out.push(VdTrayItem {
+            label: format!("{}: {}", def.name, crate::strings::get("tray.vd_always_on_top")),
+            checked: def.always_on_top,
+            enabled: true,
+            event: TrayEvent::VirtualDeckToggleTop(def.id.clone()),
+        });
+        out.push(VdTrayItem {
+            label: format!("{}: {}", def.name, crate::strings::get("tray.vd_quit")),
+            checked: false,
+            enabled: *running,
+            event: TrayEvent::VirtualDeckStop(def.id.clone()),
+        });
+    }
+    out
 }
 
 fn menu_event(command: usize) -> Option<TrayEvent> {
@@ -267,6 +319,37 @@ mod imp {
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_RESTART, PCWSTR(restart_label.as_ptr()));
             let update_label = strings::wide("tray.check_updates");
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_UPDATE, PCWSTR(update_label.as_ptr()));
+            // Virtual Deck submenu (item 241): rebuilt on every popup
+            // from the supervisor snapshot, so Show/Hide always reflect
+            // the live processes. Command ids are local to this showing.
+            let mut vd_cmds: Vec<(usize, TrayEvent)> = Vec::new();
+            let mut vd_labels: Vec<Vec<u16>> = Vec::new();
+            let vd_title = strings::wide("tray.virtual_deck");
+            if let Ok(submenu) = CreatePopupMenu() {
+                let vd_items = super::vd_tray_items(&crate::virtual_deck_supervisor::tray_snapshot());
+                if vd_items.is_empty() {
+                    let none_label = strings::wide("tray.vd_none");
+                    let _ = AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, PCWSTR(none_label.as_ptr()));
+                    vd_labels.push(none_label);
+                } else {
+                    let mut cmd_id = 1000usize;
+                    for item in vd_items {
+                        let mut flags = MF_STRING;
+                        if item.checked {
+                            flags |= MF_CHECKED;
+                        }
+                        if !item.enabled {
+                            flags |= MF_GRAYED;
+                        }
+                        let wide_label = strings::wide(&item.label);
+                        let _ = AppendMenuW(submenu, flags, cmd_id, PCWSTR(wide_label.as_ptr()));
+                        vd_labels.push(wide_label);
+                        vd_cmds.push((cmd_id, item.event));
+                        cmd_id += 1;
+                    }
+                }
+                let _ = AppendMenuW(menu, MF_POPUP, submenu.0 as usize, PCWSTR(vd_title.as_ptr()));
+            }
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             let quit_label = strings::wide("tray.quit");
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_QUIT, PCWSTR(quit_label.as_ptr()));
@@ -287,9 +370,13 @@ mod imp {
                 None,
             );
             let _ = DestroyMenu(menu);
-            if let Some(ev) = super::menu_event(cmd.0 as usize) {
+            let cmd_id = cmd.0 as usize;
+            if let Some((_, ev)) = vd_cmds.iter().find(|(id, _)| *id == cmd_id) {
+                let _ = tx.send(ev.clone());
+            } else if let Some(ev) = super::menu_event(cmd_id) {
                 let _ = tx.send(ev);
             }
+            drop(vd_labels);
         }
     }
 
@@ -475,9 +562,19 @@ mod macos_imp {
         restart: tray_icon::menu::MenuId,
         update: tray_icon::menu::MenuId,
         quit: tray_icon::menu::MenuId,
+        /// Virtual Deck items built at startup (item 241): the macOS
+        /// menu is built once, so later-created decks appear on the
+        /// next launcher start (Windows rebuilds its popup per show).
+        vd: Vec<(tray_icon::menu::MenuId, TrayEvent)>,
     }
 
     fn dispatch(menu_id: &tray_icon::menu::MenuId, ids: &MacosIds, tx: &Sender<TrayEvent>) {
+        for (id, ev) in &ids.vd {
+            if menu_id == id {
+                let _ = tx.send(ev.clone());
+                return;
+            }
+        }
         let ev = if menu_id == &ids.open {
             TrayEvent::OpenPanel
         } else if menu_id == &ids.start {
@@ -520,6 +617,38 @@ mod macos_imp {
         menu.append(&restart).ok()?;
         menu.append(&update).ok()?;
         menu.append(&PredefinedMenuItem::separator()).ok()?;
+        // Virtual Deck submenu (item 241), snapshot at startup: macOS
+        // menus are built once (no per-popup rebuild like Win32).
+        let vd_sub = tray_icon::menu::Submenu::new(strings::get("tray.virtual_deck"), true);
+        let mut vd_ids: Vec<(tray_icon::menu::MenuId, TrayEvent)> = Vec::new();
+        let vd_snapshot: Vec<_> = crate::virtual_deck_supervisor::fetch_definitions()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| {
+                let running = crate::virtual_deck_supervisor::is_running(&d.id);
+                (d, running)
+            })
+            .collect();
+        let vd_items = super::vd_tray_items(&vd_snapshot);
+        if vd_items.is_empty() {
+            let none = MenuItem::new(strings::get("tray.vd_none"), false, None);
+            vd_sub.append(&none).ok()?;
+        } else {
+            for item in vd_items {
+                let ev = item.event.clone();
+                if item.checked {
+                    let ci = tray_icon::menu::CheckMenuItem::new(&item.label, item.enabled, true, None);
+                    vd_ids.push((ci.id().clone(), ev));
+                    vd_sub.append(&ci).ok()?;
+                } else {
+                    let mi = MenuItem::new(&item.label, item.enabled, None);
+                    vd_ids.push((mi.id().clone(), ev));
+                    vd_sub.append(&mi).ok()?;
+                }
+            }
+        }
+        menu.append(&vd_sub).ok()?;
+        menu.append(&PredefinedMenuItem::separator()).ok()?;
         menu.append(&quit).ok()?;
 
         let tray = TrayIconBuilder::new()
@@ -553,6 +682,7 @@ mod macos_imp {
             restart: restart.id().clone(),
             update: update.id().clone(),
             quit: quit.id().clone(),
+            vd: vd_ids,
         };
         std::thread::spawn(move || {
             let tray_rx = tray_icon::TrayIconEvent::receiver();
@@ -582,7 +712,8 @@ mod macos_imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{menu_event, TrayEvent};
+    use super::{menu_event, vd_tray_items, TrayEvent};
+    use crate::virtual_deck_supervisor::VirtualDeckDefinition;
 
     #[test]
     fn tray_menu_commands_map_to_the_expected_events() {
@@ -594,6 +725,43 @@ mod tests {
         assert!(matches!(menu_event(6), Some(TrayEvent::Quit)));
         assert!(menu_event(0).is_none());
         assert!(menu_event(99).is_none());
+    }
+
+    fn vd_def(id: &str, name: &str, top: bool) -> VirtualDeckDefinition {
+        VirtualDeckDefinition {
+            id: id.to_string(),
+            name: name.to_string(),
+            virtual_model: "keys".to_string(),
+            cols: 5,
+            rows: 3,
+            enabled: true,
+            autostart: false,
+            opacity_rest: 40,
+            always_on_top: top,
+            scale: "M".to_string(),
+            scale_factor: 1.0,
+            test_requested_at: None,
+            reset_requested_at: None,
+        }
+    }
+
+    #[test]
+    fn vd_tray_items_show_hide_top_quit_per_deck() {
+        let snapshot = vec![
+            (vd_def("virtual-deck-a", "Deck A", true), true),
+            (vd_def("virtual-deck-b", "Deck B", false), false),
+        ];
+        let items = vd_tray_items(&snapshot);
+        assert_eq!(items.len(), 6, "toggle + always-on-top + quit per deck");
+        // Running deck: first item hides; quit enabled; top checked.
+        assert!(matches!(items[0].event, TrayEvent::VirtualDeckHide(ref id) if id == "virtual-deck-a"));
+        assert!(items[1].checked && matches!(items[1].event, TrayEvent::VirtualDeckToggleTop(_)));
+        assert!(items[2].enabled && matches!(items[2].event, TrayEvent::VirtualDeckStop(_)));
+        // Stopped deck: first item shows; quit disabled; top unchecked.
+        assert!(matches!(items[3].event, TrayEvent::VirtualDeckShow(ref id) if id == "virtual-deck-b"));
+        assert!(!items[4].checked);
+        assert!(!items[5].enabled, "quit is meaningless while stopped");
+        assert!(vd_tray_items(&[]).is_empty());
     }
 }
 

@@ -14,6 +14,7 @@ import { bindDeviceToToken } from './remote/device-bindings';
 import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice, DECK_MODELS } from './devices';
 import { getEventBus, BUS_WS_FORWARD, busWsTopic, type EventBus } from './events/bus';
 import { resolveNavTargets, normalizeDeviceKind, type NavTargets } from './sessions';
+import { virtualDeckResetKey, virtualDeckTestKey } from './virtual-deck-definitions';
 import { generateButtonImage as generateButtonImagePure } from './hw-driver/key-image';
 import {
   generateStripSegmentImage as generateStripSegmentImagePure,
@@ -692,6 +693,13 @@ export class WebSocketManager {
         stp.sigs.delete(deviceId);
         stp.pageByDevice.delete(deviceId);
       } catch { /* noop */ }
+      // Consumption ack (item 241 review F5/F6): this hello proves the
+      // deck is up, so any pending web "Probar" / reset-position
+      // request has been acted on. Clearing the keys here stops a
+      // historical request from respawning the deck after a launcher
+      // restart (the supervisor also keeps its RAM served-set).
+      try { this.db.deleteSetting(virtualDeckTestKey(deviceId)); } catch { /* noop */ }
+      try { this.db.deleteSetting(virtualDeckResetKey(deviceId)); } catch { /* noop */ }
       this.scheduleVirtualDeckKeys(deviceId);
     }
     // Initial open: if the HW is already connected with a stale session,
@@ -768,6 +776,12 @@ export class WebSocketManager {
     if (!id || id.startsWith('tunnel:')) return false;
     try {
       if (this.db.getDevice(id)) return false;
+      // Item 241: a deleted user Virtual Deck stays deleted — a racing
+      // hello from its still-stopping binary (supervisor poll window)
+      // must not resurrect the row via auto-provision.
+      if (id.startsWith('virtual-deck-') && typeof this.db.isDeviceForgotten === 'function' && this.db.isDeviceForgotten(id)) {
+        return false;
+      }
     } catch {
       return false;
     }

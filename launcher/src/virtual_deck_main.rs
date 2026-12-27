@@ -23,14 +23,23 @@
 //! long-tap (>=500 ms) / horizontal swipe each fire once. Without a
 //! daemon every gesture is discarded, never queued.
 //!
-//! Usage: `bundeck-virtual-deck [--version] [--data-dir <path>]`
+//! Usage: `bundeck-virtual-deck [--version] [--data-dir <path>]
+//!        [--device-id <virtual-deck-...>]`
 //! Local config: `<data-dir>/virtual-deck/config.json` (stable deviceId,
-//! model, cols/rows, last logical bounds). Single instance via pidfile.
-//! Without a daemon: the window stays visible dimmed with the last images
-//! and discards clicks (never queues stale presses).
+//! model, cols/rows, last logical bounds). With `--device-id` (the
+//! launcher supervisor's per-deck spawn, item 241) the config and the
+//! single-instance pidfile move to `<data-dir>/virtual-deck/<deviceId>/`
+//! and the definition fields (name, opacityRest, alwaysOnTop, scale,
+//! enabled) are read from that file. Single instance via pidfile.
+//! Exit codes: 2 = another live instance owns this deviceId, 3 = the
+//! definition is paused (`enabled:false`). Without a daemon: the window
+//! stays visible dimmed with the last images and discards clicks
+//! (never queues stale presses).
 //!
-//! Opt-in/manual start in this phase; launcher supervision arrives in
-//! item 241.
+//! Supervised by the launcher (`virtual_deck_supervisor.rs`): one
+//! process per definition, Hide == stop (no hidden mode), Show ==
+//! spawn. A targeted `virtualdeck.test` message flashes the keys in
+//! sequence (web "Probar" while online).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -53,8 +62,6 @@ const VERSION: &str = match option_env!("BUNDECK_VERSION") {
 };
 /// Source of the presses this binary executes (REST context).
 const PRESS_SOURCE: &str = "bundeck-virtual-deck";
-/// Rest opacity (item 239: constant for now; settings in 241).
-const REST_OPACITY: f32 = 0.4;
 const KEY_PX: f32 = 72.0;
 const GAP_PX: f32 = 8.0;
 const PAD_PX: f32 = 8.0;
@@ -89,8 +96,48 @@ pub const DIAL_TRACKER_BASE: u32 = 10000;
 /// Minimum frame interval while inactive (chase the spike's idle CPU:
 /// 1.9% of one core; the fade uses time-based steps).
 const INACTIVE_FRAME_INTERVAL_MS: u64 = 500;
-/// Windows click-through escape-hatch poll (ms, as in the spike).
+/// Windows click-through escape-hatch poll near the window (ms, as in
+/// the spike). Far from the window the poll backs off (see below):
+/// while click-through is applied GPUI delivers no mouse events, so
+/// the poll is the only entry detector — but at 40 ms it wakes the
+/// executor 25x/s forever, which dominated idle CPU in Phase 1/2.
 const ESCAPE_POLL_MS: u64 = 40;
+/// Escape-hatch poll while the cursor is far from the window (ms).
+const ESCAPE_POLL_FAR_MS: u64 = 160;
+/// Cursor margin (px) around the window rect that still counts as
+/// "near" for the fast escape poll. A flick from beyond the margin
+/// can delay hover-in by up to one far poll (160 ms) — the same
+/// dead-zone class the spike measured at 40 ms, accepted for idle CPU.
+const ESCAPE_NEAR_MARGIN_PX: i32 = 96;
+/// Adaptive poll delay for the escape hatch (pure; item 241).
+pub fn escape_poll_delay_ms(near: bool) -> u64 {
+    if near { ESCAPE_POLL_MS } else { ESCAPE_POLL_FAR_MS }
+}
+
+/// Is a point inside a rect expanded by `margin` px on every side?
+/// (pure; used by the Windows escape hatch, testable headless)
+pub fn point_within_expanded(x: i32, y: i32, left: i32, top: i32, right: i32, bottom: i32, margin: i32) -> bool {
+    x >= left - margin && x < right + margin && y >= top - margin && y < bottom + margin
+}
+
+/// Main tick cadence while a press/gesture/test is in flight (ms):
+/// tracker timers (long 500 ms, deferred short) need this granularity.
+pub const TICK_ACTIVE_MS: u64 = 50;
+/// Main tick cadence at rest (ms): with nothing pending, the 100 ms
+/// fixed tick only woke the executor 10x/s to find an empty WS queue.
+/// 250 ms caps the added key-image/navigate latency at rest while
+/// cutting idle wakes ~2.5x (item 241 idle lever; fade/coalescing in
+/// the daemon are untouched).
+pub const TICK_IDLE_MS: u64 = 250;
+
+/// Tick delay for the next loop iteration (pure; item 241).
+pub fn tick_delay_ms(has_pending: bool, gesture_active: bool, test_active: bool) -> u64 {
+    if has_pending || gesture_active || test_active {
+        TICK_ACTIVE_MS
+    } else {
+        TICK_IDLE_MS
+    }
+}
 
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
@@ -184,6 +231,14 @@ impl PressTracker {
 
     fn triggers(&self, key: u32) -> KeyTriggers {
         self.triggers.get(&key).copied().unwrap_or_default()
+    }
+
+    /// Any armed timer (held key or deferred short) still pending?
+    /// Drives the adaptive tick cadence (item 241 idle lever).
+    pub fn has_pending(&self) -> bool {
+        self.keys
+            .values()
+            .any(|t| t.down_at.is_some() || t.pending_fire_at.is_some())
     }
 
     /// Press down: immediate touch-start (if the key emits it) and armed
@@ -292,6 +347,29 @@ pub struct LocalConfig {
     pub bounds: Option<(f32, f32, f32, f32)>, // x, y, w, h (logical pixels)
     pub display_uuid: Option<String>,
     pub clickthrough_escape: bool,
+    // ---- User definition fields (item 241; written by the launcher
+    // supervisor from the daemon definition before each spawn) ----
+    /// Display name sent in the WS `hello` (defaults to "Virtual Deck").
+    pub name: Option<String>,
+    /// Rest opacity in percent (15..90, default 40).
+    pub opacity_rest: u32,
+    /// Always-on-top while visible (default true). False -> plain
+    /// window kind on every OS (applied at window creation).
+    pub always_on_top: bool,
+    /// Scale step S/M/L and its multiplier (0.75 / 1.0 / 1.25).
+    pub scale: String,
+    pub scale_factor: f32,
+    /// False = paused definition: the binary exits with code 3.
+    pub enabled: bool,
+}
+
+/// Scale step -> multiplier (mirror of the daemon's table).
+pub fn scale_factor_for_step(scale: &str) -> f32 {
+    match scale.trim().to_uppercase().as_str() {
+        "S" => 0.75,
+        "L" => 1.25,
+        _ => 1.0,
+    }
 }
 
 impl Default for LocalConfig {
@@ -304,6 +382,12 @@ impl Default for LocalConfig {
             bounds: None,
             display_uuid: None,
             clickthrough_escape: true,
+            name: None,
+            opacity_rest: 40,
+            always_on_top: true,
+            scale: "M".to_string(),
+            scale_factor: 1.0,
+            enabled: true,
         }
     }
 }
@@ -311,6 +395,22 @@ impl Default for LocalConfig {
 impl LocalConfig {
     pub fn is_plus(&self) -> bool {
         self.model.as_deref() == Some("plus")
+    }
+
+    /// Rest opacity as a 0..1 factor (definition percent 15..90).
+    pub fn rest_opacity(&self) -> f32 {
+        (self.opacity_rest.clamp(15, 90) as f32) / 100.0
+    }
+
+    /// Display px -> unscaled logical px (all hit-testing happens in
+    /// unscaled space; the render multiplies every size by the factor).
+    pub fn unscale(&self, x: f32, y: f32) -> (f32, f32) {
+        let s = if self.scale_factor.is_finite() && self.scale_factor > 0.01 {
+            self.scale_factor
+        } else {
+            1.0
+        };
+        (x / s, y / s)
     }
 }
 
@@ -394,6 +494,39 @@ pub fn load_config(path: &Path) -> LocalConfig {
     if let Some(e) = v.get("clickthroughEscape").and_then(|x| x.as_bool()) {
         cfg.clickthrough_escape = e;
     }
+    // ---- Item 241 definition fields (tolerant reads, daemon clamps) ----
+    if let Some(n) = v.get("name").and_then(|x| x.as_str()) {
+        let n = n.trim();
+        if !n.is_empty() {
+            cfg.name = Some(n.to_string());
+        }
+    }
+    if let Some(o) = v.get("opacityRest").and_then(|x| x.as_f64()) {
+        if o.is_finite() {
+            cfg.opacity_rest = o.round().clamp(15.0, 90.0) as u32;
+        }
+    }
+    if let Some(t) = v.get("alwaysOnTop").and_then(|x| x.as_bool()) {
+        cfg.always_on_top = t;
+    }
+    if let Some(s) = v.get("scale").and_then(|x| x.as_str()) {
+        let up = s.trim().to_uppercase();
+        if up == "S" || up == "M" || up == "L" {
+            cfg.scale = up.clone();
+            cfg.scale_factor = scale_factor_for_step(&up);
+        }
+    }
+    if let Some(f) = v.get("scaleFactor").and_then(|x| x.as_f64()) {
+        // Explicit factor wins only when no valid step was present.
+        if cfg.scale == "M" && f.is_finite() && (0.5..=2.0).contains(&f) {
+            cfg.scale_factor = f as f32;
+        }
+    }
+    if let Some(e) = v.get("enabled").and_then(|x| x.as_bool()) {
+        cfg.enabled = e;
+    } else if let Some(p) = v.get("paused").and_then(|x| x.as_bool()) {
+        cfg.enabled = !p;
+    }
     cfg
 }
 
@@ -409,6 +542,11 @@ pub fn save_config(path: &Path, cfg: &LocalConfig) {
         "bounds": bounds,
         "displayUuid": cfg.display_uuid,
         "clickthroughEscape": cfg.clickthrough_escape,
+        "name": cfg.name,
+        "opacityRest": cfg.opacity_rest,
+        "alwaysOnTop": cfg.always_on_top,
+        "scale": cfg.scale,
+        "enabled": cfg.enabled,
     });
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -526,6 +664,14 @@ pub fn window_size_for(model: Option<&str>, cols: u32, rows: u32) -> (f32, f32) 
     } else {
         window_size(cols, rows)
     }
+}
+
+/// Window size at a UI scale factor (item 241: S/M/L multiply the
+/// whole unscaled geometry; hit-testing unscales pointer coords).
+pub fn window_size_for_scaled(model: Option<&str>, cols: u32, rows: u32, factor: f32) -> (f32, f32) {
+    let f = if factor.is_finite() && factor > 0.01 { factor } else { 1.0 };
+    let (w, h) = window_size_for(model, cols, rows);
+    (w * f, h * f)
 }
 
 /// Top-left corner (window-local logical px) of the Plus strip row.
@@ -689,8 +835,14 @@ pub fn is_wayland_display(v: Option<&str>) -> bool {
     matches!(v, Some(s) if !s.trim().is_empty())
 }
 
-/// Window kind per OS (item 238 spike decisions).
-fn window_kind() -> WindowKind {
+/// Window kind per OS (item 238 spike decisions). With
+/// `always_on_top == false` (item 241 setting) the deck is a plain
+/// window on every OS; GPUI fixes the kind at creation, so toggling
+/// it requires a process restart (the supervisor does exactly that).
+pub fn window_kind_for(always_on_top: bool) -> WindowKind {
+    if !always_on_top {
+        return WindowKind::Normal;
+    }
     #[cfg(windows)]
     {
         WindowKind::PopUp // WS_EX_TOPMOST real (Floating NO es topmost en Win)
@@ -1206,7 +1358,7 @@ pub fn build_hello_payload(cfg: &LocalConfig) -> serde_json::Value {
     let mut payload = serde_json::json!({
         "deviceId": cfg.device_id,
         "kind": "virtual-deck",
-        "name": "Virtual Deck",
+        "name": cfg.name.as_deref().unwrap_or("Virtual Deck"),
         "cols": cols,
         "rows": rows,
     });
@@ -1503,6 +1655,20 @@ mod win_clickthrough {
         p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
     }
 
+    /// Cursor inside the window rect expanded by `margin` px (the
+    /// fast-poll zone of the adaptive escape hatch, item 241).
+    pub fn cursor_within_expanded(hwnd: HWND, margin: i32) -> bool {
+        let mut p = POINT::default();
+        if unsafe { GetCursorPos(&mut p) }.is_err() {
+            return false;
+        }
+        let mut r = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut r) }.is_err() {
+            return false;
+        }
+        crate::point_within_expanded(p.x, p.y, r.left, r.top, r.right, r.bottom, margin)
+    }
+
     fn apply(hwnd: HWND, ex: WINDOW_EX_STYLE) {
         unsafe {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex.0 as isize);
@@ -1575,6 +1741,9 @@ struct VirtualDeck {
     animating: bool,
     last_frame_at: Instant,
     first_render: bool,
+    /// Web "Probar" flash (item 241): when set, keys cycle-highlight
+    /// for ~2.4 s (render-derived index; expires in the tick).
+    test_started_at: Option<Instant>,
     ws_rx: Receiver<WsEvent>,
     last_bounds: Option<Bounds<Pixels>>,
     last_save_at: Instant,
@@ -1600,6 +1769,7 @@ impl VirtualDeck {
         std::thread::spawn(move || ws_thread(tx, ws_cfg));
         #[cfg(windows)]
         let hwnd = window_hwnd(window);
+        let rest_opacity = cfg.rest_opacity();
         let mut this = Self {
             focus_handle: cx.focus_handle(),
             cfg,
@@ -1619,11 +1789,12 @@ impl VirtualDeck {
             tracker: PressTracker::new(500, 350),
             pressed_key: None,
             hovered: false,
-            opacity: REST_OPACITY,
-            target_opacity: REST_OPACITY,
+            opacity: rest_opacity,
+            target_opacity: rest_opacity,
             animating: false,
             last_frame_at: Instant::now(),
             first_render: true,
+            test_started_at: None,
             ws_rx: rx,
             last_bounds: None,
             last_save_at: Instant::now(),
@@ -1638,18 +1809,18 @@ impl VirtualDeck {
             _escape_poll: None,
         };
         // Periodic tick: drains the WS and expires tracker timers.
+        // Adaptive cadence (item 241 idle lever): 50 ms while any
+        // timer/gesture/test is in flight, 250 ms at rest. The fade
+        // runs on request_animation_frame, not on this tick.
         this._tick = Some(cx.spawn({
             async move |this, cx| {
                 let bg = cx.background_executor().clone();
+                let mut delay = TICK_ACTIVE_MS;
                 loop {
-                    // 100 ms: tracker timers expire with ≤100 ms error in
-                    // exchange for waking half as often as at 50 ms (idle CPU).
-                    bg.timer(Duration::from_millis(100)).await;
-                    let alive = this
-                        .update(cx, |this, cx| this.on_tick(cx))
-                        .is_ok();
-                    if !alive {
-                        break;
+                    bg.timer(Duration::from_millis(delay)).await;
+                    match this.update(cx, |this, cx| this.on_tick(cx)) {
+                        Ok(next) => delay = next,
+                        Err(_) => break,
                     }
                 }
             }
@@ -1665,13 +1836,12 @@ impl VirtualDeck {
             this._escape_poll = Some(cx.spawn({
                 async move |this, cx| {
                     let bg = cx.background_executor().clone();
+                    let mut delay = ESCAPE_POLL_MS;
                     loop {
-                        bg.timer(Duration::from_millis(ESCAPE_POLL_MS)).await;
-                        let alive = this
-                            .update(cx, |this, cx| this.on_escape_poll_tick(cx))
-                            .is_ok();
-                        if !alive {
-                            break;
+                        bg.timer(Duration::from_millis(delay)).await;
+                        match this.update(cx, |this, cx| this.on_escape_poll_tick(cx)) {
+                            Ok(next) => delay = next,
+                            Err(_) => break,
                         }
                     }
                 }
@@ -1684,32 +1854,48 @@ impl VirtualDeck {
         this
     }
 
+    /// Adaptive escape poll (item 241): returns the delay until the
+    /// next poll — 40 ms while the cursor is inside/near the window
+    /// rect, 160 ms far away (entry dead-zone grows by ≤160 ms on a
+    /// flick from far away; the fade itself is unchanged).
     #[cfg(windows)]
-    fn on_escape_poll_tick(&mut self, cx: &mut Context<Self>) {
-        let Some(h) = self.hwnd else { return };
-        let inside = win_clickthrough::cursor_inside(win_clickthrough::hwnd_from(h as *mut _));
+    fn on_escape_poll_tick(&mut self, cx: &mut Context<Self>) -> u64 {
+        let Some(h) = self.hwnd else { return ESCAPE_POLL_FAR_MS };
+        let hwnd = win_clickthrough::hwnd_from(h as *mut _);
+        let inside = win_clickthrough::cursor_inside(hwnd);
+        let near = inside || win_clickthrough::cursor_within_expanded(hwnd, ESCAPE_NEAR_MARGIN_PX);
         if inside && self.ct_applied {
-            win_clickthrough::set_clickthrough(win_clickthrough::hwnd_from(h as *mut _), false);
+            win_clickthrough::set_clickthrough(hwnd, false);
             self.ct_applied = false;
             self.set_hover(true, cx);
         } else if !inside && !self.ct_applied {
-            win_clickthrough::set_clickthrough(win_clickthrough::hwnd_from(h as *mut _), true);
+            win_clickthrough::set_clickthrough(hwnd, true);
             self.ct_applied = true;
             self.set_hover(false, cx);
         }
+        escape_poll_delay_ms(near)
     }
 
     fn set_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
         if self.hovered != hovered {
             self.hovered = hovered;
-            self.target_opacity = if hovered { 1.0 } else { REST_OPACITY };
+            self.target_opacity = if hovered { 1.0 } else { self.cfg.rest_opacity() };
             self.animating = true;
             self.last_frame_at = Instant::now();
             cx.notify();
         }
     }
 
-    fn on_tick(&mut self, cx: &mut Context<Self>) {
+    /// Next tick delay from live state (adaptive cadence, item 241).
+    fn next_tick_delay(&self) -> u64 {
+        tick_delay_ms(
+            self.tracker.has_pending(),
+            self.strip_tracker.is_active() || self.dial_drag.is_some() || self.dial_center_down.is_some(),
+            self.test_started_at.is_some(),
+        )
+    }
+
+    fn on_tick(&mut self, cx: &mut Context<Self>) -> u64 {
         let mut changed = false;
         while let Ok(ev) = self.ws_rx.try_recv() {
             changed = true;
@@ -1743,9 +1929,18 @@ impl VirtualDeck {
             }
             changed = true;
         }
+        // "Probar" flash expiry (~2.4 s): renders step from the tick
+        // while active, so the highlight visibly cycles and then clears.
+        if let Some(started) = self.test_started_at {
+            if started.elapsed() > Duration::from_millis(2400) {
+                self.test_started_at = None;
+            }
+            changed = true;
+        }
         if changed {
             cx.notify();
         }
+        self.next_tick_delay()
     }
 
     fn targeted_for_me(&self, payload: &serde_json::Value) -> bool {
@@ -1805,6 +2000,14 @@ impl VirtualDeck {
                 Ok(update) => self.apply_strip(update),
                 Err(e) => log(&format!("virtualdeck.strip ignored: {e}")),
             },
+            // Web "Probar" while online (item 241): cycle-highlight the
+            // keys for ~2.4 s so the user sees the window respond.
+            "virtualdeck.test" => {
+                if self.targeted_for_me(payload) {
+                    self.test_started_at = Some(Instant::now());
+                    log("virtualdeck.test: flash started");
+                }
+            }
             "error" => {
                 if let Some(m) = payload.get("message").and_then(|x| x.as_str()) {
                     log(&format!("daemon error: {m}"));
@@ -1973,6 +2176,7 @@ impl VirtualDeck {
         if !self.connected {
             return; // offline: gestures discarded like key presses
         }
+        let (x, y) = self.cfg.unscale(x, y);
         match dial_zone_at(x, y) {
             Some(DialZone::StepMinus(idx)) => self.execute_dial_ticks(idx, -1),
             Some(DialZone::StepPlus(idx)) => self.execute_dial_ticks(idx, 1),
@@ -1995,6 +2199,7 @@ impl VirtualDeck {
         if !self.connected {
             return;
         }
+        let (x, y) = self.cfg.unscale(x, y);
         if let Some((_, pos)) = strip_segment_at_display(x, y) {
             self.strip_tracker.down(pos, self.now_ms());
         }
@@ -2004,6 +2209,7 @@ impl VirtualDeck {
     /// bubble to the root, so this may run twice per event — drag deltas
     /// and positions are idempotent under duplicate delivery).
     fn on_pointer_move(&mut self, x: f32, y: f32) {
+        let (x, y) = self.cfg.unscale(x, y);
         if self.cfg.is_plus() {
             self.hovered_dial = dial_index_at(x, y);
         }
@@ -2025,6 +2231,7 @@ impl VirtualDeck {
     }
 
     fn on_pointer_up(&mut self, x: f32, y: f32) {
+        let (x, y) = self.cfg.unscale(x, y);
         if let Some(idx) = self.dial_center_down.take() {
             let events = self.tracker.up(DIAL_TRACKER_BASE + idx, self.now_ms());
             self.execute_events(events);
@@ -2146,6 +2353,17 @@ impl Render for VirtualDeck {
         }
         self.last_bounds = Some(b);
 
+        // UI scale (item 241): every rendered size multiplies by the
+        // factor; hit-testing unscales back (LocalConfig::unscale).
+        let s = if self.cfg.scale_factor.is_finite() && self.cfg.scale_factor > 0.01 {
+            self.cfg.scale_factor
+        } else {
+            1.0
+        };
+        let gap_px = GAP_PX * s;
+        let pad_px = PAD_PX * s;
+        let grab_h_px = GRAB_H_PX * s;
+
         // Linux/X11 (UNVERIFIED without hardware): input region set to the
         // cells when not hovered; full region on entry. Wayland: the API
         // also exists, but it is untouched in this phase (plain toplevel).
@@ -2157,15 +2375,15 @@ impl Render for VirtualDeck {
                 self.region_applied = want_region;
                 if want_region {
                     let cells = if self.cfg.is_plus() {
-                        linux_input_cells_plus(b.size.width.as_f32())
+                        linux_input_cells_plus(b.size.width.as_f32() / s)
                     } else {
-                        linux_input_cells(self.cfg.cols, self.cfg.rows, b.size.width.as_f32())
+                        linux_input_cells(self.cfg.cols, self.cfg.rows, b.size.width.as_f32() / s)
                     };
                     let region: Vec<Bounds<Pixels>> = cells
                         .iter()
                         .map(|(x, y, w, h)| Bounds {
-                            origin: point(px(*x), px(*y)),
-                            size: size(px(*w), px(*h)),
+                            origin: point(px(*x * s), px(*y * s)),
+                            size: size(px(*w * s), px(*h * s)),
                         })
                         .collect();
                     window.set_input_region(Some(&region));
@@ -2176,10 +2394,14 @@ impl Render for VirtualDeck {
         }
 
         let (cols, rows) = effective_cols_rows(self.cfg.model.as_deref(), self.cfg.cols.max(1), self.cfg.rows.max(1));
-        let key_px = if self.cfg.is_plus() { PLUS_KEY_PX } else { KEY_PX };
+        let key_px = (if self.cfg.is_plus() { PLUS_KEY_PX } else { KEY_PX }) * s;
+        // "Probar" flash index (item 241): cycles every 300 ms.
+        let test_idx: Option<u32> = self.test_started_at.map(|started| {
+            ((started.elapsed().as_millis() / 300) as u32) % (cols * rows).max(1)
+        });
         let mut grid_rows: Vec<gpui::Div> = Vec::new();
         for r in 0..rows {
-            let mut row = div().flex().flex_row().gap(px(GAP_PX));
+            let mut row = div().flex().flex_row().gap(px(gap_px));
             for c in 0..cols {
                 let idx = r * cols + c;
                 let state = self.keys.get(&idx);
@@ -2206,14 +2428,16 @@ impl Render for VirtualDeck {
                             cx.notify();
                         }),
                     );
-                cell = match state.and_then(|s| s.image.clone()) {
+                let flashed = test_idx == Some(idx);
+                cell = match state.and_then(|st| st.image.clone()) {
                     Some(image) => cell.child(
                         img(ImageSource::Render(image))
                             .w(px(key_px))
                             .h(px(key_px))
-                            .flex_none(),
+                            .flex_none()
+                            .opacity(if flashed { 0.55 } else { 1.0 }),
                     ),
-                    None => cell.bg(rgb(0x2d3036)),
+                    None => cell.bg(if flashed { rgb(0xb58900) } else { rgb(0x2d3036) }),
                 };
                 row = row.child(cell);
             }
@@ -2227,7 +2451,7 @@ impl Render for VirtualDeck {
                 .id("strip")
                 .flex()
                 .flex_row()
-                .gap(px(GAP_PX))
+                .gap(px(gap_px))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _w, _cx| {
@@ -2246,15 +2470,15 @@ impl Render for VirtualDeck {
                 );
             for i in 0..PLUS_NUM_ENCODERS {
                 let mut seg = div()
-                    .w(px(PLUS_SEG_W_PX))
-                    .h(px(PLUS_SEG_H_PX))
+                    .w(px(PLUS_SEG_W_PX * s))
+                    .h(px(PLUS_SEG_H_PX * s))
                     .flex_none()
                     .rounded_md();
                 seg = match self.strip_images.get(&i) {
                     Some(image) => seg.child(
                         img(ImageSource::Render(image.clone()))
-                            .w(px(PLUS_SEG_W_PX))
-                            .h(px(PLUS_SEG_H_PX))
+                            .w(px(PLUS_SEG_W_PX * s))
+                            .h(px(PLUS_SEG_H_PX * s))
                             .flex_none(),
                     ),
                     None => seg.bg(rgb(0x10131a)),
@@ -2267,8 +2491,8 @@ impl Render for VirtualDeck {
                 .id("dials")
                 .flex()
                 .flex_row()
-                .gap(px(GAP_PX))
-                .h(px(DIAL_ROW_H_PX))
+                .gap(px(gap_px))
+                .h(px(DIAL_ROW_H_PX * s))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
@@ -2287,7 +2511,8 @@ impl Render for VirtualDeck {
                     }),
                 )
                 .on_scroll(cx.listener(|this, ev: &ScrollEvent, _w, cx| {
-                    if let Some(idx) = dial_index_at(ev.position.x.as_f32(), ev.position.y.as_f32()) {
+                    let (ux, uy) = this.cfg.unscale(ev.position.x.as_f32(), ev.position.y.as_f32());
+                    if let Some(idx) = dial_index_at(ux, uy) {
                         this.on_dial_wheel(idx, ev);
                     }
                     cx.notify();
@@ -2297,16 +2522,16 @@ impl Render for VirtualDeck {
                 let mut cell = div()
                     .id(("dial", idx))
                     .relative()
-                    .w(px(PLUS_KEY_PX))
-                    .h(px(DIAL_ROW_H_PX))
+                    .w(px(key_px))
+                    .h(px(DIAL_ROW_H_PX * s))
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         div()
-                            .w(px(DIAL_CIRCLE_PX))
-                            .h(px(DIAL_CIRCLE_PX))
+                            .w(px(DIAL_CIRCLE_PX * s))
+                            .h(px(DIAL_CIRCLE_PX * s))
                             .rounded_full()
                             .bg(if pressed { rgb(0x454b54) } else { rgb(0x2d3036) })
                             .flex()
@@ -2314,21 +2539,21 @@ impl Render for VirtualDeck {
                             .justify_center()
                             .child(
                                 div()
-                                    .w(px(28.0))
-                                    .h(px(28.0))
+                                    .w(px(28.0 * s))
+                                    .h(px(28.0 * s))
                                     .rounded_full()
                                     .bg(rgb(0x1a1d22)),
                             ),
                     );
                 if self.hovered_dial == Some(idx) {
-                    let btn_top = (DIAL_ROW_H_PX - STEP_BTN_H_PX) / 2.0;
+                    let btn_top = (DIAL_ROW_H_PX - STEP_BTN_H_PX) / 2.0 * s;
                     let step = |left: f32, label: &'static str| {
                         div()
                             .absolute()
                             .left(px(left))
                             .top(px(btn_top))
-                            .w(px(STEP_BTN_W_PX))
-                            .h(px(STEP_BTN_H_PX))
+                            .w(px(STEP_BTN_W_PX * s))
+                            .h(px(STEP_BTN_H_PX * s))
                             .rounded_md()
                             .bg(rgb(0x3a3f47))
                             .text_color(rgb(0xffffff))
@@ -2339,14 +2564,14 @@ impl Render for VirtualDeck {
                             .child(label)
                     };
                     cell = cell
-                        .child(step(2.0, "-"))
-                        .child(step(PLUS_KEY_PX - STEP_BTN_W_PX - 2.0, "+"));
+                        .child(step(2.0 * s, "-"))
+                        .child(step(key_px - STEP_BTN_W_PX * s - 2.0 * s, "+"));
                 }
                 dial_row = dial_row.child(cell);
             }
             sections.push(dial_row.into_any_element());
         }
-        sections.push(div().flex().flex_col().gap(px(GAP_PX)).children(grid_rows).into_any_element());
+        sections.push(div().flex().flex_col().gap(px(gap_px)).children(grid_rows).into_any_element());
 
         let status: SharedString = if self.connected {
             if self.cfg.is_plus() { "BunDeck Virtual Deck Plus".into() } else { "BunDeck Virtual Deck".into() }
@@ -2394,7 +2619,7 @@ impl Render for VirtualDeck {
                     .child(
                         div()
                             .id("grab")
-                            .h(px(GRAB_H_PX))
+                            .h(px(grab_h_px))
                             .w_full()
                             .bg(rgb(0x222222))
                             .text_color(rgb(0xffffff))
@@ -2416,8 +2641,8 @@ impl Render for VirtualDeck {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(GAP_PX))
-                            .p(px(PAD_PX))
+                            .gap(px(gap_px))
+                            .p(px(pad_px))
                             .children(sections),
                     ),
             )
@@ -2428,36 +2653,75 @@ impl Render for VirtualDeck {
 // main
 // ---------------------------------------------------------------------------
 
-fn parse_cli() -> (bool, Option<String>) {
-    let mut want_version = false;
-    let mut data_dir: Option<String> = None;
-    let args: Vec<String> = std::env::args().collect();
+/// Parsed CLI (pure over an args slice; item 241 adds `--device-id`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CliArgs {
+    pub want_version: bool,
+    pub data_dir: Option<String>,
+    pub device_id: Option<String>,
+}
+
+pub fn parse_args(args: &[String]) -> CliArgs {
+    let mut out = CliArgs::default();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--version" | "-V" => want_version = true,
+            "--version" | "-V" => out.want_version = true,
             "--data-dir" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
-                    data_dir = Some(v.clone());
+                    out.data_dir = Some(v.clone());
                 }
             }
-            other => log(&format!("WARN unknown argument {other}")),
+            "--device-id" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    out.device_id = Some(v.clone());
+                }
+            }
+            other => {
+                if let Some(v) = other.strip_prefix("--device-id=") {
+                    out.device_id = Some(v.to_string());
+                } else if let Some(v) = other.strip_prefix("--data-dir=") {
+                    out.data_dir = Some(v.to_string());
+                } else {
+                    log(&format!("WARN unknown argument {other}"));
+                }
+            }
         }
         i += 1;
     }
-    (want_version, data_dir)
+    out
+}
+
+/// Config/pidfile directory: legacy single deck vs per-device
+/// (item 241 supervisor spawns with `--device-id`). Pure.
+pub fn config_dir_for(data_dir: &Path, device_id: Option<&str>) -> PathBuf {
+    match device_id {
+        Some(id) if valid_device_id(id) => data_dir.join("virtual-deck").join(id),
+        _ => data_dir.join("virtual-deck"),
+    }
+}
+
+fn parse_cli() -> CliArgs {
+    parse_args(&std::env::args().collect::<Vec<String>>())
 }
 
 fn main() {
     let _ = T0.set(Instant::now());
-    let (want_version, cli_data_dir) = parse_cli();
-    if want_version {
+    let cli = parse_cli();
+    if cli.want_version {
         println!("bundeck-virtual-deck {VERSION}");
         return;
     }
-    let data_dir = resolve_data_dir(cli_data_dir.as_deref());
-    let cfg_dir = data_dir.join("virtual-deck");
+    if let Some(id) = cli.device_id.as_deref() {
+        if !valid_device_id(id) {
+            eprintln!("bundeck-virtual-deck: invalid --device-id {id:?} (expected virtual-deck-<id>); exiting");
+            std::process::exit(2);
+        }
+    }
+    let data_dir = resolve_data_dir(cli.data_dir.as_deref());
+    let cfg_dir = config_dir_for(&data_dir, cli.device_id.as_deref());
     // Single instance per deviceId (pidfile): a second start warns and exits.
     let _guard = match InstanceGuard::acquire(&cfg_dir) {
         Ok(g) => g,
@@ -2467,18 +2731,33 @@ fn main() {
         }
     };
     let cfg_path = cfg_dir.join("config.json");
-    let cfg = load_config(&cfg_path);
+    let mut cfg = load_config(&cfg_path);
+    // The supervisor's --device-id wins over the file identity (a fresh
+    // per-device dir starts from generated defaults, then this pins it).
+    if let Some(id) = cli.device_id.as_deref() {
+        cfg.device_id = id.to_string();
+    }
     // Persist the generated deviceId right away (stable across restarts).
     save_config(&cfg_path, &cfg);
-    let (win_w, win_h) = window_size_for(cfg.model.as_deref(), cfg.cols, cfg.rows);
+    if !cfg.enabled {
+        eprintln!(
+            "bundeck-virtual-deck {} is disabled in its definition (enabled=false); exiting",
+            cfg.device_id
+        );
+        std::process::exit(3);
+    }
+    let (win_w, win_h) = window_size_for_scaled(cfg.model.as_deref(), cfg.cols, cfg.rows, cfg.scale_factor);
     log(&format!(
-        "startup deviceId={} model={} cols={} rows={} kind={:?} escape_windows={} data_dir={}",
+        "startup deviceId={} model={} cols={} rows={} kind={:?} escape_windows={} opacity_rest={} scale={} top={} data_dir={}",
         cfg.device_id,
         cfg.model.as_deref().unwrap_or("keys-only"),
         cfg.cols,
         cfg.rows,
-        window_kind(),
+        window_kind_for(cfg.always_on_top),
         cfg.clickthrough_escape,
+        cfg.opacity_rest,
+        cfg.scale,
+        cfg.always_on_top,
         data_dir.display()
     ));
 
@@ -2509,7 +2788,7 @@ fn main() {
         let display_id = cfg_app.display_uuid.as_ref().and_then(|want| {
             displays.iter().find(|d| d.uuid().ok().map(|u| u.to_string()) == Some(want.clone())).map(|d| d.id())
         });
-        let kind = window_kind();
+        let kind = window_kind_for(cfg_app.always_on_top);
         let cfg_move = cfg_app.clone();
         let path_move = cfg_path_app.clone();
         cx.open_window(
@@ -2983,5 +3262,120 @@ mod tests {
         assert!(t.poll(1000).is_empty());
         let off = dial_triggers_from_list(&["cw".to_string()]);
         assert!(!off.double && !off.triple);
+    }
+
+    // ---- Item 241: definitions, scale, adaptive idle cadences ----
+
+    #[test]
+    fn config_definition_fields_roundtrip_and_clamp() {
+        let dir = std::env::temp_dir().join(format!("bundeck-vd241-test-{}", std::process::id()));
+        let path = dir.join("config.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"virtual-deck-x241","name":"Oficina","opacityRest":140,"alwaysOnTop":false,"scale":"l","enabled":false}"#,
+        )
+        .unwrap();
+        let cfg = load_config(&path);
+        assert_eq!(cfg.name.as_deref(), Some("Oficina"));
+        assert_eq!(cfg.opacity_rest, 90, "opacity clamped to the 15..90 range");
+        assert!(!cfg.always_on_top);
+        assert_eq!(cfg.scale, "L");
+        assert!((cfg.scale_factor - 1.25).abs() < 0.001);
+        assert!(!cfg.enabled);
+        assert!((cfg.rest_opacity() - 0.9).abs() < 0.001);
+        save_config(&path, &cfg);
+        let again = load_config(&path);
+        assert_eq!(again.name.as_deref(), Some("Oficina"));
+        assert_eq!(again.opacity_rest, 90);
+        assert!(!again.enabled);
+        // Paused inverse also reads as disabled.
+        std::fs::write(&path, r#"{"deviceId":"virtual-deck-x241","paused":true}"#).unwrap();
+        assert!(!load_config(&path).enabled);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scale_factors_and_unscale_mapping() {
+        assert_eq!(scale_factor_for_step("S"), 0.75);
+        assert_eq!(scale_factor_for_step("M"), 1.0);
+        assert_eq!(scale_factor_for_step("L"), 1.25);
+        assert_eq!(scale_factor_for_step("bogus"), 1.0);
+        let mut cfg = LocalConfig::default();
+        cfg.scale_factor = 0.75;
+        assert_eq!(cfg.unscale(150.0, 75.0), (200.0, 100.0));
+        cfg.scale_factor = 1.25;
+        assert_eq!(cfg.unscale(250.0, 125.0), (200.0, 100.0));
+        // Scaled window size is the unscaled size times the factor.
+        let (w, h) = window_size_for_scaled(None, 5, 3, 1.25);
+        assert!((w - 510.0).abs() < 0.01 && (h - 347.5).abs() < 0.01);
+        let (pw, ph) = window_size_for_scaled(Some("plus"), 4, 2, 0.75);
+        assert!((pw - 390.0).abs() < 0.01 && (ph - 346.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn adaptive_tick_and_escape_delays() {
+        assert_eq!(tick_delay_ms(false, false, false), TICK_IDLE_MS);
+        assert_eq!(tick_delay_ms(true, false, false), TICK_ACTIVE_MS);
+        assert_eq!(tick_delay_ms(false, true, false), TICK_ACTIVE_MS);
+        assert_eq!(tick_delay_ms(false, false, true), TICK_ACTIVE_MS);
+        assert_eq!(escape_poll_delay_ms(true), 40);
+        assert_eq!(escape_poll_delay_ms(false), 160);
+        // Pending-tracker detection drives the active cadence.
+        let mut t = PressTracker::new(500, 350);
+        assert!(!t.has_pending());
+        t.set_triggers(0, trigs(&["short", "double"]));
+        t.down(0, 0);
+        t.up(0, 100);
+        assert!(t.has_pending(), "deferred short keeps the fast tick");
+        t.poll(1000);
+        assert!(!t.has_pending());
+    }
+
+    #[test]
+    fn point_within_expanded_margin() {
+        // Rect (100,100)-(300,200), margin 96: near zone starts at (4,4).
+        assert!(point_within_expanded(100, 100, 100, 100, 300, 200, 96));
+        assert!(point_within_expanded(4, 4, 100, 100, 300, 200, 96));
+        assert!(point_within_expanded(395, 295, 100, 100, 300, 200, 96));
+        assert!(!point_within_expanded(3, 100, 100, 100, 300, 200, 96));
+        assert!(!point_within_expanded(396, 100, 100, 100, 300, 200, 96));
+        assert!(!point_within_expanded(200, 3, 100, 100, 300, 200, 96));
+    }
+
+    #[test]
+    fn cli_args_parse_device_and_data_dir() {
+        let args: Vec<String> = ["bundeck-virtual-deck", "--device-id", "virtual-deck-abc", "--data-dir", "/tmp/d"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let parsed = parse_args(&args);
+        assert_eq!(parsed.device_id.as_deref(), Some("virtual-deck-abc"));
+        assert_eq!(parsed.data_dir.as_deref(), Some("/tmp/d"));
+        let eq: Vec<String> = ["x", "--device-id=virtual-deck-z9"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(parse_args(&eq).device_id.as_deref(), Some("virtual-deck-z9"));
+        let ver: Vec<String> = ["x", "--version"].iter().map(|s| s.to_string()).collect();
+        assert!(parse_args(&ver).want_version);
+    }
+
+    #[test]
+    fn config_dir_per_device_vs_legacy() {
+        let base = Path::new("/data");
+        assert_eq!(config_dir_for(base, Some("virtual-deck-abc")), Path::new("/data/virtual-deck/virtual-deck-abc"));
+        assert_eq!(config_dir_for(base, None), Path::new("/data/virtual-deck"));
+        assert_eq!(
+            config_dir_for(base, Some("streamdeck-local")),
+            Path::new("/data/virtual-deck"),
+            "invalid ids keep the legacy dir (main rejects them earlier)"
+        );
+    }
+
+    #[test]
+    fn hello_uses_definition_name() {
+        let mut cfg = LocalConfig::default();
+        assert_eq!(build_hello_payload(&cfg)["name"], "Virtual Deck");
+        cfg.name = Some("Deck Oficina".to_string());
+        assert_eq!(build_hello_payload(&cfg)["name"], "Deck Oficina");
     }
 }
