@@ -16,6 +16,7 @@ import { handleDevices } from './devices';
 import { handleInput } from './input';
 import { handlePages } from './pages';
 import { handleButtons } from './buttons';
+import { handleEncoders } from './encoders';
 import { handleActions } from './actions';
 import { handlePressLogs } from './press-logs';
 import { handleFlows } from './flows';
@@ -51,6 +52,7 @@ const HANDLERS: ApiHandler[] = [
   // botón en vez del historial.
   handlePressLogs,
   handleButtons, // incluye /buttons/reorder (antes que /buttons/:id)
+  handleEncoders, // /api/v1/encoders* (diales por página, item 231)
   handleActions,
   handleFlows, // /api/v1/buttons/press, /flows/*, /flow-scripts/*, /flow-automations/*, /flow-vars/*
   handleVariables, // /api/v1/variables (servicio daemon de variables)
