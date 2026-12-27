@@ -204,6 +204,16 @@ const APPLY_TIMEOUT_MS = 180000
 const downloadStarting = ref(false)
 const downloadRequestedAtLocal = ref(0)
 const DOWNLOAD_LATCH_MS = 60000
+// Firma del `download` que ya traía el status antes de pedir esta descarga
+// (p. ej. el `done:true`/`error` que la descarga anterior dejó en
+// update-status.json). El primer refresh tras el POST aún ve ese terminal
+// rancio: si se adopta, suelta el latch y el botón se re-habilita en el
+// mismo instante en que sale el toast, hasta que el launcher (~5 s) expone
+// el progreso real. Un terminal con la misma firma es rancio, no de esta
+// descarga, y no debe soltar el latch.
+const downloadStaleSignature = ref('')
+const downloadSignature = (d: UpdateStatus['download']) =>
+  d ? JSON.stringify([d.stage ?? null, d.downloaded ?? null, d.total ?? null, d.done ?? false, d.error ?? null]) : ''
 // Recarga de la web tras aplicar: la nueva versión puede traer UI nueva.
 const reloadCountdown = ref(0)
 let reloadTimer: ReturnType<typeof setInterval> | null = null
@@ -322,7 +332,15 @@ const refreshStatus = async () => {
     const serverHasDownload =
       !!next.download && !next.download.done && !next.download.error &&
       (next.download.downloaded != null || (next.download.stage ?? '') !== '')
-    if (latchAlive && !serverHasDownload && !next.pending && !next.download?.error && !next.download?.done) {
+    // Terminal done/error con la misma firma que el que había antes del clic:
+    // es el resto de la descarga anterior, aún no el resultado de esta.
+    const staleTerminal =
+      latchAlive &&
+      downloadStaleSignature.value !== '' &&
+      !!next.download &&
+      !!(next.download.done || next.download.error) &&
+      downloadSignature(next.download) === downloadStaleSignature.value
+    if (latchAlive && !serverHasDownload && !next.pending && ((!next.download?.error && !next.download?.done) || staleTerminal)) {
       status.value = {
         ...next,
         download: status.value?.download ?? { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
@@ -412,20 +430,27 @@ const checkNow = async () => {
 }
 
 const download = async () => {
+  // Guarda de reentrada + busy síncronos: el botón queda deshabilitado en
+  // el mismo tick del clic, antes de cualquier await/toast, y un segundo
+  // clic no puede volver a POSTear.
+  if (busy.value || downloadStarting.value || downloadActive.value) return
+  busy.value = true
   const version = check.value?.latest
   // Latch inmediato: el botón se deshabilita con spinner desde el clic,
   // sin esperar al POST ni al launcher (~5 s en exponer `download`).
+  downloadStaleSignature.value = downloadSignature(status.value?.download)
   downloadStarting.value = true
   downloadRequestedAtLocal.value = Date.now()
   noteDownloadRequested()
-  if (status.value && !status.value.download) {
+  if (status.value && !downloadingReal.value) {
+    // Sustituir también un terminal rancio (done/error anterior) por el
+    // optimista: si no, ese resto se ve como progreso/resultado propio.
     status.value = {
       ...status.value,
       download: { stage: 'queued', downloaded: 0, total: null, done: false, error: null },
     }
     setFromUpdateStatus(status.value)
   }
-  busy.value = true
   error.value = ''
   try {
     const res = await fetch(`${props.apiBase}/update/download`, {
@@ -439,9 +464,13 @@ const download = async () => {
     await refreshStatus()
   } catch (e) {
     downloadStarting.value = false
+    downloadStaleSignature.value = ''
     clearDownloadRequested()
-    // Si el POST falló y no hay descarga real, quitar el optimista.
-    if (status.value?.download && !downloadingReal.value) {
+    // Quitar siempre el optimista: el POST falló y esta petición no arrancó
+    // nada (la guarda de arriba impide que hubiera una descarga real en
+    // curso al pulsar). Si se deja el `queued`, `downloadingReal` lo toma
+    // por progreso real y el botón seguiría deshabilitado tras el fallo.
+    if (status.value?.download) {
       const next = { ...status.value, download: null }
       status.value = next
       setFromUpdateStatus(next)
