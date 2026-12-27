@@ -14,5 +14,6 @@
 | `BUNDECK_UPDATE_PUBKEY` | Update signing pubkey override |
 | `BUNDECK_MANAGED=1` | Daemon skips self-management (set by launcher) |
 | `BUN_PATH` / `NO_LAUNCHER=1` / `NO_BROWSER=1` | Dev host options |
+| `BUNDECK_VIRTUAL_DECK=1` | Enables the dev-only Virtual Deck simulator (item 234): a fake Stream Deck + / + XL (`virtual-plus-1`) inside the daemon, driven from Settings → Hardware. Off by default; never exposed to LAN guests |
 
 Source of truth: `daemon/src/config.ts`.

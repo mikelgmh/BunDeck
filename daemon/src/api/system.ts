@@ -3,7 +3,11 @@
  * system/metrics, version (+check 501), devices/streamdeck y network/ips.
  */
 import { getSystemMetricsScript } from '../scripts/system-metrics.ps1';
-import { streamDeckDriver, getHidSupportStatus, resetElgatoCache } from '../hw-driver/streamdeck-driver';
+import {
+  streamDeckDriver, getHidSupportStatus, resetElgatoCache,
+  listDeckConnections, connectDeckAtPath, getDeckDriverForDevice,
+} from '../hw-driver/streamdeck-driver';
+import { virtualDeckManager } from '../hw-driver/virtual-deck-manager';
 import {
   getConflictProcessesCached,
   closeConflictProcesses,
@@ -808,14 +812,26 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         // Siempre load real del binding: el caché de "sin HID" no puede
         // bloquear un reintento manual (autostart con USB no listo).
         resetElgatoCache();
-        const success = await streamDeckDriver.connect(devicePath);
+        // Multi-deck (item 234): con path explícito se conecta en SU
+        // conexión (secundaria nueva si la primaria ya atiende otro deck;
+        // nunca se cierra la primaria para abrir otro path). Sin path,
+        // camino histórico de la primaria (primer enumerado).
+        let targetDriver: any = streamDeckDriver;
+        let success = false;
+        if (typeof devicePath === 'string' && devicePath) {
+          const drv = await connectDeckAtPath(devicePath);
+          targetDriver = drv ?? streamDeckDriver;
+          success = !!drv;
+        } else {
+          success = await streamDeckDriver.connect(devicePath);
+        }
 
         if (success) {
           console.log('🎛️ StreamDeck connected successfully, restoring hardware session...');
           try {
             services.wsManager?.broadcast?.(
               'device.online',
-              { deviceId: streamDeckDriver.getDeviceId(), online: true, via: 'connect' },
+              { deviceId: targetDriver.getDeviceId(), online: true, via: 'connect' },
               'devices',
             );
           } catch { /* best-effort */ }
@@ -825,14 +841,14 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
           // no hay nada que aplicar se usa la vista global como fallback.
           let applied: string | null = null;
           try {
-            applied = await streamDeckDriver.applyProfileAssignment();
+            applied = await targetDriver.applyProfileAssignment();
           } catch {
             applied = null;
           }
           if (applied) {
             console.log('🎛️ Hardware assignment applied:', applied);
           } else {
-            const view = streamDeckDriver.getSessionView();
+            const view = targetDriver.getSessionView();
             console.log('🎛️ Hardware session view:', view);
 
             if (!view.pageId) {
@@ -845,7 +861,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
 
                 if (currentPage) {
                   console.log('🎛️ Updating StreamDeck with fallback page:', currentPage.id);
-                  await streamDeckDriver.updateFromPage(currentPage.id);
+                  await targetDriver.updateFromPage(currentPage.id);
                 } else {
                   console.log('🎛️ No current page found');
                 }
@@ -856,7 +872,11 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
           }
         }
 
-        return jsonResponse({ success, connectedDevice: streamDeckDriver.getConnectedDevice() });
+        return jsonResponse({
+          success,
+          connectedDevice: success ? targetDriver.getConnectedDevice() : streamDeckDriver.getConnectedDevice(),
+          deviceId: targetDriver.getDeviceId(),
+        });
       } catch (error) {
         console.error('Failed to connect to StreamDeck:', error);
         return jsonResponse({ error: 'Failed to connect to StreamDeck' }, 500);
@@ -867,8 +887,14 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   if (path === '/api/v1/devices/streamdeck/disconnect') {
     if (method === 'POST') {
       try {
-        await streamDeckDriver.disconnect();
-        return jsonResponse({ success: true });
+        // Body opcional {deviceId}: desconecta ESA conexión (multi-deck);
+        // sin body (histórico) desconecta la primaria.
+        let body: any = {};
+        try { body = await _req.json(); } catch { body = {}; }
+        const wanted = typeof body?.deviceId === 'string' && body.deviceId ? body.deviceId : null;
+        const drv: any = wanted ? (getDeckDriverForDevice(wanted) ?? streamDeckDriver) : streamDeckDriver;
+        await drv.disconnect();
+        return jsonResponse({ success: true, deviceId: drv.getDeviceId() });
       } catch (error) {
         console.error('Failed to disconnect StreamDeck:', error);
         return jsonResponse({ error: 'Failed to disconnect StreamDeck' }, 500);
@@ -942,6 +968,39 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             return 0;
           }
         })(),
+        // Multi-deck (item 234): todas las conexiones registradas con su
+        // propio estado. Los campos de arriba siguen siendo la PRIMARIA
+        // (compat). Conflicto por dispositivo: el proceso oficial es
+        // global, pero una conexión ya abierta posee su HID ('none') y el
+        // virtual no tiene HID que disputar ('none' siempre).
+        connections: (() => {
+          try {
+            return listDeckConnections().map((drv: any) => ({
+              deviceId: drv.getDeviceId(),
+              kind: drv.deckKind ?? 'physical',
+              isConnected: !!drv.isConnected?.(),
+              connectedDevice: drv.getConnectedDevice?.() ?? null,
+              keyCount: drv.getKeyCount?.() ?? 0,
+              grid: drv.getGridGeometry?.() ?? null,
+              modelId: drv.getModelId?.() ?? null,
+              numEncoders: drv.getNumEncoders?.() ?? 0,
+              numLcdSegments: drv.getNumLcdSegments?.() ?? 0,
+              conflictReason: (drv.deckKind === 'virtual' || drv.isConnected?.())
+                ? 'none'
+                : conflictReason(detected, hidBusyHint),
+            }));
+          } catch {
+            return [];
+          }
+        })(),
+        // Simulador dev: solo informa (habilitado/conectado); sin flag
+        // jamás hay virtual conectado ni aparece en logs como tal.
+        virtualDeck: {
+          enabled: (() => { try { return virtualDeckManager.isEnabled(); } catch { return false; } })(),
+          connected: (() => { try { return virtualDeckManager.isConnected(); } catch { return false; } })(),
+          deviceId: (() => { try { return virtualDeckManager.getDeviceId(); } catch { return null; } })(),
+          modelId: (() => { try { return virtualDeckManager.getModelId(); } catch { return null; } })(),
+        },
         // Estado del binding nativo: distingue "sin hardware" (binding OK,
         // lista vacía) de "sin soporte" (hid/ ausente o error USB).
         hid: getHidSupportStatus(),
@@ -1001,7 +1060,10 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         typeof body.device === 'string' && body.device ? body.device : streamDeckDriver.getDisplayDeviceId();
       const { brightness, dimAfterSec, idleMinutes, idleAction } = body;
       try {
-        const settings = await streamDeckDriver.setDisplaySettings(
+        // Multi-deck: los ajustes en vivo (brillo/idle) van a la conexión
+        // de ESE device (la persistencia ya es por `devices.<id>.*`).
+        const drv: any = getDeckDriverForDevice(device) ?? streamDeckDriver;
+        const settings = await drv.setDisplaySettings(
           { brightness, dimAfterSec, idleMinutes, idleAction },
           device,
           db,

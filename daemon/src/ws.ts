@@ -1,6 +1,10 @@
 import { v4 as uuidv4 } from 'uuid';
 import { BIND_HOST } from './config';
-import { streamDeckDriver } from './hw-driver/streamdeck-driver';
+import {
+  streamDeckDriver,
+  getDeckDriverForDevice,
+  listDeckConnections,
+} from './hw-driver/streamdeck-driver';
 import { windowWatcher } from './window-watcher';
 import { DatabaseService } from './db';
 import { isLoopbackIp, hasValidLanSession, LAN_DENIED_CODE, LAN_PENDING_CODE } from './http/lan-guard';
@@ -655,20 +659,43 @@ export class WebSocketManager {
    */
   private lastHwRefreshAt = 0;
   private lastHwRefreshTarget: string | null = null;
+  /** Dedupe por conexión (multi-deck): clave `${deviceId}:${profileId}`. */
+  private hwRefreshByConnection = new Map<string, number>();
   private static readonly HW_REFRESH_DEDUPE_MS = 1500;
 
   public refreshHardwareToAssignment(profileId?: string | null): void {
     try {
-      if (!streamDeckDriver.isConnected()) return;
       const target = profileId ?? this.currentGlobalProfileId();
       if (!target) return;
       const now = Date.now();
-      if (target === this.lastHwRefreshTarget && now - this.lastHwRefreshAt < WebSocketManager.HW_REFRESH_DEDUPE_MS) {
-        return;
+      // Multi-deck (item 234): TODA conexión registrada y conectada sigue
+      // SU asignación (la primaria conserva el throttle histórico por
+      // perfil; las demás deduplican por deviceId). Con un solo deck el
+      // comportamiento es idéntico al anterior.
+      let connections: ReturnType<typeof listDeckConnections> = [];
+      try { connections = listDeckConnections(); } catch { connections = []; }
+      if (!connections.length) connections = [streamDeckDriver as any];
+      for (const drv of connections) {
+        try {
+          if (!drv?.isConnected?.()) continue;
+          const connId = String((drv as any)?.getDeviceId?.() ?? 'streamdeck-local');
+          if (connId === 'streamdeck-local') {
+            if (target === this.lastHwRefreshTarget && now - this.lastHwRefreshAt < WebSocketManager.HW_REFRESH_DEDUPE_MS) {
+              continue;
+            }
+            this.lastHwRefreshAt = now;
+            this.lastHwRefreshTarget = target;
+          } else {
+            const key = `${connId}:${target}`;
+            // Object.create en tests: el inicializador puede no haber corrido.
+            const dedupe: Map<string, number> = (this.hwRefreshByConnection ??= new Map());
+            const last = dedupe.get(key) ?? 0;
+            if (now - last < WebSocketManager.HW_REFRESH_DEDUPE_MS) continue;
+            dedupe.set(key, now);
+          }
+          void drv.applyProfileAssignment(target, this.db).catch(() => {});
+        } catch { /* noop por conexión */ }
       }
-      this.lastHwRefreshAt = now;
-      this.lastHwRefreshTarget = target;
-      void streamDeckDriver.applyProfileAssignment(target, this.db).catch(() => {});
     } catch { /* noop */ }
   }
 
@@ -748,11 +775,14 @@ export class WebSocketManager {
    * detectada) no se puede saber: no se bloquea.
    * Devuelve el motivo o null si puede mostrarse.
    */
-  private hwBlockReason(page: { id?: string; profile_id?: string; data: any; grid_cols?: number | null; grid_rows?: number | null } | null): string | null {
+  private hwBlockReason(
+    page: { id?: string; profile_id?: string; data: any; grid_cols?: number | null; grid_rows?: number | null } | null,
+    driver: any = streamDeckDriver,
+  ): string | null {
     if (!page) return null;
     let grid: { cols: number; rows: number } | null = null;
     try {
-      grid = streamDeckDriver.getGridGeometry();
+      grid = (driver ?? streamDeckDriver).getGridGeometry();
     } catch { grid = null; }
     if (!grid) return null;
     if (parseLayoutMode(page.data) !== 'classic') {
@@ -774,15 +804,15 @@ export class WebSocketManager {
   }
 
   /** Repintado HW con guarda de compatibilidad (no rompe la navegación). */
-  private repaintHw(pageId: string, pageName?: string): void {
+  private repaintHw(pageId: string, pageName?: string, driver: any = streamDeckDriver): void {
     const page = this.db.getPage(pageId);
-    const reason = this.hwBlockReason(page);
+    const reason = this.hwBlockReason(page, driver);
     if (reason) {
       console.warn(`🚫 HW repaint bloqueado: la página «${page?.name ?? pageId}» ${reason}`);
       this.broadcast('page.blocked', { pageId, reason, pageName: pageName ?? page?.name ?? null }, 'pages');
       return;
     }
-    streamDeckDriver.scheduleUpdateFromPage(pageId);
+    (driver ?? streamDeckDriver).scheduleUpdateFromPage(pageId);
   }
 
   /**
@@ -857,9 +887,13 @@ export class WebSocketManager {
     }
 
     // Repintar HW solo si un dispositivo hardware es objetivo.
+    // Multi-deck (item 234): una conexión registrada (primaria, secundaria
+    // física o virtual dev) también es objetivo HW, y el repintado va a
+    // SU instancia — navegar el virtual jamás repinta el físico y viceversa.
     const isHwId = (id: string): boolean =>
       this.clientsOfDevice(id).some((c) => c.kind === 'hardware') ||
       id === (streamDeckDriver as any)?.getDeviceId?.() ||
+      !!getDeckDriverForDevice(id) ||
       id.startsWith('streamdeck') || id.startsWith('hw:') || id.startsWith('hardware:');
     const hwTargeted = deviceIds.some((id) => isHwId(id));
     if (hwTargeted && expanded !== 'all') {
@@ -868,36 +902,57 @@ export class WebSocketManager {
       // Solo repintar (repaintHw) dejaba la sesión en memoria obsoleta y
       // los siguientes repintados por edición se saltaban por no coincidir.
       // El chequeo previo es síncrono para mantener el feedback inmediato
-      // (`page.blocked`) que ya emitía repaintHw.
-      let reason: string | null = null;
-      try {
-        reason = this.hwBlockReason(page);
-      } catch {
-        reason = null;
-      }
-      if (reason) {
-        this.broadcast('page.blocked', {
-          pageId: page.id,
-          reason,
-          pageName: opts.pageName ?? (page as any)?.name ?? null,
-        }, 'pages');
-      } else {
+      // (`page.blocked`) que ya emitía repaintHw. Con varios objetivos HW
+      // (p. ej. físico + virtual) cada uno sigue SU página: aquí todos
+      // reciben explícitamente ESTA página en su propia conexión.
+      for (const hwId of deviceIds.filter((id) => isHwId(id))) {
+        const drv: any = getDeckDriverForDevice(hwId)
+          ?? (hwId === (streamDeckDriver as any)?.getDeviceId?.() ? streamDeckDriver : null);
+        let reason: string | null = null;
         try {
-          const p = (streamDeckDriver as any)?.setSessionView?.call?.(streamDeckDriver, {
+          reason = this.hwBlockReason(page, drv ?? undefined);
+        } catch {
+          reason = null;
+        }
+        if (reason) {
+          this.broadcast('page.blocked', {
+            pageId: page.id,
+            reason,
+            pageName: opts.pageName ?? (page as any)?.name ?? null,
+          }, 'pages');
+          continue;
+        }
+        if (!drv) continue;
+        try {
+          const p = drv.setSessionView?.({
             profileId: page.profile_id,
             pageId: page.id,
           });
           if (p && typeof p.catch === 'function') {
             p.catch(() => {
-              try { this.repaintHw(page.id, opts.pageName); } catch { /* noop */ }
+              try { this.repaintHw(page.id, opts.pageName, drv); } catch { /* noop */ }
             });
           }
         } catch {
-          try { this.repaintHw(page.id, opts.pageName); } catch { /* noop */ }
+          try { this.repaintHw(page.id, opts.pageName, drv); } catch { /* noop */ }
         }
       }
     } else if (hwTargeted || expanded === 'all') {
+      // Broadcast: la primaria repinta como siempre; el resto de conexiones
+      // solo si ya muestran esta página (no se les impone por la vía 'all').
       this.repaintHw(page.id, opts.pageName);
+      if (expanded === 'all') {
+        try {
+          for (const drv of listDeckConnections()) {
+            if ((drv as any) === (streamDeckDriver as any)) continue;
+            try {
+              if (drv?.getSessionView?.()?.pageId === page.id) {
+                this.repaintHw(page.id, opts.pageName, drv);
+              }
+            } catch { /* noop */ }
+          }
+        } catch { /* noop */ }
+      }
     }
 
     return { ok: true, deliveredTo: delivered, profileId: page.profile_id };
@@ -959,6 +1014,7 @@ export class WebSocketManager {
     const isHwDevice = (id: string): boolean =>
       this.clientsOfDevice(id).some((c) => c.kind === 'hardware') ||
       id === (streamDeckDriver as any)?.getDeviceId?.() ||
+      !!getDeckDriverForDevice(id) ||
       id.startsWith('streamdeck') || id.startsWith('hw:') || id.startsWith('hardware:');
 
     const delivered: string[] = [];
@@ -1002,16 +1058,39 @@ export class WebSocketManager {
     if (hwTargeted || expanded === 'all') {
       // El HW repinta SU página asignada, no la primera del perfil. Sin
       // clientes (HW vía driver) se resuelve igual contra sus asignaciones.
-      let repaintPage: string | null = firstPage;
-      const hwId = deviceIds.find((id) => isHwDevice(id));
-      try {
-        if (hwId) repaintPage = pagesByDevice.get(hwId) ?? firstPage;
-        else if (deviceIds.length === 0) {
-          const driverId = String((streamDeckDriver as any)?.getDeviceId?.() ?? 'streamdeck-local');
-          repaintPage = pageFor(driverId) ?? firstPage;
+      // Multi-deck: cada conexión HW objetivo repinta SU página asignada
+      // en SU instancia (físico y virtual no se pisan). En broadcast se
+      // conserva el camino histórico de la primaria.
+      const hwIds = deviceIds.filter((id) => isHwDevice(id));
+      if (expanded !== 'all' && hwIds.length > 0) {
+        for (const hwId of hwIds) {
+          const drv: any = getDeckDriverForDevice(hwId)
+            ?? (hwId === (streamDeckDriver as any)?.getDeviceId?.() ? streamDeckDriver : null);
+          if (!drv) continue;
+          const repaintPage = pagesByDevice.get(hwId) ?? firstPage;
+          if (repaintPage) {
+            try {
+              const p = drv.setSessionView?.({ profileId: profile.id, pageId: repaintPage });
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => { try { this.repaintHw(repaintPage, undefined, drv); } catch { /* noop */ } });
+              }
+            } catch {
+              try { this.repaintHw(repaintPage, undefined, drv); } catch { /* noop */ }
+            }
+          }
         }
-      } catch { repaintPage = firstPage; }
-      if (repaintPage) this.repaintHw(repaintPage);
+      } else {
+        let repaintPage: string | null = firstPage;
+        const hwId = deviceIds.find((id) => isHwDevice(id));
+        try {
+          if (hwId) repaintPage = pagesByDevice.get(hwId) ?? firstPage;
+          else if (deviceIds.length === 0) {
+            const driverId = String((streamDeckDriver as any)?.getDeviceId?.() ?? 'streamdeck-local');
+            repaintPage = pageFor(driverId) ?? firstPage;
+          }
+        } catch { repaintPage = firstPage; }
+        if (repaintPage) this.repaintHw(repaintPage);
+      }
     }
 
     return { ok: true, deliveredTo: delivered, pageId: firstPage };
@@ -1045,8 +1124,11 @@ export class WebSocketManager {
     }
     // El HW físico no puede mostrar páginas en modo libre ni de otro tamaño:
     // se rechaza aquí para que la sesión no quede en una página imposible.
-    if (view.pageId !== undefined && view.pageId !== null && isHardwareDeviceId(deviceId)) {
-      const reason = this.hwBlockReason(this.db.getPage(view.pageId));
+    // Multi-deck: la misma guarda aplica a cualquier conexión registrada
+    // (secundaria física o virtual dev) contra SU geometría.
+    const deckDriver: any = getDeckDriverForDevice(deviceId);
+    if (view.pageId !== undefined && view.pageId !== null && (isHardwareDeviceId(deviceId) || deckDriver)) {
+      const reason = this.hwBlockReason(this.db.getPage(view.pageId), deckDriver ?? undefined);
       if (reason) {
         const name = this.db.getPage(view.pageId)?.name ?? view.pageId;
         return { ok: false, error: `La página «${name}» ${reason}` };
@@ -1064,6 +1146,20 @@ export class WebSocketManager {
     for (const conn of conns) {
       if (view.profileId !== undefined) conn.profileId = view.profileId;
       if (view.pageId !== undefined) conn.pageId = view.pageId;
+    }
+    // Conexión deck registrada (física secundaria/virtual): sincronizar
+    // su memoria de sesión AHORA; la notificación de abajo repinta vía
+    // navigate*, y sin esto la instancia seguiría con la vista vieja.
+    // Best-effort y solo cuando hay vista que aplicar (sin notify drive
+    // el driver no pinta hasta el siguiente navigate explícito).
+    if (deckDriver && opts?.notify !== false && (view.pageId !== undefined || view.profileId !== undefined)) {
+      try {
+        const p = deckDriver.setSessionView?.({
+          profileId: view.profileId,
+          pageId: view.pageId,
+        });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch { /* noop */ }
     }
     if (opts?.notify !== false) {
       if (view.pageId !== undefined && view.pageId !== null) {

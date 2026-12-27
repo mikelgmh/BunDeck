@@ -561,6 +561,16 @@ export function resolveLiveDeckModelId(
   return guessDeckModel(grid);
 }
 
+/**
+ * ¿Es este deviceId el del Virtual Deck SIMULADOR dev (item 234)?
+ * Namespace propio e inconfundible (`virtual-plus-1`, `virtual-plus-xl-1`):
+ * jamás el del físico (`streamdeck-local`) ni el futuro `virt:` del
+ * Virtual Deck GPUI de usuario (item 237, otro proceso/superficie).
+ */
+export function isVirtualDevDeviceId(deviceId: string): boolean {
+  return String(deviceId ?? '').startsWith('virtual-plus');
+}
+
 /** ¿Es este deviceId la sesión del hardware físico? */
 export function isHardwareDeviceId(deviceId: string): boolean {
   return (

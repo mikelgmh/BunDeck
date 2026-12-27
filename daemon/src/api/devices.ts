@@ -21,6 +21,7 @@ import {
   diagnoseHwPickMiss,
   resolveLiveDeckModelId,
   isHardwareDeviceId,
+  isVirtualDevDeviceId,
   isKeypadCaptureMode,
   pageLockedBy,
   validateKeypadLayout,
@@ -33,7 +34,8 @@ import {
 import { unbindDevice, boundPrefixForDevice } from '../remote/device-bindings';
 import { revokeUiSessionByPrefix, notifyTunnelUiUnbind, queueUiUnbind } from '../remote/ui-policy';
 import { revokeLanSessionByPrefix } from '../remote/lan-invites';
-import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
+import { streamDeckDriver, getDeckDriverForDevice } from '../hw-driver/streamdeck-driver';
+import { virtualDeckManager, virtualDeckEnabled } from '../hw-driver/virtual-deck-manager';
 import { keypadManager } from '../input/keypad-manager';
 
 const KINDS: DeviceKind[] = ['deck', 'phone', 'tablet', 'browser', 'keypad'];
@@ -174,11 +176,16 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
   } catch { /* mejor esfuerzo */ }
   // Auto-repair: each persisted session gets its row. Tombstoned ids
   // stay forgotten (explicit DELETE): never resurrect them here.
+  // Virtual dev (item 234): sin la flag, su sesión residual NO resucita
+  // fila — el simulador limpia sus filas/sesiones al desconectar y al
+  // arrancar sin flag (virtual-deck-manager.cleanupStaleWithoutFlag).
+  const virtualDevEnabled = (() => { try { return virtualDeckEnabled(); } catch { return false; } })();
   try {
     const sessions = db.listDeviceSessions();
     for (const s of sessions) {
       const id = String(s?.device_id ?? '');
       if (!id || id.startsWith('tunnel:')) continue;
+      if (isVirtualDevDeviceId(id) && !virtualDevEnabled) continue;
       const sk = String(s?.kind ?? '').toLowerCase();
       if (sk === 'cli' || sk === 'api') continue;
       try {
@@ -217,15 +224,23 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
   } catch {
     return [];
   }
-  const withMeta = rows.map((d: any) => {
+  const withMeta = rows
+    // Virtual dev: la fila solo existe/vale mientras la feature está
+    // activa (al apagarla desaparece de la home del usuario final).
+    .filter((d: any) => virtualDevEnabled || !isVirtualDevDeviceId(String(d.id)))
+    .map((d: any) => {
     const id = String(d.id);
-    const hw = isHardwareDeviceId(id) || !!d.hw_path;
+    const isVirtualDev = isVirtualDevDeviceId(id);
+    const hw = isHardwareDeviceId(id) || !!d.hw_path || (isVirtualDev && virtualDevEnabled);
     const isKeypad = d.kind === 'keypad';
     let session: any = null;
     try {
       session = db.getDeviceSession(id) ?? null;
     } catch { session = null; }
     let isOnline = hw ? (hwConnected || online.has(id)) : online.has(id);
+    try {
+      if (isVirtualDev) isOnline = virtualDeckManager.isConnected() && virtualDeckManager.getDeviceId() === id;
+    } catch { /* sin manager: offline salvo WS */ }
     try {
       if (isKeypad && (globalThis as any).__bundeckKeypad?.isPresent?.(id)) isOnline = true;
     } catch { /* sin manager: offline salvo WS */ }
@@ -637,9 +652,37 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       // (`sameProfile`) dejaba al HW clavado en la primera página que vio
       // al arrancar porque navigatePageTo nunca actualizaba su sesión.
       try {
-        const changedDecks = Object.entries(wanted)
+        let changedDecks = Object.entries(wanted)
           .filter(([id, p]) => p !== null && byId.get(id)?.kind === 'deck')
           .map(([id]) => id);
+        // Multi-deck (item 234): los decks atendidos por una conexión NO
+        // primaria (secundaria física o virtual dev) siguen SU asignación
+        // en SU instancia y salen del pick clásico de la primaria (si no,
+        // asignar el virtual movería el físico). La primaria conserva
+        // intacto el camino histórico de abajo.
+        try {
+          const routed: string[] = [];
+          for (const deckId of changedDecks) {
+            const drv: any = getDeckDriverForDevice(deckId);
+            if (!drv || drv === (streamDeckDriver as any)) continue;
+            const finalPage = assignments[deckId];
+            if (!finalPage) continue;
+            try {
+              await drv.setSessionView({ profileId, pageId: finalPage });
+              routed.push(deckId);
+            } catch (e) {
+              try {
+                services.wsManager?.broadcast?.('page.blocked', {
+                  pageId: finalPage,
+                  reason: e instanceof Error ? e.message : String(e),
+                  pageName: db.getPage(finalPage)?.name ?? null,
+                }, 'pages');
+              } catch { /* noop */ }
+              routed.push(deckId);
+            }
+          }
+          if (routed.length) changedDecks = changedDecks.filter((id) => !routed.includes(id));
+        } catch { /* noop: cae al camino clásico */ }
         if (changedDecks.length > 0) {
           // Coherencia: la fila HW sigue a la geometría viva conocida para
           // que el filtro no descarte una asignación válida por model:null.
