@@ -182,13 +182,16 @@ function displayTextOf(raw: KeyDisplayInput): string {
 
 /**
  * ¿La tecla necesita re-render periódico (1 s)? Condiciones o textos con
- * incorporadas de tiempo/perfil/pagina. pc-vitals va por su propio polling
- * de métricas (no entra aquí).
+ * incorporadas de tiempo/perfil/pagina, cualquier plantilla `{{var}}`
+ * (p. ej. `{{glucose}}` publicado por http.api-poll/http.http: sin looks
+ * el título también debe seguir a la variable en vivo). pc-vitals va por
+ * su propio polling de métricas (no entra aquí).
  */
 export function displayNeedsLiveUpdate(raw: KeyDisplayInput): boolean {
   try {
     const text = displayTextOf(raw);
     if (TIME_RE.test(text) || SCOPE_RE.test(text)) return true;
+    if (text.includes('{{')) return true;
     // Un look con condición (aunque sea estática) puede cambiar por vars.
     return (raw?.looks ?? []).some((l) => !!l?.cond);
   } catch {

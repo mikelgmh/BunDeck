@@ -7,6 +7,7 @@ import { baseEnv } from '../variables/expressions';
 import {
   DEFAULT_KEY_BG,
   DEFAULT_KEY_FG,
+  KEY_BGS,
   displayNeedsLiveUpdate,
   resolvedSignature,
   resolveKeyDisplay,
@@ -124,10 +125,36 @@ describe('displayNeedsLiveUpdate', () => {
     expect(displayNeedsLiveUpdate({ label: 'X', looks: [{ cond: 'a == 1', t: 'Y' }] })).toBe(true);
     expect(displayNeedsLiveUpdate({ label: 'X', badge: '{{hora}}' })).toBe(true);
   });
+  it('true con {{var}} en título sin looks (sigue a la variable en vivo en HW)', () => {
+    expect(displayNeedsLiveUpdate({ label: '{{glucose}}', textBottom: '{{glucose_units}}' })).toBe(true);
+    expect(displayNeedsLiveUpdate({ badge: '{{glucose}}' })).toBe(true);
+  });
   it('false en estático', () => {
     expect(displayNeedsLiveUpdate({ label: 'Fija', icon: 'Mic' })).toBe(false);
     expect(displayNeedsLiveUpdate({ badge: '5' })).toBe(false);
     expect(displayNeedsLiveUpdate({})).toBe(false);
+  });
+});
+
+describe('resolveKeyDisplay (glucose http.api-poll/http.http)', () => {
+  it('interpola {{glucose}}/{{glucose_units}} y aplica looks por condición numérica', () => {
+    const raw = {
+      label: '{{glucose}}',
+      textBottom: '{{glucose_units}}',
+      looks: [
+        { cond: 'glucose < 70', bg: '#ff0000' },
+        { cond: 'glucose > 180', bg: 4 },
+      ],
+    };
+    const low = resolveKeyDisplay(raw, env([{ n: 'glucose', v: 65 }, { n: 'glucose_units', v: 'mg/dL' }]));
+    expect(low.label).toBe('65');
+    expect(low.textBottom).toBe('mg/dL');
+    expect(low.backgroundColor).toBe('#ff0000');
+    const high = resolveKeyDisplay(raw, env([{ n: 'glucose', v: 200 }]));
+    expect(high.label).toBe('200');
+    expect(high.backgroundColor).toBe(KEY_BGS[4]);
+    const mid = resolveKeyDisplay(raw, env([{ n: 'glucose', v: 120 }]));
+    expect(mid.backgroundColor).not.toBe('#ff0000');
   });
 });
 
