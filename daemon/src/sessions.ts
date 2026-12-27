@@ -80,5 +80,8 @@ export function normalizeDeviceKind(kind: unknown): string {
   if (k === 'hardware' || k === 'streamdeck' || k === 'elgato') return 'hardware';
   if (k === 'relay' || k === 'tunnel' || k === 'remote') return 'relay';
   if (k === 'cli' || k === 'api') return 'cli';
+  // Virtual Deck GPUI (item 239): ventana nativa propia, deck asignable
+  // pero NO hardware físico (nunca repinta el Stream Deck real).
+  if (k === 'virtual-deck' || k === 'virtualdeck' || k === 'virtual') return 'virtual-deck';
   return k || 'unknown';
 }
