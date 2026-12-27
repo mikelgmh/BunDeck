@@ -1,15 +1,15 @@
 /**
- * assignments-quiet.test.ts — el GET de asignaciones NO debe emitir
- * `assignment.updated` cuando nada cambió.
+ * assignments-quiet.test.ts — the assignments GET must NOT emit
+ * `assignment.updated` when nothing changed.
  *
- * Bug: el handler emitía el broadcast en CADA GET. Como el propio frontend
- * está suscrito y al recibirlo refetchea (devices-changed → loadAssignments),
- * se formaba una tormenta auto-sostenida GET → broadcast → GET → … (~5
- * req/s hasta agotar los sockets del navegador: ERR_INSUFFICIENT_RESOURCES).
+ * Bug: the handler broadcast on EVERY GET. Since the frontend itself is
+ * subscribed and refetches on receipt (devices-changed → loadAssignments),
+ * a self-sustaining storm formed GET → broadcast → GET → … (~5
+ * req/s until the browser's sockets ran out: ERR_INSUFFICIENT_RESOURCES).
  *
- * Hermético en aislado (DB real) y en suite completa (mock global de
- * action-runner.test.ts): solo se afirma que dos GET idénticos seguidos no
- * generan broadcasts nuevos.
+ * Hermetic in isolation (real DB) and in the full suite (global mock from
+ * action-runner.test.ts): it only asserts that two identical GETs back to
+ * back produce no new broadcasts.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -48,11 +48,11 @@ beforeAll(async () => {
   try {
     (db as any).createDevice({ id: deviceId, name: 'Deck QA', kind: 'deck', model: 'mk2' });
   } catch {
-    // mock sin createDevice con ese shape: se usa el id igualmente
+    // mock without createDevice of that shape: still use the id
   }
   try {
     db.setAssignment(profileId, deviceId, pageId);
-  } catch { /* sin soporte: el GET igual debe ser silencioso */ }
+  } catch { /* unsupported: the GET must still be quiet */ }
 });
 
 describe('GET assignments silencioso sin cambios', () => {
@@ -72,8 +72,8 @@ describe('GET assignments silencioso sin cambios', () => {
 
     const r2 = await get();
     expect(r2.status).toBe(200);
-    // Nada cambió entre ambos: el segundo GET debe ser silencioso.
-    // (El primero PUEDE emitir si el repair auto-asignó algo: no se afirma.)
+    // Nothing changed between the two: the second GET must be quiet.
+    // (The first MAY emit if the repair auto-assigned something: not asserted.)
     expect(broadcasts).toBe(afterFirst);
 
     const b1 = await r1.json();

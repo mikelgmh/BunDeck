@@ -1,29 +1,29 @@
 /**
- * plugin-i18n-fields.test.ts — anti-regresión de cobertura i18n en CAMPOS.
+ * plugin-i18n-fields.test.ts — i18n coverage anti-regression in FIELDS.
  *
- * Complementa a plugin-i18n.test.ts (que solo miraba name/description de
- * acciones): aquí se exige que TODO campo visible tenga dict es+en real y
- * que ningún par en==es sea una traducción pendiente.
+ * Complements plugin-i18n.test.ts (which only looked at action
+ * name/description): here EVERY visible field must have a real es+en dict and
+ * no en==es pair may be a pending translation.
  *
- * Cubre: manifiesto (name/description/instructions), acciones
- * (name/description), schema y settingsSchema (title/description/
- * placeholder/options), states y variables (label).
+ * Covers: manifest (name/description/instructions), actions
+ * (name/description), schema and settingsSchema (title/description/
+ * placeholder/options), states and variables (label).
  *
- * Un par en==es solo se permite si es neutro (números, URLs, hotkeys,
- * siglas, cognados/marcas en NEUTRAL_WORDS...). Si este test falla con un
- * valor nuevo, o se traduce o se justifica en NEUTRAL_WORDS: nunca se
- * silencia con en=es.
+ * An en==es pair is only allowed when neutral (numbers, URLs, hotkeys,
+ * acronyms, cognates/brands in NEUTRAL_WORDS...). If this test fails on a
+ * new value, either translate it or justify it in NEUTRAL_WORDS: never
+ * silence it with en=es.
  *
- * Tampoco puede quedar ningún `TODO i18n` en los plugins nativos.
+ * Also, no `TODO i18n` may remain in the native plugins.
  */
 import { describe, it, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getNativeManifests } from '../plugins/index';
 
-/** Palabras idénticas en ambos idiomas (cognados, marcas, siglas,
- *  términos técnicos que en ES se usan en inglés, topónimos...).
- *  Entradas verificadas a mano: NO añadir traducciones pendientes aquí. */
+/** Words identical in both languages (cognates, brands, acronyms,
+ *  technical terms used in English in ES, toponyms...).
+ *  Entries verified by hand: do NOT add pending translations here. */
 const NEUTRAL_WORDS: Set<string> = new Set([
   'PNG', 'JPG', 'JPEG', 'CPU', 'GPU', 'RAM', 'URL', 'API', 'MIDI', 'OSC',
   'ICS', 'HTTP', 'HTTPS', 'JSON', 'X', 'Y', 'Slot', 'Preset', 'Strip', 'Bus',
@@ -32,64 +32,64 @@ const NEUTRAL_WORDS: Set<string> = new Set([
   'Sunset', 'Madrid', 'Error', 'Info', 'Zoom', 'Zoom (Z)', 'Pause', 'Monitor',
   'Color', 'Variable', 'Visible', 'Normal', 'Jog / Shuffle', 'Jog / Shuttle', 'API key',
   'Auto (RPC + fallback)', 'Celsius (°C)', 'Fahrenheit (°F)',
-  // Nombres propios de plugins (marcas): idénticos en ambos idiomas.
+  // Plugin proper names (brands): identical in both languages.
   'PC Vitals', 'OBS Studio', 'Home Assistant', 'Spotify', 'Slack', 'Discord',
   'Twitch', 'YouTube', 'Soundboard', 'Voicemod', 'VoiceMeeter',
   'ShadowPlay (NVIDIA)', 'Webcam', 'Adobe Photoshop', 'Adobe Premiere Pro',
   'DaVinci Resolve', 'Blender', 'MIDI / OSC', 'Steam', 'Minecraft',
   'Philips Hue Extra', 'Govee', 'Tuya', 'Tapo', 'BunDeck', 'Nanoleaf', 'Shelly',
-  // Marcas de la hornada P1-diff (verificadas: nombres propios de producto).
+  // Brands of the P1-diff batch (verified: product proper names).
   'PowerPoint', 'Google Slides', 'Keynote', 'Impress', 'Streaming Extra',
   'Key Light', 'Epic Games', 'GOG Galaxy', 'Xbox', 'pihole', 'Bits',
-  // Unidades con nombre propio (precedente: Celsius/Fahrenheit).
+  // Units with proper names (precedent: Celsius/Fahrenheit).
   'Kelvin',
-  // Marcas de la hornada de huecos VLC/Telegram (nombres propios de producto).
+  // Brands of the VLC/Telegram gaps batch (product proper names).
   'VLC Pro',
-  // Marcas de la hornada sim/vtuber (nombres propios de producto).
+  // Brands of the sim/vtuber batch (product proper names).
   'VTube Studio',
-  // Nombres de presets/layouts: etiquetas propias, no se traducen.
+  // Preset/layout names: own labels, never translated.
   'Streaming',
-  // Tokens de ejemplo en minúsculas (apps/hosts/comandos).
+  // Lowercase example tokens (apps/hosts/commands).
   'obs', 'notepad', 'streaming', 'localhost',
-  // Nombres de presets/layouts: etiquetas propias, no se traducen.
-  // Términos técnicos idénticos en ES/EN del lote P0 de sistema
-  // (siglas de conectores, marcas de radio y ruta de ejemplo de herramienta).
-  // 'es'/'base' = código ISO 639-1 y modelo Whisper (idénticos por definición).
+  // Preset/layout names: own labels, never translated.
+  // Identical ES/EN technical terms of the P0 system batch
+  // (connector acronyms, radio brands and an example tool path).
+  // 'es'/'base' = ISO 639-1 code and Whisper model (identical by definition).
   'HDMI 1', 'HDMI 2', 'DisplayPort', 'WiFi', 'Bluetooth',
   'C:\\tools\\ControlMyMonitor.exe',
   'Streaming', 'es', 'base',
 ]);
 
-/** ¿El valor es neutro (no necesita traducción)? */
+/** Is the value neutral (needs no translation)? */
 export function isNeutralI18nValue(input: unknown): boolean {
   if (typeof input !== 'string') return true;
   const t = input.trim();
   if (!t) return true;
   if (NEUTRAL_WORDS.has(t)) return true;
-  // Sin letras: números, símbolos, puntuación, espacios.
+  // No letters: numbers, symbols, punctuation, spaces.
   if (/^[\d\s.,;:_%+\-*/\\()[\]{}=|&@#'"…°µ×÷→←↑↓⏻⏼⏽◉●○■▲▼◆◇★☆♪♫🔊🔇🎙️⏯️⏸️⏹️⏭️⏮️🔀🔁!?¡¿§$€£¥~^<>\n\r\t]*$/.test(t)) return true;
-  // URLs / ejemplos con esquema.
+  // URLs / examples with a scheme.
   if (t.includes('://')) return true;
-  // JSON de ejemplo (p. ej. {"pressType": "short"}).
+  // Example JSON (e.g. {"pressType": "short"}).
   if (/^[[{]/.test(t)) {
-    try { JSON.parse(t); return true; } catch { /* no es JSON: sigue */ }
+    try { JSON.parse(t); return true; } catch { /* not JSON: next */ }
   }
-  // Rutas absolutas / direcciones OSC.
+  // Absolute paths / OSC addresses.
   if (t.startsWith('/')) return true;
-  // Atajos de teclado (ctrl+shift+m, alt+f10...).
+  // Keyboard shortcuts (ctrl+shift+m, alt+f10...).
   if (t.includes('+') && /^[a-z0-9+\-,.;:()\/\\ \[\]]+$/i.test(t)) return true;
-  // Siglas e IDs en mayúsculas (GET, C012345, A1, ES, H6159...).
+  // Uppercase acronyms and IDs (GET, C012345, A1, ES, H6159...).
   if (/^[A-Z0-9_.\-:]+$/.test(t)) return true;
-  // Cantidad + unidad (30 s, 4000 ms...).
+  // Amount + unit (30 s, 4000 ms...).
   if (/^\d+(\.\d+)?\s*[a-zA-Z°%µΩ/]+$/.test(t)) return true;
-  // Tokens de ejemplo (IDs, versiones, hosts, máscaras…): sin espacios,
-  // con algún carácter no alfabético (dígitos, puntos, •, …).
+  // Example tokens (IDs, versions, hosts, masks…): no spaces,
+  // with some non-alphabetic character (digits, dots, •, …).
   if (/^[\w•.…:+\-/]+$/.test(t) && /[^a-zA-Z]/.test(t)) return true;
-  // Token técnico en minúsculas con dígitos/puntos/guiones (hosts,
-  // ejecutables, versiones, MACs...). Los tokens solo-alfabéticos van a
-  // NEUTRAL_WORDS para no colar palabras sin traducir.
+  // Lowercase technical token with digits/dots/hyphens (hosts,
+  // executables, versions, MACs...). Alpha-only tokens go to
+  // NEUTRAL_WORDS so untranslated words cannot slip in.
   if (/^[a-z][a-z0-9_.\-/]*$/i.test(t) && /[^a-zA-Z]/.test(t)) return true;
-  // Identificadores camelCase de ejemplo (micSilenciado...).
+  // Example camelCase identifiers (micSilenciado...).
   if (/^[a-z][A-Za-z0-9_]*$/.test(t) && /[A-Z]/.test(t.slice(1))) return true;
   return false;
 }
@@ -102,7 +102,7 @@ function pushPair(out: Pair[], where: string, es: unknown, en: unknown) {
   }
 }
 
-/** Todos los pares es/en presentes en los manifiestos nativos. */
+/** All es/en pairs present in the native manifests. */
 function collectPairs(): Pair[] {
   const out: Pair[] = [];
   for (const m of getNativeManifests() as any[]) {
@@ -122,7 +122,7 @@ function collectPairs(): Pair[] {
           pushPair(out, `${tag} prop.title`, p?.i18n?.es?.title, p?.i18n?.en?.title);
           pushPair(out, `${tag} prop.description`, p?.i18n?.es?.description, p?.i18n?.en?.description);
           pushPair(out, `${tag} prop.placeholder`, p?.i18n?.es?.placeholder, p?.i18n?.en?.placeholder);
-          // Opciones: dict de la prop (mapa o array) y/o i18n por opción.
+          // Options: prop dict (map or array) and/or per-option i18n.
           const esO = p?.i18n?.es?.options;
           const enO = p?.i18n?.en?.options;
           const optKeys = new Set([...Object.keys(esO ?? {}), ...Object.keys(enO ?? {})]);
@@ -181,7 +181,7 @@ describe('i18n de campos (anti-regresión)', () => {
           if (typeof p?.ui?.placeholder === 'string' && p.ui.placeholder && (typeof p?.i18n?.es?.placeholder !== 'string' || typeof p?.i18n?.en?.placeholder !== 'string')) {
             missing.push(`${tag(pk)} prop.placeholder`);
           }
-          // Opciones: vale i18n por opción o dict de la prop en ambos idiomas.
+          // Options: per-option i18n or the prop dict in both languages counts.
           const esO = p?.i18n?.es?.options;
           const enO = p?.i18n?.en?.options;
           for (const o of p?.ui?.options ?? []) {

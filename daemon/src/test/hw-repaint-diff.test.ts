@@ -1,22 +1,22 @@
 /**
- * hw-repaint-diff.test.ts — repaint por diff: solo se escriben las teclas
- * que cambiaron (daemon/src/hw-driver/streamdeck-driver.ts).
+ * hw-repaint-diff.test.ts — repaint by diff: only the keys
+ * that changed are written (daemon/src/hw-driver/streamdeck-driver.ts).
  *
- * Contexto: cada write HID (fillKeyColor/fillKeyBuffer) tarda 60-500 ms en
- * este equipo; un repaint completo (15 teclas) bloquea el loop ~0.7-3.5 s.
- * Ya existían coalescing (ráfaga→1), skip-if-same por página, throttle de
- * hellos y backoff ante HID muerto (hw-repaint-coalescing.test.ts): NO se
- * tocan, se regresan de paso.
+ * Context: each HID write (fillKeyColor/fillKeyBuffer) takes 60-500 ms on
+ * this machine; a full repaint (15 keys) blocks the loop ~0.7-3.5 s.
+ * Coalescing (burst→1), per-page skip-if-same, hello
+ * throttling and dead-HID backoff already existed (hw-repaint-coalescing.test.ts): they are NOT
+ * touched here, just regression-tested along the way.
  *
- * Cubierto aquí (driver real, HW mockeado, sin HID):
- *  1. 1er pintado tras "conectar" pinta todo (15 writes).
- *  2. 2º repaint idéntico escribe 0 teclas (omite render + write por diff).
- *  3. Cambio en 1 tecla escribe SOLO esa (1 write en esa posición).
- *  4. Página distinta fuerza repintado completo.
- *  5. Reset (nueva conexión) vacía hashes: vuelve a pintar todo.
- *  6. Caché de imágenes: teclas vacías idénticas comparten 1 render
- *     (keyImageCacheHits > 0) y el diff no re-renderiza.
- *  7. Medición separada gen vs write: contadores en getRepaintStats().
+ * Covered here (real driver, mocked HW, no HID):
+ *  1. The 1st paint after "connecting" paints everything (15 writes).
+ *  2. An identical 2nd repaint writes 0 keys (skips render + write via diff).
+ *  3. A change on 1 key writes ONLY that one (1 write at that position).
+ *  4. A different page forces a full repaint.
+ *  5. Reset (new connection) empties the hashes: paints everything again.
+ *  6. Image cache: identical empty keys share 1 render
+ *     (keyImageCacheHits > 0) and the diff does not re-render.
+ *  7. Separate gen vs write measurement: counters in getRepaintStats().
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -38,7 +38,7 @@ let pageA = '';
 let pageB = '';
 let btnId = '';
 
-/** Fake StreamDeck de 5×3 (15 teclas) con conteo de writes por posición. */
+/** Fake 5×3 StreamDeck (15 keys) with per-position write counting. */
 function makeFakeDeck() {
   const keyCount = 15;
   const controls = Array.from({ length: keyCount }, (_, i) => ({
@@ -117,7 +117,7 @@ afterAll(async () => {
       (streamDeckDriver as any).sessionPageId = null;
     }
   } catch { /* noop */ }
-  // Sin intervalos vivos: botones sin pc-vitals ni {{vars}} → no hay polling.
+  // No live intervals: buttons without pc-vitals nor {{vars}} → no polling.
 });
 
 describe('HW repaint por diff (solo teclas cambiadas)', () => {
@@ -139,7 +139,7 @@ describe('HW repaint por diff (solo teclas cambiadas)', () => {
     expect(fake.writes).toBe(0);
     const stats = streamDeckDriver.getRepaintStats();
     expect(stats.skippedSameKey).toBeGreaterThanOrEqual(15);
-    // Sin renders nuevos: todo omitido antes de generar.
+    // No new renders: everything skipped before generating.
     expect(stats.keyGenCount).toBe(genBefore);
   });
 
@@ -151,13 +151,13 @@ describe('HW repaint por diff (solo teclas cambiadas)', () => {
     await streamDeckDriver.updateFromPage(pageA, { force: true });
     expect(fake.writes).toBe(1);
     expect(fake.byKey.get(0)).toBe(1);
-    // Restaurar para no contaminar los siguientes tests.
+    // Restore so following tests are not contaminated.
     const cur = db.getButtonsByPage(pageA).find((b) => b.position === 0)!;
     db.updateButton(cur.id, { ...cur.data, label: 'A' });
     fake.writes = 0;
     fake.byKey.clear();
     await streamDeckDriver.updateFromPage(pageA, { force: true });
-    expect(fake.writes).toBe(1); // vuelve a cambiar → solo tecla 0
+    expect(fake.writes).toBe(1); // changes again → only key 0
     expect(fake.byKey.get(0)).toBe(1);
   });
 
@@ -167,19 +167,19 @@ describe('HW repaint por diff (solo teclas cambiadas)', () => {
     await streamDeckDriver.updateFromPage(pageB, { force: true });
     expect(fake.writes).toBe(15);
     expect(streamDeckDriver.getRepaintStats().lastPaintedPageId).toBe(pageB);
-    // Y volver a la anterior también es completo (firmas de otra página).
+    // And going back to the previous one is also full (another page's signatures).
     fake.writes = 0;
     await streamDeckDriver.updateFromPage(pageA, { force: true });
     expect(fake.writes).toBe(15);
   });
 
   it('5. reset (nueva conexión) vacía hashes: repinta todo aunque nada cambió', async () => {
-    // Estado estable: nada pendiente de pintar.
+    // Stable state: nothing pending to paint.
     fake.writes = 0;
     await streamDeckDriver.updateFromPage(pageA, { force: true });
     expect(fake.writes).toBe(0);
-    // Nueva conexión (connect()/disconnect() vacían paintedKeySigs; el hook
-    // de tests hace lo mismo sin tocar la sesión).
+    // New connection (connect()/disconnect() empty paintedKeySigs; the test
+    // hook does the same without touching the session).
     streamDeckDriver.__resetHwPaintStateForTests();
     fake.writes = 0;
     fake.byKey.clear();
@@ -193,10 +193,10 @@ describe('HW repaint por diff (solo teclas cambiadas)', () => {
     fake.failWith = null;
     await streamDeckDriver.updateFromPage(pageA, { force: true });
     const stats = streamDeckDriver.getRepaintStats();
-    // 14 teclas vacías idénticas (misma página/env/size): 1 render + 13 hits.
+    // 14 identical empty keys (same page/env/size): 1 render + 13 hits.
     expect(stats.keyImageCacheHits).toBeGreaterThanOrEqual(13);
     expect(stats.keyImageCacheSize).toBeGreaterThan(0);
-    // El diff posterior no genera nada nuevo (ni hits ni renders).
+    // The later diff generates nothing new (neither hits nor renders).
     const hitsBefore = stats.keyImageCacheHits;
     const genBefore = stats.keyGenCount;
     fake.writes = 0;
@@ -213,12 +213,12 @@ describe('HW repaint por diff (solo teclas cambiadas)', () => {
     fake.failWith = null;
     await streamDeckDriver.updateFromPage(pageA, { force: true });
     const s = streamDeckDriver.getRepaintStats();
-    // 15 writes medidos (1 por tecla) y renders medidos (>0 por caché fría).
+    // 15 measured writes (1 per key) and measured renders (>0 on a cold cache).
     expect(s.keyWriteCount).toBe(15);
     expect(s.keyGenCount).toBeGreaterThan(0);
     expect(s.keyWriteMsTotal).toBeGreaterThanOrEqual(0);
     expect(s.keyGenMsTotal).toBeGreaterThanOrEqual(0);
-    // Coherencia: writes mock == writes medidos.
+    // Coherence: mock writes == measured writes.
     expect(fake.writes).toBe(s.keyWriteCount);
   });
 });

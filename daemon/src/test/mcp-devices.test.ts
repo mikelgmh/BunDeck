@@ -1,10 +1,10 @@
 /**
- * mcp-devices.test.ts — Fase 2 del MCP: dispositivos, asignaciones y sesiones.
+ * mcp-devices.test.ts — MCP Phase 2: devices, assignments and sessions.
  *
- * Cubre: CRUD de devices (con validación kind/model/cols/rows), get_state
- * extendido, get/set_assignments con compatibilidad (deck rechaza modo
- * libre), undo de update_device y de set_assignments, batch (devices sí,
- * navigate/set_session_view no), permisos por scope y degradado sin WS.
+ * Covers: device CRUD (with kind/model/cols/rows validation), extended
+ * get_state, get/set_assignments with compatibility (a deck rejects free
+ * mode), undo of update_device and set_assignments, batch (devices yes,
+ * navigate/set_session_view no), per-scope permissions and no-WS degradation.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -130,15 +130,15 @@ describe('MCP: dispositivos y asignaciones', () => {
     const up = await call('update_device', { id: phoneId, name: 'Phone 2' });
     expect(text(up).device.name).toBe('Phone 2');
 
-    // undo de update_device
+    // undo of update_device
     await call('undo_last', {});
-    // Nota: se lee vía get_device (mismo ctx.db que usa el undo).
+    // Note: read via get_device (the same ctx.db the undo uses).
     expect(text(await call('get_device', { id: phoneId })).device.name).toBe('Phone');
 
     const del = await call('delete_device', { id: phoneId });
     expect(text(del).success).toBe(true);
     expect(isErr(await call('get_device', { id: phoneId }))).toBe(true);
-    // undo de delete restaura
+    // delete undo restores
     await call('undo_last', {});
     expect(text(await call('get_device', { id: phoneId })).device?.name).toBe('Phone');
 
@@ -164,7 +164,7 @@ describe('MCP: dispositivos y asignaciones', () => {
     const ga = text(await call('get_assignments', { profile_id: cp.id }));
     expect(ga.compat.find((c: any) => c.deviceId === deckId).ok).toBe(true);
 
-    // undo restaura el mapa previo
+    // undo restores the previous map
     await call('set_assignments', { profile_id: cp.id, assignments: { [deckId]: main.id, [phoneId]: main.id } });
     await call('undo_last', {});
     expect(db.getAssignments(cp.id)[phoneId]).toBe(free.id);
@@ -209,11 +209,11 @@ describe('MCP: sesiones y navegación', () => {
     expect(isErr(nv)).toBe(false);
     expect(text(nv).deliveredTo).toContain('tab-1');
 
-    // sin destino → error (no broadcast accidental)
+    // no destination → error (no accidental broadcast)
     expect(isErr(await call('navigate', { page_id: main.id }))).toBe(true);
-    // page y profile a la vez → error
+    // page and profile at once → error
     expect(isErr(await call('navigate', { page_id: main.id, profile_id: cp.id, broadcast: true }))).toBe(true);
-    // inexistente → error
+    // missing → error
     expect(isErr(await call('get_session', { device_id: 'nadie' }))).toBe(true);
 
     await call('delete_profile', { id: cp.id });

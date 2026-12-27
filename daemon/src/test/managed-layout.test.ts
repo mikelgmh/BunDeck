@@ -1,11 +1,11 @@
 /**
- * managed-layout.test.ts — el daemon resuelve el payload versionado aunque
- * corra desde el shim estable de la raíz (`<root>/bundeck-daemon(.exe)`).
+ * managed-layout.test.ts — the daemon resolves the versioned payload even when
+ * running from the stable root shim (`<root>/bundeck-daemon(.exe)`).
  *
- * Regresión: tras introducir el shim anti-firewall, `web-dist`, `hid/` y
- * `bundeck-input` dejaron de resolverse (el exe ya no está junto a ellos) y
- * el panel embebido caía a la página de diagnóstico / el StreamDeck quedaba
- * sin soporte. Estos helpers son el contrato que lo evita.
+ * Regression: after introducing the anti-firewall shim, `web-dist`, `hid/` and
+ * `bundeck-input` stopped resolving (the exe is no longer beside them) and
+ * the embedded panel fell to the diagnostics page / the StreamDeck was left
+ * unsupported. These helpers are the contract that prevents it.
  */
 import { describe, expect, test, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -31,7 +31,7 @@ afterEach(() => {
   }
 });
 
-/** Raíz gestionada falsa: `<root>/active.json` + `versions/<ver>/`. */
+/** Fake managed root: `<root>/active.json` + `versions/<ver>/`. */
 function fakeManagedRoot(version = '1.2.3'): string {
   const root = mkdtempSync(join(tmpdir(), 'ld-managed-layout-'));
   writeFileSync(join(root, 'active.json'), JSON.stringify({ version }));
@@ -106,7 +106,7 @@ describe('managedVersionDir/Subdir', () => {
     const root = fakeManagedRoot('9.9.9');
     try {
       process.env.BUNDECK_INSTALL_DIR = root;
-      // El shim corre desde la raíz: ni web-dist ni hid están junto a él.
+      // The shim runs from the root: neither web-dist nor hid sit beside it.
       expect(managedVersionDir(join(root, 'bundeck-daemon'))).toBe(
         join(root, 'versions', '9.9.9'),
       );
@@ -123,7 +123,7 @@ describe('managedVersionDir/Subdir', () => {
 
   test('null sin layout gestionado (dev, plano o active roto)', () => {
     delete process.env.BUNDECK_INSTALL_DIR;
-    // Dir del runtime bun: sin active.json al lado.
+    // Bun runtime dir: no active.json beside it.
     expect(managedVersionDir(process.execPath)).toBeNull();
     expect(managedVersionSubdir('web-dist', process.execPath)).toBeNull();
     const plain = mkdtempSync(join(tmpdir(), 'ld-managed-plain-'));

@@ -1,10 +1,10 @@
 /**
- * devices.test.ts — Dispositivos lógicos + asignaciones por perfil.
+ * devices.test.ts — Logical devices + per-profile assignments.
  *
- * - Regla pura checkPageCompatibility (deck = cuadrícula + tamaño exacto).
- * - guessDeckModel / resolvePageSize / fixAssignments (puros).
- * - CRUD /api/v1/devices + validación 422 de assignments + reparación.
- * - Guarda HW: navigatePageTo no repinta páginas incompatibles.
+ * - Pure checkPageCompatibility rule (deck = exact size + grid).
+ * - guessDeckModel / resolvePageSize / fixAssignments (pure).
+ * - CRUD /api/v1/devices + 422 validation of assignments + repair.
+ * - HW guard: navigatePageTo does not repaint incompatible pages.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -123,15 +123,15 @@ describe('compatibilidad página ↔ dispositivo (pura)', () => {
   });
   it('resolveLiveDeckModelId prefiere modelInfo; guess solo sin modelInfo', async () => {
     const { resolveLiveDeckModelId } = await import('../devices');
-    // + 4×2 con modelInfo: plus, nunca neo.
+    // + 4×2 with modelInfo: plus, never neo.
     expect(resolveLiveDeckModelId('plus', { cols: 4, rows: 2 })).toBe('plus');
     expect(resolveLiveDeckModelId('plus-xl', { cols: 9, rows: 4 })).toBe('plus-xl');
     expect(resolveLiveDeckModelId('original-mk2', { cols: 5, rows: 3 })).toBe('mk2');
-    // Sin modelInfo: fallback por rejilla (4×2 cae a neo, comportamiento histórico).
+    // Without modelInfo: grid-based fallback (4×2 lands on neo, historical behavior).
     expect(resolveLiveDeckModelId(null, { cols: 4, rows: 2 })).toBe('neo');
     expect(resolveLiveDeckModelId(undefined, { cols: 9, rows: 4 })).toBe('plus-xl');
     expect(resolveLiveDeckModelId(null, null)).toBeNull();
-    // Con modelInfo sin preset: null (no adivinar por rejilla).
+    // With modelInfo but no preset: null (never guess by grid).
     expect(resolveLiveDeckModelId('pedal', { cols: 3, rows: 1 })).toBeNull();
   });
 });
@@ -214,7 +214,7 @@ describe('fixAssignments (puro)', () => {
     const fixed = fixAssignments({ pages: onlyFree, devices, assignments: {} });
     expect(fixed.assignments['d-deck']).toBeUndefined();
     expect(fixed.unassigned.map((u) => u.deviceId)).toContain('d-deck');
-    // El móvil sí acepta la libre.
+    // The phone does accept the free one.
     expect(fixed.assignments['d-mob']).toBe('g2');
   });
   it('ignora dispositivos/páginas inexistentes', () => {
@@ -296,7 +296,7 @@ describe('API devices + assignments', () => {
     expect(res!.status).toBe(422);
     const body = await res!.json();
     expect(body.details[0].reason).toMatch(/modo libre/);
-    // Nada se guardó.
+    // Nothing was stored.
     expect(db.getAssignments(profId)[d.id]).toBeUndefined();
   });
 
@@ -312,7 +312,7 @@ describe('API devices + assignments', () => {
     expect(body.assignments[d.id]).toBe(gridId);
     expect(body.assignments[m.id]).toBe(freeId);
 
-    // Si el móvil pasa a deck 5×3, la libre se repara sola a la raíz grid.
+    // If the phone becomes a 5×3 deck, the free page repairs itself to the grid root.
     await call(`/api/v1/devices/${m.id}`, json({ method: 'PUT', body: { kind: 'deck', model: 'mk2', cols: 5, rows: 3 } }));
     const after = db.getAssignments(profId);
     expect(after[m.id]).toBe(gridId);
@@ -324,7 +324,7 @@ describe('API devices + assignments', () => {
     const stored = db.getPage(id)!;
     expect(parseLayoutMode((stored as any).data)).toBe('classic');
     expect(JSON.parse((stored as any).data)).toEqual({ layoutMode: 'classic', gridCols: 5 });
-    // Reenviar el TEXT tal cual (como hacía el frontend) no añade otra capa.
+    // Re-sending the TEXT as-is (as the frontend did) adds no extra layer.
     db.updatePage(id, { data: (stored as any).data });
     const stored2 = db.getPage(id)!;
     expect(JSON.parse((stored2 as any).data)).toEqual({ layoutMode: 'classic', gridCols: 5 });
@@ -334,10 +334,10 @@ describe('API devices + assignments', () => {
   it('PUT delta con otra asignación rancia no bloquea un cambio válido', async () => {
     const d1 = await (await call('/api/v1/devices', json({ method: 'POST', body: { name: 'DeckDelta1', kind: 'deck' } })))!.json();
     const d2 = await (await call('/api/v1/devices', json({ method: 'POST', body: { name: 'DeckDelta2', kind: 'deck' } })))!.json();
-    // Estado rancio directo en BD (sin pasar por la validación): d2 apunta a la libre.
+    // Stale state straight in the DB (without going through validation): d2 points at the free page.
     db.setAssignment(profId, d2.id, freeId);
-    // Delta solo para d1 con la cuadrícula válida → 200 aunque d2 siga rancia;
-    // la reparación posterior la repara sin tumbar la petición.
+    // Delta for d1 only with a valid grid → 200 even though d2 stays stale;
+    // the later repair fixes it without failing the request.
     const res = await call(`/api/v1/profiles/${profId}/assignments`, json({
       method: 'PUT',
       body: { assignments: { [d1.id]: gridId } },
@@ -351,10 +351,10 @@ describe('API devices + assignments', () => {
     const d = await (await call('/api/v1/devices', json({ method: 'POST', body: { name: 'Tmp', kind: 'phone' } })))!.json();
     db.setAssignment(profId, d.id, freeId);
     db.deletePage(freeId);
-    // repair: el móvil sin pantalla recibe la raíz compatible restante.
+    // repair: the screenless phone gets the remaining compatible root.
     const fixed = db.repairAssignments(profId);
     expect(fixed.assignments[d.id]).toBe(gridId);
-    // Restaurar la página libre para otros tests.
+    // Restore the free page for other tests.
     const id = uid('page');
     db.createPage({ id, profile_id: profId, name: 'Libre', order_idx: 1, is_folder: 0, data: { layoutMode: 'gridstack' } });
     freeId = id;

@@ -58,7 +58,7 @@ describe('McpPane', () => {
     expect(wrapper.text()).toContain('admin')
     expect(wrapper.text()).toContain('lector')
     expect(wrapper.text()).toContain('bd.mcpAdminWarning')
-    // El lector muestra sus 2 permisos como chips
+    // The reader shows its 2 permissions as chips
     expect(wrapper.text()).toContain('variables.read')
   })
 
@@ -75,7 +75,7 @@ describe('McpPane', () => {
     ]) {
       expect(html).toContain(tool)
     }
-    // Grupos nuevos presentes
+    // New groups present
     expect(html).toContain('bd.mcpGroupWidgets')
     expect(html).toContain('bd.mcpGroupFlows')
     expect(html).toContain('bd.mcpGroupAutomations')
@@ -98,7 +98,7 @@ describe('McpPane', () => {
     const emitted = wrapper.emitted('create-mcp-token')
     expect(emitted).toBeTruthy()
     expect(emitted![0][0]).toBe('claude')
-    // Por defecto todo marcado → incluye los nuevos permisos
+    // By default everything checked → includes the new permissions
     expect(emitted![0][1]).toContain('widgets.write')
     expect(emitted![0][1]).toContain('flows.write')
     expect(emitted![0][1]).toContain('automations.write')

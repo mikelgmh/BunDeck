@@ -61,7 +61,7 @@ describe('UtilityPlugin macro', () => {
         expect(calls).toHaveLength(2)
         expect(calls[0].action).toMatchObject({ type: 'utility.delay', parameters: { duration: 5 } })
         expect(calls[1].action).toMatchObject({ type: 'multimedia.multimedia', parameters: { action: 'play' } })
-        // Contexto derivado: mismos ids, timestamp nuevo
+        // Derived context: same ids, fresh timestamp
         for (const c of calls) {
             expect(c.context.buttonId).toBe('b1')
             expect(c.context.pageId).toBe('p1')

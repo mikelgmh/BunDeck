@@ -46,7 +46,7 @@ describe('pantalla por dispositivo (web)', () => {
   })
 
   it('3. veilOpacityFor: 0 hasta la mitad, rampa, máximo, 0 = off', () => {
-    expect(veilOpacityFor(10, 0)).toBe(0) // 0 minutos = velo desactivado
+    expect(veilOpacityFor(10, 0)).toBe(0) // 0 minutes = veil disabled
     expect(veilOpacityFor(-5, 15)).toBe(0)
     const idleMs = 10 * 60_000
     expect(veilOpacityFor(idleMs * 0.49, 10)).toBe(0)
@@ -60,7 +60,7 @@ describe('pantalla por dispositivo (web)', () => {
   it('4. el velo sube con la inactividad y poke lo resetea', () => {
     const veil = createWebIdleVeil(() => 10)
     veil.start()
-    veil.tick(1_000_000 + 4 * 60_000) // 4 min < mitad de 10
+    veil.tick(1_000_000 + 4 * 60_000) // 4 min < half of 10
     expect(veil.opacity.value).toBe(0)
     veil.tick(1_000_000 + 10 * 60_000)
     expect(veil.opacity.value).toBe(VEIL_MAX_OPACITY)
@@ -78,7 +78,7 @@ describe('pantalla por dispositivo (web)', () => {
     veil.start()
     expect(add).toHaveBeenCalledWith('pointerdown', expect.any(Function), expect.anything())
     expect(add).toHaveBeenCalledWith('keydown', expect.any(Function))
-    // Actividad real resetea: forzar velo y disparar pointerdown.
+    // Real activity resets: force the veil and fire pointerdown.
     veil.tick(1_000_000 + 10 * 60_000)
     expect(veil.opacity.value).toBe(VEIL_MAX_OPACITY)
     window.dispatchEvent(new Event('pointerdown'))
@@ -143,7 +143,7 @@ describe('pantalla por dispositivo (web)', () => {
       idleMinutes: 0,
       idleAction: 'off',
     })
-    // beforeEach lo deja en el default → el velo web arranca desactivado.
+    // beforeEach leaves it at the default → the web veil starts disabled.
     expect(webIdleMinutes.value).toBe(0)
     expect(normalizeDeviceDisplay({})).toMatchObject({ dimAfterSec: 0, idleMinutes: 0 })
     expect(normalizeDeviceDisplay(null)).toMatchObject({ dimAfterSec: 0, idleMinutes: 0 })

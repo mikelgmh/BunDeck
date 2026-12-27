@@ -1,12 +1,12 @@
 /**
- * device-unified.test.ts — Lista unificada de dispositivos (sin altas manuales).
+ * device-unified.test.ts — Unified device list (no manual sign-ups).
  *
- * - buildUnifiedDevices: auto-repara filas para sesiones, clasifica
- *   source (hardware/browser/manual) y marca online por WS.
- * - device-bindings: enlace deviceId ↔ prefijo de sesión.
- * - forgetDeviceEverywhere: olvidar = prohibir (revoca sesión vinculada,
- *   borra filas, cierra WS).
- * - kind 'browser' válido en POST/backup y acepta páginas libres.
+ * - buildUnifiedDevices: auto-repairs rows for sessions, classifies
+ *   source (hardware/browser/manual) and marks online via WS.
+ * - device-bindings: deviceId ↔ session prefix binding.
+ * - forgetDeviceEverywhere: forgetting means banning (revokes the bound session,
+ *   deletes rows, closes WS).
+ * - kind 'browser' valid in POST/backup and accepts free pages.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -97,9 +97,9 @@ describe('buildUnifiedDevices (lista unificada)', () => {
 
 describe('purgeStaleDeviceSessions (higiene de fantasmas)', () => {
   it('purga sesiones viejas y la lista unificada no las resucita', () => {
-    // Hermético en aislado (DB real) y en suite completa (mock global de
-    // action-runner.test.ts, sin `.db`): envejecer 31 días por la vía que
-    // cada impl soporte. El corte de 30 días solo se lleva al fantasma.
+    // Hermetic in isolation (real DB) and in the full suite (global mock from
+    // action-runner.test.ts, no `.db`): age 31 days via whichever path
+    // each impl supports. The 30-day cutoff only takes the ghost.
     const ghostId = uid('ghost');
     db.upsertDeviceSession({ device_id: ghostId, name: 'Navegador', kind: 'browser' });
     if (typeof (db as any).__setSessionUpdatedAt === 'function') {
@@ -143,13 +143,13 @@ describe('PUT assignments empuja la pantalla al navegador', () => {
     const b2 = uid('br');
     db.createDevice({ id: b1, name: 'B1', kind: 'browser', model: null, cols: null, rows: null, hw_path: null } as any);
     db.createDevice({ id: b2, name: 'B2', kind: 'browser', model: null, cols: null, rows: null, hw_path: null } as any);
-    db.setAssignment(prof.id, b1, g1); // b1 ya estaba en g1: no debe renavegar
+    db.setAssignment(prof.id, b1, g1); // b1 was already in g1: must not renavigate
     const navs: any[] = [];
     const broadcasts: any[] = [];
     const wsManager = {
       broadcast: (t: string, p: any) => broadcasts.push({ t, p }),
       navigatePageTo: (o: any) => { navs.push(o); return { ok: true }; },
-      // b1 ya muestra su página asignada: no debe renavegar.
+      // b1 already shows its assigned page: must not renavigate.
       getSessionView: (id: string) => (id === b1 ? { profileId: prof.id, pageId: g1 } : null),
     };
     const res = await putCall(prof.id, { assignments: { [b1]: g1, [b2]: g2 } }, wsManager);
@@ -242,10 +242,10 @@ describe('forgetDeviceEverywhere (olvidar = prohibir)', () => {
     const services = { wsManager: { broadcast() {}, disconnectDevice: (id: string) => { disconnected = id; } } };
     const res = forgetDeviceEverywhere(db, services as any, deviceId);
     expect(res.forgotten).toBe(true);
-    // Sesión revocada: ya no valida (entrada prohibida) ni se lista.
+    // Revoked session: no longer validates (banned entry) nor lists.
     expect(validateLanSession(db, redeemed.token!).ok).toBe(false);
     expect(listLanSessions(db).find((s) => s.tokenPrefix === redeemed.token!.slice(0, 8))).toBeUndefined();
-    // Filas borradas y WS cerrado.
+    // Rows deleted and WS closed.
     expect(db.getDevice(deviceId)).toBeNull();
     expect(db.getDeviceSession(deviceId)).toBeNull();
     expect(boundPrefixForDevice(db, 'lan', deviceId)).toBeNull();

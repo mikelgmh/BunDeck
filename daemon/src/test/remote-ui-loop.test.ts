@@ -1,14 +1,14 @@
 /**
- * remote-ui-loop.test.ts — Bucle completo REAL de UI remota, de punta a punta:
+ * remote-ui-loop.test.ts — REAL end-to-end remote-UI loop, end to end:
  *
- * daemon (TunnelClient de verdad) ↔ relay (RelayServer de verdad)
- *        + endpoints HTTP de navegador (/ui/<code> y /ui/<code>/status).
+ * daemon (real TunnelClient) ↔ relay (real RelayServer)
+ *        + browser HTTP endpoints (/ui/<code> and /ui/<code>/status).
  *
- * Flujo: publishUiCode → visita /ui/<code> (dispara ui-request al daemon)
- * → el daemon lo encola → decideUiRequest(allow) → ui-bind → el poll del
- * navegador devuelve approved + sessionToken. Es el test que habría cazado
- * el "enlace caducado o inválido" persistente (p. ej. publish que nunca
- * llega al relay o decisiones que no se propagan).
+ * Flow: publishUiCode → visit /ui/<code> (fires ui-request at the daemon)
+ * → the daemon queues it → decideUiRequest(allow) → ui-bind → the browser
+ * poll returns approved + sessionToken. This is the test that would have caught
+ * the persistent "expired or invalid link" (e.g. a publish that never
+ * reaches the relay or decisions that do not propagate).
  */
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -102,25 +102,25 @@ describe('remote-ui-loop: bucle completo navegador↔daemon↔relay', () => {
 
     const code = 'loopcode-abc123';
     tunnel.publishUiCode(code, Date.now() + 600_000);
-    // La publicación es async por WS: espera a que el relay la tenga.
+    // Publishing is async over WS: wait for the relay to have it.
     await waitFor(async () => (await statusOf(base, code)).status === 'pending');
 
-    // Primera visita del navegador: página (o 404 si no hay handler, no importa)
-    // y sobre todo dispara ui-request al daemon.
+    // First browser visit: page (or 404 if there is no handler, does not matter)
+    // and above all it fires ui-request at the daemon.
     await fetch(`${base}/ui/${code}`, { headers: { 'user-agent': 'LoopTest/1.0' } });
     await waitFor(() => tunnel.getPending().length > 0);
     const [req] = tunnel.getPending();
     expect(req.urlCode).toBe(code);
 
-    // El dueño aprueba en el daemon.
+    // The owner approves on the daemon.
     const decision = tunnel.decideUiRequest(req.reqId, true);
     expect(decision.ok).toBe(true);
     expect(decision.allowed).toBe(true);
     expect(typeof decision.sessionToken).toBe('string');
-    // REGRESIÓN BUG3: el pendiente decidido ya no se lista.
+    // REGRESSION BUG3: the decided pending entry is no longer listed.
     expect(tunnel.getPending()).toEqual([]);
 
-    // El poll del navegador recibe approved + token UNA vez.
+    // The browser poll receives approved + token ONCE.
     const first = await statusOf(base, code);
     expect(first.status).toBe('approved');
     expect(typeof first.sessionToken).toBe('string');
@@ -146,7 +146,7 @@ describe('remote-ui-loop: bucle completo navegador↔daemon↔relay', () => {
     const decision = tunnel.decideUiRequest(req.reqId, false);
     expect(decision.ok).toBe(true);
     expect(decision.allowed).toBe(false);
-    // REGRESIÓN BUG3 (deny): el pendiente decidido ya no se lista.
+    // REGRESSION BUG3 (deny): the decided pending entry is no longer listed.
     expect(tunnel.getPending()).toEqual([]);
     expect(await statusOf(base, code)).toEqual({ status: 'denied' });
   });
@@ -157,7 +157,7 @@ describe('remote-ui-loop: bucle completo navegador↔daemon↔relay', () => {
     const tunnel = startTunnel(relay.port, 'loop-dev-3');
     await waitFor(() => tunnel.getState() === 'connected');
 
-    // Sin publishUiCode: el relay no conoce el código.
+    // No publishUiCode: the relay does not know the code.
     expect(await statusOf(base, 'loopcode-jamas-publicado')).toEqual({ status: 'expired' });
   });
 
@@ -168,8 +168,8 @@ describe('remote-ui-loop: bucle completo navegador↔daemon↔relay', () => {
     await waitFor(() => tunnel.getState() === 'connected');
     tunnel.stop();
 
-    // Publicar sin conexión no sirve (se reintentará al reconectar, pero
-    // ahora mismo el relay no sabe nada del código).
+    // Publishing with no connection is useless (it will be retried on reconnect, but
+    // right now the relay knows nothing about the code).
     tunnel.publishUiCode('loopcode-offline789', Date.now() + 600_000);
     await new Promise((r) => setTimeout(r, 300));
     expect(await statusOf(base, 'loopcode-offline789')).toEqual({ status: 'expired' });

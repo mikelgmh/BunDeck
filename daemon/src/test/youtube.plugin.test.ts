@@ -1,6 +1,6 @@
 /**
- * youtube.plugin.test.ts — tests del plugin nativo YouTube.
- * Sin claves reales: errores amigables + un camino feliz con fetch simulado.
+ * youtube.plugin.test.ts — tests for the native YouTube plugin.
+ * No real keys: friendly errors + one happy path with a faked fetch.
  */
 import { describe, it, expect, afterEach } from 'bun:test'
 import { YoutubePlugin } from '../plugins/youtube.plugin'

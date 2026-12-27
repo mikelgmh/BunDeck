@@ -1,12 +1,12 @@
 /**
- * page-grid.test.ts — El tamaño de grid es POR PÁGINA.
+ * page-grid.test.ts — Grid size is PER PAGE.
  *
- * - POST /api/v1/pages acepta grid_cols/grid_rows/parent_id (antes los
- *   ignoraba: las páginas creadas quedaban en NULL = heredar del perfil).
- * - PUT /api/v1/pages/:id persiste grid_cols/grid_rows.
- * - ensureDefaultProfile rellena los NULL de las pantallas semilla con su
- *   tamaño de diseño (Deck 5x3, Mini 3x2, Neo 4x2, XL 8x4, Panel libre 8x4)
- *   sin pisar tamaños explícitos.
+ * - POST /api/v1/pages accepts grid_cols/grid_rows/parent_id (before, it
+ *   ignored them: created pages stayed NULL = inherit from the profile).
+ * - PUT /api/v1/pages/:id persists grid_cols/grid_rows.
+ * - ensureDefaultProfile fills the seed screens' NULLs with their
+ *   design size (Deck 5x3, Mini 3x2, Neo 4x2, XL 8x4, Panel libre 8x4)
+ *   without overwriting explicit sizes.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -97,7 +97,7 @@ describe('PUT /pages/:id cambia solo esa página', () => {
 describe('ensureDefaultProfile repara pantallas semilla en NULL', () => {
   it('rellena NULL con el diseño y respeta tamaños explícitos', async () => {
     const ids = ensureDefaultProfile(db)!;
-    // Simula la corrupción: tamaños a NULL + un tamaño explícito de usuario.
+    // Simulates the corruption: sizes to NULL + one explicit user size.
     db.updatePage(ids.deckPageId, { grid_cols: null, grid_rows: null });
     db.updatePage(ids.miniPageId, { grid_cols: null, grid_rows: null });
     db.updatePage(ids.xlPageId, { grid_cols: 8, grid_rows: 4 });
@@ -108,7 +108,7 @@ describe('ensureDefaultProfile repara pantallas semilla en NULL', () => {
     expect(db.getPage(ids.deckPageId)!.grid_rows).toBe(3);
     expect(db.getPage(ids.miniPageId)!.grid_cols).toBe(3);
     expect(db.getPage(ids.miniPageId)!.grid_rows).toBe(2);
-    // Explícito intacto.
+    // Explicit one intact.
     expect(db.getPage(ids.xlPageId)!.grid_cols).toBe(8);
     expect(db.getPage(ids.xlPageId)!.grid_rows).toBe(4);
   });

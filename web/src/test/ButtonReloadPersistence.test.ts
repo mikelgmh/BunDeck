@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
 
-// W3: persistencia de posiciones tras recarga (F5).
-// Simula BD + API + estado web con funciones locales.
-// - loadButtons: GET /buttons?pageId → currentButtons = respuesta
-//   (daemon ordena ORDER BY position, daemon/src/db.ts getButtonsByPage).
-// - Tras F5 todo el estado Vue se pierde y se reconstruye con
-//   loadProfiles→loadProfile→loadButtons; las posiciones vienen de la BD.
+// W3: position persistence after reload (F5).
+// Simulates DB + API + web state with local functions.
+// - loadButtons: GET /buttons?pageId → currentButtons = response
+//   (the daemon orders by ORDER BY position, daemon/src/db.ts getButtonsByPage).
+// - After F5 all Vue state is lost and rebuilt with
+//   loadProfiles→loadProfile→loadButtons; positions come from the DB.
 
 interface Row {
   id: string
@@ -18,7 +18,7 @@ interface WebState {
   currentButtons: Row[]
 }
 
-// --- simulación local ---
+// --- local simulation ---
 
 function makeDb(rows: Row[]): Row[] {
   return rows.map((r) => ({ ...r }))
@@ -29,10 +29,10 @@ function apiGetButtons(db: Row[], pageId: string): Row[] {
   return db
     .filter((r) => r.pageId === pageId)
     .sort((a, b) => a.position - b.position)
-    .map((r) => ({ ...r })) // respuesta JSON = copias
+    .map((r) => ({ ...r })) // JSON response = copies
 }
 
-// PUT /buttons/:id — actualiza posición/data; puede fallar silenciosamente
+// PUT /buttons/:id — updates position/data; may fail silently
 function apiPutButton(
   db: Row[],
   id: string,
@@ -47,20 +47,20 @@ function apiPutButton(
   return { success: true }
 }
 
-// loadButtons web: currentButtons = respuesta del GET
+// web loadButtons: currentButtons = the GET response
 function loadButtons(state: WebState, db: Row[], pageId: string): void {
   state.currentButtons = apiGetButtons(db, pageId)
 }
 
-// F5: se vacía todo el estado Vue y se recarga desde la BD
+// F5: all Vue state is emptied and reloaded from the DB
 function reloadPage(state: WebState, db: Row[], pageId: string): void {
-  state.currentButtons = [] // estado perdido
-  // reconstrucción: loadProfiles→loadProfile→loadButtons
+  state.currentButtons = [] // lost state
+  // reconstruction: loadProfiles→loadProfile→loadButtons
   loadButtons(state, db, pageId)
 }
 
-// Swap de dos botones: construye newMap id→nueva posición, valida y envía PUTs.
-// Devuelve earlyReturn:true si el mapa es inválido (0 PUTs, sin error visible).
+// Two-button swap: builds newMap id→new position, validates and sends PUTs.
+// Returns earlyReturn:true if the map is invalid (0 PUTs, no visible error).
 function swapButtons(
   state: WebState,
   db: Row[],
@@ -75,7 +75,7 @@ function swapButtons(
     newMap.set(idA, b.position)
     newMap.set(idB, a.position)
   }
-  // validación: mapa inválido → early return sin error visible
+  // validation: invalid map → early return with no visible error
   const positions = [...newMap.values()]
   const valid =
     newMap.size === 2 &&
@@ -83,14 +83,14 @@ function swapButtons(
     new Set(positions).size === 2
   if (!valid) return { sent: 0, earlyReturn: true }
 
-  // envío: actualiza BD vía PUT y estado local de forma optimista
-  // (el bug documentado: no se comprueba success → fallo silencioso)
+  // send: updates the DB via PUT and local state optimistically
+  // (the documented bug: success is not checked → silent failure)
   for (const [id, position] of newMap) {
     apiPutButton(db, id, { position }, opts)
     const local = state.currentButtons.find((x) => x.id === id)
     if (local) local.position = position
   }
-  // reordena vista local como haría el grid tras el swap
+  // reorders the local view as the grid would after the swap
   state.currentButtons.sort((x, y) => x.position - y.position)
   return { sent: newMap.size, earlyReturn: false }
 }
@@ -138,26 +138,26 @@ describe('ButtonReloadPersistence (W3)', () => {
     const state: WebState = { currentButtons: [] }
     loadButtons(state, db, 'p1')
 
-    // un update falla pero el código no comprueba success: la vista local
-    // muestra el swap mientras la BD conserva la posición vieja
+    // one update fails but the code does not check success: the local view
+    // shows the swap while the DB keeps the old position
     const res = swapButtons(state, db, 'btn-0', 'btn-1', {
       failIds: ['btn-1'],
     })
     expect(res.sent).toBe(2)
-    // vista optimista (stale): parece movido
+    // optimistic (stale) view: looks moved
     expect(getButtonAt(state, 0)?.id).toBe('btn-1')
 
-    reloadPage(state, db, 'p1') // F5: la BD manda
+    reloadPage(state, db, 'p1') // F5: the DB rules
 
-    // btn-1 nunca se persistió → vuelve a position 1, btn-0 sigue en 0
-    // (o queda duplicado/inconsistente según qué PUT falló; lo que el
-    // usuario percibe como "no se guardan las posiciones")
+    // btn-1 was never persisted → back to position 1, btn-0 stays at 0
+    // (or ends up duplicated/inconsistent depending on which PUT failed; what the
+    // user perceives as "positions are not saved")
     const pos0 = db.find((r) => r.id === 'btn-0')!.position
     const pos1 = db.find((r) => r.id === 'btn-1')!.position
-    expect(pos1).toBe(1) // no se movió en BD
-    expect(pos0).toBe(1) // el otro sí se movió → colisión tras fallo parcial
-    // tras F5 el orden ya no es el swap deseado [btn-1, btn-0]:
-    // hay dos filas en position 1 y la vieja "resucita"
+    expect(pos1).toBe(1) // did not move in the DB
+    expect(pos0).toBe(1) // the other one did move → collision after a partial failure
+    // after F5 the order is no longer the desired swap [btn-1, btn-0]:
+    // two rows sit at position 1 and the old one "resurrects"
     expect(state.currentButtons.map((b) => b.id)).not.toEqual([
       'btn-1',
       'btn-0',
@@ -175,7 +175,7 @@ describe('ButtonReloadPersistence (W3)', () => {
     loadButtons(state, db, 'p1')
     const putCount = { n: 0 }
 
-    // id destino inexistente → mapa inválido → early return sin error visible
+    // missing destination id → invalid map → early return with no visible error
     const res = swapButtons(state, db, 'btn-0', 'btn-inexistente', {
       putCount,
     })
@@ -185,7 +185,7 @@ describe('ButtonReloadPersistence (W3)', () => {
 
     reloadPage(state, db, 'p1') // F5
 
-    // "muevo y al recargar todo igual": la BD nunca recibió nada
+    // "I move it and on reload everything is the same": the DB never received anything
     expect(state.currentButtons.map((b) => b.id)).toEqual([
       'btn-0',
       'btn-1',
@@ -204,12 +204,12 @@ describe('ButtonReloadPersistence (W3)', () => {
     const state: WebState = { currentButtons: [] }
     reloadPage(state, db, 'p1')
 
-    // ORDER BY position devuelve ambas con igual position (orden ambiguo)
+    // ORDER BY position returns both with the same position (ambiguous order)
     const atZero = state.currentButtons.filter((b) => b.position === 0)
     expect(atZero).toHaveLength(2)
 
-    // find/l lookup por posición devuelve siempre la primera:
-    // la segunda queda invisible/huérfana aunque existe en BD
+    // the by-position find/lookup always returns the first:
+    // the second stays invisible/an orphan even though it exists in the DB
     expect(getButtonAt(state, 0)?.id).toBe(atZero[0].id)
     expect(state.currentButtons.map((b) => b.id)).toContain('btn-b')
     expect(getButtonAt(state, 0)?.id).not.toBe('btn-b')
@@ -218,14 +218,14 @@ describe('ButtonReloadPersistence (W3)', () => {
   it('5. resize que encoge el grid (15→6) + reload: 4 botones "perdidos" visualmente', () => {
     const db = makeDb(seedPage(10))
     const state: WebState = { currentButtons: [] }
-    reloadPage(state, db, 'p1') // F5 trae los 10 de la BD
+    reloadPage(state, db, 'p1') // F5 brings all 10 from the DB
 
     expect(state.currentButtons).toHaveLength(10)
 
     const { visible, hidden } = renderGrid(state.currentButtons, 6)
     expect(visible).toHaveLength(6)
     expect(hidden).toHaveLength(4)
-    // existen en BD pero el grid no los renderiza
+    // they exist in the DB but the grid does not render them
     expect(db).toHaveLength(10)
     expect(hidden.map((b) => b.position)).toEqual([6, 7, 8, 9])
   })
@@ -235,21 +235,21 @@ describe('ButtonReloadPersistence (W3)', () => {
     const state: WebState = { currentButtons: [] }
     loadButtons(state, db, 'p1')
 
-    // usuario edita el label de btn-0 pero selectButton aún no hizo
-    // saveButtonConfig del botón anterior: el draft solo vive en memoria
+    // user edits btn-0's label but selectButton has not yet run
+    // saveButtonConfig for the previous button: the draft only lives in memory
     const unsavedDraft = { label: 'NUEVO LABEL (sin guardar)' }
     expect(db.find((r) => r.id === 'btn-0')!.label).toBe('btn-0')
 
-    // el swap construye el PUT desde currentButtons (data stale, label viejo)
+    // the swap builds the PUT from currentButtons (stale data, old label)
     const stale = state.currentButtons.find((b) => b.id === 'btn-0')!
     const putPayload = { position: 1, label: stale.label }
-    expect(putPayload.label).toBe('btn-0') // lleva la data vieja, no el draft
+    expect(putPayload.label).toBe('btn-0') // carries the old data, not the draft
     apiPutButton(db, 'btn-0', putPayload)
     stale.position = 1
 
     reloadPage(state, db, 'p1') // F5
 
-    // la edición nunca llegó a la BD y el PUT del swap la pisó: se pierde
+    // the edit never reached the DB and the swap's PUT stomped it: lost
     expect(db.find((r) => r.id === 'btn-0')!.label).toBe('btn-0')
     expect(db.find((r) => r.id === 'btn-0')!.label).not.toBe(
       unsavedDraft.label,

@@ -45,7 +45,7 @@ describe('lanInvite: parse/build/strip del enlace', () => {
     const url = buildLanInviteUrl('http://192.168.1.10:3002/', 'CODE-1')
     expect(url).toContain(`${LAN_INVITE_PARAM}=CODE-1`)
     expect(url).toContain('kiosk=1')
-    // Regenerar cambia el código del enlace (misma base).
+    // Regenerating changes the link code (same base).
     const url2 = buildLanInviteUrl('http://192.168.1.10:3002/', 'CODE-2')
     expect(url2).toContain('CODE-2')
     expect(url2).not.toContain('CODE-1')
@@ -104,10 +104,10 @@ describe('lanInvite: escape al relay (?relayFallback=<urlCode>)', () => {
   it('acepta solo urlCode válido (nunca URL ni dominio: no se inventan)', () => {
     expect(parseRelayFallbackFromUrl('?relayFallback=AbC123xYz')).toBe('AbC123xYz')
     expect(parseRelayFallbackFromUrl('?invite=X&relayFallback=AbC123xYz')).toBe('AbC123xYz')
-    // URL completa o dominio: se rechaza (la LAN no conoce el dominio relay).
+    // Full URL or domain: rejected (the LAN does not know the relay domain).
     expect(parseRelayFallbackFromUrl('?relayFallback=https://relay.example/ui/AbC123xYz')).toBeNull()
     expect(parseRelayFallbackFromUrl('?relayFallback=relay.example')).toBeNull()
-    // Vacío, ausente o con caracteres raros: null.
+    // Empty, missing or with weird characters: null.
     expect(parseRelayFallbackFromUrl('?relayFallback=')).toBeNull()
     expect(parseRelayFallbackFromUrl('?kiosk=1')).toBeNull()
     expect(parseRelayFallbackFromUrl('')).toBeNull()

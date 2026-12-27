@@ -37,10 +37,10 @@ describe('wsIncremental: ritmo en túnel', () => {
     // Local: 1000 ms base.
     expect(isDynamicDue(2000, 0, 1000, false)).toBe(true)
     expect(isDynamicDue(500, 0, 1000, false)).toBe(false)
-    // Túnel: 1000 ms base → 4000 ms efectivos.
+    // Tunnel: 1000 ms base → 4000 ms effective.
     expect(isDynamicDue(3500, 0, 1000, true)).toBe(false)
     expect(isDynamicDue(4000, 0, 1000, true)).toBe(true)
-    // Intervalo personalizado (p. ej. 500 ms → 2000 ms en túnel).
+    // Custom interval (e.g. 500 ms → 2000 ms in a tunnel).
     expect(isDynamicDue(1500, 0, 500, true)).toBe(false)
     expect(isDynamicDue(2000, 0, 500, true)).toBe(true)
   })
@@ -106,16 +106,16 @@ describe('wsIncremental: botones sin refetch', () => {
     })
     expect(handled).toBe(true)
     expect(next.map((b) => b.id)).toEqual(['b2', 'b1'])
-    // Sin array → recarga.
+    // No array → reload.
     expect(applyButtonsReordered(list, 'p1', { pageId: 'p1' }).handled).toBe(false)
-    // Otra página → manejado sin tocar nada.
+    // Another page → handled without touching anything.
     expect(applyButtonsReordered(list, 'p1', { pageId: 'p2', buttons: [] }).handled).toBe(true)
   })
 
   it('applyButtonsReordered parcial no encoge la vista (bug remoto)', () => {
     const list = [btn('b1', 0, 'p1'), btn('b2', 1, 'p1'), btn('b3', 2, 'p1'), btn('b4', 3, 'p1')]
-    // El daemon mandaba solo los 2 movidos: el remoto los aplicaba como
-    // lista completa y el resto desaparecía.
+    // The daemon sent only the 2 moved ones: the remote applied them as a
+    // full list and the rest vanished.
     const { list: next, handled } = applyButtonsReordered(list, 'p1', {
       pageId: 'p1',
       buttons: [btn('b2', 0, 'p1'), btn('b1', 1, 'p1')],
@@ -126,7 +126,7 @@ describe('wsIncremental: botones sin refetch', () => {
     expect(byId.get('b1')!.position).toBe(1)
     expect(byId.get('b2')!.position).toBe(0)
     expect(byId.get('b3')!.position).toBe(2)
-    // Payload vacío → no manejado (fuerza GET completo, no borra).
+    // Empty payload → not handled (forces a full GET, deletes nothing).
     expect(applyButtonsReordered(list, 'p1', { pageId: 'p1', buttons: [] }).handled).toBe(false)
   })
 })

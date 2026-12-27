@@ -124,10 +124,10 @@ describe('SchemaForm controles visuales HA', () => {
     const labels = w.findAll('.bd-chip').map((c) => c.text())
     expect(labels).toContain('Pulsar (botón)')
     expect(labels).toContain('Leer estado')
-    expect(labels).toContain('Alternar') // valor actual se conserva
+    expect(labels).toContain('Alternar') // current value kept
     expect(labels).not.toContain('Encender')
     expect(w.text()).toContain('is not compatible with button.timbre')
-    // Elegir Pulsar emite el cambio.
+    // Choosing Press emits the change.
     await w.findAll('.bd-chip').find((c) => c.text() === 'Pulsar (botón)')!.trigger('click')
     expect(w.emitted('update:modelValue')?.at(-1)?.[0]).toMatchObject({ action: 'press' })
     w.unmount()
@@ -141,7 +141,7 @@ describe('SchemaForm controles visuales HA', () => {
     expect(card.exists()).toBe(true)
     expect(card.classes()).toContain('is-off')
     expect(card.text()).toContain('No change')
-    // Activar: emite el valor por defecto.
+    // Activate: emits the default value.
     await card.find('.bd-toggle').trigger('click')
     expect(w.emitted('update:modelValue')?.at(-1)?.[0]).toMatchObject({ brightness: 180 })
     w.unmount()
@@ -156,8 +156,8 @@ describe('SchemaForm controles visuales HA', () => {
     expect(card.text()).toContain('39%')
     await card.find('.bd-fill input').setValue('200')
     expect(w.emitted('update:modelValue')?.at(-1)?.[0]).toMatchObject({ brightness: 200 })
-    // Apagar retira el valor (se propaga como undefined para que los
-    // padres que fusionan objetos también lo apaguen).
+    // Turning off removes the value (propagated as undefined so parent
+    // merging objects also turns it off).
     await card.find('.bd-toggle').trigger('click')
     const last = w.emitted('update:modelValue')?.at(-1)?.[0]
     expect(last).toMatchObject({ entityId: 'light.salon', action: 'on' })
@@ -172,7 +172,7 @@ describe('SchemaForm controles visuales HA', () => {
     const tracks = w.findAll('.bd-track')
     expect(tracks.length).toBeGreaterThan(0)
     expect(w.text()).toContain('3000 K')
-    // Fracción 0-1 para que el pomo viaje entre los bordes (no sobresale).
+    // 0-1 fraction so the knob travels between the edges (no overshoot).
     expect(tracks[0].attributes('style')).toContain('--q: 0.2222')
     w.unmount()
   })
@@ -182,8 +182,8 @@ describe('SchemaForm controles visuales HA', () => {
     const w = mount(SchemaForm, { props: haProps({ entityId: 'light.salon', action: 'on', color: '#ff0000' }) })
     await flushPromises()
     const tracks = w.findAll('.bd-track')
-    // Tono h=0 y saturación s=100 como fracción 0-1 (pomo dentro de la pista).
-    // tracks[0] es la temperatura (apagada pero renderizada).
+    // Hue h=0 and saturation s=100 as a 0-1 fraction (knob inside the track).
+    // tracks[0] is the temperature (off but rendered).
     expect(tracks[1].attributes('style')).toContain('--q: 0')
     expect(tracks[2].attributes('style')).toContain('--q: 1')
     expect(w.findAll('.bd-sw').length).toBeGreaterThan(0)
@@ -232,7 +232,7 @@ describe('SchemaForm controles visuales HA', () => {
 
   it('color y temperatura son excluyentes en ambos sentidos', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
-    // Mover la temperatura con color activo retira el color.
+    // Moving the temperature with an active color removes the color.
     const w = mount(SchemaForm, { props: haProps({ entityId: 'light.salon', action: 'on', color: '#ff0000' }) })
     await flushPromises()
     const tempCard = w.findAll('.bd-vcard').find((c) => c.text().includes('Temperatura de color'))!
@@ -242,7 +242,7 @@ describe('SchemaForm controles visuales HA', () => {
     expect(enabled.colorTemp).toBe(3000)
     expect(enabled.color).toBeUndefined()
     w.unmount()
-    // Activar color con temperatura activa retira la temperatura.
+    // Activating color with an active temperature removes the temperature.
     const w2 = mount(SchemaForm, { props: haProps({ entityId: 'light.salon', action: 'on', colorTemp: 4000 }) })
     await flushPromises()
     const colorCard = w2.findAll('.bd-vcard').find((c) => c.find('.bd-vcard-h strong').text() === 'Color')!
@@ -302,7 +302,7 @@ describe('SchemaForm controles visuales Tuya/Tapo', () => {
     const w = mount(SchemaForm, { props: tuyaProps({ deviceId: 'vdevo123', action: 'color', colorHex: '#ff8800' }) })
     await flushPromises()
     expect(w.findAll('.bd-sw').length).toBeGreaterThan(0)
-    // Brillo solo vale con brightness/white: oculto con color.
+    // Brightness only counts with brightness/white: hidden with color.
     expect(w.findAll('.bd-vcard').filter((c) => c.find('.bd-vcard-h strong').text() === 'Brillo')).toHaveLength(0)
     w.unmount()
   })

@@ -26,7 +26,7 @@ describe('StreamStudioControl', () => {
       props: { action: { type: 'obs.status', parameters: { host: 'localhost', password: 'secret' } }, apiBase: '' },
     })
     await flushPromises()
-    // Poll silencioso al montar: status + scene-list.
+    // Silent poll on mount: status + scene-list.
     expect(executeMock).toHaveBeenCalledWith('', 'obs.status', { host: 'localhost', password: 'secret' })
     expect(executeMock).toHaveBeenCalledWith('', 'obs.scene-list', { host: 'localhost', password: 'secret' })
     await wrapper.get('.stream-icon-btn').trigger('click')
@@ -42,7 +42,7 @@ describe('StreamStudioControl', () => {
     const wrapper = mount(StreamStudioControl, {
       props: { action: { type: 'obs.status', parameters: {} }, apiBase: '', readonly: true },
     })
-    // El poll de solo-lectura también falla: el error queda en role="alert".
+    // The read-only poll fails too: the error lands in role="alert".
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('OBS connection failed')
     expect(wrapper.get('.live-btn').attributes('disabled')).toBeDefined()
@@ -85,7 +85,7 @@ describe('StreamStudioControl', () => {
       props: { action: { type: 'twitch.viewer-count', parameters: {} }, apiBase: '' },
     })
     await flushPromises()
-    // Sin credenciales ni carga con éxito: badge visible.
+    // No credentials nor successful load: badge visible.
     executeMock.mockRejectedValueOnce(new Error('Twitch rechazó la petición (401)'))
     const failing = mount(StreamStudioControl, {
       props: { action: { type: 'twitch.viewer-count', parameters: {} }, apiBase: '' },
@@ -93,7 +93,7 @@ describe('StreamStudioControl', () => {
     await flushPromises()
     expect(failing.find('[data-cy="bd-needs-config"]').exists()).toBe(true)
     failing.unmount()
-    // Con broadcaster en parámetros: configurado aunque falle la red.
+    // With a broadcaster in the parameters: configured even if the network fails.
     const identified = mount(StreamStudioControl, {
       props: { action: { type: 'twitch.viewer-count', parameters: { broadcaster: 'someone' } }, apiBase: '' },
     })

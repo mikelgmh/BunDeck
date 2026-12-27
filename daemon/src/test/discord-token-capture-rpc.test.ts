@@ -1,7 +1,7 @@
 /**
- * discord-token-capture-rpc.test.ts — `token-capture` devuelve `rpc` y
- * `GET .../rpc-probe` re-sonda sin code (sin red: captura directa de token
- * + actionRunner stub).
+ * discord-token-capture-rpc.test.ts — `token-capture` returns `rpc` and
+ * `GET .../rpc-probe` re-probes without a code (no network: direct token
+ * capture + actionRunner stub).
  */
 import { describe, it, expect } from 'bun:test';
 import { handlePlugins } from '../api/plugins';

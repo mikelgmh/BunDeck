@@ -1,18 +1,18 @@
 /**
- * test-data-dir.ts — aislamiento del data-dir entre ficheros de test.
+ * test-data-dir.ts — per-test-file data-dir isolation.
  *
- * Causa raíz de los flakes solo-CI (ver phase1-model/elgato/plugin-lifecycle):
- * `resolveDataDir()` (config.ts) lee `BUNDECK_DATA_DIR`. Los ficheros press-logs*.test.ts fijaban
- * `BUNDECK_DATA_DIR` sin restaurarlo, y `process.env` es global al proceso
- * de `bun test`: según el orden de descubrimiento de ficheros del SO
- * (alfabético en Windows/NTFS, hash en Linux/ext4) ese resto apuntaba el
- * data-dir de OTRO fichero (DB, plugins, shims) mientras las aserciones
- * miraban el TMP propio → existsSync/ENOENT/getStatus-null/getProfile-null
- * solo en CI Linux y de forma variable.
+ * Root cause of CI-only flakes (see phase1-model/elgato/plugin-lifecycle):
+ * `resolveDataDir()` (config.ts) reads `BUNDECK_DATA_DIR`. The press-logs*.test.ts files set
+ * `BUNDECK_DATA_DIR` without restoring it, and `process.env` is global to the
+ * `bun test` process: depending on the OS file-discovery order
+ * (alphabetical on Windows/NTFS, hash on Linux/ext4) that leftover pointed
+ * ANOTHER file's data-dir (DB, plugins, shims) while the assertions
+ * looked at its own TMP → existsSync/ENOENT/getStatus-null/getProfile-null
+ * only on Linux CI and intermittently.
  *
- * Invariante: durante la ejecución de un fichero, la var apunta a SU
- * tmpdir (`setDataDir`), y al terminar restaura los valores previos
- * (`restore`) para no envenenar a los siguientes. Patrón:
+ * Invariant: while a file runs, the var points at ITS
+ * tmpdir (`setDataDir`), and at the end it restores the previous values
+ * (`restore`) so followers are not poisoned. Pattern:
  *
  *   const CLAIM = claimDataDir('ld-xxx-test-');
  *   const TMP = CLAIM.dir;
@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-/** Fija la var canónica al mismo dir. */
+/** Pins the canonical var to the same dir. */
 export function setDataDir(dir: string): void {
   process.env.BUNDECK_DATA_DIR = dir;
 }
@@ -47,11 +47,11 @@ export function claimDataDir(prefix: string): {
       else process.env.BUNDECK_DATA_DIR = prevBundeck;
     },
     cleanup() {
-      // Best-effort: en Windows un handle sqlite abierto puede bloquear el rm.
+      // Best-effort: on Windows an open sqlite handle may block the rm.
       try {
         fs.rmSync(dir, { recursive: true, force: true });
       } catch {
-        /* noop: /tmp lo reclama el SO */
+        /* noop: /tmp is claimed by the OS */
       }
     },
   };

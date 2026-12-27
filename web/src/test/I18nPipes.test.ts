@@ -4,16 +4,16 @@ import es from '../i18n/locales/es.json'
 import en from '../i18n/locales/en.json'
 
 /**
- * vue-i18n interpreta `|` como separador de plurales y `{{ }}` como
- * placeholder anidado: un mensaje con `||` o `{{variable}}` revienta al
- * compilar ("Plural must have messages" / "Not allowed nest placeholder") y
- * deja el render del componente congelado. Pasó con `bd.helpOps`,
- * `bd.looksHint` y `bd.helpBuiltins` (pestañas Reglas/Aspecto muertas solo
- * en navegador real; los tests mockean t()) y con `bd.keyCodePlaceholder`
- * y `bd.aboutReview`.
+ * vue-i18n treats `|` as a plural separator and `{{ }}` as a
+ * nested placeholder: a message with `||` or `{{variable}}` blows up at
+ * compile time ("Plural must have messages" / "Not allowed nest placeholder") and
+ * leaves the component render frozen. It happened with `bd.helpOps`,
+ * `bd.looksHint` and `bd.helpBuiltins` (Rules/Looks tabs dead only
+ * in a real browser; the tests mock t()) and with `bd.keyCodePlaceholder`
+ * and `bd.aboutReview`.
  *
- * Este test compila TODOS los mensajes con el compilador real: si alguien
- * añade otro `|`, `{{ }}` o `@malformado`, falla aquí y no en producción.
+ * This test compiles ALL messages with the real compiler: if someone
+ * adds another `|`, `{{ }}` or `@malformed`, it fails here and not in production.
  */
 function collectKeys(node: unknown, prefix = '', out: string[] = []): string[] {
   if (node && typeof node === 'object') {
@@ -42,8 +42,8 @@ describe('i18n: todos los mensajes compilan sin errores', () => {
     const failures: string[] = []
     for (const key of collectKeys(messages)) {
       try {
-        // Sin parámetros: los `{nombre}` sueltos avisan pero no lanzan;
-        // los `|`, `{{ }}` y `@` problemáticos lanzan al compilar.
+        // With no parameters: lone `{name}` warn but do not throw;
+        // the problematic `|`, `{{ }}` and `@` throw at compile time.
         i18n.global.t(key)
       } catch (e) {
         failures.push(`${key}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)

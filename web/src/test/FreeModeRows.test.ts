@@ -60,8 +60,8 @@ const baseProps = {
 describe('clampDropCell (drops acotados al grid visible)', () => {
   it('recorta coordenadas fuera del grid', () => {
     expect(clampDropCell(2, 1, 5, 3)).toEqual({ x: 2, y: 1 })
-    // Suelta debajo de la placa: antes persistía y=50 y el grid crecía a
-    // decenas de filas con el stepper en 3.
+    // Dropping below the board: it used to persist y=50 and the grid grew to
+    // dozens of rows with the stepper at 3.
     expect(clampDropCell(2, 50, 5, 3)).toEqual({ x: 2, y: 2 })
     expect(clampDropCell(99, 99, 5, 3)).toEqual({ x: 4, y: 2 })
     expect(clampDropCell(-3, -1, 5, 3)).toEqual({ x: 0, y: 0 })
@@ -90,8 +90,8 @@ describe('planFreeCell acotado', () => {
       { id: 'stale', position: 99, x: null, y: null, w: 1, h: 1, data: {} },
     ] as any
     const spot = planFreeCell(buttons, 5, 3)
-    // La tecla 99 ocupa su celda derivada, pero el primer hueco sigue
-    // estando dentro del grid configurado.
+    // Key 99 occupies its derived cell, but the first gap stays
+    // inside the configured grid.
     expect(spot).not.toBeNull()
     expect(spot!.y).toBeLessThanOrEqual(3)
   })
@@ -108,8 +108,8 @@ describe('StageBoard filas renderizadas == filas configuradas', () => {
   })
 
   it('una tecla legacy con position fuera del grid no estira la placa', async () => {
-    // Reproducción del incidente real: position 99 en 5×3 caía en y=19 y
-    // --bd-total-r salía 20 ("tropecientas filas" con el stepper en 3).
+    // Reproduction of the real incident: position 99 on a 5×3 landed at y=19 and
+    // --bd-total-r came out 20 (a huge number of rows with the stepper at 3).
     const legacy = { id: 'stale', page_id: 'p', position: 99, x: null, y: null, w: 1, h: 1, data: { label: 'S', actions: [] } }
     const first = { id: 'a', page_id: 'p', position: 0, x: 0, y: 0, w: 1, h: 1, data: { label: 'A', actions: [] } }
     const wrapper = mount(StageBoard, {
@@ -126,7 +126,7 @@ describe('StageBoard filas renderizadas == filas configuradas', () => {
     expect(wrap.attributes('style') ?? '').toContain('--bd-total-r: 3')
     const stale = wrapper.find('[gs-id="stale"]')
     expect(stale.exists()).toBe(true)
-    // Envuelta a las filas configuradas en vez de y=19.
+    // Wrapped to the configured rows instead of y=19.
     expect(Number(stale.attributes('gs-y'))).toBeLessThan(3)
     wrapper.unmount()
   })
@@ -136,7 +136,7 @@ describe('StageBoard filas renderizadas == filas configuradas', () => {
       props: { ...baseProps, layoutMode: 'gridstack' },
     })
     const plate = () => wrapper.find('[data-cy=bd-gs-plate]')
-    // Antes de que GridStack adopte los nodos: oculta pero con sitio.
+    // Before GridStack adopts the nodes: hidden but seated.
     expect(plate().attributes('style') ?? '').toContain('visibility: hidden')
     expect(plate().classes()).not.toContain('bd-gs--ready')
     await vi.waitFor(() => {
@@ -153,14 +153,14 @@ describe('StageBoard filas renderizadas == filas configuradas', () => {
     })
     const firstInstance = createSwapyMock.mock.results[0]?.value
 
-    // Ida a Libre: se suelta Swapy (su DOM se desmonta).
+    // To Free: Swapy is dropped (its DOM unmounts).
     await wrapper.setProps({ layoutMode: 'gridstack' })
     await nextTick()
     expect(firstInstance.destroy).toHaveBeenCalled()
 
-    // Vuelta a Fija: Swapy se crea de nuevo sobre la placa remontada.
-    // Antes la instancia vieja (atada a nodos muertos) bloqueaba el re-bind
-    // y el drag & drop clásico quedaba bloqueado tras el round-trip.
+    // Back to Fixed: Swapy is created anew over the remounted board.
+    // Before, the old instance (bound to dead nodes) blocked the re-bind
+    // and the classic drag & drop stayed blocked after the round-trip.
     await wrapper.setProps({ layoutMode: 'classic' })
     await vi.waitFor(() => {
       expect(createSwapyMock).toHaveBeenCalledTimes(2)
@@ -183,7 +183,7 @@ describe('StageBoard kiosco + libre: la unidad encaja sin recortar 2×2', () => 
     const { GridStack } = await import('gridstack')
     const initMock = GridStack.init as unknown as ReturnType<typeof vi.fn>
     initMock.mockClear()
-    // Viewport determinista: sin visualViewport jsdom cae a clientWidth=0.
+    // Deterministic viewport: with no visualViewport jsdom falls to clientWidth=0.
     const vvDesc = Object.getOwnPropertyDescriptor(window, 'visualViewport')
     Object.defineProperty(window, 'visualViewport', {
       value: { width: 1280, height: 800, addEventListener: vi.fn(), removeEventListener: vi.fn() },
@@ -207,7 +207,7 @@ describe('StageBoard kiosco + libre: la unidad encaja sin recortar 2×2', () => 
       await nextTick()
       await nextTick()
       await flushPromisesIfAvailable()
-      // El fit de kiosco ya corrió: cols=5, total=3 → unit=min(1232/5, 752/3)=246.
+      // The kiosk fit already ran: cols=5, total=3 → unit=min(1232/5, 752/3)=246.
       const wrap = () => wrapper.find('.bd-gs-wrap')
       let unit = NaN
       await vi.waitFor(() => {
@@ -217,11 +217,11 @@ describe('StageBoard kiosco + libre: la unidad encaja sin recortar 2×2', () => 
         unit = Number(m![1])
         expect(unit).toBe(246)
       })
-      // Cabe a lo ancho y a lo alto (wrap padding 48 por lado).
+      // Fits in width and height (48px wrap padding per side).
       expect(unit * 5 + 48).toBeLessThanOrEqual(1280)
       expect(unit * 3 + 48).toBeLessThanOrEqual(800)
-      // GridStack recibe la unidad cuadrada: o bien en el init, o bien vía
-      // el watcher de kioskFit → gs.cellHeight(unit) sin re-crear.
+      // GridStack gets the square unit: either at init, or via the
+      // kioskFit watcher → gs.cellHeight(unit) with no recreation.
       await vi.waitFor(() => {
         expect(initMock).toHaveBeenCalled()
       })

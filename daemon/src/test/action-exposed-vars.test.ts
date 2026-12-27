@@ -61,7 +61,7 @@ beforeAll(async () => {
   try {
     process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-exposed-${process.pid}`);
     await initDatabase();
-  } catch { /* suite completa: rige el mock compartido */ }
+  } catch { /* full suite: the shared mock governs */ }
 });
 
 beforeEach(() => {

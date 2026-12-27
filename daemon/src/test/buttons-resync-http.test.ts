@@ -1,15 +1,15 @@
 /**
- * buttons-resync-http.test.ts — el POST /api/v1/buttons responde SIN
- * reescanear la BD de forma síncrona.
+ * buttons-resync-http.test.ts — POST /api/v1/buttons responds WITHOUT
+ * synchronously rescanning the DB.
  *
- * Regresión: cada escritura de botón llamaba a `resyncButtonAutomations`
- * (barrido completo perfiles→páginas→botones) dentro del handler, retrasando
- * la respuesta — en modo libre "Añadir tecla" y soltar acciones se quedaban
- * pillados y a veces el navegador abortaba (failed to fetch). Ahora el
- * handler usa `scheduleResyncButtonAutomations` (diferido y coalescado).
+ * Regression: every button write called `resyncButtonAutomations`
+ * (a full profiles→pages→buttons sweep) inside the handler, delaying
+ * the response — in free mode "Añadir tecla" and dropping actions hung
+ * and the browser sometimes aborted (failed to fetch). The handler now
+ * uses `scheduleResyncButtonAutomations` (deferred and coalesced).
  *
- * Hermético en aislado (DB real) y en suite completa (mock global de
- * action-runner.test.ts): siembra sus propios perfil/página.
+ * Hermetic in isolation (real DB) and in the full suite (global mock from
+ * action-runner.test.ts): it seeds its own profile/page.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -78,7 +78,7 @@ describe('POST /api/v1/buttons difiere el resync', () => {
     (runner as any).scheduleResyncButtonAutomations = (...a: any[]) => { scheduledCalls++; return (origSchedule as any)(...a); };
     try {
       const services: any = { wsManager: noopWs, pluginLoader: loader, actionRunner: runner, windowWatcher: {} };
-      // Ráfaga como la de arrastrar/crear varias teclas seguidas.
+      // Burst like dragging/creating several keys in a row.
       for (let i = 0; i < 3; i++) {
         const res = await setupAPIRoutes(
           req('POST', '/api/v1/buttons', { page_id: pageId, position: 100 + i, data: {} }),
@@ -86,12 +86,12 @@ describe('POST /api/v1/buttons difiere el resync', () => {
         );
         expect(res.status).toBe(201);
       }
-      // Al responder aún no hubo ningún reescaneo síncrono...
+      // At response time there has been no synchronous rescan yet...
       expect(syncCalls).toBe(0);
-      // ...pero sí se programó el diferido (coalescado: puede ser < 3).
+      // ...but the deferred rescan was scheduled (coalesced: may be < 3).
       expect(scheduledCalls).toBeGreaterThanOrEqual(1);
       expect(scheduledCalls).toBeLessThanOrEqual(3);
-      // Y tras el delay el reescaneo ocurre exactamente una vez.
+      // And after the delay the rescan happens exactly once.
       await sleep(600);
       expect(syncCalls).toBe(1);
     } finally {

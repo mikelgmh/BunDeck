@@ -77,8 +77,8 @@ describe('KioskNavBar: filas de perfiles y páginas', () => {
     await top.find('button').trigger('click')
     expect(top.emitted('toggle')).toHaveLength(1)
     expect(bottom.emitted('toggle')).toBeUndefined()
-    // El padre (BunDeckApp) guarda kioskTopCollapsed y kioskBarCollapsed por
-    // separado: colapsar una no toca la otra (emisión aislada por instancia).
+    // The parent (BunDeckApp) stores kioskTopCollapsed and kioskBarCollapsed separately:
+    // collapsing one does not touch the other (per-instance isolated emission).
     expect(top.find('.kiosk-bar').classes()).not.toContain('is-collapsed')
   })
 })

@@ -1,29 +1,29 @@
 /**
- * device-token.test.ts — Aprovisionamiento device-token del relay (daemon).
+ * device-token.test.ts — relay device-token provisioning (daemon).
  *
- * Cubre (aislado: relay HTTP/WS falso en Bun.serve, DATA_DIR temporal por
- * test, sin red real):
- * - `claimDeviceToken`: éxito + cada error tipado (provision-required,
+ * Covers (isolated: fake relay HTTP/WS on Bun.serve, per-test temp DATA_DIR,
+ * no real network):
+ * - `claimDeviceToken`: success + each typed error (provision-required,
  *   bad-provision, rate-limited+retryAfterMs, claim-disabled, bad-request,
- *   unreachable). Un solo intento, timeout 10 s.
- * - `revokeDeviceToken` / `rotateDeviceToken` (roundtrip + Bearer usado).
- * - `fetchRelayCaps` (deviceAuth true/false, ausente→unparseable, caída→unreachable).
- * - Claves de firma ed25519 (`identity.ts`): estables, raw 32B/64B, NO rotan
- *   con `rotateKeys()`; `tunnel-register` firmado verifica con la signPub y
- *   `ts` es fresco (±5 min); legacy sin ts/sig.
- * - `RelayAuthTracker`: 3 handshakes fallidos con token → reclaim; más →
- *   invalid; sin token → none; `noteConnected` resetea.
- * - `ensureDeviceClaim`/`refreshDeviceToken`: claim único pre-connect,
- *   rate-limited con retry, re-claim que rota si el valor se repite.
- * - `GET /status`: mapeo `relay.auth` (incl. unsupported) + `deviceLinked`,
- *   sin fugas de secretos.
- * - `POST relay-unlink` / `relay-rotate`: revoke best-effort + borrado /
- *   rotación con persistencia, broadcasts sin secretos.
- * - Integración `RelayClient`: 401s en WS → UN re-claim y luego
- *   `invalid-token` con backoff lento (sin hot loop); timer de recuperación
- *   que cura al corregir la provisión y reconecta tras un wipe sin revincular.
- * - Integración `TunnelClient`: `tunnel-register` firmado verificable +
- *   recuperación diferida equivalente.
+ *   unreachable). Single attempt, 10 s timeout.
+ * - `revokeDeviceToken` / `rotateDeviceToken` (roundtrip + Bearer used).
+ * - `fetchRelayCaps` (deviceAuth true/false, missing→unparseable, down→unreachable).
+ * - ed25519 signing keys (`identity.ts`): stable, raw 32B/64B, do NOT rotate
+ *   with `rotateKeys()`; a signed `tunnel-register` verifies with the signPub and
+ *   `ts` is fresh (±5 min); legacy ones without ts/sig.
+ * - `RelayAuthTracker`: 3 failed handshakes with a token → reclaim; more →
+ *   invalid; no token → none; `noteConnected` resets.
+ * - `ensureDeviceClaim`/`refreshDeviceToken`: single pre-connect claim,
+ *   rate-limited with retry, re-claim that rotates if the value repeats.
+ * - `GET /status`: `relay.auth` mapping (incl. unsupported) + `deviceLinked`,
+ *   no secret leaks.
+ * - `POST relay-unlink` / `relay-rotate`: best-effort revoke + deletion /
+ *   rotation with persistence, secret-free broadcasts.
+ * - `RelayClient` integration: WS 401s → ONE re-claim then
+ *   `invalid-token` with slow backoff (no hot loop); recovery timer
+ *   that heals once provisioning is fixed and reconnects after a wipe, no relinking.
+ * - `TunnelClient` integration: verifiable signed `tunnel-register` +
+ *   equivalent deferred recovery.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -62,7 +62,7 @@ import { DEVICE_TOKEN_KEY } from '../remote/public-relay';
 let db: DatabaseService;
 let savedEnv: Record<string, string | undefined> = {};
 
-// ---- relay falso (HTTP + WS) ----
+// ---- fake relay (HTTP + WS) ----
 
 interface FakeBehavior {
   capsStatus?: number;
@@ -73,28 +73,28 @@ interface FakeBehavior {
   rotateImpl?: (auth: string | null) => { status: number; body: unknown };
   wsAccept?: boolean;
   /**
-   * Si true, el upgrade WS valida `?token=` contra los tokens emitidos por
-   * `/api/device-claim` (401 si falta o es desconocido). Permite simular un
-   * wipe del relay: `invalidateWsTokens()` + cierre de sockets.
+   * When true, the WS upgrade validates `?token=` against the tokens issued by
+   * `/api/device-claim` (401 if missing or unknown). Lets you simulate a
+   * wipe of the relay: `invalidateWsTokens()` + socket close.
    */
   wsValidateTokens?: boolean;
   mintPrefix?: string;
-  /** Ítem 225 (b2): cierra el WS a los 10 ms de abrir (tormenta open→close). */
+  /** Item 225 (b2): closes the WS 10 ms after opening (open→close storm). */
   wsCloseImmediately?: boolean;
-  /** Ítem 225 (B3a): retardo del cierre inmediato (simula socket estable sin ack). */
+  /** Item 225 (B3a): delay of the immediate close (simulates a stable socket with no ack). */
   wsCloseDelayMs?: number;
-  /** Ítem 225 (b2): tras el eco `registered` cierra el socket (registro OK + cierre). */
+  /** Item 225 (b2): after the `registered` echo, closes the socket (OK registration + close). */
   wsRegisterThenClose?: boolean;
-  /** Ítem 225 (b2): acusa `tunnel-registered` ante un `tunnel-register`. */
+  /** Item 225 (b2): acks `tunnel-registered` on a `tunnel-register`. */
   wsAckTunnelRegister?: boolean;
 }
 
 const servers: any[] = [];
 let serverWsList: any[] = [];
-/** Timestamps de aperturas WS del fake (backoff b2). */
+/** WS-open timestamps of the fake (b2 backoff). */
 let wsOpenTimes: number[] = [];
 let received: any[] = [];
-/** Clientes relay/túnel vivos: se cierran en afterEach aunque el test falle. */
+/** Live relay/tunnel clients: closed in afterEach even if the test fails. */
 const liveClients: Array<{ stop: () => void }> = [];
 const calls = { caps: 0, claim: 0, revoke: 0, rotate: 0 };
 let lastAuthz = { claim: '', revoke: '', rotate: '' };
@@ -111,7 +111,7 @@ function resetFakeCounters(): void {
 
 function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () => void; invalidateWsTokens: () => void } {
   const provision = behavior.provision ?? 'prov-1';
-  /** Tokens emitidos por /api/device-claim (el upgrade los valida si wsValidateTokens). */
+  /** Tokens issued by /api/device-claim (the upgrade validates them when wsValidateTokens). */
   const validTokens = new Set<string>();
   const server = Bun.serve({
     port: 0,
@@ -137,8 +137,8 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
           if (auth !== `Bearer ${provision}`) {
             return Response.json({ error: auth ? 'bad-provision' : 'provision-required' }, { status: 401 });
           }
-          // El relay real lee `pubKey`; el contrato del daemon dice
-          // `pubKeyB64`: el daemon envía ambos; aquí se acepta cualquiera.
+          // The real relay reads `pubKey`; the daemon contract says
+          // `pubKeyB64`: the daemon sends both; either is accepted here.
           const pub = body?.pubKeyB64 ?? body?.pubKey;
           if (!body?.deviceId || !pub) return Response.json({ error: 'bad-device' }, { status: 400 });
           minted += 1;
@@ -174,7 +174,7 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
         minted += 1;
         return Response.json({ deviceToken: `${behavior.mintPrefix ?? 'tok'}-rot-${minted}` });
       }
-      // WS: aceptar o rechazar con 401 (simula token inválido en el upgrade).
+      // WS: accept or reject with 401 (simulates an invalid token at the upgrade).
       if (behavior.wsAccept === false) return new Response('auth-required', { status: 401 });
       if (behavior.wsValidateTokens) {
         const tok = u.searchParams.get('token');
@@ -195,8 +195,8 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
         try {
           const msg = JSON.parse(String(raw));
           received.push(msg);
-          // Eco mínimo del relay real: confirma el registro para que el
-          // cliente pase a `connected` (los tests de wipe lo necesitan).
+          // Minimal echo of the real relay: confirms the registration so the
+          // client moves to `connected` (the wipe tests need it).
           if (msg?.type === 'register' && !behavior.wsCloseImmediately) {
             try {
               ws.send(JSON.stringify({ v: 1, type: 'registered', to: msg.from ?? null, nonce: 'n', exp: Date.now() + 60_000 }));
@@ -219,9 +219,9 @@ function startFakeRelay(behavior: FakeBehavior = {}): { port: number; stop: () =
   return {
     port: server.port as number,
     stop: () => { try { server.stop(true); } catch { /* noop */ } },
-    // Simula un wipe de la base del relay (redeploy sin volumen): los tokens
-    // emitidos dejan de valer. Los sockets ya abiertos no se ven afectados;
-    // el test debe cerrarlos para forzar el re-handshake (como un restart).
+    // Simulates a wipe of the relay DB (redeploy without a volume): the issued
+    // tokens stop being valid. Already-open sockets are unaffected;
+    // the test must close them to force the re-handshake (like a restart).
     invalidateWsTokens: () => { validTokens.clear(); },
   };
 }
@@ -280,20 +280,20 @@ beforeEach(async () => {
   process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
-  // Hermético: purga cualquier resto de enlace relay/identidad (por si el
-  // handle SQLite se comparte con otros ficheros del mismo proceso).
+  // Hermetic: purges any relay-link/identity leftovers (in case the
+  // SQLite handle is shared with other files in the same process).
   try {
     for (const k of Object.keys(db.getAllSettings())) {
       if (k.startsWith('remote.relay.') || k.startsWith('remote.device.')) db.deleteSetting(k);
     }
-  } catch { /* sin getAllSettings: nada que purgar */ }
+  } catch { /* no getAllSettings: nothing to purge */ }
   resetFakeCounters();
   try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });
 
 afterEach(async () => {
-  // Cierra clientes relay/túnel aunque el test haya fallado (evita que sus
-  // timers de reconexión contaminen los contadores del test siguiente).
+  // Closes relay/tunnel clients even if the test failed (prevents their
+  // reconnect timers from contaminating the next test's counters).
   for (const c of liveClients.splice(0)) {
     try { c.stop(); } catch { /* noop */ }
   }
@@ -449,7 +449,7 @@ describe('device-claim: claim/revoke/rotate/caps', () => {
   });
 });
 
-// ---------- 2. claves de firma ed25519 ----------
+// ---------- 2. ed25519 signing keys ----------
 
 describe('identity: relay signing keys (ed25519 dedicadas)', () => {
   it('estables entre llamadas, raw 32B/64B b64', () => {
@@ -459,7 +459,7 @@ describe('identity: relay signing keys (ed25519 dedicadas)', () => {
     expect(a.secretKeyB64).toBe(b.secretKeyB64);
     expect(Buffer.from(a.publicKeyB64, 'base64').length).toBe(32);
     expect(Buffer.from(a.secretKeyB64, 'base64').length).toBe(64);
-    // Persistidas en settings dedicadas (no mezcladas con la identidad E2E).
+    // Persisted in dedicated settings (not mixed with the E2E identity).
     expect(db.getSetting('remote.relay.signPub')).toBe(a.publicKeyB64);
   });
 
@@ -487,7 +487,7 @@ describe('identity: relay signing keys (ed25519 dedicadas)', () => {
       new Uint8Array(Buffer.from(keys.publicKeyB64, 'base64')),
     );
     expect(ok).toBe(true);
-    // Manipular deviceId invalida la firma.
+    // Tampering with deviceId invalidates the signature.
     const tampered = nacl.sign.detached.verify(
       new Uint8Array(Buffer.from(`otro|${msg.ts}`, 'utf8')),
       new Uint8Array(Buffer.from(String(msg.sig), 'hex')),
@@ -503,7 +503,7 @@ describe('identity: relay signing keys (ed25519 dedicadas)', () => {
   });
 });
 
-// ---------- 3. tracker + orquestación ----------
+// ---------- 3. tracker + orchestration ----------
 
 describe('relay-auth: tracker y orquestación', () => {
   it('3 handshakes con token → reclaim; después → invalid; sin token → none', () => {
@@ -697,7 +697,7 @@ describe('api/remote: status auth + relay-unlink/rotate', () => {
     stubRemote('ok');
     const r = await remoteCall(db, services, '/api/v1/remote/status', 'GET');
     expect(r.body.relay.deviceLinked).toBe(false);
-    // El token NUNCA aparece serializado.
+    // The token NEVER appears serialized.
     expect(JSON.stringify(r.body)).not.toContain('tok-secreto');
   });
 
@@ -728,7 +728,7 @@ describe('api/remote: status auth + relay-unlink/rotate', () => {
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
     expect(calls.revoke).toBe(1);
     expect(lastAuthz.revoke).toBe('Bearer tok-viejo');
-    // Broadcast sin secretos.
+    // Secret-free broadcast.
     expect(JSON.stringify(services.broadcasts)).not.toContain('tok-viejo');
   });
 
@@ -773,7 +773,7 @@ describe('api/remote: status auth + relay-unlink/rotate', () => {
   });
 });
 
-// ---------- 5. integración RelayClient: 401s → reclaim → invalid-token ----------
+// ---------- 5. RelayClient integration: 401s → reclaim → invalid-token ----------
 
 describe('relay-client: racha de 401s → UN re-claim → invalid-token sin hot loop', () => {
   it('caps+claim reales; WS siempre 401', async () => {
@@ -789,12 +789,12 @@ describe('relay-client: racha de 401s → UN re-claim → invalid-token sin hot 
     client.onAuthState((s) => { seen.push(s); });
     client.start();
     await waitFor(() => client.getAuthState() === 'invalid-token', 10000);
-    expect(calls.claim).toBe(2); // inicial + UN re-claim
+    expect(calls.claim).toBe(2); // initial + ONE re-claim
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBe('dtok-2');
     expect(seen).toContain('invalid-token');
     const claimCount = calls.claim;
     await new Promise((r) => setTimeout(r, 400));
-    // Sin hot loop: no hay más claims, backoff lento.
+    // No hot loop: no more claims, slow backoff.
     expect(calls.claim).toBe(claimCount);
     client.stop();
     expect(client.getState()).toBe('disconnected');
@@ -806,7 +806,7 @@ describe('relay-client: racha de 401s → UN re-claim → invalid-token sin hot 
       wsAccept: false,
       claimImpl: () => ({ status: 503, body: { error: 'claim-disabled' } }),
     });
-    // Sin provisión ni master: claim-disabled → bare → 401s → unreachable.
+    // No provisioning, no master: claim-disabled → bare → 401s → unreachable.
     delete process.env.RELAY_PROVISION_TOKEN;
     db.setSetting('remote.relay.url', `ws://127.0.0.1:${f.port}`);
     const client = new RelayClient(db, { deviceId: 'dev-bare', publicKeyB64: 'eA==' }, {
@@ -826,7 +826,7 @@ describe('relay-client: racha de 401s → UN re-claim → invalid-token sin hot 
   });
 });
 
-// ---------- 7. recuperación diferida de auth (Fase 2: sin revincular a mano) ----------
+// ---------- 7. deferred auth recovery (Phase 2: no manual relinking) ----------
 
 describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
   it('wipe (tokens invalidados) → re-claim automático y reconexión sin revincular', async () => {
@@ -842,12 +842,12 @@ describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
     client.start();
     await waitFor(() => client.getState() === 'connected', 10000);
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBe('w-1');
-    // Wipe: la base del relay pierde sus tokens y caen los sockets (redeploy).
+    // Wipe: the relay DB loses its tokens and the sockets drop (redeploy).
     f.invalidateWsTokens();
     for (const ws of [...serverWsList]) {
       try { (ws as any).close(); } catch { /* noop */ }
     }
-    // El daemon reclama solo (UN re-claim del episodio) y reconecta.
+    // The daemon claims on its own (ONE re-claim per episode) and reconnects.
     await waitFor(
       () => client.getState() === 'connected' && db.getSetting(DEVICE_TOKEN_KEY) === 'w-2',
       10000,
@@ -868,9 +868,9 @@ describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
     liveClients.push(client);
     client.start();
     await waitFor(() => client.getAuthState() === 'invalid-token', 10000);
-    expect(calls.claim).toBe(2); // inicial + UN re-claim del episodio (falla)
+    expect(calls.claim).toBe(2); // initial + ONE re-claim of the episode (fails)
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
-    // Se corrige la provisión: el siguiente tick debe curar sin revincular.
+    // Provisioning fixed: the next tick must heal with no relinking.
     process.env.RELAY_PROVISION_TOKEN = 'prov-1';
     await waitFor(() => client.getState() === 'connected', 10000);
     expect(calls.claim).toBe(3);
@@ -892,7 +892,7 @@ describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
     await waitFor(() => client.getAuthState() === 'invalid-token', 10000);
     const base = calls.claim;
     expect(base).toBe(2);
-    // ~800 ms con tick de 150 ms ⇒ un puñado de reintentos, nunca decenas.
+    // ~800 ms with a 150 ms tick ⇒ a handful of retries, never dozens.
     await new Promise((r) => setTimeout(r, 800));
     const growth = calls.claim - base;
     expect(growth).toBeGreaterThanOrEqual(1);
@@ -923,7 +923,7 @@ describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
     await waitFor(() => tunnel.getAuthState() === 'invalid-token', 10000);
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeNull();
     process.env.RELAY_PROVISION_TOKEN = 'prov-1';
-    // El túnel reclama y re-registra (firmado) sin intervención.
+    // The tunnel claims and re-registers (signed) with no intervention.
     await waitFor(
       () => received.some((m) => m?.kind === 'tunnel-register' && m?.deviceId === 'dev-tunrec'),
       10000,
@@ -934,7 +934,7 @@ describe('auth recovery: el daemon se cura solo tras un wipe del relay', () => {
   });
 });
 
-// ---------- 6. integración TunnelClient: register firmado ----------
+// ---------- 6. TunnelClient integration: signed register ----------
 
 describe('tunnel: register firmado contra relay con deviceAuth', () => {
   function makeFakeWsManager(): any {
@@ -972,14 +972,14 @@ describe('tunnel: register firmado contra relay con deviceAuth', () => {
       new Uint8Array(Buffer.from(signPub, 'base64')),
     );
     expect(ok).toBe(true);
-    // Token guardado y enlazado.
+    // Token saved and linked.
     expect(db.getSetting(DEVICE_TOKEN_KEY)).toBeTruthy();
     expect(tunnel.isDeviceLinked()).toBe(true);
     tunnel.stop();
   });
 });
 
-// ---------- Ítem 225 (b2): backoff honesto (sin reset en onopen) ----------
+// ---------- Item 225 (b2): honest backoff (no reset on open) ----------
 
 describe('backoff honesto: open→close sin registro escala; con registro resetea', () => {
   it('RelayClient: aperturas sin `registered` escalan el backoff hasta el tope', async () => {
@@ -1011,7 +1011,7 @@ describe('backoff honesto: open→close sin registro escala; con registro resete
     liveClients.push(client);
     client.start();
     await waitFor(() => received.filter((m) => m?.type === 'register').length >= 3, 10000);
-    // Cada ciclo registra (reset a 30) y el cierre posterior como mucho lo dobla a 60.
+    // Each cycle registers (reset to 30) and the later close at most doubles it to 60.
     expect((client as any).backoffMs).toBeLessThanOrEqual(60);
     client.stop();
   }, 20000);
@@ -1041,7 +1041,7 @@ describe('backoff honesto: open→close sin registro escala; con registro resete
   }, 20000);
 });
 
-// ---------- Ítem 225 (B3): socket estable sin ack resetea; registered tras escalar resetea ----------
+// ---------- Item 225 (B3): a stable socket with no ack resets; registered after escalating resets ----------
 
 describe('backoff honesto (B3): estable sin ack y registered tras escalar', () => {
   it('RelayClient: escalar a tope sin registered y luego registrar → vuelve a la base', async () => {
@@ -1055,9 +1055,9 @@ describe('backoff honesto (B3): estable sin ack y registered tras escalar', () =
     });
     liveClients.push(client);
     client.start();
-    // Fase 1: tormenta open→close sin ack → backoff al tope.
+    // Phase 1: open→close storm with no ack → backoff maxed out.
     await waitFor(() => (client as any).backoffMs === 240, 10000);
-    // Fase 2: el relay deja de cerrar y acusa el registro.
+    // Phase 2: the relay stops closing and acks the registration.
     behavior.wsCloseImmediately = false;
     await waitFor(() => client.getState() === 'connected', 10000);
     await waitFor(() => (client as any).backoffMs === 30, 10000);
@@ -1078,9 +1078,9 @@ describe('backoff honesto (B3): estable sin ack y registered tras escalar', () =
     liveClients.push(client);
     client.start();
     await waitFor(() => (client as any).backoffMs === 240, 10000);
-    // Ahora el fake mantiene el socket 150 ms (> estable) y cierra sin ack:
-    // al programar la reconexión el backoff se resetea a la base (30) y el
-    // doblado posterior lo deja en 60 — nunca vuelve a escalar a 240.
+    // Now the fake holds the socket 150 ms (> stable) and closes with no ack:
+    // when scheduling the reconnect the backoff resets to the base (30) and the
+    // later doubling leaves it at 60 — it never climbs back to 240.
     behavior.wsCloseDelayMs = 150;
     await waitFor(() => (client as any).backoffMs === 60, 10000);
     expect((client as any).backoffMs).toBeLessThanOrEqual(60);

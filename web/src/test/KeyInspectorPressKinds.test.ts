@@ -79,7 +79,7 @@ describe('KeyInspector subtabs por tipo de pulsación', () => {
     expect(pa).toBeTruthy()
     expect(pa[1].double.map((a: any) => a.id)).toEqual(['d2'])
     expect(pa[1].click.map((a: any) => a.id)).toEqual(['c1'])
-    // click no se reescribe al tocar double
+    // click is not rewritten when touching double
     expect(emitted.find(([k]) => k === 'actions')).toBeUndefined()
     wrapper.unmount()
   })

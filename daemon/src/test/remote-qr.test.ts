@@ -1,5 +1,5 @@
 /**
- * remote-qr.test.ts — GET /api/v1/remote/qr (emparejamiento por QR).
+ * remote-qr.test.ts — GET /api/v1/remote/qr (QR pairing).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -48,15 +48,15 @@ beforeEach(async () => {
   delete process.env.RELAY_URL;
   await initDatabase();
   db = new DatabaseService();
-  // Aislamiento: en suite completa action-runner.test.ts instala un mock
-  // global de `../db` con un Map compartido (ver remote-ui-policy.test.ts):
-  // la DB "fresca" no basta, se purgan las claves del módulo para que el
-  // orden de ejecución de ficheros no filtre `remote.relay.url` de otros tests.
+  // Isolation: in the full suite action-runner.test.ts installs a global
+  // `../db` mock with a shared Map (see remote-ui-policy.test.ts):
+  // a "fresh" DB is not enough, the module keys are purged so file
+  // execution order does not leak other tests' `remote.relay.url`.
   try {
     for (const k of Object.keys(db.getAllSettings())) {
       if (k.startsWith('remote.') || k === 'remote.relay.url') db.deleteSetting(k);
     }
-  } catch { /* sin getAllSettings: nada que purgar */ }
+  } catch { /* no getAllSettings: nothing to purge */ }
   services = makeServices();
   resetReplay();
   resetLocalSeq();
@@ -78,7 +78,7 @@ describe('remote-qr: GET /qr', () => {
     }
     expect(r.body.code).toMatch(/^\d{6}$/);
     expect(typeof r.body.qr).toBe('string');
-    // Sin secretos en el QR: solo identidad pública + código.
+    // No secrets in the QR: public identity + code only.
     expect(r.body.qr).not.toMatch(/priv|secret|token/i);
 
     const payload = JSON.parse(r.body.qr);
@@ -106,10 +106,10 @@ describe('remote-qr: GET /qr', () => {
     });
     expect(acc.status).toBe(200);
     expect(acc.body.ok).toBe(true);
-    // Pending consumido (un solo uso)
+    // Consumed pending (single-use)
     expect(db.getSetting(`remote.pending.${payload.code}`)).toBeNull();
 
-    // Segundo uso del mismo code con identidad válida → 400 (ya utilizado)
+    // Second use of the same code with a valid identity → 400 (already used)
     const kp2 = generateKeyPair();
     const reuse = await remoteCall(db, services, '/api/v1/remote/pair-accept', 'POST', {
       code: payload.code, remoteDeviceId: `peer-otro`, remotePubKey: kp2.publicKeyB64,
@@ -119,27 +119,27 @@ describe('remote-qr: GET /qr', () => {
   });
 
   it('relay público por defecto; override por env/setting; centinela lo desactiva', async () => {
-    // Sin configuración → relay público por defecto
+    // No configuration → public relay by default
     const def = await remoteCall(db, services, '/api/v1/remote/qr', 'GET');
     expect(def.status).toBe(200);
     expect(def.body.relayUrl).toBe('wss://relay.bundeck.app');
     expect(JSON.parse(def.body.qr as string).relay).toBe('wss://relay.bundeck.app');
 
-    // Con RELAY_URL en env → se propaga a relayUrl y al payload
+    // With RELAY_URL in the env → propagated to relayUrl and the payload
     process.env.RELAY_URL = 'wss://relay.example.test';
     const full = await remoteCall(db, services, '/api/v1/remote/qr', 'GET');
     expect(full.body.relayUrl).toBe('wss://relay.example.test');
     expect(JSON.parse(full.body.qr as string).relay).toBe('wss://relay.example.test');
     delete process.env.RELAY_URL;
 
-    // Con setting remote.relay.url → también se propaga
+    // With the remote.relay.url setting → propagated too
     db.setSetting('remote.relay.url', 'wss://relay-settings.example.test');
     const viaSetting = await remoteCall(db, services, '/api/v1/remote/qr', 'GET');
     expect(viaSetting.body.relayUrl).toBe('wss://relay-settings.example.test');
     expect(JSON.parse(viaSetting.body.qr as string).relay).toBe('wss://relay-settings.example.test');
 
-    // Setting centinela ('off') → desactivado ("").
-    // (getSetting coacciona '' a null: por eso el apagado usa centinela.)
+    // Sentinel setting ('off') → disabled ("").
+    // (getSetting coerces '' to null: hence the off state uses a sentinel.)
     db.setSetting('remote.relay.url', 'off');
     const off = await remoteCall(db, services, '/api/v1/remote/qr', 'GET');
     expect(off.status).toBe(200);

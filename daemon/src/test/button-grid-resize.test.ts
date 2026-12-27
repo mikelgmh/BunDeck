@@ -1,51 +1,51 @@
 import { describe, it, expect } from 'bun:test';
 
 /**
- * T4 button-grid-resize (PURO: sin imports de '../db', '../action-runner', '../plugin-loader').
+ * T4 button-grid-resize (PURE: no imports of '../db', '../action-runner', '../plugin-loader').
  *
- * Réplicas mínimas de la lógica REAL (no se importa código para mantener el
- * test hermético; cada réplica cita su fuente):
+ * Minimal replicas of the REAL logic (no code is imported, to keep the
+ * test hermetic; each replica cites its source):
  *
  * - Web (web/src/composables/useStreamDeck.ts):
- *   - `gridCols` 3..8, `gridRows` 2..6 (`changeGridSize` clampa).
- *   - `updateStreamDeckButtons`: `totalButtons = gridCols*gridRows`, envía
- *     `buttonStates` de longitud gridCols*gridRows, slot i ↔ position i
- *     (índice lineal row-major, `getButton(i)` busca por `position === i`).
+ *   - `gridCols` 3..8, `gridRows` 2..6 (`changeGridSize` clamps).
+ *   - `updateStreamDeckButtons`: `totalButtons = gridCols*gridRows`, sends
+ *     `buttonStates` of length gridCols*gridRows, slot i ↔ position i
+ *     (row-major linear index, `getButton(i)` looks up by `position === i`).
  * - Driver (daemon/src/hw-driver/streamdeck-driver.ts):
- *   - `maxButtons = 15` (5x3 físico), `initializeButtons` loop 15,
- *     `updateButtonsWithData` itera `Math.min(buttons.length, 15)`,
- *     `updateFromPage` loop 15 con `find(b => b.position === i)`.
- *   - `updateButtonStates(buttonStates)` IGNORA el array y delega a
- *     `updateFromPage(current.page_id)` (relee BD).
+ *   - `maxButtons = 15` (physical 5x3), `initializeButtons` loops 15,
+ *     `updateButtonsWithData` iterates `Math.min(buttons.length, 15)`,
+ *     `updateFromPage` loops 15 with `find(b => b.position === i)`.
+ *   - `updateButtonStates(buttonStates)` IGNORES the array and delegates to
+ *     `updateFromPage(current.page_id)` (re-reads the DB).
  */
 
 type DbButton = { id: string; position: number; label?: string };
 
-// ---- Constantes reales ----
-const HW_MAX_BUTTONS = 15; // driver: 15 teclas físicas (5x3)
+// ---- Real constants ----
+const HW_MAX_BUTTONS = 15; // driver: 15 physical keys (5x3)
 const GRID_COLS_MIN = 3;
 const GRID_COLS_MAX = 8;
 const GRID_ROWS_MIN = 2;
 const GRID_ROWS_MAX = 6;
 
-// ---- Réplicas puras ----
+// ---- Pure replicas ----
 
-/** Web: nº de slots = gridCols * gridRows (updateStreamDeckButtons). */
+/** Web: number of slots = gridCols * gridRows (updateStreamDeckButtons). */
 function webSlotCount(gridCols: number, gridRows: number): number {
   return gridCols * gridRows;
 }
 
-/** Web: slot i ↔ position i (identidad row-major, getButton(position)). */
+/** Web: slot i ↔ position i (row-major identity, getButton(position)). */
 function webSlotToPosition(slot: number): number {
   return slot;
 }
 
-/** Driver: teclas físicas existentes = 0..14. */
+/** Driver: existing physical keys = 0..14. */
 function hwKeyIndexes(): number[] {
   return Array.from({ length: HW_MAX_BUTTONS }, (_, i) => i);
 }
 
-/** Réplica de changeGridSize (clamp 3-8 cols, 2-6 rows). */
+/** Replica of changeGridSize (clamps 3-8 cols, 2-6 rows). */
 function applyGridResize(
   grid: { cols: number; rows: number },
   deltaX: number,
@@ -63,7 +63,7 @@ function applyGridResize(
   return { cols, rows };
 }
 
-/** Web: posiciones visibles = slots 0..cols*rows-1 presentes en BD. */
+/** Web: visible positions = slots 0..cols*rows-1 present in the DB. */
 function webVisiblePositions(dbButtons: DbButton[], cols: number, rows: number): number[] {
   const total = webSlotCount(cols, rows);
   return dbButtons
@@ -73,8 +73,8 @@ function webVisiblePositions(dbButtons: DbButton[], cols: number, rows: number):
 }
 
 /**
- * Driver updateFromPage: pinta posiciones 0..14 que existan en BD
- * (loop `for i < 15` + `find(b => b.position === i)`).
+ * Driver updateFromPage: paints positions 0..14 that exist in the DB
+ * (a `for i < 15` loop + `find(b => b.position === i)`).
  */
 function hwPaintedPositions(dbButtons: DbButton[]): number[] {
   const out: number[] = [];
@@ -85,9 +85,9 @@ function hwPaintedPositions(dbButtons: DbButton[]): number[] {
 }
 
 /**
- * Driver updateButtonsWithData: corta en 15 (`Math.min(len, 15)`).
- * `buttonsByPosition` es array indexado por posición (updateFromPage lo
- * construye así antes de llamar).
+ * Driver updateButtonsWithData: cuts at 15 (`Math.min(len, 15)`).
+ * `buttonsByPosition` is an array indexed by position (updateFromPage
+ * builds it that way before calling).
  */
 function hwPaintedFromOrdered(buttonsByPosition: (DbButton | null)[]): number[] {
   const out: number[] = [];
@@ -99,12 +99,12 @@ function hwPaintedFromOrdered(buttonsByPosition: (DbButton | null)[]): number[] 
 }
 
 /**
- * Réplica del comportamiento de updateButtonStates: IGNORA `buttonStates`
- * y relee BD (delega a updateFromPage). Devuelve qué posiciones físicas
- * pintarían con contenido según BD.
+ * Replica of updateButtonStates behavior: IGNORES `buttonStates`
+ * and re-reads the DB (delegates to updateFromPage). Returns which physical positions
+ * would paint with content per the DB.
  */
 function updateButtonStatesSim(_buttonStates: boolean[], dbButtons: DbButton[]): number[] {
-  void _buttonStates; // ignorado a propósito, como el driver real
+  void _buttonStates; // ignored on purpose, like the real driver
   return hwPaintedPositions(dbButtons);
 }
 
@@ -121,7 +121,7 @@ describe('T4 grid 5x3=15: mapeo web ↔ tecla física es identidad', () => {
     expect(webSlotCount(cols, rows)).toBe(15);
     expect(hwKeyIndexes()).toHaveLength(15);
     for (let i = 0; i < 15; i++) {
-      expect(webSlotToPosition(i)).toBe(i); // identidad
+      expect(webSlotToPosition(i)).toBe(i); // identity
       expect(hwKeyIndexes()).toContain(i);
     }
   });
@@ -136,7 +136,7 @@ describe('T4 grid 5x3=15: mapeo web ↔ tecla física es identidad', () => {
 });
 
 describe('T4 grid 3x2=6 con 10 botones en BD: divergencia web/físico', () => {
-  const db = makeDb(10); // posiciones 0..9
+  const db = makeDb(10); // positions 0..9
 
   it('web solo muestra 0..5', () => {
     expect(webSlotCount(3, 2)).toBe(6);
@@ -152,7 +152,7 @@ describe('T4 grid 3x2=6 con 10 botones en BD: divergencia web/físico', () => {
     const web = new Set(webVisiblePositions(db, 3, 2));
     const hw = hwPaintedPositions(db);
     const onlyHw = hw.filter((p) => !web.has(p));
-    expect(onlyHw).toEqual([6, 7, 8, 9]); // el usuario no los ve pero existen y se pintan
+    expect(onlyHw).toEqual([6, 7, 8, 9]); // the user does not see them but they exist and get painted
   });
 });
 
@@ -163,12 +163,12 @@ describe('T4 grid 8x6=48: botones fantasma sin tecla física', () => {
   });
 
   it('posiciones 15..47 son visibles en web pero nunca llegan al hardware', () => {
-    const db = makeDb(48); // posiciones 0..47
+    const db = makeDb(48); // positions 0..47
     const web = webVisiblePositions(db, 8, 6);
     expect(web).toHaveLength(48);
-    // updateFromPage solo itera 0..14
+    // updateFromPage only iterates 0..14
     expect(hwPaintedPositions(db)).toEqual(Array.from({ length: 15 }, (_, i) => i));
-    // updateButtonsWithData corta en 15 aunque reciba 48
+    // updateButtonsWithData cuts at 15 even when handed 48
     const ordered: (DbButton | null)[] = db.map((b) => b);
     expect(hwPaintedFromOrdered(ordered)).toHaveLength(15);
     const ghosts = web.filter((p) => p >= HW_MAX_BUTTONS);
@@ -178,13 +178,13 @@ describe('T4 grid 8x6=48: botones fantasma sin tecla física', () => {
 
 describe('T4 updateButtonStates ignora el array y relee BD', () => {
   it('buttonStates=[true×15] con BD vacía → físico pinta vacío (nada con contenido)', () => {
-    const buttonStates = Array(15).fill(true); // lo que envía el frontend
-    const dbEmpty: DbButton[] = []; // BD vacía
+    const buttonStates = Array(15).fill(true); // what the frontend sends
+    const dbEmpty: DbButton[] = []; // Empty DB
     expect(updateButtonStatesSim(buttonStates, dbEmpty)).toEqual([]);
   });
 
   it('el resultado no depende del array: all-true y all-false dan lo mismo', () => {
-    const db = makeDb(3); // solo posiciones 0,1,2 en BD
+    const db = makeDb(3); // only positions 0,1,2 in the DB
     const withAllTrue = updateButtonStatesSim(Array(15).fill(true), db);
     const withAllFalse = updateButtonStatesSim(Array(15).fill(false), db);
     expect(withAllTrue).toEqual([0, 1, 2]);
@@ -195,29 +195,29 @@ describe('T4 updateButtonStates ignora el array y relee BD', () => {
 describe('T4 resize 5x3 → 3x2 → 5x3: ninguna fila de BD se pierde', () => {
   it('las posiciones 6..14 sobreviven al resize aunque queden temporalmente invisibles', () => {
     let grid = { cols: 5, rows: 3 };
-    const db = makeDb(15); // BD: 0..14 (el resize solo cambia gridCols/gridRows del perfil, no borra botones)
+    const db = makeDb(15); // DB: 0..14 (resize only changes the profile's gridCols/gridRows, it does not delete buttons)
 
-    // Estado inicial 5x3: todo visible
+    // Initial 5x3 state: everything visible
     expect(webVisiblePositions(db, grid.cols, grid.rows)).toHaveLength(15);
 
-    // Resize a 3x2 (changeGridSize con clamp)
+    // Resize to 3x2 (changeGridSize with clamp)
     grid = applyGridResize(grid, -2, -1);
     expect(grid).toEqual({ cols: 3, rows: 2 });
     expect(webVisiblePositions(db, grid.cols, grid.rows)).toEqual([0, 1, 2, 3, 4, 5]);
 
-    // La BD no pierde filas: siguen existiendo 15 (6..14 ocultas pero presentes)
+    // The DB loses no rows: all 15 still exist (6..14 hidden but present)
     expect(db).toHaveLength(15);
     expect(db.map((b) => b.position).sort((a, b) => a - b)).toEqual(
       Array.from({ length: 15 }, (_, i) => i),
     );
 
-    // Resize de vuelta a 5x3
+    // Resize back to 5x3
     grid = applyGridResize(grid, 2, 1);
     expect(grid).toEqual({ cols: 5, rows: 3 });
     expect(webVisiblePositions(db, grid.cols, grid.rows)).toEqual(
       Array.from({ length: 15 }, (_, i) => i),
     );
-    expect(db).toHaveLength(15); // ninguna fila perdida
+    expect(db).toHaveLength(15); // no row lost
   });
 
   it('changeGridSize respeta límites 3-8 cols / 2-6 rows', () => {

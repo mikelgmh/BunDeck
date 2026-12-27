@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { MDI_ICON_LIST, isMdiIconName, mdiIcon, ensureFullMdiCatalog } from '../composables/useMdiIcons'
 import { dynamicIcon, clearDynamicIconCache } from '../composables/useDynamicIcon'
 
-// Iconos Material Design Icons (pestaña «Material» del selector): `mdi:<kebab>`.
+// Material Design Icons («Material» selector tab): `mdi:<kebab>`.
 describe('useMdiIcons (Material)', () => {
   it('el catálogo trae los iconos clave con su slug', () => {
     const names = MDI_ICON_LIST.map((m) => m.name)
@@ -23,8 +23,8 @@ describe('useMdiIcons (Material)', () => {
       expect(m.name).toMatch(/^mdi:[a-z0-9]+(-[a-z0-9]+)*$/)
       expect(m.title.length).toBeGreaterThan(0)
       expect(m.path).toMatch(/^[Mm]/)
-      // MDI incluye glifos mínimos legítimos (`minus`, `stop`: 17
-      // caracteres). Basta con exigir una ruta no trivial.
+      // MDI includes legitimate minimal glyphs (`minus`, `stop`: 17
+      // characters). A non-trivial path is enough.
       expect(m.path.length).toBeGreaterThan(10)
     }
   })
@@ -47,9 +47,9 @@ describe('useMdiIcons (Material)', () => {
   it('mdiIcon devuelve componente para Material y null para el resto', () => {
     expect(mdiIcon('mdi:home-assistant')).toBeTruthy()
     expect(mdiIcon('mdi:home-assistant')).toBe(mdiIcon('mdi:home-assistant'))
-    // Nombre bien formado pero inexistente (ni siquiera en MDI completo):
-    // pendiente que se autocorrige si aparece, vacío si no (nunca null,
-    // para no parpadear mientras carga el chunk diferido).
+    // Well-formed but nonexistent name (not even in full MDI):
+    // pending self-correcting if it appears, empty otherwise (never null,
+    // so as not to flicker while the deferred chunk loads).
     expect(mdiIcon('mdi:noexiste')).toBeTruthy()
     expect(mdiIcon('si:youtube')).toBe(null)
     expect(mdiIcon('Play')).toBe(null)
@@ -62,7 +62,7 @@ describe('dynamicIcon con Material', () => {
     expect(dynamicIcon('mdi:home-assistant')).toBeTruthy()
     expect(dynamicIcon('si:youtube')).toBeTruthy()
     expect(dynamicIcon('Play')).toBeTruthy()
-    // Desconocido: pendiente autocorregible (vacío al pintar, no null).
+    // Unknown: self-correcting pending (empty when painted, not null).
     expect(dynamicIcon('mdi:noexiste')).toBeTruthy()
   })
 })
@@ -103,7 +103,7 @@ describe('catálogo MDI completo (chunk diferido)', () => {
       expect(m.name).toMatch(/^mdi:[a-z0-9]+(-[a-z0-9]+)*$/)
       expect(m.title.length).toBeGreaterThan(0)
       expect(m.path).toMatch(/^[Mm]/)
-      // MDI trae glifos mínimos legítimos de 10 caracteres.
+      // MDI ships legitimate minimal glyphs of 10 characters.
       expect(m.path.length).toBeGreaterThanOrEqual(10)
     }
   })

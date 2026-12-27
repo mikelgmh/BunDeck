@@ -22,7 +22,7 @@ describe('audio-mixer get-levels', () => {    test('devuelve forma {master, mute
     })
 
     test('windows: parsea el volumen y el mute de Core Audio', async () => {
-        if (process.platform !== 'win32') return // rama win32 solo en Windows
+        if (process.platform !== 'win32') return // win32 branch only on Windows
         const plugin = new FakeMixer((cmd) => {
             expect(cmd[0]).toBe('powershell.exe')
             return { stdout: '73\nmute:0', stderr: '', exitCode: 0 }

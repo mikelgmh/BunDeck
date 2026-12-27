@@ -58,7 +58,7 @@ function makeFetch(opts: FetchOpts = {}) {
     if (u.includes('/remote/devices') && method === 'GET') {
       return { ok: true, status: 200, json: async () => ({ devices: [] }) }
     }
-    // --- UI remota ---
+    // --- Remote UI ---
     if (u.includes('/remote/ui-enabled')) {
       if (opts.ui404) return { ok: false, status: 404, json: async () => ({}) }
       const body = JSON.parse(String((init as RequestInit)?.body ?? '{}'))
@@ -148,13 +148,13 @@ describe('RemotePane UI remota', () => {
     expect(toggle.exists()).toBe(true)
     expect((toggle.element as HTMLInputElement).checked).toBe(false)
 
-    // Sin consentimiento no debe llamar al backend y muestra el aviso.
+    // Without consent it must not call the backend and shows the notice.
     await toggle.setValue(true)
     await flushPromises()
     expect(calls.filter((c) => c.url.includes('/remote/ui-enabled'))).toHaveLength(0)
     expect(wrapper.find('[data-cy="remote-ui-privacy-need"]').exists()).toBe(true)
 
-    // Con consentimiento sí activa y envía accept+version.
+    // With consent it does activate and sends accept+version.
     const privacy = wrapper.find('[data-cy="remote-ui-privacy"]')
     expect(privacy.exists()).toBe(true)
     await privacy.setValue(true)
@@ -179,13 +179,13 @@ describe('RemotePane UI remota', () => {
     const wrapper = mount(RemotePane)
     await flushPromises()
 
-    // Sin dato de túnel (daemon antiguo): se muestra '…'.
+    // No tunnel data (old daemon): shows '…'.
     const line = wrapper.find('[data-cy="remote-ui-tunnel"]')
     expect(line.exists()).toBe(true)
     expect(line.text()).toContain('…')
     wrapper.unmount()
 
-    // Túnel conectado: sin aviso.
+    // Tunnel connected: no notice.
     const { fn: fn2 } = makeFetch({ uiEnabled: true, tunnel: 'connected' })
     vi.stubGlobal('fetch', fn2)
     const w2 = mount(RemotePane)
@@ -194,7 +194,7 @@ describe('RemotePane UI remota', () => {
     expect(w2.find('[data-cy="remote-ui-tunnel"]').text()).not.toContain('bd.remoteUiTunnelDown')
     w2.unmount()
 
-    // Túnel caído con UI habilitada: aviso de códigos caducados.
+    // Tunnel down with the UI enabled: expired-codes notice.
     const { fn: fn3 } = makeFetch({ uiEnabled: true, tunnel: 'disconnected' })
     vi.stubGlobal('fetch', fn3)
     const w3 = mount(RemotePane)
@@ -243,7 +243,7 @@ describe('RemotePane UI remota', () => {
     expect(wrapper.find('[data-cy="remote-ui-update"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="remote-ui-open"]').exists()).toBe(false)
 
-    // También al pedir código directamente con daemon antiguo.
+    // Also when requesting a code directly with an old daemon.
     const { fn: fn2 } = makeFetch({ ui404: true, uiEnabled: true })
     vi.stubGlobal('fetch', fn2)
     const w2 = mount(RemotePane)
@@ -285,7 +285,7 @@ describe('RemotePane UI remota', () => {
     expect(tokenBox.text()).toContain('SECRET-TOKEN-123')
     expect(wrapper.find('[data-cy="remote-ui-token-copy"]').exists()).toBe(true)
 
-    // Descartar: el token no se vuelve a mostrar (nunca renderizar el completo salvo creación).
+    // Discard: the token is not shown again (never render the full one except on creation).
     await wrapper.find('[data-cy="remote-ui-token-ok"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-cy="remote-ui-token-once"]').exists()).toBe(false)
@@ -387,7 +387,7 @@ describe('RemotePane UI remota', () => {
     await wrapper.find('[data-cy="remote-ui-toggle"]').setValue(true)
     await flushPromises()
 
-    // Muestra el nombre guardado y al renombrar pre-rellena con él.
+    // Shows the stored name and pre-fills with it when renaming.
     expect(wrapper.find('[data-cy="remote-ui-session-device"]').text()).toContain('iPad Safari')
     await wrapper.find('[data-cy="remote-ui-session-rename"]').trigger('click')
     await flushPromises()
@@ -441,7 +441,7 @@ describe('RemotePane UI remota', () => {
     await wrapper.find('[data-cy="remote-ui-revoke-code"]').trigger('click')
     await flushPromises()
     expect(confirmSpy).toHaveBeenCalled()
-    // Cancelado: no se llama a DELETE y el código sigue visible.
+    // Cancelled: DELETE is not called and the code stays visible.
     expect(calls.some((c) => c.url.includes('/remote/ui-code') && c.init?.method === 'DELETE')).toBe(false)
     expect(wrapper.find('[data-cy="remote-ui-qr"]').exists()).toBe(true)
     wrapper.unmount()
@@ -531,19 +531,19 @@ describe('RemotePane UI remota', () => {
       await flushPromises()
       await wrapper.find('[data-cy="remote-ui-approval-allow"]').trigger('click')
       await flushPromises()
-      // Vista de éxito: muestra el navegador y el transporte conectando.
+      // Success view: shows the browser and the connecting transport.
       expect(wrapper.find('[data-cy="remote-ui-approved-ua"]').text()).toContain('Mobile')
       const badge = wrapper.find('[data-cy="remote-ui-approved-transport"]')
       expect(badge.exists()).toBe(true)
       expect(badge.attributes('data-transport')).toBe('connecting')
       expect(badge.text()).toContain('bd.remoteUiApprovedConnecting')
-      // Spinner de carga mientras se intenta el P2P.
+      // Loading spinner while P2P is attempted.
       expect(badge.find('.bd-spin').exists()).toBe(true)
-      // Input con el nombre sugerido (modelo + navegador que vio el relay).
+      // Input with the suggested name (model + browser the relay saw).
       const nameInput = wrapper.find('[data-cy="remote-ui-device-name"]')
       expect(nameInput.exists()).toBe(true)
       expect((nameInput.element as HTMLInputElement).value).toBe('iPad Safari')
-      // Guardar envía el nombre a la sesión y cierra.
+      // Saving sends the name to the session and closes.
       await nameInput.setValue('iPad Salón')
       await wrapper.find('[data-cy="remote-ui-approval-close"]').trigger('click')
       await flushPromises()
@@ -560,7 +560,7 @@ describe('RemotePane UI remota', () => {
       await flushPromises()
       expect(wsInstances.length).toBeGreaterThan(0)
       const ws = wsInstances[wsInstances.length - 1]
-      // El daemon avisa con el tipo `remote.rtc-connected` (con prefijo).
+      // The daemon notifies with the `remote.rtc-connected` type (prefixed).
       ws.onmessage?.({
         data: JSON.stringify({ type: 'remote.rtc-connected', payload: { tokenPrefix: 'SECRET-T' } }),
       })
@@ -568,7 +568,7 @@ describe('RemotePane UI remota', () => {
       const badge = wrapper.find('[data-cy="remote-ui-approved-transport"]')
       expect(badge.attributes('data-transport')).toBe('p2p')
       expect(badge.text()).toContain('bd.remoteUiTransportP2p')
-      // Conectado: ya no hay spinner.
+      // Connected: no more spinner.
       expect(badge.find('.bd-spin').exists()).toBe(false)
       wrapper.unmount()
     })
@@ -586,7 +586,7 @@ describe('RemotePane UI remota', () => {
       const badge = wrapper.find('[data-cy="remote-ui-approved-transport"]')
       expect(badge.attributes('data-transport')).toBe('relay')
       expect(badge.text()).toContain('bd.remoteUiTransportRelay')
-      // Fallback a relay: tampoco hay spinner.
+      // Relay fallback: no spinner either.
       expect(badge.find('.bd-spin').exists()).toBe(false)
       wrapper.unmount()
     })

@@ -1,6 +1,6 @@
 /**
- * twitch.plugin.test.ts — tests del plugin nativo Twitch.
- * Sin credenciales reales: errores amigables + un camino feliz con fetch simulado.
+ * twitch.plugin.test.ts — tests for the native Twitch plugin.
+ * No real credentials: friendly errors + one happy path with a faked fetch.
  */
 import { describe, it, expect, afterEach } from 'bun:test'
 import { TwitchPlugin } from '../plugins/twitch.plugin'

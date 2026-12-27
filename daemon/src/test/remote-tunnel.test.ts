@@ -1,15 +1,15 @@
 /**
- * remote-tunnel.test.ts — CLIENTE DEL TÚNEL (`remote/tunnel.ts`) contra un
- * relay FALSO (Bun.serve WS local que habla el protocolo `kind:`).
+ * remote-tunnel.test.ts — TUNNEL CLIENT (`remote/tunnel.ts`) against a
+ * FAKE relay (local Bun.serve WS speaking the `kind:` protocol).
  *
- * Cubre (contrato):
- * - register reenviado al reconectar (+ republica códigos vigentes)
- * - ui-request encola (máx 20, TTL 120s) + broadcast `ui-approval-requested`
- * - http-req servido contra la API real (misma respuesta que el servidor local)
- * - 413 en body grande, path traversal denegado (403)
- * - WS bridge: subscribe + broadcast llega al relay; close limpia
- * - ui-publish/unpublish + ui-decision/ui-bind (token 32 bytes hex) + ui-unbind
- * - túnel caído o UI deshabilitada → 503 / deny
+ * Covers (contract):
+ * - register reforwarded on reconnect (+ republishes live codes)
+ * - ui-request queues (max 20, 120 s TTL) + `ui-approval-requested` broadcast
+ * - http-req served against the real API (same response as the local server)
+ * - 413 on a large body, denied path traversal (403)
+ * - WS bridge: subscribe + broadcast reaches the relay; close cleans up
+ * - ui-publish/unpublish + ui-decision/ui-bind (32-byte hex token) + ui-unbind
+ * - tunnel down or UI disabled → 503 / deny
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, stepMs = 25): Prom
   }
 }
 
-// ---- relay falso ----
+// ---- fake relay ----
 
 let relay: any = null;
 let relayPort = 0;
@@ -90,7 +90,7 @@ afterAll(() => {
   } catch { /* noop */ }
 });
 
-// ---- fixtures compartidos ----
+// ---- shared fixtures ----
 
 let db: DatabaseService;
 let mgr: any;
@@ -161,13 +161,13 @@ describe('remote-tunnel', () => {
     expect(receivedOf('tunnel-register')[0].deviceId).toBe('dev-tunnel-1');
     expect(receivedOf('tunnel-register')[0].v).toBe(1);
 
-    // Publica un código y fuerza reconexión cerrando desde el relay.
+    // Publishes a code and forces a reconnection by closing from the relay side.
     const exp = Date.now() + 3600_1000;
     tunnel.publishUiCode('CODE-ABC', exp);
     await waitFor(() => receivedOf('ui-publish').length >= 1);
     received.length = 0;
     const before = connectCount;
-    // Acelera el backoff para el test y cierra la conexión del lado relay.
+    // Speeds up the backoff for the test and closes the connection relay-side.
     (tunnel as any).backoffMs = 50;
     try {
       (serverWs as any)?.close();
@@ -175,7 +175,7 @@ describe('remote-tunnel', () => {
     await waitFor(() => connectCount > before, 10000);
     await waitFor(() => receivedOf('tunnel-register').length >= 1, 10000);
     expect(receivedOf('tunnel-register')[0].deviceId).toBe('dev-tunnel-1');
-    // Al reconectar republica los códigos vigentes.
+    // On reconnect it republishes the live codes.
     await waitFor(() => receivedOf('ui-publish').some((m) => m.urlCode === 'CODE-ABC'), 10000);
   }, 20000);
 
@@ -191,10 +191,10 @@ describe('remote-tunnel', () => {
     const entry = pend.find((p) => p.reqId === 'req-1')!;
     expect(entry.expiresAt - entry.receivedAt).toBeLessThanOrEqual(120_000 + 1000);
     expect(entry.expiresAt - entry.receivedAt).toBeGreaterThan(110_000);
-    // Log en DB
+    // Log in the DB
     const logs = db.getLogs(50);
     expect(logs.some((l) => String(l.message).includes('req-1'))).toBe(true);
-    // No se envió ninguna decisión sola
+    // No lone decision was sent
     expect(receivedOf('ui-decision').length).toBe(0);
   });
 
@@ -208,18 +208,18 @@ describe('remote-tunnel', () => {
     const body = JSON.parse(unb64Text(res.bodyB64));
     expect(body.version).toBe(getVersion());
 
-    // Compara con el servidor local (mismo handler; buildDate varía por ms).
+    // Compared against the local server (same handler; buildDate varies per ms).
     const localRes = await fetch(`http://127.0.0.1:${localServer.port}/api/v1/version`);
     const localJson = await localRes.json();
     expect(body.version).toBe(localJson.version);
     expect(body.channel).toBe(localJson.channel);
 
-    // /health también
+    // /health too
     relaySend({ v: 1, kind: 'http-req', id: 'h-health', method: 'GET', path: '/health', headers: { connection: 'keep-alive', 'x-test': '1' }, bodyB64: '' });
     await waitFor(() => receivedOf('http-res').some((m) => m.id === 'h-health'));
     const h = receivedOf('http-res').find((m) => m.id === 'h-health')!;
     expect(h.status).toBe(200);
-    // hop-by-hop saneadas en la respuesta
+    // hop-by-hop headers sanitized in the response
     const hkeys = Object.keys(h.headers ?? {}).map((k) => k.toLowerCase());
     expect(hkeys).not.toContain('transfer-encoding');
   });
@@ -252,7 +252,7 @@ describe('remote-tunnel', () => {
       isBinary: false,
     });
     await new Promise((r) => setTimeout(r, 150));
-    // El manager fake confirma suscripción → el relay debe recibir un ws-msg.
+    // The fake manager confirms subscription → the relay must receive a ws-msg.
     await waitFor(() => receivedOf('ws-msg').some((m) => m.id === 'w1'));
     received.length = 0;
 
@@ -285,8 +285,8 @@ describe('remote-tunnel', () => {
     expect(receivedOf('ui-decision')[0]).toMatchObject({ reqId: 'req-bind', allow: true });
     await waitFor(() => receivedOf('ui-bind').length >= 1);
     expect(receivedOf('ui-bind')[0]).toMatchObject({ urlCode: 'CODE-XYZ', sessionToken: d.sessionToken });
-    // REGRESIÓN BUG3: al decidir, el pendiente sale del mapa (el contador
-    // `GET /ui-pending` baja a 0): no se sigue listando en getPending().
+    // REGRESSION BUG3: on decision, the pending entry leaves the map (the
+    // `GET /ui-pending` count drops to 0): no longer listed in getPending().
     expect(tunnel.getPending().some((p) => p.reqId === 'req-bind')).toBe(false);
 
     // revoke → ui-unbind
@@ -318,7 +318,7 @@ describe('remote-tunnel', () => {
     await waitFor(() => receivedOf('ui-decision').length >= 1);
     expect(receivedOf('ui-decision')[0]).toMatchObject({ reqId: 'req-deny', allow: false });
     expect(receivedOf('ui-bind').length).toBe(0);
-    // REGRESIÓN BUG3 (deny): el pendiente también desaparece de getPending().
+    // REGRESSION BUG3 (deny): the pending entry also vanishes from getPending().
     expect(tunnel.getPending().some((p) => p.reqId === 'req-deny')).toBe(false);
     db.setSetting('remote.ui.enabled', '1');
   });
@@ -335,7 +335,7 @@ describe('remote-tunnel', () => {
       sent.push(obj);
       return false;
     };
-    // Sin conexión: isAvailable() es false → 503.
+    // No connection: isAvailable() is false → 503.
     expect(t2.isAvailable()).toBe(false);
     await (t2 as any).onHttpReq({ kind: 'http-req', id: 'h-down', method: 'GET', path: '/health', headers: {}, bodyB64: '' });
     expect(sent.length).toBe(1);
@@ -345,7 +345,7 @@ describe('remote-tunnel', () => {
   });
 
   it('resyncUiState: sesiones y código persistidos se re-emiten al (re)conectar', async () => {
-    // Sesión vigente + revocada + código en settings (como tras reiniciar el daemon).
+    // Live session + revoked one + code in settings (as after a daemon restart).
     const liveTok = 'cd'.repeat(32);
     const deadTok = 'ef'.repeat(32);
     const liveExp = Date.now() + 3600_000;
@@ -360,7 +360,7 @@ describe('remote-tunnel', () => {
     });
     t2.setHttpHandler(httpHandler);
     t2.start();
-    // Al conectar: register + republica código persistido + rebind de la vigente + unbind de la revocada.
+    // On connect: register + republish the persisted code + rebind the live one + unbind the revoked one.
     await waitFor(() => receivedOf('tunnel-register').some((m) => m.deviceId === 'dev-resync-1'));
     await waitFor(() => receivedOf('ui-rebind').some((m) => m.sessionToken === liveTok), 10000);
     const rebind = receivedOf('ui-rebind').find((m) => m.sessionToken === liveTok)!;
@@ -369,7 +369,7 @@ describe('remote-tunnel', () => {
     expect(receivedOf('ui-rebind').some((m) => m.sessionToken === deadTok)).toBe(false);
     await waitFor(() => receivedOf('ui-unbind').some((m) => m.sessionToken === deadTok), 10000);
 
-    // Llamada directa: idempotente y reporta conteos.
+    // Direct call: idempotent and reports counts.
     const r = (t2 as any).resyncUiState();
     expect(r.rebound).toBe(1);
     expect(r.unbound).toBe(1);
@@ -394,7 +394,7 @@ describe('remote-tunnel', () => {
     await waitFor(() => receivedOf('ui-rebind').some((m) => m.sessionToken === perennialTok), 10000);
     const rebind = receivedOf('ui-rebind').find((m) => m.sessionToken === perennialTok)!;
     expect(rebind.exp).toBe(0);
-    // Llamada directa: reporta el rebound.
+    // Direct call: reports the rebound one.
     const r = (t3 as any).resyncUiState();
     expect(r.rebound).toBeGreaterThanOrEqual(1);
     t3.stop();
@@ -403,7 +403,7 @@ describe('remote-tunnel', () => {
 
   it('decideUiRequest propaga exp 0 al ui-bind (sesión perenne)', async () => {
     received.length = 0;
-    // Inyección directa (evita el encaminamiento del relay falso multicliente).
+    // Direct injection (avoids the multi-client fake relay routing).
     (tunnel as any).enqueuePending({
       reqId: 'req-perennial', urlCode: 'CODE-PERENNIAL', ua: 'U', ip: '1.2.3.4',
       receivedAt: Date.now(), expiresAt: Date.now() + 120_000,

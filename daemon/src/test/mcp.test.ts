@@ -1,6 +1,6 @@
 /**
- * mcp.test.ts — servidor MCP: tokens con scopes + JSON-RPC (initialize, tools/list, tools/call)
- * + CRUD de perfiles/páginas/botones y permisos.
+ * mcp.test.ts — MCP server: scoped tokens + JSON-RPC (initialize, tools/list, tools/call)
+ * + profile/page/button CRUD and permissions.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -67,25 +67,25 @@ describe('MCP tokens con scopes', () => {
   it('crear → verificar → editar → revocar', () => {
     const { record, secret } = createMcpToken(db, 'claude');
     expect(secret.startsWith('bdmcp_')).toBe(true);
-    // sin scopes = admin (todos)
+    // no scopes = admin (all)
     expect(record.scopes.sort()).toEqual([...ALL_SCOPE_IDS].sort());
     expect(listMcpTokens(db).some((t) => t.id === record.id)).toBe(true);
-    // El listado no expone el hash
+    // The listing does not expose the hash
     expect((listMcpTokens(db)[0] as any).hash).toBeUndefined();
     expect(verifyMcpToken(db, secret)?.id).toBe(record.id);
     expect(verifyMcpToken(db, 'bdmcp_invalido')).toBeNull();
-    // Legacy `ldmcp_` con formato válido pero desconocido → null (sin romper)
+    // Legacy `ldmcp_` with a valid but unknown format → null (no breakage)
     expect(verifyMcpToken(db, 'ldmcp_invalido')).toBeNull();
 
-    // subconjunto de permisos
+    // permission subset
     const sub = createMcpToken(db, 'lector', ['buttons.read', 'profiles.read']);
     expect(sub.record.scopes).toEqual(['buttons.read', 'profiles.read']);
     expect(verifyMcpToken(db, sub.secret)?.scopes).toEqual(['buttons.read', 'profiles.read']);
 
-    // scope desconocido → 400 (lanza)
+    // unknown scope → 400 (throws)
     expect(() => createMcpToken(db, 'mal', ['nope'])).toThrow();
 
-    // editar scopes
+    // edit scopes
     const updated = updateMcpToken(db, sub.record.id, { scopes: ['buttons.read', 'buttons.write'] });
     expect(updated?.scopes).toEqual(['buttons.read', 'buttons.write']);
     expect(updateMcpToken(db, 'inexistente', { scopes: [] })).toBeNull();
@@ -168,7 +168,7 @@ describe('MCP JSON-RPC', () => {
 
 describe('MCP control total: perfiles → páginas → botones', () => {
   it('CRUD completo + acciones + press', async () => {
-    // perfil
+    // profile
     const cp = await call('create_profile', { name: 'MCP Test' });
     expect(isErr(cp)).toBe(false);
     const profileId = text(cp).profile.id;
@@ -183,7 +183,7 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     const cur = await call('set_current_profile', { profile_id: profileId });
     expect(text(cur).success).toBe(true);
 
-    // página
+    // page
     const pg = await call('create_page', { profile_id: profileId, name: 'Principal' });
     expect(isErr(pg)).toBe(false);
     const pageId = text(pg).page.id;
@@ -191,7 +191,7 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     const scp = await call('set_current_page', { page_id: pageId });
     expect(text(scp).success).toBe(true);
 
-    // botón con icono y textos
+    // button with icon and texts
     const cb = await call('create_button', {
       page_id: pageId,
       data: { label: 'Hola', icon: 'Play', backgroundColor: '#ff0000', actions: [] },
@@ -200,14 +200,14 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     const button = text(cb).button;
     expect(button.data.label).toBe('Hola');
 
-    // update visual
+    // visual update
     const ub = await call('update_button', { id: button.id, patch: { label: 'Adiós', textTop: 'top' } });
     const updated = text(ub).button;
     expect(updated.data.label).toBe('Adiós');
     expect(updated.data.textTop).toBe('top');
-    expect(updated.data.icon).toBe('Play'); // el patch fusiona, no borra
+    expect(updated.data.icon).toBe('Play'); // the patch merges, it does not erase
 
-    // añadir / reordenar acciones
+    // add / reorder actions
     const a1 = await call('add_button_action', { button_id: button.id, type: 'shell.shell', parameters: { cmd: 'a' } });
     expect(text(a1).button.data.actions.length).toBe(1);
     await call('add_button_action', { button_id: button.id, type: 'shell.shell', parameters: { cmd: 'b' } });
@@ -218,14 +218,14 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     const ua = await call('update_button_action', { button_id: button.id, index: 0, parameters: { cmd: 'c' } });
     expect(text(ua).button.data.actions[0].parameters.cmd).toBe('c');
 
-    // pulsar ejecuta las acciones
+    // pressing runs the actions
     const press = await call('press_button', { button_id: button.id });
     expect(text(press).executed).toBe(2);
 
     const rm = await call('remove_button_action', { button_id: button.id, index: 0 });
     expect(text(rm).button.data.actions.length).toBe(1);
 
-    // duplicar + mover + reorder de página
+    // duplicate + move + page reorder
     const dup = await call('duplicate_button', { id: button.id });
     const dupBtn = text(dup).button;
     expect(dupBtn.id).not.toBe(button.id);
@@ -239,13 +239,13 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     });
     expect(isErr(re)).toBe(false);
 
-    // mover a otra página
+    // move to another page
     const pg2 = await call('create_page', { profile_id: profileId, name: 'Secundaria' });
     const page2 = text(pg2).page.id;
     const mv = await call('move_button', { id: button.id, page_id: page2 });
     expect(text(mv).button.page_id).toBe(page2);
 
-    // get_state lo refleja todo
+    // get_state reflects everything
     const st = await call('get_state', {});
     const state = text(st);
     expect(state.counts.profiles).toBeGreaterThanOrEqual(1);
@@ -259,7 +259,7 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     const logs = await call('get_logs', { limit: 5 });
     expect(Array.isArray(text(logs).logs)).toBe(true);
 
-    // limpieza
+    // cleanup
     await call('delete_button', { id: button.id });
     await call('delete_button', { id: dupBtn.id });
     await call('delete_page', { id: pageId });
@@ -285,6 +285,6 @@ describe('MCP control total: perfiles → páginas → botones', () => {
     expect(isErr(missing)).toBe(true);
 
     const prot = await call('uninstall_plugin', { plugin_id: 'shell' });
-    expect(isErr(prot)).toBe(true); // stub lanza en test
+    expect(isErr(prot)).toBe(true); // stub throws in tests
   });
 });

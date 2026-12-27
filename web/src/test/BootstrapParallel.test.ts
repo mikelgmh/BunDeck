@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import { useStreamDeck } from '../composables/useStreamDeck'
 
-// Regresión: el arranque hacía ~8 RTT en cascada estricta
-// (/config → /profiles → settings → perfil+páginas → settings → botones
-// → plugins en último lugar). Ahora plugins va en segundo plano desde el
-// inicio y los settings viajan en paralelo con su lista correspondiente.
-// Este test falla si loadProfiles vuelve a ser secuencial: exige que haya
-// al menos 2 fetches en vuelo a la vez y que se toquen todos los endpoints.
+// Regression: boot used to make ~8 RTTs in strict cascade
+// (/config → /profiles → settings → profile+pages → settings → buttons
+// → plugins last). Now plugins goes in the background from the
+// start and settings travel in parallel with their matching list.
+// This test fails if loadProfiles becomes sequential again: it requires
+// at least 2 fetches in flight at once and every endpoint touched.
 
 const DELAY_MS = 40
 
@@ -68,15 +68,15 @@ describe('bootstrap paralelo (loadProfiles)', () => {
     const sd = useStreamDeck()
     await sd.loadProfiles()
 
-    // Estado final completo pese al paralelismo.
+    // Complete final state despite the parallelism.
     expect(sd.profiles.value).toHaveLength(1)
     expect(sd.currentProfile.value?.id).toBe('p1')
     expect(sd.currentPage.value?.id).toBe('pg1')
     expect(sd.currentButtons.value).toHaveLength(1)
     expect(sd.plugins.value.length).toBeGreaterThan(0)
 
-    // Todos los endpoints del arranque se tocaron (sin contar el repintado
-    // diferido del HW, que va con setTimeout de 1 s y no se espera aquí).
+    // Every boot endpoint was touched (not counting the HW's deferred
+    // repaint, which runs on a 1 s setTimeout and is not awaited here).
     const has = (frag: string) => seen.some((u) => u.includes(frag))
     for (const frag of [
       '/config',
@@ -91,7 +91,7 @@ describe('bootstrap paralelo (loadProfiles)', () => {
       expect(has(frag), `falta endpoint: ${frag}`).toBe(true)
     }
 
-    // Hubo solape real: plugins en segundo plano + settings en Promise.all.
+    // Real overlap: background plugins + settings in Promise.all.
     expect(maxInFlight).toBeGreaterThanOrEqual(2)
 
     sd.cleanup()

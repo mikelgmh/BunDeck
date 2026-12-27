@@ -24,15 +24,15 @@ describe('hid-support', () => {
   beforeEach(() => resetHidStatus())
 
   it('candidatos: junto al exe en standalone, nunca el cwd', () => {
-    // Rutas con join: agnósticas a la plataforma (CI corre en Linux,
-    // donde `node:path` no entiende `C:\...` ni `\` como separador).
+    // join-built paths: platform-agnostic (CI runs on Linux,
+    // where `node:path` does not understand `C:\...` nor `\` as separators).
     const exeDir = join('inst', 'versions', '1.2.3')
     const dirs = candidateHidDirs({
       execPath: join(exeDir, 'bundeck-daemon.exe'),
       sourceDir: join('~BUN', 'root'),
     })
     expect(dirs).toEqual([join(exeDir, 'hid')])
-    // El cwd nunca decide: el launcher hereda el suyo (raíz de instalación).
+    // The cwd never decides: the launcher inherits its own (install root).
     expect(dirs.join('|')).not.toContain(process.cwd())
     if (process.platform === 'win32') {
       const wdirs = candidateHidDirs({
@@ -53,7 +53,7 @@ describe('hid-support', () => {
   })
 
   it('candidatos: dedup y orden exe > fuentes', () => {
-    // Rutas construidas con join: en Windows node:path normaliza a `\`.
+    // Paths built with join: on Windows node:path normalizes to `\`.
     const exeDir = join('/opt', 'bundeck', 'versions', '1.0.0')
     const dirs = candidateHidDirs({
       execPath: join(exeDir, 'bundeck-daemon'),
@@ -64,9 +64,9 @@ describe('hid-support', () => {
   })
 
   it('candidatos: shim en raíz resuelve versions/<activa>/hid vía active.json', () => {
-    // Regresión del shim estable anti-firewall: el exe corre desde la raíz
-    // y `hid/` ya no está junto a él; sin este candidato el StreamDeck
-    // quedaba "sin soporte HID" tras actualizar.
+    // Regression of the stable anti-firewall shim: the exe runs from the root
+    // and `hid/` is no longer beside it; without this candidate the StreamDeck
+    // was left "sin soporte HID" after updating.
     const root = mkdtempSync(join(tmpdir(), 'ld-managed-hid-'))
     try {
       writeFileSync(join(root, 'active.json'), JSON.stringify({ version: '3.1.4' }))

@@ -45,7 +45,7 @@ describe('store: CRUD de layouts', () => {
     expect(copy).not.toBeNull()
     expect(copy!.id).not.toBe(l.id)
     expect(copy!.name).toContain('copia')
-    // Persistencia: una instancia nueva lee lo guardado.
+    // Persistence: a fresh instance reads what was stored.
     const s2 = useDeckLayouts()
     expect(s2.getLayout(l.id)?.name).toBe('Nuevo nombre')
     expect(s2.getLayout(copy!.id)).not.toBeUndefined()
@@ -108,11 +108,11 @@ describe('store: addWidget coloca sin solapar y respeta anchos', () => {
     expect(s.updateWidget(l.id, a.id, { label: 'Go', icon: 'Play' })).toBe(true)
     expect(s.getLayout(l.id)!.widgets.find((w) => w.id === a.id)?.label).toBe('Go')
     expect(s.updateWidget(l.id, 'nope', { label: 'x' })).toBe(false)
-    // Mover b encima de a falla; a un hueco libre funciona.
+    // Moving b onto a fails; onto a free gap works.
     expect(s.moveWidget(l.id, b.id, a.x, a.y)).toBe(false)
     expect(s.moveWidget(l.id, b.id, 3, 3)).toBe(true)
     expect(s.moveWidget(l.id, 'nope', 0, 0)).toBe(false)
-    // Resize que solapa falla; resize libre funciona.
+    // Overlapping resize fails; a free resize works.
     expect(s.resizeWidget(l.id, a.id, 4, 4)).toBe(false)
     expect(s.resizeWidget(l.id, a.id, 1, 1)).toBe(true)
     expect(s.resizeWidget(l.id, 'nope', 1, 1)).toBe(false)
@@ -138,7 +138,7 @@ describe('helpers puros', () => {
     const widgets: DeckWidget[] = [{ id: 'a', kind: 'action', x: 0, y: 0, w: 2, h: 1 }]
     expect(canPlace(widgets, { id: 'b', kind: 'action', x: 1, y: 0, w: 1, h: 1 }, 6, 4)).toBe(false)
     expect(canPlace(widgets, { id: 'b', kind: 'action', x: 2, y: 0, w: 1, h: 1 }, 6, 4)).toBe(true)
-    // El clamp que desplaza se considera "no cabe ahí".
+    // The displacing clamp counts as "does not fit there".
     expect(canPlace(widgets, { id: 'b', kind: 'action', x: 6, y: 0, w: 1, h: 1 }, 6, 4)).toBe(false)
     expect(firstFreeSpot(widgets, 6, 4, 1, 1)).toEqual({ x: 2, y: 0 })
     const full: DeckWidget[] = [
@@ -165,7 +165,7 @@ describe('DeckWidgetView: los 4 tipos', () => {
     })
     expect(wrapper.find('[data-cy="bd-widget-action-btn"]').exists()).toBe(true)
     const style = wrapper.attributes('style') ?? ''
-    // jsdom >=31 serializa grid-column/grid-row como shorthand grid-area.
+    // jsdom >=31 serializes grid-column/grid-row as the grid-area shorthand.
     expect(style).toMatch(/grid-(column|area): 1 \/ (span 1|1 \/ span 1 \/ span 1)/)
     await wrapper.find('[data-cy="bd-widget-action-btn"]').trigger('click')
     expect(wrapper.emitted('action-press')).toBeTruthy()
@@ -231,12 +231,12 @@ describe('DeckLayoutGrid: rejilla real y edición', () => {
     const wrapper = mount(DeckLayoutGrid, { props: { layout: mk() } })
     expect(wrapper.find('[data-cy="bd-deck-grid"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-deck-plate"]').exists()).toBe(true)
-    // Sin duplicados: 2 widgets aunque el slider ocupe 2 celdas.
+    // No duplicates: 2 widgets even though the slider spans 2 cells.
     expect(wrapper.findAll('[data-cy="bd-widget-action"]').length).toBe(1)
     expect(wrapper.findAll('[data-cy="bd-widget-slider"]').length).toBe(1)
     const slider = wrapper.find('[data-cy="bd-widget-slider"]')
     expect(slider.attributes('style')).toContain('span 2')
-    // 4×3=12 celdas menos 3 ocupadas = 9 libres.
+    // 4×3=12 cells minus 3 taken = 9 free.
     expect(wrapper.findAll('.bd-deck-cell.is-free').length).toBe(9)
     wrapper.unmount()
   })
@@ -251,7 +251,7 @@ describe('DeckLayoutGrid: rejilla real y edición', () => {
     const ro = mount(DeckLayoutGrid, { props: { layout: mk(), readonly: true } })
     await ro.find('[data-cy="bd-widget-action"]').trigger('click')
     expect(ro.emitted('widget-press')).toBeTruthy()
-    // En solo-lectura no hay inspector ni drop.
+    // In read-only there is no inspector nor drop.
     expect(ro.find('[data-cy="bd-deck-selected"]').exists()).toBe(false)
     ro.unmount()
   })

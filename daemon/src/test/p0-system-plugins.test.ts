@@ -1,7 +1,7 @@
 /**
  * p0-system-plugins.test.ts — P0 system batch: system-power, display, net, push-to-talk.
- * Manifiestos, validación, lógica pura y cableado con ActionRunner.
- * Sin sistema real: `run`/`sendPacket`/executor/hotkeys se inyectan como stubs.
+ * Manifests, validation, pure logic and ActionRunner wiring.
+ * No real system: `run`/`sendPacket`/executor/hotkeys are injected as stubs.
  */
 import { describe, test, expect, beforeAll } from 'bun:test'
 import fs from 'node:fs'
@@ -33,7 +33,7 @@ function memContext() {
     }
 }
 
-/** run stub: responde ok con stdout configurable. */
+/** run stub: replies ok with a configurable stdout. */
 function stubRun(plugin: any, stdout = '', exitCode = 0) {
     const calls: string[][] = []
     plugin.run = async (cmd: string[]) => { calls.push(cmd); return { stdout, stderr: '', exitCode } }
@@ -45,7 +45,7 @@ beforeAll(async () => {
     await initDatabase()
 })
 
-// ---------- manifiestos ----------
+// ---------- manifests ----------
 
 describe('manifiestos P0', () => {
     test('los 4 plugins exponen id + acciones + handlers coherentes', () => {

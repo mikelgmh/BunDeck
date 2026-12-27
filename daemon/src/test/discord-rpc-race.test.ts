@@ -22,7 +22,7 @@ describe('DiscordRpcConnection waitReady (carrera disconnect/timeout)', () => {
       clientId: '123',
       ports: [6463],
       timeoutMs: 60,
-      // Sin Discord real en CI: los pipes fallan al instante y se ejerce el path WS.
+      // No real Discord in CI: the pipes fail instantly and the WS path is exercised.
       pipeConnectFn: async () => { throw new DiscordRpcError('discord-closed', 'sin pipe (test)', { retryable: true }) },
       connectFn: async () => hangingSocket(),
     });

@@ -60,7 +60,7 @@ describe('IconPickerDialog: sugerencias, recientes y búsqueda ES', () => {
     expect(wrapper.find('[data-cy="bd-icon-recents"]').exists()).toBe(true)
     await wrapper.find('#bd-iq').setValue('microfono')
     await flushPromises()
-    // Recientes se ocultan al buscar; mic-off aparece por alias.
+    // Recents hide while searching; mic-off appears by alias.
     expect(wrapper.find('[data-cy="bd-icon-recents"]').exists()).toBe(false)
     const titles = wrapper.findAll('.bd-ig button').map((b) => b.attributes('title'))
     expect(titles).toContain('mic-off')

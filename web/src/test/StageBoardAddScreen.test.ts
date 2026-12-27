@@ -59,7 +59,7 @@ describe('StageBoard: add screen para dispositivos sin pantalla', () => {
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
     expect(wrapper.find('[data-cy=bd-devices-pop]').exists()).toBe(true)
     expect(wrapper.find('[data-cy=bd-device-row-k1]').exists()).toBe(true)
-    // Sin pantalla: botón "add screen", sin select "no screen".
+    // No screen: an "add screen" button, no "no screen" select.
     expect(wrapper.find('[data-cy=bd-device-add-k1]').exists()).toBe(true)
     expect(wrapper.find('[data-cy=bd-device-page-k1]').exists()).toBe(false)
     await wrapper.find('[data-cy=bd-device-add-k1]').trigger('click')
@@ -87,10 +87,10 @@ describe('StageBoard: add screen para dispositivos sin pantalla', () => {
         assignments: { k1: 'lk' },
       },
     })
-    // Aviso de disposición limitada por los ajustes del hardware.
+    // Notice of layout limited by the hardware settings.
     const note = wrapper.find('[data-cy=bd-locked-note]')
     expect(note.exists()).toBe(true)
-    // Sin drag/resize: segmentado de layout, steppers y añadir tecla bloqueados.
+    // No drag/resize: layout segmenting, steppers and add-key blocked.
     expect((wrapper.find('[data-cy=bd-layout-classic]').element as HTMLButtonElement).disabled).toBe(true)
     expect((wrapper.find('[data-cy=bd-layout-gridstack]').element as HTMLButtonElement).disabled).toBe(true)
     expect((wrapper.find('[data-cy=bd-grid-rows] [data-d=r-1]').element as HTMLButtonElement).disabled).toBe(true)
@@ -166,8 +166,8 @@ describe('resolveKeypadSize (useDevices)', () => {
   })
 })
 
-/** Mapa del wizard para un Razer 4×5 con anchas (claves `0x..`, anclas
- *  dispersas: huecos en 11/17/19 para +/Enter altos y Numpad0 ancho). */
+/** Wizard map for a Razer 4×5 with wide keys (0x.. keys, sparse anchors:
+ *  gaps at 11/17/19 for tall +/Enter and wide Numpad0). */
 const WIZARD_17: Record<string, number> = {
   '0x53': 0, '0x54': 1, '0x55': 2, '0x56': 3,
   '0x5F': 4, '0x60': 5, '0x61': 6, '0x57': 7,
@@ -175,7 +175,7 @@ const WIZARD_17: Record<string, number> = {
   '0x59': 12, '0x5A': 13, '0x5B': 14, '0x58': 15,
   '0x62': 16, '0x63': 18,
 }
-/** Mismo mapa normalizado por el daemon al guardar (claves decimales). */
+/** Same map normalized by the daemon on save (decimal keys). */
 const DAEMON_17: Record<string, number> = Object.fromEntries(
   Object.entries(WIZARD_17).map(([k, v]) => [String(parseInt(k, 16)), v]),
 )
@@ -185,15 +185,15 @@ describe('keypadPageKeys: clon 1:1 del layout para add screen', () => {
     const keys = keypadPageKeys(WIZARD_17, 4, 5, 'generic-17')
     expect(keys).toHaveLength(17)
     const byPos = new Map(keys.map((k) => [k.position, k]))
-    // Anclas dispersas idénticas a las grabadas.
+    // Identical sparse anchors to the recorded ones.
     expect([...byPos.keys()].sort((a, b) => a - b)).toEqual(
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18],
     )
-    // Anchas conservadas: + alto, Enter alto, Numpad0 ancho.
+    // Wide keys preserved: tall +, tall Enter, wide Numpad0.
     expect(byPos.get(7)).toMatchObject({ x: 3, y: 1, w: 1, h: 2 })
     expect(byPos.get(15)).toMatchObject({ x: 3, y: 3, w: 1, h: 2 })
     expect(byPos.get(16)).toMatchObject({ x: 0, y: 4, w: 2, h: 1 })
-    // El resto 1×1 en su celda.
+    // The rest 1×1 in its cell.
     expect(byPos.get(0)).toMatchObject({ x: 0, y: 0, w: 1, h: 1 })
     expect(byPos.get(18)).toMatchObject({ x: 2, y: 4, w: 1, h: 1 })
   })
@@ -228,8 +228,8 @@ describe('keypadPageKeys: clon 1:1 del layout para add screen', () => {
   })
 
   it('mapa denso 0..16 con los 17 usages: denso 1×1 (no rompe pulsaciones)', () => {
-    // El daemon resuelve pulsaciones por ancla grabada: remapear a disperso
-    // dejaría teclas muertas, así que se respeta lo grabado.
+    // The daemon resolves presses by recorded anchor: remapping to sparse
+    // would leave dead keys, so what was recorded is respected.
     const dense17 = Object.fromEntries(
       ['83', '84', '85', '86', '95', '96', '97', '87', '92', '93', '94', '89', '90', '91', '88', '98', '99']
         .map((u, i) => [u, i]),
@@ -264,7 +264,7 @@ describe('StageBoard: panel libre bloqueado pinta el layout clonado', () => {
       x: el.attributes('gs-x'), y: el.attributes('gs-y'),
       w: el.attributes('gs-w'), h: el.attributes('gs-h'),
     }))
-    // + alto, Enter alto, Numpad0 ancho: misma posición y tamaño que el wizard.
+    // Tall +, tall Enter, wide Numpad0: same position and size as the wizard.
     expect(attrs).toContainEqual({ x: '3', y: '1', w: '1', h: '2' })
     expect(attrs).toContainEqual({ x: '3', y: '3', w: '1', h: '2' })
     expect(attrs).toContainEqual({ x: '0', y: '4', w: '2', h: '1' })

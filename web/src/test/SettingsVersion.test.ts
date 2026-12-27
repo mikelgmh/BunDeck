@@ -6,7 +6,7 @@ vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({ t: (key: string) => String(key) }),
 }))
 
-// jsdom no implementa showModal/close del <dialog> ni scrollTo.
+// jsdom does not implement the <dialog>'s showModal/close nor scrollTo.
 beforeEach(() => {
   ;(HTMLDialogElement.prototype as any).showModal = vi.fn()
   ;(HTMLDialogElement.prototype as any).close = vi.fn()
@@ -51,7 +51,7 @@ describe('SettingsDialog: diagnóstico de versión (en uso / instalada / pendien
     expect(wrapper.find('[data-cy="bd-version-running"]').text()).toContain('v1.33.0')
     expect(wrapper.find('[data-cy="bd-version-active"]').text()).toContain('v1.33.0')
     expect(wrapper.find('[data-cy="bd-version-pending"]').exists()).toBe(true)
-    // Sin divergencia no hay aviso.
+    // With no divergence there is no notice.
     expect(wrapper.find('[data-cy="bd-version-mismatch"]').exists()).toBe(false)
     wrapper.unmount()
   })

@@ -1,21 +1,21 @@
 /**
- * relay-wire.test.ts — Integración real daemon ↔ relay por el cable.
+ * relay-wire.test.ts — Real daemon ↔ relay integration over the wire.
  *
- * Levanta un `RelayServer` de verdad (puerto efímero) y conecta dos
- * `RelayClient` del daemon: register, roundtrip de sobre E2E (`signal`
- * con `payloadEncrypted`), error `offline` sin romper, y auth del upgrade
- * (`?token=` cuando el relay exige secreto, abierto cuando no).
+ * Brings up a real `RelayServer` (ephemeral port) and connects two daemon
+ * `RelayClient`s: register, E2E-envelope roundtrip (`signal`
+ * with `payloadEncrypted`), an `offline` error with no breakage, and upgrade auth
+ * (`?token=` when the relay demands a secret, open when it does not).
  *
- * Este es el test que habría cazado la divergencia de protocolos:
- * el cliente hablaba `register` sin `v/nonce/exp` y esperaba `envelope`,
- * mientras el relay exige el sobre versionado y reenvía `signal`.
+ * This is the test that would have caught the protocol divergence:
+ * the client spoke `register` with no `v/nonce/exp` and expected `envelope`,
+ * while the relay demands the versioned envelope and forwards `signal`.
  */
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-// Relay real (solo bun:sqlite + node:crypto; sin dependencias nativas extra).
+// Real relay (bun:sqlite + node:crypto only; no extra native dependencies).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import { RelayServer } from '../../../relay/src/relay';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -110,7 +110,7 @@ describe('relay-wire: daemon ↔ relay por el cable', () => {
     expect(b.received[0].from).toBe('dev-a');
     expect(b.received[0].to).toBe('dev-b');
     expect(b.received[0].ciphertext).toBe('Y2lwaGVy');
-    // El relay nunca ve el contenido: solo reenvía.
+    // The relay never sees the content: it only forwards.
     expect(JSON.stringify(b.received[0])).not.toMatch(/plaintext/i);
   });
 

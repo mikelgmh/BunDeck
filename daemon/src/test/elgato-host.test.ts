@@ -1,7 +1,7 @@
 /**
- * elgato-host.test.ts — Runtime de compatibilidad Elgato (fase 2).
- * Protocolo (parse args, build info) + host con un plugin Node falso que
- * hace registerEvent + setTitle/setState/setSettings, sin red externa.
+ * elgato-host.test.ts — Elgato compatibility runtime (phase 2).
+ * Protocol (parse args, build info) + host with a fake Node plugin that
+ * issues registerEvent + setTitle/setState/setSettings, no external network.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -158,8 +158,8 @@ describe('ElgatoHost con plugin falso', () => {
       const raw = db.getSetting(elgatoSettingsKey(PLUGIN_ID, 'ctx-1'));
       return !!raw && JSON.parse(raw).meeting === 'standup';
     });
-    // El plugin envía setSettings y setGlobalSettings seguidos; el poll de
-    // waitFor puede colarse entre ambos mensajes (visto en CI Linux).
+    // The plugin sends setSettings followed by setGlobalSettings; waitFor's poll
+    // waitFor can slip between both messages (seen on Linux CI).
     await waitFor(() => {
       const raw = db.getSetting(elgatoGlobalKey(PLUGIN_ID));
       return !!raw && JSON.parse(raw).token === 'abc';
@@ -172,7 +172,7 @@ describe('ElgatoHost con plugin falso', () => {
     expect(host.getContexts(PLUGIN_ID)).toContain('ctx-1');
     expect(host.sendKey(PLUGIN_ID, ACTION_UUID, 'ctx-1', 'keyDown')).toBe(true);
     expect(host.sendKey(PLUGIN_ID, ACTION_UUID, 'ctx-1', 'keyUp')).toBe(true);
-    // Contexto nuevo → willAppear implícito.
+    // New context → implicit willAppear.
     expect(host.sendKey(PLUGIN_ID, ACTION_UUID, 'ctx-2', 'keyDown')).toBe(true);
     expect(host.getContexts(PLUGIN_ID)).toContain('ctx-2');
   });

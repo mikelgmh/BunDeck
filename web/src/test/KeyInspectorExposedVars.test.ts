@@ -85,7 +85,7 @@ describe('KeyInspector variables expuestas (sin creación manual)', () => {
       expect.arrayContaining([expect.objectContaining({ cond: 'discordMuted' })])
     )
 
-    // Con la condición ya aplicada, quitarla emite looks sin ella.
+    // With the condition already applied, removing it emits looks without it.
     const wrapper2 = mountInspector({
       ...baseConfig,
       looks: [{ cond: 'discordMuted', t: 'Mute', i: 'MicOff', c: null, bg: 0 }],
@@ -103,7 +103,7 @@ describe('KeyInspector variables expuestas (sin creación manual)', () => {
     removeVar('obsStreaming')
     const wrapper = mountInspector({ ...baseConfig, actions: [{ id: 'a1', type: 'shell.exec', parameters: {} }] })
     await openAppearance(wrapper)
-    // Solo quedan las globales de Ajustes: ninguna fila de acción.
+    // Only the global Settings ones remain: no action rows.
     const html = wrapper.find('[data-cy="bd-available-vars"]').html()
     expect(html).not.toContain('discordMuted')
     expect(html).toContain('contador')

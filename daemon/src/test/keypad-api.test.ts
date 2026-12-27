@@ -1,11 +1,11 @@
 /**
- * keypad-api.test.ts — REST + persistencia de keypads (con DB temporal).
+ * keypad-api.test.ts — REST + keypad persistence (with a temporary DB).
  *
- * - Migración 12: columnas nuevas + semilla de 5 modelos conocidos.
- * - POST/PUT /devices con campos keypad (validación 400).
- * - PUT assignments: keypad como deck (classic + tamaño exacto, 422).
- * - GET /input/keyboards|status + learn/start|stop (contrato congelado).
- * - repairAssignments auto-asigna al keypad la raíz compatible.
+ * - Migration 12: new columns + a seed of 5 known models.
+ * - POST/PUT /devices with keypad fields (400 validation).
+ * - PUT assignments: keypad as a deck (classic + exact size, 422).
+ * - GET /input/keyboards|status + learn/start|stop (frozen contract).
+ * - repairAssignments auto-assigns the compatible root to the keypad.
  * - e2e-safe: isInputCaptureBlocked.
  */
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
@@ -130,7 +130,7 @@ describe('migración 12 + CRUD keypad', () => {
     expect(second!.status).toBe(200);
     const reused = await second!.json();
     expect(reused).toMatchObject({ id: created.id, reused: true });
-    // Sin pisar el mapa existente con el `{}` del reintento.
+    // Without stomping the existing map with the retry's `{}`.
     expect(reused.layout_map ?? null).toEqual(created.layout_map ?? null);
     const rows = db.listDevices().filter((d) => (d as any).kind === 'keypad'
       && Number((d as any).hw_vid) === 1111 && Number((d as any).hw_pid) === 2222);
@@ -180,7 +180,7 @@ describe('migración 12 + CRUD keypad', () => {
       method: 'PUT', body: { layout_map: { '89': 3, '90': 3 } },
     }));
     expect(badRes!.status).toBe(400);
-    // Restaurar.
+    // Restore.
     await callDevices(`/api/v1/devices/${kpId}`, json({ method: 'PUT', body: { layout_map: null } }));
     const got = await (await callDevices(`/api/v1/devices/${kpId}`))!.json();
     expect(got.effectiveSize).toEqual({ cols: 4, rows: 5 });
@@ -215,9 +215,9 @@ describe('endpoints /api/v1/input/* (contrato congelado)', () => {
     const res = await callInput('/api/v1/input/keyboards');
     expect(res!.status).toBe(200);
     const body = await res!.json();
-    // Detectados por el helper (vacío sin helper en tests).
+    // Detected by the helper (empty with no helper in tests).
     expect(Array.isArray(body.keyboards)).toBe(true);
-    // Keypads lógicos configurados.
+    // Configured logical keypads.
     expect(Array.isArray(body.registered)).toBe(true);
     expect(body.registered.some((k: any) => k.id === kpId)).toBe(true);
     const kp = body.registered.find((k: any) => k.id === kpId);
@@ -268,7 +268,7 @@ describe('endpoints /api/v1/input/* (contrato congelado)', () => {
     expect(typeof body.expiresAt).toBe('number');
     const st = await (await callInput('/api/v1/input/status'))!.json();
     expect(st.detect).toMatchObject({ active: true, sessionId: body.sessionId });
-    // Aprende intacto: la sesión de detección no abre learn.
+    // Learns intact: the detection session does not open learn.
     expect(st.learning.active).toBe(false);
     const stop = await callInput('/api/v1/input/detect/stop', { method: 'POST' });
     expect(stop!.status).toBe(200);

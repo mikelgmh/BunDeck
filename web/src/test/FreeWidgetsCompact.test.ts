@@ -21,12 +21,12 @@ vi.mock('../composables/useWidgetAction', () => ({ executeWidgetAction: vi.fn() 
 
 const execute = vi.mocked(executeWidgetAction)
 
-// Sin container queries en jsdom todo el DOM existe: las clases y
-// data-cy marcan el progressive disclosure que el CSS aplica por tamaño.
-// Estos tests fijan el contrato "a 1×1 nada se ve a medias": cada widget
-// conserva sus iconos/acciones esenciales en el DOM y el cromo que el CSS
-// oculta en ultra-compacto existe con la clase que la banda esconde
-// (si el template quitara la clase, la regla CSS quedaría huérfana).
+// With no container queries in jsdom the whole DOM exists: classes and
+// data-cy mark the progressive disclosure the CSS applies by size.
+// These tests pin the "at 1×1 nothing is half-seen" contract: every widget
+// keeps its essential icons/actions in the DOM and the chrome the CSS
+// hides in ultra-compact exists with the class the band hides
+// (if the template dropped the class, the CSS rule would be orphaned).
 
 function styleOf(relativePath: string): string {
   const src = readFileSync(resolve(process.cwd(), relativePath), 'utf8')
@@ -34,8 +34,8 @@ function styleOf(relativePath: string): string {
   return m ? m[1] : ''
 }
 
-/** Extrae los bloques completos de una `@container` (puede repetirse la
- *  misma query en el fichero: se concatenan, por conteo de llaves). */
+/** Extracts the complete blocks of a `@container` (the same query may repeat
+ *  in the file: they are concatenated, by brace counting). */
 function containerBlock(style: string, query: string): string {
   const blocks: string[] = []
   let from = 0
@@ -65,7 +65,7 @@ function containerBlock(style: string, query: string): string {
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** El selector aparece en el bloque con `display: none` (solo o agrupado). */
+/** The selector appears in the block with `display: none` (alone or grouped). */
 function hides(block: string, selector: string): boolean {
   return new RegExp(`${esc(selector)}[^{}]*\\{[^}]*display\\s*:\\s*none`).test(block)
 }
@@ -109,8 +109,8 @@ describe('Modo libre 1×1: contrato ultra-compacto (nada a medias)', () => {
       '@container voice-panel (min-width: 200px) and (max-height: 150px) and (min-aspect-ratio: 13/10)',
     )
     expect(wideLow.length).toBeGreaterThan(0)
-    // A 3×1 (una sola fila de 40px) el chip y el PTT a toda fila recortarían
-    // la botonera a medias: chip fuera y PTT como tercer icono.
+    // At 3×1 (a single 40px row) the chip and the full-row PTT would clip
+    // the keypad halfway: chip out and PTT as the third icon.
     expect(hides(wideLow, '.context-chip')).toBe(true)
 
     const wrapper = mount(VoicePanelControl, {
@@ -306,7 +306,7 @@ describe('Modo libre 1×1: contrato ultra-compacto (nada a medias)', () => {
     expect(hides(wideLow, '.hide-xs')).toBe(true)
     const xs = containerBlock(style, '@container status-cards (max-width: 199px)')
     expect(xs.length).toBeGreaterThan(0)
-    // El icono decorativo duplicaba al del botón y a 1×1 lo empujaba fuera.
+    // The decorative icon duplicated the button's and at 1×1 pushed it out.
     expect(hides(xs, '.xs-action > svg')).toBe(true)
 
     const wrapper = mount(StatusCards, {

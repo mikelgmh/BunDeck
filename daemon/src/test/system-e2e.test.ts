@@ -1,8 +1,8 @@
 /**
- * system-e2e.test.ts — E2E de plugins de sistema vía ActionRunner real.
- * Solo cubre lo que NO está en system-plugins.test.ts (manifiestos, validación
- * pura y cableado básico ya verificados allí): secuencias reales multiactuación,
- * ciclos completos con DB temporal aislada y contratos de degradación.
+ * system-e2e.test.ts — system-plugin E2E via the real ActionRunner.
+ * Only covers what system-plugins.test.ts does not (manifests, pure
+ * validation and basic wiring already verified there): real multi-action sequences,
+ * full cycles with an isolated temp DB and degradation contracts.
  */
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import fs from 'node:fs'
@@ -51,18 +51,18 @@ beforeAll(async () => {
 })
 
 afterEach(async () => {
-    // Restaura fetch real de Bun si se mockeó (Bun expone fetch global).
-    // Nunca asignar undefined: rompería otros ficheros de test que usan fetch
-    // (p. ej. homeassistant.plugin.test.ts con Bun.serve + fetch real).
+    // Restores Bun's real fetch if it was mocked (Bun exposes a global fetch).
+    // Never assign undefined: it would break other test files that use fetch
+    // (e.g. homeassistant.plugin.test.ts with Bun.serve + real fetch).
     globalThis.fetch = realFetch
     delete (globalThis as any).__bundeckWs
     while (runners.length > 0) {
         const r = runners.pop()!
-        try { r.dispose() } catch { /* mejor esfuerzo */ }
+        try { r.dispose() } catch { /* best effort */ }
     }
 })
 
-// ---------- fixture ICS: 2 futuros + 1 pasado, desordenados a propósito ----------
+// ---------- ICS fixture: 2 future + 1 past, deliberately scrambled ----------
 const ICS_E2E = `BEGIN:VCALENDAR
 BEGIN:VEVENT
 SUMMARY:Reunión futura B
@@ -83,7 +83,7 @@ END:VCALENDAR`
 const ICS_PATH = path.join(TMP, 'cal-e2e.ics')
 fs.writeFileSync(ICS_PATH, ICS_E2E)
 
-// ---------- 1. multiaction.run-sequence E2E real ----------
+// ---------- 1. real multiaction.run-sequence E2E ----------
 
 describe('multiaction E2E (ActionRunner real)', () => {
     test('secuencia [delay + timer.status + calendar.countdown] en orden y con resultados', async () => {
@@ -121,7 +121,7 @@ describe('multiaction E2E (ActionRunner real)', () => {
                     dryRun: true,
                     actions: [
                         { pluginId: 'utility', actionId: 'delay', params: { duration: 5 }, delayMs: 10 },
-                        // Paso que fallaría si se ejecutara: en dry-run no debe fallar
+                        // A step that would fail if run: in dry-run it must not fail
                         { pluginId: 'noexiste', actionId: 'nada' },
                     ],
                 },
@@ -221,7 +221,7 @@ describe('multiaction E2E (ActionRunner real)', () => {
     })
 })
 
-// ---------- 2. profile-auto E2E con DB temporal ----------
+// ---------- 2. profile-auto E2E with a temp DB ----------
 
 describe('profile-auto E2E (DB temporal aislada)', () => {
     const APP = 'obs-e2e-unico'
@@ -267,7 +267,7 @@ describe('profile-auto E2E (DB temporal aislada)', () => {
         await run({ _a: 'add-rule', params: { app: APP, profileId: 'p1' } })
         const dup = await run({ _a: 'add-rule', params: { app: APP.toUpperCase(), profileId: 'p2', op: 'exact' } })
         expect(dup.success).toBe(true)
-        expect(dup.result.total).toBe(1) // upsert por app, no duplica
+        expect(dup.result.total).toBe(1) // upsert by app, no duplication
         const list = await run({ _a: 'list-rules', params: {} })
         expect(list.result.rules[0]).toMatchObject({ app: APP.toUpperCase(), profileId: 'p2', op: 'exact' })
 
@@ -335,8 +335,8 @@ describe('timer E2E (ActionRunner real)', () => {
         const plug = findPlug(runner, 'timer')
         expect(() => plug.tick(Date.now())).not.toThrow() // idle: no-op
         await runner.executeAction({ type: 'timer.start', parameters: { mode: 'custom', minutes: 1 } }, { ...ctx })
-        expect(() => plug.tick(Date.now())).not.toThrow() // emite tick best-effort
-        plug.tick(Date.now() + 61_000) // fin best-effort
+        expect(() => plug.tick(Date.now())).not.toThrow() // emits a best-effort tick
+        plug.tick(Date.now() + 61_000) // best-effort end
         const st = await runner.executeAction({ type: 'timer.status', parameters: {} }, { ...ctx })
         expect(st.success).toBe(true)
         expect(st.result.status).toBe('finished')
@@ -451,7 +451,7 @@ describe('meetings E2E (ActionRunner real)', () => {
         }
         db.deleteSetting('plugin.meetings.hotkey.zoom.mute')
 
-        // preset: teams/mute y meet/mute sin ajustes
+        // preset: teams/mute and meet/mute with no settings
         let out = await runner.executeAction(
             { type: 'meetings.control', parameters: { app: 'teams', command: 'mute' } }, { ...ctx })
         expect(out.success).toBe(true)
@@ -462,20 +462,20 @@ describe('meetings E2E (ActionRunner real)', () => {
         expect(out.success).toBe(true)
         expect(out.result.hotkey).toBe('Ctrl+D')
 
-        // ajuste guardado gana al preset de zoom (Alt+A)
+        // a saved setting beats the zoom preset (Alt+A)
         db.setSetting('plugin.meetings.hotkey.zoom.mute', 'Ctrl+Alt+M')
         out = await runner.executeAction(
             { type: 'meetings.control', parameters: { app: 'zoom', command: 'mute' } }, { ...ctx })
         expect(out.success).toBe(true)
         expect(out.result.hotkey).toBe('Ctrl+Alt+M')
 
-        // explícito gana a todo
+        // explicit beats everything
         out = await runner.executeAction(
             { type: 'meetings.control', parameters: { app: 'zoom', command: 'mute', hotkey: 'F9' } }, { ...ctx })
         expect(out.success).toBe(true)
         expect(out.result.hotkey).toBe('F9')
 
-        // pureza de la resolución: meet/leave sin preset exige explícito
+        // resolution purity: meet/leave with no preset requires an explicit value
         expect(() => resolveMeetingHotkey('meet', 'leave')).toThrow(/explícito/)
         expect(resolveMeetingHotkey('zoom', 'mute')).toBe('Alt+A')
         db.deleteSetting('plugin.meetings.hotkey.zoom.mute')
@@ -500,7 +500,7 @@ describe('meetings E2E (ActionRunner real)', () => {
     })
 })
 
-// ---------- 7. slack E2E (fetch mockeado) ----------
+// ---------- 7. slack E2E (mocked fetch) ----------
 
 describe('slack E2E (fetch mockeado)', () => {
     function mockSlack() {
@@ -554,7 +554,7 @@ describe('slack E2E (fetch mockeado)', () => {
     })
 })
 
-// ---------- 8. audio-mixer / window-manager: degradación ----------
+// ---------- 8. audio-mixer / window-manager: degradation ----------
 
 describe('audio-mixer / window-manager (degradación)', () => {
     test('get-levels no lanza: devuelve niveles o ejemplo simulado', async () => {
@@ -588,9 +588,9 @@ describe('audio-mixer / window-manager (degradación)', () => {
     test('window-action: aplicado o error humanizado con hint (nunca ENOENT crudo)', async () => {
         const runner = makeRunner()
         const plug = findPlug(runner, 'window-manager')
-        // Sin tocar el sistema: el handler real minimiza la ventana en
-        // primer plano (ShowWindow 6 en Windows). Se intercepta `run` (punto
-        // de inyección del plugin) y se verifica el script generado.
+        // Without touching the system: the real handler minimizes the foreground
+        // window (ShowWindow 6 on Windows). `run` (the plugin's injection
+        // point) is intercepted and the generated script is verified.
         const seen: string[] = []
         const origRun = plug.run.bind(plug)
         plug.run = async (cmd: string[]) => {

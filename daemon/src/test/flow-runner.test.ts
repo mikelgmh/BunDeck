@@ -1,9 +1,9 @@
 /**
- * Integración del motor de flujos con ActionRunner + API.
+ * Integration of the flow engine with ActionRunner + API.
  *
- * Usa el mock compartido de '../db' (registrado por action-runner.test.ts,
- * global a la run de `bun test`): el FlowStore cae a memoria y la API puede
- * resolverse sin SQLite real.
+ * Uses the shared '../db' mock (registered by action-runner.test.ts,
+ * global to the `bun test` run): the FlowStore falls back to memory and the API can
+ * resolve without real SQLite.
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 
@@ -16,9 +16,9 @@ function makeFakeLoader(): PluginLoader {
 }
 
 /**
- * La suite completa registra un mock global de '../db' (ver
- * action-runner.test.ts); en ejecución aislada no existe y hay que
- * inicializar SQLite real en un directorio temporal.
+ * The full suite registers a global '../db' mock (see
+ * action-runner.test.ts); when run isolated it does not exist and a real
+ * SQLite database must be initialized in a temp directory.
  */
 async function ensureDb(): Promise<void> {
   const dbMod: any = await import('../db');
@@ -98,7 +98,7 @@ describe('ActionRunner + flows', () => {
     const r2 = await runner.executeButtonFlow(btn, ctx);
     expect(r1.results[0]).toMatchObject({ success: true, result: { echo: 'A' } });
     expect(r2.results[0]).toMatchObject({ success: true, result: { echo: 'B' } });
-    // Nuevo runner (mismo proceso/mock de settings): la rotación continúa.
+    // New runner (same process/settings mock): rotation continues.
     const runner2 = new ActionRunner(makeFakeLoader());
     runner2.registerAction('test.echo', mock(async (p: any) => ({ echo: p?.msg ?? 'ok' })));
     await runner2.initFlows();
@@ -174,7 +174,7 @@ describe('ActionRunner + flows', () => {
     const res = await runner.executeFlow({ scriptId: s.id, inputs: { n: 21 }, outputVar: 'resultado' }, { timestamp: Date.now() } as any);
     expect(res.success).toBe(true);
     expect(runner.getFlowVar('resultado')?.value).toBe(43);
-    // `tmp` es variable propia del script: no contamina las globales.
+    // `tmp` is the script's own variable: it does not contaminate globals.
     expect(runner.getFlowVar('tmp')).toBeNull();
     runner.deleteFlowScript(s.id);
   });
@@ -203,13 +203,13 @@ describe('API /buttons/press (camino canónico web + HW)', () => {
           new Request('http://localhost/api/v1/buttons/press', { method: 'POST', body: JSON.stringify(body) }),
           services,
         );
-      // Sin buttonId ni pageId/position → 400.
+      // No buttonId nor pageId/position → 400.
       const bad = await post({ pressType: 'short' });
       expect(bad.status).toBe(400);
-      // Botón inexistente por id → 404.
+      // Missing button by id → 404.
       const nf = await post({ buttonId: 'nope', pressType: 'short' });
       expect(nf.status).toBe(404);
-      // Slot vacío → success + empty (no falla).
+      // Empty slot → success + empty (never fails).
       const empty = await post({ pageId: 'p-x', position: 0 });
       expect(empty.status).toBe(200);
       expect(await empty.json()).toMatchObject({ success: true, empty: true });

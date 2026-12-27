@@ -43,7 +43,7 @@ describe('Spotify expiración (renovación silenciosa)', () => {
             .catch((e: any) => e)
         expect(String(err.message)).toMatch(/caducado/)
         expect(sets.some(([k]) => k === 'autoRefreshRequestedAt')).toBe(true)
-        // La petición explícita del usuario NO se toca desde aquí.
+        // The user's explicit request is NOT touched from here.
         expect(sets.some(([k]) => k === 'loginRequestedAt')).toBe(false)
     })
 
@@ -114,7 +114,7 @@ describe('Spotify expiración (renovación silenciosa)', () => {
             .get('playback')!({ action: 'play' }, {})
             .catch((e: any) => e)
         expect(String(err.message)).toMatch(/caducado/)
-        // No se toca loginRequestedAt: respeta el cierre reciente del usuario.
+        // loginRequestedAt is not touched: respects the user's recent close.
         expect(sets).toHaveLength(0)
     })
 })

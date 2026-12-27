@@ -1,39 +1,39 @@
 /**
- * remote-ui-dist.test.ts — La UI servida a través del túnel del relay es el
- * build ACTUAL de `web/dist`, no un resto obsoleto.
+ * remote-ui-dist.test.ts — The UI served through the relay tunnel is the
+ * CURRENT `web/dist` build, not a stale leftover.
  *
- * Regresión de un bug real: el relay sirve `web/dist` compilado y si ese
- * build está obsoleto el móvil ve código viejo (p. ej. anterior a nov-2026)
- * aunque `web/src` ya tenga los cambios.
+ * Regression of a real bug: the relay serves the compiled `web/dist` and if that
+ * build is stale the phone sees old code (e.g. pre-Nov-2026)
+ * even though `web/src` already has the changes.
  *
- * Flujo (reutiliza el harness de `remote-ui-loop.test.ts` + inyección del
- * `httpHandler` real como en `remote-tunnel.test.ts`):
+ * Flow (reuses the `remote-ui-loop.test.ts` harness + injection of the
+ * real `httpHandler` as in `remote-tunnel.test.ts`):
  *
- *   daemon (TunnelClient real + createDaemonFetch real) ↔ relay (RelayServer
- *   real) → publishUiCode → GET /ui/<code> → getPending() →
+ *   daemon (real TunnelClient + real createDaemonFetch) ↔ relay (real
+ *   RelayServer) → publishUiCode → GET /ui/<code> → getPending() →
  *   decideUiRequest(true) → poll /ui/<code>/status → sessionToken →
- *   GET /t/<token>/ (HTML reescrito por el relay) → extrae los
- *   `/_astro/*.js` referenciados → descarga cada uno POR EL TÚNEL siguiendo
- *   los imports entre chunks (como el navegador) → la unión de los bundles
- *   servidos contiene los marcadores del código actual.
+ *   GET /t/<token>/ (HTML rewritten by the relay) → extracts the
+ *   referenced `/_astro/*.js` → downloads each one THROUGH THE TUNNEL following
+ *   the inter-chunk imports (like the browser) → the union of the served bundles
+ *   contains the current-code markers.
  *
- * Marcadores: literales que SOLO existen en el código web actual (un dist
- * anterior a nov-2026 no los tiene) y que sobreviven a la minificación (NO
- * se usan nombres de función: se manglan):
- * - 'bd-preset-dlg-add' (data-cy del diálogo de presets, en el chunk de la app)
- * - 'variable.set' (tipo de mensaje WS web→daemon, en un chunk importado)
- * OJO: por el code-splitting de Vite cada marcador vive en un chunk
- * DISTINTO (el HTML solo referencia los entries), así que se descargan los
- * entries + sus imports (BFS) y se comprueba la UNIÓN.
+ * Markers: literals that ONLY exist in the current web code (a dist
+ * from before Nov-2026 does not have them) and survive minification (function
+ * names are NOT used: they get mangled):
+ * - 'bd-preset-dlg-add' (presets dialog data-cy, in the app chunk)
+ * - 'variable.set' (web→daemon WS message type, in an imported chunk)
+ * NOTE: because of Vite's code-splitting each marker lives in a DIFFERENT
+ * chunk (the HTML only references the entries), so the entries + their
+ * imports (BFS) are downloaded and the UNION is checked.
  *
- * SKIP: si `web/dist/index.html` no existe, p. ej. en CI sin build
- * (`test.skipIf`). Pero si EXISTE y faltan los marcadores → FAIL: ese es
- * el bug.
+ * SKIP: if `web/dist/index.html` does not exist, e.g. in CI without a build
+ * (`test.skipIf`). But if it EXISTS and the markers are missing → FAIL: that is
+ * the bug.
  *
- * El test NUNCA ejecuta `npm run build`: si el dist está a medio construir
- * (Vite vacía `dist` al empezar: hueco breve de 404) se reintenta con espera
- * unos segundos; para distinguir "build en curso" de "build obsoleto" se
- * comparan mtimes (`web/dist/index.html` vs
+ * The test NEVER runs `npm run build`: if the dist is mid-build
+ * (Vite empties `dist` at start: a brief 404 gap) it retries with a wait of
+ * a few seconds; to tell "build in progress" from "stale build" mtimes are
+ * compared (`web/dist/index.html` vs
  * `web/src/composables/useExposedVariables.ts`).
  */
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
@@ -54,13 +54,13 @@ import {
   resolveWebSrcCandidates,
 } from '../http/static';
 
-/** Literales del código web actual (sobreviven a la minificación). */
+/** Literals from the current web code (they survive minification). */
 const MARKERS = ['bd-preset-dlg-add', 'variable.set'] as const;
-/** Fichero fuente de referencia para saber si el dist está fresco. */
+/** Reference source file to tell whether the dist is fresh. */
 const SRC_MARKER_REL = path.join('composables', 'useExposedVariables.ts');
-/** Cuánto esperar (ms) a que aparezca el dist si Vite lo está reconstruyendo. */
+/** How long to wait (ms) for the dist to appear if Vite is rebuilding it. */
 const DIST_APPEAR_TIMEOUT_MS = 120_000;
-/** Reintentos de descarga de bundles si el dist parece estar a medio construir. */
+/** Bundle-download retries if the dist looks mid-build. */
 const BUNDLE_ATTEMPTS = 12;
 const BUNDLE_RETRY_WAIT_MS = 20_000;
 
@@ -105,7 +105,7 @@ function startTunnel(port: number, deviceId: string): TunnelClient {
     deviceId,
     relayUrl: `ws://127.0.0.1:${port}`,
   });
-  // Sirve peticiones HTTP reales (web/dist) como en producción.
+  // Serves real HTTP requests (web/dist) as in production.
   t.setHttpHandler(createDaemonFetch(fakeDeps()));
   tunnels.push(t);
   t.start();
@@ -126,19 +126,19 @@ async function statusOf(base: string, code: string): Promise<any> {
   return res.json();
 }
 
-/** Primer `index.html` de web-dist que exista (mismo orden que el servidor). */
+/** First existing `index.html` in web-dist (same order as the server). */
 function firstExistingDistIndex(): string | null {
   for (const c of resolveWebDistIndexCandidates()) {
     try {
       if (fs.statSync(c).isFile()) return c;
     } catch {
-      /* siguiente candidato */
+      /* next candidate */
     }
   }
   return null;
 }
 
-/** mtime del fichero fuente de referencia (null si no se encuentra). */
+/** mtime of the reference source file (null if not found). */
 function srcMarkerMtime(): number | null {
   for (const srcDir of resolveWebSrcCandidates()) {
     const f = path.join(srcDir, SRC_MARKER_REL);
@@ -146,13 +146,13 @@ function srcMarkerMtime(): number | null {
       const st = fs.statSync(f);
       if (st.isFile()) return st.mtimeMs;
     } catch {
-      /* siguiente candidato */
+      /* next candidate */
     }
   }
   return null;
 }
 
-/** mtime de `web/dist/index.html` (null si no existe). */
+/** mtime of `web/dist/index.html` (null if it does not exist). */
 function distIndexMtime(distIndex: string): number | null {
   try {
     return fs.statSync(distIndex).mtimeMs;
@@ -161,7 +161,7 @@ function distIndexMtime(distIndex: string): number | null {
   }
 }
 
-/** ¿El dist está obsoleto o ausente? (best-effort: src más nuevo que dist). */
+/** Is the dist stale or missing? (best-effort: src newer than dist). */
 function distIsStale(distIndex: string | null): boolean {
   if (!distIndex) return true;
   const distMtime = distIndexMtime(distIndex);
@@ -169,7 +169,7 @@ function distIsStale(distIndex: string | null): boolean {
   const srcMtime = srcMarkerMtime();
   return srcMtime !== null && srcMtime > distMtime;
 }
-/** Nota de frescura del dist para los mensajes de error (best-effort). */
+/** Freshness note of the dist for error messages (best-effort). */
 function distFreshnessNote(distIndex: string | null): string {
   if (!distIndex) return 'dist ausente (¿build en curso? Vite vacía dist al empezar)';
   let distMtime = 0;
@@ -188,7 +188,7 @@ function distFreshnessNote(distIndex: string | null): string {
   return `dist fresco: index.html ${new Date(distMtime).toISOString()}`;
 }
 
-/** Espera a que exista el index del dist (hueco de 404 mientras Vite reconstruye). */
+/** Waits for the dist index to exist (404 gap while Vite rebuilds). */
 async function waitForDistIndex(timeoutMs: number): Promise<string | null> {
   const start = Date.now();
   for (;;) {
@@ -199,13 +199,13 @@ async function waitForDistIndex(timeoutMs: number): Promise<string | null> {
   }
 }
 
-// Evaluado al registrar el test: en CI sin build no hay web/dist → skip.
-// (Si el dist existe al arrancar pero Vite lo vacía a mitad del test, el
-// propio test espera y reintenta en vez de pasar en falso.)
-// OJO: se mira `web/dist` directamente (no todos los candidatos de prod),
-// porque con DEV_MODE el servidor sirve web/dist primero: `daemon/web-dist`
-// suele ser una copia vieja que si no taparía al build fresco (ver
-// `resolveWebDistCandidates` en static.ts: ese tapado es el bug).
+// Evaluated at test registration: in CI with no build there is no web/dist → skip.
+// (If the dist exists at startup but Vite empties it mid-test, the
+// test itself waits and retries instead of passing falsely.)
+// NOTE: `web/dist` is looked at directly (not every prod candidate),
+// because with DEV_MODE the server serves web/dist first: `daemon/web-dist`
+// is usually a stale copy that would otherwise shadow the fresh build (see
+// `resolveWebDistCandidates` in static.ts: that shadowing is the bug).
 function repoWebDistIndex(): string | null {
   const cands = [
     path.join(process.cwd(), 'web', 'dist', 'index.html'),
@@ -215,7 +215,7 @@ function repoWebDistIndex(): string | null {
     try {
       if (fs.statSync(c).isFile()) return c;
     } catch {
-      /* siguiente candidato */
+      /* next candidate */
     }
   }
   return null;
@@ -227,11 +227,11 @@ let savedDevMode: string | undefined;
 beforeEach(() => {
   savedRelayUrl = process.env.RELAY_URL;
   delete process.env.RELAY_URL;
-  // El handler crea su propio DatabaseService: aislarlo del data-dir real.
+  // The handler creates its own DatabaseService: isolate it from the real data-dir.
   savedDataDir = process.env.BUNDECK_DATA_DIR;
   process.env.BUNDECK_DATA_DIR = fs.mkdtempSync(path.join(ROOT, 'db-'));
-  // Como en dev (`dev.sh`): web/dist va primero y `daemon/web-dist` (copia
-  // que puede ser vieja) no tapa al build fresco.
+  // As in dev (`dev.sh`): web/dist goes first and `daemon/web-dist` (a copy
+  // that may be stale) does not shadow the fresh build.
   savedDevMode = process.env.DEV_MODE;
   process.env.DEV_MODE = 'true';
 });
@@ -271,19 +271,19 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
   test.skipIf(!HAS_DIST_AT_LOAD)(
     'GET /t/<token>/ + bundles _astro contienen los marcadores del código actual',
     async () => {
-      // 1) El dist puede estar a medio construir (Vite lo vacía al empezar):
-      //    esperar a que el index exista antes de levantar el túnel.
+      // 1) The dist may be mid-build (Vite empties it at start):
+      //    wait for the index to exist before bringing up the tunnel.
       const distIndex = await waitForDistIndex(DIST_APPEAR_TIMEOUT_MS);
       if (!distIndex) {
-        // Desapareció a mitad del test y no volvió: no se puede concluir.
-        // (Al registrar el test SÍ había dist, así que esto no es "CI sin build".)
+        // Vanished mid-test and never came back: no conclusion is possible.
+        // (At test registration there WAS a dist, so this is not "CI with no build".)
         throw new Error(
           `web/dist/index.html no apareció en ${DIST_APPEAR_TIMEOUT_MS / 1000}s ` +
             `(¿build en curso que vació dist?). Candidatos: ${resolveWebDistIndexCandidates().join(', ')}`,
         );
       }
 
-      // 2) Bucle completo navegador↔daemon↔relay hasta conseguir el token.
+      // 2) Full browser↔daemon↔relay loop until the token arrives.
       const relay = startRelay();
       const base = `http://127.0.0.1:${relay.port}`;
       const tunnel = startTunnel(relay.port, 'uidist-dev-1');
@@ -308,20 +308,20 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
       expect(typeof token).toBe('string');
       expect(token!.length).toBeGreaterThan(31);
 
-      // El poll del navegador recibe approved + token.
+      // The browser poll receives approved + token.
       const first = await statusOf(base, code);
       expect(first.status).toBe('approved');
       expect(first.sessionToken).toBe(token);
 
-      // 3-4) HTML de la UI A TRAVÉS DEL TÚNEL (con reescritura del relay) +
-      //    descarga de los bundles `/_astro/*.js`, también por el túnel,
-      //    SIGUIENDO LOS IMPORTS entre chunks (como haría el navegador: el
-      //    HTML solo referencia los entries y los marcadores viven en chunks
-      //    importados). Con reintentos si el dist está a medio construir
-      //    (Vite rota los nombres con hash: el HTML se refetchea en cada
-      //    intento). NO se ejecuta `npm run build`: solo se espera a que
-      //    termine el build en curso del dueño/CI. Si el dist está FRESCO y
-      //    completo pero faltan marcadores → es el bug: se falla sin esperar.
+      // 3-4) UI HTML THROUGH THE TUNNEL (with the relay's rewrite) +
+      //    download of the `/_astro/*.js` bundles, also through the tunnel,
+      //    FOLLOWING THE IMPORTS between chunks (as the browser would: the
+      //    HTML only references the entries and the markers live in imported
+      //    chunks). With retries if the dist is mid-build.
+      //    (Vite rotates the hashed names: the HTML is refetched on every
+      //    attempt). `npm run build` is NOT run: we only wait for the
+      //    owner's/CI's in-progress build to finish. If the dist is FRESH and
+      //    complete but markers are missing → it is the bug: fail without waiting.
       let fetched: { file: string; bytes: number; text: string }[] = [];
       let lastDetail = '';
       for (let attempt = 1; attempt <= BUNDLE_ATTEMPTS; attempt++) {
@@ -335,8 +335,8 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
           lastDetail = `GET /t/<token>/ → ${htmlRes.status} (intento ${attempt})`;
         } else {
           const html = await htmlRes.text();
-          // El relay reescribe `/_astro/x.js` → `/t/<tok>/_astro/x.js` (más
-          // `<base href="/t/<tok>/">`); se aceptan ambas formas.
+          // The relay rewrites `/_astro/x.js` → `/t/<tok>/_astro/x.js` (plus
+          // `<base href="/t/<tok>/">`); both forms are accepted.
           for (const u of html.match(/\/_astro\/[^"'()\s]+\.js/g) ?? []) {
             queue.push(u.split(/[?#]/)[0]);
           }
@@ -346,12 +346,12 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
               `head: ${html.slice(0, 200)})`;
           } else {
             let httpOk = true;
-            // BFS por los imports relativos (`from"./otro-chunk.hash.js"`):
-            // los entries importan al resto de chunks de la app.
+            // BFS over relative imports (`from"./other-chunk.hash.js"`):
+            // the entries import the rest of the app's chunks.
             while (queue.length > 0 && fetched.length < 60) {
               const ref = queue.shift() as string;
-              // El path bajo /t/<token> es el mismo que en local (el relay ya
-              // quitó el prefijo antes de proxear al daemon).
+              // The path under /t/<token> is the same as locally (the relay already
+              // stripped the prefix before proxying to the daemon).
               const rel = ref.startsWith('/t/')
                 ? (ref.replace(/^\/t\/[^/]+/, '') as string)
                 : ref;
@@ -376,29 +376,29 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
             if (httpOk) {
               const unionNow = fetched.map((f) => f.text).join('\n');
               const missingNow = MARKERS.filter((m) => !unionNow.includes(m));
-              if (missingNow.length === 0) break; // build actual confirmado
+              if (missingNow.length === 0) break; // current build confirmed
               lastDetail =
                 `faltan marcadores: ${missingNow.join(', ')} ` +
                 `(${fetched.length} chunks vía túnel, intento ${attempt})`;
             }
           }
         }
-        // ¿Transitorio (build en curso) o bug real (dist fresco sin marcadores)?
+        // Transient (build in progress) or real bug (fresh dist with no markers)?
         const freshIdx = firstExistingDistIndex();
         const complete =
           fetched.length > 0 &&
           MARKERS.every((m) => fetched.map((f) => f.text).join('\n').includes(m));
         if (!complete && freshIdx && !distIsStale(freshIdx)) {
-          break; // dist fresco y servido OK pero sin marcadores → el bug, fallar ya
+          break; // fresh dist served OK but no markers → the bug, fail now
         }
         if (attempt < BUNDLE_ATTEMPTS) {
           await new Promise((r) => setTimeout(r, BUNDLE_RETRY_WAIT_MS));
         }
       }
 
-      // 5) Veredicto: la unión de los bundles servidos POR EL TÚNEL debe
-      //    contener AMBOS marcadores. Si el dist fuese anterior a nov-2026
-      //    (el bug), no contendría NINGUNO.
+      // 5) Verdict: the union of the bundles served THROUGH THE TUNNEL must
+      //    contain BOTH markers. If the dist predated Nov-2026
+      //    (the bug), it would contain NEITHER.
       const union = fetched.map((f) => f.text).join('\n');
       const bySize = [...fetched].sort((a, b) => b.bytes - a.bytes);
       const summary =
@@ -408,10 +408,10 @@ describe('remote-ui-dist: el túnel sirve el build actual de web/dist', () => {
           : '(ninguno)') +
         `. Último detalle: ${lastDetail}. ${distFreshnessNote(firstExistingDistIndex())}`;
       const missing = MARKERS.filter((m) => !union.includes(m));
-      // Un único expect con el detalle en el diff: si el dist servido fuese
-      // anterior a nov-2026 (el bug), faltarían AMBOS marcadores.
+      // A single expect with the detail in the diff: if the served dist were
+      // pre-Nov-2026 (the bug), BOTH markers would be missing.
       expect({ missing, summary }).toEqual({ missing: [], summary });
-      // Cordura: el bundle mayor debe ser la app real, no una página de error.
+      // Sanity: the largest bundle must be the real app, not an error page.
       expect(bySize[0]?.bytes ?? 0).toBeGreaterThan(50_000);
     },
     420_000,

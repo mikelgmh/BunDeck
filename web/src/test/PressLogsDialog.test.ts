@@ -5,7 +5,7 @@ import esLocale from '../i18n/locales/es.json'
 
 vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({
-    // Lookup real en es.json con interpolación {x}, como el composable.
+    // Real lookup in es.json with {x} interpolation, like the composable.
     t: (key: string, params?: Record<string, unknown>) => {
       const parts = String(key).split('.')
       let cur: unknown = esLocale
@@ -17,7 +17,7 @@ vi.mock('../composables/useI18n', () => ({
   }),
 }))
 
-// jsdom no implementa showModal/close de <dialog>: stub.
+// jsdom does not implement <dialog> showModal/close: stub.
 function stubDialog(el: HTMLDialogElement | null) {
   if (!el) return
   ;(el as any).showModal = vi.fn()
@@ -85,14 +85,14 @@ describe('PressLogsDialog', () => {
     expect(lastUrls[0]).toContain('/buttons/b1/logs')
     const rows = wrapper.findAll('[data-cy="bd-press-log-item"]')
     expect(rows).toHaveLength(2)
-    // Fecha, dispositivo (nombre o id corto), acción, OK/error, duración.
+    // Date, device (name or short id), action, OK/error, duration.
     expect(rows[0].text()).toContain('Panel')
     expect(rows[0].text()).toContain('shell.exec')
     expect(rows[0].text()).toContain('OK')
     expect(rows[0].text()).toContain('12')
     expect(rows[1].text()).toContain('dev-999')
     expect(rows[1].text()).toContain('timeout')
-    // Título con el nombre de la tecla.
+    // Title with the key's name.
     expect(wrapper.text()).toContain('Mi tecla')
     wrapper.unmount()
   })
@@ -114,7 +114,7 @@ describe('PressLogsDialog', () => {
     await flushPromises()
 
     const selects = wrapper.findAll('select')
-    // Orden: pressType, success, limit.
+    // Order: pressType, success, limit.
     await selects[0].setValue('long')
     await flushPromises()
     await selects[1].setValue('false')
@@ -144,13 +144,13 @@ describe('PressLogsDialog', () => {
     expect(lastUrls[0]).toContain('/actions/logs')
     expect(lastUrls[0]).toContain('actionType=shell.exec')
     expect(lastUrls[0]).toContain('offset=0')
-    // Título de acción con el tipo.
+    // Action title with the type.
     expect(wrapper.text()).toContain('shell.exec')
-    // Indicador de página: 1 de 3 (120 / 50).
+    // Page indicator: 1 of 3 (120 / 50).
     expect(wrapper.find('[data-cy="bd-press-logs-page"]').text()).toContain('120')
     expect(wrapper.find('[data-cy="bd-press-logs-prev"]').attributes('disabled')).toBeDefined()
 
-    // Siguiente pide la página 1 (offset=limit 50).
+    // Next asks for page 1 (offset=limit 50).
     getPayload = { items: page2, total: 120 }
     await wrapper.find('[data-cy="bd-press-logs-next"]').trigger('click')
     await flushPromises()
@@ -158,7 +158,7 @@ describe('PressLogsDialog', () => {
     expect(lastUrls[lastUrls.length - 1]).toContain('offset=50')
     expect(wrapper.findAll('[data-cy="bd-press-log-item"]')).toHaveLength(1)
 
-    // Anterior vuelve a la página 0.
+    // Previous returns to page 0.
     getPayload = { items: page1, total: 120 }
     await wrapper.find('[data-cy="bd-press-logs-prev"]').trigger('click')
     await flushPromises()
@@ -239,7 +239,7 @@ describe('PressLogsDialog', () => {
     expect(values).toContain('short')
     expect(values).toContain('long')
     expect(values).not.toContain('click')
-    // Sin duplicados en valores.
+    // No duplicates in values.
     expect(new Set(values).size).toBe(values.length)
 
     const calls = fetchMock.mock.calls.length

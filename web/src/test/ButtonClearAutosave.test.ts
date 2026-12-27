@@ -1,22 +1,22 @@
 import { describe, it, expect, vi } from 'vitest'
 
-// ButtonClearAutosave (W4): regresión del bug "Vaciar tarda una eternidad y
-// se queda como estaba".
+// ButtonClearAutosave (W4): regression of the "Emptying takes forever and
+// stays as it was" bug.
 //
-// Causa (web/src/composables/useStreamDeck.ts + BunDeckApp.vue):
-//  - onClearKey mutaba buttonConfig y NUNCA llamaba a saveButtonConfig:
-//    dependía del autosave (debouncedSave, 800 ms).
-//  - debouncedSave ponía isSaving=true al PROGRAMAR, y el watcher descartaba
-//    cualquier cambio con isSaving=true SIN reprogramar. Un cambio durante la
-//    ventana de autosave (o durante un guardado en vuelo, que con el repintado
-//    HW bloqueante del daemon duraba segundos) se perdía.
-//  - Resultado: la BD conservaba la data, la UI parecía vacía solo en local
-//    y al recargar/repintar "resucitaba" lo viejo → sensación de app pillada.
+// Cause (web/src/composables/useStreamDeck.ts + BunDeckApp.vue):
+//  - onClearKey mutated buttonConfig and NEVER called saveButtonConfig:
+//    it depended on the autosave (debouncedSave, 800 ms).
+//  - debouncedSave set isSaving=true when SCHEDULING, and the watcher discarded
+//    any change with isSaving=true WITHOUT rescheduling. A change during the
+//    autosave window (or during an in-flight save, which with the daemon's
+//    blocking HW repaint lasted seconds) was lost.
+//  - Result: the DB kept the data, the UI looked empty only locally
+//    and on reload/repaint the old content "came back to life" → a stuck-app feeling.
 //
-// Fix verificado aquí:
-//  1. programar NO marca isSaving (solo saveButtonConfig durante la ejecución);
-//  2. si llega un cambio mientras se guarda, se reprograma en vez de perderse;
-//  3. onClearKey llama a saveButtonConfig() de inmediato.
+// Fix verified here:
+//  1. scheduling does NOT mark isSaving (only saveButtonConfig while running);
+//  2. if a change arrives while saving, it reschedules instead of being lost;
+//  3. onClearKey calls saveButtonConfig() immediately.
 
 function makeFixedAutosave(save: () => void) {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -33,7 +33,7 @@ function makeFixedAutosave(save: () => void) {
     }, 50)
   }
 
-  // Réplica del watcher de BunDeckApp (ya sin guard isSaving).
+  // Replica of BunDeckApp's watcher (already without the isSaving guard).
   const onConfigChange = () => {
     if (isChanging) return
     debouncedSave()
@@ -66,10 +66,10 @@ function makeFixedAutosave(save: () => void) {
   }
 }
 
-// Réplica del debouncedSave ANTIGUO (buggy) para documentar el bug.
-// Semántica real del código anterior:
-//  - debouncedSave ponía isSaving=true al PROGRAMAR;
-//  - el watcher descartaba cualquier cambio con isSaving=true SIN reprogramar.
+// Replica of the OLD (buggy) debouncedSave, to document the bug.
+// Real semantics of the previous code:
+//  - debouncedSave set isSaving=true when SCHEDULING;
+//  - the watcher discarded any change with isSaving=true WITHOUT rescheduling.
 function makeBuggyAutosave(save: () => void) {
   let timer: ReturnType<typeof setTimeout> | null = null
   let isSaving = false
@@ -79,16 +79,16 @@ function makeBuggyAutosave(save: () => void) {
   const debouncedSave = () => {
     if (timer) clearTimeout(timer)
     if (isChanging || isSwapping) return
-    isSaving = true // ← bug: marca al programar, no al ejecutar
+    isSaving = true // ← bug: marks at scheduling time, not at execution
     timer = setTimeout(() => {
       timer = null
       save()
       isSaving = false
     }, 50)
   }
-  // Réplica del watcher antiguo: bloqueaba por isSaving sin reprogramar.
+  // Replica of the old watcher: blocked on isSaving without rescheduling.
   const onConfigChange = () => {
-    if (isSaving) return // ← bug: el cambio se pierde
+    if (isSaving) return // ← bug: the change is lost
     debouncedSave()
   }
   return { debouncedSave, onConfigChange, flags: () => ({ isSaving, hasPending: timer !== null }) }
@@ -99,14 +99,14 @@ describe('ButtonClearAutosave (W4)', () => {
     const seen: string[] = []
     let gen = 0
     const buggy = makeBuggyAutosave(() => { seen.push(`save-${++gen}`) })
-    buggy.onConfigChange() // 1er cambio: programa (isSaving=true 50 ms)
+    buggy.onConfigChange() // 1st change: schedules (isSaving=true for 50 ms)
     await new Promise((r) => setTimeout(r, 10))
-    buggy.onConfigChange() // 2º cambio durante la ventana: descartado
+    buggy.onConfigChange() // 2nd change during the window: discarded
     await new Promise((r) => setTimeout(r, 120))
-    // Solo se guardó lo del 1er timeout; el 2º cambio nunca reprogramó nada.
-    // En la app real esto era el vaciado que "no llegaba": si el usuario
-    // tocaba otro campo (o el propio onClearKey mutaba dos veces con el
-    // watcher ya marcado) el cambio se perdía y la BD conservaba lo viejo.
+    // Only the 1st timeout's change was saved; the 2nd never rescheduled anything.
+    // In the real app this was the emptying that "never arrived": if the user
+    // touched another field (or onClearKey itself mutated twice with the
+    // watcher already marked) the change was lost and the DB kept the old data.
     expect(seen).toEqual(['save-1'])
     expect(buggy.flags().isSaving).toBe(false)
   })
@@ -126,15 +126,15 @@ describe('ButtonClearAutosave (W4)', () => {
   it('fix: onClearKey guarda de inmediato aunque haya autosave pendiente', async () => {
     let saves = 0
     const fixed = makeFixedAutosave(() => { saves += 1 })
-    fixed.onConfigChange() // autosave pendiente por la mutación
+    fixed.onConfigChange() // pending autosave from the mutation
     expect(fixed.flags().hasPending).toBe(true)
-    // onClearKey fixed: await saveButtonConfig() explícito
+    // fixed onClearKey: explicit `await saveButtonConfig()`
     const res = await fixed.saveButtonConfig(async () => { saves += 1 })
     expect(res).toBe('guardado')
     expect(saves).toBe(1)
-    expect(fixed.flags().hasPending).toBe(false) // pendiente cancelado
+    expect(fixed.flags().hasPending).toBe(false) // pending cancelled
     await new Promise((r) => setTimeout(r, 120))
-    expect(saves).toBe(1) // sin doble guardado fantasma
+    expect(saves).toBe(1) // no phantom double-save
   })
 
   it('fix: cambio durante un guardado en vuelo se reprograma, no se pierde', async () => {
@@ -142,14 +142,14 @@ describe('ButtonClearAutosave (W4)', () => {
     const fixed = makeFixedAutosave(() => { saves += 1 })
     let release!: () => void
     const gate = new Promise<void>((r) => { release = r })
-    const first = fixed.saveButtonConfig(() => gate) // en vuelo
-    // llega otro cambio mientras isSaving=true
+    const first = fixed.saveButtonConfig(() => gate) // in flight
+    // another change arrives while isSaving=true
     const res = await fixed.saveButtonConfig(async () => { saves += 1 })
     expect(res).toBe('reprogramado')
     release()
     await first
     await new Promise((r) => setTimeout(r, 120))
-    expect(saves).toBe(1) // el cambio reprogramado sí se guardó
+    expect(saves).toBe(1) // the rescheduled change WAS saved
   })
 
   it('fix: isChangingButton sigue bloqueando el autosave espurio', async () => {

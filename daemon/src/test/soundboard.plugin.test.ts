@@ -1,6 +1,6 @@
 /**
- * soundboard.plugin.test.ts — tests del plugin nativo Soundboard.
- * Sin reproducir nada real: manifest, validación y listado en carpeta temporal.
+ * soundboard.plugin.test.ts — tests for the native Soundboard plugin.
+ * No real playback: manifest, validation and temp-dir listing.
  */
 import { describe, it, expect, afterAll } from 'bun:test'
 import { join } from 'node:path'

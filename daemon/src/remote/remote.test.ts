@@ -7,7 +7,7 @@ import { getIdentity, rotateKeys } from '../remote/identity';
 import { generatePairCode, acceptInvite, listDevices, revokeDevice, updatePolicy } from '../remote/pairing';
 import { checkRemotePermission, executeRemoteAction, DEFAULT_POLICY } from '../remote/remote-actions';
 
-/** Fake mínima de DatabaseService (settings + logs + páginas/botones). */
+/** Minimal DatabaseService fake (settings + logs + pages/buttons). */
 function makeDb() {
   const settings = new Map<string, string>();
   const logs: any[] = [];
@@ -117,10 +117,10 @@ describe('remote pairing', () => {
     expect(trusted.deviceId).toBe('peer-1');
     expect(listDevices(db).length).toBe(1);
 
-    // El código es de un solo uso
+    // The code is single-use
     expect(db.getSetting(`remote.pending.${pending.code}`)).toBeNull();
 
-    // Revocar borra la clave y cierra la sesión
+    // Revoking deletes the key and closes the session
     expect(revokeDevice(db, 'peer-1')).toBe(true);
     const perm = checkRemotePermission(db, 'peer-1', 'page.select');
     expect(perm.ok).toBe(false);

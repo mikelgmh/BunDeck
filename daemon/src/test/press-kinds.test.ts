@@ -1,7 +1,7 @@
 /**
- * pressActions por tipo de pulsación (Fase B): buttonDataToNodes ejecuta la
- * lista de cada pressType + sus reglas `when`, con `actions[]` como espejo
- * legacy de click y `alt` solo en short.
+ * pressActions by press type (Phase B): buttonDataToNodes runs the
+ * list of each pressType + its `when` rules, with `actions[]` as the legacy
+ * mirror of click and `alt` only on short.
  */
 import { describe, it, expect } from 'bun:test';
 import { buttonDataToNodes, buttonHasTrigger } from '../flow/migrate';
@@ -54,7 +54,7 @@ describe('pressActions por tipo de pulsación', () => {
         { on: true, when: 'long', then: [a('txt')], else: [] },
       ],
     };
-    // lista (1) + regla if/sequence (1) = 2 nodos en double
+    // list (1) + if/sequence rule (1) = 2 nodes in double
     expect(buttonDataToNodes(data, 'double').nodes.length).toBeGreaterThanOrEqual(2);
     expect(buttonDataToNodes(data, 'triple').hasContent).toBe(true);
     expect(buttonDataToNodes(data, 'long').hasContent).toBe(true);

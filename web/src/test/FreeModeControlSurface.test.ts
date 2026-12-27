@@ -19,7 +19,7 @@ const gridstackInstance: any = {
   on: vi.fn(),
   destroy: vi.fn(),
   setStatic: vi.fn(),
-  // Como el GridStack real, makeWidget vincula el nodo al elemento.
+  // Like the real GridStack, makeWidget binds the node to the element.
   makeWidget: vi.fn((el: any) => {
     el.gridstackNode = el.gridstackNode ?? { id: el.getAttribute?.('gs-id') }
     return el
@@ -43,7 +43,7 @@ function mockResponse(result: any = {}) {
   return { ok: true, json: async () => ({ result }) } as any
 }
 
-/** Tecla 1×1 con/sin acción de superficie de control (HA "entidad"). */
+/** 1×1 key with/without a control-surface action (HA "entidad"). */
 function makeButtons(withEntity: boolean) {
   return [
     {
@@ -91,21 +91,21 @@ describe('Modo libre: la superficie de control no atasca el widget', () => {
     mockedInit.mockClear()
     gridstackInstance.refreshDragHandles.mockClear()
 
-    // 1. La tecla nace sin acciones (<button class="bd-key"> como handle).
+    // 1. The key is born with no actions (<button class="bd-key"> as handle).
     const buttons = makeButtons(false)
     const wrapper = mount(StageBoard, { props: stageProps(buttons) })
     await vi.waitFor(() => expect(mockedInit).toHaveBeenCalled())
     await nextTick()
     gridstackInstance.refreshDragHandles.mockClear()
 
-    // 2. Soltar "entidad" sustituye el handle (<button> → <div class="vol-key">).
-    //    El guardado muta `data` in-situ (misma identidad de array): la
-    //    geometría no cambia, solo la superficie.
+    // 2. Dropping "entidad" replaces the handle (<button> → <div class="vol-key">).
+    //    Saving mutates `data` in place (same array identity): the
+    //    geometry does not change, only the surface.
     buttons[0].data = {
       label: 'Luz',
       actions: [{ type: 'homeassistant.entity', parameters: { entityId: 'light.salon' } }],
     }
-    // Forzar re-render con el mismo contenido geométrico (como el WS `button.updated`).
+    // Forces a re-render with the same geometric content (like the WS `button.updated`).
     await wrapper.setProps({
       allButtons: buttons.slice(),
       getButton: (pos: number) => buttons.find((b: any) => b.position === pos),
@@ -114,10 +114,10 @@ describe('Modo libre: la superficie de control no atasca el widget', () => {
     await nextTick()
     await nextTick()
 
-    // 3. El widget ahora es superficie de control…
+    // 3. The widget is now a control surface…
     expect(wrapper.find('[data-cy=bd-key-vol]').exists()).toBe(true)
-    // 4. …y GridStack re-escaneó sus handles (si no, el drag queda atado al
-    //    <button> destruido y la tecla 1×2 "se atasca" hasta recargar).
+    // 4. …and GridStack re-scanned its handles (otherwise the drag stays bound to the
+    //    destroyed <button> and the 1×2 key "gets stuck" until reload).
     expect(gridstackInstance.refreshDragHandles).toHaveBeenCalled()
     const els = gridstackInstance.refreshDragHandles.mock.calls.map((c: any[]) => c[0])
     expect(els.some((el: any) => el?.getAttribute?.('gs-id') === 'ha-1')).toBe(true)
@@ -126,14 +126,14 @@ describe('Modo libre: la superficie de control no atasca el widget', () => {
 
   it('la superficie de control es inerte en edición (los gestos llegan a la tecla)', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
-    // Toda la superficie pasa los eventos a la tecla en edición…
+    // The whole surface passes events to the key being edited…
     expect(css).toMatch(
       /\.bundeck\s+\.bd-gs\s+\.grid-stack-item:not\(\.ui-draggable-disabled\)\s+\.bd-control-surface\s*\{[^}]*pointer-events:\s*none/s
     )
-    // …menos el badge de "sin configurar" (acceso al drawer)…
+    // …except the "not configured" badge (drawer access)…
     expect(css).toMatch(/\.bd-control-surface\s+\.bd-needs-config\s*\{[^}]*pointer-events:\s*auto/s)
-    // …y solo en edición: la regla vive bajo :not(.ui-draggable-disabled)
-    // (en uso GridStack marca los items y los controles siguen vivos).
+    // …and only in edit mode: the rule lives under :not(.ui-draggable-disabled)
+    // (in use GridStack marks the items and the controls stay alive).
     expect(css).toMatch(/\.grid-stack-item:not\(\.ui-draggable-disabled\)\s+\.bd-control-surface\s*\{[^}]*pointer-events:\s*none/s)
   })
 
@@ -142,7 +142,7 @@ describe('Modo libre: la superficie de control no atasca el widget', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const action = { type: 'homeassistant.entity', parameters: { entityId: 'light.salon' } }
-    // Edición: botón visible pero deshabilitado (no traga el gesto ni dispara).
+    // Edit: visible but disabled button (does not swallow the gesture nor fire).
     const edit = mount(SmartHomeControl, {
       props: { action, apiBase: 'http://localhost:3001', readonly: true },
     })
@@ -152,7 +152,7 @@ describe('Modo libre: la superficie de control no atasca el widget', () => {
     expect(refresh.attributes('disabled')).toBeDefined()
     edit.unmount()
 
-    // Uso: pulsar refresh lee el estado (`action: 'read'`).
+    // Use: pressing refresh reads the state (`action: 'read'`).
     fetchMock.mockClear()
     const use = mount(SmartHomeControl, {
       props: { action, apiBase: 'http://localhost:3001', readonly: false },

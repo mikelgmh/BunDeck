@@ -1,7 +1,7 @@
 /**
- * Filas apagadas (`enabled: false` desde el inspector): no se ejecutan en
- * la pulsación real, ni en listas directas ni en reglas ni en rotación alt.
- * "Probar" por fila sí las ejecuta (gesto explícito, vía /actions/execute).
+ * Disabled rows (`enabled: false` from the inspector): they do not run on
+ * a real press, nor in direct lists, rules or alt rotation.
+ * The per-row "Probar" button does run them (explicit gesture, via /actions/execute).
  */
 import { describe, it, expect } from 'bun:test';
 import { buttonDataToNodes } from '../flow/migrate';
@@ -42,7 +42,7 @@ describe('enabled:false se omite al ejecutar', () => {
     const { nodes } = buttonDataToNodes(data, 'short');
     expect(nodes.length).toBe(1);
     const n = nodes[0] as any;
-    // if con then vacío + else con 1 acción
+    // if with empty then + else with 1 action
     expect(n.kind).toBe('if');
     expect(n.then.length).toBe(0);
     expect(n.else.length).toBe(1);

@@ -87,7 +87,7 @@ describe('PluginSettingsDialog sección Tuya', () => {
     await flushPromises()
     expect(wrapper.find('[data-cy="bd-tuya-box"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-tuya-status"]').text()).toContain('bd.tuyaNotLinked')
-    // Sin userCode: error guiado, sin llamada a login-qr.
+    // No userCode: guided error, no login-qr call.
     await wrapper.find('[data-cy="bd-tuya-qr"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('bd.tuyaQrMissingUserCode')
@@ -108,7 +108,7 @@ describe('PluginSettingsDialog sección Tuya', () => {
     await wrapper.find('[data-cy="bd-tuya-confirm"]').trigger('click')
     await flushPromises()
     expect(keyCalls[1]).toEqual({ action: 'login-confirm', params: { userCode: 'USER-1', qrToken: 'Q1' } })
-    // Tras confirmar: sin QR y estado vinculado.
+    // After confirming: no QR and linked state.
     expect(wrapper.find('[data-cy="tuya-qr-mock"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-tuya-status"]').text()).toContain('bd.tuyaLinked')
     expect(wrapper.find('[data-cy="bd-tuya-unlink"]').exists()).toBe(true)

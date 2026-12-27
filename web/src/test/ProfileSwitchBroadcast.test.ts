@@ -64,7 +64,7 @@ describe('selectProfile: el cambio de perfil se difunde a todas las pantallas', 
     const selects = sent.map((s) => JSON.parse(s)).filter((m) => m.type === 'profile.select')
     expect(selects.length).toBe(1)
     expect(selects[0].payload.profileId).toBe('p1')
-    // Difusión global: el daemon resuelve por dispositivo (cada pantalla su página).
+    // Global broadcast: the daemon resolves per device (each screen its page).
     expect(selects[0].payload.target).toBe('all')
     expect(selects[0].payload.deviceId).toBeUndefined()
   })

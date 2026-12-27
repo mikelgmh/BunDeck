@@ -1,6 +1,6 @@
 /**
  * plugin-action-options.test.ts — POST /api/v1/plugins/action-options
- * Resuelve el `optionsFrom` de una acción ejecutando su sourceAction.
+ * Resolves an action's `optionsFrom` by running its sourceAction.
  */
 import { describe, it, expect } from 'bun:test'
 import { handlePlugins } from '../api/plugins'
@@ -53,7 +53,7 @@ function stubServices(manifest: any, opts: { enabled?: boolean; execute?: (a: an
 
 describe('POST /api/v1/plugins/action-options', () => {
     it('homeassistant.entity :: ejecuta entity-list y devuelve opciones con dominio/acciones', async () => {
-        // HA falso con 3 entidades.
+        // Fake HA with 3 entities.
         const server = Bun.serve({
             hostname: '127.0.0.1',
             port: 0,
@@ -95,8 +95,8 @@ describe('POST /api/v1/plugins/action-options', () => {
             expect(byId['light.comedor'].actions).toEqual(['toggle', 'on', 'off', 'read'])
             expect(byId['cover.salon'].domain).toBe('cover')
             expect(byId['sensor.t'].actions).toEqual(['read'])
-            // forwardParams: [] — la conexion vive en los ajustes del plugin
-            // (servidor); nada de params viaja a entity-list (ni credenciales ni junk).
+            // forwardParams: [] — the connection lives in the plugin settings
+            // (server); no params travel to entity-list (neither credentials nor junk).
             expect(calls).toHaveLength(1)
             expect(calls[0].type).toBe('homeassistant.entity-list')
             expect(Object.keys(calls[0].parameters).sort()).toEqual([])
@@ -120,19 +120,19 @@ describe('POST /api/v1/plugins/action-options', () => {
         const plugin = makePlugin()
         const manifest = plugin.getManifest()
         const { services } = stubServices(manifest)
-        // Acción sin optionsFrom.
+        // Action with no optionsFrom.
         const bad1 = await postOptions(services, { pluginId: 'homeassistant', actionId: 'light', params: {} })
         expect(bad1.status).toBe(400)
-        // Campo erróneo.
+        // Wrong field.
         const bad2 = await postOptions(services, { pluginId: 'homeassistant', actionId: 'entity', field: 'action', params: {} })
         expect(bad2.status).toBe(400)
-        // Plugin inexistente.
+        // Missing plugin.
         const bad3 = await postOptions(services, { pluginId: 'nope', actionId: 'entity', params: {} })
         expect(bad3.status).toBe(404)
-        // Sin ids.
+        // No ids.
         const bad4 = await postOptions(services, { params: {} })
         expect(bad4.status).toBe(400)
-        // Deshabilitado.
+        // Disabled.
         const disabled = stubServices(manifest, { enabled: false })
         const bad5 = await postOptions(disabled.services, { pluginId: 'homeassistant', actionId: 'entity', params: {} })
         expect(bad5.status).toBe(404)

@@ -50,7 +50,7 @@ describe('useProfileBackup', () => {
 
     const pages = copy.data.pages!
     expect(pages).toHaveLength(2)
-    // Todas las páginas cuelgan del nuevo perfil y tienen ids nuevos.
+    // Every page hangs from the new profile and has fresh ids.
     const newProfileId = copy.data.profiles[0].id
     for (const pg of pages) {
       expect(pg.profile_id).toBe(newProfileId)
@@ -59,10 +59,10 @@ describe('useProfileBackup', () => {
 
     const btn = copy.data.buttons![0] as any
     expect(btn.id).not.toBe('btn-1')
-    // page_id apunta a una página del clon, no a 'page-a'.
+    // page_id points to a page of the clone, not to 'page-a'.
     expect(pages.map((p) => p.id)).toContain(btn.page_id)
     expect(btn.page_id).not.toBe('page-a')
-    // Referencias hacia adelante reescritas al id nuevo de B.
+    // Forward references rewritten to B's new id.
     const idB = pages.find((p) => p.name === 'B')!.id
     expect(btn.data.actions[0].parameters.pageId).toBe(idB)
     expect(btn.data.rules[0].then[0].parameters.pageId).toBe(idB)

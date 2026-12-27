@@ -1,9 +1,9 @@
 /**
- * Bloqueo por (tecla + pressType) en executeButtonFlow (button-lock).
+ * Locking by (key + pressType) in executeButtonFlow (button-lock).
  *
- * Usa el mock compartido de '../db' (registrado por action-runner.test.ts,
- * global a la run de `bun test`); en ejecución aislada se inicializa SQLite
- * real en un directorio temporal.
+ * Uses the shared '../db' mock (registered by action-runner.test.ts,
+ * global to the `bun test` run); when run isolated it initializes a real
+ * SQLite database in a temp directory.
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 

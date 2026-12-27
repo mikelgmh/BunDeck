@@ -1,11 +1,11 @@
 /**
- * device-assign-push.test.ts — asignar pantalla empuja al instante por WS.
+ * device-assign-push.test.ts — assigning a screen pushes instantly over WS.
  *
- * Cubre el flujo "botón dispositivos → asignar página al iPad → el iPad
- * cambia al momento": PUT /profiles/:id/assignments con un navegador online
- * emite `page.navigate` dirigido SOLO a ese deviceId (sin tocar el global
- * ni a otros dispositivos), y a un offline le persiste la vista para la
- * reconexión (`hello` la aplica).
+ * Covers the "devices button → assign page to the iPad → the iPad
+ * switches right away" flow: PUT /profiles/:id/assignments with an online
+ * browser emits `page.navigate` targeted ONLY at that deviceId (without
+ * touching the global one or other devices), and persists the view for an
+ * offline device so reconnection applies it (`hello` applies it).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -109,16 +109,16 @@ describe('PUT assignments empuja page.navigate dirigido', () => {
     await putAssignments(mgr, { 'dev-ipad': pageB });
 
     expect(db.getAssignments(profId)['dev-ipad']).toBe(pageB);
-    // El iPad recibe el dirigido con su deviceId.
+    // The iPad receives the targeted one with its deviceId.
     const nav = lastOfType(ipadInbox, 'page.navigate');
     expect(nav).not.toBeNull();
     expect(nav.payload.pageId).toBe(pageB);
     expect(nav.payload.targetDeviceId).toBe('dev-ipad');
-    // El host no recibe nada dirigido a otro.
+    // The host receives nothing targeted at someone else.
     expect(lastOfType(hostInbox, 'page.navigate')).toBeNull();
     expect((mgr as any).clients.get('c-host').pageId).toBe(pageA);
     expect((mgr as any).clients.get('c-ipad').pageId).toBe(pageB);
-    // El reparto no mueve el current global del anfitrión.
+    // The assignment does not move the host's global current page.
     expect(db.getSetting('current.page_id')).toBe(pageA);
   });
 
@@ -135,14 +135,14 @@ describe('PUT assignments empuja page.navigate dirigido', () => {
   it('offline: persiste y hello lo aplica al reconectar', async () => {
     const mgr = makeManager();
     addClient(mgr, 'c-h', 'dev-h', pageA);
-    // Sin WS vivo: solo fila + sesión persistida previa.
+    // No live WS: just the row + previously persisted session.
     db.createDevice({ id: 'dev-off', name: 'iPad', kind: 'browser', model: null, cols: null, rows: null, hw_path: null } as any);
     db.upsertDeviceSession({ device_id: 'dev-off', name: 'iPad', kind: 'browser', profile_id: profId, page_id: pageA });
 
     await putAssignments(mgr, { 'dev-off': pageB });
     expect(db.getDeviceSession('dev-off')?.page_id).toBe(pageB);
 
-    // Reconexión: hello sin vista explícita recibe la asignada.
+    // Reconnection: hello with no explicit view gets the assigned one.
     const inbox: any[] = [];
     (mgr as any).clients.set('c-re', {
       id: 'c-re', ws: fakeWs(inbox), subscriptions: new Set(),
@@ -180,7 +180,7 @@ describe('PUT assignments empuja page.navigate dirigido', () => {
           (streamDeckDriver as any).sessionProfileId = prev.profileId;
           (streamDeckDriver as any).sessionPageId = prev.pageId;
         }
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     }
   });
 });
@@ -188,11 +188,11 @@ describe('PUT assignments empuja page.navigate dirigido', () => {
 describe('PUT assignments: el HW sigue la asignación explícita aunque su sesión esté en otro perfil', () => {
   it('fija la sesión del driver (memoria + tabla) a la página asignada', async () => {
     const { streamDeckDriver } = await import('../hw-driver/streamdeck-driver');
-    // Sin HW físico en tests: setSessionView guarda sesión sin repintar.
+    // No physical HW in tests: setSessionView stores the session without repainting.
     const prev = streamDeckDriver.getSessionView();
     const mgr = makeManager();
     try {
-      // Dos perfiles con cuadrícula 5×3; el HW "vive" en el otro.
+      // Two profiles with a 5×3 grid; the HW "lives" in the other one.
       const profX = db.createProfile({ id: uid('prof'), name: 'X', data: {} }).id;
       const profY = db.createProfile({ id: uid('prof'), name: 'Y', data: {} }).id;
       const gx = uid('page'); db.createPage({ id: gx, profile_id: profX, name: 'GX', order_idx: 0, is_folder: 0, data: {} });
@@ -202,7 +202,7 @@ describe('PUT assignments: el HW sigue la asignación explícita aunque su sesi�
       await streamDeckDriver.setSessionView({ profileId: profY, pageId: gy });
       expect(streamDeckDriver.getSessionView()).toEqual({ profileId: profY, pageId: gy });
 
-      // Asignar en X: antes la guarda sameProfile lo ignoraba (sesión en Y).
+      // Assign in X: before, the sameProfile guard ignored it (session in Y).
       const req = new Request(`http://localhost:3001/api/v1/profiles/${profX}/assignments`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignments: { [deck]: gx } }),
       });
@@ -212,18 +212,18 @@ describe('PUT assignments: el HW sigue la asignación explícita aunque su sesi�
       });
       expect(res!.status).toBe(200);
       expect(db.getAssignments(profX)[deck]).toBe(gx);
-      // La sesión del HW sigue a la asignación explícita (perfil incluido).
+      // The HW session follows the explicit assignment (profile included).
       expect(streamDeckDriver.getSessionView()).toEqual({ profileId: profX, pageId: gx });
       expect(db.getDeviceSession(streamDeckDriver.getDeviceId())?.page_id).toBe(gx);
     } finally {
-      // Restaurar la sesión del driver para no contaminar otros ficheros.
+      // Restore the driver session so other files stay clean.
       try {
         if (prev.profileId && prev.pageId) await streamDeckDriver.setSessionView({ profileId: prev.profileId, pageId: prev.pageId });
         else {
           (streamDeckDriver as any).sessionProfileId = prev.profileId;
           (streamDeckDriver as any).sessionPageId = prev.pageId;
         }
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     }
   });
 });

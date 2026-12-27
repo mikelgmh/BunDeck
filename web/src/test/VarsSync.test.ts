@@ -48,13 +48,13 @@ describe('sincronía de tipos daemon → web', () => {
 
   it('un evento con tipo conserva bool (regresión discordMuted)', () => {
     const n = `${P}muted`
-    // Antes: el payload venía sin tipo y se guardaba como texto.
+    // Before: the payload came without a type and was stored as text.
     upsertRemoteVar(n, true)
     expect(getVar(n)?.t).toBe('txt')
     expect(ev(`${n} == true`, Object.fromEntries(vars.value.map((v) => [v.n, v.v])))).toBe(false)
     clean(n)
 
-    // Ahora: con tipo del daemon, la condición matchea.
+    // Now: with the daemon's type, the condition matches.
     upsertRemoteVar(n, true, 'bool')
     expect(getVar(n)?.t).toBe('bool')
     expect(getVar(n)?.v).toBe(true)
@@ -79,7 +79,7 @@ describe('sincronía de tipos daemon → web', () => {
   it('sin tipo en el payload se conserva el tipo local conocido', () => {
     const n = `${P}keep`
     importVar({ n, t: 'bool', v: true })
-    // Daemon antiguo / evento sin tipo: no debe degradar a texto.
+    // Old daemon / typeless event: must not degrade to text.
     upsertRemoteVar(n, true)
     expect(getVar(n)?.t).toBe('bool')
     expect(getVar(n)?.v).toBe(true)
@@ -181,7 +181,7 @@ describe('presets de estado por acción', () => {
     expect(longA.length).toBeLessThanOrEqual(40)
     expect(haVarNameFor('light.pasillo_habitacion_principal_del_norte_este_oeste_1')).toBe(longA)
     expect(longA).not.toBe(longB)
-    // Vector pinnado (paridad con el daemon: mismo algoritmo FNV-1a).
+    // Pinned vector (daemon parity: same FNV-1a algorithm).
     expect(longA).toBe('ha_light_pasillo_habitacion_princ_97b7bc')
   })
 
@@ -195,7 +195,7 @@ describe('presets de estado por acción', () => {
     expect(iconOf('cover.salon').off.icon).toBe('ChevronsDown')
     expect(iconOf('climate.salon').on.icon).toBe('Thermometer')
     expect(iconOf('binary_sensor.puerta').on.icon).toBe('Eye')
-    // Sin on/off (escena, sensor numérico): sin preset.
+    // No on/off (scene, numeric sensor): no preset.
     expect(presetsForAction('homeassistant.entity', { entityId: 'scene.noche' })).toEqual([])
     expect(presetsForAction('homeassistant.entity', { entityId: 'sensor.t' })).toEqual([])
     expect(haDomainOf('switch.cafetera')).toBe('switch')
@@ -222,7 +222,7 @@ describe('presets de estado por acción', () => {
     const cfg = { actions: [{ id: 'a1', type: 'homeassistant.entity', parameters: { entityId: 'light.salon' } }] }
     expect(names(cfg)).toContain('homeassistantOn')
     expect(names(cfg)).toContain('ha_light_salon')
-    // Sin entidad: solo la legada.
+    // No entity: only the legacy one.
     const bare = { actions: [{ id: 'a1', type: 'homeassistant.entity', parameters: {} }] }
     expect(names(bare)).toContain('homeassistantOn')
     expect(names(bare).some((n) => n.startsWith('ha_'))).toBe(false)
@@ -233,12 +233,12 @@ describe('presets de estado por acción', () => {
       { cond: 'homeassistantOn', t: 'bd.presetLightOn', i: 'Lightbulb', c: 2, bg: 0 },
       { cond: 'homeassistantOn == falso', t: 'bd.presetLightOff', i: 'LightbulbOff', c: null, bg: 0 },
     ]
-    // Además de iconos/títulos, migra la condición a la variable por entidad
-    // (la legada global la comparten todos los botones).
+    // Besides icons/titles, it migrates the condition to the per-entity variable
+    // (the global legacy one is shared by every button).
     const upgraded = upgradeHaLooksForEntity(generic, 'switch.cafetera', t)
     expect(upgraded?.[0]).toMatchObject({ cond: 'ha_switch_cafetera', i: 'Plug', t: 'bd.presetSwitchOn' })
     expect(upgraded?.[1]).toMatchObject({ cond: 'ha_switch_cafetera == falso', i: 'PlugZap', t: 'bd.presetSwitchOff' })
-    // Par ya por entidad con iconos genéricos: solo mejora iconos/títulos.
+    // Pair already per-entity with generic icons: only icons/titles improve.
     const ownGeneric = [
       { cond: 'ha_switch_cafetera', t: 'bd.presetLightOn', i: 'Lightbulb', c: 2, bg: 0 },
       { cond: 'ha_switch_cafetera == falso', t: 'bd.presetLightOff', i: 'LightbulbOff', c: null, bg: 0 },
@@ -246,8 +246,8 @@ describe('presets de estado por acción', () => {
     const upgradedOwn = upgradeHaLooksForEntity(ownGeneric, 'switch.cafetera', t)
     expect(upgradedOwn?.[0]).toMatchObject({ cond: 'ha_switch_cafetera', i: 'Plug' })
     expect(upgradedOwn?.[1]).toMatchObject({ cond: 'ha_switch_cafetera == falso', i: 'PlugZap' })
-    // Sin dominio con preset (botón, escena…): el par genérico intacto se
-    // retira (no significa nada ahí); light, vacío o personalizado: no toca.
+    // With no preset domain (button, scene…): the intact generic pair is
+    // removed (it means nothing there); light, empty or custom: untouched.
     expect(upgradeHaLooksForEntity(generic, 'scene.noche', t)).toEqual([])
     expect(upgradeHaLooksForEntity(generic, 'button.timbre', t)).toEqual([])
     expect(upgradeHaLooksForEntity(generic, 'sensor.t', t)).toEqual([])

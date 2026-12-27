@@ -68,7 +68,7 @@ describe('PluginSettingsDialog sección Discord (cero-config + avanzado)', () =>
       'https://relay.bundeck.app/api/discord/rpc-token',
     )
     expect(wrapper.find('[data-cy="bd-discord-mode"]').exists()).toBe(true)
-    // Sin duplicados del loop genérico: las claves las edita la sección dedicada.
+    // No duplicates from the generic loop: the dedicated section edits the keys.
     expect(wrapper.find('#ps-clientId').exists()).toBe(false)
     expect(wrapper.find('#ps-redirectUri').exists()).toBe(false)
     expect(wrapper.find('#ps-proxyUrl').exists()).toBe(false)
@@ -165,7 +165,7 @@ describe('PluginSettingsDialog sección Discord (cero-config + avanzado)', () =>
     expect(checking.exists()).toBe(true)
     expect(checking.text()).toContain('bd.discordStatusChecking')
     expect(checking.find('.bd-spin').exists()).toBe(true)
-    // Al resolver la sonda, el spinner desaparece y queda el estado sin token.
+    // When the probe resolves, the spinner vanishes and the no-token state remains.
     resolveKey({ ok: true, json: async () => ({ success: true, result: { status: 'needs-auth' } }) })
     await shown
     await flushPromises()
@@ -212,7 +212,7 @@ describe('PluginSettingsDialog sección Discord (cero-config + avanzado)', () =>
     expect(box.exists()).toBe(true)
     expect(box.classes()).toContain('bd-warnbox')
     expect(box.text()).toContain('bd.discordClosed')
-    // Sin jerga "sonda": no hay botón manual, hay spinner automático.
+    // No "probe" jargon: there is no manual button, there is an automatic spinner.
     expect(wrapper.find('[data-cy="bd-discord-retry"]').exists()).toBe(false)
     const auto = wrapper.find('[data-cy="bd-discord-autoretry"]')
     expect(auto.exists()).toBe(true)
@@ -327,13 +327,13 @@ describe('PluginSettingsDialog sección Discord (cero-config + avanzado)', () =>
     const keyCalls = () => fetchMock.mock.calls.filter(([u, i]) => i?.method === 'POST' && String(u).endsWith('/key')).length
     expect(keyCalls()).toBe(1)
     expect(wrapper.find('[data-cy="bd-discord-autoretry"]').exists()).toBe(true)
-    // Re-sonda visible en vuelo durante el reintento.
+    // Visible re-probe in flight during the retry.
     for (let i = 0; i < 6; i += 1) {
       await vi.advanceTimersByTimeAsync(5000)
       await flushPromises()
     }
     expect(keyCalls()).toBe(7)
-    // Tras el máximo, para aunque siga cerrado.
+    // After the maximum, it stops even though it is still closed.
     await vi.advanceTimersByTimeAsync(30000)
     await flushPromises()
     expect(keyCalls()).toBe(7)

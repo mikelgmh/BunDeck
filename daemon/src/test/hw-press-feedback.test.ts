@@ -1,18 +1,18 @@
 /**
- * hw-press-feedback.test.ts — feedback inmediato de pulsación en HW físico.
+ * hw-press-feedback.test.ts — immediate press feedback on physical HW.
  *
- * Al pulsar una tecla del Stream Deck, la tecla muestra el icono
- * `check-check` de Lucide sobre fondo #2B5A3A (icono en #86CBA5) durante
- * unos ms, y luego vuelve a su aspecto condicional programado. Solo HW
- * físico: móvil/remoto ya tienen su spinner (vía executingButtons).
+ * Pressing a Stream Deck key, the key shows the Lucide
+ * `check-check` icon over a #2B5A3A background (icon in #86CBA5) for
+ * a few ms, then returns to its scheduled conditional look. Physical HW
+ * only: phone/remote already have their spinner (via executingButtons).
  *
- * Cubierto aquí (driver real, HW mockeado, sin HID):
- *  1. Constantes del feedback (icono/colores/duración).
- *  2. `triggerPressFeedback` pinta la firma del feedback en esa tecla.
- *  3. El restore programado invalida la firma y repinta el aspecto
- *     condicional (la tecla vuelve a su label, no se queda en check).
- *  4. Re-pulsación rápida extiende la ventana sin re-escribir el HID.
- *  5. `handleKeyDown` da feedback en tecla con contenido, no en vacía.
+ * Covered here (real driver, mocked HW, no HID):
+ *  1. Feedback constants (icon/colors/duration).
+ *  2. `triggerPressFeedback` paints the feedback signature on that key.
+ *  3. The scheduled restore invalidates the signature and repaints the
+ *     conditional look (the key goes back to its label, not stuck on check).
+ *  4. A quick re-press extends the window without rewriting the HID.
+ *  5. `handleKeyDown` gives feedback on keys with content, not on empty ones.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -33,7 +33,7 @@ let profId = '';
 let pageId = '';
 const tag = Date.now();
 
-/** Fake StreamDeck de 5×3 (15 teclas) con conteo de writes por posición. */
+/** Fake 5×3 StreamDeck (15 keys) with per-position write counting. */
 function makeFakeDeck() {
   const keyCount = 15;
   const controls = Array.from({ length: keyCount }, (_, i) => ({
@@ -76,7 +76,7 @@ beforeAll(async () => {
   profId = prof.id;
   pageId = `page-hwfb-${tag}`;
   db.createPage({ id: pageId, profile_id: profId, name: 'Deck', order_idx: 0, is_folder: 0, data: {} });
-  // Tecla 0 con contenido ejecutable (short); tecla 1 vacía (sin data útil).
+  // Key 0 with runnable content (short); key 1 empty (no useful data).
   db.createButton({
     id: `btn-hwfb-0-${tag}`,
     page_id: pageId,
@@ -96,7 +96,7 @@ beforeAll(async () => {
   (streamDeckDriver as any).streamDeck = fake;
   (streamDeckDriver as any).connectedDevice = 'test-deck-feedback';
   streamDeckDriver.__resetHwPaintStateForTests();
-  // Sesión HW sobre la página de test (resolvePressTarget la usa).
+  // HW session over the test page (resolvePressTarget uses it).
   (streamDeckDriver as any).sessionProfileId = profId;
   (streamDeckDriver as any).sessionPageId = pageId;
 });
@@ -133,17 +133,17 @@ describe('HW press feedback (check-check)', () => {
     fake.writes = 0;
     fake.byKey.clear();
     fake.failWith = null;
-    // Base: pintar la página para tener firmas condicionales.
+    // Base: paint the page to have conditional signatures.
     await streamDeckDriver.updateFromPage(pageId, { force: true });
     const baseWrites = fake.writes;
     expect(baseWrites).toBe(15);
 
     await (streamDeckDriver as any).triggerPressFeedback(0);
-    // Un write HID más, justo en la tecla 0.
+    // One more HID write, right on key 0.
     expect(fake.writes).toBe(baseWrites + 1);
     expect(fake.byKey.get(0)).toBe(2);
 
-    // La firma pintada es la del feedback, no la del aspecto condicional.
+    // The painted signature is the feedback one, not the conditional look's.
     const size = streamDeckDriver.getIconSize();
     const env = getDaemonDisplayEnv();
     const expected = (streamDeckDriver as any).keyContentSig(
@@ -181,10 +181,10 @@ describe('HW press feedback (check-check)', () => {
     const feedbackSig = (streamDeckDriver as any).paintedKeySigs.get(0);
     expect(feedbackSig).not.toBe(conditionalSig);
 
-    // Restore rápido (10 ms) en vez de esperar la ventana real.
+    // Fast restore (10 ms) instead of waiting out the real window.
     (streamDeckDriver as any).schedulePressFeedbackRestore(0, 10);
     await sleep(350);
-    // La tecla vuelve a la firma condicional (un write más en esa posición).
+    // The key returns to the conditional signature (one more write at that position).
     expect((streamDeckDriver as any).paintedKeySigs.get(0)).toBe(conditionalSig);
     expect((fake.byKey.get(0) ?? 0)).toBeGreaterThanOrEqual(2);
   });
@@ -203,11 +203,11 @@ describe('HW press feedback (check-check)', () => {
     const afterFirst = fake.writes;
     expect(afterFirst).toBe(base + 1);
 
-    // Segunda pulsación inmediata: solo extiende el timer, sin write extra.
+    // Second immediate press: only extends the timer, no extra write.
     await (streamDeckDriver as any).triggerPressFeedback(0);
     expect(fake.writes).toBe(afterFirst);
 
-    // Limpieza: restore inmediato para no dejar timers entre tests.
+    // Cleanup: immediate restore so no timers leak between tests.
     (streamDeckDriver as any).schedulePressFeedbackRestore(0, 10);
     await sleep(350);
   });
@@ -222,18 +222,18 @@ describe('HW press feedback (check-check)', () => {
     await streamDeckDriver.updateFromPage(pageId, { force: true });
     const baseWrites = fake.writes;
 
-    // Tecla 0 (con acción short): el down pinta feedback (+1 write).
+    // Key 0 (with a short action): down paints feedback (+1 write).
     await (streamDeckDriver as any).handleKeyDown(0);
-    // handleKeyDown es async con render: esperar al write.
+    // handleKeyDown is async with render: wait for the write.
     await sleep(250);
     expect(fake.writes).toBeGreaterThan(baseWrites);
 
-    // Drenar el restore programado por ese down (si no, su repintado caería
-    // dentro de la ventana de la tecla vacía y falsearía el conteo).
+    // Drain that down's scheduled restore (otherwise its repaint would land
+    // inside the empty key's window and skew the count).
     (streamDeckDriver as any).schedulePressFeedbackRestore(0, 10);
     await sleep(350);
 
-    // Tecla 1 (vacía): el down NO pinta feedback (sin writes nuevos).
+    // Key 1 (empty): down does NOT paint feedback (no new writes).
     const beforeEmpty = fake.writes;
     await (streamDeckDriver as any).handleKeyDown(1);
     await sleep(250);

@@ -78,11 +78,11 @@ describe('AudioMixerControl', () => {
       },
     })
     await flushPromises()
-    // Sin container queries en jsdom todo el DOM existe: héroe XS + select M+.
+    // With no container queries in jsdom the whole DOM exists: XS hero + M+ select.
     expect(wrapper.find('[data-cy="audio-xs-hero"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="audio-xs-hero"]').text()).toContain('Studio speakers')
     expect(wrapper.find('[data-cy="bd-marquee"]').exists()).toBe(true)
-    // carouselMs <= 0 desactiva la rotación: sigue en el primer dispositivo.
+    // carouselMs <= 0 disables rotation: stays on the first device.
     expect(wrapper.find('select').exists()).toBe(true)
     wrapper.unmount()
   })

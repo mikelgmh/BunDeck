@@ -1,6 +1,6 @@
 /**
- * clipboard-search.test.ts — historial con búsqueda (query + includeText),
- * lista de slots con filtro y búsqueda unificada desde el deck.
+ * clipboard-search.test.ts — history with search (query + includeText),
+ * filtered slot list and unified search from the deck.
  */
 import { describe, it, expect } from 'bun:test'
 import { ClipboardPlugin } from '../plugins/clipboard.plugin'

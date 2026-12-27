@@ -50,7 +50,7 @@ describe('MobileDeck: cambio de panel táctil', () => {
     expect(wrapper.find('h1').text()).toBe('Dos')
     await wrapper.find('[data-cy="bd-mobile-prev"]').trigger('click')
     expect(wrapper.find('h1').text()).toBe('Uno')
-    // En el primero no se puede retroceder; en el último, avanzar.
+    // On the first one you cannot go back; on the last, forward.
     expect((wrapper.find('[data-cy="bd-mobile-prev"]').element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.find('[data-cy="bd-mobile-layout"]').setValue('l2')
     expect(wrapper.find('h1').text()).toBe('Dos')

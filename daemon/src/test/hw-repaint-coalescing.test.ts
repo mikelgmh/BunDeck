@@ -1,26 +1,26 @@
 /**
- * hw-repaint-coalescing.test.ts — anti-bloqueo del event loop por repaints HID.
+ * hw-repaint-coalescing.test.ts — anti event-loop-blocking for HID repaints.
  *
- * Culpable (daemon/src/hw-driver/streamdeck-driver.ts + ws.ts):
- *  - Cada `hello` del WS llamaba a `refreshHardwareToAssignment` →
+ * Culprit (daemon/src/hw-driver/streamdeck-driver.ts + ws.ts):
+ *  - Every WS `hello` called `refreshHardwareToAssignment` →
  *    `applyProfileAssignment` → `setSessionView` → `updateFromPage`:
- *    repaint COMPLETO (15 writes HID síncronos, node-hid bloquea el hilo
- *    de Bun) aunque la página ya fuese la visible. Con el device fallando
- *    (`Cannot write to hid device`), cada write es lento → /health (trivial)
- *    tardaba 0.5–2.7 s a rachas → timeouts → reconexión → otro hello →
- *    otro repaint (espiral).
+ *    a FULL repaint (15 synchronous HID writes; node-hid blocks Bun's
+ *    thread) even when the page was already the visible one. With the device failing
+ *    (`Cannot write to hid device`), each write is slow → /health (trivial)
+ *    took 0.5–2.7 s in bursts → timeouts → reconnection → another hello →
+ *    another repaint (spiral).
  *
- * Fix cubierto aquí (driver real, HW mockeado, sin HID):
- *  1. skip-if-same: `applyProfileAssignment` no repinta si la página asignada
- *     ya es la pintada en esta conexión (`lastPaintedPageId`).
- *  2. backoff: ante `Cannot write to hid device` se entra en cooldown
- *     (2 s → 4 s → … máx 30 s); los repaints en cooldown se omiten (contados)
- *     y queda UN retry programado, no N en caliente. El repintado aborta
- *     tras 2 fallos HID seguidos (no 15 timeouts en serie).
- *  3. coalescing: N `scheduleUpdateFromPage` seguidos colapsan en 1 repaint;
- *     concurrentes encolan como mucho 1 (ya existía, se regresa).
- *  4. instrumentación: writes >50 ms y repaints >500 ms → `console.warn`
- *     (único spam nuevo); contadores en `getRepaintStats()`.
+ * Fix covered here (real driver, mocked HW, no HID):
+ *  1. skip-if-same: `applyProfileAssignment` does not repaint when the assigned page
+ *     is already painted on this connection (`lastPaintedPageId`).
+ *  2. backoff: on `Cannot write to hid device` enter cooldown
+ *     (2 s → 4 s → … max 30 s); repaints in cooldown are skipped (counted)
+ *     and ONE retry is scheduled, not N hot ones. The repaint aborts
+ *     after 2 consecutive HID failures (not 15 serial timeouts).
+ *  3. coalescing: N back-to-back `scheduleUpdateFromPage` calls collapse into 1 repaint;
+ *     concurrent ones queue at most 1 (already existed, regression-tested here).
+ *  4. instrumentation: writes >50 ms and repaints >500 ms → `console.warn`
+ *     (the only new spam); counters in `getRepaintStats()`.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -28,10 +28,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
 
-// Aislamiento del data-dir entre ficheros (ver helpers/test-data-dir.ts):
-// fijar BUNDECK_DATA_DIR sin restaurarlo redirige getDataDir() de OTROS
-// ficheros (p. ej. plugin-loader.test.ts, que solo fijaba la var deprecated)
-// mientras sus aserciones miran su TMP propio → fallos solo en CI.
+// Data-dir isolation between files (see helpers/test-data-dir.ts):
+// pinning BUNDECK_DATA_DIR without restoring it redirects other
+// files' getDataDir() (e.g. plugin-loader.test.ts, which only pinned the deprecated var)
+// while their assertions look at their own TMP → CI-only failures.
 const CLAIM = claimDataDir('ld-hw-coalesce-test-');
 const TMP = CLAIM.dir;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
@@ -43,11 +43,11 @@ import { WebSocketManager } from '../ws';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
- * Espera a que `cond()` sea true (poll 50 ms) con timeout generoso.
- * Los repaints HW renderizan con canvas y el primer render en CI tarda
- * ~2 s (carga de fuentes); un `sleep` fijo es racy: si el repaint seguía
- * en vuelo al asertar, `writes` quedaba corto y el resto de writes
- * contaminaba el test siguiente (16 en vez de 15).
+ * Waits for `cond()` to be true (50 ms poll) with a generous timeout.
+ * HW repaints render with canvas and the first CI render takes
+ * ~2 s (font loading); a fixed `sleep` is racy: if the repaint was still
+ * in flight at assert time, `writes` came up short and the remaining writes
+ * contaminated the next test (16 instead of 15).
  */
 async function waitFor(cond: () => boolean, timeoutMs: number, what: string) {
   const t0 = Date.now();
@@ -61,7 +61,7 @@ let db: DatabaseService;
 let profId = '';
 let pageId = '';
 
-/** Fake StreamDeck de 5×3 (15 teclas, como el modelo real). */
+/** Fake 5×3 StreamDeck (15 keys, like the real model). */
 function makeFakeDeck() {
   const keyCount = 15;
   const controls = Array.from({ length: keyCount }, (_, i) => ({
@@ -118,7 +118,7 @@ afterAll(async () => {
   streamDeckDriver.__resetHwPaintStateForTests();
   (streamDeckDriver as any).streamDeck = prevStreamDeck ?? null;
   (streamDeckDriver as any).connectedDevice = prevStreamDeck ? 'test-deck' : null;
-  // Devolver la sesión previa para no envenenar otros ficheros (proceso compartido).
+  // Restores the previous session so other files are not poisoned (shared process).
   try {
     if (prevSession?.profileId && prevSession?.pageId) {
       (streamDeckDriver as any).sessionProfileId = prevSession.profileId;
@@ -128,7 +128,7 @@ afterAll(async () => {
       (streamDeckDriver as any).sessionPageId = null;
     }
   } catch { /* noop */ }
-  // Sin intervalos vivos: botones sin pc-vitals ni {{vars}} → no hay polling.
+  // No live intervals: buttons without pc-vitals nor {{vars}} → no polling.
   CLAIM.restore();
   CLAIM.cleanup();
 });
@@ -139,13 +139,13 @@ describe('HW repaint anti-bloqueo', () => {
     fake.writes = 0;
     fake.failWith = null;
     for (let i = 0; i < 5; i++) streamDeckDriver.scheduleUpdateFromPage(pageId, 20);
-    // No usar sleep fijo: el primer render canvas en CI tarda ~2 s.
-    // Esperar a que el repaint complete (15 writes) antes de asertar, o los
-    // writes pendientes contaminarían el test 2. totalRepaints no vale aquí:
-    // se incrementa al EMPEZAR el repaint, no al terminar.
+    // No fixed sleep: the first canvas render on CI takes ~2 s.
+    // Wait for the repaint to complete (15 writes) before asserting, or the
+    // pending writes contaminate test 2. totalRepaints is useless here:
+    // it increments when the repaint STARTS, not when it ends.
     await waitFor(() => fake.writes >= 15, 20000, '15 writes del repaint colapsado');
-    await sleep(300); // margen para detectar un 2º repaint espurio
-    // 15 teclas × 1 repaint = 15 writes (no 5×15).
+    await sleep(300); // margin to detect a spurious 2nd repaint
+    // 15 keys × 1 repaint = 15 writes (not 5×15).
     expect(fake.writes).toBe(15);
     expect(streamDeckDriver.getRepaintStats().totalRepaints).toBe(1);
   }, 30000);
@@ -157,10 +157,10 @@ describe('HW repaint anti-bloqueo', () => {
     db.setCurrentProfile(profId);
     const first = await streamDeckDriver.applyProfileAssignment(profId, db);
     expect(first).toBe(pageId);
-    expect(fake.writes).toBe(15); // pintó (conexión "nueva": lastPainted=null)
+    expect(fake.writes).toBe(15); // painted ("new" connection: lastPainted=null)
     const second = await streamDeckDriver.applyProfileAssignment(profId, db);
     expect(second).toBe(pageId);
-    expect(fake.writes).toBe(15); // omitido: misma página ya pintada
+    expect(fake.writes).toBe(15); // skipped: same page already painted
     expect(streamDeckDriver.getRepaintStats().skippedSamePage).toBeGreaterThanOrEqual(1);
   }, 30000);
 
@@ -168,21 +168,21 @@ describe('HW repaint anti-bloqueo', () => {
     streamDeckDriver.__resetHwPaintStateForTests();
     fake.writes = 0;
     fake.failWith = new Error('Cannot write to hid device');
-    // Repaint con device muerto: aborta tras 2 fallos (no 3 writes lentos)…
+    // Repaint with a dead device: aborts after 2 failures (not 3 slow writes)…
     await streamDeckDriver.updateFromPage(pageId, { force: true });
     expect(fake.writes).toBe(2);
     const stats = streamDeckDriver.getRepaintStats();
     expect(stats.coolingDown).toBe(true);
-    expect(stats.lastPaintedPageId).toBeNull(); // no se da por pintado
-    // …los siguientes repaints se omiten en caliente (rápidos, sin writes)…
+    expect(stats.lastPaintedPageId).toBeNull(); // not counted as painted
+    // …subsequent repaints are skipped while hot (fast, no writes)…
     const writesAfterFail = fake.writes;
     await streamDeckDriver.updateFromPage(pageId);
     await streamDeckDriver.updateFromPage(pageId);
     expect(fake.writes).toBe(writesAfterFail);
     expect(streamDeckDriver.getRepaintStats().skippedCooldown).toBeGreaterThanOrEqual(2);
-    // …y al recuperarse (fin del cooldown) vuelve a pintar.
+    // …and once it recovers (cooldown over) it paints again.
     fake.failWith = null;
-    streamDeckDriver.__resetHwPaintStateForTests(); // simula fin de cooldown
+    streamDeckDriver.__resetHwPaintStateForTests(); // simulates the end of the cooldown
     await streamDeckDriver.updateFromPage(pageId, { force: true });
     expect(fake.writes).toBeGreaterThan(writesAfterFail);
     expect(streamDeckDriver.getRepaintStats().lastPaintedPageId).toBe(pageId);
@@ -203,7 +203,7 @@ describe('HW repaint anti-bloqueo', () => {
       mgr.refreshHardwareToAssignment(profId);
       mgr.refreshHardwareToAssignment(profId);
       await sleep(50);
-      expect(calls).toBe(1); // 3 hellos seguidos → 1 sola asignación
+      expect(calls).toBe(1); // 3 back-to-back hellos → a single assignment
     } finally {
       (streamDeckDriver as any).applyProfileAssignment = orig;
     }

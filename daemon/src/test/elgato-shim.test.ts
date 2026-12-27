@@ -1,14 +1,14 @@
 /**
- * elgato-shim.test.ts — Shim Elgato en-Worker (cero procesos `node`).
+ * elgato-shim.test.ts — in-Worker Elgato shim (zero `node` processes).
  *
- * - Unidad (sdk puro): keyDown/Up, willAppear, settings get/set,
- *   setTitle/setState, rechazo explícito de DialAction, rechazo de
- *   nativos y dial-only a nivel de análisis.
- * - Integración (fixtures versionadas): import → key → elgato-state,
- *   contexto único por botón, settings, setImage relativo, showAlert/Ok,
- *   system.openUrl, hold real en pulsación larga.
- * - Presupuesto de rendimiento: sin manager legacy (sin `node`), arranque
- *   de la primera pulsación <2s, un único Worker por plugin.
+ * - Unit (pure sdk): keyDown/Up, willAppear, settings get/set,
+ *   setTitle/setState, explicit DialAction rejection, rejection of
+ *   natives and dial-only at analysis level.
+ * - Integration (versioned fixtures): import → key → elgato-state,
+ *   unique per-button context, settings, relative setImage, showAlert/Ok,
+ *   system.openUrl, real hold on a long press.
+ * - Performance budget: no legacy manager (no `node`), first-press
+ *   startup <2s, a single Worker per plugin.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -133,7 +133,7 @@ describe('shim sdk (unidad)', () => {
     expect(r.visuals.state).toBe(1);
     expect(r.downCalled).toBe(true);
     expect(r.upCalled).toBe(true);
-    // Segunda pulsación mismo botón: sin willAppear repetido, contexto único.
+    // Second press on the same button: no repeated willAppear, unique context.
     order.length = 0;
     const r2 = await shim.fireKey('com.t.c', { params: {}, context: { buttonId: 'b1' } });
     expect(order).toEqual(['down', 'up']);
@@ -157,11 +157,11 @@ describe('shim sdk (unidad)', () => {
     (shim.streamDeck.actions as any).registerAction(new C());
     const r0 = await shim.fireKey('com.s.c', { params: {}, context: { buttonId: 'b0' } });
     expect(r0.visuals.title).toBe('1');
-    // Sin UUID declarado registerAction lanza (fidelidad con el SDK real).
+    // With no declared UUID, registerAction throws (fidelity with the real SDK).
     const shim2 = createElgatoShim(fakeApi(), { pluginId: 'com.s2', actions: [] });
     class D extends SingletonAction {}
     expect(() => (shim2.streamDeck.actions as any).registerAction(new D())).toThrow(/UUID/);
-    // Registrar con UUID explícito vía action().register (uuid independiente).
+    // Register with an explicit UUID via action().register (independent uuid).
     class E extends SingletonAction {
       override async onKeyDown(ev: any) {
         const n = Number(ev.payload.settings.count ?? 0) + 1;
@@ -174,7 +174,7 @@ describe('shim sdk (unidad)', () => {
     expect(r1.visuals.title).toBe('1');
     const r2 = await shim.fireKey('com.s.e', { params: {}, context: { buttonId: 'b1' } });
     expect(r2.visuals.title).toBe('2');
-    // Otro botón: contador independiente (contexto único por botón).
+    // Another button: independent counter (unique context per button).
     const r3 = await shim.fireKey('com.s.e', { params: {}, context: { buttonId: 'b2' } });
     expect(r3.visuals.title).toBe('1');
   });
@@ -194,7 +194,7 @@ describe('shim sdk (unidad)', () => {
     shim.action('com.d.knob').register(new K());
     expect(shim.wasDialRejected('com.d.knob')).toBe(true);
     expect(calls.some(([k, name]) => k === 'emit' && name === 'elgato.dial-rejected')).toBe(true);
-    // Y DialNotSupportedError documenta el motivo para el registro manual.
+    // And DialNotSupportedError documents the reason for manual registration.
     const err = new DialNotSupportedError('com.d.knob');
     expect(err.message).toMatch(/sin equivalente/i);
   });
@@ -295,7 +295,7 @@ describe('shim raw (unidad)', () => {
           ws.send(JSON.stringify({ event: 'setTitle', context: msg.context, payload: { title: 'raw!', target: 0 } }));
         }
       });
-      await new Promise((r) => setTimeout(r, 0)); // deja que `open` se emita
+      await new Promise((r) => setTimeout(r, 0)); // lets `open` be emitted
       ws.send(JSON.stringify({ event: 'registerPlugin', uuid: 'com.t.raw' }));
 
       const r = await host.fireKey('com.t.raw.ping', { params: {}, context: { buttonId: 'b1' } });
@@ -306,7 +306,7 @@ describe('shim raw (unidad)', () => {
       expect(r.downCalled).toBe(true);
       expect(r.upCalled).toBe(true);
       expect(r.visuals.title).toBe('raw!');
-      // Mismo contrato que el camino SDK: elgato.state con el contexto único.
+      // Same contract as the SDK path: elgato.state with the unique context.
       expect(calls.some(([k, name]) => k === 'emit' && name === 'elgato.state')).toBe(true);
     } finally {
       (globalThis as any).WebSocket = prevWS;
@@ -331,16 +331,16 @@ describe('shim raw (unidad)', () => {
       await new Promise((r) => setTimeout(r, 0));
       await host.fireKey('com.t.raw2.ping', { params: { interval: 5 }, context: { buttonId: 'b7' } });
       const ctx = 'ld:com.t.raw2:ping:b7';
-      // setGlobalSettings → persistido con la clave global del shim.
+      // setGlobalSettings → persisted under the shim's global key.
       ws.send(JSON.stringify({ event: 'setGlobalSettings', payload: { loc: 'MAD' } }));
       await new Promise((r) => setTimeout(r, 10));
       ws.send(JSON.stringify({ event: 'getGlobalSettings' }));
       await new Promise((r) => setTimeout(r, 10));
       expect(got.some((m) => m.event === 'didReceiveGlobalSettings' && m.payload?.settings?.loc === 'MAD')).toBe(true);
-      // openUrl → evento estructurado, sin abrir nada.
+      // openUrl → structured event, opening nothing.
       ws.send(JSON.stringify({ event: 'openUrl', payload: { url: 'https://ejemplo.test' } }));
       expect(calls.some(([k, name, p]) => k === 'emit' && name === 'system.open-url' && p?.url === 'https://ejemplo.test')).toBe(true);
-      // params de BunDeck fusionados en settings del contexto.
+      // BunDeck params merged into the context settings.
       expect(host.getVisuals('com.t.raw2.ping', ctx)?.settings?.interval).toBe(5);
     } finally {
       delete (globalThis as any)[RAW_HOST_KEY];
@@ -368,13 +368,13 @@ describe('shim raw (unidad)', () => {
     const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-rawsrc-'));
     const elgatoDir = path.join(dest, 'elgato');
     fs.mkdirSync(path.join(elgatoDir, 'bin'), { recursive: true });
-    // Bundle opaco (esbuild: ws dentro, sin especificador desnudo).
+    // Opaque bundle (esbuild: ws inside, no bare specifier).
     fs.writeFileSync(path.join(elgatoDir, 'bin', 'plugin.js'), '"use strict";\n// bundle sin imports\nconst s=new (require("node:net").Socket)();');
-    // Fuente raw junto al manifest (estilo AUS-UV).
+    // Raw source next to the manifest (AUS-UV style).
     fs.writeFileSync(path.join(elgatoDir, 'plugin.js'), fs.readFileSync(path.join(FIX, 'raw-v1', 'plugin.js'), 'utf8'));
     const found = findRawSourceEntry(elgatoDir, 'bin/plugin.js', [{ shortId: 'ping', uuid: 'com.ld.raw.ping' }]);
     expect(found).toBe('plugin.js');
-    // Sin fuente raw no hay adaptador posible.
+    // With no raw source there is no possible adapter.
     fs.rmSync(path.join(elgatoDir, 'plugin.js'));
     expect(findRawSourceEntry(elgatoDir, 'bin/plugin.js', [{ shortId: 'ping', uuid: 'com.ld.raw.ping' }])).toBeNull();
   });
@@ -388,34 +388,34 @@ describe('shim: import → key → state (integración)', () => {
     const dest = (res as any).path as string;
     expect(fs.existsSync(path.join(dest, 'shim-bridge.js'))).toBe(true);
 
-    // Registro perezoso: sin Worker hasta la primera pulsación.
+    // Lazy registration: no Worker until the first press.
     expect(await loader.loadElgatoPlugin('com.ld.counter')).toBe(true);
     expect((loader as any).externalWorkers.has('com.ld.counter')).toBe(false);
     expect((loader as any).elgatoManager).toBeFalsy();
 
     const h = loader.getExternalHandler('com.ld.counter.count') as Function;
     expect(typeof h).toBe('function');
-    // Presupuesto: primera pulsación (spawn Worker + import) < 2s.
+    // Budget: first press (Worker spawn + import) < 2s.
     const tKey = Date.now();
     const r1: any = await h({}, { buttonId: 'b1', timestamp: Date.now(), pressType: 'short' });
     expect(Date.now() - tKey).toBeLessThan(2000);
     expect(r1.ok).toBe(true);
     expect(r1.visuals.title).toBe('1');
     expect(r1.visuals.state).toBe(1);
-    // Worker único creado de forma perezosa.
+    // Single Worker created lazily.
     expect((loader as any).externalWorkers.has('com.ld.counter')).toBe(true);
 
     const r2: any = await h({}, { buttonId: 'b1', timestamp: Date.now(), pressType: 'short' });
     expect(r2.visuals.title).toBe('2');
 
-    // Hold real: long mapea a delay keyDown→keyUp.
+    // Real hold: long maps to a keyDown→keyUp delay.
     const tHold = Date.now();
     const r3: any = await h({}, { buttonId: 'b1', timestamp: Date.now(), pressType: 'long', holdMs: 150 });
     expect(Date.now() - tHold).toBeGreaterThanOrEqual(120);
     expect(r3.heldMs).toBeGreaterThanOrEqual(120);
     expect(r3.visuals.title).toBe('3');
 
-    // elgato-state refleja la última pulsación por contexto.
+    // elgato-state reflects the last press per context.
     const st = await loader.getElgatoState('com.ld.counter');
     expect(st.running).toBe(true);
     expect(st.shim).toBe(true);
@@ -456,11 +456,11 @@ describe('shim: import → key → state (integración)', () => {
     expect(manifest.settingsSchema?.properties?.interval?.type).toBe('number');
     await loader.loadElgatoPlugin('com.ld.clocksettings');
     const h = loader.getExternalHandler('com.ld.clocksettings.tick') as Function;
-    // PUT de ajustes (DatabaseService) → el pulso los entrega como settings.
+    // Settings PUT (DatabaseService) → the pulse delivers them as settings.
     loader.savePluginSettings('com.ld.clocksettings', { interval: '7', label: 't' });
     const r: any = await h({ interval: 7 }, { buttonId: 'b1', timestamp: Date.now() });
     expect(r.visuals.title).toBe('7');
-    // sendToPropertyInspector del keyUp llega como evento estructurado.
+    // The keyUp's sendToPropertyInspector arrives as a structured event.
     expect(wsEvents.some((e) => e.eventType === 'plugin.event' && e.payload?.eventName === 'elgato.pi-send')).toBe(true);
   }, 15000);
 
@@ -524,8 +524,8 @@ describe('shim: import → key → state (integración)', () => {
     expect(bridge).toContain('installRawGlobals');
     expect(bridge).toContain('await import(');
     expect(bridge).not.toMatch(/Bun\.serve|child_process|spawn\(/);
-    // Bun antepone su `ws` incorporado: el bridge importa una copia generada
-    // con el especificador reescrito (fuentes intactas).
+    // Bun prepends its built-in `ws`: the bridge imports a generated copy
+    // with the rewritten specifier (sources intact).
     expect(bridge).toContain('shim-raw-entry');
     const entryAbs = path.join(dest, 'elgato', 'shim-raw-entry.js');
     expect(fs.existsSync(entryAbs)).toBe(true);
@@ -538,7 +538,7 @@ describe('shim: import → key → state (integración)', () => {
     const sdkJs = fs.readFileSync(path.join(dest, 'elgato-shim-sdk.js'), 'utf8');
     expect(sdkJs).not.toMatch(/child_process|Bun\.serve/);
 
-    // Registro perezoso también en el camino raw: sin Worker hasta pulsar.
+    // Lazy registration on the raw path too: no Worker until a press.
     expect(await loader.loadElgatoPlugin('com.ld.raw')).toBe(true);
     expect((loader as any).externalWorkers.has('com.ld.raw')).toBe(false);
     const h = loader.getExternalHandler('com.ld.raw.ping') as Function;
@@ -548,7 +548,7 @@ describe('shim: import → key → state (integración)', () => {
     expect(r1.context).toBe('ld:com.ld.raw:ping:b1');
     expect(r1.downCalled).toBe(true);
     expect(r1.visuals.title).toBe('raw!');
-    // Eco de settings (ciclo host→plugin→host) persistido en el contexto.
+    // Settings echo (host→plugin→host cycle) persisted in the context.
     expect(r1.visuals.settings.echoed).toBe(true);
     const st = await loader.getElgatoState('com.ld.raw');
     expect(st.shim).toBe(true);
@@ -581,9 +581,9 @@ describe('shim: import → key → state (integración)', () => {
 
 describe('shim: rendimiento', () => {
   it('sin procesos node ni Bun.serve por plugin', async () => {
-    // El manager legacy nunca se instancia en modo shim.
+    // The legacy manager is never instantiated in shim mode.
     expect((loader as any).elgatoManager).toBeFalsy();
-    // Los paquetes instalados no contienen spawns de node.
+    // Installed packages contain no node spawns.
     const dir = path.join(TMP, 'plugins', 'com.ld.counter');
     const bridge = fs.readFileSync(path.join(dir, 'shim-bridge.js'), 'utf8');
     expect(bridge).not.toMatch(/child_process|Bun\.serve|spawn\(/);

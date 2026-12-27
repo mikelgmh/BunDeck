@@ -1,9 +1,9 @@
 /**
- * discord-rpc.test.ts — Discord en background (RPC) + fallback hotkey.
+ * discord-rpc.test.ts — Discord in the background (RPC) + hotkey fallback.
  *
- * Sin red ni teclas reales: sockets RPC y fetch inyectados, hotkeys mockeados.
- * Cubre parse/handshake, normalización, needs-auth, fallback hotkey y que
- * las firmas de acciones existentes no cambian.
+ * No network, no real keystrokes: injected RPC sockets and fetch, mocked hotkeys.
+ * Covers parse/handshake, normalization, needs-auth, hotkey fallback and that
+ * the existing action signatures do not change.
  */
 import { describe, it, expect } from 'bun:test'
 import {
@@ -82,7 +82,7 @@ const okRpc = (behavior: 'ok' | 'closed' | 'locked' = 'ok') => ({
     openUrlFn: async (_url: string) => {},
 })
 
-// ---------- transporte puro ----------
+// ---------- pure transport ----------
 
 describe('discord-rpc: authorize + token', () => {
     it('buildDiscordAuthorizeUrl incluye client_id, code y scopes de voz', () => {
@@ -214,14 +214,14 @@ describe('DiscordPlugin manifest RPC', () => {
         expect(ids).toEqual(['connect', 'disconnect', 'open-channel', 'push-to-talk', 'status', 'toggle-deafen', 'toggle-mute'])
         expect(manifest.oauth.provider).toBe('discord')
         expect(manifest.oauth.scopes).toContain('rpc.voice.write')
-        // Sin regresión: las 4 acciones originales siguen con schema válido y títulos.
+        // No regression: the 4 original actions still have a valid schema and titles.
         for (const action of manifest.actions) {
             expect(action.schema?.type).toBe('object')
             for (const [key, prop] of Object.entries<any>(action.schema.properties)) {
                 expect(prop.title, `${action.id}.${key} debe tener title`).toBeDefined()
             }
         }
-        // Nuevos ajustes RPC documentados (cero-config + avanzado power-user).
+        // New documented RPC settings (zero-config + power-user advanced).
         for (const k of ['mode', 'clientId', 'clientSecret', 'redirectUri', 'proxyUrl', 'accessToken']) {
             expect(manifest.settingsSchema.properties[k]?.title, `settings.${k}`).toBeDefined()
         }
@@ -347,7 +347,7 @@ describe('DiscordPlugin acciones nuevas', () => {
         const st = await ok.getActionHandlers().get('status')!({}, {})
         expect(st.status).toBe('connected')
         expect(st.transport).toBe('rpc')
-        // Diagnóstico de voz: avisa que el mute solo se nota en canal.
+        // Voice diagnosis: warns that mute is only noticeable in a channel.
         expect(typeof st.voiceKnown).toBe('boolean')
         expect(String(st.voiceHint)).toContain('CANAL DE VOZ')
     })
@@ -426,7 +426,7 @@ describe('discord zero-config: resolución de defaults', () => {
             expect(resolveDiscordClientId(undefined)).toBe('1575201215791497256')
             expect(resolveDiscordClientId('')).toBe('1575201215791497256')
             expect(isDiscordZeroConfigReady()).toBe(true)
-            // Redirect y proxy sí tienen default utilizable.
+            // Redirect and proxy do have a usable default.
             expect(resolveDiscordRedirectUri(undefined)).toBe(DEFAULT_DISCORD_REDIRECT_URI)
             expect(resolveDiscordProxyUrl(undefined)).toBe(DEFAULT_DISCORD_PROXY_URL)
         })
@@ -449,7 +449,7 @@ describe('discord zero-config: resolución de defaults', () => {
         expect(mod.DEFAULT_DISCORD_CLIENT_SECRET).toBeUndefined()
         expect(isDiscordPlaceholder(mod.DEFAULT_DISCORD_CLIENT_ID)).toBe(false)
         expect(mod.DEFAULT_DISCORD_CLIENT_ID).toBe('1575201215791497256')
-        // Sin secret del usuario no hay intercambio directo posible.
+        // With no user secret there is no possible direct exchange.
         await expect(exchangeDiscordCode({ clientId: 'cid', clientSecret: '', code: 'c', redirectUri: 'r' } as any)).rejects.toMatchObject({ code: 'needs-auth' })
         await expect(exchangeDiscordCode({ clientId: '', clientSecret: '', code: 'c', redirectUri: 'r' } as any)).rejects.toMatchObject({ code: 'needs-auth' })
     })
@@ -532,8 +532,8 @@ describe('discord zero-config: needs-auth vs not-configured', () => {
             const calls: Array<{ url: string; body: any }> = []
             const plugin = new DiscordPlugin(ctx, { ...okRpc('closed'), fetchFn: mockProxyFetch(calls) as any })
             const res = await plugin.getActionHandlers().get('connect')!({ code: 'authcode-9' }, {})
-            // Sin clientId no se puede verificar contra el RPC local, pero el
-            // token queda guardado igualmente (permiso ya concedido).
+            // With no clientId it cannot be verified against the local RPC, but the
+            // token is still stored anyway (permission already granted).
             expect(['connected', 'authorized']).toContain(res.status)
             expect(store.accessToken).toBe('tok-proxy-abcdef')
             expect(calls).toHaveLength(1)

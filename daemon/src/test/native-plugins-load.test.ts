@@ -1,17 +1,17 @@
 /**
- * native-plugins-load.test.ts — regresión: TODOS los plugins nativos deben
- * cargarse en el PluginLoader.
+ * native-plugins-load.test.ts — regression: ALL native plugins must
+ * load in the PluginLoader.
  *
- * Bug: `BUILT_IN_IDS` solo listaba 15 ids mientras `installBuiltInPlugins`
- * registra 42. Los 27 restantes (discord, timer, flow, clipboard, ...) se
- * trataban como externos, fallaban con "registrado pero sin carpeta" en
- * cada arranque y sus acciones NO aparecían en GET /plugins/actions
- * (la biblioteca de acciones de la UI salía incompleta y tardaba en
- * "cargar" lo que nunca llegaba).
+ * Bug: `BUILT_IN_IDS` only listed 15 ids while `installBuiltInPlugins`
+ * registers 42. The remaining 27 (discord, timer, flow, clipboard, ...) were
+ * treated as external, failed with "registrado pero sin carpeta" on
+ * every startup and their actions did NOT appear in GET /plugins/actions
+ * (the UI action library came out incomplete and took forever to
+ * "load" what never arrived).
  *
- * Nota de suite: `action-runner.test.ts` instala un mock.module('../db')
- * GLOBAL al proceso; este fichero siembra sus propios registros para ser
- * hermético tanto en aislado (DB real) como en suite completa (mock).
+ * Suite note: `action-runner.test.ts` installs a process-GLOBAL
+ * mock.module('../db'); this file seeds its own registrations to be
+ * hermetic both isolated (real DB) and in the full suite (mock).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ let loader: PluginLoader;
 beforeAll(async () => {
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
-  // Siembra hermética: los 42 nativos habilitados, con o sin DB real.
+  // Hermetic seed: all 42 natives enabled, with or without a real DB.
   const db = new DatabaseService();
   const now = Date.now();
   for (const m of getNativeManifests() as any[]) {
@@ -45,8 +45,8 @@ beforeAll(async () => {
     } as any);
   }
   loader = new PluginLoader();
-  // Cerrar el watcher de chokidar: como en plugin-loader.test.ts, los tests
-  // hacen load explícito y así se evita ruido del FS.
+  // Closing the chokidar watcher: as in plugin-loader.test.ts, tests
+  // load explicitly, avoiding FS noise.
   const anyLoader = loader as any;
   try { await anyLoader.watcher?.close(); } catch {}
   anyLoader.watcher = undefined;
@@ -72,7 +72,7 @@ describe('native plugins load', () => {
     expect(loader.getLoadedPlugins().size).toBe(natives.length);
 
     const actions = loader.getPluginActions();
-    // Muestreo de los que antes fallaban con "sin carpeta":
+    // Sampling those that used to fail with "sin carpeta":
     for (const full of [
       'discord.toggle-mute',
       'timer.start',
@@ -85,7 +85,7 @@ describe('native plugins load', () => {
     ]) {
       expect(actions.has(full)).toBe(true);
     }
-    // 42 plugins suman muy por encima de las 52 acciones de los 15 de antes.
+    // 42 plugins add up to well above the previous 15's 52 actions.
     expect(actions.size).toBeGreaterThan(100);
   });
 

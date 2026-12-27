@@ -3,9 +3,9 @@ import { mount } from '@vue/test-utils'
 import DeckWidgetView from '../components/bundeck/DeckWidgetView.vue'
 
 /**
- * WYSIWYG: la tecla de acción pinta fontSize/colores del widget con los
- * mismos valores en edición (DeckLayoutGrid), uso (DeckUseView) y móvil:
- * el render es el mismo componente (DeckWidgetView), sin tercer renderer.
+ * WYSIWYG: the action key paints the widget's fontSize/colors with the
+ * same values in edit (DeckLayoutGrid), use (DeckUseView) and phone:
+ * the render is the same component (DeckWidgetView), no third renderer.
  */
 describe('DeckWidgetView: pintura de la tecla de acción', () => {
   it('aplica fontSize, fondo y color del widget', () => {
@@ -21,7 +21,7 @@ describe('DeckWidgetView: pintura de la tecla de acción', () => {
     expect(btn.exists()).toBe(true)
     const style = (btn.attributes('style') ?? '').replace(/\s/g, '')
     expect(style).toContain('font-size:20px')
-    // El navegador normaliza el hex a rgb en el atributo style.
+    // The browser normalizes the hex to rgb in the style attribute.
     expect(btn.element.style.background).toContain('rgb(17, 34, 51)')
     expect(btn.element.style.color).toContain('rgb(170, 187, 204)')
     wrapper.unmount()

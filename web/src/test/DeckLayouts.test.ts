@@ -44,7 +44,7 @@ describe('deck layouts logic', () => {
     expect(canPlace(widgets, { id: 'b', kind: 'action', x: 1, y: 0, w: 1, h: 1 }, 6, 4)).toBe(false)
     expect(canPlace(widgets, { id: 'b', kind: 'action', x: 2, y: 0, w: 1, h: 1 }, 6, 4)).toBe(true)
     expect(firstFreeSpot(widgets, 6, 4, 1, 1)).toEqual({ x: 2, y: 0 })
-    // Grid lleno: sin hueco
+    // Full grid: no gap
     const full: DeckWidget[] = [
       { id: 'a', kind: 'action', x: 0, y: 0, w: 1, h: 1 },
       { id: 'b', kind: 'action', x: 1, y: 0, w: 1, h: 1 }
@@ -96,7 +96,7 @@ describe('DeckUseView (solo-uso)', () => {
   it('renders widgets without any editor controls', () => {
     const wrapper = mount(DeckUseView, { props: { layout } })
     expect(wrapper.find('[data-cy="bd-deck-use"]').exists()).toBe(true)
-    // Sin controles de edición: nada de data-cy de editor/inspector.
+    // No edit controls: no editor/inspector data-cy at all.
     expect(wrapper.find('[data-cy="bd-deck-editor"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-deck-inspector"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-widget-delete"]').exists()).toBe(false)

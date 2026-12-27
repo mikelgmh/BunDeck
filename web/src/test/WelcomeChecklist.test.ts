@@ -23,9 +23,9 @@ describe('WelcomeDialog: checklist de incorporación', () => {
         stubs: { QrcodeVue: true },
       },
     })
-    // Paso 0: sin checklist.
+    // Step 0: no checklist.
     expect(wrapper.find('[data-cy="bd-onboarding-checklist"]').exists()).toBe(false)
-    // Seis pasos (guía + importación + checklist final).
+    // Six steps (guide + import + final checklist).
     expect(wrapper.findAll('[data-cy^="bd-welcome-dot-"]').length).toBe(6)
     wrapper.unmount()
   })

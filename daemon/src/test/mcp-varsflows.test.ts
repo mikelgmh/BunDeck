@@ -1,10 +1,10 @@
 /**
- * mcp-varsflows.test.ts — MCP FASE 4: variables tipadas v2 + motor de flows.
+ * mcp-varsflows.test.ts — MCP PHASE 4: typed variables v2 + flow engine.
  *
- * Cubre: render/get/set/delete/toggle scoped (store real) + undo,
- * flow scripts save/get/list/delete + undo, execute_flow_nodes con confirm,
- * cancel/run/stats, emit/resync, flow-vars + undo, batch (acepta lo
- * transaccional, deniega lo no transaccional) y scopes de solo lectura.
+ * Covers: scoped render/get/set/delete/toggle (real store) + undo,
+ * flow script save/get/list/delete + undo, execute_flow_nodes with confirm,
+ * cancel/run/stats, emit/resync, flow-vars + undo, batch (accepts the
+ * transactional, denies the non-transactional) and read-only scopes.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -22,7 +22,7 @@ import { resetVariableStore } from '../variables/store';
 
 let db: DatabaseService;
 
-// Motor mock: scripts y flow-vars in-memory, runs fijos, emit no-op.
+// Mock engine: in-memory scripts and flow-vars, fixed runs, no-op emit.
 const scripts = new Map<string, any>();
 const flowVars = new Map<string, any>();
 
@@ -138,7 +138,7 @@ describe('MCP variables tipadas (store nuevo)', () => {
     expect(isErr(r)).toBe(false);
     expect(text(r).result).toContain('hola');
 
-    // update + undo restaura el valor previo
+    // update + undo restores the previous value
     const u = await call('set_scoped_variable', { name: 'vf_text', value: 'adios' });
     expect(text(u).variable.value).toBe('adios');
     const undo = await call('undo_last', {});
@@ -187,19 +187,19 @@ describe('MCP flow scripts (motor)', () => {
     expect(text(await call('get_flow_script', { id })).script.name).toBe('VF script');
     expect(text(await call('list_flow_scripts', {})).scripts.some((x: any) => x.id === id)).toBe(true);
 
-    // update + undo restaura el snapshot previo
+    // update + undo restores the previous snapshot
     await call('save_flow_script', { id, name: 'VF script 2', nodes: [{ kind: 'action', type: 'utility.noop' }] });
     expect(text(await call('get_flow_script', { id })).script.name).toBe('VF script 2');
     expect(isErr(await call('undo_last', {}))).toBe(false);
     expect(text(await call('get_flow_script', { id })).script.name).toBe('VF script');
 
-    // delete + undo restaura
+    // delete + undo restores
     expect(isErr(await call('delete_flow_script', { id }))).toBe(false);
     expect(isErr(await call('get_flow_script', { id }))).toBe(true);
     expect(isErr(await call('undo_last', {}))).toBe(false);
     expect(text(await call('get_flow_script', { id })).script.name).toBe('VF script');
 
-    // limpieza
+    // cleanup
     await call('delete_flow_script', { id });
     __resetHistoryForTests();
   });
@@ -254,7 +254,7 @@ describe('MCP flow-vars (motor)', () => {
     expect(isErr(await call('undo_last', {}))).toBe(false);
     expect(text(await call('get_flow_var', { name: 'vf_motor' })).variable.value).toBe('luz');
 
-    // limpieza
+    // cleanup
     await call('delete_flow_var', { name: 'vf_motor' });
     __resetHistoryForTests();
   });
@@ -271,7 +271,7 @@ describe('MCP batch + scopes (fase 4)', () => {
     });
     expect(isErr(res)).toBe(false);
     expect(text(res).applied).toBe(3);
-    // undo único del batch revierte las 3
+    // the batch's single undo reverts all 3
     expect(isErr(await call('undo_last', {}))).toBe(false);
     expect(isErr(await call('get_scoped_variable', { name: 'vf_batch' }))).toBe(true);
     expect(isErr(await call('get_flow_var', { name: 'vf_batch_var' }))).toBe(true);
@@ -312,7 +312,7 @@ describe('MCP batch + scopes (fase 4)', () => {
       expect(isErr(res)).toBe(true);
       expect(errText(res)).toContain('permiso denegado');
     }
-    // limpieza
+    // cleanup
     await call('delete_scoped_variable', { name: 'vf_lectura' });
     __resetHistoryForTests();
   });

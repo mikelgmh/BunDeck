@@ -1,5 +1,5 @@
-// Fixture raw mínima (estilo AUS-UV): protocolo WebSocket en crudo, sin SDK.
-// `ws` lo resuelve el stub del shim contra el socket virtual en-Worker.
+// Minimal raw fixture (AUS-UV style): raw WebSocket protocol, no SDK.
+// `ws` is resolved by the shim stub against the in-Worker virtual socket.
 import WebSocket from "ws";
 
 const PLUGIN_UUID = "com.ld.raw";
@@ -19,7 +19,7 @@ ws.on("message", (raw) => {
     }
   }
   if (msg.event === "didReceiveSettings") {
-    // Eco de settings: confirma el ciclo host→plugin→host.
+    // Settings echo: confirms the host→plugin→host cycle.
     ws.send(JSON.stringify({
       event: "setSettings",
       context: msg.context,

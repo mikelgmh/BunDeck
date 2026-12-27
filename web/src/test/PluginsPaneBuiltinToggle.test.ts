@@ -12,11 +12,11 @@ vi.mock('../composables/useI18n', () => ({
 }))
 
 const detailed = [
-  // builtin desactivado por defecto (caso Tuya): sin cargar, sin error.
+  // builtin disabled by default (Tuya case): no load, no error.
   { id: 'tuya', name: 'Tuya', version: '1.1.0', author: 'BunDeck', enabled: false, loaded: false, status: 'disabled', lastError: null, sourceType: 'builtin', actionsCount: 5, manifest: {} },
-  // builtin activo ( Alfonso ): cargado.
+  // active builtin (Alfonso): loaded.
   { id: 'shell', name: 'Shell', version: '1.0.1', author: 'BunDeck', enabled: true, loaded: true, status: 'active', lastError: null, sourceType: 'builtin', actionsCount: 1, manifest: {} },
-  // externo en error: recargar sí tiene sentido.
+  // external in error: reloading does make sense.
   { id: 'ext-bad', name: 'Roto', version: '0.0.1', author: 'x', enabled: true, loaded: false, status: 'error', lastError: 'boom', sourceType: 'zip', actionsCount: 1, manifest: {} },
 ]
 
@@ -29,11 +29,11 @@ describe('PluginsPane: toggle de builtins', () => {
     const wrapper = mountPane()
     const boxes = wrapper.findAll('.bd-sw input[type="checkbox"]')
     expect(boxes.length).toBe(3)
-    // Tuya: no deshabilitado aunque sea builtin.
+    // Tuya: not disabled even though builtin.
     expect((boxes[0].element as HTMLInputElement).disabled).toBe(false)
     await boxes[0].setValue(true)
     expect(wrapper.emitted('toggle-plugin')).toEqual([['tuya', true]])
-    // Shell activo: tampoco deshabilitado; apagar emite false.
+    // Active shell: not disabled either; turning off emits false.
     expect((boxes[1].element as HTMLInputElement).disabled).toBe(false)
     await boxes[1].setValue(false)
     expect(wrapper.emitted('toggle-plugin')).toEqual([['tuya', true], ['shell', false]])
@@ -44,11 +44,11 @@ describe('PluginsPane: toggle de builtins', () => {
     const wrapper = mountPane()
     const rows = wrapper.findAll('.bd-lrow')
     const reloadIn = (i: number) => rows[i].findAll('button.bd-btn').filter((b) => !b.classes().includes('bd-dng'))
-    // Tuya desactivado sin error: sin botón de recargar.
+    // Disabled Tuya with no error: no reload button.
     expect(reloadIn(0).length).toBe(0)
-    // Shell activo y cargado: sin botón de recargar.
+    // Active, loaded shell: no reload button.
     expect(reloadIn(1).length).toBe(0)
-    // Externo en error: con botón de recargar.
+    // External in error: with a reload button.
     expect(reloadIn(2).length).toBe(1)
     wrapper.unmount()
   })

@@ -17,8 +17,8 @@ import {
 } from '../composables/usePluginLocale'
 
 /**
- * i18n por defecto inglés + detección del idioma del PC.
- * Prioridad: guardado > detectado-soportado > inglés.
+ * English-by-default i18n + PC language detection.
+ * Priority: stored > detected-supported > English.
  */
 describe('locale por defecto y detección', () => {
   it('inglés por defecto, soportados en+es, fallback en', () => {
@@ -67,10 +67,10 @@ describe('locale por defecto y detección', () => {
     expect(localizeActionField(action, 'name', 'es')).toBe('Nombre ES')
     expect(localizeActionField(action, 'name', 'en')).toBe('EN name')
     expect(localizeActionField(action, 'description', 'en')).toBe('EN desc')
-    // Sin dict: valor actual.
+    // No dict: current value.
     expect(localizeActionField({ name: 'Solo' } as any, 'name', 'en')).toBe('Solo')
     expect(localizeActionField(null, 'name', 'en', 'FB')).toBe('FB')
-    // Sin entrada en locale: cae a en.
+    // No entry in the locale: falls to en.
     expect(localizeActionField({ name: 'Base', i18n: { en: { name: 'EN' } } } as any, 'name', 'es')).toBe('EN')
   })
 
@@ -94,7 +94,7 @@ describe('locale por defecto y detección', () => {
     expect(es.title).toBe('Título ES')
     expect(es.description).toBe('Desc ES')
     expect(es.placeholder).toBe('PH ES')
-    // Opción con i18n propio > dict de la prop > etiqueta plana.
+    // Option with its own i18n > prop dict > plain label.
     expect(es.options).toEqual([
       { value: 'a', label: 'A ES' },
       { value: 'b', label: 'B ES' },
@@ -105,12 +105,12 @@ describe('locale por defecto y detección', () => {
       { value: 'a', label: 'A EN' },
       { value: 'b', label: 'B EN' },
     ])
-    // Sin dict: valores planos (compat con plugins externos).
+    // No dict: plain values (external-plugin compat).
     const plain = localizeProp({ title: 'T', description: 'D', ui: { placeholder: 'P', options: [{ value: 1, label: 'Uno' }] } }, 'es')
     expect(plain).toEqual({ title: 'T', description: 'D', placeholder: 'P', options: [{ value: 1, label: 'Uno' }] })
-    // Sin entrada en locale: cae a en.
+    // No entry in the locale: falls to en.
     expect(localizeProp({ title: 'Base', i18n: { en: { title: 'EN' } } } as any, 'es').title).toBe('EN')
-    // Prop nula: vacíos.
+    // Null prop: empties.
     expect(localizeProp(null, 'es')).toEqual({ title: '', description: '', placeholder: '', options: [] })
   })
 
@@ -121,7 +121,7 @@ describe('locale por defecto y detección', () => {
       { value: 'z' },
     ]
     expect(localizeOptions(opts, 'en').map((o) => o.label)).toEqual(['X EN', 'Y plano', 'z'])
-    // Sin label: cae al value; sin opción: al fallback.
+    // No label: falls to the value; no option: to the fallback.
     expect(localizeOptionLabel({ value: 'v' }, 'es', 'FB')).toBe('v')
     expect(localizeOptionLabel(null, 'es', 'FB')).toBe('FB')
   })
@@ -136,7 +136,7 @@ describe('locale por defecto y detección', () => {
       i18n: { es: { name: 'ES', instructions: 'ES-i' }, en: { name: 'EN', description: 'EN-d', instructions: 'EN-i' } },
     }
     expect(localizeManifestField(manifest, 'name', 'es')).toBe('ES')
-    // description sin es: cae a en.
+    // Description with no es: falls to en.
     expect(localizeManifestField(manifest, 'description', 'es')).toBe('EN-d')
     expect(localizeManifestField(manifest, 'instructions', 'es')).toBe('ES-i')
     expect(localizeTextValue(null, 'name', 'es', 'FB')).toBe('FB')

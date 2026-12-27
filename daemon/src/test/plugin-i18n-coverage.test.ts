@@ -1,14 +1,14 @@
 /**
- * plugin-i18n-coverage.test.ts — regresión de la localización de plugins.
+ * plugin-i18n-coverage.test.ts — plugin localization regression test.
  *
- * Cada manifiesto nativo y cada acción deben declarar el set completo
+ * Every native manifest and every action must declare the full set
  * `i18n: { es: { name, description }, en: { name, description } }`
- * (+ `instructions` en ambos idiomas cuando el manifiesto trae
- * `instructions` planas). Sin el set completo, el drawer y la biblioteca
- * caen al valor plano (español por defecto) aunque la app esté en inglés.
+ * (+ `instructions` in both languages when the manifest carries plain
+ * `instructions`). Without the full set, the drawer and the library
+ * fall back to the plain value (Spanish by default) even when the app is in English.
  *
- * Si este test falla al añadir un plugin/acción, añade las traducciones
- * que faltan (inglés fiel, sin borrar el español) en `daemon/src/plugins/`.
+ * If this test fails when you add a plugin/action, add the missing
+ * translations (faithful English, never delete the Spanish) in `daemon/src/plugins/`.
  */
 import { describe, it, expect } from 'bun:test';
 import { getNativeManifests } from '../plugins/index';

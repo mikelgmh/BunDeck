@@ -15,7 +15,7 @@ describe('system-metrics (honesto, sin datos inventados)', () => {
         ]) {
             expect(script, `script debe intentar ${needle}`).toContain(needle)
         }
-        // Nunca null fijo para todo: debe devolver sources
+        // Never a fixed null for everything: it must return sources
         expect(script).toContain('sources')
     })
 
@@ -24,7 +24,7 @@ describe('system-metrics (honesto, sin datos inventados)', () => {
         expect(src).not.toContain('Math.random() * 100')
         expect(src).toContain('honestDegraded')
         expect(src).toContain('enrichWithLhmRemote')
-        // LHM Remote Web Server como en el plugin de Macro-Deck
+        // LHM Remote Web Server as in the Macro-Deck plugin
         expect(src).toContain('localhost:8085/data.json')
     })
 

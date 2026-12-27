@@ -13,19 +13,19 @@ describe('tunnelRetry', () => {
     expect(tunnelRetryDelayMs(2)).toBe(TUNNEL_RETRY_DELAYS[1])
     const last = TUNNEL_RETRY_DELAYS[TUNNEL_RETRY_DELAYS.length - 1]
     expect(tunnelRetryDelayMs(99)).toBe(last)
-    // Monótono no-decreciente en la ventana útil.
+    // Monotonically non-decreasing in the useful window.
     for (let i = 1; i < TUNNEL_RETRY_MAX; i++) {
       expect(tunnelRetryDelayMs(i + 1)).toBeGreaterThanOrEqual(tunnelRetryDelayMs(i))
     }
   })
 
   it('solo 502 daemon-offline reintenta; 401 expired/invalid-token piden QR nuevo', () => {
-    // Caso del fix: recarga en ventana de reconexión (relay recién
-    // redesplegado, daemon aún no re-anunció) → reintentar, no QR nuevo.
+    // Fix case: reload inside a reconnection window (just-redeployed relay,
+    // daemon not yet re-announced) → retry, no new QR.
     expect(classifyTunnelError(502, 'daemon-offline')).toBe('retry')
     expect(classifyTunnelError(401, 'expired')).toBe('qr-new')
     expect(classifyTunnelError(401, 'invalid-token')).toBe('qr-new')
-    // Ruido: no dispara ni reintento ni QR.
+    // Noise: fires neither a retry nor a QR.
     expect(classifyTunnelError(502, 'daemon-timeout')).toBe('ignore')
     expect(classifyTunnelError(401, 'auth-required')).toBe('ignore')
     expect(classifyTunnelError(200, '')).toBe('ignore')

@@ -41,7 +41,7 @@ describe('Badge/contador de modo fijo', () => {
     const badge = wrapper.find('.bd-cbadge')
     expect(badge.exists()).toBe(true)
     expect(badge.text()).toBe('5')
-    // El icono sigue ahí: el badge no reemplaza el centro.
+    // The icon is still there: the badge does not replace the center.
     expect(wrapper.find('[data-cy="bd-key"]').html()).toContain('bd-cbadge')
     wrapper.unmount()
   })

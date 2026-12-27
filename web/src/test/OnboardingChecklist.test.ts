@@ -20,7 +20,7 @@ describe('useOnboardingChecklist', () => {
     first.set('mobile', true)
     expect(first.doneCount.value).toBe(2)
     expect(first.allDone.value).toBe(false)
-    // Nueva instancia lee lo persistido.
+    // A fresh instance reads what was persisted.
     const second = useOnboardingChecklist()
     expect(second.done.value.profile).toBe(true)
     expect(second.done.value.mobile).toBe(true)

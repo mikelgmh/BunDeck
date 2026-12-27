@@ -1,11 +1,11 @@
 /**
- * streamdeck-import.test.ts — importación de perfiles Stream Deck (Elgato).
+ * streamdeck-import.test.ts — Stream Deck (Elgato) profile import.
  *
- * Cubre: detect solo-lectura (win/mac/linux + carpeta ausente),
- * DeviceType → grid (Mini/MK2…), parser tolerante (objeto "col,row" y
- * array con Coordinates), mapper en 3 cubos (nativo/bridge/placeholder),
- * import con dryRun (no toca la BD) e import real (perfil nuevo con
- * sufijo «(importado)», IDs nuevos, placeholders, sin bloquear).
+ * Covers: read-only detect (win/mac/linux + missing folder),
+ * DeviceType → grid (Mini/MK2…), a tolerant parser ("col,row" objects and
+ * Coordinates arrays), a 3-bucket mapper (native/bridge/placeholder),
+ * a dryRun import (the DB untouched) and a real import (new profile with
+ * the «(importado)» suffix, fresh IDs, placeholders, non-blocking).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -53,7 +53,7 @@ function sdManifest(deviceType: number | string, actions: Record<string, any>, n
   return { DeviceUUID: uuid, Name: name, DeviceType: deviceType, Actions: actions };
 }
 
-/** Crea un .streamDeckProfile de ejemplo (Mini o clásico) en temp. */
+/** Creates a sample .streamDeckProfile (Mini or classic) in temp. */
 async function makeProfileZip(tag: string, deviceType: number | string): Promise<string> {
   const { default: AdmZip } = await import('adm-zip');
   const zip = new AdmZip();
@@ -132,7 +132,7 @@ describe('streamdeck: detect solo-lectura', () => {
     const found = detectStreamDeckProfiles({ baseDir: base });
     expect(found.map((p) => p.name).sort()).toEqual(['Juegos', 'Principal']);
     expect(found[0].source).toBe('profilesv2');
-    // Solo lectura: ni un fichero más, ni un fichero menos.
+    // Read-only: not one file more, not one file less.
     expect(fs.readdirSync(base).sort()).toEqual(before);
     for (const p of found) {
       expect(fs.readdirSync(p.path)).toEqual(['manifest.json']);
@@ -240,7 +240,7 @@ describe('streamdeck: import', () => {
     });
     expect(plan.dryRun).toBe(true);
     expect(plan.profileId).toBeNull();
-    expect(plan.counts.buttons).toBe(6); // 5 + 1 del sub-perfil
+    expect(plan.counts.buttons).toBe(6); // 5 + 1 from the sub-profile
     expect(plan.counts.native).toBeGreaterThanOrEqual(3);
     expect(plan.counts.placeholder).toBeGreaterThanOrEqual(1);
     expect(db.getProfiles().length).toBe(before);
@@ -255,7 +255,7 @@ describe('streamdeck: import', () => {
     expect(res.profileName).toBe('Demo SD (importado)');
     const profile = db.getProfile(res.profileId!);
     expect(profile).not.toBeNull();
-    // Trazabilidad sin settings opacos a la vista.
+    // Traceability with no opaque settings in plain sight.
     const pdata = typeof profile!.data === 'string' ? JSON.parse(profile!.data) : profile!.data;
     expect(pdata['x-streamdeck'].sourceName).toBe('Demo SD');
 
@@ -264,15 +264,15 @@ describe('streamdeck: import', () => {
     const root = pages.find((p) => p.is_folder === 0)!;
     const buttons = db.getButtonsByPage(root.id);
     expect(buttons.length).toBe(5);
-    // Nativo con parámetros reales.
+    // Native with real parameters.
     const hotkey = buttons.find((b) => (b.data as any).label === 'Copiar');
     expect((hotkey!.data as any).actions[0]).toEqual({ type: 'hotkey.hotkey', parameters: { keys: 'ctrl+c' } });
-    // Placeholder con nota y settings opacos conservados.
+    // Placeholder with a note and opaque settings preserved.
     const rare = buttons.find((b) => (b.data as any).label === 'Rara');
     expect((rare!.data as any).actions[0].type).toBe('flow.log');
     expect((rare!.data as any)['x-streamdeck'].bucket).toBe('placeholder');
     expect((rare!.data as any)['x-streamdeck'].note).toContain('Rara');
-    // Carpeta → page.page al sub-perfil.
+    // Folder → page.page to the sub-profile.
     const folder = buttons.find((b) => (b.data as any).label === 'Juegos');
     expect((folder!.data as any).actions[0].type).toBe('page.page');
   });

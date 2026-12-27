@@ -58,13 +58,13 @@ describe('render perf (fase A)', () => {
     const wrapper = mount(StageBoard, {
       props: { ...baseProps, displayData, layoutMode: 'classic' },
     })
-    // 2 teclas ocupadas de 15 celdas: ni las vacías ni los ~10 helpers por tecla re-llaman.
+    // 2 busy keys of 15 cells: neither the empty ones nor the ~10 helpers per key re-call.
     expect(displayData).toHaveBeenCalledTimes(2)
-    // Forzar re-render completo: los helpers leen de los Maps, sin re-evaluar.
+    // Forces a full re-render: helpers read from the Maps, no re-evaluation.
     await (wrapper.vm as any).$forceUpdate()
     await nextTick()
     expect(displayData).toHaveBeenCalledTimes(2)
-    // El tick global de 1 s tampoco re-dispara displayData por sí solo.
+    // The global 1 s tick does not re-fire displayData on its own either.
     displayTick.value++
     await nextTick()
     expect(displayData).toHaveBeenCalledTimes(2)
@@ -92,25 +92,25 @@ describe('render perf (fase A)', () => {
         executing: { value: [] },
       })
 
-      // Estática: mismo objeto entre ticks (sin reevaluar).
+      // Static: same object across ticks (no re-evaluation).
       const s1 = engine.resolveDisplay(0)
       displayTick.value++
       const s2 = engine.resolveDisplay(0)
       expect(s2).toBe(s1)
 
-      // Dinámica por var: reacciona al cambio y luego memoiza entre ticks.
+      // Dynamic by var: reacts to the change and then memoizes across ticks.
       setVarValue('contador', 5)
       const d1 = engine.resolveDisplay(1)
       expect(d1.label).toBe('N: 5')
       displayTick.value++
       const d2 = engine.resolveDisplay(1)
       expect(d2).toBe(d1)
-      // Otra var no usada no invalida.
+      // Another unused var does not invalidate.
       setVarValue('modoDirecto', 'noche')
       const d3 = engine.resolveDisplay(1)
       expect(d3).toBe(d1)
 
-      // Looks condicional: cambia con la var observada.
+      // Conditional look: changes with the observed var.
       const l1 = engine.resolveDisplay(2)
       expect(l1.label).toBe('Base')
       setVarValue('contador', 20)
@@ -118,7 +118,7 @@ describe('render perf (fase A)', () => {
       expect(l2.label).toBe('Grande')
       expect(l2).not.toBe(l1)
 
-      // Dependiente del tiempo: el tick sí invalida.
+      // Time-dependent: the tick does invalidate.
       const t1 = engine.resolveDisplay(3)
       displayTick.value++
       const t2 = engine.resolveDisplay(3)

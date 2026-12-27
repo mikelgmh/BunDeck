@@ -27,7 +27,7 @@ describe('useIconSuggest', () => {
     expect(needles).toContain('mic')
     expect(iconMatchesNeedles('MicOff', '', needles)).toBe(true)
     expect(iconMatchesNeedles('Sun', '', needles)).toBe(false)
-    // El literal sigue valiendo.
+    // The literal still holds.
     expect(iconMatchesNeedles('Sun', '', expandIconQuery('sun'))).toBe(true)
     expect(iconMatchesNeedles('Lightbulb', '', expandIconQuery('luz'))).toBe(true)
   })

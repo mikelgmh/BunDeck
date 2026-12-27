@@ -97,7 +97,7 @@ describe('SchemaForm hotkey recorder', () => {
     await flushPromises()
     const start = calls.find((c) => c.url.includes('/hotkey-capture/start'))
     expect(start?.body.session).toBeTruthy()
-    // El daemon difunde el resultado por WS (el launcher ya capturó).
+    // The daemon broadcasts the result over WS (the launcher already captured).
     window.dispatchEvent(
       new CustomEvent('bundeck:hotkey-capture-result', {
         detail: { session: start!.body.session, status: 'captured', combo: 'ctrl+printscreen' },
@@ -117,7 +117,7 @@ describe('SchemaForm hotkey recorder', () => {
         if (String(url).endsWith('/config')) {
           return { ok: true, json: async () => ({ apiPort: 3001 }) }
         }
-        // Daemon viejo / túnel: 501 en start.
+        // Old daemon / tunnel: 501 on start.
         return { ok: false, status: 501, json: async () => ({ success: false }) }
       }),
     )
@@ -127,7 +127,7 @@ describe('SchemaForm hotkey recorder', () => {
     })
     await wrapper.find('[data-cy="sf-hotkey-rec-keys"]').trigger('click')
     await flushPromises()
-    // El grabador local sigue activo y graba.
+    // The local recorder stays active and records.
     window.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'm', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }),
     )

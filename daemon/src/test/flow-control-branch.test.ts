@@ -1,7 +1,7 @@
 /**
- * flow-control-branch.test.ts — acciones estructurales visibles del plugin
- * flow: if-else, wait-until, loop y try-catch (misma semántica que los
- * nodos del motor, ejecutables como acciones sueltas).
+ * flow-control-branch.test.ts — visible structural actions of the flow
+ * plugin: if-else, wait-until, loop and try-catch (same semantics as the
+ * engine nodes, runnable as standalone actions).
  */
 import { describe, it, expect } from 'bun:test'
 import { FlowControlPlugin } from '../plugins/flow-control.plugin'

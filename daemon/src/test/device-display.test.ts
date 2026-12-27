@@ -1,14 +1,14 @@
 /**
- * device-display.test.ts — Brillo por dispositivo + dim + idle.
+ * device-display.test.ts — Per-device brightness + dim + idle.
  *
- * Sin HID ni canvas: la lógica temporal es pura (`device-display.ts`) y el
- * driver se prueba con un `store` en memoria (misma forma que
- * DatabaseService.getSetting/setSetting). Cubre:
- *  1. Claves por dispositivo (dos paths no se pisan).
- *  2. Normalización/clamp + validación del patch del POST.
- *  3. resolvePhase: active → dimmed → idle con 0 = nunca.
- *  4. DeviceIdleTracker: transiciones únicas + wake por actividad.
- *  5. Driver.setDisplaySettings persiste por dispositivo y valida (400-like).
+ * No HID, no canvas: the timing logic is pure (`device-display.ts`) and the
+ * driver is tested with an in-memory `store` (same shape as
+ * DatabaseService.getSetting/setSetting). Covers:
+ *  1. Per-device keys (two paths do not collide).
+ *  2. Normalization/clamp + validation of the POST patch.
+ *  3. resolvePhase: active → dimmed → idle with 0 = never.
+ *  4. DeviceIdleTracker: single transitions + wake on activity.
+ *  5. Driver.setDisplaySettings persists per-device and validates (400-like).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -38,13 +38,13 @@ import {
 import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
 
 beforeAll(async () => {
-  // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
-  // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
+  // bun imports ALL files before running: re-pin the data dir
+  // here (the rest of the suite's pattern) instead of inheriting another file's.
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
 });
 
-// Store en memoria con la forma de DatabaseService (para el driver).
+// In-memory store in the DatabaseService shape (for the driver).
 function memStore(seed: Record<string, string> = {}) {
   const m = new Map(Object.entries(seed));
   return {
@@ -165,11 +165,11 @@ describe('DeviceIdleTracker', () => {
   it('10. transiciones únicas y wake por actividad', () => {
     const tr = new DeviceIdleTracker({ dimAfterSec: 60, idleMinutes: 2, idleAction: 'off' });
     tr.noteActivity(0);
-    expect(tr.poll(59_999)).toBeNull(); // sin cambio
+    expect(tr.poll(59_999)).toBeNull(); // unchanged
     expect(tr.poll(60_000)).toBe('dimmed');
-    expect(tr.poll(61_000)).toBeNull(); // ya dimmed: no repetir
+    expect(tr.poll(61_000)).toBeNull(); // already dimmed: do not repeat
     expect(tr.poll(120_000)).toBe('idle');
-    tr.noteActivity(130_000); // pulsar despierta
+    tr.noteActivity(130_000); // a press wakes it
     expect(tr.currentPhase()).toBe('active');
     expect(tr.poll(130_001)).toBeNull();
   });
@@ -193,7 +193,7 @@ describe('driver.setDisplaySettings (store inyectado, sin HID)', () => {
     );
     expect(s).toMatchObject({ brightness: 60, dimAfterSec: 120, idleMinutes: 5, idleAction: 'dim' });
     expect(store.raw.get(displaySettingKey('test-deck-1', 'brightness'))).toBe('60');
-    // El otro dispositivo sigue con defaults.
+    // The other device keeps its defaults.
     expect(parseDisplaySettings(store.getSetting, 'test-deck-2')).toEqual(DEFAULT_DISPLAY_SETTINGS);
     await expect(
       streamDeckDriver.setDisplaySettings({ brightness: 'mucho' }, 'test-deck-1', store),

@@ -31,10 +31,10 @@ describe('usePressFx', () => {
   it('resetea al cambiar de tecla y al expirar la ventana', () => {
     const fx = createPressFx()
     expect(fx.onPressUp('a')).toBe('click')
-    // Otra tecla: vuelve a empezar en click.
+    // Another key: starts again at click.
     expect(fx.onPressUp('b')).toBe('click')
     expect(fx.onPressUp('b')).toBe('double')
-    // Ventana expirada: resetea.
+    // Expired window: resets.
     vi.advanceTimersByTime(TAP_WINDOW_MS + 50)
     expect(fx.onPressUp('b')).toBe('click')
     fx.destroy()

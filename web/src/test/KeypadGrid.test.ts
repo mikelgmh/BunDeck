@@ -14,8 +14,8 @@ describe('keypad grid libre: claves canónicas de persistencia', () => {
   it('canonicalLayoutKey es id corto en decimal (formato del daemon)', () => {
     expect(canonicalLayoutKey(83)).toBe('83')
     expect(canonicalLayoutKey(98)).toBe('98')
-    // Sin "0x" en mayúsculas: validateKeypadLayout solo acepta
-    // decimal 1..1024 o código canónico.
+    // No uppercase "0x": validateKeypadLayout only accepts
+    // decimal 1..1024 or the canonical code.
     expect(canonicalLayoutKey(83)).not.toMatch(/0x/i)
   })
 })
@@ -70,7 +70,7 @@ describe('keypad grid libre: widgets → layout_map persistible', () => {
     expect(cols).toBe(4)
     expect(rows).toBe(5)
     expect(Object.keys(map)).toHaveLength(17)
-    // Anclas canónicas del 4×5 (0 w=2 salta la 17; + salta la 11; Enter la 19).
+    // Canonical anchors of the 4×5 (0 w=2 skips 17; + skips 11; Enter 19).
     expect(map['83']).toBe(0)
     expect(map['98']).toBe(16)
     expect(map['99']).toBe(18)

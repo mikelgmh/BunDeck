@@ -1,5 +1,5 @@
 /**
- * jobs.test.ts — sistema anti-cuelgue: timeout, latido y cancelación.
+ * jobs.test.ts — anti-hang system: timeout, heartbeat and cancellation.
  */
 import { describe, it, expect } from 'bun:test';
 import { JobManager, spawnJob } from '../jobs/manager';

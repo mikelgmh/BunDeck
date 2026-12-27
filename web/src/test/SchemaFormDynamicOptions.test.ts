@@ -69,7 +69,7 @@ describe('SchemaForm opciones dinámicas (optionsFrom)', () => {
       field: 'entityId'
     })
 
-    // Combobox con buscador + lista lazy (acotada a N visibles).
+    // Combobox with search + lazy list (bounded to N visible).
     const input = wrapper.find('input#sf-entityId')
     expect(input.exists()).toBe(true)
     expect(input.attributes('role')).toBe('combobox')
@@ -79,10 +79,10 @@ describe('SchemaForm opciones dinámicas (optionsFrom)', () => {
     expect(list.exists()).toBe(true)
     const dataOptions = wrapper.findAll('[data-cy="sf-dyn-opt"]')
     expect(dataOptions.map((o) => o.attributes('data-value'))).toEqual(['light.comedor', 'cover.salon'])
-    // Sin paginar con pocas opciones: no hay boton de mostrar mas.
+    // No pagination with few options: no show-more button.
     expect(wrapper.find('[data-cy="sf-dyn-more"]').exists()).toBe(false)
 
-    // Pista con estado y acciones compatibles.
+    // Hint with state and compatible actions.
     expect(wrapper.text()).toContain('estado: on')
     expect(wrapper.text()).toContain('Alternar')
     expect(wrapper.text()).toContain('Leer estado')
@@ -96,7 +96,7 @@ describe('SchemaForm opciones dinámicas (optionsFrom)', () => {
     await flushPromises()
 
     const values = wrapper.find('select#sf-action').findAll('option').map((o) => o.attributes('value'))
-    // Vacío + compatibles de cover; ni set-climate ni read filtrado (read sí es compatible).
+    // Empty + cover-compatible ones; neither set-climate nor filtered read (read IS compatible).
     expect(values).toContain('open')
     expect(values).toContain('toggle')
     expect(values).toContain('read')
@@ -180,14 +180,14 @@ describe('SchemaForm selector lazy (muchas entidades)', () => {
     await input.setValue('luz_1')
     await wrapper.setProps({ modelValue: { entityId: 'luz_1' } })
     await flushPromises()
-    // luz_1, luz_10-19, luz_100-119 = 31 coincidencias, sin paginar.
+    // luz_1, luz_10-19, luz_100-119 = 31 matches, no pagination.
     const shown = wrapper.findAll('[data-cy="sf-dyn-opt"]').map((o) => o.attributes('data-value'))
     expect(shown).toHaveLength(31)
     expect(shown).toContain('light.luz_1')
     expect(shown).toContain('light.luz_119')
     expect(wrapper.find('[data-cy="sf-dyn-more"]').exists()).toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    // Elegir fija el valor y cierra la lista.
+    // Choosing pins the value and closes the list.
     await wrapper.findAll('[data-cy="sf-dyn-opt"]')[0].trigger('click')
     const emitted = wrapper.emitted('update:modelValue') ?? []
     expect(emitted.at(-1)?.[0]).toMatchObject({ entityId: 'light.luz_1' })
@@ -300,7 +300,7 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
 
   it('sensor: dominio conocido sin campos oculta los condicionales', () => {
     const w = mount(SchemaForm, { props: haProps('sensor.temperatura') })
-    // Ningun condicional visible, pero entidad/accion si.
+    // No visible conditional, but entity/action yes.
     expect(w.find('input#sf-brightness').exists()).toBe(false)
     expect(w.find('input#sf-position').exists()).toBe(false)
     expect(w.find('select#sf-hvacMode').exists()).toBe(false)
@@ -353,8 +353,8 @@ describe('SchemaForm visibilidad condicional por dominio', () => {
     })
     await flushPromises()
     const values = w.find('select#sf-action').findAll('option').map((o) => o.attributes('value'))
-    // Sin lista remota: fallback por dominio (button = press/read). `toggle`
-    // se conserva por ser el valor actual, pero on/off/open desaparecen.
+    // No remote list: domain fallback (button = press/read). `toggle`
+    // is kept as the current value, but on/off/open disappear.
     expect(values).toContain('read')
     expect(values).toContain('toggle')
     expect(values).not.toContain('on')
@@ -412,7 +412,7 @@ describe('SchemaForm selector rendimiento (3000 entidades)', () => {
     const wrapper = mount(SchemaForm, { props: { ...dynProps, modelValue: { entityId: '' } } })
     await flushPromises()
     await wrapper.find('input#sf-entityId').trigger('focus')
-    // ANTES (datalist): 3000 nodos. AHORA: 50 como maximo.
+    // BEFORE (datalist): 3000 nodes. NOW: 50 at most.
     expect(wrapper.findAll('[data-cy="sf-dyn-opt"]')).toHaveLength(50)
     const t0 = performance.now()
     await wrapper.find('input#sf-entityId').setValue('luz_2999')

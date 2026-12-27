@@ -1,9 +1,9 @@
 /**
- * press-tracker.test.ts — Temporizado compartido down/up → short/long/double.
+ * press-tracker.test.ts — Shared down/up timing → short/long/double.
  *
- * Misma semántica que el driver StreamDeck original (ver streamdeck-driver):
- * long al cumplirse el umbral, double con gap corto, short retrasado solo
- * cuando la tecla distingue double. Reloj y timers inyectados (determinista).
+ * Same semantics as the original StreamDeck driver (see streamdeck-driver):
+ * long at the threshold, double on a short gap, delayed short only
+ * when the key distinguishes double. Injected clock and timers (deterministic).
  */
 import { describe, it, expect } from 'bun:test';
 import { PressTracker, type PressOutcome } from '../flow/press-tracker';
@@ -87,10 +87,10 @@ describe('PressTracker', () => {
   it('double con gap corto cancela el short pendiente de la primera', () => {
     const { tracker, clock } = makeTracker(new Set(['a']));
     tracker.down('a');
-    tracker.up('a'); // arma short retrasado
+    tracker.up('a'); // arms the delayed short
     expect(clock.fired).toEqual([]);
     clock.advance(100);
-    tracker.down('a'); // segunda: cancela el pendiente
+    tracker.down('a'); // second: cancels the pending one
     tracker.up('a');
     expect(clock.fired).toEqual([{ key: 'a', type: 'double' }]);
   });
@@ -99,9 +99,9 @@ describe('PressTracker', () => {
     const { tracker, clock } = makeTracker(new Set(['a']));
     tracker.down('a');
     tracker.up('a');
-    clock.advance(350); // se cumple el retraso → short de la primera
+    clock.advance(350); // the delay elapses → the first one's short
     expect(clock.fired).toEqual([{ key: 'a', type: 'short' }]);
-    clock.advance(100); // gap desde el último up > 350
+    clock.advance(100); // gap since the last up > 350
     tracker.down('a');
     tracker.up('a');
     clock.advance(350);
@@ -132,8 +132,8 @@ describe('PressTracker', () => {
     expect(clock.fired).toEqual([{ key: 'a', type: 'long' }]);
   });
 
-  // ---- Modo triple (item 232, pulsación de encoder): solo con hasTriple.
-  // Sin hasTriple, todo lo anterior se comporta igual que siempre. ----
+  // ---- Triple mode (item 232, encoder press): only with hasTriple.
+  // Without hasTriple, everything above behaves exactly as before. ----
 
   it('triple: tres toques cortos seguidos disparan solo triple', () => {
     const { tracker, clock } = makeTracker(new Set(['a']), { tripleKeys: new Set(['a']) });
@@ -169,11 +169,11 @@ describe('PressTracker', () => {
     tracker.down('a'); tracker.up('a');
     clock.advance(50);
     tracker.down('a');
-    clock.advance(500); // long con el dial pulsado
+    clock.advance(500); // long with the dial pressed
     tracker.up('a');
     clock.advance(1000);
     expect(clock.fired).toEqual([{ key: 'a', type: 'long' }]);
-    // La secuencia siguiente empieza de cero (short, no double/triple).
+    // The next sequence starts from zero (short, not double/triple).
     tracker.down('a'); tracker.up('a');
     clock.advance(350);
     expect(clock.fired).toEqual([

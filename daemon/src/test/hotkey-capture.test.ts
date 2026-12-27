@@ -1,10 +1,10 @@
 /**
- * hotkey-capture.test.ts — sesiones de grabación global de atajos:
- *  - start crea sesión + difunde hotkey.capture-requested (topic hotkey)
- *  - segunda start en curso → 409
- *  - result con combo → captured + difunde hotkey.capture-result
- *  - cancel → cancelled + difunde; result desconocido → 404
- *  - timeout: sesión expirada pasa a timeout al consultarla
+ * hotkey-capture.test.ts — global shortcut recording sessions:
+ *  - start creates a session + broadcasts hotkey.capture-requested (topic hotkey)
+ *  - a second start while one is running → 409
+ *  - result with a combo → captured + broadcasts hotkey.capture-result
+ *  - cancel → cancelled + broadcasts; unknown result → 404
+ *  - timeout: an expired session flips to timeout when queried
  */
 import { describe, it, expect } from 'bun:test';
 import { handleHotkeyCapture } from '../api/hotkey-capture';
@@ -51,7 +51,7 @@ describe('POST /api/v1/hotkey-capture/start', () => {
     expect(req).toBeDefined();
     expect(req.topic).toBe('hotkey');
     expect(req.payload.session).toBe('test-1');
-    // Limpieza: cancelar para no dejar la sesión pendiente.
+    // Cleanup: cancel so no pending session is left behind.
     await handleHotkeyCapture(
       post('/api/v1/hotkey-capture/cancel', { session: 'test-1' }),
       ctx('/api/v1/hotkey-capture/cancel', 'POST'),
@@ -109,8 +109,8 @@ describe('GET /api/v1/hotkey-capture/result', () => {
       post('/api/v1/hotkey-capture/start', { session: 'test-exp', timeoutMs: 1000 }),
       ctx('/api/v1/hotkey-capture/start', 'POST'),
     );
-    // Forzar expiración sin esperar: timeout mínimo es 1000 ms; el sweep
-    // usa Date.now, así que basta con consultar tras el mínimo real.
+    // Forcing expiry without waiting: the minimum timeout is 1000 ms; the sweep
+    // uses Date.now, so querying after the real minimum suffices.
     await new Promise((r) => setTimeout(r, 1100));
     const getUrl = new URL('http://localhost:3001/api/v1/hotkey-capture/result?session=test-exp');
     const res = await handleHotkeyCapture(

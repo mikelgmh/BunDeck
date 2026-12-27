@@ -1,13 +1,13 @@
 /**
- * streamdeck-autostart-retry.test.ts — retry de detección en autostart Windows.
+ * streamdeck-autostart-retry.test.ts — detection retry on Windows autostart.
  *
- * Cubre el fix del fallo "Elgato abierto / USB no listo => desconectado
- * para siempre":
- * - `hwBootDelayMs` / `hwRetryDelayMsForAttempt` (server.ts): secuencia
- *   0/5s/15s/30s y luego 60s indefinido + overrides por env.
- * - `resetElgatoCache` (driver): el fallo de load no es permanente;
- *   `connect()` y `tryReconnectIfNeeded()` reintentan el load real y
- *   nunca lanzan sin HW.
+ * Covers the fix for the "Elgato open / USB not ready => disconnected
+ * forever" failure:
+ * - `hwBootDelayMs` / `hwRetryDelayMsForAttempt` (server.ts): the
+ *   0/5s/15s/30s sequence and then an indefinite 60s + env overrides.
+ * - `resetElgatoCache` (driver): a load failure is not permanent;
+ *   `connect()` and `tryReconnectIfNeeded()` retry the real load and
+ *   never throw with no HW.
  */
 import { describe, it, expect } from 'bun:test';
 import { hwBootDelayMs, hwRetryDelayMsForAttempt } from '../server';
@@ -32,7 +32,7 @@ describe('hw retry schedule (server)', () => {
     const env = { BUNDECK_HW_RETRY_DELAY_MS: '7000' } as NodeJS.ProcessEnv;
     expect(hwRetryDelayMsForAttempt(1, env)).toBe(7_000);
     expect(hwRetryDelayMsForAttempt(9, env)).toBe(7_000);
-    // Por debajo del mínimo se ignora (no quemar el loop).
+    // Below the minimum it is ignored (do not burn the loop).
     const tiny = { BUNDECK_HW_RETRY_DELAY_MS: '100' } as NodeJS.ProcessEnv;
     expect(hwRetryDelayMsForAttempt(2, tiny)).toBe(5_000);
   });
@@ -56,12 +56,12 @@ describe('elgato cache reset (driver)', () => {
     resetElgatoCache();
     const devices = await streamDeckDriver.listDevices();
     expect(Array.isArray(devices)).toBe(true);
-    // En CI no hay StreamDeck físico: connect debe ser false, no throw.
-    // Si hubiera HW real, el test seguiría siendo válido (true booleano).
+    // In CI there is no physical StreamDeck: connect must be false, not throw.
+    // With real HW the test would still hold (boolean true).
     const ok = await streamDeckDriver.connect();
     expect(typeof ok).toBe('boolean');
     if (!ok) {
-      // Sin conexión el reintento condicional tampoco lanza.
+      // With no connection the conditional retry does not throw either.
       const again = await streamDeckDriver.tryReconnectIfNeeded();
       expect(again).toBe(false);
     } else {
@@ -71,8 +71,8 @@ describe('elgato cache reset (driver)', () => {
   }, 30_000);
 
   it('tryReconnectIfNeeded conectado devuelve true sin tocar el HID', async () => {
-    // Sin HW no se puede forzar isConnected=true sin mocks; al menos
-    // verifica que el método existe y respeta el estado actual.
+    // With no HW isConnected=true cannot be forced without mocks; at least
+    // verify the method exists and respects the current state.
     const before = streamDeckDriver.isConnected();
     const res = await streamDeckDriver.tryReconnectIfNeeded();
     expect(typeof res).toBe('boolean');

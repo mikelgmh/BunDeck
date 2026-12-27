@@ -1,10 +1,10 @@
 /**
- * profile-switch-assignments.test.ts — al cambiar de perfil, cada
- * dispositivo debe saltar a SU página asignada en el perfil nuevo
- * (no todos a la primera página del perfil).
+ * profile-switch-assignments.test.ts — when switching profiles, each
+ * device must jump to ITS assigned page in the new profile
+ * (not all to the profile's first page).
  *
- * Sin sockets reales: WebSocketManager sin Bun.serve (Object.create +
- * campos internos) y WS falsos que capturan envíos.
+ * No real sockets: WebSocketManager without Bun.serve (Object.create +
+ * internal fields) and fake WS sockets capturing sends.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ beforeAll(async () => {
   for (const d of ['dev-1', 'dev-2']) {
     try {
       db.createDevice({ id: d, name: d, kind: 'browser', model: null, cols: null, rows: null, hw_path: null });
-    } catch { /* ya existe */ }
+    } catch { /* already exists */ }
   }
   db.setAssignment(P.a, 'dev-1', PG.a1);
   db.setAssignment(P.a, 'dev-2', PG.a2);
@@ -55,7 +55,7 @@ beforeAll(async () => {
   db.setCurrentPage(PG.a1);
 });
 
-// ---------- helpers sin red ----------
+// ---------- network-free helpers ----------
 
 function makeManager(): WebSocketManager {
   const mgr = Object.create(WebSocketManager.prototype) as WebSocketManager;
@@ -120,19 +120,19 @@ describe('profile-switch: reasignación por dispositivo', () => {
     const res = mgr.navigateProfileTo({ profileId: P.b, originDeviceId: null, targets: { kind: 'all' } });
     expect(res.ok).toBe(true);
 
-    // Estado en memoria por dispositivo
+    // In-memory state per device
     expect((mgr as any).clients.get('c-1').profileId).toBe(P.b);
     expect((mgr as any).clients.get('c-1').pageId).toBe(PG.b1);
     expect((mgr as any).clients.get('c-2').profileId).toBe(P.b);
     expect((mgr as any).clients.get('c-2').pageId).toBe(PG.b2);
 
-    // Estado persistido (reconexión / sesiones)
+    // Persisted state (reconnection / sessions)
     expect(db.getDeviceSession('dev-1')?.page_id).toBe(PG.b1);
     expect(db.getDeviceSession('dev-2')?.page_id).toBe(PG.b2);
     expect(db.getDeviceSession('dev-1')?.profile_id).toBe(P.b);
     expect(db.getDeviceSession('dev-2')?.profile_id).toBe(P.b);
 
-    // Cada dispositivo recibe su propia navegación dirigida
+    // Each device receives its own targeted navigation
     const n1 = lastOfType(c1.inbox, 'profile.navigate');
     const n2 = lastOfType(c2.inbox, 'profile.navigate');
     expect(n1?.payload.profileId).toBe(P.b);
@@ -142,7 +142,7 @@ describe('profile-switch: reasignación por dispositivo', () => {
     expect(n2?.payload.pageId).toBe(PG.b2);
     expect(n2?.payload.targetDeviceId).toBe('dev-2');
 
-    // El global avanza al perfil nuevo
+    // The global one advances to the new profile
     expect(db.getSetting('current.profile_id')).toBe(P.b);
   });
 
@@ -153,13 +153,13 @@ describe('profile-switch: reasignación por dispositivo', () => {
       const c1 = addClient(mgr, { clientId: 'c-f1', deviceId: 'dev-1', profileId: P.a, pageId: PG.a1 });
       const c2 = addClient(mgr, { clientId: 'c-f2', deviceId: 'dev-2', profileId: P.a, pageId: PG.a2 });
 
-      // dev-1 asignado a b2 (no a la primera) para distinguir fallback de asignación
+      // dev-1 assigned to b2 (not the first) to tell assignment from fallback apart
       db.setAssignment(P.b, 'dev-1', PG.b2);
       try {
         const res = mgr.navigateProfileTo({ profileId: P.b, originDeviceId: null, targets: { kind: 'all' } });
         expect(res.ok).toBe(true);
         expect((mgr as any).clients.get('c-f1').pageId).toBe(PG.b2);
-        expect((mgr as any).clients.get('c-f2').pageId).toBe(PG.b1); // fallback: primera
+        expect((mgr as any).clients.get('c-f2').pageId).toBe(PG.b1); // fallback: first
         expect(lastOfType(c1.inbox, 'profile.navigate')?.payload.pageId).toBe(PG.b2);
         expect(lastOfType(c2.inbox, 'profile.navigate')?.payload.pageId).toBe(PG.b1);
         expect(db.getDeviceSession('dev-2')?.page_id).toBe(PG.b1);

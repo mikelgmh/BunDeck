@@ -1,6 +1,6 @@
 ﻿/**
- * plugin-settings.test.ts — ajustes generales por plugin (menú ⋯):
- * get/save con validación contra settingsSchema + fallback en handlers.
+ * plugin-settings.test.ts — per-plugin general settings (⋯ menu):
+ * get/save with validation against settingsSchema + handler fallback.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -50,7 +50,7 @@ describe('Ajustes por plugin', () => {
     });
     expect(values.baseUrl).toBe('http://homeassistant.local:8123');
     expect(db.getSetting('plugin.homeassistant.token')).toBe('secreto');
-    // Vacío elimina la clave
+    // Empty deletes the key
     loader.savePluginSettings('homeassistant', { token: '' });
     expect(db.getSetting('plugin.homeassistant.token')).toBeNull();
   });
@@ -64,8 +64,8 @@ describe('Ajustes por plugin', () => {
 
   it('los handlers usan los ajustes como fallback (spotify sin token en params)', async () => {
     loader.savePluginSettings('spotify', { token: 'tok-ajustes' });
-    // Sin red real: el handler debe intentar con el token de ajustes y fallar
-    // por conexión, NO por "falta token".
+    // No real network: the handler must try with the settings token and fail
+    // on connection, NOT on a "missing token".
     const res = await runner.executeAction(
       { type: 'spotify.like', parameters: {} },
       { timestamp: Date.now() }

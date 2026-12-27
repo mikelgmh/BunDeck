@@ -27,10 +27,10 @@ describe('KioskConnDialog', () => {
     expect(wrapper.find('[data-cy="kiosk-conn-state"]').text()).toContain('P2P')
     const rows = wrapper.findAll('[data-cy="kiosk-conn-entry"]')
     expect(rows).toHaveLength(2)
-    // t está mockeado como identidad: se assertan CLAVES, no literales.
+    // t is mocked as identity: KEYS are asserted, not literals.
     expect(rows[0].find('span').text()).toBe('bd.kioskLogLanOk')
     expect(rows[1].find('span').text()).toBe('bd.kioskLogRtcFallback')
-    // Cada fila lleva su hora.
+    // Each row carries its time.
     expect(rows[0].find('time').text().length).toBeGreaterThan(0)
     wrapper.unmount()
   })

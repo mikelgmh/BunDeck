@@ -1,9 +1,9 @@
 /**
- * Modo mantenimiento en executeButtonFlow (button-disabled).
+ * Maintenance mode in executeButtonFlow (button-disabled).
  *
- * Una tecla con `data.disabled === true` no ejecuta nada (ni acciones ni
- * reglas) ni escribe press logs: es un dry-run reversible sin borrar la
- * tecla. La UI la atenúa y el llamante distingue por `disabled: true`.
+ * A key with `data.disabled === true` runs nothing (neither actions nor
+ * rules) and writes no press logs: a reversible dry-run that keeps the
+ * key. The UI dims it and the caller distinguishes via `disabled: true`.
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 

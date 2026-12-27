@@ -1,6 +1,6 @@
 /**
- * key-display.test.ts — apariencia efectiva de tecla para el HW.
- * Sin DB real: se usa env construido a mano (baseEnv) para looks/vars.
+ * key-display.test.ts — effective key appearance for the HW.
+ * No real DB: a hand-built env (baseEnv) is used for looks/vars.
  */
 import { describe, it, expect } from 'bun:test';
 import { baseEnv } from '../variables/expressions';

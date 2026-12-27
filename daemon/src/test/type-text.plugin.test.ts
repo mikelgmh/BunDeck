@@ -66,7 +66,7 @@ describe('TypeTextPlugin', () => {
     })
 
     it('propaga el fallo del backend nativo', async () => {
-        if (process.platform === 'linux') return // linux intenta ydotool como fallback
+        if (process.platform === 'linux') return // linux tries ydotool as a fallback
         const { plugin } = makePlugin()
         const seen: Array<{ cmd: string[] }> = []
         stubSpawnOk(seen, 1, 'boom')

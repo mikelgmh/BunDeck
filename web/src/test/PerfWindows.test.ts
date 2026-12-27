@@ -19,7 +19,7 @@ const bulk = (n: number) => [
 describe('ActionsPanel: ventana progresiva past 50', () => {
   it('muestra 50 y “mostrar todo” con el resto', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins: bulk(60) } })
-    // 3 locales + 60 = 63; ventana de 50.
+    // 3 locals + 60 = 63; window of 50.
     expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(50)
     const more = wrapper.find('[data-cy="bd-actions-show-all"]')
     expect(more.exists()).toBe(true)

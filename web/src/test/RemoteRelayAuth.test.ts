@@ -68,7 +68,7 @@ function makeStatus(opts: StatusOpts = {}) {
     },
   }
   if (opts.tunnel === null) {
-    // Sin campo túnel (daemon antiguo).
+    // No tunnel field (old daemon).
   } else {
     status.tunnel = { status: opts.tunnel ?? 'disconnected' }
   }
@@ -119,7 +119,7 @@ describe('relay auth: helpers', () => {
     expect(resolveRelayCause({ auth: 'rate-limited' }, 'connected', true)).toBe('rate-limited')
     expect(resolveRelayCause({ auth: 'unsupported' }, 'connected', true)).toBe('unsupported')
     expect(resolveRelayCause({ auth: 'unreachable' }, 'connected', true)).toBe('unreachable')
-    // auth desconocido (daemon futuro) → caída genérica, nunca null.
+    // Unknown auth (future daemon) → generic drop, never null.
     expect(resolveRelayCause({ auth: 'quic-only' }, 'connected', true)).toBe('unreachable')
   })
 
@@ -129,7 +129,7 @@ describe('relay auth: helpers', () => {
     expect(resolveRelayCause({}, 'disconnected', true)).toBe('unreachable')
     expect(resolveRelayCause({}, 'connected', true)).toBeNull()
     expect(resolveRelayCause(null, 'disconnected', true)).toBe('unreachable')
-    // Sin UI habilitada no hay aviso de túnel.
+    // With the UI not enabled there is no tunnel notice.
     expect(resolveRelayCause({}, 'disconnected', false)).toBeNull()
     expect(resolveRelayCause({}, undefined, true)).toBeNull()
   })
@@ -164,7 +164,7 @@ describe('relay auth: acciones del composable', () => {
     const post = calls.find((c) => c.url.includes('/remote/relay-rotate'))
     expect(post).toBeTruthy()
     expect(post!.init?.method).toBe('POST')
-    // El cuerpo no lleva ningún token: solo dispara la rotación en el daemon.
+    // The body carries no token at all: it only triggers the rotation daemon-side.
     expect(String(post!.init?.body ?? '{}')).not.toMatch(/token|secret/i)
     expect(calls.some((c) => c.url.includes('/remote/status'))).toBe(true)
   })
@@ -193,7 +193,7 @@ describe('RemotePane: aviso por causa + estado del vínculo', () => {
     vi.stubGlobal('fetch', fn)
     const wrapper = mount(RemotePane)
     await flushPromises()
-    // Contenedor legacy preservado (compat con tests/antiguos selectores).
+    // Preserved legacy container (compat with old tests/selectors).
     expect(wrapper.find('[data-cy="remote-ui-tunnel"]').exists()).toBe(true)
     const cause = wrapper.find(`[data-cy="${causeCy}"]`)
     expect(cause.exists()).toBe(true)
@@ -214,7 +214,7 @@ describe('RemotePane: aviso por causa + estado del vínculo', () => {
     await btn.trigger('click')
     await flushPromises()
     expect(calls.filter((c) => c.url.includes('/remote/status')).length).toBeGreaterThan(before)
-    // Nunca se renderiza un token.
+    // A token is never rendered.
     expect(wrapper.text()).not.toMatch(/token|secret/i)
     wrapper.unmount()
   })

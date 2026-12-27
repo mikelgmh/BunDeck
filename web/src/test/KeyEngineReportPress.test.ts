@@ -38,7 +38,7 @@ describe('useKeyEngine reportPress (baliza local.*)', () => {
     expect(reported).toHaveLength(1)
     expect(reported[0].actionType).toBe('local.toast')
     expect(reported[0].success).toBe(true)
-    // pressType canónico para el daemon (nunca 'press' legado).
+    // canonical pressType for the daemon (never the legacy 'press').
     expect(reported[0].ctx.pressType).toBe('short')
     expect(reported[0].ctx.buttonId).toBe('b0')
   })

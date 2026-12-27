@@ -1,16 +1,16 @@
 /**
- * free-mode-buttons.test.ts — modo libre: CRUD de widgets por HTTP.
+ * free-mode-buttons.test.ts — free mode: widget CRUD over HTTP.
  *
- * Regresiones del modo libre:
- *  1. PUT de geometría a un id desconocido (p. ej. nodos fantasma de
- *     GridStack con sufijo `_1` tras duplicados/optimistas, o ecos tardíos
- *     tras borrar) devolvía 500 `Internal server error` y rompía el flujo
- *     de edición. Ahora devuelve 404 con el motivo.
- *  2. Crear widget libre (POST con x/y/w/h) + redimensionar/mover (PUT) +
- *     añadir la acción `audio-mixer.volume-control` persiste todo.
- *  3. La geometría inválida (w=99) se rechaza con 400, no se persiste.
+ * Free-mode regressions:
+ *  1. A geometry PUT to an unknown id (e.g. GridStack ghost nodes
+ *     with the `_1` suffix after duplicates/optimistic writes, or late echoes
+ *     after deletion) returned a 500 `Internal server error` and broke the
+ *     editing flow. It now returns 404 with the reason.
+ *  2. Creating a free widget (POST with x/y/w/h) + resizing/moving (PUT) +
+ *     adding the `audio-mixer.volume-control` action persists everything.
+ *  3. Invalid geometry (w=99) is rejected with 400, not persisted.
  *
- * Hermético: DB real en tmp + perfil/página propios.
+ * Hermetic: real DB in tmp + its own profile/page.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ async function api(method: string, url: string, body?: unknown) {
   const services: any = { wsManager: noopWs, pluginLoader: loader, actionRunner: runner, windowWatcher: {} };
   const res = await setupAPIRoutes(req(method, url, body), services);
   let json: any = null;
-  try { json = await res.json(); } catch { /* sin cuerpo */ }
+  try { json = await res.json(); } catch { /* no body */ }
   return { status: res.status, json };
 }
 

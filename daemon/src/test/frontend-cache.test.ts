@@ -1,10 +1,10 @@
 /**
- * frontend-cache.test.ts — la UI servida (tunel y embebida) no deja al movil
- * en una version vieja:
+ * frontend-cache.test.ts — the served UI (tunneled and embedded) does not leave the phone
+ * on an old version:
  * - `webDistCacheHeaders`: HTML -> no-store, `/_astro/*` -> immutable.
- * - DEV_MODE: `maybeRebuildWebDist` reconstruye el build en segundo plano
- *   cuando `web/src` es mas nuevo que `web/dist` (una vez por minuto, sin
- *   solapar); sin DEV no hace nada.
+ * - DEV_MODE: `maybeRebuildWebDist` rebuilds the build in the background
+ *   when `web/src` is newer than `web/dist` (once a minute, no
+ *   overlap); without DEV it does nothing.
  */
 import { describe, expect, test, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, statSync, rmSync } from 'node:fs';
@@ -47,7 +47,7 @@ function isolateDb() {
   process.env.BUNDECK_DATA_DIR = mkdtempSync(join(tmpdir(), 'ld-frontend-cache-'));
 }
 
-/** web/ falso con src nuevo y dist viejo (o ausente). */
+/** Fake web/ with a new src and an old (or missing) dist. */
 function fakeWebRoot(opts: { srcNewer: boolean; withDist: boolean }) {
   const root = mkdtempSync(join(tmpdir(), 'ld-fake-web-'));
   const src = join(root, 'src');
@@ -62,7 +62,7 @@ function fakeWebRoot(opts: { srcNewer: boolean; withDist: boolean }) {
   }
   const now = Date.now() / 1000;
   if (opts.withDist) {
-    // dist viejo, src nuevo (o al reves segun el caso).
+    // old dist, new src (or the reverse, depending on the case).
     utimesSync(distIndex as string, now - 100, now - 100);
     utimesSync(join(src, 'App.vue'), opts.srcNewer ? now : now - 200, opts.srcNewer ? now : now - 200);
   } else {
@@ -111,9 +111,9 @@ describe('resolveWebDistCandidates', () => {
   });
 
   test('instalación gestionada: versions/<activa>/web-dist va primero (shim en raíz)', () => {
-    // Regresión: con el shim estable el exe corre desde la raíz y `web-dist`
-    // ya no está junto a él; sin este candidato el panel caía a la página
-    // de diagnóstico tras actualizar.
+    // Regression: with the stable shim the exe runs from the root and `web-dist`
+    // is no longer next to it; without this candidate the panel fell to the
+    // diagnostics page after updating.
     delete process.env.DEV_MODE;
     const root = mkdtempSync(join(tmpdir(), 'ld-managed-webdist-'));
     const dist = join(root, 'versions', '7.7.7', 'web-dist');
@@ -174,9 +174,9 @@ describe('webDistStale', () => {
 
 describe('resolveWebSrcCandidates (REGRESIÓN: servía UI obsoleta por relay)', () => {
   test('al menos un candidato existe en el layout real del repo', async () => {
-    // El bug: el relativo usaba `../..` desde daemon/src/http/ y apuntaba a
-    // `daemon/web/src` (inexistente); ni el watcher ni el rebuild encontraban
-    // web/src, el túnel servía web/dist obsoleto y el móvil no veía cambios.
+    // The bug: the relative path used `../..` from daemon/src/http/ and pointed at
+    // `daemon/web/src` (nonexistent); neither the watcher nor the rebuild found
+    // web/src, the tunnel served a stale web/dist and the phone saw no changes.
     const { resolveWebSrcCandidates } = await import('../http/static');
     const found = resolveWebSrcCandidates().filter((d) => {
       try {
@@ -190,7 +190,7 @@ describe('resolveWebSrcCandidates (REGRESIÓN: servía UI obsoleta por relay)', 
 
   test('el candidato relativo llega a web/src del repo (tres niveles)', async () => {
     const { resolveWebSrcCandidates } = await import('../http/static');
-    // import.meta.dir = daemon/src/http → raíz del repo = tres niveles.
+    // import.meta.dir = daemon/src/http → repo root = three levels up.
     const rel = resolveWebSrcCandidates()[1].replace(/\\/g, '/');
     expect(rel).toMatch(/web\/src$/);
     expect(statSync(resolveWebSrcCandidates()[1]).isDirectory()).toBe(true);
@@ -207,19 +207,19 @@ describe('maybeRebuildWebDist', () => {
   });
 
   test('dispara el build cuando el repo esta obsoleto (usa web/ real)', async () => {
-    // El repo de trabajo tiene src mas nuevo que dist tras editar: con
-    // intervenir el spawn basta para probar el cableado sin compilar.
+    // The working repo has a newer src than dist after editing: with
+    // stubbing the spawn it suffices to prove the wiring without compiling.
     process.env.DEV_MODE = 'true';
     isolateDb();
     let built = '';
     const real = await maybeRebuildWebDist({
       spawnFn: (webDir: string) => { built = webDir; },
     });
-    // El resultado depende del estado del repo (puede estar al dia si se
-    // acaba de compilar): lo importante es que no lanza y no falla.
+    // The result depends on repo state (may be up to date if it was just
+    // compiled): what matters is that it does not throw and does not fail.
     expect(typeof real).toBe('boolean');
     if (real) expect(built).toContain('web');
-    // Segunda llamada seguida no relanza (single-flight o intervalo).
+    // Second call in a row does not relaunch (single-flight or interval).
     const again = await maybeRebuildWebDist({ spawnFn: () => { throw new Error('no debe relanzar'); } });
     expect(again).toBe(false);
   });
@@ -228,18 +228,18 @@ describe('maybeRebuildWebDist', () => {
     process.env.DEV_MODE = 'true';
     isolateDb();
     const t0 = Date.now();
-    // Fuerza lastTrigger reciente: primer intento con spawn que falla deja
-    // lastTrigger = t0 y running = false; el segundo cae por intervalo.
+    // Forces a recent lastTrigger: first attempt with a failing spawn leaves
+    // lastTrigger = t0 and running = false; the second one drops on the interval.
     const first = await maybeRebuildWebDist({
       nowMs: t0,
       spawnFn: () => { throw new Error('fallo simulado'); },
     });
-    // Si el repo esta al dia, first es false y no hay nada que comprobar.
+    // If the repo is up to date, first is false and there is nothing to check.
     if (first) {
       const second = await maybeRebuildWebDist({ nowMs: t0 + 1000, spawnFn: () => {} });
       expect(second).toBe(false);
       const later = await maybeRebuildWebDist({ nowMs: t0 + 61_000, spawnFn: () => {} });
-      // running sigue false y ya paso el intervalo: solo depende de staleness.
+      // running stays false and the interval already passed: it only depends on staleness.
       expect(typeof later).toBe('boolean');
     }
   });
@@ -283,17 +283,17 @@ describe('startWebDistWatcher', () => {
     const src = join(root, 'src');
     mkdirSync(src, { recursive: true });
     writeFileSync(join(src, 'a.vue'), 'x');
-    // Sin dist junto al src inyectado -> obsoleto -> el arranque ya dispara.
+    // No dist next to the injected src -> stale -> startup already fires.
     const calls: string[] = [];
     startWebDistWatcher({ debounceMs: 40, spawnFn: (w) => { calls.push(w); }, srcDir: src });
-    // Segundo arranque es no-op (mismo watcher).
+    // Second startup is a no-op (same watcher).
     startWebDistWatcher({
       debounceMs: 40,
       spawnFn: () => { throw new Error('watcher duplicado'); },
       srcDir: src,
     });
     expect(calls).toEqual([root]);
-    // Cambio real: resetea el throttle, espera al watcher y deja que el debounce dispare.
+    // Real change: resets the throttle, waits for the watcher and lets the debounce fire.
     __resetWebDistRebuildForTests();
     calls.length = 0;
     await new Promise((r) => setTimeout(r, 300));

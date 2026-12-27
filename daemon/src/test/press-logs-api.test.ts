@@ -1,11 +1,11 @@
 /**
- * press-logs-api.test.ts — escritura desde executeButtonFlow + endpoints HTTP.
+ * press-logs-api.test.ts — writing from executeButtonFlow + HTTP endpoints.
  *
- * Cubre: executeButtonFlow con 2 acciones (una falla) → 2 filas con mismo
- * runId + deviceId/deviceName + success/error + duration; respeto de empty,
- * quiet y logs.press_enabled; GET con filtros y validaciones 400; DELETE.
+ * Covers: executeButtonFlow with 2 actions (one fails) → 2 rows with the same
+ * runId + deviceId/deviceName + success/error + duration; respect for empty,
+ * quiet and logs.press_enabled; GET with filters and 400 validations; DELETE.
  *
- * Patrón: tmpdir + BUNDECK_DATA_DIR=TMP antes de importar db.
+ * Pattern: tmpdir + BUNDECK_DATA_DIR=TMP before importing db.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, mock } from 'bun:test';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
@@ -49,7 +49,7 @@ beforeAll(async () => {
   db.createPage({ id: 'page1', profile_id: 'prof1', name: 'Principal', order_idx: 0, is_folder: 0, data: {} } as any);
   try {
     db.createDevice({ id: 'dev1', name: 'Deck Mini', kind: 'deck', model: 'mini', cols: null, rows: null, hw_path: null } as any);
-  } catch { /* ya existe en re-runs del fichero */ }
+  } catch { /* already exists on file re-runs */ }
 });
 
 afterAll(() => {
@@ -93,25 +93,25 @@ describe('executeButtonFlow escribe press logs', () => {
     const { items, total } = db.listPressLogs({ buttonId: 'btn1' });
     expect(total).toBe(2);
     expect(items).toHaveLength(2);
-    // Mismo runId de pulsación
+    // Same press runId
     expect(items[0].runId).toBe(res.runId);
     expect(items[1].runId).toBe(res.runId);
-    // Dispositivo resuelto (id + nombre)
+    // Resolved device (id + name)
     expect(items[0].deviceId).toBe('dev1');
     expect(items[0].deviceName).toBe('Deck Mini');
-    // Éxito / fallo por acción
+    // Success / failure per action
     const byType = Object.fromEntries(items.map((r) => [r.actionType, r]));
     expect(byType['test.echo'].success).toBe(true);
     expect(byType['test.fail'].success).toBe(false);
     expect(byType['test.fail'].error).toContain('boom programado');
-    // Duración presente
+    // Duration present
     expect(typeof byType['test.echo'].durationMs).toBe('number');
     expect(byType['test.echo'].durationMs).toBeGreaterThanOrEqual(0);
-    // profileId resuelto vía la página; position del botón
+    // profileId resolved via the page; button position
     expect(byType['test.echo'].profileId).toBe('prof1');
     expect(byType['test.echo'].position).toBe(4);
     expect(byType['test.echo'].pressType).toBe('short');
-    // actionIndex secuencial
+    // sequential actionIndex
     expect(items.map((r) => r.actionIndex).sort()).toEqual([0, 1]);
   });
 
@@ -165,7 +165,7 @@ describe('GET press logs (API)', () => {
     expect(page.total).toBe(2);
     expect(page.items).toHaveLength(1);
 
-    // Botón inexistente (borrado): 200 con items vacíos, no 404
+    // Missing button (deleted): 200 with empty items, not 404
     const gone = await callPressLogs('GET', '/api/v1/buttons/no-existe/logs');
     expect(gone!.status).toBe(200);
     expect((await gone!.json() as any).items).toEqual([]);

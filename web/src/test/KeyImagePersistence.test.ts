@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-// Regresión: subir foto mostraba la imagen en el grid pero no en el drawer,
-// y al cambiar de tecla y volver, clicar la tecla la borraba.
-// Causa: selectButton() construía buttonConfig sin `iconImage` → el drawer
-// (previewImage ← buttonConfig.iconImage) quedaba vacío y el siguiente
-// saveButtonConfig() hacía PUT sin iconImage (o DELETE si solo había foto).
+// Regression: uploading a photo showed the image in the grid but not in the drawer,
+// and switching keys and back, clicking the key deleted it.
+// Cause: selectButton() built buttonConfig without `iconImage` → the drawer
+// (previewImage ← buttonConfig.iconImage) stayed empty and the next
+// saveButtonConfig() issued a PUT without iconImage (or a DELETE if there was only a photo).
 
-// --- Réplica fiel del mapeo real (web/src/composables/useStreamDeck.ts) ---
+// --- Faithful replica of the real mapping (web/src/composables/useStreamDeck.ts) ---
 
 function toEditorDraftFixed(buttonData: any) {
   return {
@@ -29,7 +29,7 @@ function toEditorDraftFixed(buttonData: any) {
   }
 }
 
-// Mapeo antiguo (buggy): sin iconImage — documenta el fallo.
+// Old mapping (buggy): no iconImage — documents the failure.
 function toEditorDraftBuggy(buttonData: any) {
   const { iconImage: _drop, ...rest } = toEditorDraftFixed(buttonData)
   void _drop
@@ -79,8 +79,8 @@ describe('KeyImagePersistence (foto no se pierde ni borra la tecla)', () => {
   it('2. el mapeo antiguo perdía iconImage (reproduce el bug reportado)', () => {
     const buggy = toEditorDraftBuggy(dbRow.data)
     expect((buggy as any).iconImage).toBeUndefined()
-    // Sin iconImage, una tecla que SOLO tiene foto parece vacía → el
-    // siguiente guardado la BORRA en vez de actualizarla.
+    // Without iconImage, a key that ONLY has a photo looks empty → the
+    // next save DELETES it instead of updating it.
     expect(hasContentForSave(buggy)).toBe(false)
     expect(decideSave(true, buggy)).toBe('delete')
   })
@@ -93,13 +93,13 @@ describe('KeyImagePersistence (foto no se pierde ni borra la tecla)', () => {
   })
 
   it('4. cambiar de tecla y volver conserva la foto (ida y vuelta)', () => {
-    // Selecciono foto → draft con imagen
+    // I pick a photo → draft with image
     let draft = toEditorDraftFixed(dbRow.data)
     expect(draft.iconImage).toBe('/assets/key-foto123.png')
-    // Cambio a tecla vacía → draft vacío (no debe contaminar)
+    // Switch to an empty key → empty draft (must not contaminate)
     const other = toEditorDraftFixed({ label: '', actions: [] })
     expect(other.iconImage).toBe('')
-    // Vuelvo a la foto: la BD sigue teniendo la imagen → el draft la recupera
+    // Back to the photo: the DB still has the image → the draft recovers it
     draft = toEditorDraftFixed(dbRow.data)
     expect(draft.iconImage).toBe('/assets/key-foto123.png')
     expect(decideSave(true, draft)).toBe('update')
@@ -107,7 +107,7 @@ describe('KeyImagePersistence (foto no se pierde ni borra la tecla)', () => {
 
   it('5. iconImage corrupto/externo se normaliza a "" (no rompe hasContent)', () => {
     expect(toEditorDraftFixed({ iconImage: 123 }).iconImage).toBe('')
-    // coherente con cleanKey/isAssetRef: solo /assets/<f>.<ext> vale
+    // consistent with cleanKey/isAssetRef: only /assets/<f>.<ext> counts
     expect(toEditorDraftFixed({ iconImage: 'https://evil/x.png' }).iconImage).toBe(
       'https://evil/x.png',
     )
@@ -119,7 +119,7 @@ describe('KeyImagePersistence (foto no se pierde ni borra la tecla)', () => {
       'utf8',
     )
     expect(src).toMatch(/iconImage:\s*typeof button\.data\?\.iconImage/)
-    // Los resets de estado vacío también deben llevar el campo
+    // Empty-state resets must also carry the field
     const occurrences = (src.match(/iconImage: ''/g) ?? []).length
     expect(occurrences).toBeGreaterThanOrEqual(3)
   })

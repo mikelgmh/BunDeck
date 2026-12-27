@@ -34,13 +34,13 @@ describe('action.started/finished/error → estado de ejecución + toast', () =>
       payload: { actionId: 'run1:discord.toggle-mute', context: { position: 2 } },
     })
     expect(sd.executingButtons.value).toContain(2)
-    // Duplicado (push local + eco WS): una sola entrada.
+    // Duplicate (local push + WS echo): a single entry.
     await sd.handleWebSocketMessage({
       type: 'action.started',
       payload: { actionId: 'run1:discord.toggle-mute', context: { position: 2 } },
     })
     expect(sd.executingButtons.value.filter((p: number) => p === 2)).toHaveLength(1)
-    // El finished del daemon no trae contexto: se recuerda del started.
+    // The daemon's finished carries no context: remembered from the started.
     await sd.handleWebSocketMessage({ type: 'action.finished', payload: { actionId: 'run1:discord.toggle-mute' } })
     expect(sd.executingButtons.value).not.toContain(2)
     wrapper.unmount()

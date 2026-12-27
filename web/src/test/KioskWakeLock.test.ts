@@ -21,7 +21,7 @@ function mountWake(initial: boolean) {
     },
   })
   const wrapper = mount(Comp, { attachTo: document.body })
-  // @ts-expect-error asignado en setup
+  // @ts-expect-error assigned in setup
   return { wrapper, api }
 }
 
@@ -87,7 +87,7 @@ describe('useKioskWakeLock', () => {
     await flushPromises()
     expect(request).toHaveBeenCalledWith('screen')
     expect(api.wakeStatus.value).toBe('wake-lock')
-    // Salir del kiosco libera y apaga.
+    // Leaving the kiosk releases and turns off.
     api.kiosk.value = false
     await flushPromises()
     expect(release).toHaveBeenCalled()

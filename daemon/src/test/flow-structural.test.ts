@@ -1,8 +1,8 @@
 /**
- * flow-structural.test.ts — nodos estructurales nuevos del motor:
- * `try` (try/catch) y `wait` con `until` (wait-until), más las reglas
- * visibles (migrate: op if/wait-until/loop/try-catch) y el press/release
- * físico (touch-start/touch-end) de REQUIREMENTS §14.2.
+ * flow-structural.test.ts — new structural engine nodes:
+ * `try` (try/catch) and `wait` with `until` (wait-until), plus the visible
+ * rules (migrate: if/wait-until/loop/try-catch ops) and the physical
+ * press/release (touch-start/touch-end) from REQUIREMENTS §14.2.
  */
 import { describe, it, expect } from 'bun:test'
 import { FlowEngine } from '../flow/engine'

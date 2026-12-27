@@ -1,10 +1,10 @@
 /**
- * gallery.test.ts — galería de plantillas demo (1 clic).
+ * gallery.test.ts — demo template gallery (1 click).
  *
- * Cubre: GET lista las 3 plantillas semilla (default/work/gaming) con
- * conteos por página, POST install crea un perfil nuevo con IDs nuevos
- * (sin pisar la semilla), nombre único ante colisiones y 400 con
- * plantilla desconocida.
+ * Covers: GET lists the 3 seed templates (default/work/gaming) with
+ * per-page counts, POST install creates a new profile with fresh IDs
+ * (without overwriting the seed), unique names under collisions and a 400 for
+ * an unknown template.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -69,7 +69,7 @@ describe('gallery', () => {
     expect(pages.length).toBe(5);
     const totalButtons = pages.reduce((n, pg) => n + db.getButtonsByPage(pg.id).length, 0);
     expect(totalButtons).toBeGreaterThan(0);
-    // La semilla original no se toca.
+    // The original seed is not touched.
     expect(db.getProfile('work')).toBeDefined();
 
     const second = await call('POST', '/api/v1/gallery/install', { templateId: 'work' });

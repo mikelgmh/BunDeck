@@ -37,7 +37,7 @@ describe('TunnelConnectDialog', () => {
   it('signaling usa la clave honesta (localizar sesión en el relay, no LAN)', async () => {
     const wrapper = mount(TunnelConnectDialog, { props: { status: 'signaling' } })
     const items = wrapper.findAll('.kstep')
-    // t está mockeado como identidad: se assertan CLAVES, no literales.
+    // t is mocked as identity: KEYS are asserted, not literals.
     expect(items).toHaveLength(3)
     expect(items[0].find('span').text()).toBe('bd.tunnelConnectStepDiscover')
     expect(items[0].classes()).toContain('done')
@@ -50,7 +50,7 @@ describe('TunnelConnectDialog', () => {
 
   it('signaling muestra la nota de red local; idle no', () => {
     const sig = mount(TunnelConnectDialog, { props: { status: 'signaling' } })
-    // t está mockeado como identidad: se assertan CLAVES, no literales.
+    // t is mocked as identity: KEYS are asserted, not literals.
     expect(sig.find('.kstep.act .knote').text()).toContain('bd.tunnelConnectLanNote')
     expect(sig.html()).toContain('bd.tunnelConnectLanNote')
     sig.unmount()
@@ -88,7 +88,7 @@ describe('TunnelKioskDot', () => {
   })
 })
 
-// --- Integración en BunDeckApp: modal + pilotito en kiosco por túnel ---
+// --- Integration in BunDeckApp: modal + little dot in kiosk over a tunnel ---
 const fetchPayload = (url: string) => {
   const u = String(url)
   if (u.endsWith('/config')) return { apiPort: 3001, wsPort: 3003, frontendPort: 3002 }
@@ -174,13 +174,13 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     await nextTick()
     const rtc = getRtcSingleton()
 
-    // Estado inicial idle = Conectando: modal sí, banner NO (cero solape).
+    // Initial idle state = Connecting: modal yes, banner NO (zero overlap).
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="tunnel-connect-label"]').text()).toBe('bd.tunnelTransportConnecting')
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-kiosk-rtc"]').attributes('data-transport')).toBe('connecting')
 
-    // Sigue probando en signaling: modal con texto P2P, banner sigue oculto.
+    // Still trying in signaling: modal with P2P text, banner still hidden.
     rtc.status.value = 'signaling'
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(true)
@@ -188,16 +188,16 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-kiosk-rtc"]').attributes('data-transport')).toBe('probing')
 
-    // Al conectar (P2P) se cierra sola; dot en verde. En kiosco NO hay
-    // banner (el estado vive en el dot de #kbar); en modo normal sí sale.
+    // On connecting (P2P) it closes on its own; green dot. In kiosk there is NO
+    // banner (the state lives in the #kbar dot); in normal mode it does show.
     rtc.status.value = 'connected'
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-kiosk-rtc"]').attributes('data-transport')).toBe('p2p')
 
-    // Al caer a relay también se cierra; sin banner en kiosco. El stub WS
-    // de este test nunca abre → isConnected false → dot en Desconectado.
+    // On falling to relay it also closes; no banner in kiosk. This test's WS stub
+    // never opens → isConnected false → dot in Disconnected.
     rtc.status.value = 'signaling'
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(true)
@@ -208,8 +208,8 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-kiosk-rtc"]').attributes('data-transport')).toBe('disconnected')
 
-    // Nuevo intento → reaparece; cancel (Escape) → no reabre sin nuevo intento,
-    // y el banner sigue oculto al no ser estado terminal.
+    // New attempt → reappears; cancel (Escape) → does not reopen with no new attempt,
+    // and the banner stays hidden since it is not a terminal state.
     rtc.status.value = 'signaling'
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(true)
@@ -217,7 +217,7 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
-    // Re-render sin cambio de intento: sigue cerrada.
+    // Re-render with no attempt change: stays closed.
     await wrapper.vm.$forceUpdate()
     await nextTick()
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(false)
@@ -229,9 +229,9 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
     const { getRtcSingleton } = await import('../composables/useRemoteRtc')
     const rtc = getRtcSingleton()
-    // Simula un intento anterior ya resuelto (p. ej. HMR/remontaje en dev):
-    // sin reset en onMounted la condición (idle/signaling) no se cumpliría
-    // al entrar y la modal no saldría.
+    // Simulates an earlier, already-resolved attempt (e.g. HMR/remount in dev):
+    // with no reset in onMounted the (idle/signaling) condition would not hold
+    // on entry and the modal would not show.
     rtc.status.value = 'fallback'
     gotoTunnelKiosk()
     const wrapper = mount(BunDeckApp)
@@ -251,7 +251,7 @@ describe('BunDeckApp: modal de conexión + dot de kiosco en túnel', () => {
     expect(wrapper.find('[data-cy="tunnel-connect-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="tunnel-transport-banner"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-kiosk-rtc"]').exists()).toBe(false)
-    // El wake-lock existente sigue intacto.
+    // The existing wake-lock stays intact.
     expect(wrapper.find('[data-cy="bd-kiosk-wake"]').exists()).toBe(true)
     wrapper.unmount()
   })

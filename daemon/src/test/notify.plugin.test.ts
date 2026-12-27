@@ -12,7 +12,7 @@ function makePlugin() {
     return { plugin, logs }
 }
 
-/** Plugin con plataforma y salidas al SO simuladas (sin spawns reales). */
+/** Plugin with a platform and simulated OS exits (no real spawns). */
 class FakeNotify extends NotifyPlugin {
     calls: Array<{ method: string; title: string; message: string; urgency?: string }> = []
     constructor(private fakePlatform: NodeJS.Platform) {
@@ -91,7 +91,7 @@ describe('NotifyPlugin', () => {
 
     it('registra en el log y devuelve el resultado', async () => {
         const { plugin, logs } = makePlugin()
-        // Fuerza plataforma linux con stub del método protegido.
+        // Forces the linux platform with a stub of the protected method.
         ;(plugin as any).platform = () => 'linux'
         ;(plugin as any).showLinux = async () => {}
         const res = await plugin.getActionHandlers().get('show')!({ title: 'T', message: 'M' }, {})

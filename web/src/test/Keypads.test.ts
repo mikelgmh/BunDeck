@@ -63,14 +63,14 @@ describe('useKeypads: usages HID', () => {
   })
 
   it('parseUsage normaliza el usage completo del helper (0x07<<16|id) al id', () => {
-    // El helper real envía 458841 (0x070059), no 89: sin esto el paso 3
-    // ignoraba todas las teclas reales (null → return silencioso).
+    // The real helper sends 458841 (0x070059), not 89: without this step 3
+    // ignored every real key (null → silent return).
     expect(parseUsage(458841)).toBe(89)
     expect(parseUsage(0x070059)).toBe(89)
     expect(parseUsage('458841')).toBe(89)
     expect(parseUsage('0x70059')).toBe(89)
     expect(parseUsage(458759)).toBe(7)
-    // Otra página: no se inventa un id.
+    // Another page: no id is invented.
     expect(parseUsage(0x0c0066)).toBeNull()
     expect(parseUsage('0x0C0066')).toBeNull()
   })
@@ -361,17 +361,17 @@ describe('useKeypads: detección y geometría del wizard', () => {
       { id: 'kp-b', kind: 'keypad', hw_vid: 5426, hw_pid: 590, hw_serial: null, hw_path: null },
       { id: 'orphan', kind: 'keypad', hw_vid: null, hw_pid: null, hw_serial: null, hw_path: null },
     ]
-    // Devuelve la primera vinculada (el wizard hace PUT sobre ella).
+    // Returns the first linked one (the wizard PUTs onto it).
     expect(findKeypadIdForKeyboard(rows, kb)).toBe('kp-a')
     expect(findKeypadIdForKeyboard([], kb)).toBeNull()
-    // Serie exacta manda; con serie no cae al loose de otra fila.
+    // An exact serial wins; with a serial it never falls to another row's loose match.
     const withSerial: any = { ...kb, serial: 'S1' }
     expect(findKeypadIdForKeyboard(rows, withSerial)).toBeNull()
     expect(findKeypadIdForKeyboard(
       [{ id: 'kp-s', kind: 'keypad', hw_vid: 5426, hw_pid: 590, hw_serial: 'S1', hw_path: null }],
       withSerial,
     )).toBe('kp-s')
-    // Huérfana sin enlace jamás matchea (evita re-link fantasma).
+    // An unlinkable orphan never matches (avoids a phantom re-link).
     expect(findKeypadIdForKeyboard(
       [{ id: 'orphan', kind: 'keypad', hw_vid: null, hw_pid: null, hw_serial: null, hw_path: null }],
       kb,

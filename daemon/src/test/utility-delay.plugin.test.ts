@@ -38,17 +38,17 @@ describe('UtilityPlugin delay', () => {
 
     it('delay usa 1000ms por defecto', async () => {
         const { plugin } = makePlugin()
-        // No esperamos el segundo entero: validamos que arranque el timer
-        // con el valor por defecto espiando el resultado con duración 0..1000.
+        // We do not wait for the second whole one: validate that the timer starts
+        // with the default value by spying on the result with a 0..1000 duration.
         const t0 = Date.now()
         const p = plugin.getActionHandlers().get('delay')!({}, {})
-        // Cancelación temprana no soportada: medimos que al menos no resuelva al instante con otro valor.
+        // Early cancellation unsupported: measure that at least it does not resolve instantly with another value.
         const res = await Promise.race([
             p.then((r) => ({ ...r, done: true })),
             new Promise((resolve) => setTimeout(() => resolve({ done: false } as any), 50)),
         ])
         expect((res as any).done === true ? (res as any).delayed : 1000).toBe(1000)
-        // Limpieza: esperar a que termine para no dejar timers colgados en el test runner.
+        // Cleanup: wait for it to finish so no timers dangle in the test runner.
         await p
         expect(Date.now() - t0).toBeGreaterThanOrEqual(900)
     }, 15000)

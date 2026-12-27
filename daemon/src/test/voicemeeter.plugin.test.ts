@@ -1,6 +1,6 @@
 /**
- * voicemeeter.plugin.test.ts — tests del plugin nativo VoiceMeeter.
- * Sin VoiceMeeter real: manifest y errores amigables (Windows / no instalado).
+ * voicemeeter.plugin.test.ts — tests for the native VoiceMeeter plugin.
+ * No real VoiceMeeter: manifest and friendly errors (Windows / not installed).
  */
 import { describe, it, expect } from 'bun:test'
 import { VoicemeeterPlugin } from '../plugins/voicemeeter.plugin'
@@ -22,7 +22,7 @@ describe('VoicemeeterPlugin sin VoiceMeeter', () => {
     it('device-info falla con mensaje claro (solo Windows / no instalado)', async () => {
         const handler = plugin.getActionHandlers().get('device-info')!
         if (process.platform === 'win32') {
-            // Sin VoiceMeeter instalado → error de instalación; con él → objeto.
+            // No VoiceMeeter installed → install error; with it → object.
             try {
                 const res = await handler({}, {})
                 expect(res.installed).toBe(true)

@@ -1,11 +1,11 @@
 /**
- * plugin-i18n.test.ts — paridad de diccionarios i18n en acciones nativas.
+ * plugin-i18n.test.ts — i18n dictionary parity in native actions.
  *
- * Toda acción nativa debe declarar `i18n: { es, en }` con name+description
- * (ver daemon/src/plugins/plugin-i18n.ts). Sin dict explícito, el loader
- * deriva el fallback en `ensureActionI18n`, pero los 42 ficheros
- * `*.plugin.ts` migran de forma mecánica con el dict explícito
- * (EN temporal = ES marcado con TODO donde falta traducir).
+ * Every native action must declare `i18n: { es, en }` with name+description
+ * (see daemon/src/plugins/plugin-i18n.ts). With no explicit dict, the loader
+ * derives the fallback in `ensureActionI18n`, but the 42
+ * `*.plugin.ts` files migrate mechanically with the explicit dict
+ * (temporary EN = ES marked with TODO where translation is missing).
  */
 import { describe, it, expect } from 'bun:test';
 import { getNativeManifests } from '../plugins/index';
@@ -55,11 +55,11 @@ describe('plugin i18n parity', () => {
     expect(localizeActionName(action, 'es')).toBe('Nombre ES');
     expect(localizeActionName(action, 'en')).toBe('EN name');
     expect(localizeActionField(action, 'description', 'en')).toBe('EN desc');
-    // Sin dict: cae al valor actual.
+    // No dict: falls to the current value.
     expect(localizeActionName({ name: 'Solo' } as any, 'en')).toBe('Solo');
     expect(localizeActionName({ name: 'Solo' } as any, 'es', 'FB')).toBe('Solo');
     expect(localizeActionName(null, 'en', 'FB')).toBe('FB');
-    // Sin entrada en locale: cae a en.
+    // No entry in the locale: falls to en.
     const onlyEn = { name: 'Base', i18n: { en: { name: 'EN' } } };
     expect(localizeActionName(onlyEn as any, 'es')).toBe('EN');
   });

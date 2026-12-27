@@ -1,14 +1,14 @@
 /**
- * seed-i18n.test.ts — perfiles semilla en el idioma del usuario (ES/EN).
+ * seed-i18n.test.ts — seed profiles in the user's language (ES/EN).
  *
- * - `buildSeedSpecs('es'|'en')`: nombres de páginas, descripciones,
- *   labels, textTop/Bottom y textos demo salen en el locale pedido.
- * - `resolveSeedLocale`: ajuste `ui.language` (y `ui.locale` heredado) →
- *   locale del SO → `'en'`.
- * - `ensureDefaultProfile`: respeta el locale guardado; cambiar el idioma
- *   NO re-traduce ni duplica páginas ni pisa personalizaciones (labels
- *   custom, perfiles propios, renombres manuales).
- * - `resetDatabaseToDefaults`: preserva `ui.language` y resiembra en él.
+ * - `buildSeedSpecs('es'|'en')`: page names, descriptions,
+ *   labels, textTop/Bottom and demo texts come out in the requested locale.
+ * - `resolveSeedLocale`: `ui.language` setting (inherited `ui.locale` too) →
+ *   OS locale → `'en'`.
+ * - `ensureDefaultProfile`: respects the stored locale; changing the language
+ *   does NOT re-translate, duplicate pages or stomp customizations (custom
+ *   labels, own profiles, manual renames).
+ * - `resetDatabaseToDefaults`: preserves `ui.language` and reseeds in it.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -29,8 +29,8 @@ import {
   DEFAULT_PROFILE_ID, WORK_PROFILE_ID, GAMING_PROFILE_ID,
 } from '../default-profile';
 
-// Como en seed-profiles.test.ts: con el mock global la parte física solo
-// corre con la DB real.
+// As in seed-profiles.test.ts: with the global mock the physical part only
+// runs with the real DB.
 const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
 const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
 
@@ -107,7 +107,7 @@ describe('seed i18n: utilidades', () => {
     expect(texts).toContain('Hello from BunDeck!');
     expect(texts).not.toContain('¡Hola desde BunDeck!');
     expect(texts).toContain('Default BunDeck profile');
-    // Invariantes: ids, iconos, URLs, hotkeys y tipos de acción intactos.
+    // Invariants: ids, icons, URLs, hotkeys and action types intact.
     expect(specs.map((s) => s.profileId).sort()).toEqual(['default', 'gaming', 'work']);
     expect(texts).toContain('default-page-libre');
     expect(texts).toContain('si:youtube');
@@ -133,7 +133,7 @@ describe('seed i18n: siembra y reset', () => {
 
   itReal('cambiar el idioma no re-traduce, no duplica ni pisa personalizaciones', () => {
     ensureDefaultProfile(db);
-    // Personalizaciones del usuario: label custom, perfil propio y renombre.
+    // User customizations: custom label, own profile and rename.
     const deck = db.getPagesByProfile(GAMING_PROFILE_ID).find((p) => p.name === 'Deck 5x3')!;
     const first = db.getButtonsByPage(deck.id).find((b) => b.position === 0)!;
     db.updateButton(first.id, { ...(first.data as any), label: 'Mi escena' });
@@ -146,16 +146,16 @@ describe('seed i18n: siembra y reset', () => {
     const r = ensureDefaultProfile(db)!;
     expect(r.profileIds.sort()).toEqual(['default', 'gaming', 'work']);
 
-    // Nada existente cambia de idioma ni se duplica.
+    // Nothing existing changes language or gets duplicated.
     expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.id).sort()).toEqual(before);
     expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.name)).toContain('Panel libre');
     expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.name)).not.toContain('Free Panel');
     expect((db.getButtonsByPage(deck.id).find((b) => b.position === 0)!.data as any).label).toBe('Mi escena');
     expect(db.getProfile('custom-i18n')!.name).toBe('Mío');
-    // Renombre manual de un perfil canónico ya existente (sin marca previa
-    // de este arranque) se respeta.
+    // Manual rename of an already-existing canonical profile (no previous mark
+    // from this startup) is respected.
     expect(db.getProfile(DEFAULT_PROFILE_ID)!.name).toBe('Mi principal');
-    // Limpieza: devuelve el label semilla para no contaminar otros tests.
+    // Cleanup: returns the seed label so other tests are not contaminated.
     db.updateButton(first.id, { ...(db.getButton(first.id)!.data as any), label: 'Escena Juego' });
     db.updateProfile(DEFAULT_PROFILE_ID, { name: 'default' });
   });
@@ -173,7 +173,7 @@ describe('seed i18n: siembra y reset', () => {
     expect(labels).toContain('Next');
     expect(labels).not.toContain('Siguiente');
     expect(getSeedStamp(db.getProfile(DEFAULT_PROFILE_ID))).toEqual({ v: SEED_I18N_VERSION, locale: 'en' });
-    // Las descripciones también salen localizadas.
+    // Descriptions come out localized too.
     const workData = JSON.parse(db.getProfile(WORK_PROFILE_ID)!.data as string);
     const gamingData = JSON.parse(db.getProfile(GAMING_PROFILE_ID)!.data as string);
     expect(workData?.description).toContain('Work profile');

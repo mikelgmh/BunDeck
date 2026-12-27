@@ -283,7 +283,7 @@ describe('p1-diff: mqtt-generic', () => {
             write(d: Buffer) {
                 written.push(Buffer.from(d));
                 const type = d[0] >> 4;
-                // El broker falso responde en el próximo tick (tras registrar el listener).
+                // The fake broker replies on the next tick (after registering the listener).
                 if (type === 0x01) setTimeout(() => this.dataCb?.(Buffer.from([0x20, 0x02, 0x00, 0x00])), 0);
                 if (type === 0x08) {
                     const pub = Buffer.concat([Buffer.from([0x30]), Buffer.from([0x0c]), Buffer.from([0x00, 0x06]), Buffer.from('casa/t'), Buffer.from('22.5')]);
@@ -305,7 +305,7 @@ describe('p1-diff: mqtt-generic', () => {
                 return new FakeSocket() as any;
             }
         }
-        // Simula el apretón: tras dial, publish no espera ACK (QoS 0).
+        // Simulates the handshake: after dial, publish does not wait for an ACK (QoS 0).
         const plugin = new Fake(memContext());
         const res = await plugin.getActionHandlers().get('publish')!({ host: '127.0.0.1', topic: 't/1', message: 'hola' }, {});
         expect(res.published).toBe(true);

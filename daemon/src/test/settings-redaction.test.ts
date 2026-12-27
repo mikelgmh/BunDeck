@@ -1,6 +1,6 @@
 /**
- * settings-redaction.test.ts — los secretos del relay nunca salen por
- * GET/POST /api/v1/settings (ni lectura, ni eco, ni broadcast con valor).
+ * settings-redaction.test.ts — relay secrets never leave via
+ * GET/POST /api/v1/settings (no read, no echo, no broadcast with the value).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -70,7 +70,7 @@ describe('settings redaction (secretos del relay)', () => {
     const body = await res!.json();
     expect(body.key).toBe('remote.relay.signPriv');
     expect(body.value).toBeNull();
-    // El valor sí se guarda (solo se oculta en la respuesta).
+    // The value IS stored (only hidden in the response).
     expect(db.getSetting('remote.relay.signPriv')).toBe('priv-nuevo');
   });
 });

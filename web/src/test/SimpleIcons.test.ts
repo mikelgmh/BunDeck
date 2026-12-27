@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { SIMPLE_ICON_LIST, isSimpleIconName, simpleIcon } from '../composables/useSimpleIcons'
 import { dynamicIcon, clearDynamicIconCache } from '../composables/useDynamicIcon'
 
-// Marcas Simple Icons (pestaña «Marcas» del selector): `si:<slug>`.
+// Simple Icons brands («Marcas» selector tab): `si:<slug>`.
 describe('useSimpleIcons (marcas)', () => {
   it('el catálogo trae las marcas clave con su slug', () => {
     const names = SIMPLE_ICON_LIST.map((m) => m.name)

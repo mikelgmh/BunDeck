@@ -124,8 +124,8 @@ describe('sessionRouting: describeNavTarget', () => {
   })
 })
 
-// Réplica mínima del filtrado que hace useStreamDeck ante page.navigate:
-// dos "clientes" con distinto deviceId; solo el objetivo cambia de página.
+// Minimal replica of useStreamDeck's filtering on page.navigate:
+// two "clients" with different deviceIds; only the target changes page.
 describe('sessionRouting: aislamiento de 2 clientes (integración lógica)', () => {
   function deliver(payload: any, clients: Array<{ device: string; page: string }>): void {
     for (const c of clients) {

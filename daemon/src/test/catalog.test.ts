@@ -1,6 +1,6 @@
 /**
- * catalog.test.ts — catálogo local de plugins (offline).
- * Sin DB ni red: catalog.ts solo usa getNativeManifests() + validator.
+ * catalog.test.ts — local plugin catalog (offline).
+ * No DB, no network: catalog.ts only uses getNativeManifests() + validator.
  */
 import { describe, it, expect } from 'bun:test';
 import {
@@ -52,7 +52,7 @@ describe('catalog: índice local', () => {
   it('cachea el índice y lo reconstruye con force / invalidate', () => {
     const first = getCatalog();
     const second = getCatalog();
-    expect(second.entries).toBe(first.entries); // misma referencia: caché
+    expect(second.entries).toBe(first.entries); // same reference: cache
     const rebuilt = getCatalog(true);
     expect(rebuilt.entries).not.toBe(first.entries);
     expect(rebuilt.entries).toHaveLength(first.entries.length);
@@ -101,13 +101,13 @@ describe('catalog: búsqueda y filtros', () => {
   });
 
   it('?compatible= filtra por compatibilidad con la versión dada', () => {
-    // Entrada sintética con minVersion futura → incompatible con 1.0.0
+    // Synthetic entry with a future minVersion → incompatible with 1.0.0
     const future = { ...entries[0], id: 'futuro', compatibility: { os: ['win32'], minVersion: '99.0.0' } };
     const withFuture = [...entries, future];
     const onlyCompat = searchCatalog(withFuture, { compatible: true, appVersion: '1.0.0' });
     expect(onlyCompat.some((e) => e.id === 'futuro')).toBe(false);
     const onlyIncompat = searchCatalog(withFuture, { compatible: false, appVersion: '1.0.0' });
-    // 'futuro' es incompatible; también lo son los nativos con engine ^1.5.0
+    // 'futuro' is incompatible; so are the natives with engine ^1.5.0
     expect(onlyIncompat.some((e) => e.id === 'futuro')).toBe(true);
     for (const e of onlyIncompat) expect(isCompatible(e, '1.0.0')).toBe(false);
     for (const e of onlyCompat) expect(isCompatible(e, '1.0.0')).toBe(true);
@@ -191,7 +191,7 @@ describe('catalog: integridad sha256', () => {
 describe('catalog: compatibilidad e inferencia', () => {
   it('isCompatible respeta minVersion/engine', () => {
     const base = getCatalogEntry('obs')!;
-    // obs declara engine ^1.5.0: compatible con 1.5.x, no con 0.1.0
+    // obs declares engine ^1.5.0: compatible with 1.5.x, not 0.1.0
     expect(isCompatible(base, '1.5.0')).toBe(true);
     expect(isCompatible(base, '0.1.0')).toBe(false);
     expect(

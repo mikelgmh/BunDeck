@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'bun:test';
 
-// T2 puro: sin imports de '../db', '../action-runner' ni '../plugin-loader'.
-// Replica la lógica real:
-//  - PUT /buttons/:id -> updateButtonComplete hace JSON.stringify(data) (daemon/src/db.ts)
-//  - getButtonsByPage hace JSON.parse (daemon/src/db.ts)
-//  - el swap envía `data: button.data` (objeto completo)
-//  - hasContent de frontend (useStreamDeck.ts) y driver (updateButtonsWithData)
-//  - prioridad de render generateButtonImage (streamdeck-driver.ts):
-//    dynamicValue > emoji > label > textTop/textBottom > icon > acción
+// Pure T2: no imports of '../db', '../action-runner' or '../plugin-loader'.
+// Replicates the real logic:
+//  - PUT /buttons/:id -> updateButtonComplete calls JSON.stringify(data) (daemon/src/db.ts)
+//  - getButtonsByPage calls JSON.parse (daemon/src/db.ts)
+//  - the swap sends `data: button.data` (whole object)
+//  - frontend hasContent (useStreamDeck.ts) and driver (updateButtonsWithData)
+//  - generateButtonImage render priority (streamdeck-driver.ts):
+//    dynamicValue > emoji > label > textTop/textBottom > icon > action
 
 type ButtonData = {
   label?: string;
@@ -23,7 +23,7 @@ type ButtonData = {
 
 type ButtonRow = { id: string; page_id: string; position: number; data: ButtonData };
 
-// --- Réplicas fieles del código real (copias locales para no importar) ---
+// --- Faithful replicas of the real code (local copies, no imports) ---
 
 // db.ts updateButtonComplete: values.push(JSON.stringify(updates.data))
 // db.ts getButtonsByPage/getButton: typeof data === 'string' ? JSON.parse(data) : data
@@ -33,7 +33,7 @@ function dbRoundTrip(data: ButtonData): ButtonData {
   return typeof raw === 'string' ? (JSON.parse(raw) as ButtonData) : (raw as ButtonData);
 }
 
-// hasContent idéntico en frontend (useStreamDeck.ts) y driver (updateButtonsWithData/updateFromPage)
+// hasContent identical in frontend (useStreamDeck.ts) and driver (updateButtonsWithData/updateFromPage)
 function hasContent(data: ButtonData | null | undefined): boolean {
   if (!data) return false;
   return !!(
@@ -46,7 +46,7 @@ function hasContent(data: ButtonData | null | undefined): boolean {
   );
 }
 
-// Prioridad generateButtonImage: dynamicValue > emoji > label > textTop/textBottom > icon > acción
+// generateButtonImage priority: dynamicValue > emoji > label > textTop/textBottom > icon > action
 function resolveDisplayKind(data: ButtonData): 'dynamic' | 'emoji' | 'label' | 'textTop' | 'textBottom' | 'icon' | 'action' | 'empty' {
   if (data.dynamicValue !== undefined && data.dynamicValue !== null && String(data.dynamicValue).trim() !== '')
     return 'dynamic';
@@ -59,7 +59,7 @@ function resolveDisplayKind(data: ButtonData): 'dynamic' | 'emoji' | 'label' | '
   return 'empty';
 }
 
-// Simula el swap del frontend: PUT /buttons/:id con { data: other.data, position: other.position }
+// Simulates the frontend swap: PUT /buttons/:id with { data: other.data, position: other.position }
 function simulateSwap(a: ButtonRow, b: ButtonRow): [ButtonRow, ButtonRow] {
   const aPayload = { data: dbRoundTrip(b.data), position: b.position };
   const bPayload = { data: dbRoundTrip(a.data), position: a.position };
@@ -69,7 +69,7 @@ function simulateSwap(a: ButtonRow, b: ButtonRow): [ButtonRow, ButtonRow] {
   ];
 }
 
-// Simula mover a slot vacío: un solo PUT, el origen queda vacío (fila eliminada)
+// Simulates moving to an empty slot: a single PUT, the origin is left empty (row deleted)
 function simulateMoveToEmptySlot(moving: ButtonRow, targetPosition: number): { moved: ButtonRow; sourceEmpty: true } {
   const moved: ButtonRow = { ...moving, data: dbRoundTrip(moving.data), position: targetPosition };
   return { moved, sourceEmpty: true };
@@ -107,15 +107,15 @@ describe('button swap sin pérdida de datos (T2 puro)', () => {
 
     const [aAfter, bAfter] = simulateSwap(a, b);
 
-    // posiciones intercambiadas
+    // positions swapped
     expect(aAfter.position).toBe(4);
     expect(bAfter.position).toBe(0);
 
-    // data intercambiada sin pérdida: deep equal tras JSON round-trip
+    // data swapped with no loss: deep equal after a JSON round-trip
     expect(aAfter.data).toEqual(dbRoundTrip(buttonBData));
     expect(bAfter.data).toEqual(dbRoundTrip(buttonAData));
 
-    // campos críticos uno a uno
+    // critical fields one by one
     expect(aAfter.data.icon).toBe('MicOffIcon');
     expect(aAfter.data.textTop).toBe('OFF');
     expect(aAfter.data.textBottom).toBe('Push to talk');
@@ -143,7 +143,7 @@ describe('button swap sin pérdida de datos (T2 puro)', () => {
     expect(moved.data.label).toBe('OBS Scene');
     expect(sourceEmpty).toBe(true);
 
-    // el slot origen no debe conservar fila fantasma: la página solo tiene el botón movido
+    // the origin slot must not keep a ghost row: the page only has the moved button
     const pageRows: ButtonRow[] = [moved];
     expect(pageRows.find((r) => r.position === 2)).toBeUndefined();
     expect(pageRows.find((r) => r.position === 7)).toBe(moved);
@@ -173,13 +173,13 @@ describe('button swap sin pérdida de datos (T2 puro)', () => {
       void name;
     }
 
-    // y tras un swap entre dos de ellos, hasContent sigue true en ambas posiciones
+    // and after a swap between two of them, hasContent stays true at both positions
     const r1: ButtonRow = { id: 'x', page_id: 'p', position: 0, data: iconOnly };
     const r2: ButtonRow = { id: 'y', page_id: 'p', position: 1, data: actionsOnly };
     const [r1After, r2After] = simulateSwap(r1, r2);
     expect(hasContent(r1After.data)).toBe(true);
     expect(hasContent(r2After.data)).toBe(true);
-    // el render sigue resolviendo la misma rama que antes del swap (cruzada)
+    // rendering still resolves the same branch as before the swap (crossed)
     expect(resolveDisplayKind(r1After.data)).toBe(resolveDisplayKind(actionsOnly));
     expect(resolveDisplayKind(r2After.data)).toBe(resolveDisplayKind(iconOnly));
   });
@@ -201,22 +201,22 @@ describe('button swap sin pérdida de datos (T2 puro)', () => {
     expect(hasContent(dbRoundTrip(emptyData))).toBe(false);
     expect(resolveDisplayKind(dbRoundTrip(emptyData))).toBe('empty');
 
-    // swap vacío <-> vacío: sigue sin contenido en ambas posiciones, sin crear nada extra
+    // empty <-> empty swap: still contentless at both positions, creating nothing extra
     const e1: ButtonRow = { id: 'e1', page_id: 'p', position: 3, data: structuredClone(emptyData) };
     const e2: ButtonRow = { id: 'e2', page_id: 'p', position: 5, data: structuredClone(emptyData) };
     const [e1After, e2After] = simulateSwap(e1, e2);
     expect(hasContent(e1After.data)).toBe(false);
     expect(hasContent(e2After.data)).toBe(false);
 
-    // swap lleno <-> vacío: el vacío sigue vacío y el lleno intacto (sin duplicar filas)
+    // full <-> empty swap: the empty one stays empty and the full one intact (no duplicated rows)
     const full: ButtonRow = { id: 'f', page_id: 'p', position: 0, data: structuredClone(buttonAData) };
     const empty: ButtonRow = { id: 'g', page_id: 'p', position: 1, data: structuredClone(emptyData) };
     const [fullAfter, emptyAfter] = simulateSwap(full, empty);
-    expect(hasContent(fullAfter.data)).toBe(false); // ahora ocupa el slot del vacío
-    expect(hasContent(emptyAfter.data)).toBe(true); // ahora tiene la data rica
+    expect(hasContent(fullAfter.data)).toBe(false); // now occupies the empty one's slot
+    expect(hasContent(emptyAfter.data)).toBe(true); // now holds the rich data
     expect(emptyAfter.data).toEqual(dbRoundTrip(buttonAData));
 
-    // nº de filas invariante: 2 antes, 2 después (sin fantasmas)
+    // row-count invariant: 2 before, 2 after (no ghosts)
     const rowsAfter = [fullAfter, emptyAfter];
     expect(rowsAfter).toHaveLength(2);
     expect(new Set(rowsAfter.map((r) => r.id)).size).toBe(2);

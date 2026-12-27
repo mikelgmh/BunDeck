@@ -1,11 +1,11 @@
 /**
- * device-sessions.test.ts — sesiones independientes por dispositivo/cliente.
+ * device-sessions.test.ts — independent sessions per device/client.
  *
- * Sin sockets reales: el WebSocketManager se instancia sin Bun.serve
- * (Object.create + campos internos) y los WS son fakes que capturan envíos.
- * Cubre: aislamiento de 2 clientes, navegación dirigida vs broadcast,
- * reconexión con el mismo deviceId, startup profile, REST /sessions y
- * navegación dirigida desde acciones.
+ * No real sockets: WebSocketManager is instantiated without Bun.serve
+ * (Object.create + internal fields) and the WS sockets are fakes capturing sends.
+ * Covers: isolation of 2 clients, targeted navigation vs broadcast,
+ * reconnection with the same deviceId, startup profile, REST /sessions and
+ * targeted navigation from actions.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ beforeAll(async () => {
   db.setCurrentPage(PG.a1);
 });
 
-// ---------- helpers sin red ----------
+// ---------- network-free helpers ----------
 
 function makeManager(): WebSocketManager {
   const mgr = Object.create(WebSocketManager.prototype) as WebSocketManager;
@@ -85,11 +85,11 @@ function addClient(
     connectedAt: Date.now(),
     lastSeen: Date.now(),
     source: 'ws',
-    // Fixture sin socket: equivale a loopback (exento LAN).
+    // Socket-free fixture: equivalent to loopback (LAN-exempt).
     ip: '127.0.0.1',
     lanAuthed: true,
   });
-  // Persistir la vista inicial como haría `hello`
+  // Persist the initial view as `hello` would
   db.upsertDeviceSession({
     device_id: opts.deviceId,
     name: opts.deviceId,
@@ -109,7 +109,7 @@ function lastOfType(inbox: any[], type: string): any {
   return found.length > 0 ? found[found.length - 1] : null;
 }
 
-// ---------- 1. resolución de destinos (pura) ----------
+// ---------- 1. destination resolution (pure) ----------
 
 describe('device-sessions: resolveNavTargets', () => {
   it('sin destino → solo el emisor (self)', () => {
@@ -162,7 +162,7 @@ describe('device-sessions: isNavigationForDevice', () => {
   });
 });
 
-// ---------- 2. aislamiento de 2 clientes ----------
+// ---------- 2. isolation of 2 clients ----------
 
 describe('device-sessions: aislamiento de 2 clientes', () => {
   it('page.select por defecto solo mueve al emisor', () => {
@@ -172,13 +172,13 @@ describe('device-sessions: aislamiento de 2 clientes', () => {
 
     send(mgr, 'c-A', { type: 'page.select', payload: { pageId: PG.a2 } });
 
-    // Vista: A se mueve, B intacta
+    // View: A moves, B stays intact
     expect((mgr as any).clients.get('c-A').pageId).toBe(PG.a2);
     expect((mgr as any).clients.get('c-B').pageId).toBe(PG.a1);
     expect(db.getDeviceSession('dev-A')?.page_id).toBe(PG.a2);
     expect(db.getDeviceSession('dev-B')?.page_id).toBe(PG.a1);
 
-    // Mensajes: A recibe eco dirigido, B no recibe nada
+    // Messages: A gets a targeted echo, B gets nothing
     const echoA = lastOfType(a.inbox, 'page.navigate');
     expect(echoA).not.toBeNull();
     expect(echoA.payload.pageId).toBe(PG.a2);
@@ -194,7 +194,7 @@ describe('device-sessions: aislamiento de 2 clientes', () => {
     send(mgr, 'c-A', { type: 'profile.select', payload: { profileId: P.b } });
 
     expect((mgr as any).clients.get('c-A').profileId).toBe(P.b);
-    expect((mgr as any).clients.get('c-A').pageId).toBe(PG.b1); // primera página del perfil
+    expect((mgr as any).clients.get('c-A').pageId).toBe(PG.b1); // profile's first page
     expect((mgr as any).clients.get('c-B').profileId).toBe(P.a);
     expect(lastOfType(b.inbox, 'profile.navigate')).toBeNull();
     const echoA = lastOfType(a.inbox, 'profile.navigate');
@@ -211,7 +211,7 @@ describe('device-sessions: aislamiento de 2 clientes', () => {
   });
 });
 
-// ---------- 3. navegación dirigida y broadcast ----------
+// ---------- 3. targeted navigation and broadcast ----------
 
 describe('device-sessions: navegación dirigida', () => {
   it('target deviceId mueve solo al objetivo (origen intacto, global intacto)', () => {
@@ -224,7 +224,7 @@ describe('device-sessions: navegación dirigida', () => {
 
     expect((mgr as any).clients.get('c-B').pageId).toBe(PG.a2);
     expect((mgr as any).clients.get('c-A').pageId).toBe(PG.a1);
-    expect(db.getSetting('current.page_id')).toBe(PG.a1); // global intacto
+    expect(db.getSetting('current.page_id')).toBe(PG.a1); // global intact
     expect(lastOfType(b.inbox, 'page.navigate')?.payload.pageId).toBe(PG.a2);
     expect(lastOfType(a.inbox, 'page.navigate')).toBeNull();
   });
@@ -256,7 +256,7 @@ describe('device-sessions: navegación dirigida', () => {
   });
 });
 
-// ---------- 4. hello / reconexión / startup ----------
+// ---------- 4. hello / reconnection / startup ----------
 
 describe('device-sessions: hello, reconexión y startup', () => {
   it('hello fija deviceId y responde session.state', () => {
@@ -325,10 +325,10 @@ describe('device-sessions: hello, reconexión y startup', () => {
     send(mgr, 'c-R1', { type: 'page.select', payload: { pageId: PG.a2 } });
     expect(a.inbox.length).toBeGreaterThan(0);
 
-    // Desconexión
+    // Disconnection
     (mgr as any).clients.delete('c-R1');
 
-    // Reconexión: nuevo clientId, mismo deviceId
+    // Reconnection: new clientId, same deviceId
     const inbox2: any[] = [];
     (mgr as any).clients.set('c-R2', {
       id: 'c-R2', ws: fakeWs(inbox2), subscriptions: new Set(),
@@ -412,7 +412,7 @@ describe('device-sessions: REST /sessions', () => {
     const r = await restCall(mgr, '/api/v1/sessions/dev-N2', 'PUT', { pageId: PG.a2 });
     expect(r.status).toBe(200);
     expect((mgr as any).clients.get('c-N2').pageId).toBe(PG.a2);
-    expect((mgr as any).clients.get('c-N1').pageId).toBe(PG.a1); // intacto
+    expect((mgr as any).clients.get('c-N1').pageId).toBe(PG.a1); // intact
     expect(lastOfType(n2.inbox, 'page.navigate')?.payload.pageId).toBe(PG.a2);
   });
 
@@ -450,7 +450,7 @@ describe('device-sessions: REST /sessions', () => {
     expect(r.status).toBe(200);
     expect(db.getDeviceSession('dev-D1')).toBeNull();
     expect(db.getDevice('dev-D1')).toBeNull();
-    // El hardware conserva su fila aunque se borre su sesión.
+    // The hardware keeps its row even if its session is deleted.
     db.upsertDeviceSession({ device_id: 'streamdeck-local', name: null, kind: 'hardware' });
     db.createDevice({ id: 'streamdeck-local', name: 'Stream Deck', kind: 'deck', model: null, cols: null, rows: null, hw_path: null });
     const rh = await restCall(mgr, '/api/v1/sessions/streamdeck-local', 'DELETE');
@@ -461,7 +461,7 @@ describe('device-sessions: REST /sessions', () => {
   });
 });
 
-// ---------- 6. acciones con navegación dirigida ----------
+// ---------- 6. actions with targeted navigation ----------
 
 describe('device-sessions: acciones page/profile', () => {
   function stubServices(captured: any) {
@@ -514,14 +514,14 @@ describe('device-sessions: acciones page/profile', () => {
   });
 });
 
-// ---------- 7. driver con sesión propia ----------
+// ---------- 7. driver with its own session ----------
 
 describe('device-sessions: streamdeck-driver sesión propia', () => {
   it('deviceId estable y vista independiente del global', async () => {
     const { streamDeckDriver } = await import('../hw-driver/streamdeck-driver');
     expect(streamDeckDriver.getDeviceId()).toBe('streamdeck-local');
 
-    // Vista propia distinta del global
+    // Own view, distinct from the global one
     await streamDeckDriver.setSessionView({ profileId: P.b, pageId: PG.b1 });
     db.setCurrentProfile(P.a);
     db.setCurrentPage(PG.a1);
@@ -531,7 +531,7 @@ describe('device-sessions: streamdeck-driver sesión propia', () => {
     expect(view.pageId).toBe(PG.b1);
     expect(db.getDeviceSession('streamdeck-local')?.profile_id).toBe(P.b);
 
-    // handleButtonPress sin botones en la página: no lanza y no toca el global
+    // handleButtonPress with no buttons on the page: does not throw and does not touch the global one
     await streamDeckDriver.handleButtonPress(0);
     expect(db.getSetting('current.profile_id')).toBe(P.a);
     expect(db.getSetting('current.page_id')).toBe(PG.a1);

@@ -70,7 +70,7 @@ describe('useRemoteBusy (spinner cruzado)', () => {
     expect(rb.positions.value).toEqual([7])
     vi.advanceTimersByTime(REMOTE_BUSY_MAX_MS)
     expect(rb.positions.value).toEqual([])
-    // El finished tardío ya no hace nada (ni falla).
+    // The late finished does nothing anymore (does not even fail).
     expect(rb.onFlowEvent(finished('r1'))).toBe(false)
   })
 

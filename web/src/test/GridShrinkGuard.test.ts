@@ -100,15 +100,15 @@ describe('classicPositionsFit / freeContentBounds', () => {
   it('libre: la extensión manda sobre filas y columnas', () => {
     const buttons = [{ position: 0, x: 4, y: 2, w: 1, h: 1 }]
     expect(freeContentBounds(buttons, 5)).toEqual({ cols: 5, rows: 3 })
-    // Sin geometría deriva de position con las columnas candidatas.
+    // With no geometry it derives from position with the candidate columns.
     const legacy = [{ position: 14 }]
     expect(freeContentBounds(legacy, 5)).toEqual({ cols: 5, rows: 3 })
     expect(freeContentBounds(legacy, 4).cols).toBeLessThanOrEqual(4)
   })
 
   it('libre: la geometría explícita fuera del candidato bloquea (sin reubicar)', () => {
-    // El render/GridStack reubicarían el widget, pero la guarda no encoge
-    // a espaldas del usuario: x=5 no cabe en 5 columnas.
+    // Render/GridStack would relocate the widget, but the guard does not shrink
+    // behind the user's back: x=5 does not fit in 5 columns.
     const buttons = [{ position: 0, x: 5, y: 0, w: 1, h: 1 }]
     expect(freeContentBounds(buttons, 5)).toEqual({ cols: 6, rows: 1 })
     expect(gridResizeFits('gridstack', [], buttons, 5, 4)).toBe(false)
@@ -139,8 +139,8 @@ describe('StageBoard: steppers − bloqueados por contenido (reproduce el bug)',
     const full = Array.from({ length: 15 }, (_, i) => i)
     const w = classicBoard(full)
     await nextTick()
-    // Incidente real: Filas − bajaba el stepper a 2 pero la placa seguía
-    // igual (y la tecla 14 quedaba fuera del grid).
+    // Real incident: Rows − lowered the stepper to 2 but the board stayed
+    // the same (and key 14 stayed outside the grid).
     expect(decRow(w).attributes('disabled')).not.toBeUndefined()
     expect(decCol(w).attributes('disabled')).not.toBeUndefined()
     w.unmount()
@@ -170,7 +170,7 @@ describe('StageBoard: steppers − bloqueados por contenido (reproduce el bug)',
       expect(GridStack.init).toHaveBeenCalled()
     })
     const opts = vi.mocked(GridStack.init).mock.calls[0][0] as any
-    // El desbordamiento ya existente se tolera (no se recoloca nada)…
+    // The pre-existing overflow is tolerated (nothing is relocated)…
     expect(opts.maxRow).toBe(4)
     expect(opts.column).toBe(5)
     w.unmount()

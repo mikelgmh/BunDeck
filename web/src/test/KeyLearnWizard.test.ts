@@ -135,12 +135,12 @@ describe('KeyLearnWizard: pantalla 1 (detección por tecla + nombre)', () => {
     await flushPromises()
     window.dispatchEvent(keyEvent('ext:1', 89))
     await flushPromises()
-    // Avance diferido 450 ms (feedback visual del radar) + adopt + learn.
+    // Deferred advance 450 ms (radar visual feedback) + adopt + learn.
     await new Promise((r) => setTimeout(r, 600))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-step-2"].is-active').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-wizard-locked"]').text()).toContain('Numpad externo')
-    // Adopt: POST /devices + learn/start, grid visible y adopted emitido.
+    // Adopt: POST /devices + learn/start, visible grid and emitted adopted.
     expect(lastPost).toMatchObject({ kind: 'keypad', cols: 4, rows: 5, layout_model: 'generic-17' })
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/input/learn/start'),
@@ -170,7 +170,7 @@ describe('KeyLearnWizard: pantalla 1 (detección por tecla + nombre)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 1, keyboard: kbExt })
     await flushPromises()
-    // Sin detect/start cuando hay preselección, pero con CTA explícito.
+    // No detect/start when there is a preselection, but with an explicit CTA.
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining('/input/detect/start'),
       expect.anything(),
@@ -187,13 +187,13 @@ describe('KeyLearnWizard: pantalla 1 (detección por tecla + nombre)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 1, keyboard: kbExt })
     await flushPromises()
-    // La adopción vía lista unificada no abre escucha: ya hay dispositivo.
+    // Adoption via the unified list does not open listening: there is already a device.
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining('/input/detect/start'),
       expect.anything(),
     )
-    // El radar muestra el estado "fijado" (el mock de i18n devuelve claves,
-    // así que se comprueba por clase, no por texto interpolado).
+    // The radar shows the "pinned" state (the i18n mock returns keys,
+    // so it is checked by class, not by interpolated text).
     expect(wrapper.find('[data-cy="keypad-wizard-detect"]').classes()).toContain('is-hit')
     await new Promise((r) => setTimeout(r, 600))
     await flushPromises()
@@ -209,10 +209,10 @@ describe('KeyLearnWizard: pantalla 1 (detección por tecla + nombre)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 1 })
     await flushPromises()
-    // Manual agrupado: un solo botón con pill de interfaces.
+    // Grouped manual: a single button with an interface pill.
     expect(wrapper.find('[data-cy="keypad-wizard-manual-razer-mi0"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-wizard-manual-razer-mi1"]').exists()).toBe(false)
-    // Pulsar en la segunda interfaz también lo fija (atribución por lista plana).
+    // Pressing on the second interface also pins it (attribution by flat list).
     window.dispatchEvent(keyEvent('razer-mi1', 89))
     await flushPromises()
     await new Promise((r) => setTimeout(r, 600))
@@ -247,7 +247,7 @@ describe('KeyLearnWizard: pantalla 1 (detección por tecla + nombre)', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 600))
     await flushPromises()
-    // Sigue en la pantalla 1, con aviso (el mock i18n devuelve la clave).
+    // Still on screen 1, with a notice (the i18n mock returns the key).
     expect(wrapper.find('[data-cy="keypad-wizard-step-1"].is-active').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-wizard-detect"]').exists()).toBe(true)
     expect(wrapper.find('[role="alert"]').text()).toContain('keypad.unknownDevice')
@@ -277,11 +277,11 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     await wrapper.find('[data-cy="keypad-wizard-next"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-grid"]').exists()).toBe(true)
-    // Modo editar: presets + columnas + añadir.
+    // Edit mode: presets + columns + add.
     await wrapper.find('[data-cy="keypad-wizard-mode-edit"]').trigger('click')
     await wrapper.find('[data-cy="keypad-wizard-preset-6x3"]').trigger('click')
     await flushPromises()
-    // Vuelta a grabar: enlazar una tecla y guardar.
+    // Back to recording: bind a key and save.
     await wrapper.find('[data-cy="keypad-wizard-mode-record"]').trigger('click')
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
@@ -324,14 +324,14 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('1/20')
-    // Segunda tecla → segunda celda (auto-avance).
+    // Second key → second cell (auto-advance).
     window.dispatchEvent(learnEvent(90))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('2/20')
-    // Saltar celda: ni mapea ni avanza el contador.
+    // Skip cell: neither maps nor advances the counter.
     await wrapper.find('[data-cy="keypad-wizard-skip"]').trigger('click')
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('2/20')
-    // Guardar emite el mapa con el deviceId adoptado.
+    // Saving emits the map with the adopted deviceId.
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
     const saved = wrapper.emitted('saved')
@@ -360,12 +360,12 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
       props: { ...baseProps, deviceId: 'kp-1', deviceName: 'Numpad', initialMap: {} },
     })
     const vm = wrapper.vm as any
-    // Compat: el antiguo paso 3 ahora es la pantalla 2.
+    // Compat: the old step 3 is now screen 2.
     vm.show({ step: 3, deviceId: 'kp-1', deviceName: 'Numpad', map: {}, preselect: 89 })
     await flushPromises()
-    // El mock de i18n devuelve claves: la preselección deja el aviso visible.
+    // The i18n mock returns keys: the preselection leaves the notice visible.
     expect(wrapper.find('[data-cy="keypad-wizard-notice"]').text()).toContain('keypad.preselected')
-    // La preselección pide celda: el primer input.learn la enlaza al tocarla.
+    // The preselection asks for a cell: the first input.learn binds it on touch.
     await wrapper.find('[data-cy="keypad-wizard-cell-0"]').trigger('click')
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
@@ -390,8 +390,8 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
   })
 
   it('input.learn con usage COMPLETO del helper (458841) bindea Numpad1', async () => {
-    // El helper real envía 0x070059, no 89: antes se ignoraba (null → return)
-    // y la grabación no detectaba nada aunque el daemon emitiera.
+    // The real helper sends 0x070059, not 89: it used to be ignored (null → return)
+    // and recording detected nothing even though the daemon emitted.
     const wrapper = mount(KeyLearnWizard, {
       props: { ...baseProps, deviceId: 'kp-1', deviceName: 'Numpad', initialMap: {} },
     })
@@ -401,7 +401,7 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     window.dispatchEvent(learnEvent(458841))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('1/20')
-    // Guardar emite el mapa con id corto (el PUT lo acepta: 1..1024).
+    // Saving emits the map with a short id (the PUT accepts it: 1..1024).
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
     const saved = wrapper.emitted('saved')
@@ -411,8 +411,8 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
   })
 
   it('si learn/start falla, no entra al grid y muestra learnError', async () => {
-    // Fila huérfana sin hw: el daemon responde 400. Antes se avanzaba igual
-    // a una pantalla muda (sin sesión no hay input.learn) que autoguardaba vacío.
+    // Orphan row with no hw: the daemon answers 400. It used to advance anyway
+    // to a mute screen (no session no input.learn) that autosaved empty.
     failLearnStart = true
     const wrapper = mount(KeyLearnWizard, { props: { ...baseProps, keyboards: [kbExt] } })
     const vm = wrapper.vm as any
@@ -438,7 +438,7 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     await flushPromises()
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
-    // El wizard ya hizo el PUT (antes lo hacía el padre tras cerrarse).
+    // The wizard already did the PUT (the parent used to do it after closing).
     expect(lastPut.layout_map).toEqual({ '0x59': 0 })
     expect(wrapper.emitted('saved')).toBeTruthy()
     wrapper.unmount()
@@ -458,7 +458,7 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('2/20')
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
-    // Sin `saved` ni cierre: sigue en la pantalla 2 con el mapa intacto.
+    // No `saved` nor close: still on screen 2 with the map intact.
     expect(wrapper.emitted('saved')).toBeFalsy()
     expect(wrapper.find('[data-cy="keypad-wizard-grid"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-wizard-count"]').text()).toBe('2/20')
@@ -488,19 +488,19 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 2, deviceId: 'kp-1', deviceName: 'Numpad' })
     await flushPromises()
-    // Inicial: la 0 seleccionada y siguiente.
+    // Initial: 0 selected and next.
     expect(wrapper.find('[data-cy="keypad-wizard-cell-0"]').classes()).toContain('is-selected')
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
-    // La tecla queda en la 0…
+    // The key stays on 0…
     const cell0 = wrapper.find('[data-cy="keypad-wizard-cell-0"]')
     const cell1 = wrapper.find('[data-cy="keypad-wizard-cell-1"]')
     expect(cell0.classes()).toContain('is-mapped')
     expect(cell1.classes()).not.toContain('is-mapped')
-    // …y el auto-next mueve la selección a la 1.
+    // …and auto-next moves the selection to 1.
     expect(cell1.classes()).toContain('is-selected')
     expect(cell1.classes()).toContain('is-next')
-    // Segunda tecla distinta → celda 1 (0 intacta).
+    // Second distinct key → cell 1 (0 intact).
     window.dispatchEvent(learnEvent(90))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-cell-0"]').classes()).toContain('is-mapped')
@@ -512,9 +512,9 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
   })
 
   it('click-asignar del pending + learn de la misma tecla NO la mueve a la 1', async () => {
-    // Flujo del toast "tecla sin asignar → asignar ahora": preselect 89,
-    // click en la celda 0 (bindea el pending) y learn posterior de la misma
-    // tecla. Antes el learn la movía de la 0 a la 1.
+    // Flow of the "key not assigned → assign now" toast: preselect 89,
+    // click on cell 0 (binds the pending one) and a later learn of the same
+    // key. Before, learn moved it from 0 to 1.
     const wrapper = mount(KeyLearnWizard, {
       props: { ...baseProps, deviceId: 'kp-1', deviceName: 'Numpad', initialMap: {} },
     })
@@ -542,12 +542,12 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     await flushPromises()
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
-    // Repetición (retrasmisión / doble flanco) de la misma tecla.
+    // Repetition (retransmission / double edge) of the same key.
     window.dispatchEvent(learnEvent(89))
     await flushPromises()
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
-    // Sigue en la 0, sin duplicar ni mover a la 1.
+    // Stays on 0, neither duplicating nor moving to 1.
     expect(lastPut.layout_map).toEqual({ '0x59': 0 })
     wrapper.unmount()
   })
@@ -559,7 +559,7 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 2, deviceId: 'kp-1', deviceName: 'Numpad', map: { '0x59': 0 } })
     await flushPromises()
-    // La siguiente libre es la 1; el usuario toca explícitamente la 2.
+    // The next free one is 1; the user explicitly touches 2.
     await wrapper.find('[data-cy="keypad-wizard-cell-2"]').trigger('click')
     await flushPromises()
     window.dispatchEvent(learnEvent(89))
@@ -571,8 +571,8 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
   })
 
   it('click en celda MAPEADA la enfoca y permite re-grabar (sobrescribe su usage)', async () => {
-    // Dos últimas pendientes: celdas 0 y 1 mapeadas, next libre = 2.
-    // El usuario clica la 0 para re-grabarla con una tecla nueva.
+    // Last two pending: cells 0 and 1 mapped, free next = 2.
+    // The user clicks 0 to re-record it with a new key.
     const wrapper = mount(KeyLearnWizard, {
       props: { ...baseProps, deviceId: 'kp-1', deviceName: 'Numpad', initialMap: { '0x59': 0, '0x5A': 1 } },
     })
@@ -581,14 +581,14 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     await flushPromises()
     await wrapper.find('[data-cy="keypad-wizard-cell-0"]').trigger('click')
     await flushPromises()
-    // Enfoca: queda iluminada como objetivo…
+    // Focuses: lit up as target…
     expect(wrapper.find('[data-cy="keypad-wizard-cell-0"]').classes()).toContain('is-selected')
-    // …y la siguiente tecla cae en la 0 (no en la siguiente libre 2).
+    // …and the next key lands on 0 (not on the next free 2).
     window.dispatchEvent(learnEvent(90, 'learn-1'))
     await flushPromises()
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')
     await flushPromises()
-    // La 0 queda con la tecla nueva (desaloja la anterior) y la 1 intacta.
+    // 0 keeps the new key (evicts the previous one) and 1 stays intact.
     expect(lastPut.layout_map).toEqual({ '0x5A': 0 })
     wrapper.unmount()
   })
@@ -617,7 +617,7 @@ describe('KeyLearnWizard: pantalla 2 (grid GridStack + grabación)', () => {
     const vm = wrapper.vm as any
     vm.show({ step: 2, deviceId: 'kp-1', deviceName: 'Numpad', map: { '0x59': 0, '0x5A': 1 } })
     await flushPromises()
-    // Sin tocar nada: la tecla nueva cae en la siguiente libre (2).
+    // Untouched: the new key lands on the next free one (2).
     window.dispatchEvent(learnEvent(91, 'learn-1'))
     await flushPromises()
     await wrapper.find('[data-cy="keypad-wizard-save"]').trigger('click')

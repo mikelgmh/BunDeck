@@ -1,12 +1,12 @@
 /**
- * discord-retry.test.ts — conexión RPC robusta sin fallback silencioso.
+ * discord-retry.test.ts — robust RPC connection with no silent fallback.
  *
- * Cubre el hallazgo empírico: la conexión persistente `this.rpc` se reutiliza
- * muerta (half-open sin onclose) y el primer uso tras idle falla con
- * `discord-closed`. El plugin debe reintentar UNA vez con conexión fresca
- * antes de rendirse, y si aun así cae a hotkey el resultado incluye
- * `rpcError` + warn server-side. Los errores RPC claros aplanean a
- * `success:false` (disparan `action.error`, toast y nivel error en logs).
+ * Covers the empirical finding: the persistent `this.rpc` connection gets reused
+ * dead (half-open with no onclose) and the first use after idle fails with
+ * `discord-closed`. The plugin must retry ONCE on a fresh connection
+ * before giving up, and if it still falls back to hotkey the result includes
+ * `rpcError` + a server-side warn. Clear RPC errors flatten to
+ * `success:false` (they fire `action.error`, a toast and error-level logs).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
 import { claimDataDir, setDataDir } from './helpers/test-data-dir'
@@ -30,8 +30,8 @@ function makeCtx(initial: Record<string, string> = {}) {
     return { ctx, store, logs }
 }
 
-/** Fake que puede "morir" a posteriori (half-open): connect/auth ok, pero
- *  el primer SET tras la muerte falla con discord-closed. */
+/** Fake that can "die" afterwards (half-open): connect/auth OK, but
+ *  the first SET after death fails with discord-closed. */
 class HalfOpenRpc {
     static created = 0
     public dead = false
@@ -67,21 +67,21 @@ describe('discord: retry con conexión fresca tras reuse muerta', () => {
         } as any)
         const toggle = plugin.getActionHandlers().get('toggle-mute')!
 
-        // Calienta la caché con una conexión sana.
+        // Warms the cache with a healthy connection.
         const first = await toggle({}, {})
         expect(first.transport).toBe('rpc')
         expect(conns).toHaveLength(1)
 
-        // La conexión persistente muere en silencio (sin onclose).
+        // The persistent connection dies silently (no onclose).
         conns[0].dead = true
 
-        // Siguiente pulsación: reintenta con conexión fresca y funciona.
+        // Next press: retries on a fresh connection and works.
         const second = await toggle({}, {})
         expect(second.transport).toBe('rpc')
         expect(second.mute).toBe(true)
         expect(conns).toHaveLength(2)
         expect(tapped).toEqual([])
-        // Warn server-side con el error real, no silencio.
+        // Server-side warn with the real error, not silence.
         expect(logs.some(([l, m]) => l === 'warn' && /fresca/.test(m))).toBe(true)
     })
 
@@ -130,7 +130,7 @@ describe('discord: error RPC aplana a success:false vía executeAction', () => {
         )
         expect(res.success).toBe(false)
         expect(String(res.error)).toMatch(/token-expired|Discord/)
-        // El error queda en Registros con nivel error (no se traga).
+        // The error lands in Logs at error level (not swallowed).
         const rows = db.getLogs(50, 'error')
         expect(rows.some((r) => r.message.includes('discord.toggle-mute'))).toBe(true)
     })

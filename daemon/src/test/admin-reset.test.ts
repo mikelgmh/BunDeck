@@ -1,14 +1,14 @@
 /**
- * admin-reset.test.ts — POST /api/v1/admin/reset (restablecimiento total).
+ * admin-reset.test.ts — POST /api/v1/admin/reset (full reset).
  *
- * Cubre:
- *  - Sin { confirm: true } → 400 y la BD intacta.
- *  - Con confirmación → borra perfiles/páginas/botones/variables/ajustes/
- *    plugins externos y restaura la instalación fresca (perfiles semilla
- *    `default`, `work` y `gaming` con 5 páginas cada uno + plugins built-in).
- *  - Respeta el idioma: preserva `ui.language` en el borrado y resiembra en
- *    ese locale; `locale` en el body tiene prioridad sobre el guardado.
- *  - Idempotente: dos resets seguidos nunca dejan la BD vacía.
+ * Covers:
+ *  - Without { confirm: true } → 400 and the DB untouched.
+ *  - With confirmation → deletes profiles/pages/buttons/variables/settings/
+ *    external plugins and restores a fresh install (seed profiles
+ *    `default`, `work` and `gaming` with 5 pages each + built-in plugins).
+ *  - Respects the language: preserves `ui.language` across the wipe and reseeds in
+ *    that locale; a body `locale` takes priority over the stored one.
+ *  - Idempotent: two resets in a row never leave the DB empty.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -23,22 +23,22 @@ import { ensureDefaultProfile, DEFAULT_PROFILE_ID } from '../default-profile';
 import { handleAdmin } from '../api/admin';
 
 /**
- * La suite completa (`bun test`) corre con el mock in-memory global de
- * `action-runner.test.ts` (`mock.module('../db')` es global al proceso y las
- * exportaciones no mockeadas caen al módulo real): ahí `initDatabase` es
- * noop y `DatabaseService` se construye sin inicializar. Con sqlite real,
- * construir sin `initDatabase()` previo lanza 'Database not initialized'.
- * Los tests de reseteo real (wipe+reseed sobre sqlite) solo corren con DB
- * de verdad (fichero aislado); en suite se saltan sin ensuciar el mock
- * compartido (un `default.dismissed` residual rompería a page-grid).
+ * The full suite (`bun test`) runs with the global in-memory mock from
+ * `action-runner.test.ts` (`mock.module('../db')` is process-global and
+ * unmocked exports fall through to the real module): there `initDatabase` is
+ * a noop and `DatabaseService` is built uninitialized. With real sqlite,
+ * building without a prior `initDatabase()` throws 'Database not initialized'.
+ * The real-reset tests (wipe+reseed over sqlite) only run with a
+ * real DB (isolated file); in the suite they are skipped without dirtying the
+ * shared mock (a leftover `default.dismissed` would break page-grid).
  */
 let hasRealDb = false;
 try {
-  // Sonda mock-vs-real (ver comentario arriba). A nivel superior: se evalúa
-  // al cargar el fichero, antes de que `skipIf` la necesite. Con el mock
-  // construye sin inicializar; con sqlite real lanza ('Database not
-  // initialized'). Si un fichero anterior ya inicializó de verdad, la sonda
-  // da mock (se salta: dirección segura, sigue en verde).
+  // Mock-vs-real probe (see comment above). At module level: evaluated
+  // when the file loads, before `skipIf` needs it. With the mock it
+  // builds uninitialized; with real sqlite it throws ('Database not
+  // initialized'). If an earlier file already initialized for real, the probe
+  // reports mock (skipped: safe direction, stays green).
   new DatabaseService();
   hasRealDb = false;
 } catch {
@@ -49,13 +49,13 @@ let db: DatabaseService;
 const services: any = {};
 
 beforeAll(async () => {
-  // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
-  // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
+  // bun imports ALL files before running: re-pin the data dir
+  // here (the rest of the suite's pattern) instead of inheriting another file's.
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
-  // Simula el arranque del daemon (initDatabase no crea el perfil).
-  // Solo con DB real: en suite el mock es compartido y no se ensucia.
+  // Simulates daemon startup (initDatabase does not create the profile).
+  // Real DB only: in the suite the mock is shared and stays clean.
   if (hasRealDb) ensureDefaultProfile(db);
 });
 
@@ -107,7 +107,7 @@ describe('POST /api/v1/admin/reset', () => {
 
   it.skipIf(!hasRealDb)('con confirm:true borra todo y restaura la instalación fresca', async () => {
     seedCustom('doomed');
-    // El usuario había borrado perfiles semilla antes: el reset los recrea igual.
+    // The user had deleted seed profiles before: the reset recreates them anyway.
     db.deleteProfile(DEFAULT_PROFILE_ID);
     db.setSetting('default.dismissed', '1');
     db.deleteProfile('work');
@@ -121,7 +121,7 @@ describe('POST /api/v1/admin/reset', () => {
     expect(body.reset).toBe(true);
     expect(body.profileId).toBe(DEFAULT_PROFILE_ID);
 
-    // Solo quedan los 3 perfiles semilla con sus 5 páginas cada uno.
+    // Only the 3 seed profiles remain, 5 pages each.
     const profiles = db.getProfiles();
     expect(profiles.map((p) => p.id).sort()).toEqual(['default', 'gaming', 'work']);
     for (const pid of ['default', 'work', 'gaming']) {
@@ -130,7 +130,7 @@ describe('POST /api/v1/admin/reset', () => {
         [`${pid}-page-deck`, `${pid}-page-libre`, `${pid}-page-mini`, `${pid}-page-neo`, `${pid}-page-xl`].sort()
       );
     }
-    // Las páginas semilla traen botones (nunca BD vacía).
+    // Seed pages come with buttons (never an empty DB).
     let buttons = 0;
     for (const p of db.getProfiles()) {
       for (const pg of db.getPagesByProfile(p.id)) {
@@ -140,7 +140,7 @@ describe('POST /api/v1/admin/reset', () => {
     expect(buttons).toBeGreaterThan(0);
     expect(body.buttons).toBe(buttons);
 
-    // Rastros custom eliminados.
+    // Custom traces deleted.
     expect(db.getProfile('custom-doomed')).toBeNull();
     expect(db.getProfile('custom-noconfirm')).toBeNull();
     expect(db.getVariable('custom_var_doomed')).toBeNull();
@@ -151,7 +151,7 @@ describe('POST /api/v1/admin/reset', () => {
     expect(db.getPlugin('custom-plugin-doomed' as string)).toBeNull();
     expect(db.getSetting('current.profile_id')).toBe(DEFAULT_PROFILE_ID);
 
-    // Plugins built-in presentes y activados; externos fuera.
+    // Built-in plugins present and enabled; external ones gone.
     const plugins = db.getPlugins();
     expect(plugins.length).toBeGreaterThan(10);
     expect(plugins.some((p) => p.id === 'shell')).toBe(true);
@@ -176,12 +176,12 @@ describe('POST /api/v1/admin/reset', () => {
     const res = await postReset({ confirm: true });
     expect(res).not.toBeNull();
     expect(res!.status).toBe(200);
-    // El idioma sobrevive al borrado total y el seed sale en inglés.
+    // The language survives the full wipe and the seed comes out in English.
     expect(db.getSetting('ui.language')).toBe('en');
     expect(db.getPagesByProfile(DEFAULT_PROFILE_ID).map((p) => p.name)).toContain('Free Panel');
     const deck = db.getPage('default-page-deck')!;
     expect(db.getButtonsByPage(deck.id).map((b) => (b.data as any)?.label)).toContain('Next');
-    // Y `locale` explícito en el body tiene prioridad sobre el guardado.
+    // And an explicit body `locale` takes priority over the stored one.
     db.setSetting('ui.language', 'en');
     const resEs = await postReset({ confirm: true, locale: 'es' });
     expect(resEs!.status).toBe(200);

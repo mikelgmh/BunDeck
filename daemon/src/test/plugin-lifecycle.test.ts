@@ -1,7 +1,7 @@
 /**
- * plugin-lifecycle.test.ts — ciclo de vida marketplace:
- * install (staging/atómico) → enable/disable → update → rollback,
- * y disabled-no-ejecuta.
+ * plugin-lifecycle.test.ts — marketplace lifecycle:
+ * install (staging/atomic) → enable/disable → update → rollback,
+ * and disabled-does-not-run.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -62,12 +62,12 @@ describe('Plugin lifecycle (marketplace)', () => {
     const h1 = loader.getExternalHandler('lc1.ping') as Function;
     expect(await h1({}, {})).toBe('pong-1');
 
-    // Disable: se descarga y loadPlugin sin force no lo carga
+    // Disable: it unloads and loadPlugin without force does not load it
     await loader.disablePlugin('lc1');
     expect(loader.getPlugin('lc1')).toBeUndefined();
     expect(await loader.loadPlugin('lc1')).toBe(false);
 
-    // Enable: vuelve a cargar
+    // Enable: loads again
     expect(await loader.enablePlugin('lc1')).toBe(true);
     const h2 = loader.getExternalHandler('lc1.ping') as Function;
     expect(await h2({}, {})).toBe('pong-1');
@@ -83,10 +83,10 @@ describe('Plugin lifecycle (marketplace)', () => {
       "  api.onAction('ping', async () => 'hola');",
       '}',
     ].join('\n'));
-    // Simula arranque: loadAllPlugins no debe cargar el FS no registrado
+    // Simulates startup: loadAllPlugins must not load the unregistered FS
     await loader.loadAllPlugins();
     expect(loader.getPlugin('lc-fs')).toBeUndefined();
-    // Pero queda registrado deshabilitado
+    // But it stays registered as disabled
     const st = loader.getStatus('lc-fs');
     expect(st).not.toBeNull();
     expect(st.enabled).toBe(false);
@@ -113,7 +113,7 @@ describe('Plugin lifecycle (marketplace)', () => {
     expect(loader.getStatus('lc2').version).toBe('1.1.0');
     expect(await (loader.getExternalHandler('lc2.ping') as Function)({}, {})).toBe('v2');
 
-    // Rollback a v1
+    // Rollback to v1
     expect(await loader.rollbackPlugin('lc2')).toBe(true);
     expect(loader.getStatus('lc2').version).toBe('1.0.0');
     expect(await (loader.getExternalHandler('lc2.ping') as Function)({}, {})).toBe('v1');
@@ -141,7 +141,7 @@ describe('Plugin lifecycle (marketplace)', () => {
     expect(err).not.toBeNull();
     expect(loader.getStatus('lc3').version).toBe('2.0.0');
 
-    // Update con manifest inválido no toca la versión activa
+    // Update with an invalid manifest does not touch the active version
     const srcBad = path.join(TMP, 'src-lc3-bad');
     fs.mkdirSync(srcBad, { recursive: true });
     fs.writeFileSync(path.join(srcBad, 'manifest.json'), JSON.stringify({ id: 'lc3', name: 'x' }));
@@ -161,7 +161,7 @@ describe('Plugin lifecycle (marketplace)', () => {
     const db = new DatabaseService();
     const manifest = (getNativeManifests() as any[]).find((m) => m.id === 'tuya');
     expect(manifest).toBeDefined();
-    // La DB real lo siembra deshabilitado; el mock parte vacio: asegurar registro.
+    // The real DB seeds it disabled; the mock starts empty: ensure registration.
     if (!db.getPlugin('tuya')) {
       db.upsertPluginRecord({ id: 'tuya', name: 'Tuya', version: manifest.version, manifest, enabled: 0, source_type: 'builtin' } as any);
     } else {

@@ -1,18 +1,18 @@
 /**
- * ui-fastpath.test.ts — Fast-path LAN pareado (credenciales ui+lan).
+ * ui-fastpath.test.ts — Paired LAN fast-path (ui+lan credentials).
  *
- * Cubre (contrato fijo con el relay):
- * - (a) `POST ui-code` devuelve `lan` con invite 128 bits + IPs filtradas/
- *   rankeadas (misma lógica que `QrDialog.getDaemonLanIp`) + puertos + fp/dev.
- * - (b) `publishUiCode` emite `lan` SIN `code` (solo hints) y la
- *   republicación tras reconexión lo conserva; el `code` viaja UNA vez en
- *   el `ui-bind` del approve (post-aprobación).
- * - (c) `/config` (DEV handler) incluye `fp`/`dev` públicos.
- * - (d) Sin IPs → sin campo `lan` (sanitiza en origen).
+ * Covers (contract fixed with the relay):
+ * - (a) `POST ui-code` returns `lan` with a 128-bit invite + filtered/
+ *   ranked IPs (same logic as `QrDialog.getDaemonLanIp`) + ports + fp/dev.
+ * - (b) `publishUiCode` emits `lan` WITHOUT `code` (hints only) and the
+ *   republish after reconnection keeps it; the `code` travels ONCE in
+ *   the approve's `ui-bind` (post-approval).
+ * - (c) `/config` (DEV handler) includes public `fp`/`dev`.
+ * - (d) No IPs → no `lan` field (sanitized at the source).
  *
- * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
- * remote-ui-policy.test.ts). Las IPs se fijan parcheando
- * `require('node:os').networkInterfaces` (ui-policy lo lee dinámico).
+ * Isolation: per-test temporary BUNDECK_DATA_DIR (the
+ * remote-ui-policy.test.ts pattern). IPs are pinned by patching
+ * `require('node:os').networkInterfaces` (ui-policy reads it dynamically).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -72,7 +72,7 @@ function enableUi(relay = 'wss://relay.example.test') {
   db.setSetting('remote.relay.url', relay);
 }
 
-/** Parchea networkInterfaces (ui-policy lo lee con require dinámico). */
+/** Patches networkInterfaces (ui-policy reads it via dynamic require). */
 function patchNet(impl: () => Record<string, Array<{ family: string; address: string; internal: boolean }>>): () => void {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const mod = require('node:os') as typeof import('node:os') & { networkInterfaces: () => unknown };
@@ -87,9 +87,9 @@ function mixedNets(): Record<string, Array<{ family: string; address: string; in
       { family: 'IPv4', address: '10.0.0.5', internal: false },
       { family: 'IPv4', address: '192.168.1.50', internal: false },
       { family: 'IPv4', address: '172.20.5.4', internal: false },
-      { family: 'IPv4', address: '8.8.8.8', internal: false }, // pública: fuera
-      { family: 'IPv6', address: 'fe80::1', internal: false }, // IPv6: fuera
-      { family: 'IPv4', address: '127.0.0.1', internal: true }, // loopback: fuera
+      { family: 'IPv4', address: '8.8.8.8', internal: false }, // public: out
+      { family: 'IPv6', address: 'fe80::1', internal: false }, // IPv6: out
+      { family: 'IPv4', address: '127.0.0.1', internal: true }, // loopback: out
     ],
   };
 }
@@ -122,7 +122,7 @@ describe('ui-fastpath: filtro de IPs', () => {
   it('filtra no-RFC1918/loopback/IPv6, rankea 192.168.>10.>172.16-31 y top 4', () => {
     expect(filterAndRankLanIps([])).toEqual([]);
     expect(filterAndRankLanIps(['8.8.8.8', '127.0.0.1', 'fe80::1', '::1'])).toEqual([]);
-    // 172.32 no es RFC1918 (rango 16-31): fuera.
+    // 172.32 is not RFC1918 (16-31 range): out.
     expect(filterAndRankLanIps(['172.32.0.1', '172.31.5.5', '10.1.2.3', '192.168.0.9', '8.8.8.8']))
       .toEqual(['192.168.0.9', '10.1.2.3', '172.31.5.5']);
     expect(filterAndRankLanIps([
@@ -145,7 +145,7 @@ describe('ui-fastpath: POST ui-code con lan', () => {
       const r = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
       expect(r.status).toBe(200);
       expect(r.body.lan).toBeDefined();
-      // Invite LAN 128 bits = 16 bytes en base64url (22 chars).
+      // 128-bit LAN invite = 16 bytes in base64url (22 chars).
       expect(r.body.lan.code).toMatch(/^[A-Za-z0-9\-_]{22}$/);
       expect(r.body.lan.ips).toEqual(['192.168.1.50', '10.0.0.5', '172.20.5.4']);
       expect(r.body.lan.port).toBe(FRONTEND_PORT);
@@ -153,10 +153,10 @@ describe('ui-fastpath: POST ui-code con lan', () => {
       const pub = publicIdentity(db);
       expect(r.body.lan.fp).toBe(pub.fingerprint);
       expect(r.body.lan.dev).toBe(pub.deviceId);
-      // Sin secretos en la respuesta (solo invite code + identidad pública).
+      // No secrets in the response (invite code + public identity only).
       expect(JSON.stringify(r.body)).not.toMatch(/priv|secret|sessionToken/i);
 
-      // Segundo ui-code: rota el QR de internet pero reutiliza el lan (>60 s de vida).
+      // Second ui-code: rotates the internet QR but reuses lan (>60 s of life).
       const r2 = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
       expect(r2.status).toBe(200);
       expect(r2.body.urlCode).not.toBe(r.body.urlCode);
@@ -174,7 +174,7 @@ describe('ui-fastpath: POST ui-code con lan', () => {
       const r = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
       expect(r.status).toBe(200);
       expect('lan' in r.body).toBe(false);
-      // Helpers puros: sin IPs no hay lan y no se crea invite.
+      // Pure helpers: with no IPs there is no lan and no invite is created.
       expect(buildUiFastPathLan(db, { ips: [] })).toBeUndefined();
       expect(readUiFastPathLan(db, { ips: [] })).toBeUndefined();
     } finally {
@@ -224,18 +224,18 @@ describe('ui-fastpath: tunnel publish + republicación', () => {
       await waitFor(() => receivedOf('ui-publish').some((m) => m.urlCode === 'FAST-URL-1'));
       const first = receivedOf('ui-publish').find((m) => m.urlCode === 'FAST-URL-1')!;
       expect(first.exp).toBe(exp);
-      // SEGURIDAD post-aprobación: el wire pre-aprobación lleva SOLO hints.
+      // SECURITY post-approval: the pre-approval wire carries ONLY hints.
       expect(first.lan).toBeDefined();
       expect('code' in first.lan).toBe(false);
       expect(first.lan).toMatchObject({ ips: lan.ips, port: FRONTEND_PORT, apiPort: API_PORT });
       const pub = publicIdentity(db);
       expect(first.lan.fp).toBe(pub.fingerprint);
       expect(first.lan.dev).toBe(pub.deviceId);
-      // En memoria sí se conserva el code (DB local) para republicar hints.
+      // In memory the code IS kept (local DB) to republish hints.
       const mem = tunnel.publishedCodes().find((p) => p.urlCode === 'FAST-URL-1')!;
       expect(mem.lan?.code).toBe(lan.code);
 
-      // Fuerza reconexión desde el relay: el onopen loop debe republicar los mismos hints.
+      // Forces reconnection from the relay: the onopen loop must republish the same hints.
       received.length = 0;
       const before = connectCount;
       (tunnel as any).backoffMs = 50;
@@ -295,7 +295,7 @@ describe('ui-fastpath: tunnel publish + republicación', () => {
       await waitFor(() => receivedOf('ui-bind').length >= 1);
       const bind = receivedOf('ui-bind').find((m) => m.urlCode === 'FAST-URL-APPROVE')!;
       expect(bind).toBeDefined();
-      // El ui-bind SÍ lleva el invite LAN 128 bits + alcanzabilidad.
+      // The ui-bind DOES carry the 128-bit LAN invite + reachability.
       expect(bind.lan).toBeDefined();
       expect(bind.lan.code).toMatch(/^[A-Za-z0-9\-_]{22}$/);
       expect(bind.lan.ips).toEqual(['192.168.1.50', '10.0.0.5', '172.20.5.4']);
@@ -303,7 +303,7 @@ describe('ui-fastpath: tunnel publish + republicación', () => {
       expect(bind.lan.apiPort).toBe(API_PORT);
       const pub = publicIdentity(db);
       expect(bind.lan.fp).toBe(pub.fingerprint);
-      // El retorno (para tests) incluye el mismo lan del wire.
+      // The return (for tests) includes the same lan as the wire.
       expect(d.lan?.code).toBe(bind.lan.code);
       tunnel.stop();
     } finally {

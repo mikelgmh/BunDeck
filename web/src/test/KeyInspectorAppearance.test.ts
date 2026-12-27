@@ -85,7 +85,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     const wrapper = mountInspector({ ...baseConfig, looks: [null, undefined, 123, 'foo', { cond: 'contador > 1', t: 'Hola', i: '', c: 1, bg: 2 }] })
     await openAppearance(wrapper)
     const html = wrapper.html()
-    // Solo el look válido sobrevive
+    // Only the valid look survives
     expect(wrapper.findAll('.bd-rl').length).toBe(1)
     expect(html).toContain('bd-add-look')
   })
@@ -133,7 +133,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     const wrapper = mountInspector({ ...baseConfig, icon: 'IconoQueNoExiste' })
     await openAppearance(wrapper)
     expect(wrapper.html()).toContain('bd-ibody')
-    // previewIcon cae a null pero el botón de icono sigue visible
+    // previewIcon falls to null but the icon button stays visible
     expect(wrapper.html()).toContain('bd.change')
   })
 
@@ -198,7 +198,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
       expect(hex.exists()).toBe(true)
       await hex.setValue('#ff0000')
       expect(wrapper.emitted('update-field')).toContainEqual(['textColor', '#ff0000'])
-      // Esc cierra y devuelve el foco al círculo multicolor.
+      // Esc closes and returns focus to the multicolor circle.
       await wrapper.find('[data-cy="bd-color-icon-popover"]').trigger('keydown.esc')
       expect(wrapper.find('[data-cy="bd-color-icon-popover"]').exists()).toBe(false)
       expect(document.activeElement).toBe(trigger.element)
@@ -214,7 +214,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
       looks: [{ cond: 'contador > 1', t: 'Hola', i: '', c: null, bg: 0 }],
     })
     await openAppearance(wrapper)
-    // Con los chips desactivados no hay editores: se activan primero.
+    // With the chips disabled there are no editors: enable them first.
     expect(wrapper.find('[data-cy="bd-look-custom-color-0"]').exists()).toBe(false)
     const applyLooks = async () => {
       const last = (wrapper.emitted('update-field') as Array<[string, any]>)
@@ -307,7 +307,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     await wrapper.find('[data-cy="bd-ovchip-bg-0"]').trigger('click')
     const last = (wrapper.emitted('update-field') as Array<[string, any]>)
       .filter(([k]) => k === 'looks').at(-1)?.[1]
-    // El override queda activado (índice de paleta, nunca 0/off ni null)
+    // The override stays enabled (palette index, never 0/off nor null)
     expect(last?.[0]?.bg).not.toBe(0)
     expect(last?.[0]?.bg).not.toBeNull()
     await wrapper.setProps({ buttonConfig: { ...noBg, looks: last } })
@@ -352,7 +352,7 @@ describe('KeyInspector appearance (regresión pantalla en negro)', () => {
     expect(looksEmit?.[1]).toEqual([
       expect.objectContaining({ cond: 'discordMuted', c: 4, bg: 1 }),
     ])
-    // Simula el guardado del padre y añade el off: queda el par en orden.
+    // Simulates the parent's save and adds the off: the pair stays in order.
     await wrapper.setProps({ buttonConfig: { ...baseConfig, actions: [{ id: 'a1', type: 'discord.toggle-mute', parameters: {} }], looks: looksEmit?.[1] } })
     await wrapper.find('[data-cy="bd-preset-discordMuted-off"]').trigger('click')
     emitted = wrapper.emitted('update-field') as Array<[string, any]> | undefined

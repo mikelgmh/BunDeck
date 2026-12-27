@@ -1,21 +1,21 @@
 /**
- * phase1-model.test.ts — Fase 1: carpetas anidadas, widgets redimensionables,
- * triggers/flows y sesiones por cliente.
+ * phase1-model.test.ts — Phase 1: nested folders, resizable widgets,
+ * triggers/flows and per-client sessions.
  *
- * 1. Migración desde una DB antigua (schema pre-Fase-1, sin parent_id ni
- *    columnas widget ni tablas triggers/client_sessions): los datos se
- *    conservan y un botón legacy se lee como widget `action_button`.
- * 2. CRUD nuevo: carpetas anidadas (parent_id + árbol), widgets con
- *    geometría, triggers de flows, ejecuciones y sesiones por cliente.
- * 3. Rollback: operaciones atómicas fallidas no dejan restos a medias.
- * 4. Compat API v1: createButton/getButtonsByPage/reorderButtons intactos.
+ * 1. Migration from an old DB (pre-Phase-1 schema, no parent_id nor
+ *    widget columns nor triggers/client_sessions tables): the data is
+ *    preserved and a legacy button reads as an `action_button` widget.
+ * 2. New CRUD: nested folders (parent_id + tree), widgets with
+ *    geometry, flow triggers, executions and per-client sessions.
+ * 3. Rollback: failed atomic operations leave no half-done remains.
+ * 4. API v1 compat: createButton/getButtonsByPage/reorderButtons intact.
  *
- * NOTA de suite: los mock.module de Bun son globales al proceso
- * (action-runner.test.ts sustituye '../db' en la run completa). Fuera de
- * la suite (fichero aislado) se usa la DB real; en suite se usa el mock
- * compartido. UNDER_MOCK distingue ambos: la migración física solo corre
- * con la DB real; con el mock se siembra el estado legacy equivalente por
- * API pública y se verifica el mismo contrato de compatibilidad.
+ * Suite NOTE: Bun's mock.module calls are process-global
+ * (action-runner.test.ts replaces '../db' in the full run). Outside
+ * the suite (isolated file) the real DB is used; in the suite the shared
+ * mock is used. UNDER_MOCK distinguishes the two: the physical migration only runs
+ * with the real DB; with the mock, the equivalent legacy state is seeded via
+ * the public API and the same compatibility contract is verified.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ import { claimDataDir, setDataDir } from './helpers/test-data-dir';
 
 const CLAIM = claimDataDir('ld-phase1-test-');
 const TMP = CLAIM.dir;
-// Dirs de migración creados a mitad de fichero (también propios; se limpian en afterAll).
+// Migration dirs created mid-file (also its own; cleaned in afterAll).
 const OLD_DIRS: string[] = [];
 
 import { Database } from 'bun:sqlite';
@@ -36,8 +36,8 @@ const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
 let db: DatabaseService;
 
 beforeAll(async () => {
-  // Re-afirma el data dir: otros ficheros de test usan el mismo patrón y
-  // el orden de descubrimiento depende del SO (ver helpers/test-data-dir.ts).
+  // Re-pins the data dir: other test files use the same pattern and
+  // discovery order depends on the OS (see helpers/test-data-dir.ts).
   setDataDir(TMP);
   await initDatabase();
   db = new DatabaseService();
@@ -56,7 +56,7 @@ function tableCols(svc: DatabaseService, table: string): string[] {
   return raw.map((c) => c.name);
 }
 
-/** Estado legacy equivalente al de la DB antigua (reutilizado en ambos caminos). */
+/** Legacy state equivalent to the old DB's (reused on both paths). */
 function seedLegacyState(svc: DatabaseService) {
   svc.createProfile({ id: 'p1-mprof', name: 'Principal', data: {} });
   svc.createPage({ id: 'p1-mpage', profile_id: 'p1-mprof', name: 'Raíz', order_idx: 0, is_folder: 0, data: {} });
@@ -65,7 +65,7 @@ function seedLegacyState(svc: DatabaseService) {
 }
 
 function expectLegacyCompat(svc: DatabaseService) {
-  // Datos preservados
+  // Preserved data
   expect(svc.getProfile('p1-mprof')?.name).toBe('Principal');
   expect(svc.getPage('p1-mpage')?.name).toBe('Raíz');
   expect(svc.getPage('p1-mfold')?.is_folder).toBe(1);
@@ -73,7 +73,7 @@ function expectLegacyCompat(svc: DatabaseService) {
   expect(legacy).not.toBeNull();
   expect((legacy!.data as any).label).toBe('Heredado');
 
-  // Botón legacy → widget action_button con geometría derivada de position
+  // Legacy button → action_button widget with geometry derived from position
   const widgets = svc.getButtonWidgetsByPage('p1-mpage');
   expect(widgets).toHaveLength(1);
   expect(widgets[0].kind).toBe('action_button');
@@ -87,8 +87,8 @@ function expectLegacyCompat(svc: DatabaseService) {
 describe('Fase 1: migración desde DB antigua (pre-Fase-1)', () => {
   it('conserva perfiles/páginas/botones y expone el botón legacy como action_button', async () => {
     if (UNDER_MOCK) {
-      // Suite completa: el mock global sustituye la DB; no hay migración
-      // física que correr. Mismo contrato verificado sobre estado sembrado.
+      // Full suite: the global mock replaces the DB; there is no physical migration
+      // to run. Same contract verified over seeded state.
       seedLegacyState(db);
       expectLegacyCompat(db);
       expect(LEGACY_GRID_COLS).toBe(8);
@@ -97,8 +97,8 @@ describe('Fase 1: migración desde DB antigua (pre-Fase-1)', () => {
     const OLD = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-phase1-old-'));
     OLD_DIRS.push(OLD);
     const oldPath = path.join(OLD, 'db.sqlite');
-    // Schema antiguo: sin parent_id/grid_*, sin columnas widget, sin
-    // triggers/flow_runs nuevos ni client_sessions.
+    // Old schema: no parent_id/grid_*, no widget columns, no
+    // new triggers/flow_runs nor client_sessions.
     const old = new Database(oldPath);
     old.exec(`
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -127,7 +127,7 @@ describe('Fase 1: migración desde DB antigua (pre-Fase-1)', () => {
 
     expectLegacyCompat(migrated);
 
-    // Columnas y tablas nuevas existen
+    // New columns and tables exist
     expect(tableCols(migrated, 'pages')).toEqual(expect.arrayContaining(['parent_id', 'grid_cols', 'grid_rows']));
     expect(tableCols(migrated, 'buttons')).toEqual(
       expect.arrayContaining(['widget_type', 'x', 'y', 'w', 'h', 'parent_widget_id', 'created_at', 'updated_at'])
@@ -138,7 +138,7 @@ describe('Fase 1: migración desde DB antigua (pre-Fase-1)', () => {
     ).all().map((r: any) => r.name) as string[];
     expect(tables).toEqual(expect.arrayContaining(['triggers', 'flow_runs', 'client_sessions']));
 
-    // Vuelve a la DB del resto del fichero
+    // Back to the rest of the file's DB
     setDataDir(TMP);
     await initDatabase();
     db = new DatabaseService();
@@ -166,14 +166,14 @@ describe('Fase 1: carpetas anidadas (perfiles → carpetas)', () => {
     db.setPageParent('p1-sub', 'p1-fold');
     expect(db.getPage('p1-sub')?.parent_id).toBe('p1-fold');
 
-    // Ciclo: la carpeta no puede colgar de su propia hija
+    // Cycle: a folder's parent cannot be its own child
     expect(() => db.setPageParent('p1-fold', 'p1-sub')).toThrow(/ciclo/i);
     expect(db.getPage('p1-fold')?.parent_id ?? null).toBeNull();
-    // Auto-padre
+    // Self-parent
     expect(() => db.setPageParent('p1-fold', 'p1-fold')).toThrow();
-    // Padre inexistente
+    // Missing parent
     expect(() => db.setPageParent('p1-sub', 'p1-noexiste')).toThrow(/no encontrada/);
-    // Padre de otro perfil
+    // Parent from another profile
     db.createProfile({ id: 'p1-otro', name: 'Otro', data: {} });
     db.createPage({ id: 'p1-otra', profile_id: 'p1-otro', name: 'X', order_idx: 0, is_folder: 1, data: {} });
     expect(() => db.setPageParent('p1-sub', 'p1-otra')).toThrow(/otro perfil/);
@@ -258,11 +258,11 @@ describe('Fase 1: triggers y ejecuciones de flows', () => {
         { id: 'p1-flowrollback', name: 'Rollback', data: { steps: [] } },
         [
           { id: 'p1-trgr1', kind: 'schedule', config: {} },
-          { id: 'p1-trgr2', kind: '', config: {} }, // kind vacío → lanza
+          { id: 'p1-trgr2', kind: '', config: {} }, // empty kind → throws
         ]
       )
     ).toThrow();
-    // Rollback: ni el flow ni el primer trigger persisten
+    // Rollback: neither the flow nor the first trigger persist
     expect(db.getFlow('p1-flowrollback')).toBeNull();
     expect(db.getTrigger('p1-trgr1')).toBeNull();
     expect(db.listTriggersByFlow('p1-flowrollback')).toEqual([]);
@@ -311,10 +311,10 @@ describe('Fase 1: sesiones por cliente', () => {
     const a = db.registerClientSession({ id: 'p1-sessa', client_id: 'p1-a' });
     const b = db.registerClientSession({ id: 'p1-sessb', client_id: 'p1-b' });
     if (!UNDER_MOCK) {
-      // Envejece 'a' a mano (solo DB real expone el handle)
+      // Ages 'a' by hand (only the real DB exposes the handle)
       (db as any).db.prepare('UPDATE client_sessions SET last_seen_at = ? WHERE id = ?').run(1, 'p1-sessa');
     } else {
-      // Mock: ajusta el store in-memory vía heartbeat simulado antiguo
+      // Mock: adjusts the in-memory store via a simulated old heartbeat
       const row = (db as any).getClientSession('p1-sessa');
       if (row) row.last_seen_at = 1;
     }
@@ -354,13 +354,13 @@ describe('Fase 1: compatibilidad API v1 intacta', () => {
     db.createButton({ id: 'p1-v1e', page_id: 'p1-wpg', position: 12, data: { label: 'C' } } as any);
     db.createButton({ id: 'p1-v1f', page_id: 'p1-wpg', position: 13, data: { label: 'D' } } as any);
 
-    // Swap parcial 10<->11: antes devolvía solo 2 botones y el remoto
-    // los aplicaba como página completa (el resto desaparecía).
+    // Partial swap 10<->11: it used to return only 2 buttons and the remote
+    // applied them as a full page (the rest disappeared).
     const reordered = db.reorderButtons('p1-wpg', [
       { id: 'p1-v1c', position: 11 },
       { id: 'p1-v1d', position: 10 },
     ]);
-    // La página completa (la comparte con otros tests: superconjunto).
+    // The full page (shared with other tests: a superset).
     const ids = reordered.map((b) => b.id);
     for (const id of ['p1-v1c', 'p1-v1d', 'p1-v1e', 'p1-v1f']) {
       expect(ids).toContain(id);
@@ -381,15 +381,15 @@ describe('Fase 1: compatibilidad API v1 intacta', () => {
     expect(() =>
       db.createPage({ id: 'p1-dupe-b', profile_id: 'p1-wpg', name: 'Duplicada', order_idx: 21, is_folder: 0, data: {} } as any)
     ).toThrow(/already exists/);
-    // Solo la primera existe; el check+insert es atómico (transacción).
+    // Only the first exists; check+insert is atomic (transaction).
     expect(db.getPage('p1-dupe-b')).toBeNull();
     db.deletePage('p1-dupe-a');
   });
 
   it('transaction() hace rollback ante un fallo a mitad del batch', () => {
     if (UNDER_MOCK) {
-      // El mock ejecuta fn() sin transacción real: se verifica el throw,
-      // el rollback transaccional se verifica con la DB real (aislado).
+      // The mock runs fn() with no real transaction: the throw is verified,
+      // the transactional rollback is verified with the real DB (isolated).
       expect(() =>
         db.transaction(() => {
           throw new Error('fallo simulado');

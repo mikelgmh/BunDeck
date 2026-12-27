@@ -1,10 +1,10 @@
 /**
- * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
+ * builtin-defaults.test.ts — Tier 1+2 enabled by default, Tier 3 installed but disabled.
  *
- * Contrato: instalaciones frescas registran los 68 built-in pero solo 28
- * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
- * Los de nicho/pro quedan con enabled=0
- * y se activan en 1 clic desde Plugins (sin re-descarga).
+ * Contract: fresh installs register all 68 built-ins but only 28
+ * enabled (core + popular ones, including the P0 system and voice batch).
+ * Niche/pro ones stay at enabled=0
+ * and turn on in 1 click from Plugins (no re-download).
  */
 import { describe, it, expect } from 'bun:test';
 import { DEFAULT_DISABLED_BUILTINS } from '../db';
