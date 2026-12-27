@@ -1,6 +1,7 @@
 /**
  * Backups completos de BunDeck: perfiles + carpetas (pages con
- * is_folder) + widgets + flows + automatizaciones + variables + assets
+ * is_folder) + botones + encoders (diales por página, item 231) +
+ * widgets + flows + automatizaciones + variables + assets
  * (metadatos + contenido) + plugins (registros) + settings.
  *
  * Formato versionado:
@@ -28,6 +29,7 @@ export const BACKUP_SECTIONS = [
   'profiles',
   'pages',
   'buttons',
+  'encoders',
   'widgets',
   'flows',
   'automations',
@@ -169,6 +171,16 @@ export function buildBackup(db: DatabaseService, opts?: { sections?: string[] })
     // Botones huérfanos (página borrada sin cascada): también se exportan.
     data.buttons = buttons;
   }
+  if (want.has('encoders')) {
+    const profiles = db.getProfiles();
+    const encoders: any[] = [];
+    for (const p of profiles) {
+      for (const pg of db.getPagesByProfile(p.id)) {
+        for (const e of db.getEncodersByPage(pg.id)) encoders.push(e);
+      }
+    }
+    data.encoders = encoders;
+  }
   if (want.has('widgets')) data.widgets = db.listWidgets();
   if (want.has('flows')) data.flows = db.listFlows();
   if (want.has('automations')) data.automations = db.listAutomations();
@@ -237,12 +249,14 @@ export function buildProfileBackup(db: DatabaseService, profileId: string): Back
   }));
   const pageIds = new Set(pages.map((page) => page.id));
   const buttons = pages.flatMap((page) => db.getButtonsByPage(page.id));
+  const encoders = pages.flatMap((page) => db.getEncodersByPage(page.id));
   const normalizedProfile = { ...profile, data: parseMaybeJson((profile as any).data) };
 
   const referencedPaths = new Set<string>();
   collectAssetPaths(normalizedProfile, referencedPaths);
   collectAssetPaths(pages, referencedPaths);
   collectAssetPaths(buttons, referencedPaths);
+  collectAssetPaths(encoders, referencedPaths);
 
   return {
     format: BACKUP_FORMAT,
@@ -253,6 +267,7 @@ export function buildProfileBackup(db: DatabaseService, profileId: string): Back
       profiles: [normalizedProfile],
       pages,
       buttons: buttons.filter((button) => pageIds.has(button.page_id)),
+      encoders: encoders.filter((encoder) => pageIds.has(encoder.page_id)),
       assets: assetEntries(db, referencedPaths),
     },
   };
@@ -325,6 +340,25 @@ export function validateBackup(obj: any): ValidationResult {
         if (seen.has(`${b.page_id}:${b.position}`)) errors.push(`buttons[${i}]: posición duplicada ${b.page_id}:${b.position}`);
         seen.add(`${b.page_id}:${b.position}`);
         if (b.position < 0 || !Number.isInteger(b.position)) errors.push(`buttons[${i}]: position inválida`);
+      });
+    }
+  }
+  if (data.encoders !== undefined) {
+    if (!Array.isArray(data.encoders)) errors.push('encoders debe ser un array');
+    else {
+      counts.encoders = data.encoders.length;
+      const seenIdx = new Set<string>();
+      const seenIds = new Set<string>();
+      data.encoders.forEach((e: any, i: number) => {
+        if (!isObj(e) || !e.id || !e.page_id || typeof e.encoder_index !== 'number') {
+          errors.push(`encoders[${i}]: id, page_id y encoder_index (number) requeridos`); return;
+        }
+        if (seenIds.has(e.id)) errors.push(`encoders[${i}]: id duplicado ${JSON.stringify(e.id)}`);
+        seenIds.add(e.id);
+        if (seenIdx.has(`${e.page_id}:${e.encoder_index}`)) errors.push(`encoders[${i}]: encoder_index duplicado ${e.page_id}:${e.encoder_index}`);
+        seenIdx.add(`${e.page_id}:${e.encoder_index}`);
+        if (e.encoder_index < 0 || !Number.isInteger(e.encoder_index)) errors.push(`encoders[${i}]: encoder_index inválido`);
+        if (e.data !== undefined && !isObj(e.data)) errors.push(`encoders[${i}]: data debe ser un objeto JSON`);
       });
     }
   }
@@ -404,8 +438,10 @@ export function validateBackup(obj: any): ValidationResult {
         seen.add(d.id);
         if (!['deck', 'phone', 'tablet', 'browser', 'keypad'].includes(d.kind)) errors.push(`devices[${i}]: kind debe ser deck|phone|tablet|browser|keypad`);
         for (const k of ['cols', 'rows'] as const) {
-          if (d[k] !== undefined && d[k] !== null && (!Number.isInteger(d[k]) || d[k] < 1 || d[k] > 12)) {
-            errors.push(`devices[${i}]: ${k} debe estar entre 1 y 12`);
+          // 1..16: el preset Studio de Fase 1 es 16×2 (máximo del catálogo);
+          // con 12 un backup con un Studio no validaba ni restauraba.
+          if (d[k] !== undefined && d[k] !== null && (!Number.isInteger(d[k]) || d[k] < 1 || d[k] > 16)) {
+            errors.push(`devices[${i}]: ${k} debe estar entre 1 y 16`);
           }
         }
         if (d.kind === 'keypad') {
@@ -492,6 +528,9 @@ export function restoreBackup(
       buttons: Array.isArray(rawData.buttons)
         ? rawData.buttons.filter((b: any) => b && pageIds.has(b.page_id))
         : [],
+      encoders: Array.isArray(rawData.encoders)
+        ? rawData.encoders.filter((e: any) => e && pageIds.has(e.page_id))
+        : [],
     };
   }
   const restored: Record<string, number> = {};
@@ -501,12 +540,12 @@ export function restoreBackup(
 
   db.transaction(() => {
     if (mode === 'clean') {
-      const pageScoped = !!scopedPages?.length && (order.includes('pages') || order.includes('buttons'));
+      const pageScoped = !!scopedPages?.length && (order.includes('pages') || order.includes('buttons') || order.includes('encoders'));
       for (const s of order) {
         if (s === 'settings') continue; // settings se pisan por clave abajo
         if (s === 'assets') continue; // ficheros + tabla se tratan fuera/fuera-tx
         // Alcance por páginas: no se vacía todo, se reemplazan esas páginas.
-        if (pageScoped && (s === 'pages' || s === 'buttons')) continue;
+        if (pageScoped && (s === 'pages' || s === 'buttons' || s === 'encoders')) continue;
         db.clearSection(s);
       }
       if (pageScoped) {
@@ -582,6 +621,22 @@ export function restoreBackup(
       }
       restored.buttons = n;
       prog('progress', doneCount(order, 'buttons'), `${n} botones`);
+    }
+    if (data.encoders && order.includes('encoders')) {
+      let n = 0;
+      for (const e of data.encoders) {
+        if (!db.getPage(e.page_id)) { warnings.push(`Encoder ${e.id} omitido (página ${e.page_id} ausente)`); continue; }
+        try {
+          // Upsert por (page_id, encoder_index) conservando el id del backup.
+          db.upsertEncoder({ id: e.id, page_id: e.page_id, encoder_index: e.encoder_index, data: e.data ?? {} });
+        } catch (err) {
+          warnings.push(`Encoder ${e.id} omitido (${err instanceof Error ? err.message : String(err)})`);
+          continue;
+        }
+        n++;
+      }
+      restored.encoders = n;
+      prog('progress', doneCount(order, 'encoders'), `${n} encoders`);
     }
     if (data.widgets && order.includes('widgets')) {
       let n = 0;

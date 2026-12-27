@@ -1514,12 +1514,12 @@ function firstFreePosition(db: DatabaseService, pageId: string): number {
   return pos;
 }
 
-/** Valida dimensión de grid (columnas/filas 1..12). null = heredar. */
+/** Valida dimensión de grid (columnas/filas 1..16; Studio es 16×2). null = heredar. */
 function gridDim(v: any, key: string): number | null {
   if (v === undefined) return undefined as any;
   if (v === null) return null;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 12) throw new Error(`${key} debe ser entero 1..12 (o null para heredar)`);
+  if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error(`${key} debe ser entero 1..16 (o null para heredar)`);
   return n;
 }
 
@@ -1632,7 +1632,7 @@ function cleanDeviceArgs(body: any, isCreate: boolean): any {
       if (body[k] === null) out[k] = null;
       else {
         const n = Math.floor(Number(body[k]));
-        if (!Number.isFinite(n) || n < 1 || n > 12) throw new Error(`${k} debe estar entre 1 y 12`);
+        if (!Number.isFinite(n) || n < 1 || n > 16) throw new Error(`${k} debe estar entre 1 y 16`);
         out[k] = n;
       }
     }

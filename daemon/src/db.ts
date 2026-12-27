@@ -63,6 +63,47 @@ export interface ButtonWidget {
   data: any;
 }
 
+/**
+ * Forma estable del `data` JSON de un encoder (item 231, Fase 4 del plan
+ * +). El contenido concreto de cada trigger (nodos de flow vs acciones
+ * legacy) lo define la Fase 2 (item 232) sin migración de schema: los
+ * valores se guardan como JSON opaco y las claves nuevas se toleran
+ * (índice abierto). Ejemplo:
+ *   { "label": "Volumen",
+ *     "icon": "/assets/vol.png",
+ *     "triggers": { "cw": [...], "ccw": [...],
+ *       "push": { "short": [...], "long": [...], "double": [...], "triple": [...] },
+ *       "touch": [...], "longTouch": [...], "swipe": [...] },
+ *     "feedback": { "titleTemplate": "Volumen {{value}}%", "valueVar": "vol", "format": "pct" } }
+ * `push` usa el mismo juego de pressTypes que las teclas
+ * (short/long/double/triple); `touch`/`longTouch` son el tap corto/largo
+ * sobre el segmento de tira del encoder y `swipe` queda reservado.
+ */
+export interface EncoderData {
+  label?: string;
+  icon?: any;
+  triggers?: {
+    cw?: any;
+    ccw?: any;
+    push?: { short?: any; long?: any; double?: any; triple?: any };
+    touch?: any;
+    longTouch?: any;
+    swipe?: any;
+  };
+  feedback?: { titleTemplate?: string; valueVar?: string; format?: string };
+  [key: string]: any;
+}
+
+/** Dial/encoder persistido por página (tabla `encoders`, paralelo a `buttons`). */
+export interface Encoder {
+  id: string;
+  page_id: string;
+  encoder_index: number;
+  data: EncoderData; // JSON: ver EncoderData
+  created_at?: number | null;
+  updated_at?: number | null;
+}
+
 /** Fase 1: disparador que arranca un flow. */
 export interface Trigger {
   id: string;
@@ -250,7 +291,7 @@ export interface LogicalDevice {
   id: string;
   name: string;
   kind: string; // 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad'
-  /** Modelo DPRE para deck (mini|mk2|neo|xl). NULL en phone/tablet. */
+  /** Modelo DPRE para deck (mini|mk2|neo|xl|plus|plus-xl|studio|galleon-k100). NULL en phone/tablet. */
   model: string | null;
   /** Tamaño efectivo del deck (NULL = el del modelo). */
   cols: number | null;
@@ -347,6 +388,21 @@ const SQL_SCHEMA = `
     parent_widget_id TEXT, -- widget contenedor (p.ej. carpeta-widget)
     created_at INTEGER,
     updated_at INTEGER,
+    FOREIGN KEY(page_id) REFERENCES pages(id) ON DELETE CASCADE
+  );
+
+  -- Item 231 (Fase 4 +): diales por página, paralelo a buttons. La tabla
+  -- nace vacía, así que el UNIQUE(page_id, encoder_index) puede ir en el
+  -- schema base (a diferencia de buttons, migración 3). data es JSON
+  -- (EncoderData, ver la interfaz): label/icon/triggers/feedback.
+  CREATE TABLE IF NOT EXISTS encoders (
+    id TEXT PRIMARY KEY,
+    page_id TEXT NOT NULL,
+    encoder_index INTEGER NOT NULL,
+    data TEXT, -- JSON (EncoderData)
+    created_at INTEGER,
+    updated_at INTEGER,
+    UNIQUE(page_id, encoder_index),
     FOREIGN KEY(page_id) REFERENCES pages(id) ON DELETE CASCADE
   );
 
@@ -467,6 +523,7 @@ const SQL_SCHEMA = `
   -- NOTA Fase 1: idx_pages_parent_id lo crea la migración 5 (parent_id llega
   -- por ALTER; aquí fallaría en DBs antiguas con "no such column").
   CREATE INDEX IF NOT EXISTS idx_buttons_page_id ON buttons(page_id);
+  CREATE INDEX IF NOT EXISTS idx_encoders_page_id ON encoders(page_id);
   -- NOTA: los índices de triggers/flow_runs/client_sessions se crean DESPUÉS
   -- de sus tablas, al final del schema (si se crean antes, db.exec falla en
   -- DBs nuevas con SQLITE_ERROR y el daemon no arranca).
@@ -529,7 +586,7 @@ const SQL_SCHEMA = `
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'phone', -- 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad'
-    model TEXT, -- modelo DPRE para deck (mini|mk2|neo|xl), NULL en phone/tablet
+    model TEXT, -- modelo DPRE para deck (mini|mk2|neo|xl|plus|plus-xl|studio|galleon-k100), NULL en phone/tablet
     cols INTEGER, -- tamaño efectivo del deck (NULL = del modelo)
     rows INTEGER,
     hw_path TEXT, -- path HID del HW enlazado (opcional, informativo)
@@ -1234,6 +1291,32 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 13 failed (index):', error);
   }
 
+  // Migration 14 (item 231): encoders por página (diales + tira del +).
+  // Tabla nueva y vacía en DBs antiguas: CREATE IF NOT EXISTS no toca
+  // buttons/pages ni duplica nada al re-ejecutar. En DBs nuevas ya la
+  // crea el schema base; aquí solo se cubren las existentes.
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS encoders (
+      id TEXT PRIMARY KEY,
+      page_id TEXT NOT NULL,
+      encoder_index INTEGER NOT NULL,
+      data TEXT,
+      created_at INTEGER,
+      updated_at INTEGER,
+      UNIQUE(page_id, encoder_index),
+      FOREIGN KEY(page_id) REFERENCES pages(id) ON DELETE CASCADE
+    )`);
+    console.log('✅ Migration 14: encoders table');
+  } catch (error) {
+    console.error('❌ Migration 14 failed (table):', error);
+  }
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_encoders_page_id ON encoders(page_id)');
+    console.log('✅ Migration 14 completed: encoders index');
+  } catch (error) {
+    console.error('❌ Migration 14 failed (index):', error);
+  }
+
   console.log('✅ Database migrations completed');
 }
 
@@ -1478,6 +1561,7 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
     const raw = getDatabase();
     // Borrado: hijos antes que padres (las FK son documentales en SQLite).
     const wipes = [
+      'DELETE FROM encoders',
       'DELETE FROM buttons',
       'DELETE FROM pages',
       'DELETE FROM profile_assignments',
@@ -1607,6 +1691,28 @@ function normalizeJsonData(d: any): any {
     }
   }
   return cur ?? {};
+}
+
+/**
+ * Valida/normaliza el `data` de un encoder (item 231): debe ser un objeto
+ * JSON (se acepta ya serializado, una sola capa tras parsear) y, si vienen
+ * `triggers`/`push`/`feedback`, objetos. El contenido de los triggers es
+ * opaco hasta la Fase 2. Sin data → `{}`.
+ */
+function normalizeEncoderData(d: any): EncoderData {
+  let cur: any = d;
+  if (typeof cur === 'string') {
+    try { cur = JSON.parse(cur); }
+    catch { throw new Error('Encoder data inválida: debe ser un objeto JSON'); }
+  }
+  if (cur === undefined || cur === null) return {};
+  const bad = (what: string) => new Error(`Encoder data inválida: ${what} debe ser un objeto JSON`);
+  if (typeof cur !== 'object' || Array.isArray(cur)) throw bad('data');
+  const isPlain = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (cur.triggers !== undefined && !isPlain(cur.triggers)) throw bad('triggers');
+  if (cur.triggers?.push !== undefined && !isPlain(cur.triggers.push)) throw bad('triggers.push');
+  if (cur.feedback !== undefined && !isPlain(cur.feedback)) throw bad('feedback');
+  return cur as EncoderData;
 }
 
 function parseVariableValue(text: any): any {
@@ -2394,6 +2500,9 @@ export class DatabaseService {
       this.deletePageCascade(c.id);
     }
     this.db.prepare('DELETE FROM buttons WHERE page_id = ?').run(id);
+    // Encoders de la página (item 231); try/catch por si la tabla aún no
+    // existe en una DB anterior a la migración 14 sin re-arrancar.
+    try { this.db.prepare('DELETE FROM encoders WHERE page_id = ?').run(id); } catch { /* noop */ }
     this.db.prepare('DELETE FROM pages WHERE id = ?').run(id);
     // Las asignaciones que apuntaban a esta página quedan sin pantalla.
     this.db.prepare('DELETE FROM profile_assignments WHERE page_id = ?').run(id);
@@ -2836,6 +2945,126 @@ export class DatabaseService {
     stmt.run(id);
   }
 
+  // Encoders (item 231): diales por página, misma forma que Buttons
+  // (data JSON-as-TEXT, UNIQUE(page_id, encoder_index)). El rango válido
+  // de encoder_index por modelo NO se valida aquí —igual que buttons no
+  // valida `position` contra la rejilla—: una página puede mostrarse en
+  // varios dispositivos/modelos; el rango lo aplica la capa de ejecución
+  // (Fase 2) con la geometría viva. Aquí solo entero >= 0.
+  private parseEncoderRow(row: any): Encoder {
+    let data: any = row.data;
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data); } catch { data = {}; }
+    }
+    return { ...row, data: data ?? {} };
+  }
+
+  private assertEncoderIndex(encoderIndex: unknown): number {
+    if (!Number.isInteger(encoderIndex) || (encoderIndex as number) < 0) {
+      throw new Error(`encoder_index inválido: ${encoderIndex} (entero >= 0 requerido)`);
+    }
+    return encoderIndex as number;
+  }
+
+  getEncodersByPage(pageId: string): Encoder[] {
+    const rows = this.db.prepare('SELECT * FROM encoders WHERE page_id = ? ORDER BY encoder_index')
+      .all(pageId) as any[];
+    return rows.map((r) => this.parseEncoderRow(r));
+  }
+
+  getEncoder(id: string): Encoder | null {
+    const row = this.db.prepare('SELECT * FROM encoders WHERE id = ?').get(id) as any;
+    return row ? this.parseEncoderRow(row) : null;
+  }
+
+  getEncoderByIndex(pageId: string, encoderIndex: number): Encoder | null {
+    const row = this.db.prepare('SELECT * FROM encoders WHERE page_id = ? AND encoder_index = ?')
+      .get(pageId, encoderIndex) as any;
+    return row ? this.parseEncoderRow(row) : null;
+  }
+
+  createEncoder(encoder: Encoder): void {
+    if (!encoder.id || typeof encoder.id !== 'string') throw new Error('id requerido (string)');
+    if (!encoder.page_id || typeof encoder.page_id !== 'string') throw new Error('page_id requerido (string)');
+    if (!this.getPage(encoder.page_id)) throw new Error(`Página no encontrada: ${encoder.page_id}`);
+    const idx = this.assertEncoderIndex(encoder.encoder_index);
+    const data = normalizeEncoderData(encoder.data);
+    const now = Date.now();
+    this.db.prepare(`
+      INSERT INTO encoders (id, page_id, encoder_index, data, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(encoder.id, encoder.page_id, idx, JSON.stringify(data), now, now);
+  }
+
+  /**
+   * Upsert por (page_id, encoder_index): si ya hay encoder en ese índice
+   * se actualiza su data (conserva su id); si se pasa un `id` existente
+   * para otro índice/página, se actualiza esa fila. Si id e índice
+   * apuntan a filas distintas, lanza (conflicto para el llamador).
+   */
+  upsertEncoder(input: { id?: string; page_id: string; encoder_index: number; data?: any }): Encoder {
+    if (!input.page_id || typeof input.page_id !== 'string') throw new Error('page_id requerido (string)');
+    if (!this.getPage(input.page_id)) throw new Error(`Página no encontrada: ${input.page_id}`);
+    const idx = this.assertEncoderIndex(input.encoder_index);
+    const data = normalizeEncoderData(input.data);
+    const now = Date.now();
+    const id = typeof input.id === 'string' && input.id.length >= 1 && input.id.length <= 64 ? input.id : uuidv4();
+    const tx = this.db.transaction((): Encoder => {
+      const byId = this.getEncoder(id);
+      const byIndex = this.getEncoderByIndex(input.page_id, idx);
+      if (byId && byIndex && byId.id !== byIndex.id) {
+        throw new Error(`Conflicto de encoder: el id ${id} y el índice ${idx} de la página ${input.page_id} apuntan a filas distintas`);
+      }
+      const target = byId ?? byIndex;
+      if (target) {
+        this.db.prepare('UPDATE encoders SET page_id = ?, encoder_index = ?, data = ?, updated_at = ? WHERE id = ?')
+          .run(input.page_id, idx, JSON.stringify(data), now, target.id);
+        return this.getEncoder(target.id)!;
+      }
+      this.db.prepare(`
+        INSERT INTO encoders (id, page_id, encoder_index, data, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, input.page_id, idx, JSON.stringify(data), now, now);
+      return this.getEncoder(id)!;
+    });
+    return tx();
+  }
+
+  updateEncoder(id: string, data: any): Encoder {
+    if (!this.getEncoder(id)) throw new Error(`Encoder no encontrado: ${id}`);
+    const normalized = normalizeEncoderData(data);
+    this.db.prepare('UPDATE encoders SET data = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(normalized), Date.now(), id);
+    return this.getEncoder(id)!;
+  }
+
+  /** Como updateButtonComplete: data y/o encoder_index (misma página). */
+  updateEncoderComplete(id: string, updates: { data?: any; encoder_index?: number }): Encoder {
+    const existing = this.getEncoder(id);
+    if (!existing) throw new Error(`Encoder no encontrado: ${id}`);
+    const setParts: string[] = [];
+    const values: any[] = [];
+    if (updates.data !== undefined) {
+      setParts.push('data = ?');
+      values.push(JSON.stringify(normalizeEncoderData(updates.data)));
+    }
+    if (updates.encoder_index !== undefined) {
+      setParts.push('encoder_index = ?');
+      values.push(this.assertEncoderIndex(updates.encoder_index));
+    }
+    if (setParts.length === 0) return existing;
+    setParts.push('updated_at = ?');
+    values.push(Date.now());
+    values.push(id);
+    this.db.prepare(`UPDATE encoders SET ${setParts.join(', ')} WHERE id = ?`).run(...values);
+    return this.getEncoder(id)!;
+  }
+
+  deleteEncoder(id: string): boolean {
+    const r = this.db.prepare('DELETE FROM encoders WHERE id = ?').run(id);
+    return Number((r as any)?.changes ?? 0) > 0;
+  }
+
   /**
    * Mueve un botón a otra página (y/o posición) en una sola sentencia.
    * La violación del UNIQUE(page_id, position) la debe gestionar el llamador.
@@ -3024,9 +3253,10 @@ export class DatabaseService {
   /** Limpieza por sección (restore en modo 'clean'). Nunca lanza si la tabla falta. */
   clearSection(section: string): void {
     const stmts: Record<string, string[]> = {
-      profiles: ['DELETE FROM buttons', 'DELETE FROM pages', 'DELETE FROM profiles'],
-      pages: ['DELETE FROM buttons', 'DELETE FROM pages'],
+      profiles: ['DELETE FROM encoders', 'DELETE FROM buttons', 'DELETE FROM pages', 'DELETE FROM profiles'],
+      pages: ['DELETE FROM encoders', 'DELETE FROM buttons', 'DELETE FROM pages'],
       buttons: ['DELETE FROM buttons'],
+      encoders: ['DELETE FROM encoders'],
       widgets: ['DELETE FROM widgets'],
       flows: ['DELETE FROM flows'],
       automations: ['DELETE FROM automations'],

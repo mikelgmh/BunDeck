@@ -407,8 +407,9 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
         out[k] = null;
       } else {
         const n = Math.floor(Number(body[k]));
-        if (!Number.isFinite(n) || n < 1 || n > 12) {
-          return { ok: false, error: `${k} debe estar entre 1 y 12` };
+        // 1..16: el preset Studio (Fase 1) es 16×2, el máximo del catálogo.
+        if (!Number.isFinite(n) || n < 1 || n > 16) {
+          return { ok: false, error: `${k} debe estar entre 1 y 16` };
         }
         out[k] = n;
       }
