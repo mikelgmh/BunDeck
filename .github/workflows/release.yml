@@ -346,9 +346,14 @@ jobs:
         LAUNCHER_OUT="$("$LAUNCHER_BIN" --version)"
         echo "$LAUNCHER_OUT"
         echo "$LAUNCHER_OUT" | grep -qF "$EXPECTED" || { echo "❌ el launcher no reporta $EXPECTED" >&2; exit 1; }
-        echo "✅ los tres binarios reportan $EXPECTED"
+        VIRTUAL_BIN="launcher/target/release/bundeck-virtual-deck${{ matrix.ext }}"
+        echo "--- virtual-deck: $VIRTUAL_BIN --version"
+        VIRTUAL_OUT="$("$VIRTUAL_BIN" --version)"
+        echo "$VIRTUAL_OUT"
+        echo "$VIRTUAL_OUT" | grep -qF "$EXPECTED" || { echo "❌ el virtual-deck no reporta $EXPECTED" >&2; exit 1; }
+        echo "✅ todos los binarios reportan $EXPECTED"
 
-    - name: Assemble managed bundle (daemon+cli+launcher+updater+input+web)
+    - name: Assemble managed bundle (daemon+cli+launcher+updater+input+virtual-deck+web)
       shell: bash
       run: |
         rm -rf dist
@@ -363,6 +368,10 @@ jobs:
         cp launcher/target/release/bundeck-spotify-auth${LAUNCHER_EXT} "dist/bundeck-spotify-auth${LAUNCHER_EXT}"
         # Helper de captura por dispositivo (protocolo NDJSON por stdio).
         cp launcher/target/release/bundeck-input${LAUNCHER_EXT} "dist/bundeck-input${LAUNCHER_EXT}"
+        # Virtual Deck GPUI (ítem 239): viaja inerte en el bundle gestionado,
+        # como input/spotify-auth. Fuera del instalador Windows/.app macOS y
+        # sin supervisión del launcher en esta fase (ítem 241).
+        cp launcher/target/release/bundeck-virtual-deck${LAUNCHER_EXT} "dist/bundeck-virtual-deck${LAUNCHER_EXT}"
         mkdir -p dist/web-dist
         cp -r web/dist/* dist/web-dist/
         echo "{\"version\":\"${{ steps.version.outputs.version }}\"}" > dist/active.json
