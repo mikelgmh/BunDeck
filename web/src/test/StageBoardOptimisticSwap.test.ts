@@ -73,7 +73,7 @@ describe('StageBoard optimistic DOM reconciliation', () => {
       { id: 'B', position: 1, label: 'HTTP' },
     ])
     const wrapper = mountBoard(buttons)
-    // initializeSwapy es async (import dinámico de swapy): esperar al bind.
+    // initializeSwapy is async (dynamic swapy import): wait for the bind.
     await vi.waitFor(() => {
       expect(createSwapyMock).toHaveBeenCalledTimes(1)
     })
@@ -83,14 +83,14 @@ describe('StageBoard optimistic DOM reconciliation', () => {
     const itemA = slots[0].querySelector<HTMLElement>('[data-swapy-item]')!
     const itemB = slots[1].querySelector<HTMLElement>('[data-swapy-item]')!
 
-    // Swapy mueve los nodos DOM sin esperar al render de Vue.
+    // Swapy moves the DOM nodes without waiting for Vue's render.
     slots[0].appendChild(itemB)
     slots[1].appendChild(itemA)
     expect(slots[0].querySelector('[data-swapy-item]')?.getAttribute('data-swapy-item')).toBe('item-B')
     expect(slots[1].querySelector('[data-swapy-item]')?.getAttribute('data-swapy-item')).toBe('item-A')
 
-    // El estado optimista se aplica al soltar, sin hacer reload ni esperar API.
-    // El watcher de firma detecta el cambio y re-vincula Swapy una sola vez.
+    // The optimistic state applies on drop, with no reload nor waiting for the API.
+    // The signature watcher detects the change and re-binds Swapy once.
     buttons[0].position = 1
     buttons[1].position = 0
     await flush()
@@ -103,7 +103,7 @@ describe('StageBoard optimistic DOM reconciliation', () => {
     expect(rebuiltSlots[0].textContent).toContain('HTTP')
     expect(rebuiltSlots[1].textContent).toContain('Shell')
 
-    // Una sola re-vinculación (la del watcher): el usuario no recarga.
+    // A single re-bind (the watcher's): the user does not reload.
     await vi.waitFor(() => {
       expect(createSwapyMock).toHaveBeenCalledTimes(2)
     })
@@ -111,12 +111,12 @@ describe('StageBoard optimistic DOM reconciliation', () => {
   })
 
   it('re-binds Swapy when buttons arrive after mount (async API load)', async () => {
-    // El mount ocurre con el grid vacío; los botones llegan por API después.
-    // Sin re-vinculación, el mapa interno de Swapy quedaría todo `empty` y
-    // el primer drag operaría sobre ese mapa rancio (la tecla "vuelve").
+    // Mount happens with an empty grid; buttons arrive via API afterwards.
+    // Without re-binding, Swapy's internal map would stay all `empty` and
+    // the first drag would operate on that stale map (the key "comes back").
     const buttons = reactive<MiniBtn[]>([])
     const wrapper = mountBoard(buttons)
-    // initializeSwapy es async (import dinámico de swapy): esperar al bind.
+    // initializeSwapy is async (dynamic swapy import): wait for the bind.
     await vi.waitFor(() => {
       expect(createSwapyMock).toHaveBeenCalledTimes(1)
     })

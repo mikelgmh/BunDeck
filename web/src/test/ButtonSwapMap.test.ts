@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
 
-// Lógica pura extraída de web/src/composables/useStreamDeck.ts (handleSwap).
+// Pure logic extracted from web/src/composables/useStreamDeck.ts (handleSwap).
 // Real: newMap = event.slotItemMap?.asObject || event.newSlotItemMap?.asObject || event.map
-// Si newMap falta o no es objeto → return temprano (0 updates, sin throw).
-// Para cada botón busca en qué slot está ahora (`item-<buttonId>`) y si cambió
-// calcula newPosition = parseInt(slot.replace('slot-', '')).
-// Los slots vacíos tienen item `empty-N` y se ignoran (ningún botón mapea a ellos).
+// If newMap is missing or not an object → early return (0 updates, no throw).
+// For each button it looks up which slot it is in now (`item-<buttonId>`) and whether it changed
+// computes newPosition = parseInt(slot.replace('slot-', '')).
+// Empty slots have item `empty-N` and are ignored (no button maps to them).
 
 interface TestButton {
   id: string
@@ -17,15 +17,15 @@ interface PositionUpdate {
   newPosition: number
 }
 
-/** Resuelve el mapa desde un evento Swapy (las 3 variantes soportadas). */
+/** Resolves the map from a Swapy event (the 3 supported variants). */
 function resolveSwapMap(event: any): Record<string, string> | null {
   const newMap = event?.slotItemMap?.asObject ?? event?.newSlotItemMap?.asObject ?? event?.map
   return newMap ?? null
 }
 
-/** Calcula los updates de posición puros a partir del mapa ya resuelto. */
+/** Computes the pure position updates from the already-resolved map. */
 function parseSwapMap(newMap: unknown, buttons: TestButton[]): PositionUpdate[] {
-  // Early return: mapa ausente o no-objeto → 0 updates sin throw
+  // Early return: missing or non-object map → 0 updates, no throw
   if (!newMap || typeof newMap !== 'object' || Array.isArray(newMap)) {
     return []
   }
@@ -39,13 +39,13 @@ function parseSwapMap(newMap: unknown, buttons: TestButton[]): PositionUpdate[] 
         positionUpdates.push({ button, newPosition })
       }
     }
-    // Sin newSlot → botón huérfano (p. ej. slot fuera del grid tras resize):
-    // no genera update, se documenta en el test 7.
+    // No newSlot → orphan button (e.g. slot outside the grid after a resize):
+    // generates no update, documented in test 7.
   }
   return positionUpdates
 }
 
-/** Punto de entrada completo: evento → updates (equivalente a handleSwap sin BD). */
+/** Full entry point: event → updates (equivalent to handleSwap without a DB). */
 function updatesFromEvent(event: any, buttons: TestButton[]): PositionUpdate[] {
   return parseSwapMap(resolveSwapMap(event), buttons)
 }
@@ -64,8 +64,8 @@ describe('ButtonSwapMap (lógica pura de handleSwap)', () => {
 
   it('2. mover botón a slot vacío genera 1 update (el otro botón no se toca)', () => {
     const buttons = [btn('a', 0), btn('b', 1)]
-    // a se mueve al slot-2 (vacío antes); b se queda en slot-1.
-    // slot-0 queda vacío (empty-0).
+    // a moves to slot-2 (empty before); b stays at slot-1.
+    // slot-0 is left empty (empty-0).
     const newMap = { 'slot-0': 'empty-0', 'slot-1': 'item-b', 'slot-2': 'item-a' }
     const updates = parseSwapMap(newMap, buttons)
     expect(updates).toHaveLength(1)
@@ -85,7 +85,7 @@ describe('ButtonSwapMap (lógica pura de handleSwap)', () => {
     expect(parseSwapMap('slot-0', buttons)).toEqual([])
     expect(parseSwapMap(42, buttons)).toEqual([])
     expect(parseSwapMap(['item-a'], buttons)).toEqual([])
-    // Eventos sin mapa válido tampoco lanzan
+    // Events with no valid map do not throw either
     expect(updatesFromEvent({}, buttons)).toEqual([])
     expect(updatesFromEvent(null, buttons)).toEqual([])
     expect(updatesFromEvent({ slotItemMap: null, map: 'no-objeto' }, buttons)).toEqual([])
@@ -101,7 +101,7 @@ describe('ButtonSwapMap (lógica pura de handleSwap)', () => {
     }
     const updates = parseSwapMap(newMap, buttons)
     expect(updates).toEqual([])
-    // Ningún update apunta a un slot vacío
+    // No update points at an empty slot
     for (const u of updates) {
       expect((newMap as Record<string, string>)[`slot-${u.newPosition}`]).not.toMatch(/^empty-/)
     }
@@ -119,11 +119,11 @@ describe('ButtonSwapMap (lógica pura de handleSwap)', () => {
 
   it('7. botón en BD pero ausente del mapa (slot fuera de grid tras resize) no genera update (huérfano)', () => {
     const buttons = [btn('a', 0), btn('b', 1), btn('ghost', 14)]
-    // Tras reducir el grid, el mapa solo cubre slot-0..slot-1; ghost ya no aparece.
+    // After shrinking the grid, the map only covers slot-0..slot-1; ghost no longer appears.
     const newMap = { 'slot-0': 'item-a', 'slot-1': 'item-b' }
     const updates = parseSwapMap(newMap, buttons)
     expect(updates).toEqual([])
-    // Se documenta como huérfano: está en BD pero sin slot en el mapa
+    // Documented as an orphan: it is in the DB but has no slot in the map
     const orphans = buttons.filter(
       (b) => !Object.values(newMap).includes(`item-${b.id}`)
     )

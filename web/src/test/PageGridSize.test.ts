@@ -3,15 +3,15 @@ import { useStreamDeck } from '../composables/useStreamDeck'
 import { resolvePageSize } from '../composables/useDevices'
 
 /**
- * Regresión: el tamaño de grid es POR PÁGINA (pages.grid_cols/grid_rows,
- * NULL = hereda del perfil). Cambiar filas/columnas en una página no debe
- * tocar a las demás ni al perfil.
+ * Regression: grid size is PER PAGE (pages.grid_cols/grid_rows,
+ * NULL = inherits from the profile). Changing rows/columns on one page must not
+ * touch the others nor the profile.
  *
- * Cubre:
- * 1. resolvePageSize respeta el grid propio de la página (y hereda si NULL).
- * 2. selectPage aplica el tamaño de la página seleccionada.
- * 3. changeGridSize persiste en la PÁGINA (PUT /pages/:id con grid_cols/
- *    grid_rows), nunca en el perfil, y no altera a la otra página.
+ * Covers:
+ *  1. resolvePageSize respects the page's own grid (and inherits when NULL).
+ *  2. selectPage applies the selected page's size.
+ *  3. changeGridSize persists on the PAGE (PUT /pages/:id with grid_cols/
+ * grid_rows), never on the profile, and does not alter the other page.
  */
 
 function okJson(payload: any) {
@@ -27,7 +27,7 @@ describe('grid por página (regresión Deck 5x3)', () => {
   const origFetch = globalThis.fetch
   let puts: Array<{ path: string; body: any }> = []
 
-  // Estado "servidor" en memoria.
+  // In-memory "server" state.
   const profile = {
     id: 'p1',
     name: 'default',
@@ -98,7 +98,7 @@ describe('grid por página (regresión Deck 5x3)', () => {
   it('navegar entre páginas restaura el tamaño de cada una', async () => {
     const store = useStreamDeck()
     await store.loadProfiles()
-    // Arranca en Deck 5x3 (current.page_id = deck).
+    // Starts on Deck 5x3 (current.page_id = deck).
     expect(store.currentPage.value?.id).toBe('deck')
     expect(store.gridCols.value).toBe(5)
     expect(store.gridRows.value).toBe(3)
@@ -122,17 +122,17 @@ describe('grid por página (regresión Deck 5x3)', () => {
 
     const pagePuts = puts.filter((p) => p.path.startsWith('/api/v1/pages/'))
     const profilePuts = puts.filter((p) => p.path.startsWith('/api/v1/profiles/'))
-    // El tamaño vive en la página: un solo PUT a la página, ninguno al perfil.
+    // The size lives on the page: a single PUT to the page, none to the profile.
     expect(profilePuts).toHaveLength(0)
     expect(pagePuts).toHaveLength(1)
     expect(pagePuts[0].path).toBe('/api/v1/pages/mini')
     expect(pagePuts[0].body.grid_cols).toBe(4)
     expect(pagePuts[0].body.grid_rows).toBe(2)
-    // Reflejo local inmediato.
+    // Immediate local reflection.
     expect(store.gridCols.value).toBe(4)
     expect(store.gridRows.value).toBe(2)
 
-    // La otra página sigue intacta en el "servidor" y al volver se restaura.
+    // The other page stays intact on the "server" and is restored on return.
     expect(pages['deck'].grid_cols).toBe(5)
     expect(pages['deck'].grid_rows).toBe(3)
     await store.selectPage('deck')

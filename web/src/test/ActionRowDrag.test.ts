@@ -92,7 +92,7 @@ describe('KeyInspector: filas sin flechas, asa única y tarjeta completa arrastr
     const rows = wrapper.findAll('[data-cy="bd-action-row"]')
     expect(rows.length).toBe(3)
     rows.forEach((row, i) => {
-      // La tarjeta (con su borde/fondo .bd-ac) viaja entera con el arrastre.
+      // The card (with its .bd-ac border/background) travels whole with the drag.
       expect(row.classes()).toContain('bd-ac')
       expect(row.attributes('data-swapy-item')).toBe(`item-a${i + 1}`)
       const slot = row.element.parentElement
@@ -107,7 +107,7 @@ describe('KeyInspector: filas sin flechas, asa única y tarjeta completa arrastr
     await flushPromises()
     expect(typeof swapHandlers.end).toBe('function')
     swapHandlers.start?.()
-    // Suelta a3 en primer lugar: los slots mantienen su sitio, los items se mueven.
+    // Drop a3 first: slots keep their place, items move.
     swapHandlers.end?.({
       slotItemMap: {
         asObject: { 'slot-a1': 'item-a3', 'slot-a2': 'item-a1', 'slot-a3': 'item-a2' },

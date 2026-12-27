@@ -66,7 +66,7 @@ describe('StageBoard: aviso de externos pendientes en Devices', () => {
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
     expect(wrapper.find('[data-cy=bd-devices-external-hint]').exists()).toBe(true)
     await wrapper.find('[data-cy=bd-devices-add-external]').trigger('click')
-    // Reutiliza la misma navegación que "Gestionar" (Settings > Hardware).
+    // Reuses the same navigation as "Manage" (Settings > Hardware).
     expect(wrapper.emitted('manage-devices')).toBeTruthy()
     wrapper.unmount()
   })

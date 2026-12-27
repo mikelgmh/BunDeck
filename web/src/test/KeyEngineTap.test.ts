@@ -55,7 +55,7 @@ describe('useKeyEngine multi-tap', () => {
     })
     engine.tapKey(0)
     await vi.advanceTimersByTimeAsync(100)
-    expect(remote).toEqual([]) // debounce: aún no se ejecuta
+    expect(remote).toEqual([]) // debounce: not executed yet
     engine.tapKey(0)
     await vi.advanceTimersByTimeAsync(TAP_WINDOW_MS + 50)
     expect(remote).toEqual(['web'])

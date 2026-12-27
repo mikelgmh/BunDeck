@@ -49,11 +49,11 @@ describe('ActionCard actualización atómica de parámetros', () => {
     const input = wrapper.find('input#sf-title')
     expect(input.exists()).toBe(true)
     await input.setValue('Mi título')
-    // Un único evento atómico con el objeto completo…
+    // A single atomic event with the whole object…
     const atomic = wrapper.emitted('update-params') ?? []
     expect(atomic).toHaveLength(1)
     expect(atomic[0]).toEqual([0, { title: 'Mi título', message: 'hola' }])
-    // …y ningún abanico de update-param que se pise entre sí en el mismo tick.
+    // …and no fan-out of update-param events trampling each other in the same tick.
     expect(wrapper.emitted('update-param') ?? []).toEqual([])
     wrapper.unmount()
   })

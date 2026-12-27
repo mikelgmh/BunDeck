@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { ensureDefaultIcon, DEFAULT_KEY_ICON } from '../composables/useStreamDeck'
 
-// Icono por defecto al CREAR teclas: si no hay visual (icon/iconImage/emoji)
-// se pone DEFAULT_KEY_ICON. Solo creación: los updates conservan icon:''.
+// Default icon when CREATING keys: with no visual (icon/iconImage/emoji)
+// it sets DEFAULT_KEY_ICON. Creation only: updates keep icon:''.
 describe('ensureDefaultIcon (icono por defecto al crear)', () => {
   it('expone un icono Lucide válido', () => {
     expect(typeof DEFAULT_KEY_ICON).toBe('string')
@@ -23,7 +23,7 @@ describe('ensureDefaultIcon (icono por defecto al crear)', () => {
     expect(ensureDefaultIcon({ icon: 'Play' })).toEqual({ icon: 'Play' })
     expect(ensureDefaultIcon({ iconImage: '/assets/a.png' })).toEqual({ iconImage: '/assets/a.png' })
     expect(ensureDefaultIcon({ emoji: '🔥' })).toEqual({ emoji: '🔥' })
-    // icon vacío + emoji válido: manda el emoji.
+    // empty icon + valid emoji: the emoji wins.
     expect(ensureDefaultIcon({ icon: '', emoji: '🔥' })).toEqual({ icon: '', emoji: '🔥' })
   })
 

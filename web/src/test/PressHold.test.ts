@@ -26,7 +26,7 @@ describe('press/release físico (hold-to-mute, REQUIREMENTS §14.2)', () => {
     expect(getActionsForKind(d, 'release').map((x: any) => x.type)).toEqual(['up'])
     const next = setActionsForKind(d, 'press', [a('down2')])
     expect(next.pressActions.press.map((x: any) => x.type)).toEqual(['down2'])
-    // espejo click intacto
+    // click mirror intact
     expect(next.actions.map((x: any) => x.type)).toEqual(['shell'])
     expect(next.pressActions.release.map((x: any) => x.type)).toEqual(['up'])
   })
@@ -35,7 +35,7 @@ describe('press/release físico (hold-to-mute, REQUIREMENTS §14.2)', () => {
     expect(hasKindContent({ actions: [], rules: [] }, 'press')).toBe(false)
     expect(hasKindContent({ actions: [], rules: [{ on: true, when: 'touch-start', then: [a('x')], else: [] }] }, 'press')).toBe(true)
     expect(hasKindContent({ actions: [], rules: [{ on: true, when: 'touch-end', then: [a('x')], else: [] }] }, 'release')).toBe(true)
-    // when:press legacy sigue siendo click
+    // legacy when:press is still click
     expect(hasKindContent({ actions: [], rules: [{ on: true, when: 'press', then: [a('x')], else: [] }] }, 'click')).toBe(true)
     expect(hasKindContent({ actions: [], rules: [{ on: true, when: 'press', then: [a('x')], else: [] }] }, 'press')).toBe(false)
   })

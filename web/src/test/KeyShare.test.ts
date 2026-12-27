@@ -13,13 +13,13 @@ describe('useKeyShare', () => {
         id: `${i}`,
         type: 'shell',
         parameters: { command: 'z'.repeat(600) },
-        waitMs: 999999 // legado: se ignora y no se exporta
+        waitMs: 999999 // legacy: ignored and not exported
       }))
     })
     expect(cleaned.label.length).toBeLessThanOrEqual(40)
     expect(cleaned.icon.length).toBeLessThanOrEqual(48)
     expect(cleaned.mode).toBe('seq')
-    // Campos legacy por tecla (longPress/confirm): se ignoran, no se exportan.
+    // Legacy per-key fields (longPress/confirm): ignored, not exported.
     expect(cleaned).not.toHaveProperty('longPress')
     expect(cleaned).not.toHaveProperty('confirm')
     expect(cleaned.actions).toHaveLength(32)

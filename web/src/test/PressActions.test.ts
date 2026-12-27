@@ -28,7 +28,7 @@ describe('usePressActions', () => {
   it('setActionsForKind escribe la lista y espeja click↔actions', () => {
     const next = setActionsForKind({ actions: [a('shell')] }, 'double', [a('web')])
     expect(next.pressActions.double.map((x: any) => x.type)).toEqual(['web'])
-    // click intacto como espejo de actions
+    // click intact as the mirror of actions
     expect(next.actions.map((x: any) => x.type)).toEqual(['shell'])
     const nextClick = setActionsForKind(next, 'click', [a('key')])
     expect(nextClick.actions.map((x: any) => x.type)).toEqual(['key'])
@@ -43,12 +43,12 @@ describe('usePressActions', () => {
   })
 
   it('getActionsForKind click usa pressActions.click aunque falte el espejo actions[]', () => {
-    // Teclas creadas fuera del editor (API/MCP/imports) pueden no traer el
-    // espejo legacy: el click efectivo sigue siendo pressActions.click.
+    // Keys created outside the editor (API/MCP/imports) may lack the
+    // legacy mirror: the effective click is still pressActions.click.
     const d = { actions: [], pressActions: { click: [a('web')], double: [], triple: [], long: [] } }
     expect(getActionsForKind(d, 'click').map((x: any) => x.type)).toEqual(['web'])
     expect(hasKindContent(d, 'click')).toBe(true)
-    // Con espejo vacío en ambos, sigue sin contenido.
+    // With an empty mirror in both, still no content.
     expect(getActionsForKind({ actions: [] }, 'click')).toEqual([])
   })
 
@@ -74,7 +74,7 @@ describe('KeyShare roundtrip con pressActions', () => {
     })
     expect(key.pressActions?.double?.map((x) => x.type)).toEqual(['web'])
     expect(key.pressActions?.long?.map((x) => x.type)).toEqual(['key'])
-    // legacy espejo intacto
+    // legacy mirror intact
     expect(key.actions.map((x) => x.type)).toEqual(['shell'])
 
     const doc = {

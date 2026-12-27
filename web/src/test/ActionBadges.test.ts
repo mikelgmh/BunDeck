@@ -34,12 +34,12 @@ describe('Badges de presentación (Control / Dato / Solo libre)', () => {
     const wrapper = mount(ActionsPanel, { props: { plugins } })
     const controls = wrapper.findAll('[data-cy="bd-action-badge-control"]')
     expect(controls).toHaveLength(1)
-    // Iconos compactos agrupados con tooltip nativo (los globos CSS se
-    // recortarían con el scroll del drawer/diálogo), sin pills de texto.
+    // Compact grouped icons with a native tooltip (CSS balloons would get
+    // clipped by the drawer/dialog scroll), no text pills.
     expect(controls[0].attributes('data-tip')).toBeUndefined()
     expect(controls[0].attributes('title')).toBe('bd.actFreeOnlyHint')
     expect(controls[0].text()).toBe('')
-    // Los dos iconos van juntos en un grupo compacto.
+    // Both icons go together in a compact group.
     expect(controls[0].element.parentElement?.className).toContain('bd-icogrp')
     const frees = wrapper.findAll('[data-cy="bd-action-badge-free"]')
     expect(frees).toHaveLength(1)
@@ -47,7 +47,7 @@ describe('Badges de presentación (Control / Dato / Solo libre)', () => {
     const datas = wrapper.findAll('[data-cy="bd-action-badge-data"]')
     expect(datas).toHaveLength(1)
     expect(datas[0].attributes('title')).toBe('bd.actDataHint')
-    // La acción de ejecución no lleva badge.
+    // The execute action carries no badge.
     const items = wrapper.findAll('[data-cy="bd-action-item"]')
     const appVol = items.find((i) => i.text().includes('Volumen de app'))!
     expect(appVol.find('[data-cy="bd-action-badge-control"]').exists()).toBe(false)

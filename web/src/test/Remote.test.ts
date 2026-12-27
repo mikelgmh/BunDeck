@@ -54,7 +54,7 @@ describe('useRemote helpers', () => {
 describe('RemotePane', () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
-    // Evita que el panel abra un WebSocket real (jsdom/undici): mock mínimo.
+    // Prevents the panel from opening a real WebSocket (jsdom/undici): minimal mock.
     vi.stubGlobal(
       'WebSocket',
       class {
@@ -91,7 +91,7 @@ describe('RemotePane', () => {
     expect(html.indexOf('data-cy="remote-ui-section"')).toBeGreaterThan(-1)
     expect(html.indexOf('data-cy="remote-pair-section"')).toBeGreaterThan(-1)
     expect(html.indexOf('data-cy="remote-ui-section"')).toBeLessThan(html.indexOf('data-cy="remote-pair-section"'))
-    // Sin churro de estado: ni fingerprint local ni badge de relay.
+    // No state churro: neither a local fingerprint nor a relay badge.
     expect(wrapper.find('[data-cy="remote-status"]').exists()).toBe(false)
   })
 
@@ -125,9 +125,9 @@ describe('RemotePane', () => {
       const wrapper = mount(RemotePane)
       await flushPromises()
       expect(wrapper.find('[data-cy="remote-browsers"]').exists()).toBe(true)
-      // El hardware no sale aquí (se gestiona en Dispositivos).
+      // Hardware does not appear here (it is managed in Devices).
       expect(wrapper.findAll('[data-cy="remote-browser-item"]').length).toBe(2)
-      // El propio marcado y sin papelera; el ajeno con papelera.
+      // Its own marked and with no trash can; the foreign one with a trash can.
       expect(wrapper.find('[data-cy="remote-browser-forget"][data-id="b1"]').exists()).toBe(false)
       const forgetB2 = wrapper.find('[data-cy="remote-browser-forget"][data-id="b2"]')
       expect(forgetB2.exists()).toBe(true)
@@ -152,14 +152,14 @@ describe('RemotePane', () => {
     expect(pair.text()).toContain('bd.remotePairTitle')
     expect(pair.text()).toContain('bd.remotePairSub')
     expect(pair.text()).toContain('bd.remotePairNeedBoth')
-    // Cada sección lleva su propio icono (Link2 vs Globe).
+    // Each section carries its own icon (Link2 vs Globe).
     expect(pair.find('svg').exists()).toBe(true)
     const ui = wrapper.find('[data-cy="remote-ui-section"]')
     expect(ui.exists()).toBe(true)
     expect(ui.text()).toContain('bd.remoteUiTitle')
     expect(ui.text()).toContain('bd.remoteUiSub')
     expect(ui.find('svg').exists()).toBe(true)
-    // El QR de emparejamiento se distingue por su botón propio.
+    // The pairing QR is told apart by its own button.
     expect(wrapper.find('[data-cy="remote-qr-show"]').text()).toContain('bd.remoteQrShow')
   })
 })

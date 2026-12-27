@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { planFreeCell } from '../composables/useDeckLayouts'
 
-// Bug: en modo Libre, con un hueco visible de 1×2, "Añadir tecla" no ponía
-// nada en el hueco. Causa: la búsqueda consultaba también `position`
-// (takenPos), un orden legacy que queda stale al arrastrar widgets en libre
-// (mover solo persiste x/y/w/h). El hueco visible se saltaba y la tecla caía
-// debajo de la cuadrícula — o el POST chocaba con 409.
-// planFreeCell solo mira ocupación geométrica y devuelve position única.
+// Bug: in Free mode, with a visible 1×2 gap, "Añadir tecla" put
+// nothing in the gap. Cause: the search also consulted `position`
+// (takenPos), a legacy order that goes stale when dragging widgets in free mode
+// (moving only persists x/y/w/h). The visible gap was skipped and the key fell
+// below the grid — or the POST collided with a 409.
+// planFreeCell only looks at geometric occupancy and returns a unique position.
 
 const COLS = 6
 const ROWS = 3
 
-/** Página 6×3 llena salvo el hueco 1×2 en (5,0)-(5,1), con geometría = celda. */
+/** 6×3 page full except the 1×2 gap at (5,0)-(5,1), with geometry = cell. */
 function fullExceptGap() {
   const list: any[] = []
   for (let pos = 0; pos < 18; pos++) {
@@ -23,18 +23,18 @@ function fullExceptGap() {
 
 describe('planFreeCell (Añadir tecla en Libre)', () => {
   it('repro bug: hueco 1×2 con positions stale → usa el hueco, no debajo del grid', () => {
-    // Dos widgets arrastrados fuera del hueco pero con position stale (5 y 11).
+    // Two widgets dragged out of the gap but with stale positions (5 and 11).
     const buttons = [
       ...fullExceptGap(),
       { id: 'moved5', position: 5, x: 0, y: 0, w: 1, h: 1, data: {} },
       { id: 'moved11', position: 11, x: 1, y: 0, w: 1, h: 1, data: {} },
     ]
     const spot = planFreeCell(buttons, COLS, ROWS)
-    // El algoritmo viejo devolvía {x:0, y:3, position:18} (debajo del grid).
+    // The old algorithm returned {x:0, y:3, position:18} (below the grid).
     expect(spot).not.toBeNull()
     expect(spot!.x).toBe(5)
     expect(spot!.y).toBe(0)
-    // El slot 5 lo retiene un widget movido → position desacoplada y única.
+    // Slot 5 is held by a moved widget → decoupled, unique position.
     expect(spot!.position).toBe(18)
   })
 
@@ -65,14 +65,14 @@ describe('planFreeCell (Añadir tecla en Libre)', () => {
       { id: 'b2', position: 2, x: 2, y: 0, w: 1, h: 1, data: {} },
     ]
     const spot = planFreeCell(buttons, 3, 2)
-    // Celdas 0,1,3,4 ocupadas por el 2×2; 2 ocupada → primera libre: (0,1)=celda 3... ocupada → (1,1)=4 ocupada → (2,1)=5.
+    // Cells 0,1,3,4 taken by the 2×2; 2 taken → first free: (0,1)=cell 3... taken → (1,1)=4 taken → (2,1)=5.
     expect(spot).toEqual({ x: 2, y: 1, position: 5 })
   })
 
   it('tecla clásica sin x/y deriva su geometría de position', () => {
     const buttons = [{ id: 'legacy', position: 7, data: {} }]
     const spot = planFreeCell(buttons, COLS, ROWS)
-    // Celda 7 ocupada por fallback; primera libre: 0.
+    // Cell 7 taken by fallback; first free: 0.
     expect(spot).toEqual({ x: 0, y: 0, position: 0 })
   })
 
@@ -88,7 +88,7 @@ describe('planFreeCell (Añadir tecla en Libre)', () => {
     ]
     const taken = new Set(buttons.map((b) => b.position))
     const spot = planFreeCell(buttons, COLS, ROWS)!
-    // Con position = celda (5) el POST daría 409; con max+1 no.
+    // With position = cell (5) the POST would 409; with max+1 it does not.
     expect(taken.has(spot.position)).toBe(false)
   })
 })

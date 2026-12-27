@@ -19,7 +19,7 @@ describe('useActionPresentation', () => {
     expect(actionSurfaceKind(null)).toBe('plain')
     expect(actionSurfaceKind({ dynamic: true, name: 'Métrica' })).toBe('data')
     expect(actionSurfaceKind({ surface: 'control', component: 'volume-range' })).toBe('control')
-    // Componente desconocido: degrada a ejecución, nunca rompe el render.
+    // Unknown component: degrades to execute, never breaks the render.
     expect(actionSurfaceKind({ surface: 'control', component: 'holograma' })).toBe('plain')
     expect(actionSurfaceKind({ surface: 'invalida' })).toBe('plain')
   })
@@ -64,15 +64,15 @@ describe('useActionPresentation', () => {
     const toast = { name: 'Mostrar mensaje', type: 'local.toast', group: 'Lógica' }
     const delay = { name: 'Retardo', type: 'utility.delay', group: 'Utility Actions' }
     const ha = { name: 'Entidad', type: 'homeassistant.entity', group: 'Home Assistant' }
-    // Casos que fallaban antes de unificar (0 resultados aunque existía):
+    // Cases that failed before unification (0 results even though it existed):
     expect(matchesActionQuery(toast, 'toast')).toBe(true)
     expect(matchesActionQuery(delay, 'utility.delay')).toBe(true)
     expect(matchesActionQuery(delay, 'retardo')).toBe(true)
     expect(matchesActionQuery(ha, 'home assistant')).toBe(true)
-    // Insensible a mayúsculas y a campos ausentes.
+    // Case-insensitive and indifferent to missing fields.
     expect(matchesActionQuery(toast, 'MOSTRAR')).toBe(true)
     expect(matchesActionQuery({ name: 'X' }, 'x')).toBe(true)
-    // Sin query todo pasa; sin coincidencia nada pasa.
+    // With no query everything passes; with no match nothing passes.
     expect(matchesActionQuery(toast, '')).toBe(true)
     expect(matchesActionQuery(toast, '   ')).toBe(true)
     expect(matchesActionQuery(toast, 'zzzz')).toBe(false)

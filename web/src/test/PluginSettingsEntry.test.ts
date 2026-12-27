@@ -12,9 +12,9 @@ vi.mock('../composables/useI18n', () => ({
 }))
 
 /**
- * Ajustes unificados: la sección Plugins del modal de Ajustes enlaza a los
- * ajustes de cada plugin (antes solo abrían desde la biblioteca). El shell
- * (BunDeckApp) reenvía `open-plugin-settings` al diálogo enfocado.
+ * Unified settings: the Plugins section of the Settings modal links to
+ * each plugin's settings (before they only opened from the library). The shell
+ * (BunDeckApp) forwards `open-plugin-settings` to the focused dialog.
  */
 describe('PluginsPane: botón de ajustes por plugin', () => {
   const detailed = [

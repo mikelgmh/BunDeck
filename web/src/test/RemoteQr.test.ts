@@ -241,13 +241,13 @@ describe('RemotePane QR host', () => {
     await wrapper.find('[data-cy="remote-scan-validate"]').trigger('click')
     await flushPromises()
 
-    // El escáner se cierra al decodificar y aparece el resumen.
+    // The scanner closes on decode and the summary appears.
     expect(wrapper.find('[data-cy="remote-scan-video"]').exists()).toBe(false)
     const summary = wrapper.find('[data-cy="remote-scan-summary"]')
     expect(summary.exists()).toBe(true)
     expect(summary.text()).toContain('dev-remo')
     expect(summary.text()).toContain(FP.slice(0, 9))
-    // El relay local está vacío y el QR trae uno → aviso sin bloquear.
+    // The local relay is empty and the QR brings one → notice with no block.
     expect(summary.text()).toContain('bd.remoteRelayMismatch')
 
     await wrapper.find('[data-cy="remote-scan-confirm"]').trigger('click')
@@ -256,7 +256,7 @@ describe('RemotePane QR host', () => {
     expect(accept).toBeTruthy()
     const body = JSON.parse(String((accept!.init as RequestInit)?.body ?? '{}'))
     expect(body).toMatchObject({ code: '482913', remoteDeviceId: 'dev-remote-1', remotePubKey: 'cHViLWtleS1yZW1vdGU=' })
-    // Tras confirmar, el resumen se limpia.
+    // After confirming, the summary clears.
     expect(wrapper.find('[data-cy="remote-scan-summary"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -289,7 +289,7 @@ describe('RemoteQrScan cámara', () => {
       if (typeof realMediaDevices !== 'undefined') {
         Object.defineProperty(window.navigator, 'mediaDevices', { value: realMediaDevices, configurable: true })
       } else {
-        // jsdom no define mediaDevices por defecto: lo dejamos como estaba.
+        // jsdom does not define mediaDevices by default: leave it as it was.
         const nav = window.navigator as Record<string, unknown>
         delete nav.mediaDevices
       }
@@ -361,7 +361,7 @@ describe('RemoteQrScan cámara', () => {
     await flushPromises()
     expect(wrapper.emitted('decoded')).toBeTruthy()
     expect(wrapper.emitted('decoded')![0]).toEqual([payload])
-    // Al decodificar se liberan los tracks.
+    // On decode the tracks are released.
     expect(stop).toHaveBeenCalled()
     wrapper.unmount()
   })

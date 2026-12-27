@@ -57,7 +57,7 @@ describe('connLogParams', () => {
 })
 
 describe('readLanProbe', () => {
-  // Storage en memoria (inyectable, como lanInvite).
+  // In-memory storage (injectable, like lanInvite).
   const mem = (init?: Record<string, string>) => {
     const m = new Map(Object.entries(init ?? {}))
     return { getItem: (k: string) => (m.has(k) ? (m.get(k) as string) : null) }
@@ -100,7 +100,7 @@ describe('readLanProbe', () => {
     try {
       sessionStorage.removeItem(LAN_PROBE_KEY)
     } catch {
-      /* sin sessionStorage: readLanProbe ya devuelve [] */
+      /* no sessionStorage: readLanProbe already returns [] */
     }
     expect(readLanProbe()).toEqual([])
   })

@@ -24,7 +24,7 @@ afterEach(() => {
 const cssPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'styles', 'bundeck.css')
 const css = readFileSync(cssPath, 'utf-8')
 
-/** Extrae el bloque `{...}` de la primera regla que case con el selector. */
+/** Extracts the `{...}` block of the first rule matching the selector. */
 const ruleBody = (selector: string): string => {
   const idx = css.indexOf(selector)
   expect(idx, `regla ${selector}`).toBeGreaterThanOrEqual(0)
@@ -40,7 +40,7 @@ const ruleBody = (selector: string): string => {
   throw new Error(`sin cierre para ${selector}`)
 }
 
-/** padding-top/bottom efectivos de un `padding:` shorthand (1-4 valores). */
+/** Effective padding-top/bottom of a `padding:` shorthand (1-4 values). */
 const paddingTopBottom = (body: string): { top: string; bottom: string } => {
   const m = body.match(/padding\s*:\s*([^;]+);/)
   expect(m, 'padding declarado').toBeTruthy()
@@ -74,8 +74,8 @@ describe('SettingsDialog: cabecera sticky con padding simétrico', () => {
 describe('SettingsDialog: la fila de búsqueda colapsada ocupa 0px', () => {
   it('el contenedor no aporta gap en vertical cuando está cerrada', () => {
     const head = ruleBody('.bundeck .bd-sec-head')
-    // Nada de `gap:` global (sumaría espacio entre líneas aunque la fila
-    // mida 0): solo column-gap + row-gap 0.
+    // No global `gap:` at all (it would add space between lines even though the row
+    // measures 0): only column-gap + row-gap 0.
     expect(head).not.toMatch(/(^|;|\s)gap\s*:/)
     expect(head).toMatch(/row-gap\s*:\s*0/)
   })
@@ -85,14 +85,14 @@ describe('SettingsDialog: la fila de búsqueda colapsada ocupa 0px', () => {
     expect(closed).toMatch(/margin\s*:\s*0/)
     expect(closed).toMatch(/padding\s*:\s*0/)
     expect(closed).toMatch(/border\s*:\s*0/)
-    // Cinturón y tirantes para el hijo directo.
+    // Belt and braces for the direct child.
     expect(css).toMatch(/:not\(\.is-open\)\s+\.bd-sec-searchrow__in/)
   })
 
   it('el aire vertical solo existe cuando está abierta (animación intacta)', () => {
     const open = ruleBody('.bundeck .bd-sec-head.is-open .bd-sec-searchrow')
     expect(open).toMatch(/margin-top\s*:\s*[^0;]/)
-    // La expansión sigue animada.
+    // The expansion stays animated.
     expect(open).toMatch(/grid-template-rows\s*:\s*1fr/)
     expect(open).toMatch(/transition\s*:[^;]*grid-template-rows/)
     const closed = ruleBody('.bundeck .bd-sec-searchrow')
@@ -109,7 +109,7 @@ describe('SettingsDialog: la fila de búsqueda colapsada ocupa 0px', () => {
     const head = wrapper.find('.bd-sec-head')
     expect(head.exists()).toBe(true)
     expect(head.classes()).not.toContain('is-open')
-    // La fila existe pero colapsada: sin is-open no hay aire vertical.
+    // The row exists but collapsed: with no is-open there is no vertical air.
     expect(head.find('.bd-sec-searchrow').exists()).toBe(true)
     await wrapper.find('[data-cy="bd-settings-search-btn"]').trigger('click')
     await flushPromises()

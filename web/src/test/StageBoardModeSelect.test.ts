@@ -44,7 +44,7 @@ describe('StageBoard: selector nativo de modo en viewport estrecho', () => {
     const sel = wrapper.find('[data-cy=bd-mode-select]')
     expect(sel.exists()).toBe(true)
     expect(sel.element.tagName).toBe('SELECT')
-    // <label> asociado (envuelve al select) + aria-label accesible.
+    // Associated <label> (wraps the select) + accessible aria-label.
     expect(sel.element.closest('label.bd-modesel')?.tagName).toBe('LABEL')
     expect(sel.attributes('aria-label')).toBe('bd.mode')
     const values = sel.findAll('option').map((o) => (o.element as HTMLOptionElement).value)
@@ -61,8 +61,8 @@ describe('StageBoard: selector nativo de modo en viewport estrecho', () => {
     expect(sel().value).toBe('edit')
     await wrapper.setProps({ mode: 'use' })
     expect(sel().value).toBe('use')
-    // En kiosco no hay toolbar (v-if="!kiosk" preexistente): la salida con
-    // confirmación vive en BunDeckApp (botón salir / triple-tap / Escape).
+    // In kiosk there is no toolbar (pre-existing v-if="!kiosk"): the exit with
+    // confirmation lives in BunDeckApp (exit button / triple-tap / Escape).
     await wrapper.setProps({ kiosk: true })
     expect(wrapper.find('[data-cy=bd-mode-select]').exists()).toBe(false)
     expect(wrapper.find('[data-md=use]').exists()).toBe(false)
@@ -76,7 +76,7 @@ describe('StageBoard: selector nativo de modo en viewport estrecho', () => {
     expect(wrapper.emitted('mode-change')).toEqual([['use']])
     await sel.setValue('kiosk')
     expect(wrapper.emitted('kiosk-enter')).toHaveLength(1)
-    // Elegir kiosco no pasa por mode-change (el guard vive en el padre).
+    // Choosing kiosk does not go through mode-change (the guard lives in the parent).
     expect(wrapper.emitted('mode-change')).toEqual([['use']])
     await sel.setValue('edit')
     expect(wrapper.emitted('mode-change')).toEqual([['use'], ['edit']])
@@ -97,9 +97,9 @@ describe('StageBoard: selector nativo de modo en viewport estrecho', () => {
 
   it('el CSS oculta las tabs y muestra el select a 700px (breakpoint móvil del proyecto)', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
-    // Oculto en escritorio por defecto…
+    // Hidden on desktop by default…
     expect(css).toMatch(/\.bd-modesel\s*\{\s*display:\s*none/)
-    // …y conmutado dentro del bloque móvil existente de 700px.
+    // …and toggled inside the existing 700px mobile block.
     const mobile700 = css.match(/@media\s*\(max-width:\s*700px\)\s*\{([\s\S]*)/)?.[1] ?? ''
     expect(mobile700).toContain('.bd-modeseg')
     expect(mobile700).toMatch(/\.bd-modeseg\s*\{\s*display:\s*none/)

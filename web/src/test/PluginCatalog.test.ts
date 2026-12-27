@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import PluginCatalog from '../components/bundeck/PluginCatalog.vue'
 
-// Mock del store i18n (mismo patrón que ButtonEditor.test.ts)
+// Mock of the i18n store (same pattern as ButtonEditor.test.ts)
 vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({
     t: (key: string, params?: Record<string, unknown>) => {

@@ -37,7 +37,7 @@ describe('ui appearance sync host → remote', () => {
   })
 
   it('remoto en claro sigue al host en oscuro con auto', async () => {
-    const ui = await loadUi('/t/abc123/', true) // iPad con el sistema en claro
+    const ui = await loadUi('/t/abc123/', true) // iPad with a light system
     expect(ui.bdPalette.value).toBe('auto')
     const ok = ui.applyRemoteAppearance({
       palette: 'auto',
@@ -47,12 +47,12 @@ describe('ui appearance sync host → remote', () => {
       brightness: 80,
       animations: true,
       longPressMs: 500,
-      systemLight: false, // el `auto` del host resolvió oscuro
+      systemLight: false, // the host's `auto` resolved dark
       updatedAt: 1000,
       updatedBy: 'host'
     })
     expect(ok).toBe(true)
-    // Aunque el sistema local sea claro, manda el del host.
+    // Even if the local system is light, the host's wins.
     expect(ui.bdResolvedPalette.value).toBe('grafito')
   })
 
@@ -110,10 +110,10 @@ describe('re-sync de apariencia tras desconexión (sin recarga)', () => {
     const ui = await loadUi('/', false)
     expect(ui.applyRemoteAppearance({ palette: 'papel', updatedAt: 2000 })).toBe(true)
     const fetchMock = stubSettingsGet(JSON.stringify({ palette: 'medianoche', updatedAt: 3000 }))
-    // Cambio local que encola un push con la foto vieja (dispara a los 400 ms).
+    // Local change queuing a push with the old snapshot (fires at 400 ms).
     ui.bdSetPalette('grafito')
-    // Antes de que dispare, reconecta: el snapshot del host debe ganar y el
-    // push obsoleto no debe emitirse (cero POST).
+    // Before it fires, it reconnects: the host snapshot must win and the
+    // stale push must not be emitted (zero POST).
     await ui.refreshAppearanceFromServer()
     expect(ui.bdPalette.value).toBe('medianoche')
     await vi.advanceTimersByTimeAsync(800)
@@ -129,7 +129,7 @@ describe('re-sync de apariencia tras desconexión (sin recarga)', () => {
     ui.bdSetPanels(false, true)
     await vi.advanceTimersByTimeAsync(800)
     expect(fetchMock).not.toHaveBeenCalled()
-    // Sanidad: un cambio de tema real sí sigue emitiéndose.
+    // Sanity: a real theme change does keep being emitted.
     ui.bdSetPalette('papel')
     await vi.advanceTimersByTimeAsync(800)
     const posts = fetchMock.mock.calls.filter((c) => String(c[1]?.method ?? '').toUpperCase() === 'POST')

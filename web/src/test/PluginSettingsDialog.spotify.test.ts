@@ -8,7 +8,7 @@ vi.mock('../composables/useI18n', () => ({
   }),
 }))
 
-// jsdom no implementa showModal/close de <dialog>: stub.
+// jsdom does not implement <dialog> showModal/close: stub.
 function stubDialog(el: HTMLDialogElement | null) {
   if (!el) return
   if (!('showModal' in el) || typeof (el as any).showModal !== 'function') {
@@ -66,7 +66,7 @@ describe('PluginSettingsDialog OAuth (Spotify sin Client ID)', () => {
   })
 
   it('conectar pide login-request y resuelve al configurarse', async () => {
-    // 1) bundle inicial sin configurar; 2) POST login-request ok; 3+) poll → configurado.
+    // 1) initial bundle unconfigured; 2) POST login-request ok; 3+) poll → configured.
     let polls = 0
     globalThis.fetch = vi.fn(async (url: string, init?: any) => {
       if (init?.method === 'POST' && String(url).includes('login-request')) {
@@ -103,7 +103,7 @@ describe('PluginSettingsDialog OAuth (Spotify sin Client ID)', () => {
     stubDialog(wrapper.find('dialog').element as HTMLDialogElement)
     await (wrapper.vm as any).show('spotify')
     const p = (wrapper.vm as any).connectOAuth()
-    // Avanzar los intervalos de poll (2s) hasta resolver.
+    // Advances the 2s poll intervals until it resolves.
     for (let i = 0; i < 6; i++) {
       await vi.advanceTimersByTimeAsync(2100)
     }
@@ -113,7 +113,7 @@ describe('PluginSettingsDialog OAuth (Spotify sin Client ID)', () => {
   })
 
   it('pending muestra guía accionable + enlace a open.spotify.com', async () => {
-    // POST login-request ok; el poll nunca se configura: sigue pendiente.
+    // POST login-request ok; the poll never configures: still pending.
     globalThis.fetch = vi.fn(async (url: string, init?: any) => {
       if (init?.method === 'POST' && String(url).includes('login-request')) {
         return { ok: true, json: async () => ({ success: true }) }
@@ -135,7 +135,7 @@ describe('PluginSettingsDialog OAuth (Spotify sin Client ID)', () => {
     const p = (wrapper.vm as any).connectOAuth()
     await vi.advanceTimersByTimeAsync(2100)
     await flushPromises()
-    // Mientras está pendiente: guía del host + pista remota + enlace.
+    // While pending: host guidance + remote hint + link.
     const hint = wrapper.find('[data-cy="bd-spotify-host-hint"]')
     expect(hint.exists()).toBe(true)
     expect(hint.text()).toContain('bd.spotifyHostWindow')
@@ -144,7 +144,7 @@ describe('PluginSettingsDialog OAuth (Spotify sin Client ID)', () => {
     expect(link.exists()).toBe(true)
     expect(link.attributes('href')).toBe('https://open.spotify.com')
     expect(link.attributes('target')).toBe('_blank')
-    // Limpieza: agotar el timeout de 5 min y tragar el rechazo.
+    // Cleanup: exhausts the 5 min timeout and swallows the rejection.
     const done = p.catch(() => {})
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 5000)
     await done

@@ -113,7 +113,7 @@ describe('persistencia', () => {
     map['next-profile'].enabled = false
     saveShortcutsState(map, s)
     const back = loadShortcutsState(s)
-    // 'nope' no parsea: se conserva el valor por defecto saneado
+    // 'nope' does not parse: the sanitized default value is kept
     expect(back['mute-all'].combo).toBe(DEFAULT_SHORTCUTS['mute-all'].combo)
     expect(back['next-profile'].enabled).toBe(false)
   })

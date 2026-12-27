@@ -53,7 +53,7 @@ describe('SchemaForm open-app (file + app-list)', () => {
     expect(wrapper.find('button[title="Select file"]').exists()).toBe(true)
     await wrapper.find('input#sf-path').trigger('focus')
     expect(wrapper.findAll('[data-cy="sf-dyn-opt"]')).toHaveLength(2)
-    // Elegir opción fija el valor del campo.
+    // Choosing an option pins the field's value.
     await wrapper.findAll('[data-cy="sf-dyn-opt"]')[0].trigger('click')
     const emitted = wrapper.emitted('update:modelValue') ?? []
     expect(emitted.at(-1)?.[0]).toMatchObject({ path: 'C:\\Windows\\System32\\notepad.exe' })
@@ -72,7 +72,7 @@ describe('SchemaForm open-app (file + app-list)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     await wrapper.find('input#sf-path').setValue('note')
     await flushPromises()
-    // Debounce: aún sin re-pedir.
+    // Debounce: still no re-request.
     expect(fetchMock).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()

@@ -47,14 +47,14 @@ describe('ActionsPanel gating (plugins sin configurar)', () => {
   it('la acción sin configurar no es draggable y no emite action-pick', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins, detailed } })
     const items = wrapper.findAll('[data-cy="bd-action-item"]')
-    // 3 acciones locales (Lógica) + 2 de plugins
+    // 3 local actions (Lógica) + 2 from plugins
     expect(items).toHaveLength(5)
     const spotifyBtn = items[3]
     expect(spotifyBtn.attributes('draggable')).toBe('false')
     expect(spotifyBtn.attributes('aria-disabled')).toBe('true')
     await spotifyBtn.trigger('click')
     expect(wrapper.emitted('action-pick')).toBeFalsy()
-    // En su lugar abre ajustes.
+    // In its place it opens settings.
     expect(wrapper.emitted('open-plugin-settings')![0]).toEqual(['spotify'])
   })
 

@@ -70,7 +70,7 @@ beforeEach(() => {
   paneState = PLUS_STATE
   fetchMock.mockClear()
   vi.stubGlobal('fetch', fetchMock)
-  // jsdom no implementa canvas 2d: el panel degrada sin imagen (sin romper).
+  // jsdom does not implement 2d canvas: the panel degrades with no image (no breakage).
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null as any)
 })
 
@@ -90,7 +90,7 @@ describe('VirtualDeckDevPane (simulador dev, item 234)', () => {
       .filter((n) => /^bd-virtual-deck-dial-\d+$/.test(n.attributes('data-cy') ?? ''))
     expect(dialContainers).toHaveLength(4)
     expect(w.findAll('[data-cy^="bd-virtual-deck-strip-seg-"]')).toHaveLength(4)
-    // Log en vivo: emitidos + resuelto (trigger cw con ticks).
+    // Live log: emitted + resolved (cw trigger with ticks).
     const logText = w.find('[data-cy="bd-virtual-deck-log"]').text()
     expect(logText).toContain('rotate')
     expect(logText).toContain('cw')
@@ -140,7 +140,7 @@ describe('VirtualDeckDevPane (simulador dev, item 234)', () => {
     const w = mountPane()
     await flushPromises()
     const seg = w.find('[data-cy="bd-virtual-deck-strip-seg-1"]')
-    // jsdom: getBoundingClientRect a cero → posición en el inicio del segmento (200,50).
+    // jsdom: getBoundingClientRect at zero → position at the segment start (200,50).
     await seg.trigger('pointerdown')
     await seg.trigger('pointerup')
     await flushPromises()

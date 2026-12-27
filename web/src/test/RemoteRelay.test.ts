@@ -100,7 +100,7 @@ describe('RemotePane: sección Relay', () => {
     expect(wrapper.find('[data-cy="remote-relay-off"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="remote-relay-save"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="remote-relay-reset"]').exists()).toBe(true)
-    // Con el relay público efectivo, el modo inicial es público.
+    // With the effective public relay, the initial mode is public.
     expect((wrapper.find('[data-cy="remote-relay-public"]').element as HTMLInputElement).checked).toBe(true)
     wrapper.unmount()
   })

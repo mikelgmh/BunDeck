@@ -102,8 +102,8 @@ afterEach(() => {
 async function mountDialog() {
   const w = mount(StreamDeckConflictDialog, { attachTo: document.body })
   wrappers.push(w)
-  // El refresh inicial encadena import dinámico + 2 fetch: esperar a que el
-  // status haya vuelto antes de asertar (sin sleep fijo largo).
+  // The initial refresh chains a dynamic import + 2 fetches: wait for
+  // status to come back before asserting (no long fixed sleep).
   for (let i = 0; i < 100; i++) {
     await flushPromises()
     if (calls.some((c) => c.url.endsWith('/devices/streamdeck/status'))) break
@@ -121,7 +121,7 @@ describe('StreamDeckConflictDialog', () => {
     const w = await mountDialog()
     expect(showModalMock).toHaveBeenCalled()
     expect(showMock).not.toHaveBeenCalled()
-    // Procesos visibles y botón de reconexión con el data-cy requerido.
+    // Visible processes and a reconnect button with the required data-cy.
     expect(w.find('[data-cy="streamdeck-conflict-processes"]').text()).toContain('StreamDeck.exe')
     const reconnect = w.find('[data-cy="streamdeck-reconnect"]')
     expect(reconnect.exists()).toBe(true)
@@ -132,8 +132,8 @@ describe('StreamDeckConflictDialog', () => {
     statusQueue = [hidStatus]
     const w = await mountDialog()
     expect(showModalMock).not.toHaveBeenCalled()
-    // Sin proceso previo ni acción manual, el sondeo automático no molesta:
-    // equipos sin hardware no ven ningún aviso.
+    // With no previous process nor manual action, automatic polling does not bother:
+    // screenless machines see no notice at all.
     expect(showMock).not.toHaveBeenCalled()
     expect(w.vm.variant).toBe(null)
   })
@@ -142,7 +142,7 @@ describe('StreamDeckConflictDialog', () => {
     statusQueue = [processStatus, hidStatus]
     const w = await mountDialog()
     expect(showModalMock).toHaveBeenCalled()
-    // Segundo tick: proceso ya muerto pero HID aún no listo → aviso hid.
+    // Second tick: process already dead but HID not ready yet → hid notice.
     await (w.vm as any).refresh()
     await flushPromises()
     await new Promise((r) => setTimeout(r, 10))
@@ -150,13 +150,13 @@ describe('StreamDeckConflictDialog', () => {
     expect(showMock).toHaveBeenCalled()
     expect(w.text()).toContain('bd.sdConflictHidBusyTitle')
     expect(w.text()).toContain('bd.sdConflictHidBusyMessage')
-    // En variante HID no hay botón de cierre de app, pero sí reconexión.
+    // In the HID variant there is no app-close button, but there is reconnection.
     expect(w.find('[data-cy="streamdeck-conflict-close-app"]').exists()).toBe(false)
     expect(w.find('[data-cy="streamdeck-reconnect"]').exists()).toBe(true)
   })
 
   it('tras cerrar la app oficial llama automáticamente a POST /connect', async () => {
-    // Primer status: conflicto; tras el cierre: limpio.
+    // First status: conflict; after closing: clean.
     statusQueue = [processStatus, cleanStatus, cleanStatus]
     const w = await mountDialog()
     expect(showModalMock).toHaveBeenCalled()
@@ -168,7 +168,7 @@ describe('StreamDeckConflictDialog', () => {
     const connectCalls = calls.filter((c) => c.url.endsWith('/devices/streamdeck/connect'))
     expect(connectCalls.length).toBeGreaterThanOrEqual(1)
     expect(connectCalls[0].init?.method).toBe('POST')
-    // Tras reconectar limpio, el diálogo se cierra.
+    // After a clean reconnect, the dialog closes.
     expect(closeMock).toHaveBeenCalled()
   })
 

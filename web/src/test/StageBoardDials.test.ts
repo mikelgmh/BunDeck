@@ -100,7 +100,7 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
       expect(wrapper.find(`[data-cy="bd-strip-segment-${i}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('[data-cy="bd-strip-segment-2"]').text()).toContain('Brillo')
-    // Misma selección que el dial: mismo evento encoder-click.
+    // Same selection as the dial: the same encoder-click event.
     await wrapper.find('[data-cy="bd-strip-segment-2"]').trigger('click')
     expect(wrapper.emitted('encoder-click')).toEqual([[2]])
     wrapper.unmount()
@@ -124,7 +124,7 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     })
     expect(noStrip.find('[data-cy="bd-touch-strip"]').exists()).toBe(false)
     expect(noStrip.find('[data-cy="bd-strip-segment-0"]').exists()).toBe(false)
-    // Los diales siguen (Studio): placa de Fase 2 intacta.
+    // The dials continue (Studio): the Phase 2 board intact.
     expect(noStrip.find('[data-cy="bd-dial-0"]').exists()).toBe(true)
     noStrip.unmount()
   })

@@ -13,7 +13,7 @@ vi.mock('../composables/useI18n', () => ({
   }),
 }))
 
-// ---- Mocks de Web Audio ----
+// ---- Web Audio mocks ----
 function makeAudioMocks() {
   const osc = {
     type: '',
@@ -56,7 +56,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // Restaurar navigator.vibrate a su estado original
+  // Restores navigator.vibrate to its original state
   try {
     if (origVibrateDesc) Object.defineProperty(navigator, VIB_KEY, origVibrateDesc)
     else delete (navigator as any)[VIB_KEY]
@@ -108,7 +108,7 @@ describe('useFeedback: vibrate con guard', () => {
   })
 
   it('no vibra si el navegador no lo soporta', () => {
-    // jsdom no trae navigator.vibrate: `'vibrate' in navigator` es false
+    // jsdom has no navigator.vibrate: `'vibrate' in navigator` is false
     expect('vibrate' in navigator).toBe(false)
     bdSetHaptic(true)
     expect(vibrate(20)).toBe(false)
@@ -159,7 +159,7 @@ describe('useFeedback: persistencia en bundeck:ui', () => {
   })
 })
 
-// ---- Integración StageBoard ----
+// ---- StageBoard integration ----
 const buttons = [
   {
     id: 'a',
@@ -211,7 +211,7 @@ describe('StageBoard llama al feedback si está activado', () => {
     expect(fn).toHaveBeenCalled()
     expect(instances.length).toBe(1)
 
-    // Toggles off → la pulsación sigue emitiendo pero sin feedback
+    // Toggles off → the press keeps emitting but with no feedback
     fn.mockClear()
     instances.length = 0
     __resetFeedbackAudio()

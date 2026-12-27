@@ -47,13 +47,13 @@ describe('StageBoard: dispositivos y pantallas', () => {
     const free = mount(StageBoard, { props: { ...baseProps, layoutMode: 'gridstack', devices: [deck] } })
     expect(free.find('[data-cy=bd-free-note]').exists()).toBe(true)
     expect(free.find('[data-cy=bd-gs-add-tool]').exists()).toBe(true)
-    // El tamaño de la cuadrícula se puede cambiar también en modo libre.
+    // The grid size can also be changed in free mode.
     expect(free.find('[data-cy=bd-grid-rows]').exists()).toBe(true)
     expect(free.find('[data-cy=bd-grid-cols]').exists()).toBe(true)
     const classic = mount(StageBoard, { props: { ...baseProps, layoutMode: 'classic' } })
     expect(classic.find('[data-cy=bd-free-note]').exists()).toBe(false)
     expect(classic.find('[data-cy=bd-grid-rows]').exists()).toBe(true)
-    // En modo uso los steppers se ocultan.
+    // In use mode the steppers hide.
     const use = mount(StageBoard, { props: { ...baseProps, layoutMode: 'classic', mode: 'use' } })
     expect(use.find('[data-cy=bd-grid-rows]').exists()).toBe(false)
     expect(use.find('[data-cy=bd-grid-cols]').exists()).toBe(false)
@@ -67,17 +67,17 @@ describe('StageBoard: dispositivos y pantallas', () => {
       props: { ...baseProps, devices: [deck, mobile], assignments: { d1: 'g1' } },
     })
     expect(wrapper.find('[data-cy=bd-devices-btn]').exists()).toBe(true)
-    // 1 de 2 sin pantalla → aviso.
+    // 1 of 2 with no screen → notice.
     expect(wrapper.find('[data-cy=bd-devices-badge]').text()).toContain('1/2')
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
     expect(wrapper.find('[data-cy=bd-devices-pop]').exists()).toBe(true)
     const sel = wrapper.find('[data-cy=bd-device-page-d1]')
     expect(sel.exists()).toBe(true)
-    // La página libre está deshabilitada para el deck.
+    // The free page is disabled for the deck.
     const opts = sel.findAll('option')
     const free = opts.find((o) => (o.element as HTMLOptionElement).value === 'g2')
     expect((free!.element as HTMLOptionElement).disabled).toBe(true)
-    // …pero no para el móvil (asignado: conserva su selector).
+    // …but not for the phone (assigned: keeps its selector).
     const assigned = mount(StageBoard, {
       props: { ...baseProps, devices: [deck, mobile], assignments: { d1: 'g1', m1: 'g1' } },
     })
@@ -86,10 +86,10 @@ describe('StageBoard: dispositivos y pantallas', () => {
     const mfree = msel.findAll('option').find((o) => (o.element as HTMLOptionElement).value === 'g2')
     expect((mfree!.element as HTMLOptionElement).disabled).toBe(false)
     assigned.unmount()
-    // Asignar emite device-assign.
+    // Assigning emits device-assign.
     await sel.setValue('g1')
     expect(wrapper.emitted('device-assign')).toEqual([[ 'd1', 'g1' ]])
-    // …y el móvil sin pantalla muestra "add screen" en vez del select.
+    // …and the screenless phone shows "add screen" instead of the select.
     expect(wrapper.find('[data-cy=bd-device-page-m1]').exists()).toBe(false)
     expect(wrapper.find('[data-cy=bd-device-add-m1]').exists()).toBe(true)
     await wrapper.find('[data-cy=bd-device-add-m1]').trigger('click')
@@ -113,12 +113,12 @@ describe('StageBoard: dispositivos y pantallas', () => {
         previewDeviceId: 'd1',
       },
     })
-    // El deck simulado no tiene pantalla → estado sin pantalla.
+    // The simulated deck has no screen → screenless state.
     expect(wrapper.find('[data-cy=bd-no-screen]').exists()).toBe(true)
-    // …y la página libre aparece deshabilitada en la lista.
+    // …and the free page shows up disabled in the list.
     const chip = wrapper.find('[data-cy=bd-page-g2]')
     expect((chip.element as HTMLButtonElement).disabled).toBe(true)
-    // Selector "Probar en" emite el cambio.
+    // The "Probar en" selector emits the change.
     await wrapper.find('[data-cy=bd-preview-dev] select').setValue('m1')
     expect(wrapper.emitted('preview-device-change')).toEqual([[ 'm1' ]])
     wrapper.unmount()
@@ -131,7 +131,7 @@ describe('StageBoard: dispositivos y pantallas', () => {
     })
     const chip = wrapper.find('[data-cy=bd-page-g1]')
     expect(chip.find('.bd-dvs').exists()).toBe(true)
-    // Un solo icono (el tooltip conserva la lista completa de nombres).
+    // A single icon (the tooltip keeps the full name list).
     expect(chip.findAll('.bd-dvs > *').length).toBe(1)
     expect(chip.find('.bd-dvs').attributes('title')).toBeTruthy()
     wrapper.unmount()
@@ -143,11 +143,11 @@ describe('StageBoard: dispositivos y pantallas', () => {
       props: { ...baseProps, devices: [deck, browser], assignments: { d1: 'g1', b1: 'g1' } },
     })
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
-    // El navegador sí puede mostrar la página libre.
+    // The browser CAN show the free page.
     const bsel = wrapper.find('[data-cy=bd-device-page-b1]')
     const bfree = bsel.findAll('option').find((o) => (o.element as HTMLOptionElement).value === 'g2')
     expect((bfree!.element as HTMLOptionElement).disabled).toBe(false)
-    // Punto verde de presencia en su fila.
+    // Green presence dot on its row.
     const row = wrapper.find('[data-cy=bd-device-row-b1]')
     expect(row.find('.bd-dot.bd-ok').exists()).toBe(true)
     wrapper.unmount()
@@ -161,12 +161,12 @@ describe('StageBoard: dispositivos y pantallas', () => {
       props: { ...baseProps, devices: [hwOff, ghost, ownOff, mobile], assignments: {} },
     })
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
-    // Solo el móvil en línea; ni hardware apagado, ni fantasmas, ni el propio en gris.
+    // Only the online phone; neither powered-off hardware, nor ghosts, nor itself in gray.
     expect(wrapper.find('[data-cy=bd-device-row-d1]').exists()).toBe(false)
     expect(wrapper.find('[data-cy=bd-device-row-g9]').exists()).toBe(false)
     expect(wrapper.find('[data-cy=bd-device-row-own]').exists()).toBe(false)
     expect(wrapper.find('[data-cy=bd-device-row-m1]').exists()).toBe(true)
-    // El badge cuenta solo lo visible.
+    // The badge counts only what is visible.
     expect(wrapper.find('[data-cy=bd-devices-badge]').text()).toContain('1')
     wrapper.unmount()
   })

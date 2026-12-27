@@ -6,14 +6,14 @@ import {
 } from '../composables/usePressActions'
 
 /**
- * Regresión: tras añadir la 1ª acción (p. ej. entidad de Home Assistant),
- * añadir/borrar/editar/reordenar acciones del clic NO hacía nada (ni error
- * ni nada). Causa: los escritores legacy tocaban solo `actions[]` y luego
- * normalizaban con `ensurePressMirror`, que prefiere `pressActions.click`
- * cuando no está vacío — el espejo rancio resucitaba la lista anterior y
- * descartaba la edición en silencio. Los escritores deben pasar por
- * `setActionsForKind` (mantiene ambos espejos). Este test fija el contrato
- * a nivel de helpers con los mismos pasos que siguen los escritores.
+ * Regression: after adding the 1st action (e.g. a Home Assistant entity),
+ * adding/deleting/editing/reordering click actions did NOTHING (no error
+ * nor anything). Cause: the legacy writers only touched `actions[]` and then
+ * normalized with `ensurePressMirror`, which prefers `pressActions.click`
+ * when non-empty — the stale mirror resurrected the previous list and
+ * silently discarded the edit. Writers must go through
+ * `setActionsForKind` (maintains both mirrors). This test pins the contract
+ * at the helper level with the same steps the writers follow.
  */
 const mm = (action = 'playpause') => ({
   id: 'a-mm',
@@ -37,25 +37,25 @@ const draftWith = (actions: any[]) =>
 describe('espejo actions[]/pressActions.click en escrituras', () => {
   it('documenta la trampa: escribir solo actions[] la revierte el espejo', () => {
     const cfg = draftWith([mm()])
-    // Escritor legacy: filtra el control solo en actions[] y normaliza.
+    // Legacy writer: filters the control only in actions[] and normalizes.
     const buggy = ensurePressMirror({ ...cfg, actions: [] })
-    // El espejo rancio (click=[mm]) gana: parece que no se borró nada.
+    // The stale mirror (click=[mm]) wins: it looks like nothing was deleted.
     expect(buggy.actions.map((a: any) => a.type)).toEqual(['multimedia.multimedia'])
   })
 
   it('reemplazar control + añadir: el espejo acompaña (caso del bug reportado)', () => {
     let cfg = draftWith([mm()])
-    // ensureControlSlot: quitar el control con el espejo sincronizado.
+    // ensureControlSlot: removing the control with a synced mirror.
     cfg = setActionsForKind(cfg, 'click', [])
     expect(getActionsForKind(cfg, 'click')).toEqual([])
     expect(cfg.actions).toEqual([])
-    // addAction: añadir la entidad sobre la lista efectiva de clic.
+    // addAction: adds the entity over the effective click list.
     cfg = setActionsForKind(cfg, 'click', [...getActionsForKind(cfg, 'click'), ha()])
     expect(cfg.actions.map((a: any) => a.type)).toEqual(['homeassistant.entity'])
     expect(getActionsForKind(cfg, 'click').map((a: any) => a.type)).toEqual([
       'homeassistant.entity',
     ])
-    // Y la normalización previa al guardado ya no lo revierte.
+    // And the normalization before saving no longer reverts it.
     const saved = ensurePressMirror(cfg)
     expect(saved.actions.map((a: any) => a.type)).toEqual(['homeassistant.entity'])
   })

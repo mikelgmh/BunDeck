@@ -142,9 +142,9 @@ describe('Marquee', () => {
   })
 
   it('anima cuando el texto desborda (medida real, no siempre)', async () => {
-    // El texto vive en spans con `:key="text"` (fundido al cambiar): los
-    // mocks deben sobrevivir al re-montaje, así que se definen en el
-    // prototipo en vez de en la instancia del elemento.
+    // The text lives in spans with `:key="text"` (merged on change): the
+    // mocks must survive the remount, so they are defined on the
+    // prototype instead of the element instance.
     const swDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
     const cwDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
     Object.defineProperties(HTMLElement.prototype, {
@@ -170,9 +170,9 @@ describe('Marquee', () => {
   })
 
   it('re-mide cuando cambia el tamaño del contenido (fuente), no solo la caja', async () => {
-    // Sin esto, al encoger la letra el marquee se quedaba "enganchado":
-    // la caja sigue clavada en su tope (clientWidth sin cambios) y nada
-    // volvía a medir. El span también debe estar observado.
+    // Without this, shrinking the font left the marquee "stuck":
+    // the box stays pinned at its top (clientWidth unchanged) and nothing
+    // re-measures. The span must be observed too.
     const instances: Array<{ cb: ResizeObserverCallback; els: Element[] }> = []
     vi.stubGlobal(
       'ResizeObserver',
@@ -211,12 +211,12 @@ describe('Marquee', () => {
       expect(instances.length).toBe(1)
       expect(instances[0].els).toContain(boxEl)
       expect(instances[0].els).toContain(txtEl)
-      // El contenido crece (letra más grande) → arranca el marquee…
+      // The content grows (bigger font) → the marquee starts…
       textWidth = 500
       instances[0].cb([], {} as ResizeObserver)
       await flushPromises()
       expect(wrapper.classes()).not.toContain('is-static')
-      // …y al encoger vuelve a entrar → se apaga.
+      // …and shrinking it fits again → it turns off.
       textWidth = 50
       instances[0].cb([], {} as ResizeObserver)
       await flushPromises()

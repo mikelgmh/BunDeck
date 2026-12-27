@@ -48,7 +48,7 @@ describe('FactoryResetSection', () => {
     expect(box.text()).toContain('bd.resetConfirmBody')
 
     const confirm = wrapper.find('[data-cy="bd-reset-confirm"]')
-    // Doble confirmación: sin el check no se puede confirmar.
+    // Double confirmation: without the check you cannot confirm.
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.find('[data-cy="bd-reset-ack"]').setValue(true)
     expect((wrapper.find('[data-cy="bd-reset-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
@@ -80,7 +80,7 @@ describe('FactoryResetSection', () => {
     expect(localStorage.getItem('otra-clave')).toBe('se-queda')
     expect(wrapper.emitted('notify')?.[0]).toEqual(['bd.resetDone'])
     expect(wrapper.emitted('reset-done')).toHaveLength(1)
-    // La caja se cierra al terminar.
+    // The box closes when done.
     expect(wrapper.find('[data-cy="bd-reset-confirm-box"]').exists()).toBe(false)
   })
 
@@ -129,7 +129,7 @@ describe('FactoryResetSection', () => {
       expect((fetchMock.mock.calls[0] as unknown[])?.[0]).toBe(`${API}/backups/export`)
       expect(clickSpy).toHaveBeenCalled()
       expect(wrapper.emitted('notify')?.[0]).toEqual(['bd.backupExported'])
-      // Descargar no borra: la confirmación sigue abierta.
+      // Downloading does not erase: the confirmation stays open.
       expect(wrapper.find('[data-cy="bd-reset-confirm-box"]').exists()).toBe(true)
     } finally {
       URL.createObjectURL = origCreate

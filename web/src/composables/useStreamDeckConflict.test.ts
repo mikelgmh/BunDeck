@@ -13,7 +13,7 @@ describe('useStreamDeckConflict', () => {
     expect(
       shouldShowConflictDialog({ conflict: { detected: false, processes: [], hidBusyHint: false, reason: 'none' } })
     ).toBe(false)
-    // Solo la pista HID (sin proceso) no bloquea: también pasa sin dispositivo.
+    // Only the HID hint (no process) does not block: it also passes with no device.
     expect(
       shouldShowConflictDialog({ conflict: { detected: false, processes: [], hidBusyHint: true, reason: 'hid-busy' } })
     ).toBe(false)
@@ -43,13 +43,13 @@ describe('useStreamDeckConflict', () => {
     expect(
       shouldShowHidBusyNotice({ conflict: { detected: false, processes: [], hidBusyHint: false, reason: 'none' } })
     ).toBe(false)
-    // HID ocupado sin proceso → aviso no bloqueante.
+    // Busy HID with no process → non-blocking notice.
     expect(
       shouldShowHidBusyNotice({ conflict: { detected: false, processes: [], hidBusyHint: true, reason: 'hid-busy' } })
     ).toBe(true)
-    // Basta el reason aunque el hint falte (payload parcial).
+    // The reason alone suffices even if the hint is missing (partial payload).
     expect(shouldShowHidBusyNotice({ conflict: { reason: 'hid-busy' } } as any)).toBe(true)
-    // Con proceso oficial no hay aviso HID (manda el diálogo bloqueante).
+    // With an official process there is no HID notice (the blocking dialog rules).
     expect(
       shouldShowHidBusyNotice({
         conflict: {
@@ -107,7 +107,7 @@ describe('useStreamDeckConflict', () => {
         }
         throw new Error(`fetch inesperado: ${u}`)
       })
-      // Módulo fresco para no heredar el cachedApiBase de otros tests.
+      // Fresh module so other tests' cachedApiBase is not inherited.
       vi.resetModules()
       const mod = await import('./useStreamDeckConflict')
       const res = await mod.requestReconnectDevice()

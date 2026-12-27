@@ -46,10 +46,10 @@ describe('StageBoard: el desplegable solo lista lo online', () => {
       props: { ...baseProps, devices: [off, on], assignments: {} },
     })
     await wrapper.find('[data-cy=bd-devices-btn]').trigger('click')
-    // Solo el online; el offline se gestiona en Acceso remoto.
+    // Only the online one; the offline one is managed in Remote Access.
     expect(wrapper.find('[data-cy=bd-device-row-m-on]').exists()).toBe(true)
     expect(wrapper.find('[data-cy=bd-device-row-m-off]').exists()).toBe(false)
-    // El badge cuenta solo lo visible.
+    // The badge counts only what is visible.
     expect(wrapper.find('[data-cy=bd-devices-badge]').text()).toContain('1')
     wrapper.unmount()
   })

@@ -11,7 +11,7 @@ import {
 
 const a = (type: string) => ({ id: `x-${type}`, type, parameters: {} })
 
-// Manifiestos con la forma de `plugins` del store: parejas [pid, pdata].
+// Manifests in the store's `plugins` shape: [pid, pdata] pairs.
 const pluginsOf = (pid: string, aid: string, adata: any) => [
   [pid, { actions: [[aid, adata]] }],
 ]
@@ -63,11 +63,11 @@ describe('useActionDefaults (etiqueta + icono automáticos)', () => {
       const out: any = applySingleActionDefaults(data, {
         type: 'steam.launch-game', plugins: steam(), locale: 'es',
       })
-      // Icono sí se hereda; la etiqueta queda intacta.
+      // The icon IS inherited; the label stays intact.
       expect(out.icon).toBe('Gamepad2')
       expect(out.label ?? '').toBe((data as any).label ?? '')
     }
-    // Con etiqueta propia el objeto se reutiliza si tampoco hay icono que heredar.
+    // With its own label the object is reused if there is no icon to inherit either.
     const customBoth: any = { label: 'Mío', icon: 'Play', actions: [a('steam.launch-game')] }
     expect(applySingleActionDefaults(customBoth, {
       type: 'steam.launch-game', plugins: steam(), locale: 'es',
@@ -180,8 +180,8 @@ describe('useActionDefaults (etiqueta + icono automáticos)', () => {
   })
 
   it('superficie viva no hereda: control (widget) ni data (métrica)', () => {
-    // pc-vitals.monitor está en el mapa cerrado de controles aunque el
-    // fixture no declare surface: el widget pinta la métrica y su título.
+    // pc-vitals.monitor is in the closed controls map even though the
+    // fixture does not declare surface: the widget paints the metric and its title.
     const monitor: any = { actions: [a('pc-vitals.monitor')] }
     expect(applySingleActionDefaults(monitor, {
       type: 'pc-vitals.monitor',
@@ -192,8 +192,8 @@ describe('useActionDefaults (etiqueta + icono automáticos)', () => {
       locale: 'es',
     })).toBe(monitor)
 
-    // calendar.countdown es data (dynamic sin widget): el valor vivo es el
-    // contenido; una pegatina estática sería ruido bajo la cuenta atrás.
+    // calendar.countdown is data (dynamic with no widget): the live value is the
+    // content; a static sticker would be noise under the countdown.
     const countdown: any = { actions: [a('calendar.countdown')] }
     expect(applySingleActionDefaults(countdown, {
       type: 'calendar.countdown',

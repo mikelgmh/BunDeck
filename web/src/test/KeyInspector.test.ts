@@ -39,7 +39,7 @@ describe('KeyInspector', () => {
       props: { ...baseProps, selectedPosition: 3, hasButton: false },
     })
     expect(wrapper.text()).toContain('bd.emptyKey')
-    // Sin botón no hay pestañas que parezcan rotas: solo estado vacío + footer
+    // With no button there are no tabs that look broken: empty state + footer only
     expect(wrapper.find('[data-cy="bd-tab-actions"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-tab-rules"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-tab-appearance"]').exists()).toBe(false)

@@ -45,7 +45,7 @@ describe('StageBoard modo libre: control por acción', () => {
     const free = mount(StageBoard, { props: baseProps() as any })
     expect(free.find('[data-cy="bd-key-vol"]').exists()).toBe(true)
     expect(free.find('[data-cy="vol-range-stub"]').exists()).toBe(true)
-    // La tecla normal no aparece para esa posición: solo HTML del control.
+    // The normal key does not appear for that position: control HTML only.
     expect(free.findAll('[data-cy="bd-key"]').length).toBe(0)
     free.unmount()
   })
@@ -89,9 +89,9 @@ describe('StageBoard modo libre: control por acción', () => {
   })
 
   it('pulsar la tecla de volumen en edición la selecciona (emite su posición)', async () => {
-    // Regresión: el template llamaba onKeyClick(b.position) sin $event, así
-    // que `position` llegaba como undefined, la selección se perdía y añadir
-    // acciones desde la biblioteca no creaba tecla ni guardaba nada.
+    // Regression: the template called onKeyClick(b.position) without $event, so
+    // `position` arrived as undefined, the selection was lost and adding
+    // actions from the library created no key nor saved anything.
     const freeEdit = mount(StageBoard, { props: baseProps({ mode: 'edit' }) as any })
     await freeEdit.find('[data-cy="bd-key-vol"]').trigger('click')
     expect(freeEdit.emitted('button-click')).toEqual([[0]])
@@ -107,11 +107,11 @@ describe('StageBoard modo libre: control por acción', () => {
   })
 
   it('el clic dentro del control (elemento interno) selecciona la tecla en edición', async () => {
-    // Regresión fiel al navegador: el clic real cae en elementos INTERNOS de
-    // la superficie. Con el `@click.stop` incondicional nunca burbujeaba a
-    // `.bd-key-vol` y el inspector no se abría ("Elige una tecla"); el test
-    // anterior disparaba el clic sobre el propio wrapper, donde el stop no
-    // interviene, y por eso pasaba en verde con el bug presente.
+    // Faithful-to-the-browser regression: the real click lands on INTERNAL elements of
+    // the surface. With the unconditional `@click.stop` it never bubbled to
+    // `.bd-key-vol` and the inspector would not open ("Elige una tecla"); the previous
+    // test fired the click on the wrapper itself, where the stop does not
+    // intervene, and so it passed green with the bug present.
     const freeEdit = mount(StageBoard, { props: baseProps({ mode: 'edit' }) as any })
     await freeEdit.find('[data-cy="vol-range-stub"]').trigger('click')
     expect(freeEdit.emitted('button-click')).toEqual([[0]])

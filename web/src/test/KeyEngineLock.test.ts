@@ -3,7 +3,7 @@ import { createKeyEngine } from '../composables/useKeyEngine'
 
 const act = (type: string) => ({ id: `a-${type}`, type, parameters: {} })
 
-/** Engine con una acción remota lenta (1 s con timers fake). */
+/** Engine with a slow remote action (1 s with fake timers). */
 function makeSlowEngine(dataByPos: Record<number, any>) {
   const remote: string[] = []
   const executing: number[] = []
@@ -38,12 +38,12 @@ describe('button-lock: la re-pulsación se ignora hasta completar', () => {
     })
     engine.tapKey(0)
     await vi.advanceTimersByTimeAsync(0)
-    expect(executing).toEqual([0]) // spinner visible durante la ejecución
-    engine.tapKey(0) // re-pulsación: debe ignorarse
+    expect(executing).toEqual([0]) // spinner visible during execution
+    engine.tapKey(0) // re-press: must be ignored
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(1000)
     expect(remote).toEqual(['shell'])
-    expect(executing).toEqual([]) // bloqueo liberado al terminar
+    expect(executing).toEqual([]) // lock released when done
   })
 
   it('tras completar, la tecla vuelve a responder', async () => {
@@ -87,9 +87,9 @@ describe('button-lock: la re-pulsación se ignora hasta completar', () => {
       executing: { value: [] },
       isExternallyExecuting: (pos: number) => externallyBusy.includes(pos),
     })
-    engine.tapKey(1) // ocupada en remoto: se ignora
+    engine.tapKey(1) // busy remotely: ignored
     await vi.advanceTimersByTimeAsync(0)
-    engine.tapKey(0) // libre: ejecuta
+    engine.tapKey(0) // free: runs
     await vi.advanceTimersByTimeAsync(0)
     expect(remote).toEqual(['shell'])
   })

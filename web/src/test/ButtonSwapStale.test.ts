@@ -1,22 +1,22 @@
 import { describe, it, expect } from 'vitest';
 
 /**
- * W2 — ButtonSwapStale (vitest puro, sin montar componentes).
+ * W2 — ButtonSwapStale (pure vitest, no components mounted).
  *
- * Replica fiel del código real de web/src/composables/useStreamDeck.ts:
- * - handleSwap pone isSwapping=true, hace PUTs y NUNCA actualiza currentButtons;
- *   desbloquea a los 100ms (aquí modelado con expireSwap() síncrono).
- * - WS handler 'button.updated': si isSwapping ignora, si no reload vía loadButtons().
- * - Los PUT del propio swap disparan broadcast button.updated desde el daemon
- *   (routes.ts broadcastButtonUpdate) que llegan al mismo cliente MIENTRAS
- *   isSwapping=true → se ignoran → tras desbloquear ya no hay reload →
- *   currentButtons queda stale para siempre hasta reload manual o recarga.
+ * Faithful replica of the real code in web/src/composables/useStreamDeck.ts:
+ * - handleSwap sets isSwapping=true, issues PUTs and NEVER updates currentButtons;
+ *   unlocks at 100ms (modeled here with a synchronous expireSwap()).
+ * - WS handler 'button.updated': if isSwapping it ignores, otherwise reload via loadButtons().
+ * - The swap's own PUTs trigger a button.updated broadcast from the daemon
+ *   (routes.ts broadcastButtonUpdate) that reaches the same client WHILE
+ *   isSwapping=true → ignored → after unlocking there is no reload anymore →
+ *   currentButtons stays stale forever until a manual reload or a page reload.
  * - getButton(position) = currentButtons.find(b => b.position === position);
- *   executeButton y updateStreamDeckButtons usan getButton.
+ *   executeButton and updateStreamDeckButtons use getButton.
  */
 
 // ---------------------------------------------------------------------------
-// Harness local: imita al composable + al daemon (sin Vue, sin red).
+// Local harness: mimics the composable + the daemon (no Vue, no network).
 // ---------------------------------------------------------------------------
 
 interface FakeButton {
@@ -28,7 +28,7 @@ interface FakeButton {
 
 type SlotMap = Record<string, string>; // 'slot-0' -> 'item-<buttonId>'
 
-/** Estado "servidor" (BD del daemon): la verdad tras los PUTs. */
+/** "Server" state (daemon DB): the truth after the PUTs. */
 class FakeServer {
   positions = new Map<string, number>();
 
@@ -36,11 +36,11 @@ class FakeServer {
     this.positions = new Map(buttons.map((b) => [b.id, b.position]));
   }
 
-  /** PUT /buttons/:id { position } + broadcast button.updated al cliente. */
+  /** PUT /buttons/:id { position } + button.updated broadcast to the client. */
   put(buttonId: string, newPosition: number, onBroadcast: () => void) {
     this.positions.set(buttonId, newPosition);
-    // El daemon hace broadcastButtonUpdate tras cada PUT (routes.ts),
-    // que llega al MISMO cliente que hizo el swap.
+    // The daemon broadcasts via broadcastButtonUpdate after each PUT (routes.ts),
+    // which reaches the SAME client that made the swap.
     onBroadcast();
   }
 
@@ -53,9 +53,9 @@ class FakeClient {
   currentButtons: FakeButton[];
   isSwapping = false;
   reloads = 0;
-  /** Acciones "ejecutadas" por executeButton (para inspección). */
+  /** Actions "run" by executeButton (for inspection). */
   executed: Array<{ position: string; actionType: string }> = [];
-  /** PUTs enviados al servidor (para inspección). */
+  /** PUTs sent to the server (for inspection). */
   puts: Array<{ buttonId: string; newPosition: number }> = [];
 
   constructor(
@@ -63,14 +63,14 @@ class FakeClient {
     initial: FakeButton[],
     private onLoadButtons?: () => void,
   ) {
-    // Copia local como la que tendría el composable tras loadButtons().
+    // Local copy as the composable would hold after loadButtons().
     this.currentButtons = initial.map((b) => ({
       ...b,
       data: { ...b.data, actions: [...b.data.actions] },
     }));
   }
 
-  // --- Réplica de loadButtons(): recarga desde la "BD" ---
+  // --- Replica of loadButtons(): reloads from the "DB" ---
   loadButtons() {
     this.reloads++;
     for (const b of this.currentButtons) {
@@ -80,7 +80,7 @@ class FakeClient {
     this.onLoadButtons?.();
   }
 
-  // --- Réplica del WS handler real (useStreamDeck.ts) ---
+  // --- Replica of the real WS handler (useStreamDeck.ts) ---
   onWsButtonUpdated() {
     if (!this.isSwapping) {
       this.loadButtons();
@@ -89,12 +89,12 @@ class FakeClient {
     }
   }
 
-  // --- Réplica de getButton real ---
+  // --- Replica of the real getButton ---
   getButton(position: number): FakeButton | undefined {
     return this.currentButtons.find((b) => b.position === position);
   }
 
-  // --- Réplica de executeButton real (recoge actions vía getButton) ---
+  // --- Replica of the real executeButton (collects actions via getButton) ---
   executeButton(position: number): Array<{ type: string }> {
     const button = this.getButton(position);
     if (!button?.data?.actions?.length) return [];
@@ -106,9 +106,9 @@ class FakeClient {
   }
 
   /**
-   * Réplica fiel de handleSwap real: calcula updates desde currentButtons +
-   * slotMap, hace PUTs (cada uno genera un broadcast que llega con
-   * isSwapping=true → ignorado) y NO toca currentButtons.
+   * Faithful replica of the real handleSwap: computes updates from currentButtons +
+   * slotMap, issues PUTs (each generates a broadcast that arrives with
+   * isSwapping=true → ignored) and does NOT touch currentButtons.
    */
   async handleSwapBuggy(slotMap: SlotMap): Promise<void> {
     this.isSwapping = true;
@@ -128,24 +128,24 @@ class FakeClient {
       for (const { button, newPosition } of updates) {
         this.puts.push({ buttonId: button.id, newPosition });
         this.server.put(button.id, newPosition, () => this.onWsButtonUpdated());
-        // BUG real: no se actualiza button.position aquí.
+        // Real BUG: button.position is not updated here.
       }
     } finally {
-      // El código real desbloquea con setTimeout(..., 100).
-      // El test lo expira explícitamente con expireSwap().
+      // The real code unlocks with setTimeout(..., 100).
+      // The test expires it explicitly with expireSwap().
     }
   }
 
-  /** Modela el setTimeout(..., 100) del finally real. Sin reload pendiente. */
+  /** Models the real finally's setTimeout(..., 100). No reload pending. */
   expireSwap() {
     this.isSwapping = false;
-    // El código real NO programa ningún reload al desbloquear:
-    // el `loadButtons()` de 'button.updated' ya se perdió.
+    // The real code schedules NO reload on unlock:
+    // the 'button.updated' loadButtons() was already lost.
   }
 
   /**
-   * Versión FIXED (especificación de la solución): tras PUTs OK aplica
-   * newPosition al estado local, como debería hacer handleSwap.
+   * FIXED version (specification of the solution): after OK PUTs applies
+   * newPosition to the local state, as handleSwap should do.
    */
   async handleSwapFixed(slotMap: SlotMap): Promise<void> {
     this.isSwapping = true;
@@ -165,7 +165,7 @@ class FakeClient {
       for (const { button, newPosition } of updates) {
         this.puts.push({ buttonId: button.id, newPosition });
         this.server.put(button.id, newPosition, () => this.onWsButtonUpdated());
-        button.position = newPosition; // <-- FIX: estado local al día
+        button.position = newPosition; // <-- FIX: local state current
       }
     } finally {
       this.isSwapping = false;
@@ -204,7 +204,7 @@ function setup() {
   return { server, client };
 }
 
-// Swap A@0 <-> B@1 : el mapa visual post-swap de Swapy.
+// Swap A@0 <-> B@1 : Swapy's visual post-swap map.
 const SWAP_A_B: SlotMap = {
   'slot-0': 'item-B',
   'slot-1': 'item-A',
@@ -218,7 +218,7 @@ describe('W2 ButtonSwapStale', () => {
 
     await client.handleSwapBuggy(SWAP_A_B);
 
-    // Los 2 PUTs generaron 2 broadcasts, ambos con isSwapping=true → ignorados.
+    // The 2 PUTs generated 2 broadcasts, both with isSwapping=true → ignored.
     expect(client.isSwapping).toBe(true);
     expect(client.puts).toHaveLength(2);
     expect(client.reloads).toBe(0);
@@ -229,13 +229,13 @@ describe('W2 ButtonSwapStale', () => {
     await client.handleSwapBuggy(SWAP_A_B);
     expect(client.reloads).toBe(0);
 
-    // Expira el bloqueo de 100ms del finally real. No llega ningún broadcast
-    // tardío (los del propio swap ya se perdieron) y el código no reintenta.
+    // Expires the real finally's 100ms lock. No late broadcast arrives
+    // (the swap's own were already lost) and the code does not retry.
     client.expireSwap();
 
     expect(client.isSwapping).toBe(false);
-    expect(client.reloads).toBe(0); // documenta el bug: nada recarga
-    // La BD sí cambió, pero el estado local no:
+    expect(client.reloads).toBe(0); // documents the bug: nothing reloads
+    // The DB did change, but the local state did not:
     expect(server.positionOf('A')).toBe(1);
     expect(server.positionOf('B')).toBe(0);
     expect(client.getButton(0)?.id).toBe('A'); // stale
@@ -247,10 +247,10 @@ describe('W2 ButtonSwapStale', () => {
     await client.handleSwapBuggy(SWAP_A_B);
     client.expireSwap();
 
-    // Verdad del servidor: B@0, A@1. Estado local stale: A@0, B@1.
-    expect(client.getButton(0)?.id).toBe('A'); // equivocado, debería ser B
-    expect(client.getButton(1)?.id).toBe('B'); // equivocado, debería ser A
-    expect(client.getButton(2)?.id).toBe('C'); // no movido, sigue bien
+    // Server truth: B@0, A@1. Stale local state: A@0, B@1.
+    expect(client.getButton(0)?.id).toBe('A'); // wrong, should be B
+    expect(client.getButton(1)?.id).toBe('B'); // wrong, should be A
+    expect(client.getButton(2)?.id).toBe('C'); // not moved, still fine
   });
 
   it('4. executeButton(pos) con estado stale recoge las acciones del botón equivocado', async () => {
@@ -258,11 +258,11 @@ describe('W2 ButtonSwapStale', () => {
     await client.handleSwapBuggy(SWAP_A_B);
     client.expireSwap();
 
-    // El usuario pulsa la casilla 0, donde visualmente (y en BD) está B/http,
-    // pero getButton(0) devuelve A/shell por el estado stale.
+    // The user presses slot 0, where visually (and in the DB) B/http is,
+    // but getButton(0) returns A/shell due to the stale state.
     const collected = client.executeButton(0);
-    expect(collected.map((a) => a.type)).toEqual(['shell']); // equivocado
-    expect(collected.map((a) => a.type)).not.toContain('http'); // la correcta
+    expect(collected.map((a) => a.type)).toEqual(['shell']); // wrong
+    expect(collected.map((a) => a.type)).not.toContain('http'); // the correct one
     expect(client.executed).toEqual([{ position: '0', actionType: 'shell' }]);
   });
 
@@ -271,12 +271,12 @@ describe('W2 ButtonSwapStale', () => {
     await client.handleSwapFixed(SWAP_A_B);
 
     expect(client.isSwapping).toBe(false);
-    // Estado local coincide con la BD sin necesidad de reload.
+    // Local state matches the DB with no reload needed.
     expect(server.positionOf('A')).toBe(1);
     expect(server.positionOf('B')).toBe(0);
     expect(client.getButton(0)?.id).toBe('B');
     expect(client.getButton(1)?.id).toBe('A');
-    // Y executeButton ya recoge la acción correcta.
+    // And executeButton already picks the right action.
     expect(client.executeButton(0).map((a) => a.type)).toEqual(['http']);
     expect(client.executeButton(1).map((a) => a.type)).toEqual(['shell']);
   });
@@ -284,13 +284,13 @@ describe('W2 ButtonSwapStale', () => {
   it('6. doble swap rápido: el segundo cálculo parte de estado stale y genera posiciones incorrectas', async () => {
     const { server, client } = setup();
 
-    // Swap1 (buggy): A<->B. BD: A@1 B@0. Local stale: A@0 B@1. Sin reload.
+    // Swap1 (buggy): A<->B. DB: A@1 B@0. Stale local: A@0 B@1. No reload.
     await client.handleSwapBuggy(SWAP_A_B);
     client.expireSwap();
     expect(client.reloads).toBe(0);
 
-    // El usuario vuelve a arrastrar 0<->1 para revertir lo que VE
-    // (visualmente B@0 A@1 → quiere A@0 B@1). Swapy emite el mapa revertido:
+    // The user drags 0<->1 again to revert what they SEE
+    // (visually B@0 A@1 → wants A@0 B@1). Swapy emits the reverted map:
     const REVERT_MAP: SlotMap = {
       'slot-0': 'item-A',
       'slot-1': 'item-B',
@@ -300,13 +300,13 @@ describe('W2 ButtonSwapStale', () => {
     await client.handleSwapBuggy(REVERT_MAP);
     client.expireSwap();
 
-    // Calculado desde el estado stale (A@0 B@1) el mapa "revertido" parece
-    // no cambiar nada → 0 PUTs → la BD se queda con el swap1.
+    // Computed from the stale state (A@0 B@1) the "reverted" map looks like
+    // changing nothing → 0 PUTs → the DB keeps swap1.
     expect(client.puts).toHaveLength(0);
-    expect(server.positionOf('A')).toBe(1); // corrupción: el revert no llegó
+    expect(server.positionOf('A')).toBe(1); // corruption: the revert never arrived
     expect(server.positionOf('B')).toBe(0);
-    // Local y servidor divergen de forma silenciosa: el usuario cree haber
-    // revertido (Swapy mueve el DOM) pero la BD conserva A@1 B@0.
+    // Local and server silently diverge: the user believes they
+    // reverted (Swapy moves the DOM) but the DB keeps A@1 B@0.
     expect(client.getButton(0)?.id).toBe('A');
     expect(server.positionOf('A')).not.toBe(0);
   });

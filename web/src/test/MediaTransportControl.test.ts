@@ -56,8 +56,8 @@ describe('MediaTransportControl', () => {
     const wrapper = mount(MediaTransportControl, {
       props: { action: { type: 'multimedia.multimedia', parameters: {} }, apiBase: '' },
     })
-    // Sin container queries en jsdom todo existe; las clases marcan el
-    // progressive disclosure que el CSS aplica en <200px.
+    // With no container queries in jsdom everything exists; classes mark the
+    // progressive disclosure the CSS applies under <200px.
     expect(wrapper.get('[aria-label="Previous track"]').classes()).toContain('xs-hide')
     expect(wrapper.get('[aria-label="Toggle mute"]').classes()).toContain('xs-hide')
     expect(wrapper.get('[aria-label="Play or pause"]').classes()).not.toContain('xs-hide')

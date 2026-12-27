@@ -81,10 +81,10 @@ describe('StageBoard GridStack por página', () => {
     expect(plate.exists()).toBe(true)
     const keys = wrapper.findAll('[data-cy=bd-gs-plate] [data-cy=bd-key]')
     expect(keys.length).toBe(2)
-    // La primera ocupa 2 columnas: mismo botón, misma interfaz.
+    // The first one spans 2 columns: same button, same interface.
     const first = plate.find('.grid-stack-item')
     expect(first.attributes('gs-w')).toBe('2')
-    // Sin rejilla de "+" por celda: no hay solape con widgets.
+    // No "+" grid per cell: no overlap with widgets.
     expect(wrapper.findAll('[data-cy=bd-gs-empty-key]').length).toBe(0)
     wrapper.unmount()
   })
@@ -101,7 +101,7 @@ describe('StageBoard GridStack por página', () => {
     })
     expect(wrapper.find('[data-cy=bd-gs-empty-state]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('bd.gsEmpty')
-    // Botón blanco único en la barra central; no hay mensaje ni botón duplicado.
+    // Single white button in the central bar; no duplicate message nor button.
     expect(wrapper.find('[data-cy=bd-gs-add-tool]').exists()).toBe(true)
     expect(wrapper.find('[data-cy=bd-gs-empty-add]').exists()).toBe(false)
     await wrapper.find('[data-cy=bd-gs-add-tool]').trigger('click')
@@ -147,10 +147,10 @@ describe('StageBoard GridStack por página', () => {
     const btn = () => wrapper.find('[data-cy=bd-gs-add-tool]')
     expect(btn().exists()).toBe(true)
     expect(btn().attributes('disabled')).toBeUndefined()
-    // Sin pageBusy el clic llega al padre (nada de silent-skip).
+    // With no pageBusy the click reaches the parent (no silent-skip).
     await btn().trigger('click')
     expect(wrapper.emitted('gs-add')).toHaveLength(1)
-    // Con pageBusy el botón se deshabilita: el usuario ve por qué no actúa.
+    // With pageBusy the button disables: the user sees why it does not act.
     await wrapper.setProps({ busy: true })
     expect(btn().attributes('disabled')).toBeDefined()
     wrapper.unmount()
@@ -163,7 +163,7 @@ describe('StageBoard GridStack por página', () => {
     expect(css).toContain('width: calc(var(--bd-c, 5) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) + 48px)')
     expect(css).toContain('background-size: var(--bd-gs-unit, calc(var(--bd-ks) + 12px))')
     expect(css).not.toContain('background-size: 104px')
-    // Unidad = tecla + 12; margen 6 por lado deja una tecla 1×1 del mismo tamaño.
+    // Unit = key + 12; a 6px margin per side leaves a 1×1 key the same size.
     expect(component).toMatch(/const GS_GUTTER = 12/)
     expect(component).toMatch(/const GS_MARGIN = 6/)
     expect(component).toMatch(/cellHeight:\s*gsCellSize\.value/)
@@ -217,18 +217,18 @@ describe('StageBoard GridStack por página', () => {
     expect(opts.minRow).toBe(3)
     expect(opts.cellHeight).toBe(88)
     expect(opts.margin).toBe(6)
-    // 88px de unidad - margen 6px por cada lado = 76px, igual al key size.
+    // 88px unit - 6px margin per side = 76px, equal to the key size.
     expect(opts.cellHeight - opts.margin * 2).toBe(76)
-    // Sin compactación con gravedad: los widgets se quedan donde están.
+    // No compaction with gravity: widgets stay where they are.
     const instance = mockedInit.mock.results[0]?.value as any
     expect(instance?.compact ?? null).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('toda la tecla es el agarre: sin asa dedicada ni icono grip', async () => {
-    // En edición el widget se mueve agarrando desde cualquier punto del
-    // botón (handle '.bd-key', como el modo fijo): ya no hay icono
-    // lucide-grip-vertical al hover.
+    // In edit mode the widget moves grabbed from any point of the
+    // button (handle '.bd-key', like fixed mode): no more icon
+    // lucide-grip-vertical on hover.
     const mockedInit = vi.mocked(GridStack.init)
     mockedInit.mockClear()
     const wrapper = mount(StageBoard, { props: { ...baseProps, layoutMode: 'gridstack' } })
@@ -246,15 +246,15 @@ describe('StageBoard GridStack por página', () => {
   })
 
   it('el tirador SE es un cuadrado redondeado con icono lucide', () => {
-    // El handle feo por defecto de GridStack se viste con el icono lucide
-    // `move-diagonal-2` dentro de un cuadrado; su esquina inferior derecha
-    // sigue el border-radius del botón para no desentonar.
+    // GridStack's ugly default handle is dressed with the lucide icon
+    // `move-diagonal-2` inside a square; its bottom-right corner
+    // follows the button's border-radius so as not to clash.
     const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
     const se = css.match(/\.bundeck\s+\.grid-stack-item\s*>\s*\.ui-resizable-se\s*\{[^}]*\}/s)?.[0] ?? ''
     expect(se).not.toBe('')
     expect(se).toContain('border-radius: 8px 8px var(--bd-rk) 8px')
-    // Icono lucide `move-diagonal-2` (paths exactos de lucide-vue-next)
-    // como fondo del cuadrado.
+    // lucide icon `move-diagonal-2` (exact lucide-vue-next paths)
+    // as the square's background.
     expect(se).toContain('M19 13v6h-6')
     expect(se).toContain('m5 5 14 14')
     expect(se).toContain('transform: none')
@@ -286,11 +286,11 @@ describe('StageBoard GridStack por página', () => {
   })
 
   it('la retícula de puntitos tiene fase estable (no se desplaza al crecer la placa)', () => {
-    // Regresión: con `background-position: center` la fase de los puntitos
-    // dependía de la altura total (offset = (H-88)/2 mod 88), así que al
-    // mover/redimensionar widgets los puntitos "saltaban" media celda y el
-    // grid parecía descuadrado respecto a las teclas. Con origen fijo la
-    // retícula coincide siempre con el paso de GridStack (unidad 88px).
+    // Regression: with `background-position: center` the dots' phase
+    // depended on the total height (offset = (H-88)/2 mod 88), so when
+    // moving/resizing widgets the dots "jumped" half a cell and the
+    // grid looked misaligned against the keys. With a fixed origin the
+    // lattice always matches GridStack's step (88px unit).
     const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
     const bdGs = css.match(/\.bundeck\s+\.bd-gs\s*\{[^}]*\}/s)?.[0] ?? ''
     expect(bdGs).toContain('background-position: left top')
@@ -298,11 +298,11 @@ describe('StageBoard GridStack por página', () => {
   })
 
   it('en kiosco la unidad libre es cuadrada (fit): puntitos unit×unit sin scroll interno', () => {
-    // Antes la placa de kiosco era fluida (100%) con cellHeight fijo: las
-    // celdas no eran cuadradas y los puntitos repartían el ancho con
-    // `calc(100%/cols)`. Ahora updateKioskGsFit encaja unit=min(ancho,alto)
-    // y la propaga a gs.cellHeight: celdas cuadradas, puntitos unit×unit y
-    // sin scroll interno (el scroll lo absorbe .bd-floor).
+    // Before, the kiosk board was fluid (100%) with a fixed cellHeight: cells
+    // were not square and the dots distributed the width with
+    // `calc(100%/cols)`. Now updateKioskGsFit fits unit=min(width,height)
+    // and propagates it to gs.cellHeight: square cells, unit×unit dots and
+    // no internal scroll (the scroll is absorbed by .bd-floor).
     const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
     expect(css).toContain('.bundeck.bd-kiosk .bd-gs')
     const kioskGs = css.match(/\.bundeck\.bd-kiosk\s+\.bd-gs\s*\{[^}]*\}/s)?.[0] ?? ''
@@ -315,11 +315,11 @@ describe('StageBoard GridStack por página', () => {
   })
 
   it('persiste geometría solo al soltar el gesto, nunca al montar (sin "change")', async () => {
-    // Regresión: persistir el evento 'change' de GridStack reescribía la
-    // geometría guardada en cada visita (init/makeWidget/column emiten
-    // 'change' al adoptar y resolver colisiones heredadas: widgets
-    // teletransportados por el clamp, solapes "resueltos", nodos fantasma
-    // `<id>_1` con PUTs 500). Solo dragstop/resizestop persisten.
+    // Regression: persisting GridStack's 'change' event rewrote the
+    // stored geometry on every visit (init/makeWidget/column emit
+    // 'change' when adopting and resolving inherited collisions: widgets
+    // teleported by the clamp, "resolved" overlaps, ghost nodes
+    // `<id>_1` with 500 PUTs). Only dragstop/resizestop persist.
     const mockedInit = vi.mocked(GridStack.init)
     mockedInit.mockClear()
     const wrapper = mount(StageBoard, { props: { ...baseProps, layoutMode: 'gridstack' } })
@@ -331,7 +331,7 @@ describe('StageBoard GridStack por página', () => {
     expect(wired).toContain('dragstop')
     expect(wired).toContain('resizestop')
     expect(wired).not.toContain('change')
-    // Y al soltar emite layout-change con la geometría final del gesto.
+    // And on drop it emits layout-change with the gesture's final geometry.
     const dragstop = (instance.on.mock.calls as any[]).find((c) => c[0] === 'dragstop')?.[1]
     const el = document.createElement('div')
     el.setAttribute('gs-id', 'a')

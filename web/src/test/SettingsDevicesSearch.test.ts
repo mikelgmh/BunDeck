@@ -42,8 +42,8 @@ describe('SettingsDialog: buscador expandible en la cabecera sticky', () => {
     expect(wrapper.find('.bd-sec-head.is-open').exists()).toBe(true)
     const input = wrapper.find('[data-cy="bd-settings-search"]')
     expect(input.exists()).toBe(true)
-    // Nota: jsdom no mueve activeElement dentro de un <dialog> sin abrir
-    // (showModal está mockeado); el autofocus real se verifica en navegador.
+    // Note: jsdom does not move activeElement inside an unopened <dialog>
+    // (showModal is mocked); real autofocus is verified in a browser.
     wrapper.unmount()
   })
 
@@ -54,13 +54,13 @@ describe('SettingsDialog: buscador expandible en la cabecera sticky', () => {
     const input = wrapper.find('[data-cy="bd-settings-search"]')
     await input.setValue('hwbrightness')
     await flushPromises()
-    // El índice usa la clave i18n como título (mock t=key): coincide.
+    // The index uses the i18n key as the title (mock t=key): it matches.
     expect(wrapper.find('[data-cy="bd-search-result-devices-hwbrightness"]').exists()).toBe(true)
-    // La cabecera de resultados también lleva el patrón (abierta).
+    // The results header also carries the pattern (open).
     expect(wrapper.find('.bd-sec-head.is-open').exists()).toBe(true)
     await wrapper.find('[data-cy="bd-search-result-devices-hwbrightness"]').trigger('click')
     await flushPromises()
-    // Al navegar se repliega y limpia.
+    // On navigation it collapses and clears.
     expect(wrapper.find('.bd-sec-head.is-open').exists()).toBe(false)
     expect(wrapper.find('[data-cy="bd-settings-search-btn"]').exists()).toBe(true)
     wrapper.unmount()
@@ -74,12 +74,12 @@ describe('SettingsDialog: buscador expandible en la cabecera sticky', () => {
     await input.setValue('brillo')
     await flushPromises()
     const clearBtn = () => wrapper.find('.bd-sec-searchrow__in .bd-ibtn')
-    // Primera X: limpia pero sigue abierto (vuelve a la sección).
+    // First X: clears but stays open (returns to the section).
     await clearBtn().trigger('click')
     await flushPromises()
     expect(wrapper.find('.bd-sec-head.is-open').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-search-result-devices-hwbrightness"]').exists()).toBe(false)
-    // Segunda X (vacío): repliega.
+    // Second X (empty): collapses.
     await clearBtn().trigger('click')
     await flushPromises()
     expect(wrapper.find('.bd-sec-head.is-open').exists()).toBe(false)
@@ -107,14 +107,14 @@ describe('SettingsDialog: buscador expandible en la cabecera sticky', () => {
     expect(head.exists()).toBe(true)
     expect(head.text()).toContain('bd.secDevices')
     wrapper.unmount()
-    // Otras secciones con h2 propio: mismo wrapper [título | lupa].
+    // Other sections with their own h2: the same [title | magnifier] wrapper.
     for (const sec of ['general', 'appearance', 'shortcuts']) {
       const w = await mountSection(sec)
       expect(w.find('.bd-sec-head').exists()).toBe(true)
       expect(w.find('[data-cy="bd-settings-search-btn"]').exists()).toBe(true)
       w.unmount()
     }
-    // Remote/logs (título en el pane hijo): barra de herramientas con lupa.
+    // Remote/logs (title in the child pane): toolbar with a magnifier.
     const wRemote = await mountSection('remote')
     expect(wRemote.find('.bd-sec-head--tool').exists()).toBe(true)
     expect(wRemote.find('[data-cy="bd-settings-search-btn"]').exists()).toBe(true)

@@ -31,7 +31,7 @@ describe('useActionIntent: búsqueda por intención ES/EN', () => {
   })
 
   it('la intención rescata acciones cuyo nombre no matchea', () => {
-    // "Conmutar silencio" no contiene "mutear", pero la intención sí la trae.
+    // "Conmutar silencio" does not contain "mutear", but the intent does carry it.
     const a = { name: 'Conmutar silencio', type: 'discord.toggle-mute', group: 'Discord' }
     expect(matchesActionQuery(a, 'quiero mutear')).toBe(false)
     expect(withIntent(a, 'quiero mutear')).toBe(true)

@@ -125,12 +125,12 @@ describe('DeviceSettingsDialog: keypad vinculado', () => {
     await flushPromises()
     expect(wrapper.find('[data-cy="bd-device-capture"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-device-swallow"]').exists()).toBe(true)
-    // El layout duplicado (KeypadGridEditor) se eliminó: la única vía es el wizard.
+    // The duplicated layout (KeypadGridEditor) was removed: the only path is the wizard.
     expect(wrapper.find('[data-cy="keypad-grid"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="keypad-grid-save"]').exists()).toBe(false)
     const edit = wrapper.find('[data-cy="bd-device-edit-keys"]')
     expect(edit.exists()).toBe(true)
-    // Primario blanco, como el resto de la sección.
+    // White primary, like the rest of the section.
     expect(edit.classes()).toContain('bd-pri')
     await edit.trigger('click')
     expect(wrapper.emitted('edit-keys')).toBeTruthy()

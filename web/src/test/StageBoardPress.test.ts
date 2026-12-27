@@ -60,7 +60,7 @@ describe('StageBoard pulsación + FX (modo uso, classic)', () => {
     await key.trigger('pointerup', { button: 0, clientX: 10, clientY: 10 })
     expect(wrapper.emitted('button-tap')).toEqual([[0]])
     expect(key.classes()).toContain('bd-fx-click')
-    // El clic sintético posterior del navegador se consume (no duplica).
+    // The browser's later synthetic click is consumed (no duplication).
     await key.trigger('click')
     expect(wrapper.emitted('button-tap')?.length).toBe(1)
     expect(wrapper.emitted('button-execute')).toBeUndefined()
@@ -76,7 +76,7 @@ describe('StageBoard pulsación + FX (modo uso, classic)', () => {
     expect(wrapper.emitted('button-long-press')).toEqual([[0]])
     await key.trigger('pointerup', { button: 0 })
     expect(wrapper.emitted('button-tap')).toBeUndefined()
-    // El click posterior al long también se consume.
+    // The post-long click is consumed too.
     await key.trigger('click')
     expect(wrapper.emitted('button-tap')).toBeUndefined()
     wrapper.unmount()

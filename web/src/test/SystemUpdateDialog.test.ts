@@ -67,9 +67,9 @@ const statusBody = (download: DownloadState, pending: string | null = null) => (
 const checkBody = { current: '1.0.0', latest: '2.0.0', hasUpdate: true }
 
 /**
- * Monta el diálogo con fetch enrutado por URL. `getStatus` permite cambiar
- * lo que devuelve /update/status entre el clic y el refresh posterior;
- * `downloadImpl` controla la promesa del POST /update/download.
+ * Mounts the dialog with URL-routed fetch. `getStatus` lets you change
+ * what /update/status returns between the click and the later refresh;
+ * `downloadImpl` controls the POST /update/download promise.
  */
 async function mountDialog(opts: {
   getStatus: () => unknown
@@ -126,14 +126,14 @@ describe('SystemUpdateDialog (descarga)', () => {
       expect(isDisabled(wrapper)).toBe(false)
 
       await btn.trigger('click')
-      // El POST sigue en vuelo: no ha salido el toast ni ha vuelto el launcher.
+      // The POST is still in flight: no toast out yet, launcher not back.
       expect(isDisabled(wrapper)).toBe(true)
       expect(wrapper.emitted('notify')).toBeUndefined()
 
       post.resolve(okJson({ success: true, queued: 'download' }))
       await flushPromises()
-      // Tras el POST (toast emitido) pero sin progreso real aún (download: null),
-      // el botón debe seguir deshabilitado por el latch, no re-habilitarse.
+      // After the POST (toast emitted) but with no real progress yet (download: null),
+      // the button must stay disabled via the latch, not re-enable.
       expect(wrapper.emitted('notify')?.[0]).toEqual(['bd.sysUpdateDownloadStarted'])
       expect(isDisabled(wrapper)).toBe(true)
     } finally {
@@ -179,9 +179,9 @@ describe('SystemUpdateDialog (descarga)', () => {
 
       post.resolve(okJson({ success: true, queued: 'download' }))
       await flushPromises()
-      // El refresh inmediato ve el done:true anterior (el launcher aún no ha
-      // cogido la petición): eso no debe soltar el latch ni re-habilitar el
-      // botón mientras el toast está visible.
+      // The immediate refresh sees the previous done:true (the launcher has not yet
+      // picked up the request): that must not release the latch nor re-enable the
+      // button while the toast is visible.
       expect(wrapper.emitted('notify')?.[0]).toEqual(['bd.sysUpdateDownloadStarted'])
       expect(isDisabled(wrapper)).toBe(true)
     } finally {
@@ -228,20 +228,20 @@ describe('SystemUpdateDialog (descarga)', () => {
       expect(downloadCalls).toHaveLength(1)
       expect(isDisabled(wrapper)).toBe(true)
 
-      // El launcher recoge la petición enseguida y escribe progreso real;
-      // el poll de show() (2 s) lo adopta mientras el POST sigue en vuelo.
+      // The launcher picks up the request right away and writes real progress;
+      // the show() poll (2 s) adopts it while the POST is still in flight.
       currentStatus = statusBody(realProgress)
       await vi.advanceTimersByTimeAsync(2000)
       await flushPromises()
       expect(useUpdateState().downloadPct.value).toBe(42)
       expect(isDisabled(wrapper)).toBe(true)
 
-      // La respuesta del POST se pierde (rechazo ambiguo): el catch no debe
-      // borrar el progreso real adoptado por el poll. Se conserva en el
-      // estado de la modal: botón deshabilitado con la etiqueta de
-      // descargando (con totales), no la de descargar. (El badge compartido
-      // sí lo limpia clearDownloadRequested() del catch; el siguiente poll
-      // lo restaura desde el progreso real.)
+      // The POST response is lost (ambiguous rejection): the catch must not
+      // erase the real progress adopted by the poll. It stays in the
+      // modal state: button disabled with the downloading label
+      // (with totals), not the download one. (The shared badge
+      // is cleaned by the catch's clearDownloadRequested(); the next poll
+      // restores it from the real progress.)
       post.reject(new Error('network down'))
       await flushPromises()
       expect(isDisabled(wrapper)).toBe(true)
@@ -271,7 +271,7 @@ describe('SystemUpdateDialog (descarga)', () => {
       await downloadBtn(wrapper).trigger('click')
       expect(isDisabled(wrapper)).toBe(true)
 
-      // El launcher arranca: el refresh del POST adopta progreso real.
+      // The launcher starts: the POST refresh adopts real progress.
       currentStatus = statusBody({
         stage: 'Descargando bundle.zip...',
         downloaded: 420,
@@ -286,8 +286,8 @@ describe('SystemUpdateDialog (descarga)', () => {
       expect(isDisabled(wrapper)).toBe(true)
       expect(wrapper.find('[data-cy="bd-sysupdate-apply"]').exists()).toBe(false)
 
-      // Termina y queda staged (pending): terminal distinto del stale, con
-      // pending. El siguiente poll lo adopta: Apply aparece, Download no.
+      // It finishes and stays staged (pending): a terminal state distinct from the stale one, with
+      // pending. The next poll adopts it: Apply appears, Download does not.
       currentStatus = statusBody(
         { stage: 'Lista la versión 2.0.0', downloaded: null, total: null, done: true, error: null },
         '2.0.0'
@@ -331,8 +331,8 @@ describe('SystemUpdateDialog (descarga)', () => {
       await flushPromises()
       expect(isDisabled(wrapper)).toBe(true)
 
-      // La descarga falla en el launcher con un error distinto del stale:
-      // el poll lo adopta, se muestra applyError y se puede reintentar.
+      // The download fails in the launcher with an error distinct from the stale one:
+      // the poll adopts it, applyError shows and it can be retried.
       currentStatus = statusBody({
         stage: 'Fallo de actualizacion: boom distinta',
         downloaded: 420,

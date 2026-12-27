@@ -37,7 +37,7 @@ const fetchMock = vi.fn(async (url: string) => {
   if (u.includes('/logs')) {
     return { ok: true, status: 200, json: async () => LOG_ROWS } as any
   }
-  // Sondas de servicios del refresh inicial.
+  // Service probes of the initial refresh.
   return { ok: true, status: 200, json: async () => ({}) } as any
 })
 
@@ -65,7 +65,7 @@ describe('DiagnosticsPane: Registros muestran actividad real', () => {
     expect(lastUrls.some((u) => u.includes('/press-logs'))).toBe(true)
     const rows = wrapper.findAll('[data-cy="diagnostics-log"]')
     expect(rows).toHaveLength(4)
-    // La más reciente primero: la pulsación HW fallida.
+    // Most recent first: the failed HW press.
     expect(rows[0].text()).toContain('FALLO: Discord cerrado')
     expect(rows[0].text()).toContain('discord.toggle-mute')
     expect(rows[0].text()).toContain('Deck')
@@ -78,10 +78,10 @@ describe('DiagnosticsPane: Registros muestran actividad real', () => {
     await flushPromises()
     await flushPromises()
 
-    // Por defecto (sin filtro): todo visible.
+    // By default (no filter): everything visible.
     expect(wrapper.findAll('[data-cy="diagnostics-log"]')).toHaveLength(4)
 
-    // Filtrar por error: solo el log error + la pulsación fallida.
+    // Filter by error: only the error log + the failed press.
     await wrapper.find('[data-cy="diagnostics-level"]').setValue('error')
     await flushPromises()
     const rows = wrapper.findAll('[data-cy="diagnostics-log"]')

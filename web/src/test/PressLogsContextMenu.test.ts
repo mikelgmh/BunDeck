@@ -149,7 +149,7 @@ describe('ActionsPanel registros', () => {
   it('la fila lleva data-action-type y el contextmenu emite action-logs', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins } })
     const rows = wrapper.findAll('[data-cy="bd-action-item"]')
-    // 3 locales + 1 de plugin.
+    // 3 locals + 1 from a plugin.
     expect(rows).toHaveLength(4)
     const pageRow = rows[3]
     expect(pageRow.attributes('data-action-type')).toBe('page.page')
@@ -216,13 +216,13 @@ describe('StageBoard contextmenu de duplicar', () => {
     const stageSrc = readFileSync(resolve(here, '../components/bundeck/StageBoard.vue'), 'utf8')
     const appSrc = readFileSync(resolve(here, '../components/bundeck/BunDeckApp.vue'), 'utf8')
 
-    // StageBoard: el item existe solo con botón en edición y emite button-duplicate.
+    // StageBoard: the item exists only with a button in edit mode and emits button-duplicate.
     expect(stageSrc).toMatch(/id:\s*'duplicate'/)
     expect(stageSrc).toMatch(/t\('bd\.keyDuplicate'\)/)
     expect(stageSrc).toMatch(/emit\('button-duplicate',\s*contextMenu\.value\.position\)/)
-    // BunDeckApp: el evento del menú llama a onDuplicateKeyAt…
+    // BunDeckApp: the menu event calls onDuplicateKeyAt…
     expect(appSrc).toMatch(/@button-duplicate="\(pos\)\s*=>\s*onDuplicateKeyAt\(pos\)"/)
-    // …que comparte núcleo con onDuplicateKey (la vía de Ctrl+D).
+    // …which shares its core with onDuplicateKey (the Ctrl+D path).
     expect(appSrc).toMatch(/const onDuplicateKeyAt/)
     expect(appSrc).toMatch(/const duplicateDataToFreeSlot/)
     const dupStart = appSrc.indexOf('const onDuplicateKey =')
@@ -231,11 +231,11 @@ describe('StageBoard contextmenu de duplicar', () => {
     expect(dupStart).toBeGreaterThanOrEqual(0)
     expect(dupAtStart).toBeGreaterThan(dupStart)
     expect(coreStart).toBeGreaterThan(dupAtStart)
-    // Cada porción acotada a su propio cuerpo: si una vía pierde la
-    // delegación, su aserción falla aunque la otra siga delegando.
+    // Each slice bounded to its own body: if one path loses the
+    // delegation, its assertion fails even if the other still delegates.
     expect(appSrc.slice(dupStart, dupAtStart)).toMatch(/await duplicateDataToFreeSlot\(source\)/)
     expect(appSrc.slice(dupAtStart, coreStart)).toMatch(/await duplicateDataToFreeSlot\(source\)/)
-    // Ctrl+D sigue intacto.
+    // Ctrl+D stays intact.
     expect(appSrc).toMatch(/if\s*\(k\s*===\s*'d'\)[\s\S]{0,120}void onDuplicateKey\(\)/)
   })
 })

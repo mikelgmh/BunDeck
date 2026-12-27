@@ -18,7 +18,7 @@ vi.mock('../composables/useKeyShare', () => ({
 }))
 
 const gridPage = { id: 'g1', profile_id: 'p', name: 'Inicio', order_idx: 0, is_folder: 0, data: {} }
-// Razer-like keypad 4×5 ya asignado a g1.
+// Razer-like keypad 4×5 already assigned to g1.
 const razer = {
   id: 'k1', name: 'Razer', kind: 'keypad', model: null, cols: 4, rows: 5,
   hw_path: '/dev/hid', online: true, source: 'hardware', layout_model: 'generic-17',
@@ -57,7 +57,7 @@ describe('StageBoard: botón + por fila (device-add-page)', () => {
     expect(wrapper.find('[data-cy=bd-device-add-page-k1]').exists()).toBe(true)
     await wrapper.find('[data-cy=bd-device-add-page-k1]').trigger('click')
     expect(wrapper.emitted('device-add-page')).toEqual([['k1']])
-    // Sin duplicar filas: una sola fila para el device.
+    // No duplicated rows: a single row for the device.
     expect(wrapper.findAll('[data-cy=bd-device-row-k1]')).toHaveLength(1)
     wrapper.unmount()
   })
@@ -99,7 +99,7 @@ describe('StageBoard: botón + por fila (device-add-page)', () => {
     const wrapper = mount(StageBoard, {
       props: { ...baseProps, devices: [off], assignments: { k1: 'lk' } },
     })
-    // visibleDevices filtra offline: ni siquiera hay disparador.
+    // visibleDevices filters offline ones: there is not even a trigger.
     expect(wrapper.find('[data-cy=bd-devices-btn]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -133,13 +133,13 @@ describe('buildDeviceScreenPage: misma creación que add-screen', () => {
   })
 
   it('la asignación posterior es un delta solo del device (la anterior sigue disponible)', () => {
-    // El handler hace PUT { assignments: { [deviceId]: created.id } }:
-    // delta mínima, sin reenviar el resto del mapa.
+    // The handler does PUT { assignments: { [deviceId]: created.id } }:
+    // minimal delta, without resending the rest of the map.
     const deviceId = 'k1'
     const createdId = 'nueva-pagina'
     const delta = { assignments: { [deviceId]: createdId } }
     expect(delta).toEqual({ assignments: { k1: 'nueva-pagina' } })
-    // La página anterior ('lk') no se borra: sigue en currentPages para el select.
+    // The previous page ('lk') is not deleted: it stays in currentPages for the select.
     expect([gridPage, lockedPage].map((p) => p.id)).toContain('lk')
   })
 })

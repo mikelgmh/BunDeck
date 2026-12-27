@@ -35,7 +35,7 @@ describe('ActionsPanel: grupo por intención', () => {
     const items = wrapper.findAll('[data-cy="bd-action-item"][data-intent="true"]')
     expect(items).toHaveLength(1)
     expect(items[0].attributes('data-action-type')).toBe('discord.toggle-mute')
-    // Sin duplicar en el grupo del plugin.
+    // Without duplicating in the plugin group.
     expect(wrapper.findAll('[data-cy="bd-action-item"][data-action-type="discord.toggle-mute"]')).toHaveLength(1)
     wrapper.unmount()
   })

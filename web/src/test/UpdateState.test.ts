@@ -12,9 +12,9 @@ import {
 } from '../composables/useUpdateState'
 
 /**
- * Estado compartido de updates (badge del nav ↔ SystemUpdateDialog).
- * El badge debe encenderse tanto por staged pendiente como por versión
- * nueva detectada, y sobrevivir a recargas vía localStorage.
+ * Shared update state (nav badge ↔ SystemUpdateDialog).
+ * The badge must light up both for a pending staged one and for a detected
+ * new version, and survive reloads via localStorage.
  */
 describe('useUpdateState', () => {
   beforeEach(() => {
@@ -41,7 +41,7 @@ describe('useUpdateState', () => {
     expect(availableVersion.value).toBe('1.35.0')
     expect(pendingVersion.value).toBeNull()
     setUpdatePending('1.35.0')
-    // Con staged, el aviso de reinicio manda: available se limpia.
+    // With staged, the restart notice wins: available is cleared.
     expect(availableVersion.value).toBeNull()
   })
 
@@ -49,8 +49,8 @@ describe('useUpdateState', () => {
     const { setFromUpdateCheck: fromCheck } = useUpdateState()
     setUpdateAvailable('1.35.0')
     fromCheck({ current: '1.35.0', latest: '1.35.0', hasUpdate: false })
-    // setFromUpdateCheck ignora sin hasUpdate: el diálogo llama además a
-    // setUpdateAvailable(null); aquí se verifica el contrato del diálogo.
+    // setFromUpdateCheck ignores without hasUpdate: the dialog also calls
+    // setUpdateAvailable(null) here; the dialog contract is verified here.
     setUpdateAvailable(null)
     expect(useUpdateState().availableVersion.value).toBeNull()
   })

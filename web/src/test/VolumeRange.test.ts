@@ -24,17 +24,17 @@ describe('VolumeRange (modo libre)', () => {
     const wrapper = mount(VolumeRange, { props: { apiBase: 'http://localhost:3001' } })
     await flushPromises()
     await wrapper.vm.$nextTick()
-    // Las tres variantes existen en DOM; las queries CSS deciden cuál se ve.
+    // All three variants exist in the DOM; CSS queries decide which shows.
     expect(wrapper.find('[data-cy="vol-arc"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="vol-h"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="vol-v"]').exists()).toBe(true)
-    // % visible y slider accesible del arco con el nivel real (42).
+    // visible % and accessible slider of the arc with the real level (42).
     const pct = wrapper.find('[data-cy="vol-arc"] [data-cy="vol-pct"]')
     expect(pct.text()).toContain('42')
     const slider = wrapper.find('[data-cy="vol-arc-slider"]')
     expect(slider.attributes('role')).toBe('slider')
     expect(slider.attributes('aria-valuenow')).toBe('42')
-    // Solo disponible con container queries: el CSS conmuta por aspecto.
+    // Only available with container queries: CSS switches by aspect.
     expect(VolumeRange.__scopeId).toBeDefined()
     wrapper.unmount()
   })
@@ -45,10 +45,10 @@ describe('VolumeRange (modo libre)', () => {
     await flushPromises()
     const styles = (document.querySelectorAll('style') as any)
     void styles
-    // El contenedor declara container-type: size con nombre vol.
+    // The container declares container-type: size named vol.
     const root = wrapper.find('[data-cy="vol-range"]')
     expect(root.classes()).toContain('vol-cq')
-    // data-orient refleja el espejo JS (square por defecto en jsdom sin layout).
+    // data-orient reflects the JS mirror (square by default in jsdom with no layout).
     expect(['square', 'h', 'v']).toContain(root.attributes('data-orient'))
     wrapper.unmount()
   })

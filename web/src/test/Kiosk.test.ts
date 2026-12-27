@@ -91,8 +91,8 @@ describe('useKiosk: marquee de la barra', () => {
   })
 
   it('el padding de separación entre copias no cuenta: se mide el span', () => {
-    // Texto de 270px en caja de 300px cabe → estático, aunque el grupo
-    // (texto + padding-right 48px = 318px) sea más ancho que la caja.
+    // 270px text in a 300px box fits → static, even though the group
+    // (text + 48px padding-right = 318px) is wider than the box.
     expect(marqueeOverflows(270, 300)).toBe(false)
     expect(marqueeOverflows(318, 300)).toBe(true)
   })
@@ -148,9 +148,9 @@ describe('StageBoard en kiosco', () => {
     expect(wrapper.find('[data-cy="bd-kiosk-grid"]').exists()).toBe(true)
     expect(wrapper.find('.bd-tool').exists()).toBe(false)
     expect(wrapper.find('.bd-pages').exists()).toBe(false)
-    // El grid de teclas sigue ahí.
+    // The key grid is still there.
     expect(wrapper.findAll('[data-cy="bd-key"]').length).toBe(15)
-    // Sin "+" de tecla vacía en kiosco.
+    // No "+" for an empty key in kiosk.
     expect(wrapper.text()).not.toContain('+')
     wrapper.unmount()
   })
@@ -174,14 +174,14 @@ describe('StageBoard en kiosco', () => {
     const key = wrapper.findAll('[data-cy="bd-key"]')[0]
     await key.trigger('contextmenu')
     await flushPromises()
-    // Sin menú: no hay items de exportar/importar.
+    // No menu: no export/import items.
     expect(document.body.innerHTML).not.toContain('bd-key-export')
     expect(wrapper.findComponent({ name: 'ContextMenu' }).props('show')).toBe(false)
     wrapper.unmount()
   })
 })
 
-// --- BunDeckApp en kiosco: montaje completo con daemon simulado ---
+// --- BunDeckApp in kiosk: full mount with a simulated daemon ---
 const fetchPayload = (url: string) => {
   const u = String(url)
   if (u.endsWith('/config')) return { apiPort: 3001, wsPort: 3003, frontendPort: 3002 }
@@ -215,15 +215,15 @@ describe('BunDeckApp en kiosco', () => {
       json: async () => fetchPayload(url),
       text: async () => '',
     } as any)))
-    // Sin Wake Lock real en jsdom: el fallback de vídeo del kiosco llama a
-    // play()/pause(); se simulan para no ensuciar la salida del test.
+    // No real Wake Lock in jsdom: the kiosk video fallback calls
+    // play()/pause(); faked so test output stays clean.
     try {
       HTMLMediaElement.prototype.play = (async () => {}) as never
       HTMLMediaElement.prototype.pause = (() => {}) as never
     } catch {
       /* noop */
     }
-    // Sin WS real en jsdom: el connectWebSocket del composable queda en noop.
+    // No real WS in jsdom: the composable's connectWebSocket stays a noop.
     vi.stubGlobal('WebSocket', class {
       onopen: ((...args: any[]) => void) | null = null
       onclose: ((...args: any[]) => void) | null = null
@@ -278,7 +278,7 @@ describe('BunDeckApp en kiosco', () => {
     const stage = wrapper.findComponent(StageBoard)
     expect(stage.exists()).toBe(true)
     expect(stage.props('mode')).toBe('use')
-    // Intentar pasar a editar no tiene efecto.
+    // Trying to switch to edit has no effect.
     await stage.vm.$emit('mode-change', 'edit')
     await flushPromises()
     expect(stage.props('mode')).toBe('use')
@@ -294,11 +294,11 @@ describe('BunDeckApp en kiosco', () => {
     await flushPromises()
     await wrapper.find('[data-cy="bd-kiosk-exit"]').trigger('click')
     await flushPromises()
-    // Diálogo de confirmación visible.
+    // Visible confirmation dialog.
     const dialogs = wrapper.findAll('dialog.bd-confirm')
     const open = dialogs.filter((d) => (d.element as HTMLDialogElement).hasAttribute('open'))
     expect(open.length).toBeGreaterThan(0)
-    // Confirmar salida.
+    // Confirm exit.
     const okBtn = open[0].find('.bd-confirm-actions .bd-pri')
     await okBtn.trigger('click')
     await flushPromises()

@@ -11,8 +11,8 @@ vi.mock('../composables/useI18n', () => ({
   }),
 }))
 
-// Sin mock del palette: el ActionCommandPalette real se monta como async
-// (jsdom lo resuelve con flushPromises); no se abre en estos tests.
+// No palette mock: the real ActionCommandPalette mounts as async
+// (jsdom resolves it with flushPromises); it is not opened in these tests.
 
 const HOOKS = [
   {
@@ -100,7 +100,7 @@ describe('WebhooksPane', () => {
     expect(wrapper.find('[data-cy="bd-webhooks"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-webhook-item-wh-1"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-webhook-item-wh-2"]').exists()).toBe(true)
-    // URL con la IP LAN (no localhost) + token
+    // URL with the LAN IP (not localhost) + token
     const urlInput = wrapper.find('[data-cy="bd-webhook-url-wh-1"]')
     expect((urlInput.element as HTMLInputElement).value).toContain('http://192.168.1.10:3001/api/v1/webhooks/')
     expect((urlInput.element as HTMLInputElement).value).toContain('a'.repeat(64))
@@ -159,7 +159,7 @@ describe('WebhooksPane', () => {
     const wrapper = mountPane()
     await flushPromises()
     await wrapper.find('[data-cy="bd-webhook-delete-wh-1"]').trigger('click')
-    // Aún no borra: muestra confirmación
+    // Not yet deleted: shows confirmation
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
     await wrapper.find('[data-cy="bd-webhook-delete-confirm-wh-1"]').trigger('click')
     await flushPromises()

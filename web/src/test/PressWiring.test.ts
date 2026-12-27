@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import StageBoard from '../components/bundeck/StageBoard.vue'
 import KeyInspector from '../components/bundeck/KeyInspector.vue'
-// Solo import: demuestra que BunDeckApp + SettingsDialog compilan con el
-// nuevo cableado (tap/long-press-ms/pressActions) sin montarlos.
+// Import only: proves BunDeckApp + SettingsDialog compile with the
+// new wiring (tap/long-press-ms/pressActions) without mounting them.
 import BunDeckApp from '../components/bundeck/BunDeckApp.vue'
 import SettingsDialog from '../components/bundeck/SettingsDialog.vue'
 
@@ -16,9 +16,9 @@ vi.mock('../composables/useI18n', () => ({
 }))
 
 /**
- * Contrato de cableado Fase A+B: StageBoard emite button-tap y acepta
- * long-press-ms; KeyInspector expone subtabs press:* y drop con tipo.
- * Si alguien renombra un emit/prop, falla aquí y no en producción.
+ * Phase A+B wiring contract: StageBoard emits button-tap and accepts
+ * long-press-ms; KeyInspector exposes press:* subtabs and typed drops.
+ * If someone renames an emit/prop, it fails here and not in production.
  */
 describe('cableado press-kind entre componentes', () => {
   it('StageBoard declara button-tap y long-press-ms', () => {

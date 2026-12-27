@@ -32,9 +32,9 @@ const kp1: any = {
   capture_mode: 'exclusive',
   swallow: true,
   layout_map: { '0x53': 0 },
-  // Vinculado a OTRO aparato (no a kbExt): la fila linked coexiste con
-  // el grupo libre de kbExt. Sin enlace HW la fila sería huérfana
-  // (post-unlink) y no debe mostrarse como Linked.
+  // Linked to ANOTHER device (not kbExt): the linked row coexists with
+  // kbExt's free group. With no HW link the row would be an orphan
+  // (post-unlink) and must not show as Linked.
   hw_vid: 0x1111,
   hw_pid: 0x2222,
   hw_serial: null,
@@ -136,19 +136,19 @@ describe('KeypadsPane: lista unificada sin dos estilos', () => {
     })
     await flushPromises()
     await flushPromises()
-    // UNA sola lista para todo.
+    // ONE single list for everything.
     expect(wrapper.findAll('[data-cy="keypad-list"]')).toHaveLength(1)
-    // Deck físico como fila con su rueda de ajustes.
+    // Physical deck as a row with its settings wheel.
     expect(wrapper.find('[data-cy="bd-device-row-sd-0"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-device-settings-sd-0"]').exists()).toBe(true)
-    // Keypad vinculado como fila con su rueda (los ajustes viven en el diálogo).
+    // Linked keypad as a row with its wheel (settings live in the dialog).
     expect(wrapper.find('[data-cy="bd-device-row-kp1"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="bd-device-settings-kp1"]').exists()).toBe(true)
-    // Sin tarjetas separadas ni controles inline duplicados.
+    // No separate cards nor duplicated inline controls.
     expect(wrapper.find('[data-cy="keypad-card-kp1"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="keypad-capture-kp1"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="keypad-swallow-kp1"]').exists()).toBe(false)
-    // Sin "Usar como BunDeck": la fila detectada abre el wizard (paso 1).
+    // No "Usar como BunDeck": the detected row opens the wizard (step 1).
     expect(wrapper.find('[data-cy="keypad-use-ext:1"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="keypad-kb-ext:1"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-refresh"]').exists()).toBe(true)
@@ -165,7 +165,7 @@ describe('KeypadsPane: lista unificada sin dos estilos', () => {
     expect(row.exists()).toBe(true)
     await row.trigger('click')
     await flushPromises()
-    // Preselección: el paso 1 muestra el dispositivo fijado y avanza al 2.
+    // Preselection: step 1 shows the pinned device and advances to 2.
     await new Promise((r) => setTimeout(r, 600))
     await flushPromises()
     expect(wrapper.find('[data-cy="keypad-wizard-step-2"].is-active').exists()).toBe(true)
@@ -194,10 +194,10 @@ describe('KeypadsPane: lista unificada sin dos estilos', () => {
     })
     await flushPromises()
     await flushPromises()
-    // UNA sola fila (representante), sin duplicados.
+    // ONE single row (representative), no duplicates.
     expect(wrapper.find('[data-cy="keypad-kb-razer-mi0"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-kb-razer-mi1"]').exists()).toBe(false)
-    // Pill de interfaces (el mock de i18n devuelve la clave sin interpolar).
+    // Interface pill (the i18n mock returns the key uninterpolated).
     expect(wrapper.find('[data-cy="keypad-ifaces-razer-mi0"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-cy^="keypad-kb-"]')).toHaveLength(1)
     wrapper.unmount()
@@ -306,7 +306,7 @@ describe('KeypadsPane: fila deck sin estado duplicado + fila vinculada con nombr
     const row = wrapper.find('[data-cy="bd-device-row-sd-0"]')
     expect(row.exists()).toBe(true)
     expect(row.find('.bd-kp-tag--ok').exists()).toBe(true)
-    // Sin segunda línea de estado (el "Connected" duplicado).
+    // No second status line (the duplicated "Connected").
     expect(row.find('.bd-kp-row__sub').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -337,7 +337,7 @@ describe('KeypadsPane: fila deck sin estado duplicado + fila vinculada con nombr
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('Razer BlackWidow')
     expect(row.text()).not.toContain('Teclado HID (1532:024e)')
-    // Y no aparece como detectada (ya vinculada).
+    // And it does not show as detected (already linked).
     expect(wrapper.find('[data-cy="keypad-kb-razer:1"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -369,7 +369,7 @@ describe('KeypadsPane: fila deck sin estado duplicado + fila vinculada con nombr
   })
 
   it('huérfana tras unlink no duplica: sin fila Linked y el grupo sale libre UNA vez', async () => {
-    // Réplica del caso Razer: fila con hw_* nulos (PUT unlink) + grupo vivo.
+    // Replica of the Razer case: row with null hw_* (PUT unlink) + live group.
     const orphan: any = {
       id: 'kp-orph', name: 'Teclado HID (1532:024e)', kind: 'keypad',
       cols: 4, rows: 5, hw_vid: null, hw_pid: null, hw_serial: null, hw_path: null,
@@ -399,10 +399,10 @@ describe('KeypadsPane: fila deck sin estado duplicado + fila vinculada con nombr
     })
     await flushPromises()
     await flushPromises()
-    // Sin fila Linked fantasma…
+    // No phantom Linked row…
     expect(wrapper.find('[data-cy="bd-device-row-kp-orph"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Teclado HID (1532:024e)')
-    // …y el grupo físico como UNA fila libre (no dos).
+    // …and the physical group as ONE free row (not two).
     expect(wrapper.find('[data-cy="keypad-kb-razer:mi0"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-kb-razer:mi1"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-cy^="keypad-kb-"]')).toHaveLength(1)
@@ -464,12 +464,12 @@ describe('KeyLearnWizard: paso 1 contra el backend real + iconos', () => {
     const vm = wrapper.vm as any
     void vm.show({ step: 1 })
     await flushPromises()
-    // Sesión real contra el backend (no simulada).
+    // Real session against the backend (not simulated).
     const detectCalls = fetchMock.mock.calls.filter(([u, init]: any[]) =>
       String(u).includes('/input/detect/start') && init?.method === 'POST')
     expect(detectCalls.length).toBeGreaterThanOrEqual(1)
     expect(wrapper.find('[data-cy="keypad-wizard-step-1"].is-active').exists()).toBe(true)
-    // Llega la tecla física por WS: fija el dispositivo y avanza al paso 2.
+    // The physical key arrives over WS: pins the device and advances to step 2.
     window.dispatchEvent(new CustomEvent('bundeck:input-key', {
       detail: { dev: 'ext:1', usage: 4, code: 'a', down: true },
     }))

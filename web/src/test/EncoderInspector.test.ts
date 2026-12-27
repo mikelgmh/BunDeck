@@ -64,7 +64,7 @@ describe('EncoderInspector (item 232): subtabs de gesto', () => {
     for (const k of ['short', 'long', 'double', 'triple']) {
       expect(wrapper.find(`[data-cy="bd-encoder-push-kind-${k}"]`).exists()).toBe(true)
     }
-    // short es el subtipo por defecto: su acción está visible.
+    // short is the default subtype: its action is visible.
     expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(1)
     await wrapper.find('[data-cy="bd-encoder-push-kind-long"]').trigger('click')
     expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(0)
@@ -80,7 +80,7 @@ describe('EncoderInspector (item 232): subtabs de gesto', () => {
     expect(data.triggers.cw).toEqual([])
     expect(data.triggers.ccw).toEqual([])
     expect(data.triggers.push.short).toEqual([{ ...shortA }])
-    // Huecos de tira (item 233) intactos al guardar.
+    // Strip gaps (item 233) intact on save.
     expect(data.triggers.touch).toEqual([{ id: 't0', type: 'touch-x' }])
     expect(data.label).toBe('Volumen')
     wrapper.unmount()
@@ -135,7 +135,7 @@ describe('EncoderInspector tira táctil (item 233)', () => {
     for (const k of ['touch', 'longTouch', 'swipe']) {
       expect(wrapper.find(`[data-cy="bd-encoder-strip-kind-${k}"]`).exists()).toBe(true)
     }
-    // touch por defecto: su acción visible + preview del segmento.
+    // touch by default: its action visible + segment preview.
     expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(1)
     expect(wrapper.find('[data-cy="bd-encoder-strip-preview"]').text()).toContain('Vol {{vol}}')
     expect(wrapper.find('[data-cy="bd-encoder-strip-preview"]').text()).toContain('{{vol}}')
@@ -185,7 +185,7 @@ describe('EncoderInspector tira táctil (item 233)', () => {
     await wrapper.find('[data-cy="bd-encoder-strip-format"]').setValue('')
     emitted = wrapper.emitted('update') as any[][]
     expect(emitted[emitted.length - 1][0].feedback.format).toBe('')
-    // Los triggers no se tocan al editar el feedback.
+    // Triggers are not touched when editing the feedback.
     expect(emitted[emitted.length - 1][0].triggers.touch).toEqual([{ id: 't1', type: 'touch-act' }])
     wrapper.unmount()
   })

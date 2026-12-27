@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 
-// W5: mover + editar sin rebote (swap optimista seriado + edición por ID).
-// Réplica pura del flujo web (useStreamDeck.ts):
-//  - los botones llevan ACCIONES (shell/http/hotkey) y se pintan en el grid;
-//  - mover = drag & drop (slotItemMap de Swapy) con persistencia en cadena
-//    FIFO; la selección sigue al botón por ID;
-//  - editar tras mover resuelve el botón POR ID (no por posición vieja);
-//  - el eco WS propio (mutationId) se ignora para no "rebotar" al sitio viejo.
+// W5: moving + editing with no bounce (serialized optimistic swap + edit by ID).
+// Pure replica of the web flow (useStreamDeck.ts):
+//  - buttons carry ACTIONS (shell/http/hotkey) and render in the grid;
+//  - moving = drag & drop (Swapy slotItemMap) with chained persistence
+//    FIFO; the selection follows the button by ID;
+//  - editing after moving resolves the button BY ID (not by the old position);
+//  - its own WS echo (mutationId) is ignored so it does not "bounce" back to the old place.
 
 interface Action {
   id: string
@@ -39,13 +39,13 @@ function seed(): Btn[] {
   ]
 }
 
-// --- réplicas del frontend fixed ---
+// --- fixed frontend replicas ---
 
 function getButton(state: WebState, position: number): Btn | undefined {
   return state.currentButtons.find((b) => b.position === position)
 }
 
-// Grid visible: slot -> "label[nAcciones]" (así se VE que se mueven en el grid)
+// Visible grid: slot -> "label[nActions]" (so you SEE them move in the grid)
 function renderGrid(state: WebState, slots: number): string[] {
   return Array.from({ length: slots }, (_, i) => {
     const b = getButton(state, i)
@@ -58,7 +58,7 @@ function selectButton(state: WebState, position: number): void {
   state.selectedId = getButton(state, position)?.id ?? null
 }
 
-// slotItemMap de Swapy: { 'slot-N': 'item-<id>' | 'empty-N' }
+// Swapy slotItemMap: { 'slot-N': 'item-<id>' | 'empty-N' }
 function computeUpdates(state: WebState, map: Record<string, string>): Array<{ id: string; newPosition: number }> {
   const updates: Array<{ id: string; newPosition: number }> = []
   for (const b of state.currentButtons) {
@@ -71,7 +71,7 @@ function computeUpdates(state: WebState, map: Record<string, string>): Array<{ i
   return updates
 }
 
-// Swap optimista: aplica en local + la selección sigue al botón por ID
+// Optimistic swap: applies locally + the selection follows the button by ID
 function applyOptimistic(state: WebState, updates: Array<{ id: string; newPosition: number }>): void {
   for (const u of updates) {
     const b = state.currentButtons.find((x) => x.id === u.id)
@@ -83,7 +83,7 @@ function applyOptimistic(state: WebState, updates: Array<{ id: string; newPositi
   }
 }
 
-// Guardado por ID: el PUT va al botón editado aunque cambiara de posición
+// Save by ID: the PUT goes to the edited button even if it changed position
 function saveById(state: WebState, db: Map<string, Btn>, patch: Partial<Btn>): { putId: string | null } {
   const editing = state.selectedId
     ? state.currentButtons.find((b) => b.id === state.selectedId)
@@ -99,7 +99,7 @@ function saveById(state: WebState, db: Map<string, Btn>, patch: Partial<Btn>): {
   return { putId: editing.id }
 }
 
-// --- servidor fake con latencia controlable ---
+// --- fake server with controllable latency ---
 
 function makeServer(initial: Btn[]) {
   const db = new Map(initial.map((r) => [r.id, JSON.parse(JSON.stringify(r))]))
@@ -107,7 +107,7 @@ function makeServer(initial: Btn[]) {
   const broadcasts: Array<{ pageId: string; mutationId: string }> = []
   return {
     db,
-    // Cada reorder devuelve un deferred: el test decide el orden de llegada
+    // Each reorder returns a deferred: the test decides the arrival order
     sendReorder(order: Array<{ id: string; position: number }>, mutationId: string) {
       let resolve!: () => void
       const done = new Promise<void>((res) => { resolve = res })
@@ -129,7 +129,7 @@ function makeServer(initial: Btn[]) {
   }
 }
 
-// Eco WS: si el mutationId es nuestro pendiente, se ignora (sin reload)
+// WS echo: if the mutationId is our pending one, it is ignored (no reload)
 function handleReorderBroadcast(
   state: WebState,
   server: ReturnType<typeof makeServer>,
@@ -139,7 +139,7 @@ function handleReorderBroadcast(
 ): void {
   if (pending.has(payload.mutationId)) {
     pending.delete(payload.mutationId)
-    return // eco propio: el estado optimista ya está al día
+    return // own echo: the optimistic state is already current
   }
   reloads.n += 1
   state.currentButtons = [...server.db.values()].map((b) => JSON.parse(JSON.stringify(b)))
@@ -155,7 +155,7 @@ describe('ButtonSwapFollowEdit (W5)', () => {
     expect(updates).toEqual([{ id: 'A', newPosition: 5 }])
     applyOptimistic(state, updates)
 
-    // Se VE moverse en el grid, con sus acciones intactas
+    // It IS seen moving in the grid, with its actions intact
     expect(renderGrid(state, 6)).toEqual(['·', 'HTTP[1]', 'Hotkey[1]', '·', '·', 'Shell[1]'])
     const moved = getButton(state, 5)
     expect(moved?.id).toBe('A')
@@ -166,45 +166,45 @@ describe('ButtonSwapFollowEdit (W5)', () => {
     const server = makeServer(seed())
     const state: WebState = { currentButtons: seed(), selectedPos: null, selectedId: null }
 
-    selectButton(state, 0) // estoy editando A
+    selectButton(state, 0) // I am editing A
     expect(state.selectedId).toBe('A')
 
-    // Arrastro A al slot 5
+    // Let me drag A to slot 5
     applyOptimistic(state, computeUpdates(state, {
       'slot-0': 'empty-0', 'slot-1': 'item-B', 'slot-2': 'item-C', 'slot-5': 'item-A',
     }))
-    // …y el swap persiste en el servidor (A queda en 5 en la BD)
+    // …and the swap persists server-side (A ends up at 5 in the DB)
     server.sendReorder([{ id: 'A', position: 5 }], 'mid-move').complete()
-    // La selección SIGUE al botón: ahora está en 5
+    // The selection FOLLOWS the button: now at 5
     expect(state.selectedPos).toBe(5)
     expect(state.selectedId).toBe('A')
 
-    // Edito (cambio label + añado acción): debe ir al ID de A
+    // I edit (label change + add an action): must go to A's ID
     const { putId } = saveById(state, server.db, {
       label: 'Shell v2',
       actions: [shellAction('notepad.exe'), httpAction('http://backup')],
     } as Partial<Btn>)
     expect(putId).toBe('A')
-    // La BD conserva A en su NUEVA posición con la edición y sus acciones
+    // The DB keeps A at its NEW position with the edit and its actions
     const rowA = server.db.get('A')!
     expect(rowA.position).toBe(5)
     expect(rowA.label).toBe('Shell v2')
     expect(rowA.actions).toHaveLength(2)
-    // Y el grid lo muestra editado en el slot 5, no en el 0
+    // And the grid shows it edited at slot 5, not at 0
     expect(renderGrid(state, 6)[5]).toBe('Shell v2[2]')
     expect(renderGrid(state, 6)[0]).toBe('·')
   })
 
   it('3. doble movimiento rápido del mismo botón: sin cola el último intent se pierde (rebote)', async () => {
     const server = makeServer(seed())
-    // Sin cola: cada swap dispara su POST y la red los invierte (llega antes el 2º)
+    // No queue: each swap fires its POST and the network reverses them (the 2nd arrives first)
     const r1 = server.sendReorder([{ id: 'A', position: 5 }], 'mid-1')
     const r2 = server.sendReorder([{ id: 'A', position: 2 }], 'mid-2')
-    r2.complete() // la red entrega primero el ÚLTIMO intent…
-    r1.complete() // …y después el PRIMERO (stale) lo pisa
+    r2.complete() // the network delivers the LATEST intent first…
+    r1.complete() // …and afterwards the FIRST (stale) one stomps it
     await Promise.all([r1.done, r2.done])
 
-    // La BD dice A@5 pero el usuario dejó A en el slot 2 → al recargar, "vuelve"
+    // The DB says A@5 but the user left A at slot 2 → on reload, "it comes back"
     expect(server.db.get('A')!.position).toBe(5)
     const reloaded: WebState = {
       currentButtons: [...server.db.values()].map((b) => ({ ...b })),
@@ -212,29 +212,29 @@ describe('ButtonSwapFollowEdit (W5)', () => {
       selectedId: null,
     }
     expect(renderGrid(reloaded, 6)).toEqual(['·', 'HTTP[1]', 'Hotkey[1]', '·', '·', 'Shell[1]'])
-    expect(renderGrid(reloaded, 6)[2]).toBe('Hotkey[1]') // C intacta…
-    expect(renderGrid(reloaded, 6)[5]).toBe('Shell[1]') // …pero A rebotó al 5
+    expect(renderGrid(reloaded, 6)[2]).toBe('Hotkey[1]') // C intact…
+    expect(renderGrid(reloaded, 6)[5]).toBe('Shell[1]') // …but A bounced back to 5
   })
 
   it('4. con cola FIFO el último movimiento gana y el grid queda como el usuario', async () => {
     const server = makeServer(seed())
     const state: WebState = { currentButtons: seed(), selectedPos: null, selectedId: null }
 
-    // Cadena seriada (como el swapChain del fix): el 2º no se envía hasta
-    // que el 1º termina → el orden de llegada es el orden de inicio
+    // Serialized chain (like the fix's swapChain): the 2nd is not sent until
+    // the 1st finishes → arrival order is start order
     let chain: Promise<void> = Promise.resolve()
     const completions: string[] = []
     const queue = (order: Array<{ id: string; position: number }>, mid: string) => {
       chain = chain.then(async () => {
         const req = server.sendReorder(order, mid)
-        req.complete() // red instantánea pero EN ORDEN
+        req.complete() // instant network but IN ORDER
         await req.done
         completions.push(mid)
       })
       return chain
     }
 
-    // Dos drags rápidos del MISMO botón con acciones: 0→5 y luego 5→2
+    // Two quick drags of the SAME button with actions: 0→5 and then 5→2
     applyOptimistic(state, computeUpdates(state, { 'slot-5': 'item-A', 'slot-1': 'item-B', 'slot-2': 'item-C' }))
     const p1 = queue([{ id: 'A', position: 5 }], 'mid-1')
     applyOptimistic(state, computeUpdates(state, { 'slot-2': 'item-A', 'slot-1': 'item-B', 'slot-5': 'empty-5' }))
@@ -242,10 +242,10 @@ describe('ButtonSwapFollowEdit (W5)', () => {
     await Promise.all([p1, p2])
 
     expect(completions).toEqual(['mid-1', 'mid-2'])
-    expect(server.db.get('A')!.position).toBe(2) // último intent gana
-    // Acciones intactas tras los dos movimientos
+    expect(server.db.get('A')!.position).toBe(2) // the latest intent wins
+    // Actions intact after both moves
     expect(server.db.get('A')!.actions).toEqual([shellAction('notepad.exe')])
-    // El grid coincide con lo que ve el usuario
+    // The grid matches what the user sees
     expect(renderGrid(state, 6)).toEqual(['·', 'HTTP[1]', 'Shell[1]', '·', '·', '·'])
   })
 
@@ -255,47 +255,47 @@ describe('ButtonSwapFollowEdit (W5)', () => {
     const pending = new Set<string>()
     const reloads = { n: 0 }
 
-    // Muevo A→5 en local (optimista) y el daemon me devuelve mi eco
+    // I move A→5 locally (optimistic) and the daemon returns my echo
     applyOptimistic(state, [{ id: 'A', newPosition: 5 }])
     const mid = 'mid-propio'
     pending.add(mid)
     handleReorderBroadcast(state, server, { pageId: 'p1', mutationId: mid }, pending, reloads)
-    expect(reloads.n).toBe(0) // sin recarga: no rebota
+    expect(reloads.n).toBe(0) // no reload: no bounce
     expect(renderGrid(state, 6)[5]).toBe('Shell[1]')
 
-    // Otro cliente mueve B→4: su broadcast (sin mi mutationId) sí recarga
+    // Another client moves B→4: its broadcast (without my mutationId) does reload
     server.db.get('B')!.position = 4
     handleReorderBroadcast(state, server, { pageId: 'p1', mutationId: 'mid-ajeno' }, pending, reloads)
     expect(reloads.n).toBe(1)
   })
 
   it('6. GET viejo que resuelve tras un swap optimista se descarta (guarda de época)', async () => {
-    // Réplica de loadButtons con época: la respuesta solo se aplica si no
-    // hubo mutaciones optimistas locales mientras volaba. Sin esto, el grid
-    // "vuelve donde estaba" aunque la BD ya tenga el movimiento.
+    // Replica of loadButtons with an epoch: the response only applies if there were no
+    // local optimistic mutations in flight. Without it, the grid
+    // "goes back where it was" even though the DB already has the move.
     let epoch = 0
     const bump = () => { epoch += 1 }
     const state: WebState = { currentButtons: seed(), selectedPos: null, selectedId: null }
 
-    // GET lanzado ANTES del drag (p.ej. eco tardío o recarga ajena en vuelo)
+    // GET fired BEFORE the drag (e.g. a late echo or a foreign reload in flight)
     const capturedEpoch = epoch
     let resolveGet!: (rows: Btn[]) => void
     const getPromise = new Promise<Btn[]>((res) => { resolveGet = res })
 
-    // El usuario arrastra A 0→5: optimista inmediato + bump de época
+    // The user drags A 0→5: immediate optimistic + epoch bump
     applyOptimistic(state, [{ id: 'A', newPosition: 5 }])
     bump()
-    expect(renderGrid(state, 6)[5]).toBe('Shell[1]') // se VE movido al instante
+    expect(renderGrid(state, 6)[5]).toBe('Shell[1]') // it IS seen moved instantly
 
-    // Resuelve el GET viejo (con las posiciones PRE-drag): debe descartarse
+    // Resolve the old GET (with the PRE-drag positions): it must be discarded
     resolveGet(seed().map((b) => ({ ...b, actions: [...b.actions] })))
     const staleRows = await getPromise
     const applied = capturedEpoch === epoch ? staleRows : null
-    expect(applied).toBeNull() // descartado: no rebota
-    expect(renderGrid(state, 6)[5]).toBe('Shell[1]') // sigue donde lo dejó
+    expect(applied).toBeNull() // discarded: no bounce
+    expect(renderGrid(state, 6)[5]).toBe('Shell[1]') // stays where the user left it
     expect(getButton(state, 5)?.actions).toEqual([shellAction('notepad.exe')])
 
-    // Una recarga posterior (época al día) sí se aplica
+    // A later reload (current epoch) does apply
     const epoch2 = epoch
     const fresh: Btn[] = [
       { id: 'A', position: 5, label: 'Shell', actions: [shellAction('notepad.exe')] },
@@ -314,7 +314,7 @@ describe('ButtonSwapFollowEdit (W5)', () => {
 
   it('7. tras recargar, la selección sigue al botón por su ID', () => {
     const state: WebState = { currentButtons: seed(), selectedPos: 0, selectedId: 'A' }
-    // El botón se movió (o la recarga lo trae en otra posición)
+    // The button moved (or the reload brings it at another position)
     const fresh: Btn[] = [
       { id: 'B', position: 0, label: 'HTTP', actions: [httpAction('http://luz/salon')] },
       { id: 'A', position: 5, label: 'Shell', actions: [shellAction('notepad.exe')] },
@@ -325,7 +325,7 @@ describe('ButtonSwapFollowEdit (W5)', () => {
       state.selectedPos = sel ? sel.position : null
       if (!sel) state.selectedId = null
     }
-    // La edición posterior irá a A (posición 5), no al ocupante del slot 0
+    // The later edit goes to A (position 5), not to slot 0's occupant
     expect(state.selectedPos).toBe(5)
     expect(state.selectedId).toBe('A')
     expect(getButton(state, 0)?.id).toBe('B')

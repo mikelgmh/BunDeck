@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
-// Fast-path LAN fallido: `?invite=` usado/caducado + `?relayFallback=<urlCode>`.
-// La página "Sin permiso" debe mostrar la vía de escape al relay (código +
-// copiar) y JAMÁS redirigir sola (anti-bucle LAN↔relay).
+// Failed LAN fast-path: `?invite=` used/expired + `?relayFallback=<urlCode>`.
+// The "Sin permiso" page must show the relay escape route (code +
+// copy) and NEVER redirect on its own (anti LAN↔relay loop).
 
 const fetchPayload = (url: string) => {
   const u = String(url)
@@ -34,7 +34,7 @@ function stubNet() {
     'fetch',
     vi.fn(async (url: string) => {
       const u = String(url)
-      // Canje + sonda: invitación usada/caducada → 401 con código LAN.
+      // Redeem + probe: a used/expired invite → 401 with a LAN code.
       if (u.includes('/remote/lan-redeem') || u.includes('/profiles')) {
         return {
           ok: false,
@@ -100,8 +100,8 @@ describe('LAN con invite caducado + relayFallback: escape sin bucle', () => {
   }
 
   it('muestra el código de escape y no redirige sola', async () => {
-    // Espías de redirect: si jsdom no los deja espiar, la estabilidad del
-    // href (assert de abajo) es la prueba principal de no-redirect.
+    // Redirect spies: if jsdom will not let them be spied on, href stability
+    // (the assert below) is the main no-redirect proof.
     let replaceSpy: ReturnType<typeof vi.spyOn> | null = null
     let assignSpy: ReturnType<typeof vi.spyOn> | null = null
     try {
@@ -122,10 +122,10 @@ describe('LAN con invite caducado + relayFallback: escape sin bucle', () => {
     expect(wrapper.find('[data-cy="lan-denied"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="lan-relay-fallback"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="lan-relay-fallback-code"]').text()).toBe('AbC123xYz')
-    // Sin redirect automático a ninguna parte…
+    // No automatic redirect anywhere…
     if (replaceSpy) expect(replaceSpy).not.toHaveBeenCalled()
     if (assignSpy) expect(assignSpy).not.toHaveBeenCalled()
-    // …y el escape sobrevive en la URL (el invite de un solo uso sí se limpia).
+    // …and the escape survives in the URL (the single-use invite does get cleaned).
     expect(window.location.href).toContain('relayFallback=AbC123xYz')
     expect(window.location.href).not.toContain('invite=bad')
 
@@ -145,7 +145,7 @@ describe('LAN con invite caducado + relayFallback: escape sin bucle', () => {
     await btn.trigger('click')
     await nextTick()
     expect(writeText).toHaveBeenCalledWith('AbC123xYz')
-    // Idioma por defecto inglés (sin guardado ni PC en español).
+    // Default language English (nothing stored, PC not in Spanish).
     expect(btn.text()).toBe('Code copied')
 
     wrapper.unmount()

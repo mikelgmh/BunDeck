@@ -61,7 +61,7 @@ describe('portapapeles de teclas', () => {
     const pasted = takeClipboardCopy()
     expect(pasted).toEqual({ label: 'A', actions: [{ id: expect.any(String), type: 'a.b' }] })
     expect(pasted.actions[0].id).not.toBe('x1')
-    // Mutar el pegado no contamina el portapapeles.
+    // Mutating the paste does not contaminate the clipboard.
     pasted.actions[0].type = 'c.d'
     expect(takeClipboardCopy()?.actions[0].type).toBe('a.b')
   })
