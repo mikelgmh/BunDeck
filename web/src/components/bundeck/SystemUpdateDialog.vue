@@ -44,7 +44,7 @@
           {{ t('bd.sysUpdateUpToDate') }}
         </div>
 
-        <div v-if="downloadReal" data-cy="bd-sysupdate-progress">
+        <div v-if="downloadingReal && downloadStage !== 'queued'" data-cy="bd-sysupdate-progress">
           <div class="bd-rg bd-sysupdate-progress-row">
             <div
               class="bd-sysupdate-track"

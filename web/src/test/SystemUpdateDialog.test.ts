@@ -352,3 +352,88 @@ describe('SystemUpdateDialog (descarga)', () => {
     }
   })
 })
+
+/**
+ * Item 227: the progress block itself. Same mountDialog/statusBody harness
+ * as above; these cases only assert rendering of
+ * `[data-cy="bd-sysupdate-progress"]`.
+ */
+describe('SystemUpdateDialog (progress block)', () => {
+  const REAL_STAGE = 'Descargando paquete…'
+
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    setUpdatePending(null)
+    setUpdateAvailable(null)
+    setApplyTarget(null)
+    clearDownloadRequested()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('renders the progress block with real download progress', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { wrapper } = await mountDialog({
+      getStatus: () =>
+        statusBody({ stage: REAL_STAGE, downloaded: 42, total: 100, done: false, error: null }),
+      downloadImpl: () => Promise.resolve(okJson({ ok: true }))
+    })
+    try {
+      const progress = wrapper.find('[data-cy="bd-sysupdate-progress"]')
+      expect(progress.exists()).toBe(true)
+      expect(progress.text()).toContain(REAL_STAGE)
+      expect(progress.text()).not.toContain('queued')
+      expect(progress.text()).toContain('42%')
+      const bar = progress.find('[role="progressbar"]')
+      expect(bar.exists()).toBe(true)
+      expect(bar.attributes('aria-valuenow')).toBe('42')
+
+      const warnings = [...warn.mock.calls, ...err.mock.calls]
+        .map((c) => c.map(String).join(' '))
+        .join('\n')
+      expect(warnings).not.toContain('downloadReal')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('hides the progress block for the optimistic queued download', async () => {
+    // No real progress from the launcher yet: status stays without download
+    // and the dialog keeps its optimistic `{ stage: 'queued' }` latch.
+    const { wrapper } = await mountDialog({
+      getStatus: () => statusBody(null),
+      downloadImpl: () => Promise.resolve(okJson({ ok: true }))
+    })
+    try {
+      const btn = downloadBtn(wrapper)
+      expect(btn.exists()).toBe(true)
+      await btn.trigger('click')
+      await flushPromises()
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.find('[data-cy="bd-sysupdate-progress"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('queued')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('hides the progress block when there is no download', async () => {
+    const { wrapper } = await mountDialog({
+      getStatus: () => statusBody(null),
+      downloadImpl: () => Promise.resolve(okJson({ ok: true }))
+    })
+    try {
+      expect(wrapper.find('[data-cy="bd-sysupdate-progress"]').exists()).toBe(false)
+      expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
