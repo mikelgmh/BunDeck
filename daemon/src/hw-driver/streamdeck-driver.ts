@@ -609,7 +609,10 @@ export class StreamDeckDriver {
       this.queuedPageId = null;
 
       console.log('✅ StreamDeck connected successfully');
-      
+      // Identidad real del modelo (modelInfo.id 7.9) si la lib la expone:
+      // manda sobre el fallback por rejilla (un + 4×2 no es un Neo).
+      console.log(`🎛️ Modelo (lib): ${this.getModelId() ?? '(sin modelInfo)'} | encoders: ${this.getNumEncoders()} | lcd-segments: ${this.getNumLcdSegments()}`);
+
       this.setupEventHandlers();
       console.log('🎧 Event handlers set up');
 
@@ -674,18 +677,49 @@ export class StreamDeckDriver {
     }
   }
 
+  /**
+   * Índice de botón desde un evento `down`/`up` de Julusian 7.9, o null
+   * si el control NO es una tecla.
+   *
+   * Bug B.3.2 (item 229): `down`/`up` son GENERICOS (tecla o encoder):
+   * un encoder pulsado emite `{type:'encoder', index}` y sin filtrar por
+   * `type` se ejecutaba la acción del botón en esa posición (pulsación
+   * fantasma). En esta fase los encoders se IGNORAN (sin postPress ni
+   * resolución de botón); su pulsación como control propio es Fase 2.
+   * Compat legacy: payload numérico pelado (libs antiguas) y objetos sin
+   * `type` con index/keyIndex siguen el camino de tecla de siempre.
+   */
+  private buttonIndexFromControl(control: unknown): number | null {
+    if (typeof control === 'number' && Number.isInteger(control)) return control;
+    if (!control || typeof control !== 'object') return null;
+    const c = control as { type?: unknown; index?: unknown; keyIndex?: unknown };
+    if (typeof c.type === 'string' && c.type !== 'button') return null;
+    const raw = c.index ?? c.keyIndex ?? 0;
+    const n = typeof raw === 'number' ? raw : Number(raw);
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  }
+
   private setupEventHandlers(): void {
     if (!this.streamDeck) return;
 
     this.streamDeck.on('down', (keyInfo) => {
-      // keyInfo might be an object with index property, or just the index number
-      const keyIndex = typeof keyInfo === 'object' && keyInfo !== null ? keyInfo.index || keyInfo.keyIndex || 0 : keyInfo;
+      const keyIndex = this.buttonIndexFromControl(keyInfo);
+      if (keyIndex === null) {
+        // Encoder (o lcd-segment) pulsado: ignorado en esta fase. NUNCA
+        // debe llegar a handleKeyDown/postPress como si fuera tecla.
+        console.log(`StreamDeck ${String((keyInfo as any)?.type ?? 'control')} down ignorado (no es tecla)`);
+        return;
+      }
       console.log(`StreamDeck button ${keyIndex} pressed`);
       void this.handleKeyDown(keyIndex);
     });
 
     this.streamDeck.on('up', (keyInfo) => {
-      const keyIndex = typeof keyInfo === 'object' && keyInfo !== null ? keyInfo.index || keyInfo.keyIndex || 0 : keyInfo;
+      const keyIndex = this.buttonIndexFromControl(keyInfo);
+      if (keyIndex === null) {
+        console.log(`StreamDeck ${String((keyInfo as any)?.type ?? 'control')} up ignorado (no es tecla)`);
+        return;
+      }
       console.log(`StreamDeck button ${keyIndex} released`);
       void this.handleKeyUp(keyIndex);
     });
@@ -923,13 +957,67 @@ export class StreamDeckDriver {
   }
 
   /**
+   * Controles del deck conectado: `modelInfo.controls` (superficie
+   * vigente en 7.9, `types.d.ts`) con fallback al `CONTROLS` deprecado
+   * (mocks/tests y libs viejas solo exponen ese). Null sin HW/controles.
+   */
+  private getControlsList(): any[] | null {
+    try {
+      const deck: any = this.streamDeck as any;
+      const fromInfo = deck?.modelInfo?.controls;
+      if (Array.isArray(fromInfo) && fromInfo.length > 0) return fromInfo;
+      const legacy = deck?.CONTROLS;
+      if (Array.isArray(legacy) && legacy.length > 0) return legacy;
+    } catch { /* sin controles */ }
+    return null;
+  }
+
+  /**
+   * Id de modelo REAL de la librería (`modelInfo.id`, DeviceModelId
+   * 7.9: `'plus'`, `'plus-xl'`, `'original-mk2'`…), con fallback al
+   * `MODEL` deprecado. Null sin HW o si la lib/mocks no lo exponen
+   * (entonces manda el fallback por rejilla `guessDeckModel`).
+   */
+  getModelId(): string | null {
+    try {
+      const deck: any = this.streamDeck as any;
+      const id = deck?.modelInfo?.id ?? deck?.MODEL;
+      return typeof id === 'string' && id ? id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Nº de encoders/diales físicos del deck conectado (0 si no hay). */
+  getNumEncoders(): number {
+    try {
+      const controls = this.getControlsList();
+      if (!controls) return 0;
+      return controls.filter((c: any) => c?.type === 'encoder').length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Nº de segmentos LCD (tiras) físicos del deck conectado (0 si no hay). */
+  getNumLcdSegments(): number {
+    try {
+      const controls = this.getControlsList();
+      if (!controls) return 0;
+      return controls.filter((c: any) => c?.type === 'lcd-segment').length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
    * Número de teclas del dispositivo conectado (6/15/32 según modelo).
    * Sin hardware conectado devuelve el fallback clásico de 15.
    */
   getKeyCount(): number {
     try {
-      const controls = (this.streamDeck as any)?.CONTROLS;
-      if (Array.isArray(controls)) {
+      const controls = this.getControlsList();
+      if (controls) {
         const n = controls.filter((c: any) => c?.type === 'button').length;
         if (Number.isInteger(n) && n > 0) return n;
       }
@@ -938,17 +1026,24 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Geometría (filas/columnas) derivada de los controles del dispositivo.
+   * Geometría (filas/columnas) del BLOQUE de botones reales: span
+   * max−min+1 sobre `row`/`column` de los controles `type==='button'`.
+   * El span (no max+1) es imprescindible en modelos con offsets:
+   * Studio (botones en cols 1..16 tras un encoder → 16, no 17) y
+   * Galleon (botones en filas 2..5 bajo tira/encoders → 4, no 6).
+   * En modelos que empiezan en (0,0) coincide con el max+1 anterior.
    * Null si no hay hardware conectado.
    */
   getGridGeometry(): { cols: number; rows: number } | null {
     try {
-      const controls = (this.streamDeck as any)?.CONTROLS;
-      if (Array.isArray(controls)) {
+      const controls = this.getControlsList();
+      if (controls) {
         const btns = controls.filter((c: any) => c?.type === 'button');
         if (btns.length > 0) {
-          const cols = Math.max(...btns.map((c: any) => Number(c.column) || 0)) + 1;
-          const rows = Math.max(...btns.map((c: any) => Number(c.row) || 0)) + 1;
+          const colVals = btns.map((c: any) => Number(c.column) || 0);
+          const rowVals = btns.map((c: any) => Number(c.row) || 0);
+          const cols = Math.max(...colVals) - Math.min(...colVals) + 1;
+          const rows = Math.max(...rowVals) - Math.min(...rowVals) + 1;
           return { cols, rows };
         }
       }
@@ -1368,14 +1463,25 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Tamaño nativo de tecla (px) del dispositivo conectado, leído de
-   * `CONTROLS` (pixelSize del primer botón LCD). Cubre todos los modelos
-   * (Mini 80, Classic/MK2 72, XL 96, Plus 120…); sin HW, fallback 72.
+   * Tamaño nativo de tecla (px) del dispositivo conectado, leído del
+   * `pixelSize` del primer botón LCD real (`modelInfo.controls` con
+   * fallback a `CONTROLS`). Cubre todos los modelos (Mini 80,
+   * Classic/MK2 72, XL 96, Plus 120, + XL 112…); sin HW, fallback 72.
+   *
+   * + XL (112px): la doc HID pide rotar 90° CCW, pero verificado en el
+   * código instalado 7.9.0 la librería ya transforma dentro de
+   * `fillKeyBuffer` (factory plus-xl: `{rotate:true, yFlip:true}` →
+   * `JpegButtonLcdImagePacker` → `transformImageBuffer` rota al
+   * empaquetar el JPEG). BunDeck NO pre-rota: envía RGB top-down
+   * cuadrado. La verificación con hardware sigue pendiente.
+   * Studio (144×112 no cuadrado) queda fuera del pipeline cuadrado
+   * actual (`min(w,h)` no cuadra con el buffer que la lib exige):
+   * detección sí, pintado pendiente de soporte rectangular.
    */
   getIconSize(): number {
     try {
-      const controls = (this.streamDeck as any)?.CONTROLS;
-      if (Array.isArray(controls)) {
+      const controls = this.getControlsList();
+      if (controls) {
         for (const c of controls) {
           const w = Number(c?.pixelSize?.width);
           const h = Number(c?.pixelSize?.height);
