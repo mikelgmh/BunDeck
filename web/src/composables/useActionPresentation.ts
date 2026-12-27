@@ -195,6 +195,29 @@ export function actionSurfaceKind(adata: any): SurfaceKind {
   return 'plain'
 }
 
+/**
+ * Declared Elgato controllers of an action (`['Keypad']`, `['Encoder']`,
+ * both). Absent/empty = unspecified (native BunDeck actions), which every
+ * surface may offer.
+ */
+export function actionControllersOf(adata: any): string[] | null {
+  if (!adata || !Array.isArray(adata.controllers)) return null
+  const list = adata.controllers.map((c: unknown) => String(c)).filter(Boolean)
+  return list.length > 0 ? list : null
+}
+
+/**
+ * May this action be offered on the given surface? Encoder mode (dial
+ * inspector palette) requires a declared `Encoder` controller when
+ * controllers are declared; key mode requires `Keypad`. Unspecified
+ * controllers are offered everywhere (native actions run on any list).
+ */
+export function isActionOfferedOnSurface(adata: any, encoderMode: boolean): boolean {
+  const controllers = actionControllersOf(adata)
+  if (!controllers) return true
+  return encoderMode ? controllers.includes('Encoder') : controllers.includes('Keypad')
+}
+
 /** Presentation class of an action type (`pid.aid`). */
 export function actionTypeSurfaceKind(plugins: any[] | undefined, type: string): SurfaceKind {
   // Closed map first: valid even if the manifest has not arrived yet.
