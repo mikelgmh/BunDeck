@@ -13,7 +13,16 @@
 //!   the tray or a web "Probar" request is pending (the daemon records
 //!   `testRequestedAt`; the supervisor consumes it once)
 //! - paused, deleted, or daemon gone  -> stopped (deleted definitions
-//!   disappear from the list, so their processes are reaped here)
+//!   disappear from the list, so their processes are reaped here, from
+//!   the tracked map and from a per-poll disk pidfile scan)
+//!
+//! Crash-loop guard (review F1): a process dying <10s after spawn
+//! increments a per-deck failure counter and respawns are backed off
+//! exponentially (5s * 2^n, capped at 300s). The counter resets after
+//! >30s survival, on definition change, and on manual tray Show; the
+//! intentional always-on-top restart never counts as a crash. A
+//! manually started legacy binary (no `--device-id`) serving a listed
+//! deviceId is adopted by pid instead of double-spawned (F4).
 //!
 //! Hide == stop: the Phase 1/2 binary has no hidden-window mode, so
 //! tray "Ocultar" terminates the process and "Mostrar" spawns it
@@ -32,7 +41,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Binary supervised (sibling of the launcher exe, installed or dev).
 pub const VIRTUAL_DECK_BIN_NAME: &str = "bundeck-virtual-deck";
@@ -55,6 +64,9 @@ pub struct VirtualDeckDefinition {
     pub scale: String,
     pub scale_factor: f64,
     pub test_requested_at: Option<String>,
+    /// Pending "reset position" request (item 241 F6; consumed once,
+    /// cleared by the daemon on the deck's next hello).
+    pub reset_requested_at: Option<String>,
 }
 
 impl VirtualDeckDefinition {
@@ -164,6 +176,11 @@ pub fn parse_definitions(text: &str) -> Vec<VirtualDeckDefinition> {
                 .and_then(|x| x.as_str())
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string()),
+            reset_requested_at: item
+                .get("resetRequestedAt")
+                .and_then(|x| x.as_str())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string()),
         });
     }
     out
@@ -176,6 +193,121 @@ pub fn desired_running(
     test_request_new: bool,
 ) -> bool {
     def.enabled && (def.autostart || manually_shown || test_request_new)
+}
+
+// ---------------------------------------------------------------------------
+// Crash-loop backoff (review F1): a deck that dies right after spawn
+// must not be respawned every poll forever. Pure decisions below; the
+// stateful bookkeeping lives in SupervisorState (failures /
+// next_retry_at / last_spawn_at).
+// ---------------------------------------------------------------------------
+
+/// Base backoff before the first respawn attempt after a crash (ms).
+pub const BACKOFF_BASE_MS: u64 = 5_000;
+/// Backoff cap (ms): never wait longer than this per deck.
+pub const BACKOFF_CAP_MS: u64 = 300_000;
+/// A death within this window after spawn counts as a crash (ms).
+pub const CRASH_WINDOW_MS: u64 = 10_000;
+/// Survival beyond this after spawn resets the failure counter (ms).
+pub const SURVIVAL_RESET_MS: u64 = 30_000;
+
+/// Exponential backoff for the n-th consecutive crash (n>=1):
+/// 5s, 10s, 20s, ... capped at 300s. (pure)
+pub fn backoff_for(failures: u32) -> Duration {
+    let shift = failures.saturating_sub(1).min(10);
+    Duration::from_millis((BACKOFF_BASE_MS << shift).min(BACKOFF_CAP_MS))
+}
+
+/// Backoff to enforce after a death `crashed_after_spawn_ms` after the
+/// spawn, given the consecutive-failure count including this death.
+/// `None` = the process lived long enough to not count as a crash.
+/// (pure; reviewer-named decision)
+pub fn next_retry_backoff(failures: u32, crashed_after_spawn_ms: u64) -> Option<Duration> {
+    if crashed_after_spawn_ms < CRASH_WINDOW_MS {
+        Some(backoff_for(failures.max(1)))
+    } else {
+        None
+    }
+}
+
+/// Is a respawn allowed at `now` given the stored retry instant?
+/// (pure; `None` = no backoff pending)
+pub fn retry_due(now: Instant, next_retry_at: Option<Instant>) -> bool {
+    next_retry_at.map(|t| now >= t).unwrap_or(true)
+}
+
+/// Has a process survived long enough to reset its failure counter?
+/// (pure)
+pub fn survived_reset_due(elapsed_since_spawn_ms: u64) -> bool {
+    elapsed_since_spawn_ms > SURVIVAL_RESET_MS
+}
+
+/// Legacy adoption decision (review F4): a manually started Phase 1/2
+/// binary (no `--device-id`) writes the SHARED legacy dir
+/// (`virtual-deck/instance.pid` + `virtual-deck/config.json`). When
+/// that config's deviceId matches a definition and the pid is live,
+/// the supervisor ADOPTS it (tracks the pid, spawns nothing) instead
+/// of starting a second process for the same deviceId. Stopping via
+/// the supervisor (paused/deleted/hide) then stops the adopted pid;
+/// its older config applies until its next natural restart. (pure)
+pub fn legacy_adoption_pid(
+    legacy_pid: Option<u32>,
+    legacy_alive: bool,
+    legacy_config_device_id: Option<&str>,
+    target_id: &str,
+) -> Option<u32> {
+    match (legacy_pid, legacy_alive, legacy_config_device_id) {
+        (Some(pid), true, Some(cfg_id)) if pid != 0 && cfg_id == target_id => Some(pid),
+        _ => None,
+    }
+}
+
+/// Disk-scan orphan decision (review F5b): per-device pidfile dirs
+/// present on disk whose id is not among the current definitions.
+/// (pure)
+pub fn orphan_disk_ids(disk_ids: &[String], wanted: &[&str]) -> Vec<String> {
+    disk_ids
+        .iter()
+        .filter(|id| !wanted.iter().any(|w| *w == id.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// Should a pending reset-position request act now? (pure; item 241
+/// F6 — same consume-once shape as the web test request)
+pub fn should_reset_position(requested: Option<&str>, served: Option<&str>) -> bool {
+    match (requested, served) {
+        (Some(r), s) => s != Some(r),
+        _ => false,
+    }
+}
+
+/// Config JSON with saved window bounds removed (reset position):
+/// the binary then starts clamped to the default corner. Pure.
+pub fn strip_bounds(value: &serde_json::Value) -> serde_json::Value {
+    let mut v = value.clone();
+    if let Some(obj) = v.as_object_mut() {
+        obj.remove("bounds");
+        obj.remove("displayUuid");
+    }
+    v
+}
+
+/// Stable signature of the definition fields that affect a running
+/// process; a change resets the crash counter (new config, new try).
+fn definition_signature(def: &VirtualDeckDefinition) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        def.virtual_model,
+        def.cols,
+        def.rows,
+        def.enabled,
+        def.autostart,
+        def.opacity_rest,
+        def.always_on_top,
+        def.scale,
+        def.name,
+    )
 }
 
 /// Per-device config JSON for the binary: definition fields over the
@@ -330,6 +462,17 @@ pub fn process_alive(pid: u32) -> bool {
     }
 }
 
+/// Bounded wait for a pid to actually die (Unix kill is async; a
+/// respawn racing the old pidfile would exit 2 on the instance guard).
+fn wait_pid_dead(pid: u32) {
+    for _ in 0..50 {
+        if !process_alive(pid) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
 fn stop_pid(pid: u32) {
     if !process_alive(pid) {
         return;
@@ -370,6 +513,19 @@ struct SupervisorState {
     manual_show: HashSet<String>,
     served_tests: HashMap<String, String>,
     definitions: Vec<VirtualDeckDefinition>,
+    /// Consecutive quick-death count per deck (review F1 backoff).
+    failures: HashMap<String, u32>,
+    /// Earliest instant a crashed deck may be spawned again.
+    next_retry_at: HashMap<String, Instant>,
+    /// Last successful spawn instant per deck (crash detection).
+    last_spawn_at: HashMap<String, Instant>,
+    /// Definition signatures at last poll (change resets failures).
+    def_signatures: HashMap<String, String>,
+    /// Consumed reset-position requests (review F6), RAM only; the
+    /// daemon clears the key on the deck's next hello.
+    served_resets: HashMap<String, String>,
+    /// Last "binary not found" log instant per deck (log dedup).
+    missing_log_at: HashMap<String, Instant>,
 }
 
 fn state() -> &'static Mutex<SupervisorState> {
@@ -380,8 +536,34 @@ fn state() -> &'static Mutex<SupervisorState> {
             manual_show: HashSet::new(),
             served_tests: HashMap::new(),
             definitions: Vec::new(),
+            failures: HashMap::new(),
+            next_retry_at: HashMap::new(),
+            last_spawn_at: HashMap::new(),
+            def_signatures: HashMap::new(),
+            served_resets: HashMap::new(),
+            missing_log_at: HashMap::new(),
         })
     })
+}
+
+/// Forgets the crash backoff for one deck (survival >30s, definition
+/// change, manual Show, and the intentional always-on-top restart).
+fn reset_failures(st: &mut SupervisorState, device_id: &str) {
+    st.failures.remove(device_id);
+    st.next_retry_at.remove(device_id);
+}
+
+/// Drops every per-deck bookkeeping entry (deleted definition).
+fn forget_deck(st: &mut SupervisorState, device_id: &str) {
+    st.running.remove(device_id);
+    st.manual_show.remove(device_id);
+    st.served_tests.remove(device_id);
+    st.failures.remove(device_id);
+    st.next_retry_at.remove(device_id);
+    st.last_spawn_at.remove(device_id);
+    st.def_signatures.remove(device_id);
+    st.served_resets.remove(device_id);
+    st.missing_log_at.remove(device_id);
 }
 
 fn lock_state() -> std::sync::MutexGuard<'static, SupervisorState> {
@@ -394,18 +576,77 @@ pub fn is_running(device_id: &str) -> bool {
     alive_pid(&st, device_id).is_some()
 }
 
+/// Legacy (shared-dir) pid adopted for `device_id`, if a manually
+/// started Phase 1/2 binary is serving it (review F4).
+fn legacy_pid_for(device_id: &str) -> Option<u32> {
+    let dir = data_dir().join("virtual-deck");
+    let pid: u32 = std::fs::read_to_string(dir.join("instance.pid"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    let cfg: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).ok()?).ok()?;
+    let cfg_id = cfg.get("deviceId").and_then(|v| v.as_str())?;
+    legacy_adoption_pid(Some(pid), process_alive(pid), Some(cfg_id), device_id)
+}
+
 /// Tracked-or-pidfile pid for a deck (adopts processes from a previous
-/// launcher session so a restart never double-spawns a deviceId).
+/// launcher session so a restart never double-spawns a deviceId, plus
+/// a legacy manually-started binary serving the same deviceId).
 fn alive_pid(st: &SupervisorState, device_id: &str) -> Option<u32> {
     if let Some(pid) = st.running.get(device_id).copied() {
         if process_alive(pid) {
             return Some(pid);
         }
     }
-    pidfile_pid(device_id)
+    pidfile_pid(device_id).or_else(|| legacy_pid_for(device_id))
 }
 
-fn spawn_one(def: &VirtualDeckDefinition) -> Option<u32> {
+/// All per-device pidfiles currently on disk: (deviceId, pid).
+/// Scanned every poll so orphans from a previous launcher session
+/// (definition deleted while we were down) are still reaped (F5b).
+fn scan_pidfile_dirs() -> Vec<(String, u32)> {
+    let root = data_dir().join("virtual-deck");
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let id = entry.file_name().to_string_lossy().to_string();
+        if !id.starts_with("virtual-deck-") {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(entry.path().join("instance.pid")) {
+            if let Ok(pid) = text.trim().parse::<u32>() {
+                out.push((id, pid));
+            }
+        }
+    }
+    out
+}
+
+/// Removes saved bounds from the per-device config (reset position,
+/// review F6). The next spawn then starts at the default corner.
+fn clear_bounds_in_config(device_id: &str) {
+    let path = per_device_dir(&data_dir(), device_id).join("config.json");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return;
+    };
+    let stripped = strip_bounds(&value);
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, stripped.to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+/// Spawns and tracks one deck. On success records the pid and the
+/// spawn instant (crash-loop detection, review F1). `None` means the
+/// binary is missing or the OS refused the spawn (no pid recorded).
+fn spawn_one(def: &VirtualDeckDefinition, st: &mut SupervisorState) -> Option<u32> {
     let exe = find_virtual_deck_binary()?;
     write_definition_config(def)?;
     let data = data_dir();
@@ -414,6 +655,8 @@ fn spawn_one(def: &VirtualDeckDefinition) -> Option<u32> {
         Ok(child) => {
             let pid = child.id();
             eprintln!("[virtual-deck] spawned {} (pid {pid})", def.id);
+            st.running.insert(def.id.clone(), pid);
+            st.last_spawn_at.insert(def.id.clone(), Instant::now());
             Some(pid)
         }
         Err(e) => {
@@ -430,15 +673,88 @@ pub fn poll_from_daemon() {
     let Some(defs) = fetch_definitions() else {
         return;
     };
+    let now = Instant::now();
     let mut st = lock_state();
     st.definitions = defs.clone();
-    let wanted: HashSet<&str> = defs.iter().map(|d| d.id.as_str()).collect();
+    let wanted: Vec<&str> = defs.iter().map(|d| d.id.as_str()).collect();
 
     for def in &defs {
-        let running = alive_pid(&st, &def.id);
+        // A changed definition retries from a clean counter (F1 reset).
+        let sig = definition_signature(def);
+        let sig_changed = st
+            .def_signatures
+            .get(&def.id)
+            .map(|s| s != &sig)
+            .unwrap_or(false);
+        if sig_changed {
+            reset_failures(&mut st, &def.id);
+        }
+        st.def_signatures.insert(def.id.clone(), sig);
+
+        let tracked_pid = st.running.get(&def.id).copied();
+        let mut running = alive_pid(&st, &def.id);
         if let Some(pid) = running {
             st.running.insert(def.id.clone(), pid);
+            // Adopted process (previous session / legacy): start its
+            // survival clock now so a quick death still counts once.
+            st.last_spawn_at.entry(def.id.clone()).or_insert(now);
         }
+
+        // Crash-loop detection (F1): tracked pid died on its own
+        // shortly after spawn -> count it and back off. Intentional
+        // stops remove the tracked entry first, so they never count.
+        if tracked_pid.is_some() && running.is_none() {
+            if let Some(spawned) = st.last_spawn_at.get(&def.id).copied() {
+                let elapsed_ms = spawned.elapsed().as_millis() as u64;
+                let failures = {
+                    let f = st.failures.entry(def.id.clone()).or_insert(0);
+                    *f += 1;
+                    *f
+                };
+                if let Some(wait) = next_retry_backoff(failures, elapsed_ms) {
+                    let until = Instant::now() + wait;
+                    st.next_retry_at.insert(def.id.clone(), until);
+                    eprintln!(
+                        "[virtual-deck] {} died {} ms after spawn (crash {failures}); respawn backed off {} ms",
+                        def.id,
+                        elapsed_ms,
+                        wait.as_millis()
+                    );
+                }
+            }
+            st.running.remove(&def.id);
+        }
+
+        // Survival >30s clears the counter (F1 reset).
+        if running.is_some() {
+            if let Some(spawned) = st.last_spawn_at.get(&def.id).copied() {
+                if survived_reset_due(spawned.elapsed().as_millis() as u64) {
+                    reset_failures(&mut st, &def.id);
+                }
+            }
+        }
+
+        // Reset position (F6): clear saved bounds and restart a live
+        // process so the window re-clamps to the default corner. An
+        // intentional restart: never counted as a crash.
+        let reset_new = should_reset_position(
+            def.reset_requested_at.as_deref(),
+            st.served_resets.get(&def.id).map(|s| s.as_str()),
+        );
+        if reset_new {
+            clear_bounds_in_config(&def.id);
+            if let Some(at) = &def.reset_requested_at {
+                st.served_resets.insert(def.id.clone(), at.clone());
+            }
+            if let Some(pid) = running.take() {
+                eprintln!("[virtual-deck] restarting {} for position reset (pid {pid})", def.id);
+                stop_pid(pid);
+                wait_pid_dead(pid);
+                st.running.remove(&def.id);
+            }
+            reset_failures(&mut st, &def.id);
+        }
+
         let test_new = def
             .test_requested_at
             .as_ref()
@@ -446,11 +762,11 @@ pub fn poll_from_daemon() {
             .unwrap_or(false);
         let manual = st.manual_show.contains(&def.id);
         let want = desired_running(def, manual, test_new);
+        let backoff_blocked = !retry_due(now, st.next_retry_at.get(&def.id).copied());
 
-        if want && running.is_none() {
-            match spawn_one(def) {
-                Some(pid) => {
-                    st.running.insert(def.id.clone(), pid);
+        if want && running.is_none() && !backoff_blocked {
+            match spawn_one(def, &mut st) {
+                Some(_) => {
                     if test_new {
                         if let Some(at) = &def.test_requested_at {
                             st.served_tests.insert(def.id.clone(), at.clone());
@@ -458,19 +774,25 @@ pub fn poll_from_daemon() {
                     }
                 }
                 None => {
-                    eprintln!(
-                        "[virtual-deck] {}: binary not found next to the launcher; not spawned",
-                        def.id
-                    );
-                    if test_new {
-                        // Don't retry-spam every poll for a missing binary.
-                        if let Some(at) = &def.test_requested_at {
-                            st.served_tests.insert(def.id.clone(), at.clone());
-                        }
+                    // Missing/unspawnable binary (F7): the test request
+                    // is NOT consumed, so a later Probar with the binary
+                    // installed still fires. The log is deduped to once
+                    // per 60s window per deck instead of every poll.
+                    let due = st
+                        .missing_log_at
+                        .get(&def.id)
+                        .map(|t| t.elapsed() > Duration::from_secs(60))
+                        .unwrap_or(true);
+                    if due {
+                        eprintln!(
+                            "[virtual-deck] {}: binary not found next to the launcher; not spawned",
+                            def.id
+                        );
+                        st.missing_log_at.insert(def.id.clone(), Instant::now());
                     }
                 }
             }
-        } else if want && test_new {
+        } else if want && test_new && running.is_some() {
             // Already running: the daemon flashed it live at request time.
             if let Some(at) = &def.test_requested_at {
                 st.served_tests.insert(def.id.clone(), at.clone());
@@ -485,22 +807,37 @@ pub fn poll_from_daemon() {
                 st.running.remove(&def.id);
             }
         }
+        // want && blocked: keep the test request pending (not served)
+        // and retry after the backoff window.
     }
 
-    // Deleted definitions: reap their processes and forget the state.
-    let orphans: Vec<String> = st
+    // Deleted definitions (F5b): reap from the in-memory map AND from
+    // the pidfiles actually on disk (a previous launcher session may
+    // have died before the deletion poll ever ran).
+    let disk = scan_pidfile_dirs();
+    let mut orphan_ids: Vec<String> = st
         .running
         .keys()
-        .filter(|id| !wanted.contains(id.as_str()))
+        .filter(|id| !wanted.contains(&id.as_str()))
         .cloned()
         .collect();
-    for id in orphans {
-        if let Some(pid) = st.running.remove(&id).or_else(|| pidfile_pid(&id)) {
-            eprintln!("[virtual-deck] stopping deleted {} (pid {pid})", id);
-            stop_pid(pid);
+    for id in orphan_disk_ids(
+        &disk.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>(),
+        &wanted,
+    ) {
+        if !orphan_ids.contains(&id) {
+            orphan_ids.push(id);
         }
-        st.manual_show.remove(&id);
-        st.served_tests.remove(&id);
+    }
+    for id in orphan_ids {
+        let disk_pid = disk.iter().find(|(d, _)| *d == id).map(|(_, p)| *p);
+        if let Some(pid) = st.running.remove(&id).or(disk_pid) {
+            if process_alive(pid) {
+                eprintln!("[virtual-deck] stopping deleted {} (pid {pid})", id);
+                stop_pid(pid);
+            }
+        }
+        forget_deck(&mut st, &id);
     }
 }
 
@@ -555,13 +892,16 @@ pub fn set_shown(device_id: &str, show: bool) {
             lock_state().manual_show.remove(device_id);
             return;
         }
+        // Manual Show is an explicit user retry: clear the crash
+        // backoff (F1 reset) before attempting the spawn.
+        reset_failures(&mut lock_state(), device_id);
         let mut st = lock_state();
         if alive_pid(&st, device_id).is_none() {
-            match spawn_one(&def) {
-                Some(pid) => {
-                    st.running.insert(device_id.to_string(), pid);
-                }
-                None => eprintln!("[virtual-deck] {}: binary not found; not shown", device_id),
+            if spawn_one(&def, &mut st).is_none() {
+                // No binary: do not keep the manual-show flag set, or
+                // every poll would retry (and log) forever (F1).
+                st.manual_show.remove(device_id);
+                eprintln!("[virtual-deck] {}: binary not found; not shown", device_id);
             }
         }
     } else if let Some(pid) = {
@@ -606,20 +946,26 @@ pub fn toggle_always_on_top(device_id: &str) {
     };
     if was_running {
         // Restart under manual-show so the poll keeps it up afterwards.
-        lock_state().manual_show.insert(device_id.to_string());
+        // This is an intentional restart, not a crash: clear the
+        // backoff counter first (F1) and wait for the old pid to die
+        // so the new instance does not race its pidfile (exit 2).
+        {
+            let mut st = lock_state();
+            st.manual_show.insert(device_id.to_string());
+            reset_failures(&mut st, device_id);
+        }
         if let Some(pid) = {
             let st = lock_state();
             alive_pid(&st, device_id)
         } {
             stop_pid(pid);
+            wait_pid_dead(pid);
             lock_state().running.remove(device_id);
         }
         let mut updated = def.clone();
         updated.always_on_top = next;
         let mut st = lock_state();
-        if let Some(pid) = spawn_one(&updated) {
-            st.running.insert(device_id.to_string(), pid);
-        }
+        let _ = spawn_one(&updated, &mut st);
     }
     if let Some(mut defs) = fresh {
         for d in defs.iter_mut().filter(|d| d.id == device_id) {
@@ -629,7 +975,10 @@ pub fn toggle_always_on_top(device_id: &str) {
     }
 }
 
-/// Launcher quit: stop every supervised deck (no orphans).
+/// Launcher quit: stop every supervised deck (no orphans). Tracked
+/// pids first, then every pidfile found on disk (F5b: decks adopted
+/// by a previous session, or spawned before a restart, are stopped
+/// too), so no virtual window outlives the launcher.
 pub fn stop_all() {
     let mut st = lock_state();
     let ids: Vec<String> = st.running.keys().cloned().collect();
@@ -639,6 +988,12 @@ pub fn stop_all() {
         }
     }
     st.manual_show.clear();
+    for (id, pid) in scan_pidfile_dirs() {
+        if process_alive(pid) {
+            eprintln!("[virtual-deck] quit: stopping {} from pidfile scan (pid {pid})", id);
+            stop_pid(pid);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -770,6 +1125,83 @@ mod tests {
             .collect();
         assert_eq!(args, vec!["--device-id", "virtual-deck-abc", "--data-dir", "/fake/data"]);
         assert_eq!(cmd.get_program(), "/fake/bundeck-virtual-deck");
+    }
+
+    #[test]
+    fn next_retry_backoff_first_crash_cap_and_survival() {
+        let t0 = Instant::now();
+        // First crash 3s after spawn: no retry before the 5s backoff...
+        let wait = next_retry_backoff(1, 3_000).expect("quick death counts as a crash");
+        assert_eq!(wait, Duration::from_secs(5));
+        let retry_at = t0 + wait;
+        assert!(!retry_due(t0, Some(retry_at)), "must not retry inside the window");
+        assert!(!retry_due(retry_at - Duration::from_millis(1), Some(retry_at)));
+        // ...and retry is due once the window has elapsed.
+        assert!(retry_due(retry_at, Some(retry_at)));
+        assert!(retry_due(t0 + Duration::from_secs(6), Some(retry_at)));
+        assert!(retry_due(t0, None), "no backoff pending means due");
+        // Exponential growth and the 300s cap.
+        assert_eq!(next_retry_backoff(2, 0), Some(Duration::from_secs(10)));
+        assert_eq!(next_retry_backoff(3, 9_999), Some(Duration::from_secs(20)));
+        assert_eq!(next_retry_backoff(99, 0), Some(Duration::from_secs(300)));
+        assert_eq!(backoff_for(1), Duration::from_secs(5));
+        assert_eq!(backoff_for(1000), Duration::from_secs(300));
+        // A death after the crash window is not a crash (survival reset
+        // is the complementary pure decision: >30s alive resets).
+        assert_eq!(next_retry_backoff(1, CRASH_WINDOW_MS), None);
+        assert_eq!(next_retry_backoff(1, 31_000), None);
+        assert!(!survived_reset_due(SURVIVAL_RESET_MS));
+        assert!(survived_reset_due(SURVIVAL_RESET_MS + 1));
+    }
+
+    #[test]
+    fn legacy_adoption_decision() {
+        assert_eq!(
+            legacy_adoption_pid(Some(42), true, Some("virtual-deck-a"), "virtual-deck-a"),
+            Some(42),
+            "live legacy process serving this id is adopted"
+        );
+        assert_eq!(legacy_adoption_pid(Some(42), false, Some("virtual-deck-a"), "virtual-deck-a"), None, "dead pid never adopted");
+        assert_eq!(legacy_adoption_pid(Some(42), true, Some("virtual-deck-b"), "virtual-deck-a"), None, "different deck");
+        assert_eq!(legacy_adoption_pid(None, true, Some("virtual-deck-a"), "virtual-deck-a"), None);
+        assert_eq!(legacy_adoption_pid(Some(0), true, Some("virtual-deck-a"), "virtual-deck-a"), None);
+        assert_eq!(legacy_adoption_pid(Some(42), true, None, "virtual-deck-a"), None);
+    }
+
+    #[test]
+    fn orphan_disk_ids_only_unknown_decks() {
+        let disk = vec!["virtual-deck-a".to_string(), "virtual-deck-b".to_string()];
+        assert_eq!(orphan_disk_ids(&disk, &["virtual-deck-a"]), vec!["virtual-deck-b"]);
+        assert!(orphan_disk_ids(&disk, &["virtual-deck-a", "virtual-deck-b"]).is_empty());
+        assert_eq!(orphan_disk_ids(&disk, &[]), disk);
+    }
+
+    #[test]
+    fn reset_position_decision_and_bounds_strip() {
+        assert!(should_reset_position(Some("2026-01-01T00:00:00Z"), None));
+        assert!(should_reset_position(Some("2026-01-01T00:00:00Z"), Some("2025-01-01T00:00:00Z")));
+        assert!(!should_reset_position(Some("2026-01-01T00:00:00Z"), Some("2026-01-01T00:00:00Z")), "consumed once");
+        assert!(!should_reset_position(None, None));
+        let v = serde_json::json!({
+            "deviceId": "virtual-deck-a",
+            "bounds": {"x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0},
+            "displayUuid": "disp-1",
+            "clickthroughEscape": false,
+        });
+        let stripped = strip_bounds(&v);
+        assert!(stripped.get("bounds").is_none());
+        assert!(stripped.get("displayUuid").is_none());
+        assert_eq!(stripped["deviceId"], "virtual-deck-a", "other fields preserved");
+        assert_eq!(stripped["clickthroughEscape"], false);
+    }
+
+    #[test]
+    fn parse_definitions_reset_requested_at() {
+        let parsed = parse_definitions(&format!(
+            "[{}]",
+            def(&[("resetRequestedAt", serde_json::json!("2026-01-01T00:00:00Z"))])
+        ));
+        assert_eq!(parsed[0].reset_requested_at.as_deref(), Some("2026-01-01T00:00:00Z"));
     }
 
     #[test]

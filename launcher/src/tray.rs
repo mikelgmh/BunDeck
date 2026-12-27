@@ -741,6 +741,7 @@ mod tests {
             scale: "M".to_string(),
             scale_factor: 1.0,
             test_requested_at: None,
+            reset_requested_at: None,
         }
     }
 
