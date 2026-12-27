@@ -162,6 +162,40 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     }
   })
 
+  it('arrastre horizontal: la rueda sigue al puntero y emite ticks; el clic corto selecciona (item 250)', async () => {
+    const wrapper = mount(StageBoard, {
+      props: { ...baseProps, layoutMode: 'classic', encoderCount: 4, hasTouchStrip: false },
+    })
+    const dial = wrapper.find('[data-cy="bd-dial-1"]')
+    const el = dial.element as HTMLElement
+    const fire = (type: string, clientX: number) =>
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 7 }))
+    // Sub-threshold wiggle: no rotation, click still selects.
+    fire('pointerdown', 200)
+    fire('pointermove', 203)
+    fire('pointerup', 203)
+    await dial.trigger('click')
+    expect(wrapper.emitted('encoder-rotate')).toBeUndefined()
+    expect(wrapper.emitted('encoder-click')).toEqual([[1]])
+    // Real drag right 48px: offset follows 1:1 during the move,
+    // 48px = 3 ticks emitted, trailing click does not select.
+    fire('pointerdown', 100)
+    fire('pointermove', 148)
+    await (wrapper.vm as any).$nextTick()
+    const wheelStyle = dial.find('.bd-wheel').attributes('style') ?? ''
+    expect(wheelStyle).toContain('48px')
+    fire('pointerup', 148)
+    await dial.trigger('click')
+    expect(wrapper.emitted('encoder-rotate')).toEqual([[1, 3]])
+    expect(wrapper.emitted('encoder-click')).toEqual([[1]], 'drag click must not re-select')
+    // Drag left: negative ticks.
+    fire('pointerdown', 200)
+    fire('pointermove', 152)
+    fire('pointerup', 152)
+    expect(wrapper.emitted('encoder-rotate')).toEqual([[1, 3], [1, -3]])
+    wrapper.unmount()
+  })
+
   it('dial seleccionado lleva aria-pressed', () => {
     const wrapper = mount(StageBoard, {
       props: {
