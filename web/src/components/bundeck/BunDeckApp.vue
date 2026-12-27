@@ -368,6 +368,7 @@
             :plugins="plugins"
             :available-pages="availablePages"
             :api-base="API_BASE"
+            :has-touch-strip="hasTouchStrip"
             :test-result="encoderTestResult"
             @update="onEncoderUpdate"
             @open-palette="(path) => openPalette(path)"
@@ -792,7 +793,7 @@ import { vars, onVarChange, getVar, importVar, removeVar } from '../../composabl
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
 import {
   useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize, resolveKeypadSize, pageLockedBy,
-  buildDeviceScreenPage, resolveDeckEncoders, resolveDeckLcdSegments,
+  buildDeviceScreenPage, resolveDeckEncoders, resolveDeckTouchStrip,
   type LogicalDevice,
 } from '../../composables/useDevices'
 import {
@@ -1056,9 +1057,17 @@ const encoderCount = computed(() => {
   return resolveDeckEncoders(encoderDevice.value)
 })
 const hasTouchStrip = computed(() => {
+  // Item 233: tira segmento-por-encoder solo en + / + XL (la pantalla
+  // del Galleon o el infobar del Neo no cuentan como tira).
   const hw = devStore.hwStatus.value
-  if (hw.connected && typeof hw.numLcdSegments === 'number') return hw.numLcdSegments > 0
-  return resolveDeckLcdSegments(encoderDevice.value) > 0
+  if (hw.connected) {
+    if (typeof hw.modelId === 'string' && hw.modelId) return hw.modelId === 'plus' || hw.modelId === 'plus-xl'
+    if (typeof hw.modelGuess === 'string' && hw.modelGuess) return hw.modelGuess === 'plus' || hw.modelGuess === 'plus-xl'
+    // Sin identidad de modelo: conserva la lectura anterior solo si
+    // hay encoders Y segmentos (el + cumple ambas; Studio, no).
+    return (hw.numEncoders ?? 0) > 0 && (hw.numLcdSegments ?? 0) > 0
+  }
+  return resolveDeckTouchStrip(encoderDevice.value)
 })
 
 const refreshEncoderDraft = () => {
@@ -1148,6 +1157,9 @@ const onTestEncoder = async (key: EncoderTabKey) => {
         context: {
           ticks: ctx.ticks,
           pressed: ctx.pressed,
+          ...(ctx.position ? { position: ctx.position } : {}),
+          ...(ctx.from ? { from: ctx.from } : {}),
+          ...(ctx.to ? { to: ctx.to } : {}),
           source: 'web',
           deviceId: deviceId.value,
           profileId: currentProfile.value?.id,
@@ -1179,6 +1191,9 @@ const onTestEncoderAction = async (key: EncoderTabKey, index: number) => {
       ticks: ctx.ticks,
       pressed: ctx.pressed,
       trigger: ctx.trigger,
+      ...(ctx.position ? { position: ctx.position } : {}),
+      ...(ctx.from ? { from: ctx.from } : {}),
+      ...(ctx.to ? { to: ctx.to } : {}),
       ...(ctx.pressType ? { pressType: ctx.pressType } : {}),
       source: 'web',
     })

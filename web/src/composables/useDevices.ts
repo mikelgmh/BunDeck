@@ -87,6 +87,17 @@ export function resolveDeckLcdSegments(device: LogicalDevice | null | undefined)
   return deckModelById(device.model)?.lcdSegments ?? 0
 }
 
+/**
+ * ¿El modelo trae TIRA táctil segmento-por-encoder (item 233)?
+ * Solo Stream Deck + / + XL: Studio no tiene tira y la pantalla del
+ * Galleon (o el infobar del Neo) no es segmento de encoder.
+ */
+export function resolveDeckTouchStrip(device: LogicalDevice | null | undefined): boolean {
+  if (!device || device.kind !== 'deck') return false
+  const id = deckModelById(device.model)?.id
+  return id === 'plus' || id === 'plus-xl'
+}
+
 export const DEFAULT_DECK_MODEL = 'mk2'
 
 /** Modelo de keypad conocido (tamaño fijo en teclas). Espejo de daemon/src/devices.ts. */

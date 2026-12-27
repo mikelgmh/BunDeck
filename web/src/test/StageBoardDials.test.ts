@@ -84,6 +84,51 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     wrapper.unmount()
   })
 
+  it('tira: un segmento por encoder; clic en segmento selecciona ESE encoder (item 233)', async () => {
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...baseProps,
+        layoutMode: 'classic',
+        encoderCount: 4,
+        hasTouchStrip: true,
+        selectedEncoder: null,
+        encoderLabels: { 2: 'Brillo' },
+      },
+    })
+    expect(wrapper.find('[data-cy="bd-touch-strip"]').exists()).toBe(true)
+    for (let i = 0; i < 4; i++) {
+      expect(wrapper.find(`[data-cy="bd-strip-segment-${i}"]`).exists()).toBe(true)
+    }
+    expect(wrapper.find('[data-cy="bd-strip-segment-2"]').text()).toContain('Brillo')
+    // Misma selección que el dial: mismo evento encoder-click.
+    await wrapper.find('[data-cy="bd-strip-segment-2"]').trigger('click')
+    expect(wrapper.emitted('encoder-click')).toEqual([[2]])
+    wrapper.unmount()
+  })
+
+  it('tira: segmento seleccionado lleva aria-pressed; sin tira no hay segmentos', () => {
+    const withStrip = mount(StageBoard, {
+      props: {
+        ...baseProps, layoutMode: 'classic', encoderCount: 4,
+        hasTouchStrip: true, selectedEncoder: 1,
+      },
+    })
+    expect(withStrip.find('[data-cy="bd-strip-segment-1"]').attributes('aria-pressed')).toBe('true')
+    expect(withStrip.find('[data-cy="bd-strip-segment-0"]').attributes('aria-pressed')).toBe('false')
+    withStrip.unmount()
+
+    const noStrip = mount(StageBoard, {
+      props: {
+        ...baseProps, layoutMode: 'classic', encoderCount: 2, hasTouchStrip: false,
+      },
+    })
+    expect(noStrip.find('[data-cy="bd-touch-strip"]').exists()).toBe(false)
+    expect(noStrip.find('[data-cy="bd-strip-segment-0"]').exists()).toBe(false)
+    // Los diales siguen (Studio): placa de Fase 2 intacta.
+    expect(noStrip.find('[data-cy="bd-dial-0"]').exists()).toBe(true)
+    noStrip.unmount()
+  })
+
   it('dial seleccionado lleva aria-pressed', () => {
     const wrapper = mount(StageBoard, {
       props: {
