@@ -1,20 +1,20 @@
 /**
- * device-claim.ts — Aprovisionamiento del device-token del relay.
+ * device-claim.ts — Provisioning of the relay device-token.
  *
- * Contrato del relay (programar contra ÉL):
- * - `GET /api/caps` → `{deviceAuth:true, version}` (ausente → relay viejo).
- * - `POST /api/device-claim` auth `Bearer <provision>` (o `?token=`),
- *   body `{deviceId, pubKeyB64}` (ed25519 raw 32B b64, ver `identity.ts`
+ * Relay contract (code against IT):
+ * - `GET /api/caps` → `{deviceAuth:true, version}` (missing → old relay).
+ * - `POST /api/device-claim` auth `Bearer <provision>` (or `?token=`),
+ *   body `{deviceId, pubKeyB64}` (raw 32B b64 ed25519, see `identity.ts`
  *   `getRelaySigningKeys`) → `200 {deviceToken}`.
- *   Errores: 401 provision-required/bad-provision, 429 rate-limited
+ *   Errors: 401 provision-required/bad-provision, 429 rate-limited
  *   (+retryAfterMs), 503 claim-disabled, 400 bad-device/bad-pubkey.
- * - `POST /api/device-revoke` (self-revoke con device-token; master +
- *   `{deviceId}` revoca un dispositivo).
- * - `POST /api/device-rotate` (device-token → token nuevo, el viejo con
- *   5 min de gracia).
+ * - `POST /api/device-revoke` (self-revoke with device-token; master +
+ *   `{deviceId}` revokes a device).
+ * - `POST /api/device-rotate` (device-token → new token, the old one with
+ *   5 min of grace).
  *
- * REGLAS: un solo intento por llamada (sin reintento dentro), timeout 10 s,
- * nunca loguear tokens (ni provision ni deviceToken).
+ * RULES: a single attempt per call (no retry inside), 10s timeout,
+ * never log tokens (neither provision nor deviceToken).
  */
 
 import { relayHttpOrigin } from './public-relay';
@@ -38,12 +38,12 @@ export type CapsResult =
   | { ok: false; error: 'unreachable' | 'unparseable' };
 
 export interface ClaimArgs {
-  /** URL ws(s) del relay (se deriva el origen http(s)). */
+  /** Relay ws(s) URL (the http(s) origin is derived from it). */
   relayUrl: string;
-  /** Secreto de provisión (env/horneado). Puede ser '' (el relay dirá 401). */
+  /** Provisioning secret (env/baked in). May be '' (the relay will say 401). */
   provision: string;
   deviceId: string;
-  /** Pública ed25519 (raw 32B b64) de `getRelaySigningKeys`. */
+  /** ed25519 public key (raw 32B b64) from `getRelaySigningKeys`. */
   pubKeyB64: string;
 }
 
@@ -53,7 +53,7 @@ export interface DeviceTokenArgs {
   deviceId?: string;
 }
 
-/** Comparación en tiempo constante para secretos (evita oráculo por timing). */
+/** Constant-time comparison for secrets (avoids a timing oracle). */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { timingSafeEqual } = require('node:crypto') as typeof import('node:crypto');
 
@@ -93,7 +93,7 @@ function retryAfterMsFrom(res: Response, body: any): number | undefined {
   return undefined;
 }
 
-/** `GET {origin}/api/caps`. 200+JSON con `deviceAuth` bool → ok. */
+/** `GET {origin}/api/caps`. 200+JSON with boolean `deviceAuth` → ok. */
 export async function fetchRelayCaps(
   relayUrl: string,
   fetchFn: typeof fetch = fetch,
@@ -121,8 +121,8 @@ export async function fetchRelayCaps(
 }
 
 /**
- * Un solo intento de `POST /api/device-claim` (sin reintento dentro).
- * La `pubKeyB64` debe ser la ed25519 de `getRelaySigningKeys`.
+ * A single `POST /api/device-claim` attempt (no retry inside).
+ * `pubKeyB64` must be the ed25519 from `getRelaySigningKeys`.
  */
 export async function claimDeviceToken(
   args: ClaimArgs,
@@ -141,9 +141,9 @@ export async function claimDeviceToken(
     res = await fetchFn(`${origin}/api/device-claim`, {
       method: 'POST',
       headers,
-      // Compat: el contrato del daemon dice `pubKeyB64`, pero la
-      // implementación del relay en paralelo lee `pubKey`. Se envían ambos
-      // con el mismo valor (raw 32B ed25519 b64) hasta unificar el contrato.
+      // Compat: the daemon contract says `pubKeyB64`, but the
+      // parallel relay implementation reads `pubKey`. Both are sent
+      // with the same value (raw 32B ed25519 b64) until the contract is unified.
       body: JSON.stringify({ deviceId: args.deviceId, pubKey: args.pubKeyB64, pubKeyB64: args.pubKeyB64 }),
       signal: AbortSignal.timeout(DEVICE_CLAIM_TIMEOUT_MS),
     });
@@ -166,14 +166,14 @@ export async function claimDeviceToken(
     if (code.includes('provision-required') || code.includes('missing')) {
       return { ok: false, error: 'provision-required' };
     }
-    // Sin provision enviada, el 401 casi seguro es falta de provisión.
+    // With no provision sent, the 401 is almost surely missing provisioning.
     if (!args.provision) return { ok: false, error: 'provision-required' };
     return { ok: false, error: 'bad-provision' };
   }
   return { ok: false, error: 'unreachable' };
 }
 
-/** Self-revoke best-effort (`Bearer deviceToken`). Nunca lanza. */
+/** Best-effort self-revoke (`Bearer deviceToken`). Never throws. */
 export async function revokeDeviceToken(
   args: DeviceTokenArgs,
   fetchFn: typeof fetch = fetch,
@@ -198,7 +198,7 @@ export async function revokeDeviceToken(
   }
 }
 
-/** Rota el device-token (`Bearer` viejo → `{deviceToken}` nuevo). */
+/** Rotates the device-token (old `Bearer` → new `{deviceToken}`). */
 export async function rotateDeviceToken(
   args: DeviceTokenArgs,
   fetchFn: typeof fetch = fetch,
@@ -234,7 +234,7 @@ export async function rotateDeviceToken(
   return { ok: false, error: 'unreachable' };
 }
 
-/** Solo para diagnóstico interno: nunca el token completo. */
+/** For internal diagnostics only: never the full token. */
 export function describeTokenForLog(token: string): string {
   return redact(token);
 }

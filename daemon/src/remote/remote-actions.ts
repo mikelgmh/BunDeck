@@ -1,21 +1,21 @@
 /**
- * Política y ejecución de acciones remotas E2E.
+ * Policy and execution of E2E remote actions.
  *
- * SEGURIDAD:
- * - ALLOWLIST estricta: solo lo listado en `REMOTE_ALLOWLIST`. Todo lo
- *   demás se deniega por defecto, EN ESPECIAL `shell.*` (RCE),
- *   `http.*` arbitrario (SSRF), `open-app.*` arbitrario, servicios y
- *   energía (`system.*`, `power.*`). TLS != E2E: aunque el relay vaya por
- *   TLS, el contenido sigue cifrado extremo a extremo con NaCl box.
- * - Cada acción remota exige: peer `trusted` + NO `revoked` + la acción
- *   está en `allowedActions` del peer (subconjunto de la allowlist).
- * - Todo se loguea (`logs`, level info/error) y se difunde por WS al
+ * SECURITY:
+ * - Strict ALLOWLIST: only what is listed in `REMOTE_ALLOWLIST`. Everything
+ *   else is denied by default, ESPECIALLY `shell.*` (RCE),
+ *   arbitrary `http.*` (SSRF), arbitrary `open-app.*`, services and
+ *   power (`system.*`, `power.*`). TLS != E2E: even if the relay uses
+ *   TLS, the content stays end-to-end encrypted with NaCl box.
+ * - Each remote action requires: peer `trusted` + NOT `revoked` + the action
+ *   is in the peer's `allowedActions` (a subset of the allowlist).
+ * - Everything is logged (`logs`, level info/error) and broadcast over WS to the
  *   topic `remote` (`remote.received` / `remote.executed`).
  */
 import { DatabaseService } from '../db';
 import { getTrusted } from './pairing';
 
-/** Política por defecto: navegar + pulsar tecla + OBS/multimedia seguros. */
+/** Default policy: navigate + press key + safe OBS/multimedia. */
 export const DEFAULT_POLICY: string[] = [
   'page.select',
   'profile.select',
@@ -35,14 +35,14 @@ export const DEFAULT_POLICY: string[] = [
 
 export type RemotePolicy = string[];
 
-/** Acciones que el motor remoto sabe ejecutar (superset de DEFAULT_POLICY). */
+/** Actions the remote engine knows how to execute (superset of DEFAULT_POLICY). */
 export const REMOTE_ALLOWLIST: string[] = [
   ...DEFAULT_POLICY,
   'multimedia.multimedia',
-  'utility.macro-safe', // marcador: las macros solo con pasos allowlist (ver abajo)
+  'utility.macro-safe', // marker: macros only with allowlisted steps (see below)
 ];
 
-/** Prefijos BLOQUEADOS por defecto aunque el peer los pida en su policy. */
+/** Prefixes BLOCKED by default even if the peer requests them in its policy. */
 export const REMOTE_BLOCKED_PREFIXES: string[] = [
   'shell.',
   'http.',
@@ -61,17 +61,17 @@ export const REMOTE_BLOCKED_PREFIXES: string[] = [
 export function isBlockedAction(actionType: string): boolean {
   const t = String(actionType ?? '');
   if (REMOTE_BLOCKED_PREFIXES.some((p) => t === p.slice(0, -1) || t.startsWith(p))) return true;
-  // `utility.macro` puede anidar shell/http: solo se permite si TODOS los
-  // pasos están en allowlist (se valida en executeRemoteAction).
+  // `utility.macro` can nest shell/http: only allowed if ALL
+  // steps are on the allowlist (validated in executeRemoteAction).
   return false;
 }
 
-/** ¿La acción está en la allowlist del motor? */
+/** Is the action on the engine allowlist? */
 export function isAllowlisted(actionType: string): boolean {
   const t = String(actionType ?? '');
   if (isBlockedAction(t)) return false;
   if (REMOTE_ALLOWLIST.includes(t)) return true;
-  // Alias OBS genéricos: obs.* ya listados explícitamente arriba.
+  // Generic OBS aliases: obs.* already listed explicitly above.
   return false;
 }
 
@@ -96,7 +96,7 @@ export function checkRemotePermission(db: DatabaseService, fromDeviceId: string,
   return { ok: true };
 }
 
-/** Valida que una macro remota solo contenga pasos allowlist (anti-escalada). */
+/** Validates that a remote macro only contains allowlisted steps (anti-escalation). */
 function assertSafeMacro(params: any): void {
   const steps = params?.steps;
   if (!Array.isArray(steps)) throw new Error('macro sin steps');
@@ -173,8 +173,8 @@ export async function executeRemoteAction(
       );
       result = r;
     } else {
-      // obs.*, multimedia.*, local.*: delegan al ActionRunner con el mismo
-      // `type` (los plugins ya están registrados como `<plugin>.<acción>`).
+      // obs.*, multimedia.*, local.*: delegate to the ActionRunner with the same
+      // `type` (plugins are already registered as `<plugin>.<action>`).
       if (!deps.actionRunner) throw new Error('sin actionRunner');
       const r = await deps.actionRunner.executeAction(
         { type, parameters: params },

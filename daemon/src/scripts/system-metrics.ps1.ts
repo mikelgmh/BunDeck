@@ -1,19 +1,19 @@
 /**
- * Script PowerShell de métricas del sistema (Windows).
+ * PowerShell system metrics script (Windows).
  *
- * Fase 1+2: además de CPU % y RAM (WMI), intenta en orden:
- *  1. LibreHardwareMonitor / OpenHardwareMonitor vía WMI
- *     (root/LibreHardwareMonitor y root/OpenHardwareMonitor, clase Sensor)
- *     → CPU temp, GPU temp/uso, ventiladores, voltajes. Requiere que el
- *     usuario tenga LHM/OHM corriendo y, para CPU temp/fans/voltajes,
- *     driver kernel (PawnIO/WinRing0) + admin — igual que Macro-Deck.
- *  2. MSAcpi_ThermalZoneTemperature (WMI root/wmi, sin admin ni driver)
- *     → temp aproximada en portátiles/BIOS que lo exponen.
- *  3. nvidia-smi → temp GPU NVIDIA (sin admin).
- *  4. Contadores de rendimiento GPU Engine → % uso GPU (Windows 10+, sin admin).
+ * Phase 1+2: besides CPU % and RAM (WMI), it tries in order:
+ *  1. LibreHardwareMonitor / OpenHardwareMonitor via WMI
+ *     (root/LibreHardwareMonitor and root/OpenHardwareMonitor, Sensor class)
+ *     → CPU temp, GPU temp/use, fans, voltages. Requires the
+ *     user to have LHM/OHM running and, for CPU temp/fans/voltages,
+ *     kernel driver (PawnIO/WinRing0) + admin — same as Macro-Deck.
+ *  2. MSAcpi_ThermalZoneTemperature (WMI root/wmi, no admin or driver)
+ *     → approximate temp on laptops/BIOSes that expose it.
+ *  3. nvidia-smi → NVIDIA GPU temp (no admin).
+ *  4. GPU Engine performance counters → GPU use % (Windows 10+, no admin).
  *
- * Si nada responde, devuelve null + `sources` honesto (nunca inventa datos).
- * Campos cpu/ram/gpu mantienen compat con versiones anteriores.
+ * If nothing responds, returns null + honest `sources` (never invents data).
+ * cpu/ram/gpu fields keep compatibility with earlier versions.
  */
 export const getSystemMetricsScript = () => `
   try {

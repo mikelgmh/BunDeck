@@ -1,16 +1,16 @@
 /**
- * WebRTC DataChannel para control remoto (P2P).
+ * WebRTC DataChannel for remote control (P2P).
  *
- * El navegador crea la oferta (nativo) y el daemon responde (werift).
- * La señalización viaja por el puente WS existente (`ws-msg` con
- * `type: rtc-offer/rtc-answer/rtc-ice`), el plano de datos por un
- * único DataChannel `bundeck-rpc` que multiplexa:
- * - hello/welcome (auth con sessionToken ya aprobado)
- * - api-req/api-res (mismo handler HTTP local que http-req)
- * - sub/subbed + event (mismo wsManager que los puentes WS)
+ * The browser creates the offer (native) and the daemon answers (werift).
+ * Signalling travels over the existing WS bridge (`ws-msg` with
+ * `type: rtc-offer/rtc-answer/rtc-ice`), the data plane over a
+ * single `bundeck-rpc` DataChannel that multiplexes:
+ * - hello/welcome (auth with an already-approved sessionToken)
+ * - api-req/api-res (same local HTTP handler as http-req)
+ * - sub/subbed + event (same wsManager as the WS bridges)
  * - ping/pong
  *
- * Si P2P falla, el frontend usa el transporte relay existente (fallback).
+ * If P2P fails, the frontend uses the existing relay transport (fallback).
  */
 
 import { createHmac } from 'node:crypto';
@@ -24,7 +24,7 @@ export interface RtcTurnCreds {
 
 export interface RtcDataHandler {
   handleApi: (req: Request) => Promise<Response>;
-  // wsManager mínimo (create/remove/handle + broadcast ya parcheado en tunnel.ts)
+  // Minimal wsManager (create/remove/handle + broadcast already patched in tunnel.ts)
   wsManager: {
     createTunnelClient?: (id: string, send: (text: string) => void) => string;
     removeTunnelClient?: (id: string) => void;
@@ -41,7 +41,7 @@ function b64decodeText(b64: string): string {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
-/** Genera credenciales TURN efímeras (RFC 5389). Null si no hay TURN_SECRET. */
+/** Generates ephemeral TURN credentials (RFC 5389). Null if there is no TURN_SECRET. */
 export function buildTurnCreds(
   sessionToken: string,
   nowMs = Date.now(),
@@ -116,7 +116,7 @@ export class RtcManager {
     return this.peers.size;
   }
 
-  /** El navegador envía offer por el puente WS; devolvemos answer SDP (non-trickle). */
+  /** The browser sends the offer over the WS bridge; we return the SDP answer (non-trickle). */
   async handleOffer(bridgeId: string, sdpOffer: string): Promise<{ sdp: string } | { error: string }> {
     if (!this.isEnabled()) return { error: 'rtc-disabled' };
     if (typeof sdpOffer !== 'string' || sdpOffer.length < 10 || sdpOffer.length > 16384) {
@@ -150,7 +150,7 @@ export class RtcManager {
       await pc.setRemoteDescription({ type: 'offer', sdp: sdpOffer } as never);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      // Non-trickle: espera a gathering completo (host + STUN).
+      // Non-trickle: waits for full gathering (host + STUN).
       await this.waitGatheringComplete(pc, 8000);
       const local = pc.localDescription;
       const sdp = typeof local === 'string' ? local : (local as { sdp?: string })?.sdp ?? '';
@@ -172,7 +172,7 @@ export class RtcManager {
       }
       await entry.pc.addIceCandidate(candidate as never);
     } catch {
-      /* candidatos tardíos: ignorar */
+      /* late candidates: ignore */
     }
   }
 
@@ -184,15 +184,15 @@ export class RtcManager {
     if (entry.sessionToken) {
       try {
         (this.deps.wsManager as unknown as { broadcast?: (e: string, p: unknown, t?: string) => void })?.broadcast?.(
-          // Prefijo `remote.`: el panel web solo reenvía a la UI los tipos
-          // `remote.*` (ver useRemote.onRemoteEvent); sin prefijo el aviso
-          // P2P nunca llegaba y todo quedaba como Relay.
+          // `remote.` prefix: the web panel only forwards `remote.*` types to the UI
+          // `remote.*` (see useRemote.onRemoteEvent); without the prefix the P2P
+          // notice never arrived and everything stayed as Relay.
           'remote.rtc-closed',
           { tokenPrefix: entry.sessionToken.slice(0, 8), bridgeId, ts: Date.now() },
           'remote',
         );
       } catch {
-        /* broadcast opcional */
+        /* optional broadcast */
       }
     }
     if (entry.rtcClientId) {
@@ -218,7 +218,7 @@ export class RtcManager {
     for (const id of [...this.peers.keys()]) this.close(id);
   }
 
-  /** Cierra todos los peers P2P autenticados con este token (revocación). */
+  /** Closes all P2P peers authenticated with this token (revocation). */
   closeBySessionToken(sessionToken: string): number {
     const want = String(sessionToken ?? '');
     if (!want) return 0;
@@ -232,7 +232,7 @@ export class RtcManager {
     return n;
   }
 
-  /** ¿Sigue vigente la sesión (existe, no revocada ni caducada)? */
+  /** Is the session still valid (exists, not revoked or expired)? */
   private isSessionAlive(token: string): boolean {
     try {
       const raw = this.deps.db.getSetting(`remote.ui.session.${token}`);
@@ -291,8 +291,8 @@ export class RtcManager {
         this.sendDc(entry, { t: 'bye', reason: 'bad-token' });
         return;
       }
-      // Valida contra settings (misma que http-req usa vía validateUiSession).
-      // Leemos la sesión directamente para no importar DatabaseService aquí.
+      // Validates against settings (the same one http-req uses via validateUiSession).
+      // Reads the session directly to avoid importing DatabaseService here.
       try {
         const raw = this.deps.db.getSetting(`remote.ui.session.${token}`);
         if (!raw) {
@@ -310,8 +310,8 @@ export class RtcManager {
       }
       entry.sessionToken = token;
       this.sendDc(entry, { t: 'welcome', bridgeId: entry.bridgeId });
-      // Avisa al host (panel remoto): esta sesión ya habla P2P.
-      // Prefijo `remote.*` (ver arriba): si no, el aviso no llega al panel.
+      // Notifies the host (remote panel): this session now speaks P2P.
+      // `remote.*` prefix (see above): otherwise the notice does not reach the panel.
       try {
         (this.deps.wsManager as unknown as { broadcast?: (e: string, p: unknown, t?: string) => void })?.broadcast?.(
           'remote.rtc-connected',
@@ -319,7 +319,7 @@ export class RtcManager {
           'remote',
         );
       } catch {
-        /* broadcast opcional */
+        /* optional broadcast */
       }
       return;
     }
@@ -327,8 +327,8 @@ export class RtcManager {
       this.sendDc(entry, { t: 'bye', reason: 'hello-required' });
       return;
     }
-    // Revocación en caliente: una sesión revocada/caducada tras el hello no
-    // debe seguir operando por el DataChannel ya establecido.
+    // Hot revocation: a session revoked/expired after the hello must not
+    // keep operating over the already-established DataChannel.
     if (!this.isSessionAlive(entry.sessionToken)) {
       this.sendDc(entry, { t: 'bye', reason: 'revoked' });
       this.close(entry.bridgeId);
@@ -354,8 +354,8 @@ export class RtcManager {
       this.sendDc(entry, { t: 'api-res', id, status: 405, headers: {}, bodyB64: b64encodeText('method not allowed') });
       return;
     }
-    // Reutiliza el allowlist del túnel HTTP (sin importar tunnel.ts para evitar ciclo).
-    // Webhooks LAN: NUNCA por relay/RTC (ver api/webhooks.ts: doble veto).
+    // Reuses the HTTP tunnel allowlist (without importing tunnel.ts, to avoid a cycle).
+    // LAN webhooks: NEVER over relay/RTC (see api/webhooks.ts: double veto).
     if (path.includes('..') || !path.startsWith('/')) {
       this.sendDc(entry, { t: 'api-res', id, status: 403, headers: {}, bodyB64: b64encodeText('forbidden') });
       return;

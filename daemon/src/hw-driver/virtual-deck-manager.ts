@@ -1,24 +1,24 @@
 /**
- * virtual-deck-manager.ts — Ciclo de vida del Virtual Deck SIMULADOR dev
- * (item 234). Dueño único de la conexión virtual dentro del daemon:
+ * virtual-deck-manager.ts — Lifecycle of the dev SIMULATOR Virtual Deck
+ * (item 234). Sole owner of the virtual connection inside the daemon:
  *
- * - Solo existe con la flag explícita `BUNDECK_VIRTUAL_DECK=1` (también
- *   se acepta `true`). Sin flag: ningún dispositivo virtual aparece en
- *   home ni en logs como conectado, y las rutas dev responden 404
- *   (salvo `state`, que reporta `enabled:false` para que la UI se oculte).
- * - Con flag: crea un `VirtualStreamDeck` + una instancia PROPIA de
- *   `StreamDeckDriver` (deviceId `virtual-plus-1` / `virtual-plus-xl-1`,
- *   sesión `device_sessions` separada) registrada en el multi-deck, así
- *   que coexiste con el físico sin pisarse (cada una sigue SU asignación).
- * - Al desconectar borra su fila `devices`, su sesión y sus asignaciones
- *   (efímeras de dev; documentación en la PR): sin flag al arrancar se
- *   limpian restos de un arranque anterior con la feature activa.
- *   OJO: usa `db.deleteDevice` directo, NO `forgetDeviceEverywhere`:
- *   olvidar crea tombstone anti-resurrección pensado para dispositivos
- *   reales; aquí reconectar debe poder recrear la fila.
- * - Inyección y guiones deterministas: eventos emitidos sobre el falso
- *   en orden; los únicos tempos son esperas reales entre eventos del
- *   guion (`atMs`) y los timers del PressTracker real del driver.
+ * - It only exists with the explicit `BUNDECK_VIRTUAL_DECK=1` flag (also
+ *   accepts `true`). Without flag: no virtual device appears on
+ *   home or in logs as connected, and dev routes answer 404
+ *   (except `state`, which reports `enabled:false` so the UI hides).
+ * - With flag: creates a `VirtualStreamDeck` + its OWN `StreamDeckDriver`
+ *   instance (deviceId `virtual-plus-1` / `virtual-plus-xl-1`, separate
+ *   `device_sessions` session) registered in the multi-deck, so it
+ *   coexists with the physical one without interfering (each follows ITS assignment).
+ * - On disconnect it deletes its `devices` row, its session and its assignments
+ *   (dev-ephemeral; documented in the PR): without the flag at startup,
+ *   leftovers from a previous start with the feature active are cleaned up.
+ *   NOTE: uses direct `db.deleteDevice`, NOT `forgetDeviceEverywhere`:
+ *   forgetting creates an anti-resurrection tombstone meant for real
+ *   devices; here reconnecting must be able to recreate the row.
+ * - Deterministic injection and scripts: events emitted on the fake
+ *   in order; the only timings are real waits between script events
+ *   (`atMs`) and the real driver's PressTracker timers.
  */
 
 import { DatabaseService } from '../db';
@@ -39,25 +39,25 @@ import {
 export type { VirtualDeckModelId } from './virtual-streamdeck';
 export { VIRTUAL_DECK_MODEL_IDS } from './virtual-streamdeck';
 
-/** Evento de guion/inyección (forma aceptada por la API dev y los tests). */
+/** Script/injection event (shape accepted by the dev API and tests). */
 export interface VirtualScriptEvent {
-  /** Milisegundos desde el inicio del guion (espera real incremental). */
+  /** Milliseconds since script start (incremental real wait). */
   atMs?: number;
   type:
     | 'buttonDown' | 'buttonUp'
     | 'encoderDown' | 'encoderUp'
     | 'rotate'
     | 'lcdShortPress' | 'lcdLongPress' | 'lcdSwipe';
-  /** Botón (buttonDown/buttonUp). */
+  /** Button (buttonDown/buttonUp). */
   index?: number;
   /** Dial (encoderDown/encoderUp/rotate). */
   encoderIndex?: number;
-  /** Ticks con signo para `rotate` (positivo = horario). */
+  /** Signed ticks for `rotate` (positive = clockwise). */
   amount?: number;
-  /** Posición en píxeles de la ventana para taps de tira. */
+  /** Position in window pixels for strip taps. */
   x?: number;
   y?: number;
-  /** Barrido de tira: origen/destino en píxeles de ventana. */
+  /** Strip sweep: origin/destination in window pixels. */
   from?: { x: number; y: number };
   to?: { x: number; y: number };
 }
@@ -95,7 +95,7 @@ class VirtualDeckManager {
   private driver: StreamDeckDriver | null = null;
   private modelId: VirtualDeckModelId = 'plus';
   private unsubAny: (() => void) | null = null;
-  /** Broadcast opcional (lo inyecta la API con el wsManager en cada llamada). */
+  /** Optional broadcast (injected by the API with the wsManager on each call). */
   private broadcaster: ((event: string, payload: any, topic?: string) => void) | null = null;
 
   isEnabled(): boolean {
@@ -131,9 +131,9 @@ class VirtualDeckManager {
   }
 
   /**
-   * Limpia restos de arranques anteriores (sin flag): filas `devices`,
-   * sesiones y asignaciones de ids `virtual-plus*`. Sin flag el virtual
-   * no debe dejar rastro en la home del usuario final.
+   * Cleans up leftovers from previous starts (without flag): `devices` rows,
+   * sessions and assignments for `virtual-plus*` ids. Without the flag the virtual
+   * deck must leave no trace on the end user's home.
    */
   cleanupStaleWithoutFlag(db: DatabaseService = new DatabaseService()): number {
     if (this.isEnabled()) return 0;
@@ -156,7 +156,7 @@ class VirtualDeckManager {
           }
         }
       }
-    } catch { /* sin BD: nada que limpiar */ }
+    } catch { /* no DB: nothing to clean up */ }
     return removed;
   }
 
@@ -175,7 +175,7 @@ class VirtualDeckManager {
           cols: model?.cols ?? null, rows: model?.rows ?? null, hw_path: null,
         } as any);
       }
-    } catch { /* best-effort: la sesión del driver manda */ }
+    } catch { /* best-effort: the driver's session wins */ }
   }
 
   private removeDeviceRow(db: DatabaseService, deviceId: string): void {
@@ -189,9 +189,9 @@ class VirtualDeckManager {
   }
 
   /**
-   * Conecta el simulador del modelo dado (reconectar con otro modelo
-   * reemplaza la conexión anterior limpiando su fila/sesión efímeras).
-   * Exige la flag: sin ella lanza (la API traduce a 404).
+   * Connects the simulator for the given model (reconnecting with another model
+   * replaces the previous connection, cleaning up its ephemeral row/session).
+   * Requires the flag: without it, throws (the API translates that to 404).
    */
   async connect(modelIdRaw: unknown = 'plus'): Promise<{ deviceId: string; modelId: VirtualDeckModelId }> {
     if (!this.isEnabled()) {
@@ -215,7 +215,7 @@ class VirtualDeckManager {
     this.deck = deck;
     this.driver = driver;
     this.modelId = modelId;
-    // Tap de resueltos: el log en vivo mezcla emitidos + resueltos.
+    // Tap of resolved events: the live log mixes emitted + resolved.
     driver.onResolvedPress = (evt) => {
       try { deck.recordResolved(evt); } catch { /* noop */ }
     };
@@ -245,7 +245,7 @@ class VirtualDeckManager {
     return { deviceId: deck.deviceId, modelId };
   }
 
-  /** Desconecta y borra fila/sesión/asignaciones efímeras del virtual. */
+  /** Disconnects and deletes the virtual deck's ephemeral row/session/assignments. */
   async disconnect(): Promise<boolean> {
     const deck = this.deck;
     const driver = this.driver;
@@ -266,7 +266,7 @@ class VirtualDeckManager {
     return true;
   }
 
-  /** Arranque del daemon: con flag, conecta el modelo por defecto. */
+  /** Daemon startup: with flag, connects the default model. */
   async autoConnect(): Promise<boolean> {
     if (!this.isEnabled()) {
       try { this.cleanupStaleWithoutFlag(); } catch { /* noop */ }
@@ -281,7 +281,7 @@ class VirtualDeckManager {
     }
   }
 
-  /** Inyecta UN evento en el falso (si no hay conexión, error claro). */
+  /** Injects ONE event into the fake (clear error if there is no connection). */
   injectOne(evt: VirtualScriptEvent): void {
     const deck = this.deck;
     if (!deck || deck.isClosed()) {
@@ -291,9 +291,9 @@ class VirtualDeckManager {
   }
 
   /**
-   * Ejecuta un guion ordenado: espera REAL incremental entre eventos
-   * (`atMs` desde el inicio; delta nunca negativo) y emite en orden.
-   * Sin timers ocultos en el falso: determinista salvo timestamps.
+   * Runs an ordered script: incremental REAL wait between events
+   * (`atMs` from the start; delta never negative) and emits in order.
+   * No hidden timers in the fake: deterministic except timestamps.
    */
   async runScript(events: VirtualScriptEvent[]): Promise<{ executed: number }> {
     if (!Array.isArray(events)) throw new Error('events debe ser una lista');

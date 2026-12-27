@@ -1,25 +1,25 @@
 /**
- * key-display.ts — Apariencia efectiva de una tecla para el hardware.
+ * key-display.ts — Effective appearance of a key for the hardware.
  *
- * Réplica en el daemon de `resolveDisplay()` (web: `useKeyEngine.ts`):
- * la primera apariencia condicional (`looks`) cuya condición se cumple
- * manda; si no, valores base. Los textos con `{{…}}` se interpolan con
- * el mismo motor del daemon (`variables/templates.ts`, superconjunto
- * del `intp` web: admite `{{nombre}}`, `{{vars.nombre}}` y filtros).
+ * Replica in the daemon of `resolveDisplay()` (web: `useKeyEngine.ts`):
+ * the first conditional appearance (`looks`) whose condition holds
+ * wins; otherwise, base values. Texts with `{{…}}` are interpolated with
+ * the daemon's same engine (`variables/templates.ts`, a superset
+ * of the web `intp`: it accepts `{{name}}`, `{{vars.name}}` and filters).
  *
- * El entorno incluye variables globales + incorporadas
- * (hora/minuto/segundo/dia/perfil/pagina) vía `VariableStore.envFor`.
+ * The environment includes global + built-in variables
+ * (hora/minuto/segundo/dia/perfil/pagina) via `VariableStore.envFor`.
  */
 
 import { baseEnv, evb, type Env } from '../variables/expressions';
 import { renderTemplate } from '../variables/templates';
 import { getVariableStore } from '../variables/store';
 
-/** Paleta de color de icono/texto (misma que la web: useKeyEngine.COLORS). */
+/** Icon/text color palette (same as the web: useKeyEngine.COLORS). */
 export const KEY_COLORS = ['#e8e9eb', '#e8b04e', '#86cba5', '#82b4ea', '#ec8e7f', '#c7a6e0'];
-/** Fondos condicionales (misma que la web: BGS; índice 0 = sin cambio). */
+/** Conditional backgrounds (same as the web: BGS; index 0 = no change). */
 export const KEY_BGS: Array<string | undefined> = [undefined, '#5a2b2b', '#2b5a3a', '#2b3f5a', '#5a4a24', '#4b315e'];
-/** Color libre `#rrggbb` en un look (frente a índice de paleta). */
+/** Free color `#rrggbb` in a look (as opposed to a palette index). */
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const asHex = (v: unknown): string | undefined =>
   (typeof v === 'string' && HEX_RE.test(v) ? v : undefined);
@@ -31,18 +31,18 @@ export const DEFAULT_KEY_ICON = 'Zap';
 export interface KeyLookLike {
   cond?: string;
   t?: string;
-  /** Texto superior alternativo (string = override, ausente = hereda base). */
+  /** Alternative top text (string = override, absent = inherits base). */
   tt?: string;
-  /** Texto inferior alternativo (string = override, ausente = hereda base). */
+  /** Alternative bottom text (string = override, absent = inherits base). */
   tb?: string;
   i?: string;
-  /** Índice de paleta (0-5) o color libre `#rrggbb`. */
+  /** Palette index (0-5) or free color `#rrggbb`. */
   c?: number | string | null;
-  /** Índice de fondo (0 = base) o color libre `#rrggbb`. */
+  /** Background index (0 = base) or free color `#rrggbb`. */
   bg?: number | string;
-  /** Tamaño de fuente alternativo (número = override, null/ausente = hereda). */
+  /** Alternative font size (number = override, null/absent = inherits). */
   fs?: number | null;
-  /** Relieve alternativo (boolean = override, null/ausente = hereda). */
+  /** Alternative relief (boolean = override, null/absent = inherits). */
   sh?: boolean | null;
 }
 
@@ -58,15 +58,15 @@ export interface KeyDisplayInput {
   textColor?: string;
   backgroundColor?: string;
   fontSize?: number;
-  /** Relieve/sombra en los textos de la tecla. */
+  /** Emboss/shadow on the key's texts. */
   textRelief?: boolean;
   showTitle?: boolean;
   dynamicValue?: string | number | null;
   /**
-   * Contador/insignia opcional para modo fijo (p. ej. nº de correos sin
-   * leer en `email.unread`): se pinta sobre el icono sin reemplazarlo
-   * (a diferencia de `dynamicValue`, que ocupa el centro). Admite
-   * `{{…}}` como el resto de textos.
+   * Optional counter/badge for fixed mode (e.g. no. of unread emails
+   * in `email.unread`): painted over the icon without replacing it
+   * (unlike `dynamicValue`, which occupies the center). Accepts
+   * `{{…}}` like the rest of the texts.
    */
   badge?: string | number | null;
   looks?: KeyLookLike[];
@@ -89,14 +89,14 @@ export interface ResolvedKeyDisplay {
   badge: string;
 }
 
-/** Incorporadas que cambian con el tiempo: obligan a re-render periódico. */
+/** Built-ins that change over time: they require periodic re-rendering. */
 const TIME_RE = /(^|[^\p{L}\p{N}_])(hora|minuto|segundo|dia)(?![\p{L}\p{N}_])/u;
-/** perfil/pagina también van al env: si cambian, la caché debe invalidar. */
+/** perfil/pagina also go into the env: if they change, the cache must invalidate. */
 const SCOPE_RE = /(^|[^\p{L}\p{N}_])(perfil|pagina)(?![\p{L}\p{N}_])/u;
 
 /**
- * Entorno de evaluación para el HW: variables globales del daemon +
- * incorporadas. `perfil`/`pagina` son los nombres visibles (sesión HW).
+ * Evaluation environment for the HW: daemon global variables +
+ * built-ins. `perfil`/`pagina` are the visible names (HW session).
  */
 export function getDaemonDisplayEnv(perfil = '', pagina = ''): Env {
   try {
@@ -117,15 +117,15 @@ function interp(raw: unknown, env: Env): string {
 }
 
 /**
- * Resuelve la apariencia efectiva (looks + {{vars}}). No toca
- * `dynamicValue` (lo pone el driver con las métricas ya obtenidas).
+ * Resolves the effective appearance (looks + {{vars}}). Does not touch
+ * `dynamicValue` (the driver sets it with the metrics already obtained).
  */
 export function resolveKeyDisplay(raw: KeyDisplayInput, env: Env): ResolvedKeyDisplay {
   const looks = Array.isArray(raw?.looks) ? raw.looks : [];
   const hit = looks.find((l) => l?.cond && evb(l.cond, env));
 
-  // La web distingue icono explícitamente vacío ('') de ausente: solo este
-  // último recibe el Zap por defecto (ensureDefaultIcon al crear).
+  // The web distinguishes an explicitly empty icon ('') from an absent one: only the latter
+  // gets the default Zap (ensureDefaultIcon on create).
   const rawIcon = (raw as any)?.icon;
   const icon = (hit?.i || (typeof rawIcon === 'string' ? rawIcon : DEFAULT_KEY_ICON)) as string;
   const colorIdx = hit && hit.c != null ? hit.c : null;
@@ -135,8 +135,8 @@ export function resolveKeyDisplay(raw: KeyDisplayInput, env: Env): ResolvedKeyDi
   const bgFromLook = asHex(bgIdx) ?? (bgIdx ? KEY_BGS[bgIdx as number] : undefined);
   const backgroundColor = bgFromLook ?? raw.backgroundColor ?? '';
 
-  // En la web el título visible es label || textTop || textBottom; aquí se
-  // interpolan los tres (la web solo interpola label: esto es superconjunto).
+  // On the web the visible title is label || textTop || textBottom; here all three
+  // are interpolated (the web only interpolates label: this is a superset).
   const label = interp(hit?.t || raw.label || '', env);
   const textTop = interp(typeof hit?.tt === 'string' ? hit.tt : (raw.textTop || ''), env);
   const textBottom = interp(typeof hit?.tb === 'string' ? hit.tb : (raw.textBottom || ''), env);
@@ -164,7 +164,7 @@ export function resolveKeyDisplay(raw: KeyDisplayInput, env: Env): ResolvedKeyDi
   };
 }
 
-/** Firma compacta para detectar cambios y evitar repintados inútiles. */
+/** Compact signature to detect changes and avoid useless repaints. */
 export function resolvedSignature(eff: ResolvedKeyDisplay): string {
   return JSON.stringify([
     eff.label, eff.textTop, eff.textBottom, eff.icon, eff.iconImage,
@@ -181,18 +181,18 @@ function displayTextOf(raw: KeyDisplayInput): string {
 }
 
 /**
- * ¿La tecla necesita re-render periódico (1 s)? Condiciones o textos con
- * incorporadas de tiempo/perfil/pagina, cualquier plantilla `{{var}}`
- * (p. ej. `{{glucose}}` publicado por http.api-poll/http.http: sin looks
- * el título también debe seguir a la variable en vivo). pc-vitals va por
- * su propio polling de métricas (no entra aquí).
+ * Does the key need periodic re-rendering (1 s)? Conditions or texts with
+ * built-ins for time/perfil/pagina, any `{{var}}` template
+ * (e.g. `{{glucose}}` published by http.api-poll/http.http: without looks
+ * the title must also follow the live variable). pc-vitals goes through
+ * its own metrics polling (not covered here).
  */
 export function displayNeedsLiveUpdate(raw: KeyDisplayInput): boolean {
   try {
     const text = displayTextOf(raw);
     if (TIME_RE.test(text) || SCOPE_RE.test(text)) return true;
     if (text.includes('{{')) return true;
-    // Un look con condición (aunque sea estática) puede cambiar por vars.
+    // A look with a condition (even a static one) can change via vars.
     return (raw?.looks ?? []).some((l) => !!l?.cond);
   } catch {
     return false;

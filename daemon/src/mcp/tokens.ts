@@ -1,13 +1,13 @@
 /**
- * Tokens de acceso para el servidor MCP de BunDeck.
+ * Access tokens for BunDeck's MCP server.
  *
- * Se guardan en settings (`mcp.tokens`) como JSON: solo el hash SHA-256
- * del secreto, nunca el secreto. El secreto (`bdmcp_...`) se muestra UNA
- * vez al crearlo. Los tokens legacy (`ldmcp_...`) se siguen aceptando
- * indefinidamente (solo cambia la generación nueva).
+ * Stored in settings (`mcp.tokens`) as JSON: only the SHA-256 hash
+ * of the secret, never the secret itself. The secret (`bdmcp_...`) is shown ONCE
+ * when created. Legacy tokens (`ldmcp_...`) continue to be accepted
+ * indefinitely (only new generation changes).
  *
- * Cada token lleva `scopes` (permisos marcables en Ajustes → MCP).
- * Vacío/ausente = acceso total (admin, también para tokens legacy).
+ * Each token carries `scopes` (permissions selectable in Settings → MCP).
+ * Empty/absent = full access (admin, also for legacy tokens).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseService } from '../db';
@@ -20,9 +20,9 @@ const LEGACY_TOKEN_PREFIX = 'ldmcp_';
 export interface McpTokenRecord {
   id: string;
   name: string;
-  prefix: string; // primeros chars del secreto, para identificarlo
-  hash: string; // sha256(hex) del secreto completo
-  scopes: string[]; // permisos concedidos ([] = legacy → admin)
+  prefix: string; // first chars of the secret, to identify it
+  hash: string; // sha256(hex) of the full secret
+  scopes: string[]; // granted permissions ([] = legacy → admin)
   createdAt: number;
   lastUsedAt: number | null;
 }
@@ -46,7 +46,7 @@ export function listMcpTokens(db: DatabaseService): Omit<McpTokenRecord, 'hash'>
   return readAll(db).map(({ hash, ...pub }) => pub);
 }
 
-/** Crea un token y devuelve el registro público + el secreto (una sola vez). */
+/** Creates a token and returns the public record + the secret (once only). */
 export function createMcpToken(
   db: DatabaseService,
   name: string,
@@ -70,7 +70,7 @@ export function createMcpToken(
   return { record: pub, secret };
 }
 
-/** Edita nombre y/o scopes de un token. Devuelve el registro o null. */
+/** Edits a token's name and/or scopes. Returns the record or null. */
 export function updateMcpToken(
   db: DatabaseService,
   id: string,
@@ -99,7 +99,7 @@ export function revokeMcpToken(db: DatabaseService, id: string): boolean {
   return true;
 }
 
-/** Verifica un secreto Bearer. Acepta `bdmcp_` nuevo y `ldmcp_` legacy. Devuelve el token si es válido. */
+/** Verifies a Bearer secret. Accepts new `bdmcp_` and legacy `ldmcp_`. Returns the token if valid. */
 export function verifyMcpToken(db: DatabaseService, secret: string | null | undefined): McpTokenRecord | null {
   if (!secret || (!secret.startsWith(TOKEN_PREFIX) && !secret.startsWith(LEGACY_TOKEN_PREFIX))) return null;
   const hash = createHash('sha256').update(secret).digest('hex');
@@ -112,7 +112,7 @@ export function verifyMcpToken(db: DatabaseService, secret: string | null | unde
   return found;
 }
 
-/** Extrae el Bearer de la cabecera Authorization. */
+/** Extracts the Bearer token from the Authorization header. */
 export function bearerFromHeaders(req: Request): string | null {
   const h = req.headers.get('authorization') ?? '';
   const m = /^Bearer\s+(.+)$/i.exec(h.trim());

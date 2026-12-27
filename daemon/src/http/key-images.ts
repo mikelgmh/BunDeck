@@ -1,13 +1,13 @@
 /**
- * Subida de imágenes de tecla (`POST /api/v1/assets`).
+ * Key image upload (`POST /api/v1/assets`).
  *
- * - Límite 8 MB; tipos: PNG, JPEG, WebP, GIF, SVG.
- * - PNG/JPEG/WebP se normalizan con `Bun.Image` (Bun 1.3.14+): encaje
- *   dentro de 512 px sin ampliar y salida PNG — "siempre el formato correcto".
- * - GIF (animados incluidos) y SVG se guardan tal cual para no romper
- *   la animación ni la vectorialidad.
- * - El fichero vive en `<data>/assets/key-<uuid>.<ext>` y se sirve en
- *   `/assets/<fichero>` (ver `http/static.ts`); en BD solo metadatos.
+ * - 8 MB limit; types: PNG, JPEG, WebP, GIF, SVG.
+ * - PNG/JPEG/WebP are normalized with `Bun.Image` (Bun 1.3.14+): fit
+ *   within 512 px without upscaling and PNG output — "always the right format".
+ * - GIF (animated included) and SVG are stored as-is so as not to break
+ *   the animation or vector nature.
+ * - The file lives at `<data>/assets/key-<uuid>.<ext>` and is served at
+ *   `/assets/<file>` (see `http/static.ts`); only metadata in DB.
  */
 import path from 'path';
 import { getDataDir } from '../paths';
@@ -16,7 +16,7 @@ import { jsonResponse } from '../api/http-helpers';
 export const KEY_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export const KEY_IMAGE_MAX_DIM = 512;
 
-/** ext → mime aceptado (ext en minúsculas, sin punto). */
+/** ext → accepted mime (ext in lowercase, no dot). */
 export const KEY_IMAGE_TYPES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -26,7 +26,7 @@ export const KEY_IMAGE_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
 };
 
-/** Aliases que ponen algunos navegadores/SO (p. ej. image/jpg en Windows). */
+/** Aliases that some browsers/OSes use (e.g. image/jpg on Windows). */
 const MIME_ALIASES: Record<string, string[]> = {
   png: ['image/png', 'image/x-png'],
   jpg: ['image/jpeg', 'image/jpg', 'image/pjpeg'],
@@ -45,8 +45,8 @@ export interface ClassifiedUpload {
 }
 
 /**
- * Valida nombre/mime/tamaño. Devuelve la clasificación o un mensaje de error.
- * Pura y unit-testeable (sin FS ni BD).
+ * Validates name/mime/size. Returns the classification or an error message.
+ * Pure and unit-testable (no FS or DB).
  */
 export function classifyKeyImageUpload(
   filename: unknown,
@@ -62,8 +62,8 @@ export function classifyKeyImageUpload(
   const expected = KEY_IMAGE_TYPES[ext];
   if (!expected) return { error: 'Formato no válido (PNG, JPG, WebP, GIF o SVG).' };
 
-  // El mime del navegador debe acompañar a la extensión (evita .exe renombrados).
-  // Se permite vacío (curl) y aliases conocidos (image/jpg en Windows, …).
+  // The browser mime must match the extension (avoids renamed .exe files).
+  // Empty is allowed (curl) and known aliases (image/jpg on Windows, …).
   const mt = typeof mime === 'string' ? mime.toLowerCase().split(';')[0].trim() : '';
   if (mt && !(MIME_ALIASES[ext] ?? []).includes(mt)) {
     return { error: 'Formato no válido (PNG, JPG, WebP, GIF o SVG).' };
@@ -82,8 +82,8 @@ export interface NormalizedImage {
 }
 
 /**
- * Normaliza un raster (PNG/JPEG/WebP) a PNG encajado en 512 px.
- * Lanza si `Bun.Image` no está disponible o el contenido no es imagen.
+ * Normalizes a raster (PNG/JPEG/WebP) to PNG fitted within 512 px.
+ * Throws if `Bun.Image` is unavailable or the content is not an image.
  */
 export async function normalizeKeyImage(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage> {
   const BImage = (Bun as any)?.Image;
@@ -117,7 +117,7 @@ export async function normalizeKeyImage(input: Uint8Array | ArrayBuffer): Promis
   }
 }
 
-/** Nombre seguro dentro de assets: un solo segmento, sin `..` ni separadores. */
+/** Safe name inside assets: a single segment, no `..` or separators. */
 export function safeAssetName(rel: unknown): string | null {
   if (typeof rel !== 'string' || !rel) return null;
   const base = rel.trim();
@@ -132,8 +132,8 @@ interface AssetsDb {
 }
 
 /**
- * `POST /api/v1/assets` con `multipart/form-data` (`file`).
- * Responde `{ ok, url, name, size, width, height, format, animated }`.
+ * `POST /api/v1/assets` with `multipart/form-data` (`file`).
+ * Responds `{ ok, url, name, size, width, height, format, animated }`.
  */
 export async function handleKeyImageUpload(
   req: Request,
@@ -180,7 +180,7 @@ export async function handleKeyImageUpload(
         width = meta?.width ?? 0;
         height = meta?.height ?? 0;
       } catch {
-        /* dimensiones opcionales */
+        /* optional dimensions */
       }
     }
   }
@@ -202,7 +202,7 @@ export async function handleKeyImageUpload(
     const hash = typeof (Bun as any)?.hash === 'function' ? String((Bun as any).hash(finalBytes)) : id;
     db.createAsset({ id, path: name, hash, size: finalBytes.byteLength, created_at: Date.now() });
   } catch {
-    /* metadatos best-effort: el fichero ya está servido por /assets */
+    /* best-effort metadata: the file is already served via /assets */
   }
 
   const headers: Record<string, string> = {};
@@ -221,7 +221,7 @@ export async function handleKeyImageUpload(
   );
 }
 
-/** `DELETE /api/v1/assets` con JSON `{ url }`. Best-effort, siempre 200 si el nombre es válido. */
+/** `DELETE /api/v1/assets` with JSON `{ url }`. Best-effort, always 200 if the name is valid. */
 export async function handleKeyImageDelete(
   req: Request,
   dataDir?: string
@@ -239,7 +239,7 @@ export async function handleKeyImageDelete(
     const { unlink } = await import('node:fs/promises');
     await unlink(path.join(dataDir ?? path.join(getDataDir(), 'assets'), name));
   } catch {
-    /* ya no existe: igualmente ok */
+    /* no longer exists: still ok */
   }
   return jsonResponse({ ok: true }, 200);
 }

@@ -1,10 +1,10 @@
 /**
- * Flujos disparados por eventos (variable-changed, timer, integration,
+ * Event-triggered flows (variable-changed, timer, integration,
  * calendar, media, client-connected).
  *
- * Un flujo = { id, on: { event, var?, equals?, contains? }, actions: [...] }.
- * Se ejecutan en el ActionRunner en secuencia. Persisten en el setting
- * `automation.flows` (JSON) para sobrevivir reinicios.
+ * A flow = { id, on: { event, var?, equals?, contains? }, actions: [...] }.
+ * They run sequentially in the ActionRunner. They persist in the setting
+ * `automation.flows` (JSON) to survive restarts.
  */
 
 import { DatabaseService } from '../db';
@@ -12,13 +12,13 @@ import type { ActionDescriptor } from '../action-runner';
 import { getEventBus, type EventBus } from '../events/bus';
 
 export interface FlowTrigger {
-  /** Canal del bus: variable-changed | integration | timer | calendar | media | client-connected */
+  /** Bus channel: variable-changed | integration | timer | calendar | media | client-connected */
   event: string;
-  /** Solo variable-changed: nombre de la variable. */
+  /** Only variable-changed: name of the variable. */
   var?: string;
-  /** Solo variable-changed: dispara si el nuevo valor === equals. */
+  /** Only variable-changed: triggers if the new value === equals. */
   equals?: unknown;
-  /** Solo flows de integración: entity que debe coincidir. */
+  /** Integration flows only: entity that must match. */
   entity?: string;
 }
 
@@ -51,7 +51,7 @@ export class FlowEngine {
     this.runner = runner;
   }
 
-  /** Enganche completo para server.ts: BD + runner, carga y suscribe. */
+  /** Full wiring for server.ts: DB + runner, load and subscribe. */
   attach(db: DatabaseService, runner: RunnerLike): Flow[] {
     this.db = db;
     this.runner = runner;
@@ -59,7 +59,7 @@ export class FlowEngine {
     return this.load();
   }
 
-  // ---- Persistencia (setting automation.flows) ----
+  // ---- Persistence (setting automation.flows) ----
 
   load(): Flow[] {
     this.flows.clear();
@@ -75,14 +75,14 @@ export class FlowEngine {
           }
         }
       }
-    } catch { /* setting corrupto: se empieza vacío */ }
+    } catch { /* corrupted setting: start empty */ }
     return this.list();
   }
 
   save(): void {
     try {
       this.db?.setSetting(SETTING_KEY, JSON.stringify([...this.flows.values()]));
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
   list(): Flow[] {
@@ -110,7 +110,7 @@ export class FlowEngine {
     this.save();
   }
 
-  // ---- Suscripción al bus ----
+  // ---- Bus subscription ----
 
   start(): void {
     if (this.started) return;

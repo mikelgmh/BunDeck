@@ -1,16 +1,16 @@
 /**
- * Catálogo de permisos (scopes) para los tokens del servidor MCP.
+ * Permission catalog (scopes) for MCP server tokens.
  *
- * Cada tool del MCP declara el scope que requiere (ver server.ts).
- * Al crear un token se puede marcar cualquier subconjunto; vacío u
- * omitido = acceso total (admin). Los tokens antiguos sin `scopes`
- * se tratan como admin por compatibilidad.
+ * Each MCP tool declares the scope it requires (see server.ts).
+ * When creating a token, any subset can be selected; empty or
+ * omitted = full access (admin). Legacy tokens without `scopes`
+ * are treated as admin for compatibility.
  */
 
 export interface McpScopeDef {
-  /** p.ej. "buttons.write" */
+  /** e.g. "buttons.write" */
   id: string;
-  /** grupo para la UI: profiles | pages | buttons | actions | plugins | system */
+  /** group for the UI: profiles | pages | buttons | actions | plugins | system */
   group: string;
 }
 
@@ -30,8 +30,8 @@ export const MCP_SCOPES: McpScopeDef[] = [
   { id: 'settings.read', group: 'system' },
   { id: 'settings.write', group: 'system' },
   { id: 'logs.read', group: 'system' },
-  // Nuevas entidades controlables por MCP (grupos propios; los
-  // anteriores se mantienen intactos para no romper tokens/roles).
+  // New entities controllable via MCP (their own groups; the
+  // previous ones are kept intact so as not to break tokens/roles).
   { id: 'widgets.read', group: 'widgets' },
   { id: 'widgets.write', group: 'widgets' },
   { id: 'flows.read', group: 'flows' },
@@ -40,23 +40,23 @@ export const MCP_SCOPES: McpScopeDef[] = [
   { id: 'automations.write', group: 'automations' },
   { id: 'variables.read', group: 'variables' },
   { id: 'variables.write', group: 'variables' },
-  // Batch atómico + historial/undo propios (grupo system).
+  // Atomic batch + dedicated history/undo (system group).
   { id: 'batch.write', group: 'system' },
   { id: 'history.read', group: 'system' },
   { id: 'history.write', group: 'system' },
-  // Webhooks LAN, registros por pulsación y atajos globales.
+  // LAN webhooks, press logs and global shortcuts.
   { id: 'webhooks.read', group: 'webhooks' },
   { id: 'webhooks.write', group: 'webhooks' },
   { id: 'presslogs.read', group: 'presslogs' },
   { id: 'presslogs.write', group: 'presslogs' },
   { id: 'shortcuts.read', group: 'shortcuts' },
   { id: 'shortcuts.write', group: 'shortcuts' },
-  // Dispositivos lógicos, asignaciones y sesiones (grupos propios).
+  // Logical devices, assignments and sessions (their own groups).
   { id: 'devices.read', group: 'devices' },
   { id: 'devices.write', group: 'devices' },
   { id: 'sessions.read', group: 'sessions' },
   { id: 'sessions.write', group: 'sessions' },
-  // Backups, assets y sistema (grupos propios).
+  // Backups, assets and system (their own groups).
   { id: 'backups.read', group: 'backups' },
   { id: 'backups.write', group: 'backups' },
   { id: 'assets.read', group: 'assets' },
@@ -65,14 +65,14 @@ export const MCP_SCOPES: McpScopeDef[] = [
   { id: 'system.write', group: 'system' },
 ];
 
-/** Todos los ids de scope (acceso total). */
+/** All scope ids (full access). */
 export const ALL_SCOPE_IDS: string[] = MCP_SCOPES.map((s) => s.id);
 
 const KNOWN = new Set(ALL_SCOPE_IDS);
 
 /**
- * Normaliza los scopes pedidos al crear/editar un token.
- * undefined/null/[] = todos (admin). Lanza si hay ids desconocidos.
+ * Normalizes the scopes requested when creating/editing a token.
+ * undefined/null/[] = all (admin). Throws if there are unknown ids.
  */
 export function normalizeScopes(input: unknown): string[] {
   if (input === undefined || input === null) return [...ALL_SCOPE_IDS];
@@ -88,12 +88,12 @@ export function normalizeScopes(input: unknown): string[] {
   return out;
 }
 
-/** ¿Concede este token el scope pedido? (tokens legacy sin scopes = admin) */
+/** Does this token grant the requested scope? (legacy tokens without scopes = admin) */
 export function hasScope(
   auth: { scopes?: string[] | null } | null | undefined,
   scope: string
 ): boolean {
-  if (!auth) return true; // llamadas internas / tests sin auth
+  if (!auth) return true; // internal calls / tests without auth
   if (!auth.scopes || auth.scopes.length === 0) return true; // legacy = admin
   return auth.scopes.includes(scope);
 }

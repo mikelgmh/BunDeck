@@ -1,47 +1,47 @@
 /**
- * Relay público de BunDeck.
+ * BunDeck public relay.
  *
- * Por defecto todos los daemons usan el relay público
- * (`wss://relay.bundeck.app`) sin necesidad de configurar nada:
- * el emparejamiento entre equipos y la UI remota funcionan nada más
- * arrancar. Para usar un relay propio (o desactivarlo):
+ * By default all daemons use the public relay
+ * (`wss://relay.bundeck.app`) with no need to configure anything:
+ * pairing between devices and the remote UI work as soon as it
+ * starts. To use your own relay (or disable it):
  *
- * - `RELAY_URL` env o setting `remote.relay.url` → relay propio.
- * - Setting `remote.relay.url` a centinela ('off'/'none'/'disabled') →
- *   desactivado (`''` efectivo; el resto del módulo remoto sigue
- *   funcionando en local).
- * - Ausencia del setting (o `null`: fila borrada) → relay público
- *   por defecto. Nota: `DatabaseService.getSetting` coacciona '' a
- *   `null`, así que '' nunca desactiva: se trata como ausente.
- * - `RELAY_TOKEN` env o setting `remote.relay.token` → secreto compartido
- *   si el relay lo exige (el público no pide).
+ * - `RELAY_URL` env or setting `remote.relay.url` → own relay.
+ * - Setting `remote.relay.url` to a sentinel ('off'/'none'/'disabled') →
+ *   disabled (effective `''`; the rest of the remote module keeps
+ *   working locally).
+ * - Missing setting (or `null`: deleted row) → public relay
+ *   by default. Note: `DatabaseService.getSetting` coerces '' to
+ *   `null`, so '' never disables: it is treated as missing.
+ * - `RELAY_TOKEN` env or setting `remote.relay.token` → shared secret
+ *   if the relay requires it (the public one does not).
  */
 
 export const DEFAULT_PUBLIC_RELAY_URL = 'wss://relay.bundeck.app';
 
-/** Clave del setting que configura la URL del relay. */
+/** Key of the setting that configures the relay URL. */
 export const RELAY_URL_KEY = 'remote.relay.url';
 
 export interface RelaySettingsLike {
   getSetting: (key: string) => string | null;
 }
 
-/** Valores del setting `remote.relay.url` que desactivan el relay. */
+/** Values of the `remote.relay.url` setting that disable the relay. */
 const DISABLED_VALUES = new Set(['off', 'none', 'disabled']);
 
-/** `true` si el valor (setting o cuerpo del PUT) significa "relay apagado". */
+/** `true` if the value (setting or PUT body) means "relay off". */
 export function isRelayDisabledValue(value: string | null | undefined): boolean {
   if (value == null) return false;
   return DISABLED_VALUES.has(String(value).trim().toLowerCase());
 }
 
 /**
- * Normaliza una URL de relay a su forma canónica `ws(s)://`.
- * - Acepta `ws://` / `wss://` tal cual.
- * - Acepta `http://` / `https://` solo para normalizar a `ws://` / `wss://`.
- * - Acepta los centinelas `off` / `none` / `disabled` (devuelve el
- *   centinela en minúsculas).
- * - Devuelve `null` si es inválida (incluida `''`).
+ * Normalizes a relay URL to its canonical `ws(s)://` form.
+ * - Accepts `ws://` / `wss://` as-is.
+ * - Accepts `http://` / `https://` only to normalize them to `ws://` / `wss://`.
+ * - Accepts the `off` / `none` / `disabled` sentinels (returns the
+ *   sentinel lowercased).
+ * - Returns `null` if it is invalid (including `''`).
  */
 export function normalizeRelayUrl(input: string): string | null {
   const raw = String(input ?? '').trim();
@@ -69,8 +69,8 @@ export function normalizeRelayUrl(input: string): string | null {
 }
 
 /**
- * `true` si el valor es asignable al setting (centinela o URL
- * ws(s)/http(s) normalizable). `''`, `null` y otros esquemas → `false`.
+ * `true` if the value is assignable to the setting (sentinel or normalizable
+ * ws(s)/http(s) URL). `''`, `null` and other schemes → `false`.
  */
 export function isValidRelayUrl(input: string | null | undefined): boolean {
   if (input == null) return false;
@@ -78,24 +78,24 @@ export function isValidRelayUrl(input: string | null | undefined): boolean {
   return normalizeRelayUrl(input) !== null;
 }
 
-/** URL efectiva: env > settings > relay público por defecto. */
+/** Effective URL: env > settings > default public relay. */
 export function resolveRelayUrl(db: RelaySettingsLike): string {
   const raw = process.env.RELAY_URL ?? db.getSetting(RELAY_URL_KEY) ?? DEFAULT_PUBLIC_RELAY_URL;
-  // Nota: DatabaseService.getSetting coacciona '' a null, así que el
-  // apagado explícito usa centinela ('off'/'none'/'disabled').
+  // Note: DatabaseService.getSetting coerces '' to null, so
+  // explicit off uses a sentinel ('off'/'none'/'disabled').
   if (DISABLED_VALUES.has(raw.trim().toLowerCase())) return '';
   return raw;
 }
 
-/** Token efectivo (puede ser '' en relays públicos). */
+/** Effective token (may be '' on public relays). */
 export function resolveRelayToken(db: RelaySettingsLike): string {
   return process.env.RELAY_TOKEN ?? db.getSetting('remote.relay.token') ?? '';
 }
 
-/** Clave del setting que guarda el device-token del relay (SECRETO). */
+/** Key of the setting that stores the relay device-token (SECRET). */
 export const DEVICE_TOKEN_KEY = 'remote.relay.deviceToken';
 
-/** Device-token efectivo ('' si el equipo aún no está vinculado). */
+/** Effective device-token ('' if the device is not linked yet). */
 export function resolveDeviceToken(db: RelaySettingsLike): string {
   try {
     return db.getSetting(DEVICE_TOKEN_KEY) ?? '';
@@ -105,20 +105,20 @@ export function resolveDeviceToken(db: RelaySettingsLike): string {
 }
 
 /**
- * Provision para `POST /api/device-claim`: env `RELAY_PROVISION_TOKEN` en
- * runtime, o valor horneado en el binario (`--define
- * process.env.BUNDECK_RELAY_PROVISION_TOKEN=...`, vacío en dev).
- * NUNCA se persiste en settings ni se expone por REST/WS/logs.
+ * Provision for `POST /api/device-claim`: env `RELAY_PROVISION_TOKEN` at
+ * runtime, or value baked into the binary (`--define
+ * process.env.BUNDECK_RELAY_PROVISION_TOKEN=...`, empty in dev).
+ * NEVER persisted in settings or exposed via REST/WS/logs.
  */
 export function resolveProvisionToken(): string {
   return process.env.RELAY_PROVISION_TOKEN ?? process.env.BUNDECK_RELAY_PROVISION_TOKEN ?? '';
 }
 
 /**
- * Claves de settings con secretos del relay: NUNCA exponer por REST/WS ni
- * meter en logs/broadcasts. NOTA: `GET /api/v1/settings` (api/system.ts,
- * fuera del alcance de este módulo) vuelca settings sin redactar: no guardar
- * ahí nada sensible es responsabilidad del llamante; aquí se redacta en
+ * Settings keys with relay secrets: NEVER expose via REST/WS or put
+ * them in logs/broadcasts. NOTE: `GET /api/v1/settings` (api/system.ts,
+ * outside this module's scope) dumps settings unredacted: not storing
+ * anything sensitive there is the caller's responsibility; here it is redacted in
  * `api/remote.ts`.
  */
 export const RELAY_SECRET_SETTING_KEYS: ReadonlySet<string> = new Set([
@@ -127,15 +127,15 @@ export const RELAY_SECRET_SETTING_KEYS: ReadonlySet<string> = new Set([
   'remote.relay.signPriv',
 ]);
 
-/** `true` si la clave es un secreto del relay (no serializable). */
+/** `true` if the key is a relay secret (not serializable). */
 export function isRelaySecretSetting(key: string): boolean {
   return RELAY_SECRET_SETTING_KEYS.has(String(key ?? ''));
 }
 
 /**
- * Origen `http(s)://` del relay a partir de su URL `ws(s)://`
- * (para `/api/caps` y `/api/device-*`). Devuelve `null` si no es
- * una URL de relay válida.
+ * `http(s)://` origin of the relay from its `ws(s)://` URL
+ * (for `/api/caps` and `/api/device-*`). Returns `null` if it is not
+ * a valid relay URL.
  */
 export function relayHttpOrigin(wsUrl: string): string | null {
   try {
@@ -150,9 +150,9 @@ export function relayHttpOrigin(wsUrl: string): string | null {
 }
 
 /**
- * Añade `?token=` a la URL del WS cuando hay token configurado.
- * El relay lo acepta por query, `Authorization: Bearer` o `x-relay-token`;
- * para WS en el navegador/Bun lo simple y compatible es la query.
+ * Adds `?token=` to the WS URL when a token is configured.
+ * The relay accepts it via query, `Authorization: Bearer` or `x-relay-token`;
+ * for WS in the browser/Bun the simple, compatible option is the query.
  */
 export function withRelayToken(url: string, token: string): string {
   if (!token) return url;

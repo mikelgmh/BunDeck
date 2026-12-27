@@ -1,12 +1,12 @@
 /**
- * Intérprete de expresiones de reglas y variables (sin eval).
- * Réplica servidor de `web/src/composables/useExpressions.ts`: misma
- * sintaxis y mismas funciones. Cambios aquí deben reflejarse allí y viceversa.
+ * Interpreter for rule and variable expressions (no eval).
+ * Server replica of `web/src/composables/useExpressions.ts`: same
+ * syntax and same functions. Changes here must be reflected there and vice versa.
  *
- * Operadores: + - * / % · == != < > <= >= · y/o/no (o && || !) · cond ? a : b
- * Funciones: abs min max round floor ceil aleatorio(n) longitud mayus minus
- *            contiene texto numero. Incorporadas: hora minuto segundo dia
- *            perfil pagina. En textos: {{variable}}.
+ * Operators: + - * / % · == != < > <= >= · y/o/no (or && || !) · cond ? a : b
+ * Functions: abs min max round floor ceil aleatorio(n) longitud mayus minus
+ *            contiene texto numero. Built-in: hora minuto segundo dia
+ *            perfil pagina. In texts: {{variable}}.
  */
 
 export const IDRE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
@@ -162,7 +162,7 @@ export const evb = (src: string, E: Env): boolean => {
   try { return !!ev(src, E); } catch { return false; }
 };
 
-/** Interpola {{expresion}} en textos (igual que el cliente). */
+/** Interpolates {{expresion}} in texts (same as the client). */
 export const intp = (str: string, E: Env): string =>
   String(str ?? '').replace(/\{\{([^}]+)\}\}/g, (_m, x) => {
     try {
@@ -178,7 +178,7 @@ export function baseEnv(vars: Array<{ n: string; v: any }>, perfil = '', pagina 
   return { ...e, hora: d.getHours(), minuto: d.getMinutes(), segundo: d.getSeconds(), dia: (d.getDay() + 6) % 7 + 1, perfil, pagina };
 }
 
-/** Nombres de variables usadas en un texto JSON. */
+/** Names of variables used in a JSON text. */
 export function usedVarNames(text: string, names: string[]): string[] {
   return names.filter((n) => {
     try {
@@ -187,7 +187,7 @@ export function usedVarNames(text: string, names: string[]): string[] {
   });
 }
 
-/** Resuelve un número que puede venir como literal o expresión {{...}}/texto. */
+/** Resolves a number that may come as a literal or a {{...}} expression/text. */
 export function resolveNum(v: unknown, E: Env, fallback: number): number {
   try {
     if (typeof v === 'number' && Number.isFinite(v)) return v;

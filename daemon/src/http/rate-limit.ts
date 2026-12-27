@@ -1,10 +1,10 @@
 /**
- * RateLimiter de ventana deslizante (en memoria, por clave).
+ * Sliding-window RateLimiter (in memory, per key).
  *
- * Espejo del `RateLimiter` del relay (`relay/src/ratelimit.ts`): misma
- * semántica para que ambos lados limiten igual (defecto 60/min). Aquí se
- * usa para el canje de invitaciones LAN (`POST /remote/lan-redeem`) y los
- * intentos de acceso sin invitación: evita escaneos/brute-force del código.
+ * Mirror of the relay's `RateLimiter` (`relay/src/ratelimit.ts`): same
+ * semantics so both sides limit the same way (default 60/min). Here it is
+ * used for LAN invitation redeem (`POST /remote/lan-redeem`) and
+ * access attempts with no invitation: prevents scans/brute-force of the code.
  */
 export class RateLimiter {
   private hits = new Map<string, number[]>();
@@ -27,12 +27,12 @@ export class RateLimiter {
     return true;
   }
 
-  /** Para tests: olvida una clave. */
+  /** For tests: forgets a key. */
   reset(key: string): void {
     this.hits.delete(key);
   }
 
-  /** Para tests: olvida todas las claves. */
+  /** For tests: forgets all keys. */
   clear(): void {
     this.hits.clear();
   }

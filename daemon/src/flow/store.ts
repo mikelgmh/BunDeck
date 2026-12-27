@@ -1,11 +1,11 @@
 /**
- * Persistencia de flujos/automatizaciones/variables/ejecuciones.
+ * Persistence of flows/automations/variables/runs.
  *
- * Usa los métodos de `DatabaseService` (tablas `flow_scripts`,
- * `flow_automations`, `flow_vars`, `flow_runs` creadas por la migración 6)
- * cuando existen.
- * Si el servicio no los expone (p. ej. mocks de tests antiguos), cae a un
- * almacenamiento en memoria para no romper nada.
+ * Uses the `DatabaseService` methods (tables `flow_scripts`,
+ * `flow_automations`, `flow_vars`, `flow_runs` created by migration 6)
+ * when they exist.
+ * If the service does not expose them (e.g. old test mocks), falls back to
+ * in-memory storage so nothing breaks.
  */
 import type { Automation, FlowRun, FlowRunStatus, FlowScript, FlowVar } from './types';
 
@@ -38,7 +38,7 @@ function asAdapter(db: any): FlowStoreAdapter | null {
   if (!db || typeof db !== 'object') return null;
   for (const m of FLOW_METHODS) {
     const fn = (db as any)[m];
-    // Los mocks de bun:test son funciones; también valen si devuelven valores.
+    // bun:test mocks are functions; they also work if they return values.
     if (typeof fn !== 'function') return null;
   }
   return db as FlowStoreAdapter;
@@ -72,7 +72,7 @@ class MemoryAdapter implements FlowStoreAdapter {
 
 export class FlowStore {
   private adapter: FlowStoreAdapter;
-  /** true si hay persistencia real (SQLite); false si es memoria. */
+  /** true if there is real persistence (SQLite); false if in memory. */
   readonly persistent: boolean;
 
   constructor(db?: any) {
@@ -81,7 +81,7 @@ export class FlowStore {
       adapter = asAdapter(db);
     } else {
       try {
-        // Import perezoso para no romper los tests que mockean '../db'.
+        // Lazy import so as not to break tests that mock '../db'.
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { DatabaseService } = require('../db') as any;
         adapter = asAdapter(new DatabaseService());
@@ -93,7 +93,7 @@ export class FlowStore {
     this.persistent = !(this.adapter instanceof MemoryAdapter);
   }
 
-  /** Marca como `interrupted` las ejecuciones que quedaron `running` (reinicio). */
+  /** Marks as `interrupted` the runs left `running` (restart). */
   markInterruptedRuns(): number {
     let count = 0;
     try {
@@ -103,7 +103,7 @@ export class FlowStore {
           count++;
         }
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     return count;
   }
 
@@ -123,10 +123,10 @@ export class FlowStore {
   deleteVar(name: string): void { this.adapter.deleteFlowVar(name); }
 
   createRun(r: FlowRun): void {
-    try { this.adapter.createFlowRun(r); } catch { /* mejor esfuerzo */ }
+    try { this.adapter.createFlowRun(r); } catch { /* best-effort */ }
   }
   finishRun(id: string, patch: Partial<FlowRun>): void {
-    try { this.adapter.updateFlowRun(id, patch); } catch { /* mejor esfuerzo */ }
+    try { this.adapter.updateFlowRun(id, patch); } catch { /* best-effort */ }
   }
   listRuns(limit = 100): FlowRun[] {
     try { return this.adapter.listFlowRuns(limit); } catch { return []; }

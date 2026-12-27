@@ -1,25 +1,25 @@
 /**
- * Importación de perfiles Stream Deck (Elgato) a BunDeck.
+ * Import of Stream Deck (Elgato) profiles into BunDeck.
  *
- * Entradas:
- * - `.streamDeckProfile` (zip): se descomprime a temp con adm-zip
- *   (igual que `elgato/import.ts`) y se parsea el `manifest.json` raíz
- *   más cada `Profiles/.../Manifest.json`.
- * - Carpeta de perfil detectada (`ProfilesV2/<uuid>`): se lee tal cual,
- *   sin escribir nunca en las carpetas de Elgato.
+ * Inputs:
+ * - `.streamDeckProfile` (zip): unzipped to temp with adm-zip
+ *   (same as `elgato/import.ts`) and the root `manifest.json` is parsed
+ *   plus each `Profiles/.../Manifest.json`.
+ * - Detected profile folder (`ProfilesV2/<uuid>`): read as-is,
+ *   never writing to the Elgato folders.
  *
- * Mapper en 3 cubos (nunca bloquea):
- * - nativo 1:1 (hotkey, abrir app/web, texto, multimedia, navegación a
- *   carpeta, MultiAction) → acciones de plugins integrados.
- * - bridge `x-elgato`: la acción SD pertenece a un plugin Elgato ya
- *   instalado (su UUID coincide con una acción convertida) → se guarda
- *   la referencia con sus settings opacos.
- * - placeholder: resto → botón con título/imagen y una acción `flow.log`
- *   con nota (no hace nada, no rompe nada).
+ * Mapper in 3 buckets (never blocks):
+ * - native 1:1 (hotkey, open app/web, text, multimedia, folder navigation,
+ *   MultiAction) → built-in plugin actions.
+ * - bridge `x-elgato`: the SD action belongs to an already
+ *   installed Elgato plugin (its UUID matches a converted action) → the
+ *   reference is kept with its opaque settings.
+ * - placeholder: the rest → button with title/image and a `flow.log` action
+ *   with a note (does nothing, breaks nothing).
  *
- * Los settings originales viajan opacos (`x-streamdeck.settings` por
- * botón, `x-streamdeck` en el perfil) tal cual —pueden traer tokens— y
- * nunca se vuelcan en warnings ni logs.
+ * The original settings travel opaquely (`x-streamdeck.settings` per
+ * button, `x-streamdeck` on the profile) as-is — they may carry tokens — and
+ * are never dumped into warnings or logs.
  */
 
 import crypto from 'node:crypto';
@@ -32,35 +32,35 @@ import { getAssetsDir } from '../paths';
 export interface SDGrid {
   cols: number;
   rows: number;
-  /** Etiqueta del modelo para la trazabilidad. */
+  /** Model label for traceability. */
   model: string;
-  /** false si el DeviceType era desconocido (se usó 5×3 por defecto). */
+  /** false if the DeviceType was unknown (5×3 used by default). */
   known: boolean;
 }
 
 export interface NormalizedSDAction {
-  /** Clave original ("col,row" o índice). */
+  /** Original key ("col,row" or index). */
   key: string;
   col: number;
   row: number;
-  /** UUID de la acción Elgato (p.ej. com.elgato.…). */
+  /** Elgato action UUID (e.g. com.elgato.…). */
   uuid: string | null;
-  /** Settings opacos de la acción SD. */
+  /** Opaque SD action settings. */
   settings: Record<string, any>;
   title: string | null;
-  /** Imagen SD: data URI o ruta relativa dentro del bundle. */
+  /** SD image: data URI or relative path inside the bundle. */
   image: string | null;
   isFolder: boolean;
-  /** UUID del sub-perfil SD al que apunta (si se detectó). */
+  /** UUID of the SD sub-profile it points to (if detected). */
   folderTarget: string | null;
-  /** Sub-acciones (MultiAction), ya normalizadas. */
+  /** Sub-actions (MultiAction), already normalized. */
   children: NormalizedSDAction[];
 }
 
 export interface NormalizedSDProfile {
-  /** Nombre de la carpeta del perfil (identidad para enlaces de carpeta). */
+  /** Profile folder name (identity for folder links). */
   uuid: string;
-  /** DeviceUUID declarado en el Manifest (puede repetirse; solo informativo). */
+  /** DeviceUUID declared in the Manifest (may repeat; informational only). */
   deviceUuid: string | null;
   name: string;
   deviceType: string | number | null;
@@ -74,7 +74,7 @@ export type MapBucket = 'native' | 'bridge' | 'placeholder';
 export interface MappedAction {
   bucket: MapBucket;
   action: { type: string; parameters: Record<string, any> };
-  /** Nota legible para el placeholder (sin settings opacos). */
+  /** Human-readable note for the placeholder (no opaque settings). */
   note: string | null;
 }
 
@@ -82,7 +82,7 @@ export interface ImportPlanProfile {
   uuid: string;
   name: string;
   grid: SDGrid;
-  /** Posición BunDeck → mapeo (ya resuelto con cols del grid). */
+  /** BunDeck position → mapping (already resolved with the grid cols). */
   buttons: Array<{ position: number; title: string | null; bucket: MapBucket; note: string | null }>;
   counts: { native: number; bridge: number; placeholder: number };
   warnings: string[];
@@ -104,10 +104,10 @@ export interface ImportResult extends ImportPlan {
 export type ImportProgress = (stage: string, done: number, total: number, message: string) => void;
 
 // ---------------------------------------------------------------------------
-// Grid por DeviceType
+// Grid by DeviceType
 // ---------------------------------------------------------------------------
 
-/** DeviceType numérico del SDK (0=clásico …) + nombres de modelo. */
+/** Numeric SDK DeviceType (0=classic …) + model names. */
 export function deviceGridFor(deviceType: string | number | null | undefined): SDGrid {
   const raw = typeof deviceType === 'string' ? deviceType.trim() : deviceType;
   const lower = typeof raw === 'string' ? raw.toLowerCase() : null;
@@ -122,7 +122,7 @@ export function deviceGridFor(deviceType: string | number | null | undefined): S
     }
   }
   if (typeof raw === 'number' && Number.isInteger(raw)) {
-    // Orden del SDK: 0 clásica, 1 Mini, 2 XL, 5 Plus (teclas), 6 Pedal.
+    // SDK order: 0 classic, 1 Mini, 2 XL, 5 Plus (keys), 6 Pedal.
     switch (raw) {
       case 0: return { cols: 5, rows: 3, model: `DeviceType ${raw}`, known: true };
       case 1: return { cols: 3, rows: 2, model: `DeviceType ${raw}`, known: true };
@@ -135,7 +135,7 @@ export function deviceGridFor(deviceType: string | number | null | undefined): S
 }
 
 // ---------------------------------------------------------------------------
-// Normalización tolerante del Manifest SD
+// Tolerant normalization of the SD Manifest
 // ---------------------------------------------------------------------------
 
 const FOLDER_UUID_HINTS = ['openchild', 'open-child', 'gotofolder', 'go-to-folder', 'folder', 'childprofile'];
@@ -143,7 +143,7 @@ const FOLDER_UUID_HINTS = ['openchild', 'open-child', 'gotofolder', 'go-to-folde
 function isFolderAction(uuid: string | null, settings: Record<string, any>): boolean {
   const u = (uuid ?? '').toLowerCase();
   if (u && FOLDER_UUID_HINTS.some((h) => u.includes(h))) return true;
-  // La navegación a carpeta de SD v6 guarda el destino en settings.
+  // SD v6 folder navigation stores the destination in settings.
   for (const [k, v] of Object.entries(settings)) {
     if (typeof v === 'string' && /profileuuid|childuuid|folder|childprofile/i.test(k) && v.trim()) return true;
   }
@@ -194,7 +194,7 @@ function normalizeEntry(entry: any, fallbackKey: string): NormalizedSDAction | n
   const settings = entry.Settings && typeof entry.Settings === 'object' ? entry.Settings
     : entry.settings && typeof entry.settings === 'object' ? entry.settings
     : {};
-  // Coordenadas: clave "col,row", Coordinates {Column,Row}/{column,row} o Controller Keypad.
+  // Coordinates: "col,row" key, Coordinates {Column,Row}/{column,row} or Controller Keypad.
   let col = -1;
   let row = -1;
   const coords = entry.Coordinates ?? entry.coordinates;
@@ -221,7 +221,7 @@ function normalizeEntry(entry: any, fallbackKey: string): NormalizedSDAction | n
   };
 }
 
-/** Acepta Actions como objeto {"col,row": entry} o array con Coordinates. */
+/** Accepts Actions as an object {"col,row": entry} or an array with Coordinates. */
 function normalizeActions(raw: any): NormalizedSDAction[] {
   if (!raw || typeof raw !== 'object') return [];
   const list: NormalizedSDAction[] = [];
@@ -246,7 +246,7 @@ function normalizeActions(raw: any): NormalizedSDAction[] {
   return list;
 }
 
-/** Normaliza un Manifest.json SD (perfil) ya parseado. */
+/** Normalizes an already-parsed SD Manifest.json (profile). */
 export function parseProfileManifest(obj: any, fallbackName: string, folderName: string): NormalizedSDProfile {
   const m = obj && typeof obj === 'object' ? obj : {};
   const name = typeof m.Name === 'string' && m.Name.trim() ? m.Name.trim()
@@ -261,15 +261,15 @@ export function parseProfileManifest(obj: any, fallbackName: string, folderName:
   if (!grid.known) warnings.push(`DeviceType «${String(deviceType ?? 'ausente')}» desconocido: se usa rejilla 5×3`);
   const actions = normalizeActions(m.Actions ?? m.actions);
   if (actions.length === 0) warnings.push('El perfil no trae acciones (Actions vacío o con formato no reconocido)');
-  // La identidad es la carpeta (Profiles/<uuid>/ o ProfilesV2/<uuid>/):
-  // el DeviceUUID declarado puede repetirse entre sub-perfiles.
+  // Identity is the folder (Profiles/<uuid>/ or ProfilesV2/<uuid>/):
+  // the declared DeviceUUID may repeat across sub-profiles.
   return { uuid: folderName, deviceUuid, name, deviceType, grid, actions, warnings };
 }
 
-/** Recolecta los Manifest.json de perfiles dentro de una carpeta extraída o instalada. */
+/** Collects the Manifest.json files of profiles inside an extracted or installed folder. */
 export function collectProfileManifests(rootDir: string): {
   manifests: Array<{ manifestPath: string; folder: string; obj: any }>;
-  /** Nombre del bundle (manifest.json raíz), si lo trae. */
+  /** Bundle name (root manifest.json), if present. */
   rootName: string | null;
 } {
   const found: Array<{ manifestPath: string; folder: string; obj: any }> = [];
@@ -291,7 +291,7 @@ export function collectProfileManifests(rootDir: string): {
       }
     } catch { /* noop */ }
   }
-  // Forma bundle: Profiles/<uuid>/Manifest.json (+ manifest.json raíz informativo).
+  // Bundle shape: Profiles/<uuid>/Manifest.json (+ informational root manifest.json).
   const profilesDir = path.join(rootDir, 'Profiles');
   try {
     if (fs.statSync(profilesDir).isDirectory()) {
@@ -309,8 +309,8 @@ export function collectProfileManifests(rootDir: string): {
         }
       }
     }
-  } catch { /* sin Profiles/: sigue abajo */ }
-  // Forma instalada (ProfilesV2/<uuid>/manifest.json): la propia raíz es el perfil.
+  } catch { /* no Profiles/: continue below */ }
+  // Installed shape (ProfilesV2/<uuid>/manifest.json): the root itself is the profile.
   if (found.length === 0) {
     for (const cand of ['Manifest.json', 'manifest.json']) {
       const p = path.join(rootDir, cand);
@@ -326,13 +326,13 @@ export function collectProfileManifests(rootDir: string): {
       } catch { /* noop */ }
     }
   }
-  // Determinista: orden alfabético por carpeta (el readdir no lo garantiza).
+  // Deterministic: alphabetical order by folder (readdir does not guarantee it).
   found.sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
   return { manifests: found, rootName };
 }
 
 // ---------------------------------------------------------------------------
-// Mapper (3 cubos)
+// Mapper (3 cubes)
 // ---------------------------------------------------------------------------
 
 function strSetting(s: Record<string, any>, ...keys: string[]): string {
@@ -357,9 +357,9 @@ function mediaActionFor(uuid: string): string | null {
 }
 
 /**
- * Mapea una acción SD a una acción BunDeck.
- * `installedElgato`: UUIDs de acciones de plugins Elgato ya convertidos
- * (manifest `x-elgato.originalActions`), para el cubo bridge.
+ * Maps an SD action to a BunDeck action.
+ * `installedElgato`: UUIDs of actions from already-converted Elgato plugins
+ * (manifest `x-elgato.originalActions`), for the bridge bucket.
  */
 export function mapSDAction(
   action: NormalizedSDAction,
@@ -369,7 +369,7 @@ export function mapSDAction(
   const lower = uuid.toLowerCase();
   const s = action.settings;
 
-  // MultiAction → multiaction.run-sequence (recursión limitada a 1 nivel).
+  // MultiAction → multiaction.run-sequence (recursion limited to 1 level).
   if (lower.includes('multiaction')) {
     const steps: Array<{ type: string; parameters: Record<string, any> }> = [];
     let notes = 0;
@@ -396,8 +396,8 @@ export function mapSDAction(
     };
   }
 
-  // Carpetas: se resuelven al importar (page.page con pageId destino).
-  // Aquí se marca como nativa pendiente; el importador rellena pageId.
+  // Folders: resolved on import (page.page with destination pageId).
+  // Here it is marked as pending-native; the importer fills in pageId.
   if (action.isFolder) {
     return {
       bucket: 'native',
@@ -406,7 +406,7 @@ export function mapSDAction(
     };
   }
 
-  // Nativas 1:1 por UUID conocido o por heurística de nombre.
+  // 1:1 natives by known UUID or by name heuristic.
   if (lower.includes('hotkey')) {
     return { bucket: 'native', action: { type: 'hotkey.hotkey', parameters: { keys: strSetting(s, 'hotkey', 'Hotkey', 'keys', 'Keys') } }, note: null };
   }
@@ -433,7 +433,7 @@ export function mapSDAction(
     return { bucket: 'placeholder', action: { type: 'flow.log', parameters: { message: `Cambio de perfil SD «${action.title ?? uuid}»: revísalo a mano` } }, note: `Cambio de perfil SD «${action.title ?? uuid}» (revisar a mano)` };
   }
 
-  // Bridge x-elgato: UUID de acción de un plugin Elgato ya instalado.
+  // Bridge x-elgato: UUID of an action from an already-installed Elgato plugin.
   if (uuid && installedElgato.has(uuid)) {
     const dot = uuid.lastIndexOf('.');
     const pluginId = dot > 0 ? uuid.slice(0, dot) : uuid;
@@ -445,7 +445,7 @@ export function mapSDAction(
     };
   }
 
-  // Resto: placeholder con nota (nunca bloquea).
+  // Rest: placeholder with a note (never blocks).
   const label = action.title ?? uuid ?? 'acción desconocida';
   return {
     bucket: 'placeholder',
@@ -455,7 +455,7 @@ export function mapSDAction(
 }
 
 // ---------------------------------------------------------------------------
-// Plan (dry-run / validate sin tocar la BD)
+// Plan (dry-run / validate without touching the DB)
 // ---------------------------------------------------------------------------
 
 function positionOf(a: NormalizedSDAction, cols: number, index: number): number {
@@ -463,14 +463,14 @@ function positionOf(a: NormalizedSDAction, cols: number, index: number): number 
   return index;
 }
 
-/** Construye el plan de importación desde perfiles ya normalizados. */
+/** Builds the import plan from already-normalized profiles. */
 export function buildImportPlan(
   profiles: NormalizedSDProfile[],
   installedElgato: Set<string> = new Set(),
   opts?: { name?: string | null },
 ): ImportPlan {
   const ordered = [...profiles];
-  // La raíz (nombre del bundle) abre el perfil; el resto cuelga como carpetas.
+  // The root (bundle name) opens the profile; the rest hang as folders.
   if (opts?.name) {
     ordered.sort((a, b) => {
       const am = a.name === opts.name ? 0 : 1;
@@ -493,7 +493,7 @@ export function buildImportPlan(
         warnings.push(`${p.name}: posición duplicada ${position} («${a.title ?? a.uuid ?? a.key}»), se reubica`);
       }
       seen.add(position);
-      // Los encoders/diales (Plus) no tienen equivalente en rejilla.
+      // Encoders/dials (Plus) have no grid equivalent.
       const m = mapSDAction(a, installedElgato);
       pc[m.bucket]++;
       counts[m.bucket]++;
@@ -506,7 +506,7 @@ export function buildImportPlan(
 }
 
 // ---------------------------------------------------------------------------
-// Importación real (siempre perfil nuevo, IDs nuevos, transacción)
+// Real import (always a new profile, new IDs, transaction)
 // ---------------------------------------------------------------------------
 
 function newId(): string {
@@ -517,7 +517,7 @@ function newId(): string {
   }
 }
 
-/** «{Nombre} (importado)» (+2, +3… si colisiona con perfiles existentes). */
+/** «{Name} (importado)» (+2, +3… if it collides with existing profiles). */
 export function uniqueImportedName(db: DatabaseService, base: string): string {
   const clean = base.trim() || 'Stream Deck';
   const existing = new Set(db.getProfiles().map((p) => p.name));
@@ -547,7 +547,7 @@ function storeImageAsset(
       buf = Buffer.from(dataUri[2], 'base64');
     } else if (bundleDir && !/^(https?:)?\/\//i.test(image) && !path.isAbsolute(image)) {
       const abs = path.normalize(path.join(bundleDir, image));
-      if (!abs.startsWith(path.normalize(bundleDir))) return null; // escape: se ignora
+      if (!abs.startsWith(path.normalize(bundleDir))) return null; // escape: ignored
       try {
         if (fs.statSync(abs).isFile() && fs.statSync(abs).size <= MAX_IMAGE_BYTES) {
           buf = fs.readFileSync(abs);
@@ -578,7 +578,7 @@ async function extractZip(zipPath: string, dest: string): Promise<void> {
   let AdmZip: any = null;
   try {
     AdmZip = (await import('adm-zip')).default;
-  } catch { /* fallback abajo */ }
+  } catch { /* fallback below */ }
   if (AdmZip) {
     new AdmZip(zipPath).extractAllTo(dest, true);
     return;
@@ -590,20 +590,20 @@ async function extractZip(zipPath: string, dest: string): Promise<void> {
 }
 
 export interface StreamDeckImportInput {
-  /** Fichero .streamDeckProfile (zip). */
+  /** .streamDeckProfile file (zip). */
   zipPath?: string;
-  /** Carpeta de perfil ya instalada (ProfilesV2/<uuid> o bundle extraído). */
+  /** Already-installed profile folder (ProfilesV2/<uuid> or extracted bundle). */
   profileDir?: string;
-  /** UUID (carpeta) dentro de ProfilesV2 para importar. */
+  /** UUID (folder) inside ProfilesV2 to import. */
   detectedUuid?: string;
   /** Base ProfilesV2 (tests). */
   baseDir?: string;
 }
 
 /**
- * Importa un perfil Stream Deck creando SIEMPRE un perfil nuevo
- * («{Nombre} (importado)») con IDs nuevos. Con `dryRun` solo devuelve
- * el plan sin tocar la BD.
+ * Imports a Stream Deck profile ALWAYS creating a new profile
+ * («{Name} (importado)») with new IDs. With `dryRun` it only returns
+ * the plan without touching the DB.
  */
 export async function importStreamDeckProfile(
   db: DatabaseService,
@@ -646,17 +646,17 @@ export async function importStreamDeckProfile(
     const normalized = manifests.map((m) =>
       parseProfileManifest(m.obj, m.folder, m.folder),
     );
-    // Settings de plugins Elgato instalados → cubo bridge.
+    // Settings of installed Elgato plugins → bridge bucket.
     const installedElgato = new Set<string>();
     try {
       for (const p of db.getPlugins()) {
         const orig = (p.manifest as any)?.['x-elgato']?.originalActions;
         if (Array.isArray(orig)) for (const a of orig) if (typeof a === 'string') installedElgato.add(a);
       }
-    } catch { /* sin plugins: todo a native/placeholder */ }
+    } catch { /* no plugins: everything to native/placeholder */ }
 
     const plan = buildImportPlan(normalized, installedElgato, { name: rootName });
-    // Las páginas siguen el orden del plan (raíz primero).
+    // Pages follow the plan order (root first).
     const order = new Map(plan.profiles.map((p, i) => [p.uuid, i]));
     normalized.sort((a, b) => (order.get(a.uuid) ?? 0) - (order.get(b.uuid) ?? 0));
     prog?.('progress', 3, total, `${plan.counts.buttons} botones (${plan.counts.native} nativos, ${plan.counts.bridge} bridge, ${plan.counts.placeholder} pendientes)`);
@@ -706,7 +706,7 @@ export async function importStreamDeckProfile(
         } as any);
       });
 
-      // Segunda pasada: botones (las carpetas enlazan por pageId ya creado).
+      // Second pass: buttons (folders link by already-created pageId).
       normalized.forEach((sdProfile) => {
         const pageId = pageIdByFolder.get(sdProfile.uuid)!;
         const usedPositions = new Set<number>();
@@ -721,7 +721,7 @@ export async function importStreamDeckProfile(
             m.action = { type: 'page.page', parameters: { pageId: linkedPage } };
             m.bucket = 'native';
           } else if (a.isFolder) {
-            // Carpeta sin destino conocido: sub-página propia.
+            // Folder with no known destination: its own sub-page.
             const folderPageId = newId();
             db.createPage({
               id: folderPageId,

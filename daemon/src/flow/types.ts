@@ -1,18 +1,18 @@
 /**
- * Tipos del motor de flujos persistente (daemon).
+ * Types of the persistent flows engine (daemon).
  *
- * Un flujo es una lista de nodos que el daemon ejecuta sin necesidad de UI.
- * Es la contrapartida servidor de `web/src/composables/useKeyEngine.ts`:
- * ambos deben mantener la misma semántica (ver `flow/migrate.ts`).
+ * A flow is a list of nodes the daemon runs without needing a UI.
+ * It is the server counterpart of `web/src/composables/useKeyEngine.ts`:
+ * both must keep the same semantics (see `flow/migrate.ts`).
  */
 
-/** Pulsación física/lógica que dispara un flujo de botón. */
+/** Physical/logical press that triggers a button flow. */
 export type PressType = 'short' | 'long' | 'double' | 'triple' | 'touch-start' | 'touch-end';
 
-/** Triggers heredados del cliente (KeyInspector/useKeyEngine). */
+/** Triggers inherited from the client (KeyInspector/useKeyEngine). */
 export type LegacyTrigger = 'press' | 'long' | 'load' | 'timer' | 'var';
 
-/** Mapea triggers heredados a PressType de botón. Solo press/long son de botón. */
+/** Maps inherited triggers to button PressType. Only press/long are button ones. */
 export function legacyTriggerToPress(trigger: string): PressType | null {
   if (trigger === 'press' || trigger === 'click') return 'short';
   if (trigger === 'long') return 'long';
@@ -34,13 +34,13 @@ export type FlowNode =
   | { kind: 'script'; scriptId: string; inputs?: Record<string, any>; outputVar?: string }
   | { kind: 'sequence'; nodes: FlowNode[] };
 
-/** Script reutilizable con inputs y variables propias (ámbito local). */
+/** Reusable script with its own inputs and variables (local scope). */
 export interface FlowScript {
   id: string;
   name: string;
-  /** Nombres de inputs aceptados (se inyectan en el ámbito local). */
+  /** Names of accepted inputs (injected into the local scope). */
   inputs?: string[];
-  /** Timeout global del script en ms (por defecto 30000). */
+  /** Global script timeout in ms (default 30000). */
   timeout?: number;
   nodes: FlowNode[];
   created_at: number;
@@ -53,17 +53,17 @@ export type AutomationTrigger =
   | { kind: 'var'; varName: string }
   | { kind: 'load' };
 
-/** Automatización global: se dispara por evento/timer/cambio de variable. */
+/** Global automation: triggered by event/timer/variable change. */
 export interface Automation {
   id: string;
   name: string;
   enabled: boolean;
   trigger: AutomationTrigger;
-  /** Script referenciado (o nodos en línea si no hay scriptId). */
+  /** Referenced script (or inline nodes if there is no scriptId). */
   scriptId?: string;
   nodes?: FlowNode[];
   inputs?: Record<string, any>;
-  /** Alcance opcional: regla de botón sincronizada (load/timer/var por tecla). */
+  /** Optional scope: synced button rule (load/timer/var per key). */
   scope?: { buttonId?: string; pageId?: string; position?: number };
   created_at: number;
   updated_at: number;
@@ -87,7 +87,7 @@ export interface FlowRun {
   error?: string;
 }
 
-/** Contexto de ejecución (compatible con ActionContext existente). */
+/** Execution context (compatible with the existing ActionContext). */
 export interface FlowContext {
   buttonId?: string;
   pageId?: string;
@@ -98,12 +98,12 @@ export interface FlowContext {
   pressType?: PressType;
   trigger?: string;
   source?: string;
-  /** Dial/encoder (item 232): índice, id y gesto continuo de la rotación. */
+  /** Dial/encoder (item 232): index, id and continuous rotation gesture. */
   encoderIndex?: number;
   encoderId?: string;
-  /** Ticks con signo del report de rotación (push: 0). */
+  /** Signed ticks from the rotation report (push: 0). */
   ticks?: number;
-  /** ¿El dial estaba pulsado al girar? (empujar y girar a la vez). */
+  /** Was the dial pressed while turning? (push and turn at the same time). */
   pressed?: boolean;
   [k: string]: any;
 }

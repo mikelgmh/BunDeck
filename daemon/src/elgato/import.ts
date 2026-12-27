@@ -1,20 +1,20 @@
 /**
- * Importación de plugins Elgato (.sdPlugin / .streamDeckPlugin / repo git).
+ * Importing Elgato plugins (.sdPlugin / .streamDeckPlugin / git repo).
  *
- * Modo shim (sin emulación por proceso): la instalación deja el paquete
- * listo para ejecutar DENTRO del Worker actual — tras copiar a dest/elgato
- * + elgato-manifest.json + manifest.json se genera el bridge
- * (`shim-bridge.js` + falso `@elgato/streamdeck`, ver `shim/loader-shim.ts`)
- * y el plugin corre en el `ExternalPluginWorker` estándar. Cero procesos
- * `node`, cero `Bun.serve` por plugin.
+ * Shim mode (no per-process emulation): installation leaves the package
+ * ready to run INSIDE the current Worker — after copying to dest/elgato
+ * + elgato-manifest.json + manifest.json the bridge is generated
+ * (`shim-bridge.js` + fake `@elgato/streamdeck`, see `shim/loader-shim.ts`)
+ * and the plugin runs in the standard `ExternalPluginWorker`. Zero `node`
+ * processes, zero `Bun.serve` per plugin.
  *
- * - JS Keypad ejecutable: enabled=1, status 'active' (arranque perezoso:
- *   el Worker se crea en la primera pulsación).
- * - Nativo / dial-only / sin CodePath: se importa para diagnóstico con
- *   enabled=0 y status 'needs-manual' + motivo en `last_error`.
- * - Las dependencias solo se instalan si hay package.json con deps JS
- *   puras; si requiere nativas se deja needs-manual con motivo (la
- *   instalación nunca tumba la importación).
+ * - Executable JS Keypad: enabled=1, status 'active' (lazy start:
+ *   the Worker is created on the first press).
+ * - Native / dial-only / no CodePath: imported for diagnostics with
+ *   enabled=0 and status 'needs-manual' + reason in `last_error`.
+ * - Dependencies are only installed if there is a package.json with pure JS
+ *   deps; if native deps are required it stays needs-manual with a reason (the
+ *   installation never breaks the import).
  */
 import path from 'path';
 import fs from 'fs';
@@ -26,9 +26,9 @@ import { analyzeElgatoManifest, convertElgatoManifest, findManifestRecursive, ty
 export type ElgatoProgress = (stage: string, message: string) => void;
 
 export interface ElgatoImportSource {
-  url?: string; // repo git o URL .streamDeckPlugin/.zip
-  zipPath?: string; // fichero local
-  dir?: string; // carpeta local (p.ej. repo clonado o .sdPlugin)
+  url?: string; // git repo or .streamDeckPlugin/.zip URL
+  zipPath?: string; // local file
+  dir?: string; // local folder (e.g. cloned repo or .sdPlugin)
 }
 
 export interface ElgatoImportResult {
@@ -40,12 +40,12 @@ export interface ElgatoImportResult {
 }
 
 /**
- * Gestor de paquetes para compilar/instalar dependencias de plugins Elgato.
- * El daemon ya corre sobre Bun, así que `bun install` / `bun run build` es
- * lo natural (más rápido, sin Python ni node-gyp extra en la mayoría de
- * casos). Si `bun` no está en el PATH (binario compilado sin Bun al lado),
- * se usa `npm` como fallback. Los plugins se ejecutan con `node`, pero los
- * node_modules que genera bun son compatibles con node.
+ * Package manager for building/installing Elgato plugin dependencies.
+ * The daemon already runs on Bun, so `bun install` / `bun run build` is
+ * the natural choice (faster, no extra Python or node-gyp in most
+ * cases). If `bun` is not on the PATH (compiled binary with no Bun alongside),
+ * `npm` is used as a fallback. Plugins run with `node`, but bun-generated
+ * node_modules are compatible with node.
  */
 export type PackageManager = 'bun' | 'npm';
 let cachedPM: PackageManager | null = null;
@@ -59,11 +59,11 @@ export async function pickPackageManager(): Promise<PackageManager> {
   cachedPM = 'npm';
   return cachedPM;
 }
-/** argv completo para instalar solo dependencias runtime (sin devDeps). */
+/** Full argv to install runtime dependencies only (no devDeps). */
 export function installArgs(pm: PackageManager): string[] {
   return pm === 'bun' ? ['install', '--production'] : ['install', '--omit=dev', '--no-audit', '--no-fund'];
 }
-/** argv completo para instalar TODO (incl. devDeps, necesario para compilar). */
+/** Full argv to install EVERYTHING (incl. devDeps, needed to build). */
 export function installAllArgs(pm: PackageManager): string[] {
   return pm === 'bun' ? ['install'] : ['install', '--no-audit', '--no-fund'];
 }
@@ -101,7 +101,7 @@ async function stageFromSource(src: ElgatoImportSource, pluginsDir: string, prog
       }
       return { stage, origin: src.url };
     }
-    // Repo git (con timeout anti-cuelgue: 120s)
+    // Git repo (with anti-hang timeout: 120s)
     prog?.('clone', 'Clonando repo…');
     {
       const { spawnJob } = await import('../jobs/manager');
@@ -129,7 +129,7 @@ async function extractZip(zipPath: string, dest: string): Promise<void> {
   if (r.exitCode !== 0) throw new Error(`Extracción falló: ${r.stderrTail.slice(0, 300)}`);
 }
 
-/** Resuelve el CodePath real según plataforma (Win→CodePathWin, Mac→CodePathMac). */
+/** Resolves the real CodePath by platform (Win→CodePathWin, Mac→CodePathMac). */
 export function resolveElgatoCodePath(elgato: any): string | null {
   if (!elgato || typeof elgato !== 'object') return null;
   const { CodePath, CodePathMac, CodePathWin } = elgato;
@@ -142,13 +142,13 @@ export function resolveElgatoCodePath(elgato: any): string | null {
 }
 
 /**
- * Instala dependencias SOLO si el paquete trae package.json con dependencias
- * JS puras. Heurística de nativas: si alguna dep es conocida por requerir
- * compilación (o hay binding.gyp / .gyp), NO se instala y se devuelve el
- * motivo (el plugin quedará needs-manual). Nunca tumba la importación.
+ * Installs dependencies ONLY if the package ships a package.json with pure JS
+ * dependencies. Native heuristic: if any dep is known to require
+ * compilation (or there is a binding.gyp / .gyp), it is NOT installed and the
+ * reason is returned (the plugin will stay needs-manual). Never breaks the import.
  */
 
-/** Heurística de dependencias nativas (requieren compilación fuera del Worker). */
+/** Native dependency heuristic (require compilation outside the Worker). */
 function hasNativeRequirement(target: string, deps: Record<string, string>): string | null {
   const KNOWN_NATIVE = [
     'node-gyp', 'prebuild-install', 'bindings', 'node-addon-api', 'nan',
@@ -174,15 +174,15 @@ async function npmInstallIfNeeded(elgatoDir: string, destRoot: string, prog?: El
     else if (fs.existsSync(path.join(destRoot, 'package.json'))) target = destRoot;
   } catch { target = null; }
   if (!target) return null;
-  // Sin deps declaradas no hay nada que instalar.
+  // No declared deps, nothing to install.
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
     const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.optionalDependencies ?? {}) };
     if (Object.keys(deps).length === 0) return null;
-    // Nativas: no instalables por el shim → needs-manual con motivo.
+    // Native deps: not installable by the shim → needs-manual with a reason.
     const nativeHint = hasNativeRequirement(target, deps);
     if (nativeHint) return `Sin instalar dependencias (${nativeHint}); el shim solo ejecuta JS puro.`;
-  } catch { /* si no se puede leer, se intenta instalar (no bloqueante) */ }
+  } catch { /* if it cannot be read, installation is attempted anyway (non-blocking) */ }
   const cwd = target;
   const pm = await pickPackageManager();
   const bin = pmBin(pm);
@@ -234,10 +234,10 @@ export async function importElgatoPlugin(
 }
 
 /**
- * Instalación de diagnóstico para paquetes Elgato NO ejecutables en el shim
- * (nativo, dial-only, manifest roto): copia el paquete + manifest mínimo con
- * `x-elgato.unsupported`, APAGADO (enabled=0) y status 'needs-manual' con el
- * motivo en `last_error`. Nunca lanza por el contenido del paquete.
+ * Diagnostic installation for Elgato packages NOT runnable in the shim
+ * (native, dial-only, broken manifest): copies the package + minimal manifest with
+ * `x-elgato.unsupported`, DISABLED (enabled=0) and status 'needs-manual' with the
+ * reason in `last_error`. Never throws because of the package contents.
  */
 async function installNeedsManual(
   db: DatabaseService,
@@ -307,17 +307,17 @@ async function doImportElgatoPlugin(  db: DatabaseService,
     if (opts.dryRun) {
       return { pluginId: report.uuid ?? 'desconocido', report, installed: false, dryRun: true };
     }
-    // Incompatible (nativo / dial-only / manifest roto): se instala igual
-    // para diagnóstico pero APAGADO y en needs-manual con el motivo.
+    // Incompatible (native / dial-only / broken manifest): still installed
+    // for diagnostics but DISABLED and in needs-manual with the reason.
     if (!report.compatible || !report.uuid) {
       return installNeedsManual(db, pluginsDir, stage, origin, elgato, report, prog);
     }
     prog?.('validate', `Manifest Elgato válido: ${report.uuid} v${report.semver}`);
-    // CodePath efectivo para esta plataforma (el shim lo usará).
+    // Effective CodePath for this platform (the shim will use it).
     const codePathRel = resolveElgatoCodePath(elgato);
-    // Si el CodePath no existe en el staging (p.ej. DeckCal en git sin compilar:
-    // el repo trae src/ + package.json y bin/plugin.js se genera con build),
-    // intentar compilar desde fuentes antes de copiar.
+    // If the CodePath does not exist in staging (e.g. DeckCal in git, unbuilt:
+    // the repo ships src/ + package.json and bin/plugin.js is generated with build),
+    // try building from sources before copying.
     try {
       const codeRootPre = path.dirname(manifestPath);
       const preExists = codePathRel && !codePathRel.includes('..') && !path.isAbsolute(codePathRel)
@@ -340,20 +340,20 @@ async function doImportElgatoPlugin(  db: DatabaseService,
     }
     const folder = folderForId(report.uuid);
     const dest = path.join(pluginsDir, folder);
-    // Activación simple (sin backup: es primera instalación; si existe, error)
+    // Simple activation (no backup: first installation; if it exists, error)
     if (fs.existsSync(dest)) throw new Error(`Plugin ${report.uuid} ya existe`);
     prog?.('activate', 'Instalando paquete Elgato…');
     fs.mkdirSync(dest, { recursive: true });
-    // Copiar el paquete original bajo elgato/ para ejecución en el Worker
+    // Copy the original package under elgato/ for execution in the Worker
     const codeRoot = path.dirname(manifestPath);
     const elgatoDir = path.join(dest, 'elgato');
     fs.mkdirSync(elgatoDir, { recursive: true });
     copyRecursive(codeRoot, elgatoDir);
-    // Si el build fue desde fuentes, el package.json con las deps runtime
-    // (@elgato/streamdeck, @googleapis/...) está en el build-root (raíz del
-    // repo), no bajo elgato/. Copiarlo a dest/ para que `bun install` deje
-    // node_modules donde el bridge lo resuelve (dest/node_modules).
-    // También se copia el lockfile que exista (bun.lock o package-lock.json).
+    // If the build was from sources, the package.json with the runtime deps
+    // (@elgato/streamdeck, @googleapis/...) is in the build-root (root of the
+    // repo), not under elgato/. Copy it to dest/ so `bun install` leaves
+    // node_modules where the bridge resolves it (dest/node_modules).
+    // Also copy whatever lockfile exists (bun.lock or package-lock.json).
     try {
       const top = path.resolve(stage);
       let cur = path.resolve(codeRoot);
@@ -385,7 +385,7 @@ async function doImportElgatoPlugin(  db: DatabaseService,
     } catch {}
     fs.writeFileSync(path.join(dest, 'elgato-manifest.json'), JSON.stringify(elgato, null, 2));
 
-    // Verificar que el CodePath existe bajo elgato/ (relativo, sin escapes).
+    // Verify the CodePath exists under elgato/ (relative, no escapes).
     let codeOk = false;
     if (codePathRel && !codePathRel.includes('..') && !path.isAbsolute(codePathRel)) {
       try { codeOk = fs.statSync(path.join(elgatoDir, codePathRel)).isFile(); }
@@ -397,7 +397,7 @@ async function doImportElgatoPlugin(  db: DatabaseService,
     let lastError: string | null;
     let doneMsg: string;
     if (!runnable) {
-      // Sin ejecutable JS: diagnóstico apagado en needs-manual.
+      // No JS executable: disabled diagnostics in needs-manual.
       const { needsManualReason } = await import('./shim/loader-shim');
       status = 'needs-manual';
       lastError = isNative
@@ -408,13 +408,13 @@ async function doImportElgatoPlugin(  db: DatabaseService,
       fs.writeFileSync(path.join(dest, 'manifest.json'), JSON.stringify(manifest, null, 2));
       doneMsg = `Importado ${report.uuid} v${report.semver} (needs-manual: ${!codeOk ? 'CodePath no encontrado' : 'runtime nativo'})`;
     } else {
-      // JS válido: deps puras con bun (fallback npm, no bloqueante), bridge
-      // del shim y habilitado por defecto (arranque perezoso en el Worker).
+      // Valid JS: pure deps with bun (npm fallback, non-blocking), shim
+      // bridge and enabled by default (lazy start in the Worker).
       const npmWarn = await npmInstallIfNeeded(elgatoDir, dest, prog);
       const { writeShimFiles, resolveCodePathFor, isShimCapable, detectElgatoCodeStyle, SHIM_BRIDGE_VERSION } = await import('./shim/loader-shim');
       const { buildSettingsSchema } = await import('./shim/sdk');
-      // El estilo (sdk vs raw) se detecta del CodePath instalado: el raw
-      // también es capaz (adaptador en-Worker) si hay CodePath tras el build.
+      // The style (sdk vs raw) is detected from the installed CodePath: raw
+      // is also capable (in-Worker adapter) if there is a CodePath after the build.
       let codeText: string | null = null;
       try {
         const abs = codePathRel && !codePathRel.includes('..') && !path.isAbsolute(codePathRel)
@@ -428,8 +428,8 @@ async function doImportElgatoPlugin(  db: DatabaseService,
         throw new Error(`Plugin no ejecutable en el shim: ${report.reasons.join('; ')}`);
       }
       if (codeText) prog?.('validate', `Estilo Elgato detectado: ${detectElgatoCodeStyle(codeText)} (bridge ${codeText && detectElgatoCodeStyle(codeText) === 'raw' ? 'raw en-Worker' : 'SDK'})`);
-      // 1 acción BunDeck por acción Elgato Keypad (del informe, no por
-      // índice: las omitidas —dial— romperían la alineación por posición).
+      // 1 BunDeck action per Elgato Keypad action (from the report, not by
+      // index: skipped ones —dial— would break alignment by position).
       const actions = report.actions
         .filter((a) => a.status === 'ok')
         .map((a) => ({ shortId: String(a.id), uuid: String(a.uuid) }));
@@ -439,7 +439,7 @@ async function doImportElgatoPlugin(  db: DatabaseService,
         elgatoUuid: report.uuid,
       });
       manifest.main = bridgeFile;
-      // Settings mínimos: schema generado desde defaults del paquete.
+      // Minimal settings: schema generated from the package defaults.
       const schema = buildSettingsSchema((elgato as any).SettingsDefaults ?? null);
       if (schema) manifest.settingsSchema = schema;
       manifest.permissions = Array.from(new Set([...(manifest.permissions ?? []), 'network', 'filesystem']));
@@ -487,16 +487,16 @@ function copyRecursive(src: string, dest: string) {
 }
 
 /**
- * Fallback: compilar el plugin desde fuentes cuando el repo git no trae el
- * binario (DeckCal: `bin/plugin.js` se genera con build desde `src/` vía
- * rollup; AUS-UV: `bin/plugin.js` se genera con `npm run bundle` vía
- * esbuild; SEMS: `bin/plugin.js` vía `rollup -c`).
- * Busca el build-root (package.json con scripts.build/bundle) entre codeRoot
- * y stage, ejecuta install (con devDeps, necesarias para compilar) + el
- * script de build (`build`, con fallback a `bundle` para repos solo-esbuild
- * como AUS-UV; si el gestor principal falla se reintenta una vez con npm),
- * y devuelve true SOLO si el CodePath aparece bajo codeRoot.
- * Nunca lanza: devuelve false si no hay build-root o falla.
+ * Fallback: build the plugin from sources when the git repo does not ship the
+ * binary (DeckCal: `bin/plugin.js` is generated with build from `src/` via
+ * rollup; AUS-UV: `bin/plugin.js` is generated with `npm run bundle` via
+ * esbuild; SEMS: `bin/plugin.js` via `rollup -c`).
+ * Finds the build-root (package.json with scripts.build/bundle) between codeRoot
+ * and stage, runs install (with devDeps, needed to build) + the
+ * build script (`build`, with fallback to `bundle` for esbuild-only repos
+ * like AUS-UV; if the main manager fails it is retried once with npm),
+ * and returns true ONLY if the CodePath appears under codeRoot.
+ * Never throws: returns false if there is no build-root or it fails.
  */
 async function tryBuildElgatoFromSource(stage: string, codeRoot: string, prog?: ElgatoProgress): Promise<boolean> {
   const norm = (p: string) => path.resolve(p);
@@ -520,7 +520,7 @@ async function tryBuildElgatoFromSource(stage: string, codeRoot: string, prog?: 
     cur = parent;
   }
   if (!buildRoot) return false;
-  // CodePath esperado (relativo a codeRoot): solo éxito si aparece tras compilar.
+  // Expected CodePath (relative to codeRoot): success only if it appears after building.
   let codeRel: string | null = null;
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(codeRoot, 'manifest.json'), 'utf8'));
@@ -537,8 +537,8 @@ async function tryBuildElgatoFromSource(stage: string, codeRoot: string, prog?: 
   try {
     pkgScripts = JSON.parse(fs.readFileSync(path.join(buildRoot, 'package.json'), 'utf8'))?.scripts ?? {};
   } catch { pkgScripts = {}; }
-  // `build` primero (rollup/esbuild/test+bundle), `bundle` como fallback
-  // directo (repos solo-esbuild como AUS-UV cuyo `build` exige tests con red).
+  // `build` first (rollup/esbuild/test+bundle), `bundle` as direct fallback
+  // (esbuild-only repos like AUS-UV whose `build` requires tests with network).
   const scripts = ['build', 'bundle'].filter((s) => typeof pkgScripts[s] === 'string');
   if (scripts.length === 0) return false;
   const firstPm = await pickPackageManager();
@@ -561,7 +561,7 @@ async function tryBuildElgatoFromSource(stage: string, codeRoot: string, prog?: 
     const inst = await runPm(installAllArgs(pm), 8 * 60 * 1000, instLabel);
     if (!inst.ok) {
       prog?.('deps', `${instLabel} (build) falló, se importa sin compilar: ${inst.err.slice(0, 200)}`);
-      continue; // probar con el siguiente gestor antes de rendirse
+      continue; // try the next manager before giving up
     }
     for (const script of scripts) {
       const label = `${pm === 'bun' ? 'bun' : 'npm'} run ${script}`;

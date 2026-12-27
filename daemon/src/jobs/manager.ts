@@ -1,24 +1,24 @@
 /**
- * jobs/manager.ts — Sistema anti-cuelgue para operaciones largas.
+ * jobs/manager.ts — Anti-hang system for long-running operations.
  *
- * Problema que resuelve: `git clone`, `bun/npm install`, `bun run build` y el
- * arranque del runtime Elgato pueden tardar minutos o colgarse (red lenta,
- * prompt interactivo, proceso hijo zombi). Antes cada punto usaba su propio
- * `Promise.race` con timeout, sin latido ni cancelación global: un cuelgue
- * dejaba staging colgando y a la UI sin saber si seguía vivo.
+ * Problem it solves: `git clone`, `bun/npm install`, `bun run build` and the
+ * Elgato runtime startup can take minutes or hang (slow network,
+ * interactive prompt, zombie child process). Previously each call site used its own
+ * `Promise.race` with timeout, with no heartbeat or global cancellation: a hang
+ * left staging dangling and the UI not knowing if it was still alive.
  *
- * Diseño:
- * - `JobManager.run(key, fn, opts)`: registra el job, ejecuta `fn(ctx)` con
- *   `ctx.beat(msg)` para latir, y un watchdog que cada `checkMs` comprueba
- *   `Date.now() - lastBeat > timeoutMs` → marca timeout, llama a
- *   `opts.onTimeout?.()` (p.ej. `proc.kill()`), y rechaza. `ctx.cancelled`
- *   + `ctx.throwIfCancelled()` permiten cancelación cooperativa.
- * - `spawnJob argv`: helper para `Bun.spawn` con timeout real (SIGTERM +
- *   SIGKILL de gracia), captura acotada de stderr y latido opcional.
- * - API: `list()` para `GET /api/v1/jobs`, `cancel(id)` para
- *   `POST /api/v1/jobs/:id/cancel`. WS: el importador ya emite
- *   `plugin.install-progress`; el manager expone `onEvent` para puentearlo a
- *   `job.progress` si se quiere.
+ * Design:
+ * - `JobManager.run(key, fn, opts)`: registers the job, runs `fn(ctx)` with
+ *   `ctx.beat(msg)` to heartbeat, and a watchdog that every `checkMs` checks
+ *   `Date.now() - lastBeat > timeoutMs` → marks timeout, calls
+ *   `opts.onTimeout?.()` (e.g. `proc.kill()`), and rejects. `ctx.cancelled`
+ *   + `ctx.throwIfCancelled()` enable cooperative cancellation.
+ * - `spawnJob argv`: helper for `Bun.spawn` with a real timeout (SIGTERM +
+ *   SIGKILL after a grace period), bounded stderr capture and optional heartbeat.
+ * - API: `list()` for `GET /api/v1/jobs`, `cancel(id)` for
+ *   `POST /api/v1/jobs/:id/cancel`. WS: the importer already emits
+ *   `plugin.install-progress`; the manager exposes `onEvent` to bridge it to
+ *   `job.progress` if desired.
  */
 
 export interface JobInfo {
@@ -34,27 +34,27 @@ export interface JobInfo {
 }
 
 export interface JobContext {
-  /** Actualiza latido + stage/message visible en GET /api/v1/jobs. */
+  /** Updates heartbeat + stage/message visible at GET /api/v1/jobs. */
   beat: (stage?: string, message?: string) => void;
-  /** True si alguien llamó a cancel(id). */
+  /** True if someone called cancel(id). */
   readonly cancelled: boolean;
-  /** Lanza si se canceló (para abortar bucles largos). */
+  /** Throws if cancelled (to abort long loops). */
   throwIfCancelled: () => void;
-  /** Id del job (para logs). */
+  /** Job id (for logs). */
   readonly jobId: string;
 }
 
 export interface RunOpts {
   timeoutMs?: number;
-  /** Cada cuánto el watchdog comprueba el latido (ms). */
+  /** How often the watchdog checks the heartbeat (ms). */
   checkMs?: number;
-  /** Llamado al expirar: matar proceso hijo, cerrar servidor, etc. */
+  /** Called on expiry: kill the child process, close the server, etc. */
   onTimeout?: () => void;
-  /** Puente de progreso (p.ej. broadcast WS). */
+  /** Progress bridge (e.g. WS broadcast). */
   onEvent?: (info: JobInfo) => void;
 }
 
-const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000; // 15 min por defecto (build DeckCal incluido)
+const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000; // 15 min by default (including the DeckCal build)
 const DEFAULT_CHECK_MS = 5_000;
 
 let seq = 0;
@@ -90,7 +90,7 @@ export class JobManager {
 
   public onEvent: ((info: JobInfo) => void) | null = null;
 
-  /** Ejecuta fn con watchdog. Rechaza con Error('timeout' | 'cancelado'). */
+  /** Runs fn with a watchdog. Rejects with Error('timeout' | 'cancelado'). */
   public async run<T>(key: string, fn: (ctx: JobContext) => Promise<T>, opts: RunOpts = {}): Promise<T> {
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const checkMs = opts.checkMs ?? DEFAULT_CHECK_MS;
@@ -139,7 +139,7 @@ export class JobManager {
         try { opts.onEvent(snapshot()); } catch {}
       }
       this.emit(snapshot());
-      // Conservar el registro 5 min para diagnóstico, luego purgar.
+      // Keep the record for 5 min for diagnostics, then purge it.
       setTimeout(() => { this.jobs.delete(id); }, 5 * 60 * 1000).unref?.();
     };
 
@@ -158,7 +158,7 @@ export class JobManager {
           reject(new Error(`Timeout ${Math.round(timeoutMs / 1000)}s sin progreso en ${key} (stage: ${rec.stage})`));
         }
       }, checkMs);
-      // Unref para no mantener vivo el daemon en tests.
+      // Unref so tests do not keep the daemon alive.
       (rec.timer as any)?.unref?.();
 
       fn(ctx).then(
@@ -173,7 +173,7 @@ export class JobManager {
   }
 }
 
-/** Singleton del daemon (el loader/importador lo comparten). */
+/** Daemon singleton (shared by the loader/importer). */
 let singleton: JobManager | null = null;
 export function getJobManager(): JobManager {
   if (!singleton) singleton = new JobManager();
@@ -188,8 +188,8 @@ export interface SpawnResult {
 }
 
 /**
- * `Bun.spawn` con timeout REAL + cancelación cooperativa + latido.
- * Mata con SIGTERM y, tras 2s de gracia, SIGKILL. Nunca deja zombis.
+ * `Bun.spawn` with a REAL timeout + cooperative cancellation + heartbeat.
+ * Kills with SIGTERM and, after a 2 s grace period, SIGKILL. Never leaves zombies.
  */
 export async function spawnJob(
   argv: string[],
@@ -198,7 +198,7 @@ export async function spawnJob(
     env?: Record<string, string>;
     timeoutMs: number;
     ctx?: JobContext;
-    /** Latido cada N bytes en stderr/stdout (para builds largos). */
+    /** Heartbeat every N bytes on stderr/stdout (for long builds). */
     beatOnOutput?: (stage: string, message: string) => void;
   }
 ): Promise<SpawnResult> {

@@ -1,16 +1,16 @@
 /**
- * Cableado del módulo remoto: identidad + relay + E2E entrante + túnel UI.
+ * Remote module wiring: identity + relay + inbound E2E + UI tunnel.
  *
- * - Crea/asegura la identidad (`getIdentity`).
- * - Inyecta persistencia de replay en `remote.seq.<peer>`.
- * - Arranca el `RelayClient`; cada `envelope` para nosotros se descifra
- *   con la privada local + la pública del peer trusted, y se ejecuta vía
- *   `executeRemoteAction` (allowlist + policy + log + broadcast `remote`).
- * - Arranca el `TunnelClient` (`tunnel.ts`): expone la web/API local a
- *   través del relay (http-req + ws bridge + ui-request con aprobación).
- *   El manejador HTTP se inyecta desde `server.ts` vía
- *   `tunnel.setHttpHandler(createDaemonFetch(...))`; sin él, los http-req
- *   responden 503.
+ * - Creates/ensures the identity (`getIdentity`).
+ * - Injects replay persistence into `remote.seq.<peer>`.
+ * - Starts the `RelayClient`; each `envelope` addressed to us is decrypted
+ *   with the local private key + the trusted peer's public key, and executed via
+ *   `executeRemoteAction` (allowlist + policy + log + `remote` broadcast).
+ * - Starts the `TunnelClient` (`tunnel.ts`): exposes the local web/API
+ *   through the relay (http-req + ws bridge + ui-request with approval).
+ *   The HTTP handler is injected from `server.ts` via
+ *   `tunnel.setHttpHandler(createDaemonFetch(...))`; without it, http-req
+ *   respond 503.
  */
 import { DatabaseService } from '../db';
 import type { WebSocketManager } from '../ws';
@@ -34,7 +34,7 @@ export function initRemote(deps: { db?: DatabaseService; wsManager?: WebSocketMa
   const db = deps.db ?? new DatabaseService();
   const identity = getIdentity(db);
 
-  // Persistencia de contadores anti-replay en settings.
+  // Anti-replay counter persistence in settings.
   configureReplayStore({
     getSeq: (peer) => {
       const v = db.getSetting(`remote.seq.${peer}`);
@@ -79,10 +79,10 @@ export function initRemote(deps: { db?: DatabaseService; wsManager?: WebSocketMa
 
   relay.start();
 
-  // Túnel UI: misma URL de relay, protocolo `kind:` multiplexado en su
-  // propia conexión WS (ver `tunnel.ts`). Por defecto usa el relay público;
-  // el centinela `remote.relay.url` = 'off'/'none'/'disabled' lo deja en
-  // 'disabled' ('' nunca desactiva: getSetting lo coacciona a null).
+  // UI tunnel: same relay URL, `kind:` protocol multiplexed on its own
+  // WS connection (see `tunnel.ts`). Uses the public relay by default;
+  // the `remote.relay.url` sentinel = 'off'/'none'/'disabled' leaves it at
+  // 'disabled' ('' never disables: getSetting coerces it to null).
   const tunnel = new TunnelClient(db, (deps.wsManager as any) ?? null, { deviceId: identity.deviceId });
   tunnel.start();
   return {

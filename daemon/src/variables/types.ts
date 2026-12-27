@@ -1,10 +1,10 @@
 /**
- * Tipos, validación y coerción del servicio daemon de variables.
+ * Types, validation and coercion of the daemon variables service.
  *
- * Tipos: text | numeric | bool | color (alias compat: txt→text, num→numeric,
+ * Types: text | numeric | bool | color (compat aliases: txt→text, num→numeric,
  * number→numeric, boolean→bool). Scopes: global | widget | script | automation.
- * `unavailable`: la fuente no está disponible (integración caída); se conserva
- * el último valor pero se marca para que la UI/plantillas lo degraden.
+ * `unavailable`: the source is unavailable (integration down); the last
+ * value is kept but marked so the UI/templates degrade it.
  */
 
 export type VarType = 'text' | 'numeric' | 'bool' | 'color';
@@ -15,17 +15,17 @@ export interface VariableDef {
   scope: VarScope;
   scopeId: string;
   type: VarType;
-  /** Valor ya coercionado al tipo. */
+  /** Value already coerced to the type. */
   value: string | number | boolean;
   unavailable: boolean;
-  /** Bindings de lectura/escritura: { read?, write? } (origen/destino). */
+  /** Read/write bindings: { read?, write? } (origin/destination). */
   bindings: { read?: string; write?: string | string[] } | null;
   updatedAt: number;
 }
 
 export const VAR_SCOPES: VarScope[] = ['global', 'widget', 'script', 'automation'];
 
-/** Nombres reservados (operadores/funciones/builtins del evaluador). */
+/** Reserved names (evaluator operators/functions/builtins). */
 export const VAR_RESERVED = [
   'y', 'o', 'no', 'and', 'or', 'not', 'true', 'false', 'verdadero', 'falso',
   'hora', 'minuto', 'segundo', 'dia', 'perfil', 'pagina', 'vars',
@@ -60,7 +60,7 @@ export function normalizeVarScope(s: unknown): VarScope {
 
 export type Coerced = string | number | boolean;
 
-/** Coerciona un valor al tipo; lanza si el color no es válido. */
+/** Coerces a value to the type; throws if the color is invalid. */
 export function coerceVarValue(type: VarType, value: unknown): Coerced {
   switch (type) {
     case 'numeric': {
@@ -85,18 +85,18 @@ export function coerceVarValue(type: VarType, value: unknown): Coerced {
   }
 }
 
-/** Valor por defecto de cada tipo (para define() sin valor). */
+/** Default value of each type (for define() without a value). */
 export function defaultVarValue(type: VarType): Coerced {
   return type === 'numeric' ? 0 : type === 'bool' ? false : type === 'color' ? '#000000' : '';
 }
 
-/** Serializa a TEXT para la columna `variables.value`. */
+/** Serializes to TEXT for the `variables.value` column. */
 export function serializeVarValue(type: VarType, value: Coerced): string {
   if (type === 'bool') return value ? '1' : '0';
   return String(value);
 }
 
-/** Deserializa desde TEXT según el tipo de la fila. */
+/** Deserializes from TEXT according to the row's type. */
 export function deserializeVarValue(type: string, raw: string): Coerced {
   const t = (() => { try { return normalizeVarType(type); } catch { return 'text' as VarType; } })();
   if (t === 'numeric') {
@@ -107,7 +107,7 @@ export function deserializeVarValue(type: string, raw: string): Coerced {
   return String(raw ?? '');
 }
 
-/** Semántica de toggle compatible con el frontend (useVars.toggleVar). */
+/** Toggle semantics compatible with the frontend (useVars.toggleVar). */
 export function toggleVarValue(type: VarType, value: Coerced): Coerced {
   if (type === 'bool') return !value;
   if (type === 'numeric') return value ? 0 : 1;
@@ -115,7 +115,7 @@ export function toggleVarValue(type: VarType, value: Coerced): Coerced {
   return value ? '' : 'sí';
 }
 
-/** Parsea `bindings` (JSON TEXT de la BD) sin lanzar. */
+/** Parses `bindings` (DB JSON TEXT) without throwing. */
 export function parseBindings(raw: string | null | undefined): VariableDef['bindings'] {
   if (!raw) return null;
   try {

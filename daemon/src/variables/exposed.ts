@@ -241,7 +241,7 @@ export function extractExposedValues(
   const p = params ?? {};
   switch (String(actionType ?? '')) {
     case 'discord.toggle-mute': {
-      // RPC trae `mute` real; el fallback hotkey no sabe el estado → invierte.
+      // RPC brings the real `mute`; the hotkey fallback does not know the state → inverts it.
       if (typeof r.mute === 'boolean') return { discordMuted: r.mute };
       return { discordMuted: !asBool(prev('discordMuted')) };
     }

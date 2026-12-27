@@ -1,11 +1,11 @@
 /**
- * dial-stub.ts — Rechazo explícito de DialAction/encoder (shim v1).
+ * dial-stub.ts — Explicit rejection of DialAction/encoder (shim v1).
  *
- * BunDeck no tiene dial hardware: cualquier acción Elgato con
- * `Controllers: ['Encoder']` se excluye en el análisis (ver
- * `elgato/manifest.ts`) y el registro de una `DialAction` en el Worker se
- * rechaza con evento `elgato.dial-rejected` + log de error, SIN tumbar el
- * resto del plugin (las acciones Keypad siguen funcionando).
+ * BunDeck has no hardware dial: any Elgato action with
+ * `Controllers: ['Encoder']` is excluded during analysis (see
+ * `elgato/manifest.ts`) and registering a `DialAction` in the Worker is
+ * rejected with an `elgato.dial-rejected` event + error log, WITHOUT breaking
+ * the rest of the plugin (Keypad actions keep working).
  */
 import { DialAction } from './sdk';
 
@@ -21,14 +21,14 @@ export class DialNotSupportedError extends Error {
   }
 }
 
-/** ¿La acción es solo-dial (sin Keypad)? */
+/** Is the action dial-only (no Keypad)? */
 export function isDialOnlyAction(action: any): boolean {
   const ctrls = Array.isArray(action?.Controllers) ? action.Controllers : [];
   if (ctrls.length === 0) return false;
   return !ctrls.includes('Keypad');
 }
 
-/** ¿El manifiesto es dial-only (ninguna acción Keypad)? */
+/** Is the manifest dial-only (no Keypad action)? */
 export function isDialOnlyManifest(elgatoManifest: any): boolean {
   const actions = Array.isArray(elgatoManifest?.Actions) ? elgatoManifest.Actions : [];
   if (actions.length === 0) return false;

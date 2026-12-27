@@ -1,20 +1,20 @@
 /**
- * loader-shim.ts — Integración del shim Elgato en el Worker actual.
+ * loader-shim.ts — Integration of the Elgato shim in the current Worker.
  *
- * Genera, en la carpeta instalada del plugin (`<data>/plugins/<id>/`):
- *  1. `elgato-shim-sdk.js` — copia transpilada de `shim/sdk.ts` (el falso
- *     `@elgato/streamdeck`). Sin dependencias, sin procesos extra.
+ * Generates, in the plugin's installed folder (`<data>/plugins/<id>/`):
+ *  1. `elgato-shim-sdk.js` — transpiled copy of `shim/sdk.ts` (the fake
+ *     `@elgato/streamdeck`). No dependencies, no extra processes.
  *  2. `elgato/node_modules/@elgato/streamdeck/` (+ `node_modules/...`) —
- *     stub que re-exporta el SDK, para que el CodePath ORIGINAL resuelva
- *     `@elgato/streamdeck` sin tocar sus fuentes ni depender de npm.
- *  3. `shim-bridge.js` — entry BunDeck (`register(api)`) que importa el
- *     CodePath (side-effect: se auto-registra en el shim) y publica UNA
- *     acción BunDeck por cada acción Elgato Keypad.
+ *     stub that re-exports the SDK, so the ORIGINAL CodePath resolves
+ *     `@elgato/streamdeck` without touching its sources or depending on npm.
+ *  3. `shim-bridge.js` — BunDeck entry (`register(api)`) that imports the
+ *     CodePath (side-effect: auto-registers in the shim) and publishes ONE
+ *     BunDeck action per Elgato Keypad action.
  *
- * El manifest convertido apunta `main: 'shim-bridge.js'`, así el plugin
- * corre en el `ExternalPluginWorker` estándar: timeout real con
- * `Worker.terminate()`, permisos mediados en el padre, sin `node -port`
- * ni `Bun.serve` por plugin.
+ * The converted manifest points `main: 'shim-bridge.js'`, so the plugin
+ * runs in the standard `ExternalPluginWorker`: real timeout with
+ * `Worker.terminate()`, permissions mediated in the parent, no `node -port`
+ * nor `Bun.serve` per plugin.
  */
 import path from 'node:path';
 import fs from 'node:fs';
@@ -22,34 +22,34 @@ import { fileURLToPath } from 'node:url';
 import type { ElgatoReport } from '../manifest';
 import { detectElgatoCodeStyle, type ElgatoCodeStyle } from './detect';
 
-/** Re-exportado por comodidad (implementación en sdk.ts). */
+/** Re-exported for convenience (implementation in sdk.ts). */
 export { buildSettingsSchema } from './sdk';
-/** Re-exportado por comodidad (implementación en detect.ts). */
+/** Re-exported for convenience (implementation in detect.ts). */
 export { detectElgatoCodeStyle, importsElgatoSdk, looksLikeRawProtocol } from './detect';
 export type { ElgatoCodeStyle } from './detect';
 
-/** Inactividad tras la cual se libera el Worker (ms). */
+/** Inactivity after which the Worker is released (ms). */
 export const SHIM_IDLE_MS = 60_000;
-/** Versión del formato bridge generado. */
+/** Version of the generated bridge format. */
 export const SHIM_BRIDGE_VERSION = 2;
 
 /**
- * Feature-flag: `BUNDECK_ELGATO_SHIM=0|false` vuelve al runtime legacy
- * por proceso (`elgato/host.ts`, deprecated). Por defecto el shim está
- * activo: cero procesos `node` y cero `Bun.serve` por plugin.
+ * Feature-flag: `BUNDECK_ELGATO_SHIM=0|false` returns to the legacy
+ * per-process runtime (`elgato/host.ts`, deprecated). By default the shim is
+ * active: zero `node` processes and zero `Bun.serve` per plugin.
  */
 export function isShimEnabled(): boolean {
   const v = (process.env.BUNDECK_ELGATO_SHIM ?? '').trim().toLowerCase();
   return !(v === '0' || v === 'false' || v === 'no' || v === 'off');
 }
 
-/** ¿El informe de análisis es ejecutable en el shim? (JS + Keypad + CodePath). */
+/** Is the analysis report runnable in the shim? (JS + Keypad + CodePath). */
 export function isShimCapable(report: ElgatoReport, codeText?: string | null): boolean {
   if (!report || !report.compatible) return false;
   if (report.runtime === 'native') return false;
   if (!report.codePath) return false;
-  // Camino raw (protocolo WebSocket en crudo, sin SDK): también es capaz —
-  // el bridge genera el adaptador raw en-Worker (sin procesos extra).
+  // Raw path (raw WebSocket protocol, no SDK): also capable —
+  // the bridge generates the in-Worker raw adapter (no extra processes).
   if (typeof codeText === 'string' && codeText.trim()) {
     const style = detectElgatoCodeStyle(codeText);
     if (style === 'raw') return report.actions.some((a) => a.status === 'ok');
@@ -57,7 +57,7 @@ export function isShimCapable(report: ElgatoReport, codeText?: string | null): b
   return report.actions.some((a) => a.status === 'ok');
 }
 
-/** Motivo `needs-manual` para el registro de diagnóstico. */
+/** `needs-manual` reason for the diagnostic registration. */
 export function needsManualReason(report: ElgatoReport, codeText?: string | null): string {
   const reasons = [...(report.reasons ?? [])];
   if (report.runtime === 'native') {
@@ -67,8 +67,8 @@ export function needsManualReason(report: ElgatoReport, codeText?: string | null
     reasons.unshift('Sin acciones Keypad (dial-only): sin equivalente hardware en BunDeck');
   }
   if (!report.codePath) {
-    // Sin CodePath el estilo raw no tiene adaptador posible: el binario
-    // (esbuild/rollup) hay que generarlo primero (`npm run bundle/build`).
+    // With no CodePath the raw style has no possible adapter: the binary
+    // (esbuild/rollup) must be generated first (`npm run bundle/build`).
     const style = typeof codeText === 'string' && codeText.trim() ? detectElgatoCodeStyle(codeText) : 'unknown';
     if (style === 'raw') {
       reasons.unshift('Raw sin adaptador: el plugin habla WebSocket en crudo pero no hay CodePath ejecutable (genera bin/plugin.js con esbuild/rollup y reimporta)');
@@ -79,7 +79,7 @@ export function needsManualReason(report: ElgatoReport, codeText?: string | null
   return `needs-manual (shim v1): ${reasons.join('; ') || 'no analizable'}`;
 }
 
-/** Elige el CodePath según plataforma (Win→CodePathWin, Mac→CodePathMac). */
+/** Chooses the CodePath by platform (Win→CodePathWin, Mac→CodePathMac). */
 export function resolveCodePathFor(elgato: any, platform: NodeJS.Platform = process.platform): string | null {
   if (!elgato || typeof elgato !== 'object') return null;
   const { CodePath, CodePathMac, CodePathWin } = elgato;
@@ -97,25 +97,25 @@ export interface ShimActionMap {
 }
 
 export interface WriteShimOpts {
-  /** Raíz instalada del plugin (`<data>/plugins/<id>/`). */
+  /** Installed root of the plugin (`<data>/plugins/<id>/`). */
   dest: string;
-  /** Copia del paquete original (`<dest>/elgato`). */
+  /** Copy of the original package (`<dest>/elgato`). */
   elgatoDir: string;
   pluginId: string;
-  /** CodePath relativo dentro de elgatoDir (p.ej. `bin/plugin.js`). */
+  /** CodePath relative within elgatoDir (e.g. `bin/plugin.js`). */
   codeRel: string;
   actions: ShimActionMap[];
-  /** UUID Elgato del plugin (camino raw: `-pluginUUID` y registro). */
+  /** Elgato UUID of the plugin (raw path: `-pluginUUID` and registration). */
   elgatoUuid?: string;
-  /** Forzar estilo (`sdk` por defecto); si se omite se detecta del CodePath. */
+  /** Force style (`sdk` by default); if omitted it is detected from the CodePath. */
   codeStyle?: ElgatoCodeStyle;
 }
 
 export interface WriteShimResult {
-  sdkFile: string; // nombre base dentro de dest
-  bridgeFile: string; // nombre base dentro de dest (manifest.main)
+  sdkFile: string; // base name within dest
+  bridgeFile: string; // base name within dest (manifest.main)
   codeStyle: ElgatoCodeStyle;
-  /** Entry que importa el bridge, relativo a dest (raw: copia generada). */
+  /** Entry that imports the bridge, relative to dest (raw: generated copy). */
   entryRel: string;
 }
 
@@ -132,9 +132,9 @@ function relPosix(fromDir: string, toFile: string): string {
 }
 
 /**
- * Transpila un fuente del shim (`sdk.ts`, `raw-transport.ts`) → JS (Bun.Transpiler)
- * o lo copia como .ts (fallback). Reescribe los imports relativos al nombre
- * materializado del SDK (el transpilador no los toca).
+ * Transpiles a shim source (`sdk.ts`, `raw-transport.ts`) → JS (Bun.Transpiler)
+ * or copies it as .ts (fallback). Rewrites relative imports to the
+ * materialized SDK name (the transpiler does not touch them).
  */
 function materialize(dest: string, srcName: string, outBase: string, sdkFile?: string): string {
   const src = fs.readFileSync(shimSourcePath(srcName), 'utf8');
@@ -150,12 +150,12 @@ function materialize(dest: string, srcName: string, outBase: string, sdkFile?: s
       fs.writeFileSync(path.join(dest, js), rewrite(out));
       return js;
     }
-  } catch { /* fallback abajo */ }
+  } catch { /* fallback below */ }
   fs.writeFileSync(path.join(dest, `${outBase}.ts`), rewrite(src));
   return `${outBase}.ts`;
 }
 
-/** Transpila sdk.ts → JS (Bun.Transpiler) o lo copia como .ts (fallback). */
+/** Transpiles sdk.ts → JS (Bun.Transpiler) or copies it as .ts (fallback). */
 function materializeSdk(dest: string): string {
   return materialize(dest, 'sdk.ts', 'elgato-shim-sdk');
 }
@@ -178,7 +178,7 @@ function writeSdkStub(packageRoot: string, sdkAbs: string): void {
   );
 }
 
-/** Stub `ws` → socket virtual del transporte raw (solo camino raw). */
+/** `ws` stub → virtual socket of the raw transport (raw path only). */
 function writeWsStub(packageRoot: string, rawAbs: string): void {
   const stubDir = path.join(packageRoot, 'node_modules', 'ws');
   fs.mkdirSync(stubDir, { recursive: true });
@@ -237,7 +237,7 @@ export async function register(api) {
 }
 `;
 
-/** Lee el CodePath instalado (si existe) para detectar el estilo. */
+/** Reads the installed CodePath (if it exists) to detect the style. */
 function readCodeText(elgatoDir: string, codeRel: string): string | null {
   try {
     if (!codeRel || codeRel.includes('..') || path.isAbsolute(codeRel)) return null;
@@ -251,8 +251,8 @@ function readCodeText(elgatoDir: string, codeRel: string): string | null {
 }
 
 /**
- * ¿El fuente importa el `ws` instalable (`from "ws"`, `import("ws")`,
- * `require("ws")`)? Los `ws://` de las URLs no cuentan.
+ * Does the source import the installable `ws` (`from "ws"`, `import("ws")`,
+ * `require("ws")`)? The `ws://` prefixes in URLs do not count.
  */
 export function hasBareWsSpecifier(code: string): boolean {
   if (typeof code !== 'string') return false;
@@ -262,14 +262,14 @@ export function hasBareWsSpecifier(code: string): boolean {
 }
 
 /**
- * Reescribe los especificadores `ws` del entry hacia el transporte virtual.
+ * Rewrites the entry's `ws` specifiers toward the virtual transport.
  *
- * Por qué: Bun trae un módulo `ws` incorporado con prioridad sobre
- * `node_modules` (ni `paths` de tsconfig ni `Bun.plugin(onResolve)` lo
- * ven), así que el stub `node_modules/ws` NO basta. La copia generada
- * (`shim-raw-entry.js`, junto al original para no romper sus imports
- * relativos) redirige `from "ws"` / `import("ws")` / `require("ws")` al
- * transporte en-Worker. Las fuentes originales no se tocan.
+ * Why: Bun ships a built-in `ws` module with priority over
+ * `node_modules` (neither tsconfig `paths` nor `Bun.plugin(onResolve)` sees
+ * it), so the `node_modules/ws` stub is NOT enough. The generated copy
+ * (`shim-raw-entry.js`, next to the original so as not to break its relative
+ * imports) redirects `from "ws"` / `import("ws")` / `require("ws")` to the
+ * in-Worker transport. Original sources are not touched.
  */
 export function rewriteWsSpecifier(code: string, rel: string): string {
   return code
@@ -279,18 +279,18 @@ export function rewriteWsSpecifier(code: string, rel: string): string {
 }
 
 /**
- * Preferencia de fuente raw: si el CodePath NO es estilo raw (p.ej. un
- * `bin/plugin.js` empaquetado con esbuild/rollup que lleva `ws` dentro y ya
- * no importa el SDK), busca un fuente raw entre los .js del paquete (misma
- * acción UUID) para usarlo como entry del bridge. Sin fuentes no hay
- * adaptador posible: devuelve null.
+ * Raw source preference: if the CodePath is NOT raw style (e.g. a
+ * `bin/plugin.js` bundled with esbuild/rollup that carries `ws` inside and no longer
+ * imports the SDK), it looks for a raw source among the package's .js files (same
+ * action UUID) to use as the bridge entry. With no sources there is no
+ * possible adapter: returns null.
  */
 export function findRawSourceEntry(
   elgatoDir: string, skipRel: string, actions: ShimActionMap[],
 ): string | null {
   const normSkip = skipRel.replace(/\\/g, '/');
   const uuids = new Set(actions.map((a) => a.uuid));
-  // Agujas: UUIDs de acción + prefijos de plugin (`com.x.a` → `com.x`).
+  // Needles: action UUIDs + plugin prefixes (`com.x.a` → `com.x`).
   for (const u of [...uuids]) {
     const dot = u.lastIndexOf('.');
     if (dot > 0) uuids.add(u.slice(0, dot));
@@ -311,7 +311,7 @@ export function findRawSourceEntry(
     }
   };
   walk(elgatoDir, '', 0);
-  // Primero nivel superior (fuentes junto al manifest), luego el resto.
+  // Top level first (sources next to the manifest), then the rest.
   cands.sort((a, b) => a.split('/').length - b.split('/').length);
   for (const r of cands) {
     const text = readCodeText(elgatoDir, r);
@@ -321,12 +321,12 @@ export function findRawSourceEntry(
   return null;
 }
 
-/** UUID Elgato para el bridge raw (explícito o prefijo común de las acciones). */
+/** Elgato UUID for the raw bridge (explicit or common prefix of the actions). */
 function elgatoUuidFor(opts: WriteShimOpts): string {
   if (opts.elgatoUuid && opts.elgatoUuid.trim()) return opts.elgatoUuid.trim();
   const uuids = opts.actions.map((a) => a.uuid).filter(Boolean);
   if (uuids.length > 0) {
-    // Prefijo común hasta el último punto (`<plugin>.<short>` → `<plugin>`).
+    // Common prefix up to the last dot (`<plugin>.<short>` → `<plugin>`).
     const first = uuids[0].split('.');
     let len = first.length;
     for (const u of uuids.slice(1)) {
@@ -343,7 +343,7 @@ function elgatoUuidFor(opts: WriteShimOpts): string {
   return opts.pluginId;
 }
 
-/** Escribe SDK + stubs + bridge. Idempotente (sobrescribe). */
+/** Writes SDK + stubs + bridge. Idempotent (overwrites). */
 export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
   const { dest, elgatoDir, pluginId, codeRel, actions } = opts;
   if (!codeRel || codeRel.includes('..') || path.isAbsolute(codeRel)) {
@@ -356,8 +356,8 @@ export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
   const codeStyle: ElgatoCodeStyle = opts.codeStyle ?? detectElgatoCodeStyle(readCodeText(elgatoDir, codeRel));
   const sdkFile = materializeSdk(dest);
   const sdkAbs = path.join(dest, sdkFile);
-  // El stub debe cubrir la resolución desde CUALQUIER profundidad bajo
-  // elgato/ (bin/, src/, ...): se instala en elgato/ y en dest/.
+  // The stub must cover resolution from ANY depth under
+  // elgato/ (bin/, src/, ...): it is installed in elgato/ and in dest/.
   writeSdkStub(elgatoDir, sdkAbs);
   writeSdkStub(dest, sdkAbs);
 
@@ -373,15 +373,15 @@ export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
   if (codeStyle === 'raw') {
     const rawFile = materialize(dest, 'raw-transport.ts', 'elgato-raw-transport', sdkFile);
     rawAbs = path.join(dest, rawFile);
-    // El stub `ws` es solo fallback (otros runtimes): bajo Bun el `ws`
-    // incorporado tiene prioridad, así que el entry se importa desde una
-    // copia generada con `ws` reescrito al transporte virtual.
+    // The `ws` stub is only a fallback (other runtimes): under Bun the built-in `ws`
+    // takes priority, so the entry is imported from a
+    // generated copy with `ws` rewritten to the virtual transport.
     writeWsStub(elgatoDir, rawAbs);
     writeWsStub(dest, rawAbs);
 
-    // Entry efectivo: el CodePath si es raw con `ws` reescribible; si es un
-    // bundle sin especificador `ws` (esbuild/rollup lo llevan dentro), se
-    // prefiere la fuente raw del paquete (p.ej. AUS-UV: `plugin.js`).
+    // Effective entry: the CodePath if it is raw with a rewritable `ws`; if it is a
+    // bundle with no `ws` specifier (esbuild/rollup carry it inside), the
+    // package's raw source is preferred (e.g. AUS-UV: `plugin.js`).
     let entryRel = codeRel;
     let entryText = readCodeText(elgatoDir, entryRel);
     if (detectElgatoCodeStyle(entryText ?? '') !== 'raw' || !hasBareWsSpecifier(entryText ?? '')) {
@@ -406,8 +406,8 @@ export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
       const genRel = relPosix(dest, path.join(entryDir, genName));
       entryRelFromDest = genRel.startsWith('.') ? genRel : `./${genRel}`;
     } else {
-      // Sin fuente raw (solo bundle opaco): el bridge SDK lo intentará como
-      // unknown; el estilo reportado sigue siendo el detectado del CodePath.
+      // No raw source (opaque bundle only): the SDK bridge will try it as
+      // unknown; the reported style remains the one detected from the CodePath.
       style = detectElgatoCodeStyle(entryText ?? '');
     }
   }
@@ -435,9 +435,9 @@ export function writeShimFiles(opts: WriteShimOpts): WriteShimResult {
 }
 
 /**
- * Migración perezosa: si un plugin Elgato instalado (era host) no tiene
- * bridge, lo regenera desde `elgato-manifest.json` + `manifest.json`.
- * Devuelve `false` si no hay con qué regenerar (→ needs-manual).
+ * Lazy migration: if an installed Elgato plugin (formerly host) has no
+ * bridge, regenerates it from `elgato-manifest.json` + `manifest.json`.
+ * Returns `false` if there is nothing to regenerate from (→ needs-manual).
  */
 export function ensureShimBridge(dest: string): boolean {
   try {
@@ -469,14 +469,14 @@ function resolveUuid(elgatoRaw: any, manifest: any, shortId: string): string | n
   const origs: string[] = Array.isArray(manifest?.['x-elgato']?.originalActions)
     ? manifest['x-elgato'].originalActions
     : [];
-  // Primero por sufijo (<pluginUuid>.<shortId> es la convención Elgato)...
+  // First by suffix (<pluginUuid>.<shortId> is the Elgato convention)...
   const bySuffix = origs.find((o) => o === shortId || o.endsWith(`.${shortId}`));
   if (bySuffix) return bySuffix;
-  // ...fallback por posición entre las acciones convertidas (ok-only).
-  // OJO: solo vale si ninguna acción previa fue omitida (dial).
+  // ...fallback by position among the converted actions (ok-only).
+  // NOTE: only valid if no earlier action was skipped (dial).
   const idx = Array.isArray(manifest?.actions) ? manifest.actions.findIndex((a: any) => a?.id === shortId) : -1;
   if (idx >= 0 && origs[idx]) return String(origs[idx]);
-  // Último recurso: <pluginUuid>.<shortId> si existe en el original.
+  // Last resort: <pluginUuid>.<shortId> if it exists in the original.
   const cand = `${elgatoRaw?.UUID ?? ''}.${shortId}`;
   const found = (elgatoRaw?.Actions ?? []).some((a: any) => a?.UUID === cand);
   return found ? cand : null;

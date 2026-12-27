@@ -1,40 +1,40 @@
 /**
- * sdk.ts — Falso `@elgato/streamdeck` (shim P0, sin dependencias).
+ * sdk.ts — Fake `@elgato/streamdeck` (P0 shim, no dependencies).
  *
- * Este fichero es AUTOCONTENIDO a propósito (cero imports): `loader-shim.ts`
- * lo copia/transpila a `<plugin>/elgato-shim-sdk.js` y un stub en
- * `node_modules/@elgato/streamdeck` lo re-exporta, de modo que el CodePath
- * original del plugin corre SIN MODIFICAR dentro del Worker BunDeck
- * actual (cero procesos `node`, cero `Bun.serve` por plugin).
+ * This file is SELF-CONTAINED on purpose (zero imports): `loader-shim.ts`
+ * copies/transpiles it to `<plugin>/elgato-shim-sdk.js` and a stub in
+ * `node_modules/@elgato/streamdeck` re-exports it, so the plugin's
+ * original CodePath runs UNMODIFIED inside the current BunDeck Worker
+ * (zero `node` processes, zero `Bun.serve` per plugin).
  *
- * Superficie cubierta (P0):
+ * Covered surface (P0):
  * - `action(UUID)` + `SingletonAction` (onKeyDown/Up, onWillAppear/Disappear,
  *   onDidReceiveSettings, onSendToPlugin, onTitleParametersDidChange)
- * - `streamDeck.actions.registerAction(inst)` (estilo decorador)
+ * - `streamDeck.actions.registerAction(inst)` (decorator style)
  * - `ev.action.setTitle/setImage/setState/showAlert/showOk/getSettings/setSettings`
- * - `streamDeck.settings` get/set + globales
+ * - `streamDeck.settings` get/set + globals
  * - `streamDeck.system.openUrl`, `streamDeck.devices`, `streamDeck.profiles`,
  *   `streamDeck.logger`
- * - `streamDeck.connect()` emite `deviceDidConnect`/`applicationDidLaunch`/
- *   `titleParametersDidChange` básicos (log + evento estructurado)
- * - `DialAction` existe pero su registro se RECHAZA de forma explícita
- *   (sin equivalente hardware en BunDeck).
+ * - `streamDeck.connect()` emits basic `deviceDidConnect`/`applicationDidLaunch`/
+ *   `titleParametersDidChange` (log + structured event)
+ * - `DialAction` exists but its registration is explicitly REJECTED
+ *   (no hardware equivalent in BunDeck).
  *
- * Emulaciones documentadas (v1): coordenadas fijas {column:0,row:0},
- * `userDesiredState: {}`, `switchToProfile` = no-op avisado (emite
- * `profile.switch`), `sendToPropertyInspector` = log estructurado +
- * evento `elgato.pi-send`, `setImage` resuelve rutas relativas contra el
- * paquete pero la UI puede ignorar el binario (el estado crudo viaja en
+ * Documented emulations (v1): fixed coordinates {column:0,row:0},
+ * `userDesiredState: {}`, `switchToProfile` = notified no-op (emits
+ * `profile.switch`), `sendToPropertyInspector` = structured log +
+ * `elgato.pi-send` event, `setImage` resolves relative paths against the
+ * package but the UI may ignore the binary (the raw state travels in
  * `elgato.state`).
  */
 
 export const ELGATO_SHIM_VERSION = '1.0.0';
 export const VIRTUAL_DEVICE_ID = 'LD-VIRTUAL-KEYPAD';
 export const VIRTUAL_DEVICE_NAME = 'BunDeck Virtual Keypad';
-/** Hold por defecto cuando BunDeck reporta pulsación larga (ms). */
+/** Default hold when BunDeck reports a long press (ms). */
 export const LONG_HOLD_MS_DEFAULT = 600;
 
-/** API mínima que el bridge inyecta (subset de PluginAPI del Worker). */
+/** Minimal API the bridge injects (subset of the Worker PluginAPI). */
 export interface ShimApi {
   onAction(actionId: string, handler: (params: any, context: any) => Promise<any>): void;
   getSetting(key: string): Promise<string | null> | string | null;
@@ -46,9 +46,9 @@ export interface ShimApi {
 
 export interface ShimOptions {
   pluginId: string;
-  /** Subcarpeta del paquete con el código Elgato (para setImage relativo). */
+  /** Package subfolder with the Elgato code (for relative setImage). */
   elgatoDir?: string;
-  /** Acciones Keypad esperadas: [{ shortId (BunDeck), uuid (Elgato) }]. */
+  /** Expected Keypad actions: [{ shortId (BunDeck), uuid (Elgato) }]. */
   actions?: Array<{ shortId: string; uuid: string }>;
   platform?: string;
   longHoldMs?: number;
@@ -80,16 +80,16 @@ export interface ActionPayload {
 }
 
 export interface ElgatoKeyEvent {
-  /** Cliente de acción ligado al contexto (setTitle/setImage/...). */
+  /** Action client bound to the context (setTitle/setImage/...). */
   action: ActionClient;
-  /** UUID de la acción Elgato. */
+  /** UUID of the Elgato action. */
   actionId: string;
   context: string;
   device: string;
   payload: ActionPayload;
-  /** Alias de `action` (compat). */
+  /** Alias for `action` (compat). */
   actionClient: ActionClient;
-  /** Alias de `action` (compat). */
+  /** Alias for `action` (compat). */
   actionObj?: ActionClient;
 }
 
@@ -148,7 +148,7 @@ function emptyHandlers(): ActionHandlers {
   };
 }
 
-/** Mapeo nombre de método SDK → slot interno de handlers. */
+/** SDK method name → internal handler slot mapping. */
 const METHOD_TO_SLOT = {
   onKeyDown: 'keyDown',
   onKeyUp: 'keyUp',
@@ -166,7 +166,7 @@ function defaultTitleParameters(): TitleParameters {
   };
 }
 
-/** Base para acciones Keypad (estilo SDK real). */
+/** Base for Keypad actions (real SDK style). */
 export class SingletonAction {
   public manifestId?: string;
   public UUID?: string;
@@ -180,7 +180,7 @@ export class SingletonAction {
   async onTitleParametersDidChange(_ev: any): Promise<void> {}
 }
 
-/** Acción de dial/encoder: SIN equivalente en BunDeck. Su registro se rechaza. */
+/** Dial/encoder action: NO equivalent in BunDeck. Its registration is rejected. */
 export class DialAction extends SingletonAction {
   async onDialRotate(_ev: any): Promise<void> {
     throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
@@ -193,7 +193,7 @@ export class DialAction extends SingletonAction {
   }
 }
 
-/** Cliente de acción ligado a un contexto (forma mínima que usa el transporte raw). */
+/** Action client bound to a context (minimal form used by the raw transport). */
 export interface RawActionClient {
   setTitle(title: string | null): void;
   setImage(image: string | null): void;
@@ -210,7 +210,7 @@ export function compactElgatoUuid(pluginId: string, uuid: string): string {
   return compactUuid(pluginId, uuid);
 }
 
-/** Genera un settingsSchema BunDeck a partir de valores por defecto. */
+/** Generates a BunDeck settingsSchema from default values. */
 export function buildSettingsSchema(defaults: Record<string, any> | null | undefined): any | null {
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) return null;
   const properties: Record<string, any> = {};
@@ -226,7 +226,7 @@ export function buildSettingsSchema(defaults: Record<string, any> | null | undef
   return { type: 'object', properties, additionalProperties: true };
 }
 
-/** Resuelve un icono/asset Elgato (relativo al paquete) a ruta usable. */
+/** Resolves an Elgato icon/asset (relative to the package) to a usable path. */
 export function resolveAssetPath(asset: string | null | undefined, elgatoDir?: string): string | null {
   if (asset === null || asset === undefined) return null;
   const s = String(asset);
@@ -253,7 +253,7 @@ async function readSetting(api: ShimApi | null, key: string): Promise<string | n
 
 async function writeSetting(api: ShimApi | null, key: string, value: string): Promise<void> {
   if (!api) return;
-  try { await api.setSetting(key, value); } catch { /* persistencia best-effort */ }
+  try { await api.setSetting(key, value); } catch { /* best-effort persistence */ }
 }
 
 function logOf(api: ShimApi | null): ShimApi['log'] {
@@ -269,11 +269,11 @@ export interface ElgatoShim {
   getRegisteredUUIDs(): string[];
   wasDialRejected(uuid: string): boolean;
   bound: boolean;
-  /** Camino raw: cliente ligado a un contexto (misma persistencia/publicación). */
+  /** Raw path: client bound to a context (same persistence/publication). */
   rawAction(uuid: string, context: string): RawActionClient;
-  /** Camino raw: settings persistidas de un contexto (hidrata willAppear). */
+  /** Persisted settings of a context (raw path: hydrates willAppear). */
   loadPersistedSettings(uuid: string, context: string): Promise<Record<string, any>>;
-  /** shortId BunDeck para un UUID Elgato (o null si no está mapeado). */
+  /** BunDeck shortId for an Elgato UUID (or null if unmapped). */
   shortIdFor(uuid: string): string | null;
 }
 
@@ -317,9 +317,9 @@ function eventFor(shim: ShimImpl, rec: ActionRecord, context: string, extra?: Pa
   const st = ctxStateOf(rec, context);
   const payload: ActionPayload = {
     settings: { ...st.settings },
-    coordinates: { column: 0, row: 0 }, // EMULADO (v1): sin rejilla real
+    coordinates: { column: 0, row: 0 }, // EMULATED (v1): no real grid
     state: st.state ?? 0,
-    userDesiredState: {}, // EMULADO (v1)
+    userDesiredState: {}, // EMULATED (v1)
     title: st.title ?? '',
     titleParameters: defaultTitleParameters(),
     isInMultiAction: false,
@@ -327,8 +327,8 @@ function eventFor(shim: ShimImpl, rec: ActionRecord, context: string, extra?: Pa
   };
   const actionClient = new ActionClient(shim, rec, context);
   const ev: any = {
-    // Forma SDK real: `ev.action` es el cliente ligado al contexto
-    // (setTitle/setImage/setState/...), `ev.actionId` el UUID.
+    // Real SDK form: `ev.action` is the client bound to the context
+    // (setTitle/setImage/setState/...), `ev.actionId` the UUID.
     action: actionClient,
     actionId: rec.uuid,
     context,
@@ -402,7 +402,7 @@ class ActionClient {
   }
 
   sendToPropertyInspector(payload: any): void {
-    // v1: la PI web no existe en BunDeck → log estructurado + evento.
+    // v1: the web PI does not exist in BunDeck → structured log + event.
     this.shim.log('debug', `[${this.rec.uuid}] sendToPropertyInspector (emulado, sin PI)`, {
       pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context, payload,
     });
@@ -451,18 +451,18 @@ class ShimImpl implements ElgatoShim {
   }
 
   /**
-   * Acceso raw al cliente de un contexto (transporte crudo `raw-transport.ts`):
-   * crea el registro si no existe y devuelve el cliente ligado al contexto,
-   * con la misma persistencia/publicación que el camino SDK.
+   * Raw access to a context's client (raw transport `raw-transport.ts`):
+   * creates the record if it does not exist and returns the client bound
+   * to the context, with the same persistence/publication as the SDK path.
    */
   rawAction(uuid: string, context: string): RawActionClient {
     const rec = recordFor(uuid);
-    // Toca el estado para que getVisuals() no devuelva null tras willAppear.
+    // Touch the state so getVisuals() does not return null after willAppear.
     ctxStateOf(rec, context);
     return new ActionClient(this, rec, context) as unknown as RawActionClient;
   }
 
-  /** Settings persistidas de un contexto (transporte raw: hidrata willAppear). */
+  /** Persisted settings of a context (raw transport: hydrates willAppear). */
   async loadPersistedSettings(uuid: string, context: string): Promise<Record<string, any>> {
     const raw = await readSetting(this.api, settingsKey(this.opts.pluginId, uuid, context));
     try { return raw ? { ...(JSON.parse(raw) as Record<string, any>) } : {}; }
@@ -479,7 +479,7 @@ class ShimImpl implements ElgatoShim {
     if (!v) return;
     const buttonId = buttonIdOf(context);
     try {
-      // Contrato v2.2: label/state via setButtonState cuando hay botón real.
+      // v2.2 contract: label/state via setButtonState when there is a real button.
       this.api?.setButtonState?.(buttonId, {
         state: v.state === null || v.state === undefined ? 'default' : String(v.state),
         ...(v.title !== null ? { label: v.title } : {}),
@@ -549,7 +549,7 @@ class ShimImpl implements ElgatoShim {
       throw new Error(`register(${uuid}): instancia inválida`);
     }
     if (instance instanceof DialAction) {
-      // RECHAZO EXPLÍCITO: dial/encoder sin equivalente en BunDeck.
+      // EXPLICIT REJECTION: dial/encoder with no equivalent in BunDeck.
       rec.dialRejected = true;
       this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en BunDeck (shim v1)`, {
         pluginId: this.opts.pluginId, action: uuid,
@@ -592,7 +592,7 @@ class ShimImpl implements ElgatoShim {
     const names = ['onKeyDown', 'onKeyUp', 'onWillAppear', 'onWillDisappear', 'onDidReceiveSettings', 'onSendToPlugin', 'onTitleParametersDidChange'] as const;
     for (const n of names) {
       const fn = (instance as any)[n];
-      // Se omiten los no-op heredados de la base para no duplicar llamadas.
+      // Inherited base no-ops are skipped to avoid duplicate calls.
       if (typeof fn === 'function' && fn !== (SingletonAction.prototype as any)[n]) {
         rec.handlers[METHOD_TO_SLOT[n]].push(fn.bind(instance));
       }
@@ -628,7 +628,7 @@ class ShimImpl implements ElgatoShim {
         await writeSetting(shim.api, globalSettingsKey(shim.opts.pluginId), JSON.stringify(s ?? {}));
       },
       onDidReceiveSettings(_uuidOrHandler: any, _maybeHandler?: Handler): void {
-        // Compat: settings.onDidReceiveSettings(uuid, fn) o (fn global).
+        // Compat: settings.onDidReceiveSettings(uuid, fn) or (global fn).
         if (typeof _uuidOrHandler === 'function') {
           for (const rec of registry().actions.values()) rec.handlers.didReceiveSettings.push(_uuidOrHandler);
         } else if (typeof _uuidOrHandler === 'string' && typeof _maybeHandler === 'function') {
@@ -642,7 +642,7 @@ class ShimImpl implements ElgatoShim {
     };
     const profiles = {
       async switchToProfile(profile: string, _device?: string): Promise<boolean> {
-        // EMULADO (v1): sin perfiles Elgato; se avisa y se emite para page/select.
+        // EMULATED (v1): no Elgato profiles; warn and emit for page/select.
         shim.log('warn', `switchToProfile('${profile}') emulado: no-op avisado (sin perfiles Elgato en BunDeck)`, {
           pluginId: shim.opts.pluginId, profile,
         });
@@ -669,7 +669,7 @@ class ShimImpl implements ElgatoShim {
       system,
       logger,
       connect: () => shim.connect(),
-      // Compat con importaciones parciales del SDK real.
+      // Compat with partial imports of the real SDK.
       version: ELGATO_SHIM_VERSION,
     };
     return sd;
@@ -707,10 +707,10 @@ class ShimImpl implements ElgatoShim {
   }
 
   /**
-   * Pulso completo de tecla con contexto ÚNICO por botón
-   * (`ld:<plugin>:<short>:<buttonId>`): willAppear en el primer uso,
-   * settings = persistidas + params BunDeck, keyDown, hold real si la
-   * pulsación es larga, keyUp.
+   * Full key press with a UNIQUE context per button
+   * (`ld:<plugin>:<short>:<buttonId>`): willAppear on first use,
+   * settings = persisted + BunDeck params, keyDown, real hold if the
+   * press is long, keyUp.
    */
   async fireKey(uuid: string, opts: { params?: any; context?: any }): Promise<FireKeyResult> {
     const t0 = Date.now();
@@ -724,7 +724,7 @@ class ShimImpl implements ElgatoShim {
     const params = (opts?.params && typeof opts.params === 'object' ? opts.params : {}) as Record<string, any>;
     const st = ctxStateOf(rec, context);
 
-    // 1) willAppear en el primer uso del contexto (arranque perezoso).
+    // 1) willAppear on first use of the context (lazy start).
     if (!st.seen) {
       st.seen = true;
       const raw = await readSetting(this.api, settingsKey(this.opts.pluginId, uuid, context));
@@ -735,7 +735,7 @@ class ShimImpl implements ElgatoShim {
       await runHandlers(rec.handlers.didReceiveSettings, ev, this.log);
     }
 
-    // 2) settings efectivas = persistidas + params BunDeck (params mandan).
+    // 2) effective settings = persisted + BunDeck params (params win).
     const before = JSON.stringify(st.settings ?? {});
     st.settings = { ...(st.settings ?? {}), ...params };
     if (JSON.stringify(st.settings) !== before) {
@@ -748,7 +748,7 @@ class ShimImpl implements ElgatoShim {
     const downEv = eventFor(this, rec, context);
     const downCalled = await runHandlers(rec.handlers.keyDown, downEv, this.log);
 
-    // 4) Hold real: long de BunDeck = delay entre keyDown y keyUp.
+    // 4) Real hold: BunDeck long = delay between keyDown and keyUp.
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
     let heldMs = 0;
@@ -816,9 +816,9 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Crea (o vincula) el shim para el Worker actual. El registro de acciones
- * es global al Worker: el CodePath se importa una vez (side-effect) y aquí
- * se vincula el `api` real + la lista de acciones del manifest.
+ * Creates (or binds) the shim for the current Worker. Action registration
+ * is global to the Worker: the CodePath is imported once (side effect) and here
+ * the real `api` + the manifest's action list are bound.
  */
 export function createElgatoShim(api: ShimApi | null, opts: ShimOptions): ElgatoShim {
   const reg = registry();
@@ -829,20 +829,20 @@ export function createElgatoShim(api: ShimApi | null, opts: ShimOptions): Elgato
   return impl;
 }
 
-/** Acceso al singleton del SDK (lo que importan los plugins Elgato). */
+/** Access to the SDK singleton (what Elgato plugins import). */
 function singleton(): any {
   const reg = registry();
   if (!(reg as any).sd) {
     const impl = new ShimImpl(reg.boundApi, reg.boundOpts ?? { pluginId: 'unknown' });
     (reg as any).impl = impl;
     (reg as any).sd = impl.buildStreamDeck();
-    // `action()` expuesto también como función con métodos (estilo SDK).
+    // `action()` also exposed as a function with methods (SDK style).
     const actionFn: any = (uuid: string) => impl.actionProxy(uuid);
     actionFn.registerAction = (instance: any) => impl.registerSingleton(instance);
     (reg as any).actionFn = actionFn;
   }
   const api = reg.boundApi;
-  // Si el bridge ya vinculó el api, propagarlo al impl del singleton.
+  // If the bridge already bound the api, propagate it to the singleton impl.
   const impl = (reg as any).impl as ShimImpl;
   if (api && impl.api !== api) {
     impl.api = api;

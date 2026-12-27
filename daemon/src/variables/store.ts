@@ -1,15 +1,15 @@
 /**
- * Servicio daemon de variables tipadas y persistentes.
+ * Typed, persistent daemon variables service.
  *
- * - Tipos: text | numeric | bool | color. Scopes: global | widget | script |
- *   automation (los no-globales heredan el global como fallback).
- * - Persistencia en la tabla `variables` (db.ts, migración 4) + caché en
- *   memoria. Escrituras por clave serializadas (mutex) para concurrencia.
- * - Cada cambio emite `variable-changed` en el bus interno y
- *   `variable.changed` por WS (topic `variables`, best-effort).
- * - Bindings: `bindings.read` = entidad de integración que alimenta la
- *   variable (syncFromIntegration); `bindings.write` = destino(s) a los que
- *   se propaga el cambio vía el propio evento `variable-changed`.
+ * - Types: text | numeric | bool | color. Scopes: global | widget | script |
+ *   automation (non-globals inherit the global one as fallback).
+ * - Persistence in the `variables` table (db.ts, migration 4) + in-memory
+ *   cache. Writes per key serialized (mutex) for concurrency.
+ * - Each change emits `variable-changed` on the internal bus and
+ *   `variable.changed` over WS (topic `variables`, best-effort).
+ * - Bindings: `bindings.read` = integration entity that feeds the
+ *   variable (syncFromIntegration); `bindings.write` = destination(s) to which
+ *   the change propagates via the `variable-changed` event itself.
  */
 
 import { DatabaseService, type VariableRow } from '../db';
@@ -41,9 +41,9 @@ export interface VarAddress {
 }
 
 export interface SetOptions extends VarAddress {
-  /** Origen del cambio (ui, action, integration:<id>, timer, …). */
+  /** Origin of the change (ui, action, integration:<id>, timer, …). */
   source?: string;
-  /** Tipo esperado (si la variable no existe y se crea al vuelo). */
+  /** Expected type (if the variable does not exist and is created on the fly). */
   type?: string;
 }
 
@@ -91,7 +91,7 @@ export class VariableStore {
   private bus: EventBus;
   private cache = new Map<string, VariableDef>();
   private locks = new Map<string, Promise<void>>();
-  /** Versión de escritura: invalida resolvedCache sin recorrerlo. */
+  /** Write version: invalidates resolvedCache without walking it. */
   private rev = 0;
   private resolvedCache = new Map<string, { rev: number; defs: VariableDef[] }>();
 
@@ -119,13 +119,13 @@ export class VariableStore {
     }
   }
 
-  /** Vacía la caché (tests / recarga). */
+  /** Empties the cache (tests / reload). */
   clearCache(): void {
     this.cache.clear();
     this.resolvedCache.clear();
   }
 
-  // ---- Lectura ----
+  // ---- Reading ----
 
   list(scope?: string, scopeId?: string): VariableDef[] {
     const rows = this.database().listVariableRows(scope, scopeId);
@@ -140,7 +140,7 @@ export class VariableStore {
     const hit = this.cache.get(cacheKey(s, sid, name));
     if (hit) return { ...hit };
     const row = this.database().getVariableRow(name, s, sid);
-    // Fallback: los scopes no-globales heredan el valor global.
+    // Fallback: non-global scopes inherit the global value.
     const effective = row ?? (s !== 'global' ? this.database().getVariableRow(name, 'global', '') : null);
     if (!effective) return null;
     const def = rowToDef(effective);
@@ -154,13 +154,13 @@ export class VariableStore {
     return def;
   }
 
-  /** Variables resueltas para un scope (global + propias; las propias ganan). */
+  /** Variables resolved for a scope (global + own ones; own ones win). */
   resolved(scope: string = 'global', scopeId: string = ''): VariableDef[] {
     const s = normalizeVarScope(scope);
     const sid = s === 'global' ? '' : String(scopeId ?? '');
-    // Fase C+D: memo por versión. envFor/render/evalExpr llamaban a
-    // resolved() (2 queries + N JSON.parse) por tecla y tick; ahora solo
-    // recalcula cuando hubo una escritura (rev cambia en persist()).
+    // Phase C+D: memo by version. envFor/render/evalExpr used to call
+    // resolved() (2 queries + N JSON.parse) per key and tick; now it only
+    // recomputes when there was a write (rev changes in persist()).
     const key = `${s} ${sid}`;
     const hit = this.resolvedCache.get(key);
     if (hit && hit.rev === this.rev) return hit.defs.map((d) => ({ ...d }));
@@ -174,13 +174,13 @@ export class VariableStore {
     return defs;
   }
 
-  /** Entorno de evaluación (variables + incorporadas hora/minuto/…). */
+  /** Evaluation environment (variables + built-ins hora/minuto/…). */
   envFor(scope: string = 'global', scopeId: string = '', perfil = '', pagina = ''): Env {
     const vars = this.resolved(scope, scopeId).map((d) => ({ n: d.name, v: d.value }));
     return baseEnv(vars, perfil, pagina);
   }
 
-  // ---- Escritura ----
+  // ---- Writing ----
 
   define(input: {
     name: string;
@@ -215,7 +215,7 @@ export class VariableStore {
     return this.withLock(cacheKey(scope, scopeId, name), () => {
       let def = this.get(name, scope, scopeId);
       if (!def) {
-        // Upsert: crea al vuelo con tipo inferido o el indicado.
+        // Upsert: creates on the fly with inferred or indicated type.
         def = this.define({ name, type: opts.type ?? inferType(value), scope, scopeId, value });
         this.emitChanged(def, undefined, opts.source ?? 'set');
         return { ...def };
@@ -225,7 +225,7 @@ export class VariableStore {
     });
   }
 
-  /** Versión síncrona (la BD bun:sqlite es síncrona; el lock solo ordena async). */
+  /** Synchronous version (bun:sqlite DB is synchronous; the lock only orders async). */
   setSync(name: string, value: unknown, opts: SetOptions = {}): VariableDef {
     const scope = normalizeVarScope(opts.scope);
     const scopeId = scope === 'global' ? '' : String(opts.scopeId ?? '');
@@ -239,8 +239,8 @@ export class VariableStore {
   }
 
   /**
-   * Read-modify-write atómico bajo lock (contadores concurrentes sin
-   * lecturas perdidas). Crea la variable si no existe.
+   * Atomic read-modify-write under lock (concurrent counters without
+   * lost reads). Creates the variable if it does not exist.
    */
   async update(
     name: string,
@@ -280,7 +280,7 @@ export class VariableStore {
     return { ...next };
   }
 
-  /** Cambia el tipo re-coercionando el valor actual. */
+  /** Changes the type by re-coercing the current value. */
   async retype(name: string, type: string, opts: SetOptions = {}): Promise<VariableDef> {
     const scope = normalizeVarScope(opts.scope);
     const scopeId = scope === 'global' ? '' : String(opts.scopeId ?? '');
@@ -315,7 +315,7 @@ export class VariableStore {
     return ok;
   }
 
-  // ---- Plantillas y expresiones ----
+  // ---- Templates and expressions ----
 
   render(template: string, scope: string = 'global', scopeId: string = ''): string {
     const list = this.resolved(scope, scopeId).map((d) => ({ name: d.name, value: d.value, unavailable: d.unavailable }));
@@ -324,9 +324,9 @@ export class VariableStore {
   }
 
   /**
-   * Interpolación tolerante para parámetros de acciones: sustituye las
-   * variables conocidas y deja intacto lo desconocido (plantillas Jinja
-   * de Home Assistant, literales con {{}}, …).
+   * Tolerant interpolation for action parameters: substitutes known
+   * variables and leaves unknown ones intact (Home Assistant Jinja
+   * templates, literals with {{}}, …).
    */
   renderLenient(template: string, scope: string = 'global', scopeId: string = ''): string {
     const list = this.resolved(scope, scopeId).map((d) => ({ name: d.name, value: d.value, unavailable: d.unavailable }));
@@ -338,11 +338,11 @@ export class VariableStore {
     return ev(expr, this.envFor(scope, scopeId));
   }
 
-  // ---- Bindings de lectura (integraciones → variables) ----
+  // ---- Read bindings (integrations → variables) ----
 
   /**
-   * Propaga el estado de una integración a las variables cuyo
-   * `bindings.read` coincide con `entity`. Devuelve las actualizadas.
+   * Propagates an integration's state to the variables whose
+   * `bindings.read` matches `entity`. Returns the updated ones.
    */
   async syncFromIntegration(entity: string, value: unknown, source?: string): Promise<VariableDef[]> {
     const out: VariableDef[] = [];
@@ -354,7 +354,7 @@ export class VariableStore {
     return out;
   }
 
-  // ---- Suscripciones ----
+  // ---- Subscriptions ----
 
   onChange(listener: (p: VariableChangedPayload) => void): () => void {
     return this.bus.on('variable-changed', listener);
@@ -366,7 +366,7 @@ export class VariableStore {
     });
   }
 
-  // ---- Internos ----
+  // ---- Internals ----
 
   private persist(def: VariableDef): void {
     this.rev++;
@@ -391,8 +391,8 @@ export class VariableStore {
     const previous = def.value;
     const prevUnavail = def.unavailable;
     const changed = previous !== value || prevUnavail !== opts.unavailable;
-    // Sin cambio no se toca la BD (evita JSON.stringify + UPDATE + churn de
-    // updatedAt/WS por tecla cuando el valor ya era el mismo).
+    // If nothing changed, the DB is not touched (avoids JSON.stringify + UPDATE + churn of
+    // updatedAt/WS per key when the value was already the same).
     if (!changed) return { ...def };
     const next: VariableDef = { ...def, value, unavailable: opts.unavailable, updatedAt: Date.now() };
     this.persist(next);
@@ -419,13 +419,13 @@ export class VariableStore {
   private broadcastWs(event: string, payload: unknown): void {
     try {
       (globalThis as any).__bundeckWs?.broadcast?.(event, payload, 'variables');
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 }
 
 let shared: VariableStore | null = null;
 
-/** Singleton del daemon (server.ts lo inicializa con la BD real). */
+/** Daemon singleton (server.ts initializes it with the real DB). */
 export function getVariableStore(): VariableStore {
   if (!shared) shared = new VariableStore();
   return shared;

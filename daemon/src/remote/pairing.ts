@@ -1,19 +1,19 @@
 /**
- * Emparejamiento por código de 6 dígitos + fingerprint de clave pública.
+ * Pairing by 6-digit code + public key fingerprint.
  *
- * Flujo:
- *  1. Equipo A (el que recibe): `POST /remote/pair-code` → muestra
- *     `{code, fingerprint}` (el panel lo pinta como QR/contenido).
- *  2. Equipo B (el que se une): el usuario teclea el código en su panel;
- *     B llama a su propio `POST /remote/pair-accept {code,…}` con el
- *     `code` + la identidad de A (deviceId/pubKey obtenidas por el canal
- *     que el usuario use: QR, relay `invite`, etc.).
- *  3. Cuando el relay reenvíe el `invite`, el receptor valida el código
- *     pendiente y registra al peer como trusted.
+ * Flow:
+ *  1. Machine A (the receiver): `POST /remote/pair-code` → shows
+ *     `{code, fingerprint}` (the panel renders it as QR/content).
+ *  2. Machine B (the one joining): the user types the code in their panel;
+ *     B calls its own `POST /remote/pair-accept {code,…}` with the
+ *     `code` + A's identity (deviceId/pubKey obtained over whichever channel
+ *     the user uses: QR, relay `invite`, etc.).
+ *  3. When the relay forwards the `invite`, the receiver validates the
+ *     pending code and registers the peer as trusted.
  *
- * Almacén: `settings` con `remote.trusted.<deviceId> = JSON` y
- * `remote.pending.<code> = JSON`. Sin tablas nuevas (las migrations de
- * settings ya existen y los tests mockean DatabaseService).
+ * Store: `settings` with `remote.trusted.<deviceId> = JSON` and
+ * `remote.pending.<code> = JSON`. No new tables (the settings
+ * migrations already exist and tests mock DatabaseService).
  */
 import { randomInt } from 'node:crypto';
 import { DatabaseService } from '../db';
@@ -42,12 +42,12 @@ export interface PendingCode {
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const TRUSTED_PREFIX = 'remote.trusted.';
 const PENDING_PREFIX = 'remote.pending.';
-// Tombstones de códigos ya consumidos/caducados: el `pair-accept` acepta
-// códigos desconocidos (flujo entre dos equipos: B acepta el código que ve
-// en la pantalla de A sin tener pending local), pero un código generado
-// localmente es de UN SOLO USO: tras consumirse se marca aquí hasta que
-// habría expirado, para que reutilizarlo devuelva 400 en vez de
-// re-registrar silenciosamente.
+// Tombstones of already consumed/expired codes: `pair-accept` accepts
+// unknown codes (flow between two machines: B accepts the code it sees
+// on A's screen with no local pending), but a code generated
+// locally is SINGLE USE: once consumed it is marked here until it
+// would have expired, so reusing it returns 400 instead of
+// silently re-registering.
 const CONSUMED_PREFIX = 'remote.consumed.';
 
 function trustedKey(id: string): string { return `${TRUSTED_PREFIX}${id}`; }
@@ -70,7 +70,7 @@ function checkConsumed(db: DatabaseService, code: string): void {
 }
 
 function randomCode(): string {
-  // 6 dígitos con CSPRNG (Math.random no es apto para códigos de emparejado).
+  // 6 digits with CSPRNG (Math.random is unsuitable for pairing codes).
   return String(randomInt(100000, 1000000));
 }
 
@@ -78,7 +78,7 @@ export function generatePairCode(
   db: DatabaseService,
   opts?: { name?: string; allowedActions?: string[]; deviceId?: string; pubKey?: string; fingerprint?: string },
 ): PendingCode {
-  // Limpieza oportunista de caducados.
+  // Opportunistic cleanup of expired codes.
   prunePending(db);
   let code = randomCode();
   for (let i = 0; i < 10 && db.getSetting(pendingKey(code)); i++) code = randomCode();
@@ -103,18 +103,18 @@ export function listPending(db: DatabaseService): PendingCode[] {
   try {
     for (const [k, v] of Object.entries(db.getAllSettings())) {
       if (!k.startsWith(PENDING_PREFIX)) continue;
-      try { out.push(JSON.parse(v)); } catch { /* corrupto: ignorar */ }
+      try { out.push(JSON.parse(v)); } catch { /* corrupt: ignore */ }
     }
-  } catch { /* mock sin getAllSettings */ }
+  } catch { /* mock without getAllSettings */ }
   return out.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /**
- * Acepta una invitación: valida el código pendiente (si existe localmente)
- * y registra al peer como trusted. Si el código NO existe localmente se
- * asume que el usuario lo tecleó desde el otro equipo (verificado
- * out-of-band por el propio usuario al leerlo del QR) y se registra igual,
- * siempre que el formato sea válido. Devuelve el trusted creado.
+ * Accepts an invitation: validates the pending code (if it exists locally)
+ * and registers the peer as trusted. If the code does NOT exist locally it
+ * is assumed the user typed it from the other machine (verified
+ * out-of-band by the user themselves when reading it off the QR) and it is registered anyway,
+ * as long as the format is valid. Returns the trusted record created.
  */
 export function acceptInvite(
   db: DatabaseService,
@@ -137,7 +137,7 @@ export function acceptInvite(
       if (Array.isArray(p.allowedActions) && p.allowedActions.length) policy = p.allowedActions;
     } catch (e) {
       if (e instanceof Error && /caducado/.test(e.message)) throw e;
-      // pendiente corrupto: se consume igualmente
+      // corrupt pending: consumed anyway
     }
     db.deleteSetting(pendingKey(code));
     markConsumed(db, code);
@@ -159,9 +159,9 @@ export function listDevices(db: DatabaseService): TrustedDevice[] {
   try {
     for (const [k, v] of Object.entries(db.getAllSettings())) {
       if (!k.startsWith(TRUSTED_PREFIX)) continue;
-      try { out.push(JSON.parse(v)); } catch { /* ignorar */ }
+      try { out.push(JSON.parse(v)); } catch { /* ignore */ }
     }
-  } catch { /* mock sin getAllSettings */ }
+  } catch { /* mock without getAllSettings */ }
   return out.sort((a, b) => b.createdAt - a.createdAt);
 }
 
@@ -172,10 +172,10 @@ export function getTrusted(db: DatabaseService, deviceId: string): TrustedDevice
 }
 
 /**
- * Revoca un equipo: borra su clave pública (ya no puede descifrar nada
- * nuevo hacia él ni nosotros desde él) y marca `revoked: true` para
- * auditoría. Cierra la sesión: el relay-client deja de aceptar envelopes
- * suyos y `isTrusted` pasa a false.
+ * Revokes a machine: deletes its public key (it can no longer decrypt anything
+ * new addressed to it, nor we from it) and marks `revoked: true` for
+ * audit. Closes the session: the relay-client stops accepting its envelopes
+ * and `isTrusted` becomes false.
  */
 export function revokeDevice(db: DatabaseService, deviceId: string): boolean {
   const t = getTrusted(db, deviceId);

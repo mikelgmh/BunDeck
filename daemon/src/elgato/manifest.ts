@@ -1,11 +1,11 @@
 /**
- * Soporte Elgato StreamDeck (.sdPlugin) — Fase 0/1: detección, validación,
- * conversión de manifest y diagnóstico de compatibilidad.
+ * Elgato StreamDeck support (.sdPlugin) — Phase 0/1: detection, validation,
+ * manifest conversion and compatibility diagnostics.
  *
- * Un plugin Elgato es una carpeta `<uuid>.sdPlugin` (distribuida como ZIP
- * renombrado `.streamDeckPlugin`) con `manifest.json` PROPIO de Elgato
- * (campos UUID/Name/Version/CodePath/Actions...), NO nuestro manifest.
- * Ver informe de investigación (subagente) para el diseño completo.
+ * An Elgato plugin is a folder `<uuid>.sdPlugin` (distributed as a ZIP
+ * renamed `.streamDeckPlugin`) with Elgato's OWN `manifest.json`
+ * (UUID/Name/Version/CodePath/Actions... fields), NOT our manifest.
+ * See the research report (subagent) for the full design.
  */
 
 import path from 'node:path';
@@ -26,7 +26,7 @@ export interface ElgatoAction {
 export interface ElgatoManifest {
   UUID: string;
   Name: string;
-  Version: string; // X.Y.Z.0 (cuatripartito)
+  Version: string; // X.Y.Z.0 (four-part)
   Author: string;
   Description?: string;
   Tooltip?: string;
@@ -47,12 +47,12 @@ export type ElgatoRuntime = 'node' | 'native' | 'unknown';
 
 export type StagedKind = 'elgato' | 'bundeck' | 'none';
 
-/** ¿Tiene forma de manifest Elgato (UUID + Actions[] + algún CodePath)? */
+/** Does it look like an Elgato manifest (UUID + Actions[] + some CodePath)? */
 export function isElgatoManifest(m: any): boolean {
   if (!m || typeof m !== 'object') return false;
   if (typeof m.UUID !== 'string' || !Array.isArray(m.Actions)) return false;
-  // Acepta CodePath genérico O específicos por plataforma (algunos paquetes
-  // solo traen CodePathMac/CodePathWin). Sin ninguno no es ejecutable.
+  // Accepts a generic CodePath OR platform-specific ones (some packages
+  // only ship CodePathMac/CodePathWin). With none of them it is not executable.
   const code = m.CodePath ?? m.CodePathMac ?? m.CodePathWin;
   return typeof code === 'string' && code.length > 0;
 }
@@ -65,7 +65,7 @@ function readJsonSafe(p: string): any | null {
   }
 }
 
-/** Busca manifest.json recursivo (profundidad ≤4), sin entrar en node_modules/.git. */
+/** Recursively searches for manifest.json (depth ≤4), without entering node_modules/.git. */
 export function findManifestRecursive(root: string, maxDepth = 4): string | null {
   const walk = (dir: string, depth: number): string | null => {
     let entries: fs.Dirent[];
@@ -88,7 +88,7 @@ export function findManifestRecursive(root: string, maxDepth = 4): string | null
   return walk(root, 0);
 }
 
-/** Detecta qué tipo de paquete hay en un directorio de staging. */
+/** Detects what type of package is in a staging directory. */
 export function detectStagedType(stageDir: string): { kind: StagedKind; manifestPath: string | null } {
   const found = findManifestRecursive(stageDir);
   if (!found) return { kind: 'none', manifestPath: null };
@@ -100,7 +100,7 @@ export function detectStagedType(stageDir: string): { kind: StagedKind; manifest
 
 export interface ElgatoActionReport {
   uuid: string;
-  id: string; // sufijo convertible a nuestro action id
+  id: string; // suffix convertible to our action id
   name: string;
   keypad: boolean;
   status: 'ok' | 'skip';
@@ -117,8 +117,8 @@ export interface ElgatoReport {
   codePath: string | null;
   controllers: string[];
   compatible: boolean;
-  reasons: string[]; // bloqueantes
-  warnings: string[]; // no bloqueantes
+  reasons: string[]; // blocking
+  warnings: string[]; // non-blocking
   actions: ElgatoActionReport[];
 }
 
@@ -158,7 +158,7 @@ export function analyzeElgatoManifest(manifest: any): ElgatoReport {
   if (!semver) reasons.push(`Version Elgato inválida (esperado X.Y.Z.0, recibido '${Version}')`);
   if (!Array.isArray(Actions) || Actions.length === 0) reasons.push('Actions vacío o ausente');
 
-  // Runtime: JS+Nodejs → node; ejecutable/binario → native (no importable)
+  // Runtime: JS+Nodejs → node; executable/binary → native (not importable)
   const code = CodePathWin ?? CodePathMac ?? CodePath ?? null;
   const codeStr = [CodePath, CodePathMac, CodePathWin].filter(Boolean).join(' ');
   const looksJs = /\.(m?js|cjs)$/i.test(codeStr);
@@ -207,7 +207,7 @@ export function analyzeElgatoManifest(manifest: any): ElgatoReport {
   };
 }
 
-/** Convierte un manifest Elgato ya analizado a nuestro manifest (solo si compatible). */
+/** Converts an analyzed Elgato manifest to our manifest (only if compatible). */
 export function convertElgatoManifest(elgato: ElgatoManifest, report: ElgatoReport): any {
   if (!report.compatible || !report.uuid || !report.semver) {
     throw new Error(`No convertible: ${report.reasons.join('; ')}`);

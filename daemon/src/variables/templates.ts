@@ -1,12 +1,12 @@
 /**
- * Plantillas {{…}} con filtros básicos.
+ * {{…}} templates with basic filters.
  *
- * Sintaxis: {{ expr | filtro | filtro(arg, …) }}
- * - `expr` es una expresión del evaluador (variables/expressions.ts):
- *   admite `vars.nombre` y el nombre pelado (`{{contador}}`, compat web).
- * - Filtros: upper, lower, trim, capitalize, default(v), round, fixed(n),
+ * Syntax: {{ expr | filter | filter(arg, …) }}
+ * - `expr` is an evaluator expression (variables/expressions.ts):
+ *   accepts `vars.nombre` and the bare name (`{{contador}}`, web compat).
+ * - Filters: upper, lower, trim, capitalize, default(v), round, fixed(n),
  *   yesno(a,b) (alias bool(a,b)), length, json, number, abs.
- * - Variable desconocida o `unavailable` sin `default()`: se interpola ''.
+ * - Unknown variable or `unavailable` without `default()`: interpolates ''.
  */
 
 import { ev, type Env } from './expressions';
@@ -52,7 +52,7 @@ const FILTERS: Record<string, FilterFn> = {
   json: (v) => JSON.stringify(v),
 };
 
-/** Divide una cadena `a | b(c) | d` por `|` de nivel superior (respeta comillas). */
+/** Splits a string `a | b(c) | d` by top-level `|` (respects quotes). */
 function splitPipes(src: string): string[] {
   const parts: string[] = [];
   let cur = '', quote: string | null = null, depth = 0;
@@ -75,14 +75,14 @@ function splitPipes(src: string): string[] {
 }
 
 export interface RenderOptions {
-  /** Si true, las expresiones desconocidas se dejan intactas (para no
-   *  romper plantillas ajenas como Jinja `{{ states(...) }}`). */
+  /** If true, unknown expressions are left intact (so as not to
+   *  break foreign templates such as Jinja `{{ states(...) }}`). */
   keepUnknown?: boolean;
 }
 
 /**
- * Renderiza una plantilla. `lookup(name)` devuelve el valor o
- * `undefined` si no existe / no disponible. `env` añade incorporadas.
+ * Renders a template. `lookup(name)` returns the value or
+ * `undefined` if it does not exist / is unavailable. `env` adds built-ins.
  */
 export function renderTemplate(
   template: string,
@@ -98,7 +98,7 @@ export function renderTemplate(
       const expr = parts[0];
       const chain = parts.slice(1);
       let value: any;
-      // Vía rápida {{vars.nombre}}: no exige `vars` en el env.
+      // Fast path {{vars.nombre}}: does not require `vars` in the env.
       const direct = /^vars\.([\p{L}_][\p{L}\p{N}_]*)$/u.exec(expr.trim());
       if (direct && !(env as any)?.vars) {
         value = lookup(direct[1]);
@@ -123,12 +123,12 @@ export function renderTemplate(
             },
           }));
         } catch {
-          // Expresión con variable desconocida → undefined (la cubre default())
+          // Expression with unknown variable → undefined (default() covers it)
           value = undefined;
           unknown = true;
         }
       }
-      // `vars` ya viene en env (baseEnv); si falta, se resuelve vía lookup
+      // `vars` already comes in env (baseEnv); if missing, it is resolved via lookup
       try {
         for (const f of chain) {
           const m = /^([A-Za-z_][A-Za-z0-9_]*)(?:\((.*)\))?$/.exec(f.trim());
@@ -157,8 +157,8 @@ export function renderTemplate(
 }
 
 /**
- * Construye el `lookup` + `env` desde una lista de variables resueltas.
- * `unavailable` se expone como `undefined` (degrada a ''/default()).
+ * Builds the `lookup` + `env` from a list of resolved variables.
+ * `unavailable` is exposed as `undefined` (degrades to ''/default()).
  */
 export function lookupFromList(
   list: Array<{ name: string; value: any; unavailable?: boolean }>,
@@ -176,7 +176,7 @@ export function lookupFromList(
   };
 }
 
-/** Nombres de variables referenciadas en una plantilla (para bindings/UI). */
+/** Names of variables referenced in a template (for bindings/UI). */
 export function templateVarNames(template: string): string[] {
   const names = new Set<string>();
   for (const m of String(template ?? '').matchAll(/\{\{([^}]+)\}\}/g)) {

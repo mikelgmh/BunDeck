@@ -1,13 +1,13 @@
 /**
- * Servido de ficheros estáticos compartido por el servidor API
- * (`/assets/*`, desde el data-dir) y el frontend embebido (web-dist).
+ * Static file serving shared by the API server
+ * (`/assets/*`, from the data-dir) and the embedded frontend (web-dist).
  *
- * Centraliza:
- * - `resolveWebDistCandidates()`: ubicaciones documentadas dev/prod donde
- *   puede estar la UI compilada (antes: listas de 5 paths duplicadas en
- *   server.ts). Orden: prod (CWD del ejecutable) → dev (web/dist).
- * - `serveDataAsset()`: ficheros subidos por el usuario bajo `<data>/assets`.
- * - `getContentType()`: mapa de extensiones (antes: método privado en server.ts).
+ * Centralizes:
+ * - `resolveWebDistCandidates()`: documented dev/prod locations where
+ *   the compiled UI may live (before: lists of 5 duplicated paths in
+ *   server.ts). Order: prod (executable CWD) → dev (web/dist).
+ * - `serveDataAsset()`: user-uploaded files under `<data>/assets`.
+ * - `getContentType()`: extension map (before: private method in server.ts).
  */
 
 import path from 'path';
@@ -43,25 +43,25 @@ export function getContentType(filePath: string): string {
 }
 
 /**
- * Candidatos donde puede estar la UI compilada, en orden de prioridad.
- * - Instalación gestionada (shim estable anti-firewall en la raíz):
- *   `versions/<activa>/web-dist` manda en prod. Sin él, el exe de la raíz
- *   no veía la UI y el panel caía a la página de diagnóstico tras actualizar.
- * - Prod (`bun run start`, binario compilado): `web-dist` junto al CWD o al
- *   ejecutable, y `daemon/web-dist` (build.sh copia web/dist → daemon/web-dist).
- * - Dev (`npm run dev` en web/): `web/dist` (build en vivo).
- * - En DEV_MODE `web/dist` va primero: `daemon/web-dist` suele ser una copia
- *   vieja que si no taparía al build fresco y el móvil vería una UI antigua.
+ * Candidates where the compiled UI may live, in priority order.
+ * - Managed installation (stable anti-firewall shim at the root):
+ *   `versions/<active>/web-dist` wins in prod. Without it, the root exe
+ *   did not see the UI and the panel fell back to the diagnostics page after updating.
+ * - Prod (`bun run start`, compiled binary): `web-dist` next to the CWD or the
+ *   executable, and `daemon/web-dist` (build.sh copies web/dist → daemon/web-dist).
+ * - Dev (`npm run dev` in web/): `web/dist` (live build).
+ * - In DEV_MODE `web/dist` goes first: `daemon/web-dist` is usually a stale copy
+ *   that would otherwise shadow the fresh build and the mobile would see an old UI.
  */
 export function resolveWebDistCandidates(): string[] {
   const fromCwd = path.join(process.cwd(), 'web-dist');
   const nearExec = path.join(path.dirname(process.execPath), 'web-dist');
-  // OJO: este fichero vive en daemon/src/http/, no en daemon/src.
+  // NOTE: this file lives in daemon/src/http/, not in daemon/src.
   const inDaemon = path.join(import.meta.dir, '..', '..', 'web-dist'); // daemon/web-dist (build.sh)
   const cwdWeb = path.join(process.cwd(), 'web', 'dist');
   const repoWeb = path.join(import.meta.dir, '..', '..', '..', 'web', 'dist'); // repo web/dist
-  // Layout gestionado: null en dev/plano (no cambia nada); en instalado con
-  // shim apunta a `versions/<activa>/web-dist`.
+  // Managed layout: null in dev/flat (changes nothing); in installed with
+  // shim it points to `versions/<active>/web-dist`.
   const managed = managedVersionSubdir('web-dist');
   const prodRest = [fromCwd, nearExec, inDaemon, cwdWeb, repoWeb];
   if (process.env.DEV_MODE === 'true') {
@@ -70,17 +70,17 @@ export function resolveWebDistCandidates(): string[] {
   return managed ? [managed, ...prodRest] : prodRest;
 }
 
-/** Candidatos para el `index.html` de fallback SPA (mismo orden). */
+/** Candidates for the SPA fallback `index.html` (same order). */
 export function resolveWebDistIndexCandidates(): string[] {
   return resolveWebDistCandidates().map((base) => path.join(base, 'index.html'));
 }
 
 /**
- * Cache para la UI embebida:
- * - HTML (shell SPA): `no-store` — iOS/Safari cachea agresivo y sin esto el
- *   móvil se queda en una versión vieja aunque haya un build nuevo.
- * - `/_astro/*` (build con hash en el nombre): immutable 1 año.
- * - Resto: sin cabecera (heurística del navegador).
+ * Cache for the embedded UI:
+ * - HTML (SPA shell): `no-store` — iOS/Safari caches aggressively and without this the
+ *   mobile stays on an old version even when there is a new build.
+ * - `/_astro/*` (build with hash in the name): immutable 1 year.
+ * - Rest: no header (browser heuristic).
  */
 export function webDistCacheHeaders(filePath: string): Record<string, string> {
   const p = filePath.toLowerCase();
@@ -89,9 +89,9 @@ export function webDistCacheHeaders(filePath: string): Record<string, string> {
   return {};
 }
 
-/** Candidatos para `web/src` (misma lógica que web-dist, para detectar obsolescencia en DEV).
- * OJO: este fichero vive en daemon/src/http/ (un nivel más hondo que
- * daemon/src), así que el relativo necesita TRES `..` para llegar a la raíz. */
+/** Candidates for `web/src` (same logic as web-dist, to detect staleness in DEV).
+ * NOTE: this file lives in daemon/src/http/ (one level deeper than
+ * daemon/src), so the relative path needs THREE `..` to reach the root. */
 export function resolveWebSrcCandidates(): string[] {
   return [
     path.join(process.cwd(), 'web', 'src'),
@@ -99,7 +99,7 @@ export function resolveWebSrcCandidates(): string[] {
   ];
 }
 
-/** mtime más reciente bajo un directorio (recursivo, best-effort). */
+/** Most recent mtime under a directory (recursive, best-effort). */
 export function newestMtimeMs(dir: string): number {
   let newest = 0;
   const stack = [dir];
@@ -127,8 +127,8 @@ export function newestMtimeMs(dir: string): number {
 }
 
 /**
- * ¿El build está obsoleto? `web/src` más nuevo que `web/dist/index.html`
- * (o dist ausente). Solo se usa en DEV para reconstruir solo.
+ * Is the build stale? `web/src` newer than `web/dist/index.html`
+ * (or dist absent). Only used in DEV to rebuild automatically.
  */
 export function webDistStale(webSrcDir: string | null, distIndex: string | null): boolean {
   if (!distIndex) return true;
@@ -141,7 +141,7 @@ export function webDistStale(webSrcDir: string | null, distIndex: string | null)
   }
 }
 
-/** Busca `requestPath` (p. ej. `/js/app.js`) en los candidatos web-dist. */
+/** Searches for `requestPath` (e.g. `/js/app.js`) in the web-dist candidates. */
 export async function findWebDistFile(requestPath: string): Promise<string | null> {
   const relative = requestPath.replace(/^\/+/, '');
   for (const base of resolveWebDistCandidates()) {
@@ -149,33 +149,33 @@ export async function findWebDistFile(requestPath: string): Promise<string | nul
     try {
       if (await Bun.file(fullPath).exists()) return fullPath;
     } catch {
-      // Continuar con la siguiente ubicación
+      // Continue with the next location
     }
   }
   return null;
 }
 
-/** Busca el `index.html` de fallback SPA. */
+/** Searches for the SPA fallback `index.html`. */
 export async function findWebDistIndex(): Promise<string | null> {
   for (const indexPath of resolveWebDistIndexCandidates()) {
     try {
       if (await Bun.file(indexPath).exists()) return indexPath;
     } catch {
-      // Continuar buscando
+      // Keep searching
     }
   }
   return null;
 }
 
 /**
- * Sirve un asset de usuario (`/assets/<rel>`) desde `<data>/assets`.
- * Devuelve `null` si no existe (el llamador responde 404).
+ * Serves a user asset (`/assets/<rel>`) from `<data>/assets`.
+ * Returns `null` if it does not exist (the caller responds 404).
  */
 export async function serveDataAsset(
   relativePath: string,
   corsHeaders: Record<string, string>
 ): Promise<Response | null> {
-  // Evitar path traversal: normalizar y rechazar `..`.
+  // Avoid path traversal: normalize and reject `..`.
   const normalized = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
   if (normalized.startsWith('..')) return null;
   try {

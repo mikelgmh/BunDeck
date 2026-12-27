@@ -1,9 +1,9 @@
 /**
- * Bus interno de eventos del daemon.
+ * Internal daemon event bus.
  *
- * Canales: variable-changed | integration | timer | calendar | media |
- * client-connected (+ cualquier canal personalizado). Los suscriptores
- * disparan flujos (automation/flows.ts); server.ts lo puentea a WS.
+ * Channels: variable-changed | integration | timer | calendar | media |
+ * client-connected (+ any custom channel). Subscribers
+ * trigger flows (automation/flows.ts); server.ts bridges it to WS.
  */
 
 export type BusEventType =
@@ -18,8 +18,8 @@ export interface VariableChangedPayload {
   name: string;
   scope: string;
   scopeId: string;
-  /** Tipo daemon de la variable (text|numeric|bool|color): los clientes lo
-   *  necesitan para no perder el tipo en el puente WS. */
+  /** Daemon type of the variable (text|numeric|bool|color): clients
+   *  need it to not lose the type across the WS bridge. */
   type: string;
   value: unknown;
   previous: unknown;
@@ -119,13 +119,13 @@ export class EventBus {
     }
   }
 
-  /** Últimos eventos (debug / tests). */
+  /** Latest events (debug / tests). */
   recent(type?: string, limit: number = 20): Array<{ type: string; payload: any; ts: number }> {
     const h = type ? this.history.filter((e) => e.type === type) : this.history;
     return h.slice(-limit);
   }
 
-  /** Espera un evento (tests/automatizaciones). Rechaza por timeout. */
+  /** Waits for an event (tests/automations). Rejects on timeout. */
   waitFor(type: string, predicate?: (p: any) => boolean, timeoutMs: number = 2000): Promise<any> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -143,7 +143,7 @@ export class EventBus {
     });
   }
 
-  /** Ticker interno de 1 s: emite `timer` (integración/timer). */
+  /** Internal 1 s ticker: emits `timer` (integration/timer). */
   startTimer(intervalMs: number = 1000): void {
     if (this.timerHandle) return;
     this.timerHandle = setInterval(() => {
@@ -166,7 +166,7 @@ export class EventBus {
 
 let shared: EventBus | null = null;
 
-/** Singleton del daemon (inyectable en tests con resetEventBus). */
+/** Daemon singleton (injectable in tests with resetEventBus). */
 export function getEventBus(): EventBus {
   if (!shared) shared = new EventBus();
   return shared;
@@ -178,7 +178,7 @@ export function resetEventBus(): EventBus {
   return shared;
 }
 
-/** Emisores con tipo para integraciones (calendario/media/timer/cliente). */
+/** Typed emitters for integrations (calendar/media/timer/client). */
 export function emitIntegration(bus: EventBus, p: Omit<IntegrationPayload, 'ts'>): void {
   bus.emit('integration', { ...p });
 }
@@ -193,8 +193,8 @@ export function emitClientConnected(bus: EventBus, p: Omit<ClientConnectedPayloa
 }
 
 /**
- * Mapeo bus interno → WS (lo usa WebSocketManager.attachEventBus):
- * variable-changed → `variable.changed` (topic `variables`); el resto →
+ * Internal bus → WS mapping (used by WebSocketManager.attachEventBus):
+ * variable-changed → `variable.changed` (topic `variables`); the rest →
  * `event.*` / `flow.executed` (topic `events`).
  */
 export const BUS_WS_FORWARD: Record<string, string> = {

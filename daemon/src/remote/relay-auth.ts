@@ -1,30 +1,30 @@
 /**
- * relay-auth.ts — Estado de enlace con el relay + orquestación del claim.
+ * relay-auth.ts — Relay link state + claim orchestration.
  *
- * Compartido por `relay-client.ts` (señalización E2E) y `tunnel.ts` (túnel
- * UI): ambos abren su propio WS contra el mismo relay y siguen las mismas
- * reglas (ver contrato en `device-claim.ts`):
+ * Shared by `relay-client.ts` (E2E signalling) and `tunnel.ts` (UI
+ * tunnel): both open their own WS against the same relay and follow the same
+ * rules (see the contract in `device-claim.ts`):
  *
- * - Arranque: si el relay anuncia `deviceAuth` (caps) y no hay deviceToken
- *   guardado → UN claim antes del primer connect. Sin provisión o con
- *   claim deshabilitado → `auth-required` aparcado (sin hot loop).
- *   EXCEPCIÓN: `claim-disabled` (503: relay abierto/dev sin provisión
- *   configurada) NO es error → proceder BARE sin token (comportamiento
- *   open-relay de siempre); el estado se resuelve al conectar (`ok`) o
- *   al fallar el handshake (`unreachable`).
- * - Handshakes fallidos seguidos (`onclose` sin `onopen` previo): tras 3
- *   con token guardado → UN re-claim (fresco: si el claim devuelve el mismo
- *   valor se rota); si sigue fallando → `invalid-token` + backoff lento.
- *   Encima hay un timer lento de recuperación (5 min, ver
- *   `scheduleAuthRecovery` en `relay-client.ts`/`tunnel.ts`): cada tick hace
- *   UN intento (re-claim o re-bootstrap) y se rearma, sin hot loop. Sin este
- *   timer, un wipe de la base del relay con el claim fallido en la ventana
- *   dejaba al daemon aparcado para siempre (revinculación manual).
- *   Sin ningún token (bare) → `unreachable` (sin hot loop).
- * - Claim 429 → `rate-limited` + UN reintento tras `retryAfterMs`.
+ * - Startup: if the relay advertises `deviceAuth` (caps) and there is no stored deviceToken
+ *   → ONE claim before the first connect. With no provision or with
+ *   claim disabled → `auth-required` parked (no hot loop).
+ *   EXCEPTION: `claim-disabled` (503: open/dev relay with no provision
+ *   configured) is NOT an error → proceed BARE with no token (the usual
+ *   open-relay behaviour); the state resolves on connect (`ok`) or
+ *   on handshake failure (`unreachable`).
+ * - Consecutive failed handshakes (`onclose` with no prior `onopen`): after 3
+ *   with a stored token → ONE re-claim (fresh: if the claim returns the same
+ *   value it is rotated); if it keeps failing → `invalid-token` + slow backoff.
+ *   On top of that there is a slow recovery timer (5 min, see
+ *   `scheduleAuthRecovery` in `relay-client.ts`/`tunnel.ts`): each tick makes
+ *   ONE attempt (re-claim or re-bootstrap) and re-arms, with no hot loop. Without this
+ *   timer, a wipe of the relay database with the claim failed in the window
+ *   left the daemon parked forever (manual re-linking).
+ *   With no token at all (bare) → `unreachable` (no hot loop).
+ * - Claim 429 → `rate-limited` + ONE retry after `retryAfterMs`.
  *
- * El estado se expone tal cual en `GET /api/v1/remote/status` (`relay.auth`
- * + `relay.deviceLinked`): se deriva de lo observado, nunca se inventa.
+ * The state is exposed as-is in `GET /api/v1/remote/status` (`relay.auth`
+ * + `relay.deviceLinked`): it is derived from what was observed, never invented.
  */
 
 import {
@@ -49,11 +49,11 @@ export interface RelayAuthDeps {
   setDeviceToken: (token: string) => void;
   getProvision: () => string;
   getDeviceId: () => string;
-  /** Pública ed25519 (raw 32B b64) de `getRelaySigningKeys`. */
+  /** ed25519 public key (raw 32B b64) from `getRelaySigningKeys`. */
   getPubKeyB64: () => string;
-  /** Master legacy (`RELAY_TOKEN`): el relay lo acepta como socket de
-   *  confianza aunque anuncie deviceAuth; se usa como respaldo si el claim
-   *  falla (nunca para firmar: el register firmado exige device-token). */
+  /** Legacy master (`RELAY_TOKEN`): the relay accepts it as a trusted
+   *  socket even if it advertises deviceAuth; used as a fallback if the claim
+   *  fails (never for signing: the signed register requires a device-token). */
   getMasterToken: () => string;
   fetchCaps: (relayWsUrl: string) => Promise<import('./device-claim').CapsResult>;
   claim: (args: ClaimArgs) => Promise<ClaimResult>;
@@ -78,17 +78,17 @@ export function defaultAuthDeps(overrides?: Partial<RelayAuthDeps>): RelayAuthDe
 type AuthListener = (state: RelayAuthState) => void;
 
 /**
- * Contador de handshakes + estado. Lógica pura (sin red ni timers):
- * testeable en aislamiento.
+ * Handshake counter + state. Pure logic (no network or timers):
+ * testable in isolation.
  */
 export class RelayAuthTracker {
   state: RelayAuthState = 'ok';
   consecutiveHandshakeFailures = 0;
-  /** Claim inicial ya intentado (antes del primer connect). */
+  /** Initial claim already attempted (before the first connect). */
   initialClaimDone = false;
-  /** Re-claim tras racha de fallos ya intentado (uno por episodio). */
+  /** Re-claim after a failure streak already attempted (one per episode). */
   reclaimedThisEpisode = false;
-  /** Reintento tras 429 ya programado/consumido. */
+  /** Retry after a 429 already scheduled/consumed. */
   rateRetryUsed = false;
   private listeners = new Set<AuthListener>();
 
@@ -105,21 +105,21 @@ export class RelayAuthTracker {
     }
   }
 
-  /** Un `open` rompe la racha de fallos (el episodio de reclaim se cierra). */
+  /** An `open` breaks the failure streak (the reclaim episode closes). */
   noteConnected(): void {
     this.consecutiveHandshakeFailures = 0;
     this.reclaimedThisEpisode = false;
   }
 
-  /** Un `close` tras un `open` también rompe la racha de handshakes. */
+  /** A `close` after an `open` also breaks the handshake streak. */
   noteClosedAfterOpen(): void {
     this.consecutiveHandshakeFailures = 0;
   }
 
   /**
-   * Un `close` SIN `open` previo: cuenta la racha.
-   * - 3ª seguida con token guardado y sin reclaim previo → `'reclaim'`.
-   * - Más allá (o sin token) → `'invalid'` (superficie) / `'none'`.
+   * A `close` WITHOUT a prior `open`: counts the streak.
+   * - 3rd in a row with a stored token and no prior reclaim → `'reclaim'`.
+   * - Beyond that (or with no token) → `'invalid'` (surfaced) / `'none'`.
    */
   noteHandshakeFailure(hasStoredToken: boolean): 'reclaim' | 'invalid' | 'none' {
     this.consecutiveHandshakeFailures += 1;
@@ -137,19 +137,19 @@ export class RelayAuthTracker {
 }
 
 export interface EnsureResult {
-  /** ¿Proceder al `connect()` del WS? (`false` = aparcado, sin hot loop.) */
+  /** Proceed to the WS `connect()`? (`false` = parked, no hot loop.) */
   proceed: boolean;
-  /** Token a usar (puede ser '' si el relay no exige auth). */
+  /** Token to use (may be '' if the relay does not require auth). */
   token: string;
   rateLimited: boolean;
   retryAfterMs?: number;
-  /** ¿El relay exige device-auth? (`null` = caps ilegibles.) */
+  /** Does the relay require device-auth? (`null` = unreadable caps.) */
   deviceAuth: boolean | null;
 }
 
 /**
- * Puerta de arranque: caps → claim único si hace falta. Sin reintento dentro;
- * el llamante decide (aparcar / programar UN reintento 429 / conectar).
+ * Startup gate: caps → single claim if needed. No retry inside;
+ * the caller decides (park / schedule ONE 429 retry / connect).
  */
 export async function ensureDeviceClaim(
   deps: RelayAuthDeps,
@@ -160,7 +160,7 @@ export async function ensureDeviceClaim(
   const none: EnsureResult = { proceed: false, token: '', rateLimited: false, deviceAuth: null };
   const caps = await deps.fetchCaps(relayWsUrl);
   if (!caps.ok) {
-    // Caps ausente/ilegible en un relay no desactivado → relay viejo.
+    // Missing/unreadable caps on a non-disabled relay → old relay.
     tracker.set('unsupported');
     return { proceed: true, token: deps.getDeviceToken() || '', rateLimited: false, deviceAuth: null };
   }
@@ -186,14 +186,14 @@ export async function ensureDeviceClaim(
     tracker.set('ok');
     return { proceed: true, token: res.deviceToken, rateLimited: false, deviceAuth: true };
   }
-  // El relay acepta sockets master legacy aunque anuncie deviceAuth: si hay
-  // master configurado, se conecta con él (el open posterior pone `ok`).
+  // The relay accepts legacy master sockets even if it advertises deviceAuth: if a
+  // master is configured, connect with it (the subsequent open sets `ok`).
   const master = (() => { try { return deps.getMasterToken(); } catch { return ''; } })();
   const masterFallback = { proceed: true, token: '', rateLimited: false, deviceAuth: true as const };
   if (res.error === 'claim-disabled') {
-    // Relay abierto/dev sin provisión: NO necesita device-tokens. Proceder
-    // BARE (sin token); `ok` provisional — el connect lo confirma o el
-    // handshake fallido lo pasa a `unreachable`.
+    // Open/dev relay with no provision: does NOT need device-tokens. Proceed
+    // BARE (no token); provisional `ok` — connect confirms it or the
+    // failed handshake moves it to `unreachable`.
     tracker.set('ok');
     return { proceed: true, token: '', rateLimited: false, deviceAuth: true };
   }
@@ -220,9 +220,9 @@ export interface RefreshResult {
 }
 
 /**
- * Re-claim tras 3 handshakes fallidos: menta fresco (si el claim devuelve el
- * MISMO valor —comparación en tiempo constante— se rota para forzar uno
- * nuevo). Marca estados `ok` / `rate-limited` / `invalid-token`.
+ * Re-claim after 3 failed handshakes: mint a fresh one (if the claim returns the
+ * SAME value —constant-time comparison— rotate to force a
+ * new one). Marks states `ok` / `rate-limited` / `invalid-token`.
  */
 export async function refreshDeviceClaim(
   deps: RelayAuthDeps,
@@ -244,7 +244,7 @@ export async function refreshDeviceClaim(
       tracker.set('ok');
       return { refreshed: true, token: res.deviceToken, rateLimited: false };
     }
-    // Mismo valor: forzar menta fresca vía rotate (gracia 5 min del viejo).
+    // Same value: force a fresh mint via rotate (5 min grace for the old one).
     const rot = await deps.rotate({ relayUrl: relayWsUrl, deviceToken: res.deviceToken });
     if (rot.ok) {
       try { deps.setDeviceToken(rot.deviceToken); } catch { /* noop */ }

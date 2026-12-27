@@ -1,14 +1,14 @@
 /**
- * protocol.ts — Tipos y helpers del protocolo Elgato Stream Deck (fase 2).
+ * protocol.ts — Types and helpers for the Elgato Stream Deck protocol (phase 2).
  *
- * Referencia: SDK @elgato/streamdeck para Node (p.ej. DeckCal
- * `com.ewels.deckcal`, proceso `node bin/plugin.js -port <p> -pluginUUID
- * <uuid> -registerEvent <event> -info <json>`), que se conecta por WebSocket
- * a `ws://localhost:<puerto>`.
+ * Reference: @elgato/streamdeck SDK for Node (e.g. DeckCal
+ * `com.ewels.deckcal`, `node bin/plugin.js -port <p> -pluginUUID
+ * <uuid> -registerEvent <event> -info <json>` process), which connects over WebSocket
+ * to `ws://localhost:<port>`.
  *
- * Direcciones:
- *  - plugin → host: `registerEvent` (o `registerPlugin` en SDK v1), más los
- *    comandos `setTitle`, `setImage`, `setState`, `showAlert`, `showOk`,
+ * Directions:
+ *  - plugin → host: `registerEvent` (or `registerPlugin` in SDK v1), plus the
+ *    `setTitle`, `setImage`, `setState`, `showAlert`, `showOk`,
  *    `setSettings`, `getSettings`, `setGlobalSettings`, `getGlobalSettings`,
  *    `openUrl`, `logMessage`, `sendToPropertyInspector`, `switchToProfile`.
  *  - host → plugin: `keyDown`, `keyUp`, `willAppear`, `willDisappear`,
@@ -18,12 +18,12 @@
  *    `propertyInspectorDidDisappear`, `sendToPlugin`, `titleParametersDidChange`.
  */
 
-/** Primer mensaje que envía el plugin al conectarse (SDK moderno). */
+/** First message the plugin sends when connecting (modern SDK). */
 export const REGISTER_EVENT = 'registerEvent';
-/** Variante de registro del SDK clásico (v1). */
+/** Registration variant of the classic SDK (v1). */
 export const REGISTER_PLUGIN_EVENT = 'registerPlugin';
 
-/** Eventos que el HOST puede enviar al plugin. */
+/** Events the HOST can send to the plugin. */
 export type HostToPluginEvent =
   | 'keyDown'
   | 'keyUp'
@@ -41,7 +41,7 @@ export type HostToPluginEvent =
   | 'propertyInspectorDidDisappear'
   | 'sendToPlugin';
 
-/** Comandos/eventos que el PLUGIN puede enviar al host. */
+/** Commands/events the PLUGIN can send to the host. */
 export type PluginToHostEvent =
   | typeof REGISTER_EVENT
   | typeof REGISTER_PLUGIN_EVENT
@@ -59,43 +59,43 @@ export type PluginToHostEvent =
   | 'sendToPropertyInspector'
   | 'switchToProfile';
 
-/** Mensaje genérico del protocolo (ambas direcciones). */
+/** Generic protocol message (both directions). */
 export interface ElgatoMessage {
   event: string;
   action?: string;
   context?: string;
   device?: string;
   payload?: any;
-  /** UUID del plugin en el mensaje de registro. */
+  /** Plugin UUID in the registration message. */
   uuid?: string;
 }
 
-/** Mensaje host → plugin. */
+/** host → plugin message. */
 export interface HostToPluginMessage extends ElgatoMessage {
   event: HostToPluginEvent;
 }
 
-/** Mensaje plugin → host. */
+/** plugin → host message. */
 export interface PluginToHostMessage extends ElgatoMessage {
   event: PluginToHostEvent;
 }
 
-/** Argumentos de lanzamiento del proceso del plugin Elgato. */
+/** Launch arguments for the Elgato plugin process. */
 export interface ElgatoRegisterArgs {
-  /** Puerto WS donde escucha el host. */
+  /** WS port where the host listens. */
   port: number;
-  /** UUID del plugin (`-pluginUUID`). */
+  /** Plugin UUID (`-pluginUUID`). */
   pluginUUID: string;
-  /** Nombre del evento de registro (`-registerEvent`, normalmente `registerEvent`). */
+  /** Registration event name (`-registerEvent`, normally `registerEvent`). */
   registerEvent: string;
-  /** Objeto `-info` ya parseado. */
+  /** Already-parsed `-info` object. */
   info: any;
 }
 
 /**
- * Parsea `process.argv.slice(2)` del plugin Elgato:
+ * Parses the Elgato plugin's `process.argv.slice(2)`:
  * `-port <p> -pluginUUID <uuid> -registerEvent <event> -info <json>`.
- * Lanza si falta `-port` o `-pluginUUID`.
+ * Throws if `-port` or `-pluginUUID` is missing.
  */
 export function parseRegisterArgs(argv: string[]): ElgatoRegisterArgs {
   const flag = (name: string): string | null => {
@@ -127,7 +127,7 @@ export function parseRegisterArgs(argv: string[]): ElgatoRegisterArgs {
 export interface ElgatoDeviceInfo {
   id: string;
   name: string;
-  /** 0 = StreamDeck clásico. */
+  /** 0 = classic StreamDeck. */
   type: number;
   size: { columns: number; rows: number };
 }
@@ -143,9 +143,9 @@ export interface BuildInfoOptions {
 }
 
 /**
- * Construye el objeto `-info` que el host pasa al plugin en el arranque.
- * Incluye `application`, `plugin`, `devicePixelRatio`, `colors`, `devices`
- * y `devicesInfo`, como el software real de Elgato.
+ * Builds the `-info` object the host passes to the plugin at startup.
+ * Includes `application`, `plugin`, `devicePixelRatio`, `colors`, `devices`
+ * and `devicesInfo`, just like Elgato's real software.
  */
 export function buildInfoObject(opts: BuildInfoOptions): any {
   const deviceId = opts.deviceId ?? 'BUNDECK-VIRTUAL-1';
@@ -181,16 +181,16 @@ export function buildInfoObject(opts: BuildInfoOptions): any {
   };
 }
 
-/** Versión serializada de `buildInfoObject` (lo que va en `-info`). */
+/** Serialized version of `buildInfoObject` (what goes in `-info`). */
 export function buildInfoJson(opts: BuildInfoOptions): string {
   return JSON.stringify(buildInfoObject(opts));
 }
 
-/** ID del dispositivo virtual que emula el host. */
+/** ID of the virtual device the host emulates. */
 export const VIRTUAL_DEVICE_ID = 'BUNDECK-VIRTUAL-1';
 
 /**
- * Construye un mensaje host → plugin (keyDown/keyUp/willAppear/...).
+ * Builds a host → plugin message (keyDown/keyUp/willAppear/...).
  */
 export function buildHostMessage(
   event: HostToPluginEvent,
@@ -205,12 +205,12 @@ export function buildHostMessage(
   };
 }
 
-/** ¿Es un mensaje de registro del plugin? */
+/** Is it a plugin registration message? */
 export function isRegisterMessage(msg: any): boolean {
   return !!msg && (msg.event === REGISTER_EVENT || msg.event === REGISTER_PLUGIN_EVENT);
 }
 
-/** Extrae el payload de forma segura (el SDK a veces lo omite). */
+/** Safely extracts the payload (the SDK sometimes omits it). */
 export function payloadOf(msg: any): any {
   return msg?.payload ?? {};
 }

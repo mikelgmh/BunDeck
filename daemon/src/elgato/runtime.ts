@@ -1,14 +1,14 @@
 /**
- * runtime.ts — Fachada del runtime de compatibilidad Elgato (fase 2, por proceso).
+ * runtime.ts — Facade for the Elgato compatibility runtime (phase 2, per-process).
  *
- * @deprecated Ver `elgato/shim/`: el shim en-Worker es el camino por defecto
- * (cero procesos `node`, cero `Bun.serve` por plugin). Este manager solo se
- * usa con `BUNDECK_ELGATO_SHIM=0` y no recibe mantenimiento.
+ * @deprecated See `elgato/shim/`: the in-Worker shim is the default path
+ * (zero `node` processes, zero `Bun.serve` per plugin). This manager is only
+ * used with `BUNDECK_ELGATO_SHIM=0` and receives no maintenance.
  *
- * Mantiene un `ElgatoHost` por plugin y normaliza el `CodePath` del
- * manifest Elgato según la plataforma (`CodePathWin` / `CodePathMac` /
- * `CodePath`). El `PluginLoader` (otro agente) la integrará para arrancar
- * plugins `needs-manual` habilitados.
+ * Keeps one `ElgatoHost` per plugin and normalizes the Elgato manifest's
+ * `CodePath` by platform (`CodePathWin` / `CodePathMac` /
+ * `CodePath`). The `PluginLoader` (another agent) will integrate it to start
+ * enabled `needs-manual` plugins.
  */
 
 import { ElgatoHost, type ElgatoActionState, type ElgatoStateCallback } from './host';
@@ -26,9 +26,9 @@ export interface ElgatoRuntimeOptions {
 }
 
 /**
- * Elige el ejecutable Node del plugin según la plataforma.
- * Windows prefiere `CodePathWin`, macOS `CodePathMac`, el resto `CodePath`
- * (con fallback cruzado si el específico falta).
+ * Chooses the plugin's Node executable by platform.
+ * Windows prefers `CodePathWin`, macOS `CodePathMac`, the rest `CodePath`
+ * (with cross-fallback if the specific one is missing).
  */
 export function resolveCodePath(
   manifest: ElgatoManifest | any,
@@ -68,7 +68,7 @@ export class ElgatoRuntimeManager {
     return host;
   }
 
-  /** Arranca el plugin Elgato (idempotente si ya corre). */
+  /** Starts the Elgato plugin (idempotent if already running). */
   public async start(pluginId: string, elgatoManifest: ElgatoManifest | any): Promise<void> {
     console.warn(
       `[DEPRECATED] ElgatoRuntimeManager.start(${pluginId}): runtime por proceso en desuso; ` +
@@ -102,7 +102,7 @@ export class ElgatoRuntimeManager {
     return this.hosts.get(pluginId)?.isRunning(pluginId) ?? false;
   }
 
-  /** Último estado visual conocido (setTitle/setImage/setState) de un contexto. */
+  /** Last known visual state (setTitle/setImage/setState) for a context. */
   public getStateForAction(pluginId: string, context: string): ElgatoActionState | null {
     return this.hosts.get(pluginId)?.getActionState(pluginId, context) ?? null;
   }
@@ -113,8 +113,8 @@ export class ElgatoRuntimeManager {
     contextOrEvent: string,
     eventOrPayload?: any
   ): boolean {
-    // Firma canónica: (pluginId, actionUUID, context, event)
-    // Firma loader fase 2: (id, elgatoUuid, 'keyDown'|'keyUp', { params, context })
+    // Canonical signature: (pluginId, actionUUID, context, event)
+    // Phase-2 loader signature: (id, elgatoUuid, 'keyDown'|'keyUp', { params, context })
     let context: string;
     let event: 'keyDown' | 'keyUp';
     if (contextOrEvent === 'keyDown' || contextOrEvent === 'keyUp') {
@@ -140,7 +140,7 @@ export class ElgatoRuntimeManager {
     return this.hosts.get(pluginId)?.getContexts(pluginId) ?? [];
   }
 
-  /** Anuncia un contexto virtual (willAppear sin pulsar) para arrancar el render. */
+  /** Announces a virtual context (willAppear without pressing) to start the render. */
   public ensureContext(pluginId: string, actionUUID: string, context: string): boolean {
     return this.hosts.get(pluginId)?.ensureContext(pluginId, actionUUID, context) ?? false;
   }
@@ -150,8 +150,8 @@ export class ElgatoRuntimeManager {
     if (typeof args === 'string') return this.start(args, maybeManifest);
     const pluginId = args?.pluginId ?? args?.id;
     const elgatoManifest = args?.elgatoManifest ?? args?.manifest?.['x-elgato']?.raw ?? maybeManifest ?? args?.manifest;
-    // El host necesita el manifest Elgato ORIGINAL (CodePath...); si solo hay
-    // convertido, reconstruir CodePath desde x-elgato.
+    // The host needs the ORIGINAL Elgato manifest (CodePath...); if only
+    // the converted one is available, rebuild CodePath from x-elgato.
     let raw = elgatoManifest;
     if (raw && !raw.CodePath && !raw.CodePathWin && !raw.CodePathMac) {
       const x = args?.manifest?.['x-elgato'];
@@ -188,7 +188,7 @@ export class ElgatoRuntimeManager {
     return this.getState(pluginId);
   }
 
-  /** Hosts vivos (para diagnóstico). */
+  /** Live hosts (for diagnostics). */
   public runningPlugins(): string[] {
     return [...this.hosts.keys()].filter((id) => this.hosts.get(id)?.isRunning(id));
   }
@@ -196,7 +196,7 @@ export class ElgatoRuntimeManager {
 
 let singleton: ElgatoRuntimeManager | null = null;
 
-/** Singleton perezoso para el PluginLoader (import dinámico). */
+/** Lazy singleton for the PluginLoader (dynamic import). */
 export function getElgatoRuntimeManager(): ElgatoRuntimeManager {
   if (singleton) return singleton;
   const db = new DatabaseService();
@@ -204,7 +204,7 @@ export function getElgatoRuntimeManager(): ElgatoRuntimeManager {
   return singleton;
 }
 
-/** Aliases que el loader prueba por nombre. */
+/** Aliases the loader tries by name. */
 export const getElgatoRuntime = getElgatoRuntimeManager;
 export const getManager = getElgatoRuntimeManager;
 export const getInstance = getElgatoRuntimeManager;

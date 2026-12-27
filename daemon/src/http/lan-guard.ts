@@ -1,36 +1,36 @@
 /**
- * Guardia de acceso LAN solo-por-invitación.
+ * Invite-only LAN access guard.
  *
- * Punto único de decisión para HTTP (API + UI embebida + frontend :3002) y
- * WS. Reglas:
- * - Loopback (127.0.0.1/::1) o túnel del relay (petición sintética sin
- *   socket): acceso total, sin invitación (el anfitrión y el relay ya
- *   autentican por su cuenta).
- * - Solo-lectura pública sin secretos (salud/config/IPs + canje + preflight):
- *   abierta para que el invitado pueda arrancar y canjear.
- * - Resto (`/api/*` de control, UI, assets, WS): solo con sesión LAN válida
- *   (header `Authorization: Bearer`, `x-lan-invite`, cookie `ld_lan` o query
- *   `?invite=`). La API además canjea al vuelo un código vigente vía
- *   `?invite=<code>` (un solo uso: crea sesión + fija cookie); la UI solo
- *   valida el código sin consumirlo (peek) para que el canje explícito del
- *   guest JS (POST /lan-redeem) siga siendo el único que lo consume.
- * - Gestión de invitaciones/sesiones (`/lan-invite*`, `/lan-sessions*`) y
- *   operaciones destructivas (`POST /api/v1/admin/reset`,
- *   `POST /api/v1/admin/shutdown` — ver `api/admin.ts::denyLanGuest`):
- *   SOLO anfitrión (loopback) o túnel. Un invitado válido recibe 403, no 401.
+ * Single decision point for HTTP (API + embedded UI + frontend :3002) and
+ * WS. Rules:
+ * - Loopback (127.0.0.1/::1) or relay tunnel (synthetic request with no
+ *   socket): full access, no invitation needed (the host and the relay already
+ *   authenticate on their own).
+ * - Public read-only with no secrets (health/config/IPs + redeem + preflight):
+ *   open so the guest can boot and redeem.
+ * - The rest (`/api/*` control, UI, assets, WS): only with a valid LAN session
+ *   (header `Authorization: Bearer`, `x-lan-invite`, cookie `ld_lan` or query
+ *   `?invite=`). The API also redeems a current code on the fly via
+ *   `?invite=<code>` (single use: creates a session + sets a cookie); the UI only
+ *   validates the code without consuming it (peek) so that the guest JS's explicit redeem
+ *   (POST /lan-redeem) remains the only one that consumes it.
+ * - Invitation/session management (`/lan-invite*`, `/lan-sessions*`) and
+ *   destructive operations (`POST /api/v1/admin/reset`,
+ *   `POST /api/v1/admin/shutdown` — see `api/admin.ts::denyLanGuest`):
+ *   HOST ONLY (loopback) or tunnel. A valid guest gets 403, not 401.
  *
- * Orden de portador (ver `extractLanSessionToken`): header Authorization >
- * `x-lan-invite` > cookie `ld_lan` > query (`?invite=` y aliases). La query
- * se mantiene SOLO como bootstrap de compat (el canje fija cookie HttpOnly
- * y la UI/WS ya no la reenvían); nunca se loguea ningún portador.
- * TODO(P0-seguimiento): valorar `Secure` + expiración deslizante en
- * `buildLanSessionCookie`, y auditar qué endpoints de control (no-admin)
- * debería perder un invitado LAN.
+ * Bearer precedence (see `extractLanSessionToken`): Authorization header >
+ * `x-lan-invite` > cookie `ld_lan` > query (`?invite=` and aliases). The query
+ * is kept ONLY as a compat bootstrap (redeem sets an HttpOnly cookie
+ * and the UI/WS no longer forward it); no bearer is ever logged.
+ * TODO(P0-follow-up): consider `Secure` + sliding expiration in
+ * `buildLanSessionCookie`, and audit which control (non-admin) endpoints
+ * a LAN guest should lose.
  *
- * Lo que queda abierto sin invitación (documentado): GET /health, GET
- * /config (puertos, sin secretos), GET /api/v1/network/ips (IPs LAN, sin
- * secretos; el invitado ya conoce una) y POST /api/v1/remote/lan-redeem
- * (canje rate-limitado: sin código válido no concede nada).
+ * What stays open without an invitation (documented): GET /health, GET
+ * /config (ports, no secrets), GET /api/v1/network/ips (LAN IPs, no
+ * secrets; the guest already knows one) and POST /api/v1/remote/lan-redeem
+ * (rate-limited redeem: with no valid code it grants nothing).
  */
 import type { DatabaseService } from '../db';
 import {
@@ -48,14 +48,14 @@ export const LAN_DENIED_CODE = 'LAN_INVITE_REQUIRED';
 export const LAN_HOST_ONLY_CODE = 'LAN_HOST_ONLY';
 export const LAN_PENDING_CODE = LAN_APPROVAL_PENDING_CODE;
 
-/** Canjes por minuto y por IP (código de 128 bits: el límite es anti-escaneo). */
+/** Redeems per minute and per IP (128-bit code: the limit is anti-scan). */
 export const lanRedeemLimiter = new RateLimiter(10, 60_000);
-/** Para tests: resetea el limiter de canje. */
+/** For tests: resets the redeem limiter. */
 export function resetLanRedeemLimiter(): void {
   lanRedeemLimiter.clear();
 }
 
-/** Solo tests / API layer: permite fijar el limiter. */
+/** Tests / API layer only: allows setting the limiter. */
 export function allowLanRedeem(ip: string): boolean {
   return lanRedeemLimiter.allow(`redeem:${ip || 'unknown'}`);
 }
@@ -67,7 +67,7 @@ export function isLoopbackIp(ip: string | null | undefined): boolean {
   return LOOPBACK_IPS.has(String(ip).trim().toLowerCase());
 }
 
-/** IP remota del socket; null = petición sintética (túnel relay / tests). */
+/** Remote socket IP; null = synthetic request (relay tunnel / tests). */
 export function getPeerIp(_req: Request, server: any): string | null {
   try {
     const addr = server?.requestIP?.(_req)?.address;
@@ -91,7 +91,7 @@ function parseCookies(req: Request): Record<string, string> {
   return out;
 }
 
-/** Sesión portadora presentada (header > cookie > query). NUNCA se loguea. */
+/** Bearer session presented (header > cookie > query). NEVER logged. */
 export function extractLanSessionToken(req: Request, url?: URL): string | null {
   try {
     const auth = req.headers.get('authorization') ?? '';
@@ -116,7 +116,7 @@ export function extractLanSessionToken(req: Request, url?: URL): string | null {
   return null;
 }
 
-/** ¿Ruta pública sin invitación? (solo-lectura sin secretos + canje). */
+/** Public route without invitation? (secret-free read-only + redeem). */
 export function isLanPublicPath(path: string, method: string): boolean {
   const m = method.toUpperCase();
   if (m === 'OPTIONS') return true;
@@ -127,7 +127,7 @@ export function isLanPublicPath(path: string, method: string): boolean {
   return false;
 }
 
-/** ¿Gestión de invitaciones? Solo el anfitrión (loopback). */
+/** Invitation management? Host only (loopback). */
 export function isLanManagementPath(path: string, method: string): boolean {
   const m = method.toUpperCase();
   if (path === '/api/v1/remote/lan-invite') return m === 'POST' || m === 'GET' || m === 'DELETE';
@@ -157,21 +157,21 @@ export function evaluateLanAccess(
   const path = url.pathname;
   const method = req.method;
 
-  // Túnel del relay (petición sintética sin socket: allowNullPeer): el relay
-  // ya validó la sesión UI; no aplicar la policy LAN aquí.
-  // OJO: en un socket real la IP siempre se conoce. Si falta (requestIP
-  // falló), se DENIEGA por defecto: permitir sería un agujero (antes todo
-  // peerIp null entraba como 'tunnel').
+  // Relay tunnel (synthetic request with no socket: allowNullPeer): the relay
+  // already validated the UI session; do not apply the LAN policy here.
+  // NOTE: on a real socket the IP is always known. If it is missing (requestIP
+  // failed), it is DENIED by default: allowing it would be a hole (before, every
+  // peerIp null used to enter as 'tunnel').
   if (peerIp === null) {
     if (opts?.allowNullPeer) return { ok: true, via: 'tunnel' };
     return { ok: false, status: 401, code: LAN_DENIED_CODE, message: DENIED_MSG };
   }
-  // Anfitrión local: exento siempre.
+  // Local host: always exempt.
   if (isLoopbackIp(peerIp)) return { ok: true, via: 'loopback' };
-  // Solo-lectura pública + canje explícito.
+  // Public read-only + explicit redeem.
   if (isLanPublicPath(path, method)) return { ok: true, via: 'public' };
 
-  // 1) ¿Sesión portadora válida? (header/cookie/query; NUNCA se loguea)
+  // 1) Valid bearer session? (header/cookie/query; NEVER logged)
   const presented = extractLanSessionToken(req, url);
   if (presented && validateLanSession(db, presented).ok) {
     if (isLanManagementPath(path, method)) {
@@ -215,18 +215,18 @@ export function evaluateLanAccess(
   if (isLanManagementPath(path, method)) {
     return { ok: false, status: 403, code: LAN_HOST_ONLY_CODE, message: HOST_ONLY_MSG };
   }
-  // API → 401 (el cliente reintenta con credencial); UI/estáticos → 403.
+  // API → 401 (the client retries with a credential); UI/statics → 403.
   const status = path.startsWith('/api/') ? 401 : 403;
   return { ok: false, status, code: LAN_DENIED_CODE, message: DENIED_MSG };
 }
 
-/** `Set-Cookie` de sesión LAN (HttpOnly; el puerto no forma parte de la cookie). */
+/** LAN session `Set-Cookie` (HttpOnly; the port is not part of the cookie). */
 export function buildLanSessionCookie(token: string, exp: number): string {
   const maxAge = Math.max(60, Math.floor((exp - Date.now()) / 1000));
   return `${LAN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; SameSite=Lax; HttpOnly`;
 }
 
-/** Adjunta la cookie de sesión a una respuesta (si el veredicto la trae). */
+/** Attaches the session cookie to a response (if the verdict carries one). */
 export function withLanCookie(res: Response, verdict: LanVerdict): Response {
   if (verdict.ok !== true || !verdict.setCookie) return res;
   const headers = new Headers(res.headers);
@@ -239,8 +239,8 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * Respuesta de denegación: JSON para `/api/*`, página HTML "Sin permiso"
- * (bilingüe, sin secretos) para la UI y estáticos.
+ * Denial response: JSON for `/api/*`, HTML "Sin permiso" page
+ * (bilingual, no secrets) for the UI and statics.
  */
 export function lanDeniedResponse(req: Request, verdict: Extract<LanVerdict, { ok: false }>): Response {
   const url = new URL(req.url);
@@ -268,7 +268,7 @@ export function lanDeniedResponse(req: Request, verdict: Extract<LanVerdict, { o
   });
 }
 
-/** ¿Presenta la petición una sesión LAN válida? Sin efectos (no canjea códigos). */
+/** Does the request present a valid LAN session? Side-effect-free (does not redeem codes). */
 export function hasValidLanSession(db: DatabaseService, req: Request): boolean {
   try {
     const token = extractLanSessionToken(req);
@@ -278,7 +278,7 @@ export function hasValidLanSession(db: DatabaseService, req: Request): boolean {
   }
 }
 
-// ---- Contexto por petición (el API layer no recibe el socket) ----
+// ---- Per-request context (the API layer does not receive the socket) ----
 
 export interface LanContext {
   via: 'tunnel' | 'loopback' | 'public' | 'invite' | 'denied';
@@ -287,7 +287,7 @@ export interface LanContext {
 
 const lanContext = new WeakMap<object, LanContext>();
 
-/** Lo llama el handler HTTP antes de rutear (misma identidad de `req`). */
+/** Called by the HTTP handler before routing (same `req` identity). */
 export function markLanContext(req: Request, ctx: LanContext): void {
   try { lanContext.set(req, ctx); } catch { /* noop */ }
 }

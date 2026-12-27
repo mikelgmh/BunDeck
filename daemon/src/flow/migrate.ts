@@ -1,25 +1,25 @@
 /**
- * Migración de la configuración actual de teclas (KeyInspector/useKeyEngine)
- * a flujos equivalentes del daemon.
+ * Migration of the current key configuration (KeyInspector/useKeyEngine)
+ * to equivalent daemon flows.
  *
- * Formato cliente (`button.data`):
- * - `actions`: lista de acciones base con `mode`:
- *   'seq' | 'par' | 'alt'. Es el espejo de `pressActions.click` (compat).
- * - `pressActions`: { click, double, triple, long } — listas por tipo de
- *   pulsación (Fase B). `click` equivale a `actions[]`.
+ * Client format (`button.data`):
+ * - `actions`: list of base actions with `mode`:
+ *   'seq' | 'par' | 'alt'. It mirrors `pressActions.click` (compat).
+ * - `pressActions`: { click, double, triple, long } — lists by press type
+ *   (Phase B). `click` is equivalent to `actions[]`.
  * - `rules`: [{ on, when: 'press'|'double'|'triple'|'long'|'load'|'timer'|'var',
  *   cond, then, else, every, vn }]
- * - Acciones locales `local.set-var` / `local.toggle-var` / `local.toast`.
+ * - Local actions `local.set-var` / `local.toggle-var` / `local.toast`.
  *
- * Reglas de equivalencia:
- * - press/click → pressType 'short'; long → 'long'; double/triple → igual.
- *   `touch-start`/`touch-end` son nuevos (sin equivalente heredado: solo
- *   reglas con ese `when` escrito a mano o creadas por la API).
- * - `mode: 'par'` → nodo parallel; `'alt'` → rotación persistente por tecla
- *   (solo 'short'; double/triple/long siempre seq/par).
- * - `local.toast` → nodo log (el daemon no tiene toasts).
- * - `load`/`timer`/`var` no se ejecutan en el press: van a automatizaciones
- *   con scope de botón (ver `syncButtonAutomations` en action-runner).
+ * Equivalence rules:
+ * - press/click → pressType 'short'; long → 'long'; double/triple → same.
+ *   `touch-start`/`touch-end` are new (no inherited equivalent: only
+ *   rules with that `when` written by hand or created via the API).
+ * - `mode: 'par'` → parallel node; `'alt'` → persistent per-key rotation
+ *   (only 'short'; double/triple/long always seq/par).
+ * - `local.toast` → log node (the daemon has no toasts).
+ * - `load`/`timer`/`var` do not run on press: they become automations
+ *   with button scope (see `syncButtonAutomations` in action-runner).
  */
 import type { FlowNode, PressType } from './types';
 import { legacyTriggerToPress } from './types';
@@ -37,23 +37,23 @@ export interface LegacyRule {
   id?: string;
   on?: boolean;
   when?: string;
-  /** Operación visible de la regla: 'if' (cond/then/else), 'wait-until',
-   *  'loop' (count|while + then), 'try-catch' (then + else como catch). */
+  /** Visible operation of the rule: 'if' (cond/then/else), 'wait-until',
+   *  'loop' (count|while + then), 'try-catch' (then + else as catch). */
   op?: 'if' | 'wait-until' | 'loop' | 'try-catch';
   cond?: string;
   then?: LegacyAction[];
   else?: LegacyAction[];
   every?: number;
   vn?: string;
-  /** wait-until: tiempo máximo de espera en ms (por defecto 10000). */
+  /** wait-until: maximum wait time in ms (default 10000). */
   timeoutMs?: number;
-  /** loop: repeticiones (count) o condición while. */
+  /** loop: repetitions (count) or while condition. */
   count?: number;
   while?: string;
   delayMs?: number;
 }
 
-/** Contenedores legacy ocultos del picker (ver multiaction/utility): se expanden a secuencia. */
+/** Hidden legacy containers of the picker (see multiaction/utility): expanded to a sequence. */
 const LEGACY_CONTAINER_TYPES = new Set(['multiaction.run-sequence', 'utility.macro']);
 
 function containerNode(a: LegacyAction, type: string): FlowNode {
@@ -65,11 +65,11 @@ function containerNode(a: LegacyAction, type: string): FlowNode {
 }
 
 /**
- * Expande un contenedor legacy a `{kind:'sequence'}` con las mismas
- * garantías (orden, pausa previa por paso, stopOnError/continueOnError,
- * timeout por paso). Devuelve `null` si no es expandible (dry-run,
- * pasos inválidos o anidados): el llamante conserva el nodo contenedor
- * y el handler histórico lo ejecuta como antes.
+ * Expands a legacy container to `{kind:'sequence'}` with the same
+ * guarantees (order, previous pause per step, stopOnError/continueOnError,
+ * per-step timeout). Returns `null` if not expandable (dry-run,
+ * invalid or nested steps): the caller keeps the container node
+ * and the historic handler runs it as before.
  */
 function expandLegacyContainer(a: LegacyAction, type: string): FlowNode | null {
     const p: any = a?.parameters ?? {};
@@ -99,7 +99,7 @@ function expandLegacyContainer(a: LegacyAction, type: string): FlowNode | null {
     return { kind: 'sequence', nodes };
 }
 
-/** Convierte una acción heredada (incluidas `local.*`) a nodo de flujo. */
+/** Converts an inherited action (including `local.*`) to a flow node. */
 export function legacyActionToNode(a: LegacyAction): FlowNode {
   const type = String(a?.type ?? '');
   if (type === 'local.set-var') {
@@ -123,7 +123,7 @@ export function legacyActionToNode(a: LegacyAction): FlowNode {
 
 function ruleToNode(r: LegacyRule): FlowNode | null {
   if (!r || r.on === false) return null;
-  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  // Disabled rows (`enabled: false`): they do not run on the real press.
   const then = (r.then ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
   const els = (r.else ?? []).filter((a) => (a as any)?.enabled !== false).map(legacyActionToNode);
   const op = r.op ?? 'if';
@@ -157,12 +157,12 @@ function ruleToNode(r: LegacyRule): FlowNode | null {
 }
 
 /**
- * Construye los nodos de flujo para una pulsación concreta.
- * Devuelve también si la tecla tiene contenido ejecutable.
+ * Builds the flow nodes for a specific press.
+ * Also returns whether the key has executable content.
  *
- * Las listas directas salen de `pressActions[click|double|triple|long]`
- * (`actions[]` legacy = click); las reglas `when` del pressType se añaden
- * después, igual que en el cliente (useKeyEngine).
+ * Direct lists come from `pressActions[click|double|triple|long]`
+ * (`actions[]` legacy = click); the `when` rules of the pressType are added
+ * afterwards, same as in the client (useKeyEngine).
  */
 export function buttonDataToNodes(data: any, pressType: PressType): { nodes: FlowNode[]; hasContent: boolean; mode: string } {
   const rawPa = data?.pressActions && typeof data.pressActions === 'object' ? data.pressActions : {};
@@ -179,10 +179,10 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
   const rules: LegacyRule[] = Array.isArray(data?.rules) ? data.rules : [];
   const mode = data?.mode ?? 'seq';
   const nodes: FlowNode[] = [];
-  // Filas apagadas (`enabled: false`): no se ejecutan en la pulsación real.
+  // Disabled rows (`enabled: false`): they do not run on the real press.
   const isOn = (a: any): boolean => (a as any)?.enabled !== false;
 
-  // Acciones base: solo pertenecen a su pressType (igual que el cliente).
+  // Base actions: they only belong to their pressType (same as the client).
   if (kindActs.length) {
     const onActs = kindActs.filter(isOn);
     if (mode === 'par') {
@@ -190,19 +190,19 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
     } else if (mode !== 'alt' || pressType !== 'short') {
       for (const a of onActs) nodes.push(legacyActionToNode(a));
     }
-    // mode 'alt': lo resuelve el runner (rotación persistente) solo en
-    // 'short'. Aquí no se expande; ver executeButtonFlow.
+    // mode 'alt': the runner resolves it (persistent rotation) only on
+    // 'short'. It is not expanded here; see executeButtonFlow.
   }
 
-  // Reglas cuyo `when` corresponde a este pressType.
+  // Rules whose `when` corresponds to this pressType.
   for (const r of rules) {
     if (!r || r.on === false) continue;
     const when = r.when ?? 'press';
-    if (when === 'load' || when === 'timer' || when === 'var') continue; // -> automatizaciones
+    if (when === 'load' || when === 'timer' || when === 'var') continue; // -> automations
     const mapped = legacyTriggerToPress(when);
-    // Alias de pulsación física para mantener pulsado (hold-to-mute):
-    // 'touch-start'/'touchStart' y 'touch-end'/'touchEnd'/'release'.
-    // OJO: 'press' a secas sigue significando click/short (compat legacy).
+    // Physical-press alias for hold-to-mute (keep pressed):
+    // 'touch-start'/'touchStart' and 'touch-end'/'touchEnd'/'release'.
+    // NOTE: bare 'press' still means click/short (legacy compat).
     const alias: PressType | null =
       when === 'touchStart' || when === 'touch-start' ? 'touch-start'
       : when === 'release' || when === 'touchEnd' || when === 'touch-end' ? 'touch-end'
@@ -217,7 +217,7 @@ export function buttonDataToNodes(data: any, pressType: PressType): { nodes: Flo
   return { nodes, hasContent, mode };
 }
 
-/** Reglas de botón que deben convertirse en automatizaciones (load/timer/var). */
+/** Button rules that must become automations (load/timer/var). */
 export function buttonDataToAutomations(data: any, scope: { buttonId: string; pageId?: string; position?: number }): Array<{ when: string; node: FlowNode; everySec?: number; varName?: string }> {
   const out: Array<{ when: string; node: FlowNode; everySec?: number; varName?: string }> = [];
   const rules: LegacyRule[] = Array.isArray(data?.rules) ? data.rules : [];
@@ -233,29 +233,29 @@ export function buttonDataToAutomations(data: any, scope: { buttonId: string; pa
   return out;
 }
 
-/** ¿La tecla tiene reglas/acciones para un pressType (para el driver HW)? */
+/** Does the key have rules/actions for a pressType (for the HW driver)? */
 export function buttonHasTrigger(data: any, pressType: PressType): boolean {
   const { hasContent } = buttonDataToNodes(data, pressType);
   return hasContent;
 }
 
 /* ------------------------------------------------------------------ *
- * Triggers de encoder/dial (item 232, Fase 2 del plan +).
+ * Encoder/dial triggers (item 232, Phase 2 of the plan +).
  *
- * Forma persistida (Fase 4, `EncoderData` en db.ts): listas en
- * `data.triggers.cw` / `.ccw` y `data.triggers.push.{short,long,double,
- * triple}`. Deliberadamente FUERA de la unión `PressType` de botones
- * (meter `rotate` ahí rompería logs/UI existentes). Cada lista acepta
- * DOS formas, igual que el resto del sistema:
- * - nodos de flow ya construidos (`{kind:'action', ...}`, la forma del
- *   ejemplo de la Fase 4) → se usan tal cual;
- * - acciones legacy de la UI (`{type, parameters}`, la forma que
- *   produce el inspector web) → se convierten con `legacyActionToNode`.
- * Las filas con `enabled === false` no cuentan (misma regla que
- * `buttonDataToNodes`). `touch`/`longTouch`/`swipe` quedan reservados
- * para la tira táctil (item 233): desde esa fase ejecutan como
- * listas planas (`touch` tap corto, `longTouch` pulsación larga,
- * `swipe` barrido con from/to).
+ * Persisted form (Phase 4, `EncoderData` in db.ts): lists in
+ * `data.triggers.cw` / `.ccw` and `data.triggers.push.{short,long,double,
+ * triple}`. Deliberately OUTSIDE the button `PressType` union
+ * (adding `rotate` there would break existing logs/UI). Each list accepts
+ * TWO forms, same as the rest of the system:
+ * - already-built flow nodes (`{kind:'action', ...}`, the Phase 4
+ *   example form) → used as-is;
+ * - legacy UI actions (`{type, parameters}`, the form the
+ *   web inspector produces) → converted with `legacyActionToNode`.
+ * Rows with `enabled === false` do not count (same rule as
+ * `buttonDataToNodes`). `touch`/`longTouch`/`swipe` are reserved
+ * for the touch strip (item 233): from that phase they run as
+ * flat lists (`touch` short tap, `longTouch` long press,
+ * `swipe` sweep with from/to).
  * ------------------------------------------------------------------ */
 
 export type EncoderRotateTrigger = 'cw' | 'ccw';
@@ -281,7 +281,7 @@ function encoderListToNodes(raw: unknown): FlowNode[] {
   return nodes;
 }
 
-/** Nodos ejecutables del trigger de encoder indicado (vacío = sin flujo). */
+/** Executable nodes of the indicated encoder trigger (empty = no flow). */
 export function encoderDataToNodes(
   data: any,
   trigger: EncoderTriggerKey,
@@ -294,7 +294,7 @@ export function encoderDataToNodes(
   return { nodes, hasContent: nodes.length > 0 };
 }
 
-/** ¿El encoder tiene flujo para este gesto? (driver HW + Probar). */
+/** Does the encoder have a flow for this gesture? (HW driver + Test). */
 export function encoderHasTrigger(data: any, trigger: EncoderTriggerKey): boolean {
   return encoderDataToNodes(data, trigger).hasContent;
 }

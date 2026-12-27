@@ -1,21 +1,21 @@
 /**
- * host.ts — Emulador de host Elgato Stream Deck (fase 2, POR PROCESO).
+ * host.ts — Elgato Stream Deck host emulator (phase 2, PER PROCESS).
  *
- * @deprecated El shim en-Worker (`elgato/shim/`) es el camino por defecto:
- * cero procesos `node`, cero `Bun.serve` por plugin. Este host solo se usa
- * con `BUNDECK_ELGATO_SHIM=0` y no recibe mantenimiento.
+ * @deprecated The in-Worker shim (`elgato/shim/`) is the default path:
+ * zero `node` processes, zero `Bun.serve` per plugin. This host is only used
+ * with `BUNDECK_ELGATO_SHIM=0` and receives no maintenance.
  *
- * Por cada plugin Elgato Node se levanta un `Bun.serve` WebSocket dedicado
- * en un puerto libre y se spawnea `node <CodePath> -port <p> -pluginUUID
- * <uuid> -registerEvent <event> -info <json>`. El plugin se registra con
- * `registerEvent` y a partir de ahí el host traduce:
+ * For each Elgato Node plugin a dedicated WebSocket `Bun.serve` is brought up
+ * on a free port and `node <CodePath> -port <p> -pluginUUID
+ * <uuid> -registerEvent <event> -info <json>` is spawned. The plugin registers with
+ * `registerEvent` and from there the host translates:
  *  - host → plugin: willAppear/willDisappear/keyDown/keyUp,
  *    didReceiveSettings/didReceiveGlobalSettings, sendToPlugin.
  *  - plugin → host: setTitle/setImage/setState/showAlert/showOk (→
  *    `onStateChange`), setSettings/getSettings/setGlobalSettings/
- *    getGlobalSettings (persistidos en DB `settings`), openUrl, logMessage.
+ *    getGlobalSettings (persisted in DB `settings`), openUrl, logMessage.
  *
- * Sin dependencias nuevas: solo `Bun.serve` + `node:child_process` spawn.
+ * No new dependencies: only `Bun.serve` + `node:child_process` spawn.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -35,7 +35,7 @@ import {
 export interface ElgatoActionState {
   title?: string | null;
   image?: string | null;
-  /** Estado visual (slot de `States[]` del manifest Elgato). */
+  /** Visual state (slot in the Elgato manifest's `States[]`). */
   state?: number | null;
   alert?: boolean | null;
   updatedAt: number;
@@ -51,11 +51,11 @@ export interface ElgatoHostOptions {
   pluginsDir: string;
   db: DatabaseService;
   onStateChange?: ElgatoStateCallback;
-  /** Timeout de registro del plugin (ms). Por defecto 15000. */
+  /** Plugin registration timeout (ms). Default 15000. */
   registerTimeoutMs?: number;
-  /** Reintentos de arranque tras crash/timeout (además del intento inicial). */
+  /** Startup retries after crash/timeout (in addition to the initial attempt). */
   maxRestarts?: number;
-  /** En tests: no abre el navegador, solo lo registra en logs. */
+  /** In tests: does not open the browser, only logs it. */
   noOpen?: boolean;
 }
 
@@ -81,7 +81,7 @@ interface ElgatoSession {
   globalSettings: any;
   stopping: boolean;
   restarts: number;
-  // Versión del manifest para el -info (el cuatripartito Elgato tal cual).
+  // Manifest version for -info (the Elgato four-part version as-is).
   version: string;
 }
 
@@ -132,7 +132,7 @@ export class ElgatoHost {
     };
   }
 
-  // -- ciclo de vida ---------------------------------------------------------
+  // -- lifecycle ---------------------------------------------------------
 
   public isRunning(pluginId: string): boolean {
     const s = this.sessions.get(pluginId);
@@ -140,8 +140,8 @@ export class ElgatoHost {
   }
 
   /**
-   * Arranca el proceso Node del plugin Elgato y espera su `registerEvent`.
-   * Reintenta `maxRestarts` veces ante crash/timeout de registro.
+   * Starts the Elgato plugin's Node process and waits for its `registerEvent`.
+   * Retries `maxRestarts` times on registration crash/timeout.
    */
   public async startPlugin(pluginId: string, elgatoManifest: any): Promise<void> {
     const existing = this.sessions.get(pluginId);
@@ -177,14 +177,14 @@ export class ElgatoHost {
       restarts: 0,
       version,
     };
-    // Restaurar persistencia previa (settings) antes de arrancar.
+    // Restore previous persistence (settings) before starting.
     const persistedGlobal = readJsonSetting(this.opts.db, elgatoGlobalKey(pluginId));
     if (persistedGlobal && typeof persistedGlobal === 'object') {
       session.globalSettings = persistedGlobal;
     }
     this.sessions.set(pluginId, session);
 
-    // Un Bun.serve por plugin, en puerto efímero (port: 0).
+    // One Bun.serve per plugin, on an ephemeral port (port: 0).
     session.server = Bun.serve({
       port: 0,
       fetch: (req: Request, server: any) => {
@@ -195,7 +195,7 @@ export class ElgatoHost {
       },
       websocket: {
         open: (ws: any) => {
-          // El socket activo es el último que se conectó.
+          // The active socket is the last one that connected.
           session.socket = ws;
         },
         message: (_ws: any, message: any) => {
@@ -227,7 +227,7 @@ export class ElgatoHost {
             ts: Date.now(),
           });
         } catch {}
-        // Empujar estado global conocido para que el plugin arranque coherente.
+        // Push known global state so the plugin starts coherently.
         this.pushGlobalSettings(session);
         return;
       } catch (e) {
@@ -281,11 +281,11 @@ export class ElgatoHost {
     }
   }
 
-  // -- eventos host → plugin --------------------------------------------------
+  // -- host → plugin events --------------------------------------------------
 
   /**
-   * Envía keyDown/keyUp a un contexto. Si el contexto es nuevo, primero se
-   * emite willAppear para que el plugin lo conozca (patrón Elgato real).
+   * Sends keyDown/keyUp to a context. If the context is new, first
+   * emits willAppear so the plugin knows it (real Elgato pattern).
    */
   public sendKey(
     pluginId: string,
@@ -320,7 +320,7 @@ export class ElgatoHost {
     );
   }
 
-  /** Emite willDisappear y olvida el contexto. */
+  /** Emits willDisappear and forgets the context. */
   public removeContext(pluginId: string, context: string): boolean {
     const session = this.sessions.get(pluginId);
     if (!session) return false;
@@ -336,9 +336,9 @@ export class ElgatoHost {
   }
 
   /**
-   * Anuncia un contexto (willAppear) sin pulsar: hace que el plugin arranque
-   * su render (DeckCal empieza su polling nada más aparecer la tecla).
-   * Idempotente por contexto.
+   * Announces a context (willAppear) without pressing: makes the plugin start
+   * its render (DeckCal starts polling as soon as the key appears).
+   * Idempotent per context.
    */
   public ensureContext(pluginId: string, actionUUID: string, context: string): boolean {
     const session = this.sessions.get(pluginId);
@@ -356,8 +356,8 @@ export class ElgatoHost {
   }
 
   /**
-   * Fija settings de un contexto desde BunDeck (p.ej. Property Inspector
-   * propio): persiste y empuja `didReceiveSettings` al plugin.
+   * Sets settings for a context from BunDeck (e.g. its own Property Inspector):
+   * persists and pushes `didReceiveSettings` to the plugin.
    */
   public setSettings(pluginId: string, context: string, settings: any): boolean {
     const session = this.sessions.get(pluginId);
@@ -386,7 +386,7 @@ export class ElgatoHost {
     return this.sessions.get(pluginId)?.globalSettings ?? null;
   }
 
-  // -- internos ---------------------------------------------------------------
+  // -- internal ---------------------------------------------------------------
 
   private pickCodePath(manifest: any): string | null {
     if (!manifest || typeof manifest !== 'object') return null;
@@ -399,7 +399,7 @@ export class ElgatoHost {
     return manifest.CodePath ?? manifest.CodePathMac ?? manifest.CodePathWin ?? null;
   }
 
-  /** Resuelve el CodePath relativo al dir instalado (`elgato/` primero). */
+  /** Resolves the CodePath relative to the installed dir (`elgato/` first). */
   private resolveCodeAbs(pluginId: string, codeRel: string): string | null {
     const safe = codeRel.replace(/^\.[\\/]/, '').replace(/\.\./g, '');
     const baseCandidates = [
@@ -417,7 +417,7 @@ export class ElgatoHost {
     return null;
   }
 
-  /** Sube desde el binario hasta el dir con manifest.json (el SDK lo exige en CWD). */
+  /** Goes up from the binary to the dir containing manifest.json (the SDK requires it in CWD). */
   private findManifestDir(codeAbs: string): string {
     let dir = path.dirname(codeAbs);
     for (let i = 0; i < 4; i++) {
@@ -436,9 +436,9 @@ export class ElgatoHost {
       session.registered = false;
       session.registerSettled = { resolve, reject };
       const info = buildInfoObject({ pluginUUID: session.pluginId, pluginVersion: session.version });
-      // El SDK Elgato lee manifest.json desde el CWD: usar el dir que contiene
-      // el manifest, no el dir del binario (DeckCal: manifest en elgato/,
-      // binario en elgato/bin/).
+      // The Elgato SDK reads manifest.json from the CWD: use the dir containing
+      // the manifest, not the binary's dir (DeckCal: manifest in elgato/,
+      // binary in elgato/bin/).
       const cwd = this.findManifestDir(session.codePathAbs);
       let child: ChildProcess;
       try {
@@ -466,7 +466,7 @@ export class ElgatoHost {
         session.registerSettled = null;
         if (session.registerTimer) { clearTimeout(session.registerTimer); session.registerTimer = null; }
         settled?.reject(err instanceof Error ? err : new Error(String(err)));
-        // Crash fuera de registro: reintento gestionado por startPlugin o respawn perezoso.
+        // Crash outside registration: retry handled by startPlugin or lazy respawn.
         if (!settled && !session.stopping) {
           try {
             this.opts.db.addLog({
@@ -489,7 +489,7 @@ export class ElgatoHost {
           return;
         }
         if (!session.stopping && session.registered) {
-          // Crash post-registro: marcar y dejar que el próximo sendKey/start lo recupere.
+          // Post-registration crash: mark and let the next sendKey/start recover it.
           try {
             this.opts.db.addLog({
               level: 'warn',
@@ -523,7 +523,7 @@ export class ElgatoHost {
     } catch {}
   }
 
-  /** Termina el proceso real con process.kill (SIGTERM + SIGKILL de gracia). */
+  /** Terminates the real process with process.kill (SIGTERM + SIGKILL grace). */
   private killChild(session: ElgatoSession, wait = false): void {
     const child = session.child;
     session.child = null;
@@ -534,7 +534,7 @@ export class ElgatoHost {
       else child.kill('SIGTERM');
     } catch {}
     if (wait) {
-      // Espera breve y síncrona evitada: el SIGKILL de gracia cubre el caso colgado.
+      // Brief synchronous wait avoided: the grace SIGKILL covers the hung case.
     }
     setTimeout(() => {
       try {
@@ -542,7 +542,7 @@ export class ElgatoHost {
         else return;
         try { process.kill(pid, 'SIGKILL'); } catch {}
       } catch {
-        // Ya terminó.
+        // Already finished.
       }
     }, KILL_GRACE_MS).unref?.();
   }
@@ -575,7 +575,7 @@ export class ElgatoHost {
     });
   }
 
-  /** openUrl del plugin: abre el navegador del SO (en tests solo se loguea). */
+  /** Plugin's openUrl: opens the OS browser (in tests it is only logged). */
   private openUrl(session: ElgatoSession, url: string): void {
     try {
       this.opts.db.addLog({
@@ -620,13 +620,13 @@ export class ElgatoHost {
     }
     if (!msg || typeof msg.event !== 'string') return;
 
-    // Registro inicial.
+    // Initial registration.
     if (isRegisterMessage(msg)) {
       session.registered = true;
       if (session.registerTimer) { clearTimeout(session.registerTimer); session.registerTimer = null; }
       const settled = session.registerSettled;
       session.registerSettled = null;
-      // Hidratar settings persistidos por contexto bajo demanda (lazy en getSettings).
+      // Hydrate persisted settings per context on demand (lazy in getSettings).
       settled?.resolve();
       return;
     }
@@ -748,7 +748,7 @@ export class ElgatoHost {
         break;
       }
       case 'sendToPropertyInspector': {
-        // Sin PI en BunDeck: se registra para diagnóstico.
+        // No PI in BunDeck: logged for diagnostics.
         try {
           this.opts.db.addLog({
             level: 'info',
