@@ -1,10 +1,10 @@
 import type { StreamDeck } from '@elgato-stream-deck/node';
 import { existsSync } from 'node:fs';
 import { DatabaseService } from '../db';
-import { resolveAssignedPageForDevice } from '../devices';
+import { DECK_MODELS, resolveAssignedPageForDevice, resolveLiveDeckModelId } from '../devices';
 import type { PressType } from '../flow/types';
-import { PressTracker } from '../flow/press-tracker';
-import { buttonHasTrigger } from '../flow/migrate';
+import { PressTracker, type PressOutcome } from '../flow/press-tracker';
+import { buttonHasTrigger, encoderHasTrigger } from '../flow/migrate';
 import type { Env } from '../variables/expressions';
 import {
   DEFAULT_KEY_BG,
@@ -651,6 +651,8 @@ export class StreamDeckDriver {
 
   async disconnect(): Promise<void> {
     this.stopIdleLoop();
+    this.encoderPressTracker?.reset();
+    this.encoderPressed.clear();
     this.clearPressFeedbackTimers();
     if (this.hwReconnectTimer) {
       clearTimeout(this.hwReconnectTimer);
@@ -684,8 +686,9 @@ export class StreamDeckDriver {
    * Bug B.3.2 (item 229): `down`/`up` son GENERICOS (tecla o encoder):
    * un encoder pulsado emite `{type:'encoder', index}` y sin filtrar por
    * `type` se ejecutaba la acción del botón en esa posición (pulsación
-   * fantasma). En esta fase los encoders se IGNORAN (sin postPress ni
-   * resolución de botón); su pulsación como control propio es Fase 2.
+   * fantasma). Desde la Fase 2 (item 232) los encoders YA NO se ignoran
+   * del todo: su down/up alimenta un PressTracker en espacio propio de
+   * encoder (nunca el de botones) y `rotate` ejecuta cw/ccw discreto.
    * Compat legacy: payload numérico pelado (libs antiguas) y objetos sin
    * `type` con index/keyIndex siguen el camino de tecla de siempre.
    */
@@ -699,14 +702,82 @@ export class StreamDeckDriver {
     return Number.isInteger(n) && n >= 0 ? n : 0;
   }
 
+  /**
+   * Índice de encoder desde un evento `down`/`up` (solo `type:'encoder'`
+   * explícito: sin type, un payload es tecla legacy, nunca dial). Null si
+   * el control no es un encoder.
+   */
+  private encoderIndexFromControl(control: unknown): number | null {
+    if (!control || typeof control !== 'object') return null;
+    const c = control as { type?: unknown; index?: unknown; keyIndex?: unknown };
+    if (c.type !== 'encoder') return null;
+    const raw = c.index ?? c.keyIndex;
+    const n = typeof raw === 'number' ? raw : Number(raw);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+
+  /**
+   * Índice de encoder desde un evento `rotate`: la lib emite siempre la
+   * definición del control encoder; se acepta también sin `type` (mocks)
+   * pero nunca otro tipo presente (lcd-segment…).
+   */
+  private encoderIndexFromRotateControl(control: unknown): number | null {
+    if (typeof control === 'number' && Number.isInteger(control) && control >= 0) return control;
+    if (!control || typeof control !== 'object') return null;
+    const c = control as { type?: unknown; index?: unknown; keyIndex?: unknown };
+    if (typeof c.type === 'string' && c.type !== 'encoder') return null;
+    const raw = c.index ?? c.keyIndex;
+    const n = typeof raw === 'number' ? raw : Number(raw);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+
+  /**
+   * ¿El índice cabe en el modelo conectado? Nº de encoders de los
+   * controles vivos, con fallback al catálogo `DECK_MODELS` por el
+   * modelo resuelto (Fase 4). Sin modelo conocido (0) no se bloquea:
+   * mejor ejecutar el dial configurado que perderlo; con modelo
+   * conocido, fuera de rango se ignora (nunca otro encoder).
+   */
+  private encoderIndexInRange(encoderIndex: number): boolean {
+    if (!Number.isInteger(encoderIndex) || encoderIndex < 0) return false;
+    const live = this.getNumEncoders();
+    if (live > 0) return encoderIndex < live;
+    try {
+      const modelId = resolveLiveDeckModelId(this.getModelId(), this.getGridGeometry());
+      const model = DECK_MODELS.find((m) => m.id === modelId);
+      if (model?.encoders && model.encoders > 0) return encoderIndex < model.encoders;
+    } catch { /* sin modelo: no bloquear */ }
+    return true;
+  }
+
+  /** Log acotado por índice fuera de rango (1 línea / 5 s como mucho). */
+  private lastOutOfRangeLogAt = new Map<number, number>();
+  private logEncoderOutOfRange(encoderIndex: number, kind: string): void {
+    const now = Date.now();
+    const last = this.lastOutOfRangeLogAt.get(encoderIndex) ?? 0;
+    if (now - last < 5000) return;
+    this.lastOutOfRangeLogAt.set(encoderIndex, now);
+    console.log(`🎛️ StreamDeck encoder ${encoderIndex} (${kind}) fuera del modelo conectado: ignorado`);
+  }
+
   private setupEventHandlers(): void {
     if (!this.streamDeck) return;
 
     this.streamDeck.on('down', (keyInfo) => {
       const keyIndex = this.buttonIndexFromControl(keyInfo);
       if (keyIndex === null) {
-        // Encoder (o lcd-segment) pulsado: ignorado en esta fase. NUNCA
-        // debe llegar a handleKeyDown/postPress como si fuera tecla.
+        // Encoder pulsado (item 232): espacio PROPIO de encoder, jamás
+        // handleKeyDown/postPress de botones (regresión Fase 1). Otros
+        // controles (lcd-segment) sí se ignoran, como antes.
+        const encIndex = this.encoderIndexFromControl(keyInfo);
+        if (encIndex !== null) {
+          if (!this.encoderIndexInRange(encIndex)) {
+            this.logEncoderOutOfRange(encIndex, 'down');
+            return;
+          }
+          void this.handleEncoderDown(encIndex);
+          return;
+        }
         console.log(`StreamDeck ${String((keyInfo as any)?.type ?? 'control')} down ignorado (no es tecla)`);
         return;
       }
@@ -717,11 +788,29 @@ export class StreamDeckDriver {
     this.streamDeck.on('up', (keyInfo) => {
       const keyIndex = this.buttonIndexFromControl(keyInfo);
       if (keyIndex === null) {
+        const encIndex = this.encoderIndexFromControl(keyInfo);
+        if (encIndex !== null) {
+          if (!this.encoderIndexInRange(encIndex)) {
+            this.logEncoderOutOfRange(encIndex, 'up');
+            return;
+          }
+          void this.handleEncoderUp(encIndex);
+          return;
+        }
         console.log(`StreamDeck ${String((keyInfo as any)?.type ?? 'control')} up ignorado (no es tecla)`);
         return;
       }
       console.log(`StreamDeck button ${keyIndex} released`);
       void this.handleKeyUp(keyIndex);
+    });
+
+    // Rotación de dial (item 232): UNA ejecución por report/evento con
+    // el total de ticks en el contexto (sin coalescing: decisión discreta
+    // del owner; el agrupado por report lo hace hardware/librería).
+    this.streamDeck.on('rotate', (control, amount) => {
+      const encIndex = this.encoderIndexFromRotateControl(control);
+      if (encIndex === null) return;
+      void this.handleEncoderRotate(encIndex, amount);
     });
 
     this.streamDeck.on('error', (error) => {
@@ -945,6 +1034,210 @@ export class StreamDeckDriver {
       this.getPressTracker().up(keyIndex);
     } catch (error) {
       console.error(`❌ Error handling StreamDeck button release ${keyIndex}:`, error);
+    }
+  }
+
+  // ---- Diales/encoders (item 232): pulsación completa + rotación ----
+  //
+  // Espacio de índices SEPARADO del de botones: un encoder 0 jamás es la
+  // tecla 0. La pulsación usa su propio PressTracker (con triple, vía
+  // `hasTriple`) y la rotación ejecuta UNA vez por report con el total
+  // de ticks. Sin config o sin flujo para el gesto: no-op silencioso.
+
+  /** Tracker perezoso de pulsación de encoder (mismos umbrales de settings). */
+  private encoderPressTracker: PressTracker<number> | null = null;
+  /** Encoders con el dial físicamente pulsado ahora (contexto `pressed`). */
+  private encoderPressed = new Set<number>();
+
+  private getEncoderPressTracker(): PressTracker<number> {
+    if (!this.encoderPressTracker) {
+      this.encoderPressTracker = new PressTracker<number>(
+        (key, type) => {
+          void this.handleEncoderPress(key, type);
+        },
+        (key) => {
+          try {
+            const target = this.resolveEncoderTarget(key);
+            return !!target && (
+              encoderHasTrigger(target.encoder.data, { push: 'double' }) ||
+              encoderHasTrigger(target.encoder.data, { push: 'triple' })
+            );
+          } catch {
+            return false;
+          }
+        },
+        {
+          hasTriple: (key) => {
+            try {
+              const target = this.resolveEncoderTarget(key);
+              return !!target && encoderHasTrigger(target.encoder.data, { push: 'triple' });
+            } catch {
+              return false;
+            }
+          },
+        },
+      );
+    }
+    return this.encoderPressTracker;
+  }
+
+  private async handleEncoderDown(encoderIndex: number): Promise<void> {
+    this.encoderPressed.add(encoderIndex);
+    // El tracker se arma ANTES de despertar la pantalla (un repintado de
+    // wake puede tardar): el instante físico de la pulsación manda.
+    const tracker = this.getEncoderPressTracker();
+    tracker.longMs = this.getLongPressMs();
+    tracker.down(encoderIndex);
+    try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+  }
+
+  private async handleEncoderUp(encoderIndex: number): Promise<void> {
+    // El dial ya no está pulsado cuando el tracker resuelve short/double/
+    // triple (se ejecuta tras soltar); el long, en cambio, dispara con el
+    // dial aún pulsado. Por eso el borrado va ANTES de tracker.up().
+    this.encoderPressed.delete(encoderIndex);
+    try {
+      this.getEncoderPressTracker().up(encoderIndex);
+    } catch (error) {
+      console.error(`❌ Error handling StreamDeck encoder release ${encoderIndex}:`, error);
+    }
+  }
+
+  /** Pulsación de encoder resuelta (short/long/double/triple). */
+  private async handleEncoderPress(encoderIndex: number, pressType: PressOutcome): Promise<void> {
+    try {
+      const target = this.resolveEncoderTarget(encoderIndex);
+      if (!target) return;
+      if (!encoderHasTrigger(target.encoder.data, { push: pressType })) return;
+      await this.postEncoderTrigger(target, 'push', {
+        ticks: 0,
+        pressed: this.encoderPressed.has(encoderIndex),
+        pressType,
+      });
+    } catch (error) {
+      console.error(`❌ Error handling StreamDeck encoder press ${encoderIndex} (${pressType}):`, error);
+    }
+  }
+
+  /** Rotación discreta: una ejecución por report, ticks con signo en contexto. */
+  private async handleEncoderRotate(encoderIndex: number, amount: unknown): Promise<void> {
+    const ticks = typeof amount === 'number' ? amount : Number(amount);
+    if (!Number.isFinite(ticks) || ticks === 0) return;
+    if (!this.encoderIndexInRange(encoderIndex)) {
+      this.logEncoderOutOfRange(encoderIndex, 'rotate');
+      return;
+    }
+    try {
+      const trigger = ticks > 0 ? 'cw' : 'ccw';
+      const target = this.resolveEncoderTarget(encoderIndex);
+      if (!target) return;
+      if (!encoderHasTrigger(target.encoder.data, trigger)) return;
+      await this.postEncoderTrigger(target, trigger, {
+        ticks,
+        pressed: this.encoderPressed.has(encoderIndex),
+      });
+    } catch (error) {
+      console.error(`❌ Error handling StreamDeck encoder rotate ${encoderIndex}:`, error);
+    }
+  }
+
+  /**
+   * Resuelve perfil/página de la sesión HW + encoder por índice.
+   * Mismos fallbacks de sesión que `resolvePressTarget` (sesión propia →
+   * global → primer perfil; página propia → primera no-carpeta), pero
+   * sin buscar botón y en silencio si no hay encoder configurado.
+   */
+  private resolveEncoderTarget(encoderIndex: number): { encoder: any; page: any; profile: any } | null {
+    const db = new DatabaseService();
+    const view = this.getSessionView();
+    let currentProfile = view.profileId ? db.getProfile(view.profileId) : null;
+    if (!currentProfile) {
+      const globalProfileId = db.getSetting('current.profile_id');
+      const valid = (v: string | null) => (v && v !== 'null' && v !== '' ? v : null);
+      let fallbackId = valid(globalProfileId);
+      if (fallbackId && !db.getProfile(fallbackId)) fallbackId = null;
+      if (!fallbackId) {
+        const allProfiles = db.getProfiles();
+        fallbackId = allProfiles.length > 0 ? allProfiles[0].id : null;
+      }
+      if (fallbackId) {
+        this.sessionProfileId = fallbackId;
+        db.upsertDeviceSession({
+          device_id: this.deviceId,
+          name: 'StreamDeck',
+          kind: 'hardware',
+          profile_id: fallbackId,
+          page_id: this.sessionPageId,
+        });
+        currentProfile = db.getProfile(fallbackId);
+      }
+    }
+    if (!currentProfile) return null;
+    const allPages = db.getPagesByProfile(currentProfile.id);
+    let validCurrentPage = view.pageId ? db.getPage(view.pageId) : null;
+    if (!validCurrentPage || validCurrentPage.profile_id !== currentProfile.id) {
+      const nonFolderPages = allPages.filter(p => p.is_folder === 0);
+      const fallbackPage = nonFolderPages.length > 0 ? nonFolderPages[0] : (allPages.length > 0 ? allPages[0] : null);
+      if (fallbackPage) {
+        this.sessionPageId = fallbackPage.id;
+        db.upsertDeviceSession({
+          device_id: this.deviceId,
+          name: 'StreamDeck',
+          kind: 'hardware',
+          profile_id: currentProfile.id,
+          page_id: fallbackPage.id,
+        });
+        validCurrentPage = fallbackPage;
+      }
+    }
+    if (!validCurrentPage) return null;
+    const encoder = db.getEncoderByIndex(validCurrentPage.id, encoderIndex);
+    if (!encoder) return null;
+    return { encoder, page: validCurrentPage, profile: currentProfile };
+  }
+
+  /**
+   * Ejecución canónica de dial: POST interno a /api/v1/encoders/press
+   * (mismo patrón que postPress de teclas, con encoderIndex + trigger).
+   * Sin log por ejecución en éxito: la ráfaga de ticks no debe inundar.
+   */
+  private async postEncoderTrigger(
+    target: { encoder: any; page: any; profile: any },
+    trigger: 'cw' | 'ccw' | 'push',
+    extra: { ticks: number; pressed: boolean; pressType?: PressOutcome },
+  ): Promise<void> {
+    const { encoder, page, profile } = target;
+    const encoderIndex = encoder.encoder_index;
+    try {
+      const { API_PORT } = await import('../config');
+      const response = await fetch(`http://localhost:${API_PORT}/api/v1/encoders/press`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          encoderId: encoder.id,
+          pageId: page.id,
+          encoderIndex,
+          trigger,
+          ...(extra.pressType ? { pressType: extra.pressType } : {}),
+          context: {
+            encoderId: encoder.id,
+            encoderIndex,
+            pageId: page.id,
+            profileId: profile.id,
+            ticks: extra.ticks,
+            pressed: extra.pressed,
+            trigger,
+            ...(extra.pressType ? { pressType: extra.pressType } : {}),
+            source: 'streamdeck',
+            deviceId: this.deviceId,
+          },
+        }),
+      });
+      if (response.ok) return;
+      const text = await response.text().catch(() => '');
+      console.error(`❌ Encoder ${encoderIndex} (${trigger}) press failed: ${response.status} ${text}`);
+    } catch (error) {
+      console.error(`❌ Error posting encoder press:`, error);
     }
   }
 

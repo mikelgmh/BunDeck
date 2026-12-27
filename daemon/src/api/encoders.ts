@@ -8,9 +8,13 @@
  * - PUT    /api/v1/encoders/:id {data?, encoder_index?}
  * - DELETE /api/v1/encoders/:id
  * El `data` es la forma EncoderData de db.ts (validación mínima: objeto
- * JSON). Sin ejecución ni pintado: eso es Fase 2/3.
+ * JSON). La ejecución de gestos de dial (item 232, Fase 2) va por
+ * POST /api/v1/encoders/press, el camino interno que usa el driver HW;
+ * el pintado de la tira es Fase 3 (item 233). Los huecos
+ * touch/longTouch/swipe del data se persisten pero no se ejecutan.
  */
 import { jsonResponse, isUniqueConstraintError } from './http-helpers';
+import { broadcastNavSideEffects } from './flows';
 import type { ApiHandler } from './types';
 
 function sendEncoderError(error: unknown, fallback409?: string): Response {
@@ -28,7 +32,70 @@ function sendEncoderError(error: unknown, fallback409?: string): Response {
   throw error;
 }
 
+const ENCODER_TRIGGERS = ['cw', 'ccw', 'push'] as const;
+const ENCODER_PUSH_TYPES = ['short', 'long', 'double', 'triple'] as const;
+
 export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, services }) => {
+  // ---- Ejecución de un gesto de dial (item 232): camino canónico del
+  // driver HW (POST interno) y del "Probar" de la UI. Resuelve el
+  // encoder persistido y ejecuta UNA vez su flujo para el trigger:
+  // cw/ccw por rotación discreta (ticks con signo en el contexto) o
+  // push por pressType. Antes del bloque /:id para que `press` no se
+  // confunda con un id de encoder. ----
+  if (path === '/api/v1/encoders/press' && method === 'POST') {
+    const body: any = await _req.json().catch(() => ({}));
+    const triggerRaw = body.trigger ?? body.context?.trigger;
+    if (typeof triggerRaw !== 'string' || !(ENCODER_TRIGGERS as readonly string[]).includes(triggerRaw)) {
+      return jsonResponse({ error: `trigger inválido: ${triggerRaw} (cw|ccw|push requerido)` }, 400);
+    }
+    const trigger = triggerRaw as (typeof ENCODER_TRIGGERS)[number];
+    let pressType: string | undefined;
+    if (trigger === 'push') {
+      const rawPt = body.pressType ?? body.context?.pressType;
+      pressType = typeof rawPt === 'string' && (ENCODER_PUSH_TYPES as readonly string[]).includes(rawPt) ? rawPt : 'short';
+    }
+    let encoder: any = null;
+    if (body.encoderId) {
+      encoder = db.getEncoder(String(body.encoderId));
+      if (!encoder) return jsonResponse({ error: 'Encoder not found' }, 404);
+    } else if (body.pageId && body.encoderIndex !== undefined) {
+      if (!Number.isInteger(Number(body.encoderIndex)) || Number(body.encoderIndex) < 0) {
+        return jsonResponse({ error: `encoderIndex inválido: ${body.encoderIndex}` }, 400);
+      }
+      encoder = db.getEncoderByIndex(String(body.pageId), Number(body.encoderIndex));
+      if (!encoder) {
+        return jsonResponse({ success: true, empty: true, trigger, ...(pressType ? { pressType } : {}), encoderIndex: Number(body.encoderIndex) });
+      }
+    } else {
+      return jsonResponse({ error: 'encoderId o (pageId + encoderIndex) requeridos' }, 400);
+    }
+    let profileId: string | undefined = body.context?.profileId;
+    if (!profileId) {
+      try { profileId = db.getPage(encoder.page_id)?.profile_id ?? undefined; } catch { /* sin perfil */ }
+    }
+    const ticksRaw = Number(body.context?.ticks);
+    const context: any = {
+      ...(body.context ?? {}),
+      encoderId: encoder.id,
+      encoderIndex: encoder.encoder_index,
+      pageId: encoder.page_id,
+      ...(profileId ? { profileId } : {}),
+      trigger,
+      ...(pressType ? { pressType } : {}),
+      ticks: Number.isFinite(ticksRaw) ? ticksRaw : (trigger === 'cw' ? 1 : trigger === 'ccw' ? -1 : 0),
+      pressed: body.context?.pressed === true,
+      source: body.context?.source ?? 'api',
+      timestamp: Date.now(),
+    };
+    const runner: any = services?.actionRunner;
+    if (typeof runner?.executeEncoderFlow !== 'function') {
+      return jsonResponse({ error: 'Action runner no disponible' }, 501);
+    }
+    const result = await runner.executeEncoderFlow(encoder, context);
+    broadcastNavSideEffects(services, result, context);
+    return jsonResponse({ ...result, trigger, ...(pressType ? { pressType } : {}), encoderIndex: encoder.encoder_index });
+  }
+
   if (path === '/api/v1/encoders') {
     if (method === 'GET') {
       const pageId = url.searchParams.get('pageId');

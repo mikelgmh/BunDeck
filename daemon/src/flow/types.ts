@@ -98,6 +98,13 @@ export interface FlowContext {
   pressType?: PressType;
   trigger?: string;
   source?: string;
+  /** Dial/encoder (item 232): índice, id y gesto continuo de la rotación. */
+  encoderIndex?: number;
+  encoderId?: string;
+  /** Ticks con signo del report de rotación (push: 0). */
+  ticks?: number;
+  /** ¿El dial estaba pulsado al girar? (empujar y girar a la vez). */
+  pressed?: boolean;
   [k: string]: any;
 }
 

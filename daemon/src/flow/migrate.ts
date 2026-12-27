@@ -238,3 +238,59 @@ export function buttonHasTrigger(data: any, pressType: PressType): boolean {
   const { hasContent } = buttonDataToNodes(data, pressType);
   return hasContent;
 }
+
+/* ------------------------------------------------------------------ *
+ * Triggers de encoder/dial (item 232, Fase 2 del plan +).
+ *
+ * Forma persistida (Fase 4, `EncoderData` en db.ts): listas en
+ * `data.triggers.cw` / `.ccw` y `data.triggers.push.{short,long,double,
+ * triple}`. Deliberadamente FUERA de la unión `PressType` de botones
+ * (meter `rotate` ahí rompería logs/UI existentes). Cada lista acepta
+ * DOS formas, igual que el resto del sistema:
+ * - nodos de flow ya construidos (`{kind:'action', ...}`, la forma del
+ *   ejemplo de la Fase 4) → se usan tal cual;
+ * - acciones legacy de la UI (`{type, parameters}`, la forma que
+ *   produce el inspector web) → se convierten con `legacyActionToNode`.
+ * Las filas con `enabled === false` no cuentan (misma regla que
+ * `buttonDataToNodes`). `touch`/`longTouch`/`swipe` quedan reservados
+ * para la tira táctil (item 233): aquí no se ejecutan.
+ * ------------------------------------------------------------------ */
+
+export type EncoderRotateTrigger = 'cw' | 'ccw';
+export type EncoderPushPressType = Extract<PressType, 'short' | 'long' | 'double' | 'triple'>;
+export type EncoderTriggerKey =
+  | EncoderRotateTrigger
+  | { push: EncoderPushPressType };
+
+function encoderListToNodes(raw: unknown): FlowNode[] {
+  if (!Array.isArray(raw)) return [];
+  const nodes: FlowNode[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    if ((item as any).enabled === false) continue;
+    if (typeof (item as any).kind === 'string') {
+      nodes.push(item as FlowNode);
+    } else if (typeof (item as any).type === 'string' && (item as any).type) {
+      nodes.push(legacyActionToNode(item as LegacyAction));
+    }
+  }
+  return nodes;
+}
+
+/** Nodos ejecutables del trigger de encoder indicado (vacío = sin flujo). */
+export function encoderDataToNodes(
+  data: any,
+  trigger: EncoderTriggerKey,
+): { nodes: FlowNode[]; hasContent: boolean } {
+  const triggers = data?.triggers && typeof data.triggers === 'object' ? data.triggers : {};
+  const raw = typeof trigger === 'string'
+    ? triggers[trigger]
+    : (triggers.push && typeof triggers.push === 'object' ? triggers.push[trigger.push] : undefined);
+  const nodes = encoderListToNodes(raw);
+  return { nodes, hasContent: nodes.length > 0 };
+}
+
+/** ¿El encoder tiene flujo para este gesto? (driver HW + Probar). */
+export function encoderHasTrigger(data: any, trigger: EncoderTriggerKey): boolean {
+  return encoderDataToNodes(data, trigger).hasContent;
+}

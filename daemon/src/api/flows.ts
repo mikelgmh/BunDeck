@@ -19,7 +19,7 @@ function normalizePressType(v: unknown): string {
 }
 
 /** Replica los side-effects de navegación de /actions/execute para presses. */
-function broadcastNavSideEffects(services: any, flowResult: any, context: any): void {
+export function broadcastNavSideEffects(services: any, flowResult: any, context: any): void {
   const results = flowResult?.results ?? [];
   const flat: any[] = [];
   const collect = (r: any) => {
