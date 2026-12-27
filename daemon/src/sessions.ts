@@ -1,23 +1,23 @@
 /**
- * Sesiones por dispositivo/cliente: lógica pura de enrutamiento.
+ * Sessions per device/client: pure routing logic.
  *
- * Cada WS client (browser/hardware/relay) tiene su propio `deviceId` estable,
- * con vista `profileId/pageId` independiente persistida en `device_sessions`.
- * Estas funciones no tocan sockets: las usa `ws.ts` (daemon) y se prueban
- * sin red en `src/test/device-sessions.test.ts`.
+ * Each WS client (browser/hardware/relay) has its own stable `deviceId`,
+ * with an independent `profileId/pageId` view persisted in `device_sessions`.
+ * These functions do not touch sockets: `ws.ts` (daemon) uses them and they are tested
+ * without a network in `src/test/device-sessions.test.ts`.
  */
 
-/** Destino de una navegación (page.select/profile.select/acciones). */
+/** Destination of a navigation (page.select/profile.select/actions). */
 export type NavTargets =
-  | { kind: 'self' } // solo el dispositivo que ejecuta (defecto)
-  | { kind: 'devices'; ids: string[] } // uno o varios deviceId concretos
-  | { kind: 'all' }; // broadcast a todos
+  | { kind: 'self' } // only the device that executes it (default)
+  | { kind: 'devices'; ids: string[] } // one or more specific deviceIds
+  | { kind: 'all' }; // broadcast to all
 
 /**
- * Resuelve el destino de una navegación desde el payload del mensaje.
- * Acepta `target`, `deviceId`/`device_id`, `targets[]` o `broadcast:true`.
- * Sin destino explícito → solo el emisor (`self`).
- * `target:'all'` (o `broadcast:true`, `'*'`) → broadcast.
+ * Resolves a navigation destination from the message payload.
+ * Accepts `target`, `deviceId`/`device_id`, `targets[]` or `broadcast:true`.
+ * With no explicit destination → only the sender (`self`).
+ * `target:'all'` (or `broadcast:true`, `'*'`) → broadcast.
  */
 export function resolveNavTargets(payload: any, senderDeviceId: string): NavTargets {
   const p = payload ?? {};
@@ -40,7 +40,7 @@ export function resolveNavTargets(payload: any, senderDeviceId: string): NavTarg
     const ids = [...new Set(
       p.targets.filter((x: any) => typeof x === 'string' && x.length > 0 && x !== 'all' && x !== '*' && x !== 'self'),
     )] as string[];
-    // 'self' explícito mezclado → se incluye el emisor
+    // explicit 'self' mixed in → the sender is included
     const withSelf = p.targets.includes('self') || p.targets.includes(senderDeviceId);
     const others = ids.filter((id) => id !== senderDeviceId);
     if (others.length === 0) return { kind: 'self' };
@@ -52,9 +52,9 @@ export function resolveNavTargets(payload: any, senderDeviceId: string): NavTarg
 }
 
 /**
- * ¿Debe este dispositivo aplicar una navegación recibida?
- * Los mensajes dirigidos traen `targetDeviceId`/`target`/`deviceId`;
- * los antiguos (broadcast global) no traen destino → aplican a todos.
+ * Should this device apply a received navigation?
+ * Directed messages carry `targetDeviceId`/`target`/`deviceId`;
+ * legacy ones (global broadcast) carry no destination → they apply to all.
  */
 export function isNavigationForDevice(payload: any, ownDeviceId: string, ownClientId?: string): boolean {
   const p = payload ?? {};
@@ -66,14 +66,14 @@ export function isNavigationForDevice(payload: any, ownDeviceId: string, ownClie
       targets.includes(ownDeviceId) ||
       (ownClientId ? targets.includes(ownClientId) : false);
   }
-  if (t === null || t === undefined || t === '') return true; // compat: broadcast antiguo
+  if (t === null || t === undefined || t === '') return true; // compat: legacy broadcast
   if (t === 'all' || t === '*') return true;
   if (t === ownDeviceId) return true;
   if (ownClientId && (t === ownClientId || t === `client:${ownClientId}`)) return true;
   return false;
 }
 
-/** Normaliza el kind de cliente a un vocabulario conocido. */
+/** Normalizes the client kind to a known vocabulary. */
 export function normalizeDeviceKind(kind: unknown): string {
   const k = typeof kind === 'string' ? kind.toLowerCase().trim() : '';
   if (k === 'browser' || k === 'web' || k === 'dashboard') return 'browser';
