@@ -428,11 +428,12 @@ async function doImportElgatoPlugin(  db: DatabaseService,
         throw new Error(`Plugin no ejecutable en el shim: ${report.reasons.join('; ')}`);
       }
       if (codeText) prog?.('validate', `Estilo Elgato detectado: ${detectElgatoCodeStyle(codeText)} (bridge ${codeText && detectElgatoCodeStyle(codeText) === 'raw' ? 'raw en-Worker' : 'SDK'})`);
-      // 1 BunDeck action per Elgato Keypad action (from the report, not by
-      // index: skipped ones —dial— would break alignment by position).
+      // 1 BunDeck action per Elgato Keypad/Encoder action (from the report,
+      // not by index: skipped ones would break alignment by position).
+      // Declared controllers ride along for the shim surface guard.
       const actions = report.actions
         .filter((a) => a.status === 'ok')
-        .map((a) => ({ shortId: String(a.id), uuid: String(a.uuid) }));
+        .map((a) => ({ shortId: String(a.id), uuid: String(a.uuid), controllers: a.controllers }));
       const { bridgeFile, codeStyle: bridgeStyle, entryRel } = writeShimFiles({
         dest, elgatoDir, pluginId: report.uuid,
         codeRel: resolveCodePathFor(elgato) ?? codePathRel, actions,

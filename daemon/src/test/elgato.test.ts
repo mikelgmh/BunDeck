@@ -90,9 +90,17 @@ describe('Elgato manifest (DeckCal)', () => {
     expect(report.reasons.join(' ')).toMatch(/nativo/i);
   });
 
-  it('rechaza acciones sin Keypad', () => {
+  it('acepta acciones sin Keypad cuando son Encoder (diales BunDeck)', () => {
     const m = deckCalManifest();
     m.Actions.forEach((a: any) => { a.Controllers = ['Encoder']; });
+    const report = analyzeElgatoManifest(m);
+    expect(report.compatible).toBe(true);
+    expect(report.actions.every((a) => a.status === 'ok' && a.encoder === true)).toBe(true);
+  });
+
+  it('rechaza acciones sin Keypad ni Encoder', () => {
+    const m = deckCalManifest();
+    m.Actions.forEach((a: any) => { a.Controllers = ['TouchBar']; });
     const report = analyzeElgatoManifest(m);
     expect(report.compatible).toBe(false);
     expect(report.actions.every((a) => a.status === 'skip')).toBe(true);

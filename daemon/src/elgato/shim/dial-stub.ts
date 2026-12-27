@@ -1,27 +1,31 @@
 /**
- * dial-stub.ts — Explicit rejection of DialAction/encoder (shim v1).
+ * dial-stub.ts — Dial/encoder helpers for the Elgato shim.
  *
- * BunDeck has no hardware dial: any Elgato action with
- * `Controllers: ['Encoder']` is excluded during analysis (see
- * `elgato/manifest.ts`) and registering a `DialAction` in the Worker is
- * rejected with an `elgato.dial-rejected` event + error log, WITHOUT breaking
- * the rest of the plugin (Keypad actions keep working).
+ * Dial actions are supported since BunDeck has encoder flows: the shim
+ * (`sdk.ts`) maps cw/ccw/push/touch gestures onto `onDialRotate` /
+ * `onDialDown` / `onDialUp` / `onTouchTap`, and the manifest analysis
+ * (`elgato/manifest.ts`) imports Encoder actions like Keypad ones. The
+ * helpers below remain as factual predicates over an Elgato manifest.
  */
 import { DialAction } from './sdk';
 
+/**
+ * Legacy shim-v1 error type, kept for API compatibility. Dial actions are
+ * no longer rejected, so nothing in the shim throws this anymore.
+ */
 export class DialNotSupportedError extends Error {
   readonly actionUuid: string;
   constructor(actionUuid: string) {
     super(
-      `DialAction '${actionUuid}' rechazado: sin equivalente hardware para ` +
-      `dials/encoders Elgato en BunDeck (shim v1, solo Keypad)`
+      `DialAction '${actionUuid}' is not supported by this BunDeck shim ` +
+      `(legacy error kept for compatibility; encoder actions now map onto BunDeck dial flows)`
     );
     this.name = 'DialNotSupportedError';
     this.actionUuid = actionUuid;
   }
 }
 
-/** Is the action dial-only (no Keypad)? */
+/** Is the action dial-only (declares Encoder but not Keypad)? */
 export function isDialOnlyAction(action: any): boolean {
   const ctrls = Array.isArray(action?.Controllers) ? action.Controllers : [];
   if (ctrls.length === 0) return false;

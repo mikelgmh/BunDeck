@@ -2,8 +2,9 @@
  * elgato-shim.test.ts — in-Worker Elgato shim (zero `node` processes).
  *
  * - Unit (pure sdk): keyDown/Up, willAppear, settings get/set,
- *   setTitle/setState, explicit DialAction rejection, rejection of
- *   natives and dial-only at analysis level.
+ *   setTitle/setState, DialAction mapped onto encoder gestures, native
+ *   rejection at analysis level (dial-only now imports as Encoder).
+ *   Dial gestures are covered in depth by elgato-dial-shim.test.ts.
  * - Integration (versioned fixtures): import → key → elgato-state,
  *   unique per-button context, settings, relative setImage, showAlert/Ok,
  *   system.openUrl, real hold on a long press.
@@ -187,19 +188,28 @@ describe('shim sdk (unidad)', () => {
     expect(seen.interval).toBe(9);
   });
 
-  it('DialAction se rechaza de forma explícita sin tumbar el resto', async () => {
+  it('DialAction ya no se rechaza: se registra y responde a gestos de encoder', async () => {
     const calls: any[] = [];
-    const shim = createElgatoShim(fakeApi(calls), { pluginId: 'com.d', actions: [] });
-    class K extends DialAction {}
+    const shim = createElgatoShim(fakeApi(calls), { pluginId: 'com.d', actions: [{ shortId: 'knob', uuid: 'com.d.knob', controllers: ['Encoder'] }] });
+    const seen: any[] = [];
+    class K extends DialAction {
+      override async onDialRotate(ev: any) { seen.push(ev.payload.ticks); }
+    }
     shim.action('com.d.knob').register(new K());
-    expect(shim.wasDialRejected('com.d.knob')).toBe(true);
-    expect(calls.some(([k, name]) => k === 'emit' && name === 'elgato.dial-rejected')).toBe(true);
-    // And DialNotSupportedError documents the reason for manual registration.
+    expect(shim.wasDialRejected('com.d.knob')).toBe(false);
+    expect(calls.some(([k, name]) => k === 'emit' && name === 'elgato.dial-rejected')).toBe(false);
+    const r = await shim.fireKey('com.d.knob', {
+      params: {},
+      context: { trigger: 'cw', ticks: 2, pressed: false, encoderIndex: 0 },
+    });
+    expect(r.dialRotateCalled).toBe(true);
+    expect(seen).toEqual([2]);
+    // DialNotSupportedError is kept for compatibility (legacy).
     const err = new DialNotSupportedError('com.d.knob');
-    expect(err.message).toMatch(/sin equivalente/i);
+    expect(err.message).toMatch(/not supported/i);
   });
 
-  it('análisis rechaza nativos y dial-only', () => {
+  it('análisis rechaza nativos y acepta dial-only como acción Encoder', () => {
     const native = {
       UUID: 'com.n', Name: 'N', Author: 'A', Version: '1.0.0.0', CodePath: 'bin/app.exe',
       Actions: [{ UUID: 'com.n.a', Name: 'A', Controllers: ['Keypad'] }],
@@ -210,9 +220,12 @@ describe('shim sdk (unidad)', () => {
     expect(isShimCapable(repN)).toBe(false);
     const dial = JSON.parse(fs.readFileSync(path.join(FIX, 'dialonly-v1', 'manifest.json'), 'utf8'));
     const repD = analyzeElgatoManifest(dial);
-    expect(repD.compatible).toBe(false);
+    // Dial-only is a factual predicate; since encoder flows exist it is
+    // now importable (status ok) instead of incompatible.
+    expect(repD.compatible).toBe(true);
     expect(isDialOnlyManifest(dial)).toBe(true);
-    expect(isShimCapable(repD)).toBe(false);
+    expect(repD.actions[0]).toMatchObject({ encoder: true, keypad: false, controllers: ['Encoder'], status: 'ok' });
+    expect(isShimCapable(repD)).toBe(true);
   });
 });
 
@@ -478,16 +491,43 @@ describe('shim: import → key → state (integración)', () => {
     expect((st.state.contexts as any[]).length).toBe(2);
   }, 15000);
 
-  it('mixed: el dial se rechaza y la tecla funciona', async () => {
+  it('mixed: la tecla funciona y el dial responde a gestos de encoder', async () => {
     const res = await importElgatoPlugin(db, { dir: path.join(FIX, 'mixed-v1') }, {});
     expect(res.installed).toBe(true);
     const manifest = JSON.parse(fs.readFileSync(path.join((res as any).path, 'manifest.json'), 'utf8'));
-    expect(manifest.actions.map((a: any) => a.id)).toEqual(['tap']);
+    expect(manifest.actions.map((a: any) => a.id)).toEqual(['tap', 'knob']);
+    expect(manifest.actions.map((a: any) => a.controllers)).toEqual([['Keypad'], ['Encoder']]);
     await loader.loadElgatoPlugin('com.ld.mixed');
     const h = loader.getExternalHandler('com.ld.mixed.tap') as Function;
     const r: any = await h({}, { buttonId: 'b1', timestamp: Date.now() });
     expect(r.ok).toBe(true);
     expect(r.visuals.title).toBe('tap!');
+    // The Encoder action runs through the same handler with encoder context.
+    const hk = loader.getExternalHandler('com.ld.mixed.knob') as Function;
+    expect(typeof hk).toBe('function');
+    const rot: any = await hk({}, { trigger: 'cw', ticks: 3, pressed: false, encoderIndex: 1, timestamp: Date.now() });
+    expect(rot.ok).toBe(true);
+    expect(rot.gesture).toBe('dialRotate');
+    expect(rot.visuals.title).toBe('knob 3');
+    const push: any = await hk({}, { trigger: 'push', pressType: 'short', ticks: 0, pressed: false, encoderIndex: 1, timestamp: Date.now() });
+    expect(push.gesture).toBe('dialPush');
+    expect(push.visuals.title).toBe('knob-up');
+    // ...and firing it as a key is a guarded no-op (Encoder-only).
+    const asKey: any = await hk({}, { buttonId: 'b1', timestamp: Date.now() });
+    expect(asKey.skipped).toBe('encoder-only-action');
+  }, 15000);
+
+  it('dialonly: importa activo como acción Encoder y responde a rotate', async () => {
+    const res = await importElgatoPlugin(db, { dir: path.join(FIX, 'dialonly-v1') }, {});
+    expect(res.installed).toBe(true);
+    expect((db.getPlugin('com.ld.dialonly') as any).status).toBe('active');
+    await loader.loadElgatoPlugin('com.ld.dialonly');
+    const hk = loader.getExternalHandler('com.ld.dialonly.knob') as Function;
+    expect(typeof hk).toBe('function');
+    const rot: any = await hk({}, { trigger: 'ccw', ticks: -1, pressed: false, encoderIndex: 0, timestamp: Date.now() });
+    expect(rot.ok).toBe(true);
+    expect(rot.gesture).toBe('dialRotate');
+    expect(rot.visuals.title).toBe('knob');
   }, 15000);
 
   it('sdk-v1: importa con bridge SDK y pulsa (import→key→state)', async () => {

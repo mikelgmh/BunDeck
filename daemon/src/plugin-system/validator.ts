@@ -88,6 +88,9 @@ export function validateManifest(manifest: any): ValidationResult {
       else seen.add(a.id);
       if (!a.name || typeof a.name !== 'string') errors.push(`action ${a.id} requiere name`);
       if (a.schema !== undefined) validateActionSchema(a.id ?? '?', a.schema, errors);
+      if ((a as any).controllers !== undefined && (!Array.isArray((a as any).controllers) || (a as any).controllers.some((c: any) => typeof c !== 'string' || c.length === 0))) {
+        errors.push(`action ${a.id} controllers debe ser array de strings no vacíos`);
+      }
       if (a.timeoutMs !== undefined && (typeof a.timeoutMs !== 'number' || a.timeoutMs < 100 || a.timeoutMs > 120000)) {
         errors.push(`action ${a.id} timeoutMs 100-120000`);
       }

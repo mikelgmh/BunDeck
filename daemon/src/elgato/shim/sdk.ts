@@ -17,8 +17,10 @@
  *   `streamDeck.logger`
  * - `streamDeck.connect()` emits basic `deviceDidConnect`/`applicationDidLaunch`/
  *   `titleParametersDidChange` (log + structured event)
- * - `DialAction` exists but its registration is explicitly REJECTED
- *   (no hardware equivalent in BunDeck).
+ * - `DialAction` (Encoder actions) maps onto BunDeck encoder flows: a
+ *   cw/ccw gesture fires `onDialRotate` once with signed `ticks` +
+ *   `pressed` + `coordinates`, a resolved push fires `onDialDown`/
+ *   `onDialUp`, and a strip tap fires `onTouchTap` (see `fireKey`).
  *
  * Documented emulations (v1): fixed coordinates {column:0,row:0},
  * `userDesiredState: {}`, `switchToProfile` = notified no-op (emits
@@ -48,10 +50,93 @@ export interface ShimOptions {
   pluginId: string;
   /** Package subfolder with the Elgato code (for relative setImage). */
   elgatoDir?: string;
-  /** Expected Keypad actions: [{ shortId (BunDeck), uuid (Elgato) }]. */
-  actions?: Array<{ shortId: string; uuid: string }>;
+  /**
+   * Expected actions: [{ shortId (BunDeck), uuid (Elgato), controllers? }].
+   * `controllers` mirrors the Elgato manifest declaration (`['Keypad']`,
+   * `['Encoder']`, both, ...); absent = unspecified (legacy: every surface
+   * is allowed and the registered handlers decide).
+   */
+  actions?: Array<{ shortId: string; uuid: string; controllers?: string[] }>;
   platform?: string;
   longHoldMs?: number;
+}
+
+/** Declared Elgato controllers of an action (null when unspecified). */
+export function controllersForAction(
+  actions: ShimOptions['actions'],
+  uuid: string,
+): string[] | null {
+  const found = (actions ?? []).find((a) => a?.uuid === uuid);
+  if (!found || !Array.isArray(found.controllers)) return null;
+  const list = found.controllers.map((c) => String(c)).filter(Boolean);
+  return list.length > 0 ? list : null;
+}
+
+/** Keypad surface allowed? Unspecified controllers allow every surface. */
+export function actionAllowsKeypad(controllers: string[] | null): boolean {
+  return controllers === null || controllers.includes('Keypad');
+}
+
+/** Encoder surface allowed? Unspecified controllers allow every surface. */
+export function actionAllowsEncoder(controllers: string[] | null): boolean {
+  return controllers === null || controllers.includes('Encoder');
+}
+
+/** BunDeck encoder gesture triggers understood by the dial mapping. */
+export const ELGATO_DIAL_TRIGGERS = ['cw', 'ccw', 'push', 'touch', 'longTouch', 'swipe'] as const;
+
+/**
+ * Is this BunDeck press context an encoder gesture (rather than a key)?
+ * The encoder execution path (`executeEncoderFlow`) always carries the
+ * trigger; `encoderIndex` alone is accepted as a fallback signal.
+ */
+export function isEncoderGestureContext(ctx: any): boolean {
+  if (!ctx || typeof ctx !== 'object') return false;
+  if (typeof ctx.trigger === 'string' && (ELGATO_DIAL_TRIGGERS as readonly string[]).includes(ctx.trigger)) return true;
+  return Number.isInteger(Number(ctx.encoderIndex)) && ctx.encoderIndex !== undefined && ctx.encoderIndex !== null;
+}
+
+/**
+ * Signed ticks for a rotate gesture: a present, finite context value is
+ * authoritative — including explicit 0 (the driver / API already resolved
+ * the report total, so no tick is invented). Only when ticks is absent or
+ * non-finite do cw/ccw fall back to +1/-1 by trigger.
+ */
+export function signedDialTicks(ctx: any): number {
+  const present = ctx?.ticks !== undefined && ctx?.ticks !== null;
+  const raw = Number(ctx?.ticks);
+  if (present && Number.isFinite(raw)) return Math.trunc(raw);
+  if (ctx?.trigger === 'ccw') return -1;
+  if (ctx?.trigger === 'cw') return 1;
+  return 0;
+}
+
+/**
+ * Elgato coordinates of an encoder: an explicit `{column,row}` in the
+ * context wins; otherwise the persisted BunDeck encoder model only knows
+ * the index, so column = encoderIndex and row = 0 (documented emulation,
+ * same spirit as the keypad {0,0} coordinates).
+ */
+export function dialCoordinatesOf(ctx: any): ElgatoCoordinates {
+  const c = ctx?.coordinates;
+  if (c && typeof c === 'object') {
+    const column = Number(c.column);
+    const row = Number(c.row);
+    if (Number.isFinite(column) && Number.isFinite(row)) return { column: Math.trunc(column), row: Math.trunc(row) };
+  }
+  const idx = Number(ctx?.encoderIndex);
+  return { column: Number.isFinite(idx) && idx >= 0 ? Math.trunc(idx) : 0, row: 0 };
+}
+
+/**
+ * Context-id segment for an encoder instance (`encoder-<encoderId|index>`),
+ * so `publishVisual` can tell encoder contexts from real button contexts.
+ */
+export function encoderContextSegment(ctx: any): string {
+  const raw = ctx?.encoderId !== undefined && ctx?.encoderId !== null && String(ctx.encoderId)
+    ? String(ctx.encoderId)
+    : Number.isInteger(Number(ctx?.encoderIndex)) ? String(Math.trunc(Number(ctx.encoderIndex))) : 'deck';
+  return `encoder-${raw.replace(/[^A-Za-z0-9_-]+/g, '-')}`;
 }
 
 export interface ElgatoCoordinates {
@@ -101,6 +186,13 @@ export interface VisualSnapshot {
   oks: number;
   settings: Record<string, any>;
   appeared: boolean;
+  /**
+   * Mapped `setFeedback` values (dial actions): `title`/`value` feed only
+   * this visual snapshot and the `elgato.feedback` event — they do not
+   * paint the strip segment by themselves. Null when no title/value was
+   * ever mapped.
+   */
+  feedback?: { title: string | null; value: unknown } | null;
 }
 
 export interface FireKeyResult {
@@ -110,6 +202,14 @@ export interface FireKeyResult {
   downCalled: boolean;
   upCalled: boolean;
   visuals: VisualSnapshot;
+  /** Gesture actually dispatched: key press or one encoder gesture. */
+  gesture?: 'key' | 'dialRotate' | 'dialPush' | 'touchTap' | 'none';
+  dialRotateCalled?: boolean;
+  dialDownCalled?: boolean;
+  dialUpCalled?: boolean;
+  touchTapCalled?: boolean;
+  /** Set when the press was ignored by the surface guard (no handler ran). */
+  skipped?: string;
 }
 
 type Handler = (ev: any) => unknown;
@@ -122,6 +222,10 @@ interface ActionHandlers {
   didReceiveSettings: Handler[];
   sendToPlugin: Handler[];
   titleParametersDidChange: Handler[];
+  dialRotate: Handler[];
+  dialDown: Handler[];
+  dialUp: Handler[];
+  touchTap: Handler[];
 }
 
 interface ContextState {
@@ -132,6 +236,9 @@ interface ContextState {
   state: number | null;
   alerts: number;
   oks: number;
+  feedbackTitle: string | null;
+  feedbackValue: unknown;
+  feedbackSeen: boolean;
 }
 
 interface ActionRecord {
@@ -145,6 +252,7 @@ function emptyHandlers(): ActionHandlers {
   return {
     keyDown: [], keyUp: [], willAppear: [], willDisappear: [],
     didReceiveSettings: [], sendToPlugin: [], titleParametersDidChange: [],
+    dialRotate: [], dialDown: [], dialUp: [], touchTap: [],
   };
 }
 
@@ -157,7 +265,14 @@ const METHOD_TO_SLOT = {
   onDidReceiveSettings: 'didReceiveSettings',
   onSendToPlugin: 'sendToPlugin',
   onTitleParametersDidChange: 'titleParametersDidChange',
+  onDialRotate: 'dialRotate',
+  onDialDown: 'dialDown',
+  onDialUp: 'dialUp',
+  onTouchTap: 'touchTap',
 } as const;
+
+/** Every handler method collected from a registered action instance. */
+const ALL_HANDLER_METHODS = [...Object.keys(METHOD_TO_SLOT)] as Array<keyof typeof METHOD_TO_SLOT>;
 
 function defaultTitleParameters(): TitleParameters {
   return {
@@ -178,20 +293,20 @@ export class SingletonAction {
   async onDidReceiveSettings(_ev: any): Promise<void> {}
   async onSendToPlugin(_ev: any): Promise<void> {}
   async onTitleParametersDidChange(_ev: any): Promise<void> {}
+  // Dial handlers live on the base too so dual-controller actions can
+  // extend either class and define only the handlers they use.
+  async onDialRotate(_ev: any): Promise<void> {}
+  async onDialDown(_ev: any): Promise<void> {}
+  async onDialUp(_ev: any): Promise<void> {}
+  async onTouchTap(_ev: any): Promise<void> {}
 }
 
-/** Dial/encoder action: NO equivalent in BunDeck. Its registration is rejected. */
-export class DialAction extends SingletonAction {
-  async onDialRotate(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
-  }
-  async onDialDown(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
-  }
-  async onDialUp(_ev: any): Promise<void> {
-    throw new Error('DialAction no soportado por el shim BunDeck (sin dial hardware)');
-  }
-}
+/**
+ * Dial/encoder action. BunDeck encoder flows (cw/ccw/push/touch) map onto
+ * these handlers from `fireKey`; the base implementations are no-ops, so
+ * registration never throws and an unimplemented gesture is a silent no-op.
+ */
+export class DialAction extends SingletonAction {}
 
 /** Action client bound to a context (minimal form used by the raw transport). */
 export interface RawActionClient {
@@ -203,6 +318,10 @@ export interface RawActionClient {
   getSettings(): Promise<Record<string, any>>;
   setSettings(settings: Record<string, any>): Promise<void>;
   sendToPropertyInspector(payload: any): void;
+  /** Dial feedback: maps title/value onto the visual snapshot + `elgato.feedback` event (see ActionClient). */
+  setFeedback?(feedback: any): void;
+  setFeedbackLayout?(layout: any): void;
+  setTriggerDescription?(description: any): void;
 }
 
 /** Compacta un UUID Elgato a shortId BunDeck (`<plugin>.<short>` → `<short>`). */
@@ -307,13 +426,16 @@ function recordFor(uuid: string): ActionRecord {
 function ctxStateOf(rec: ActionRecord, context: string): ContextState {
   let st = rec.contexts.get(context);
   if (!st) {
-    st = { seen: false, settings: {}, title: null, image: null, state: null, alerts: 0, oks: 0 };
+    st = {
+      seen: false, settings: {}, title: null, image: null, state: null,
+      alerts: 0, oks: 0, feedbackTitle: null, feedbackValue: undefined, feedbackSeen: false,
+    };
     rec.contexts.set(context, st);
   }
   return st;
 }
 
-function eventFor(shim: ShimImpl, rec: ActionRecord, context: string, extra?: Partial<ActionPayload>): any {
+function eventFor(shim: ShimImpl, rec: ActionRecord, context: string, extra?: Partial<ActionPayload> & Record<string, any>): any {
   const st = ctxStateOf(rec, context);
   const payload: ActionPayload = {
     settings: { ...st.settings },
@@ -391,6 +513,56 @@ class ActionClient {
     this.shim.publishVisual(this.rec.uuid, this.context);
   }
 
+  /**
+   * Dial feedback (Elgato `setFeedback`): `title` (or the built-in
+   * `$A0`/`title` key) and `value` (or `$A1`, scalar or `{value}`) feed
+   * only the visual snapshot (`feedback.title`/`feedback.value`) and the
+   * `elgato.feedback` event — no consumer paints them on the strip
+   * segment yet (segment painting is driven by the encoder `feedback`
+   * config). Every other layout key is ignored with one bounded debug
+   * line per call.
+   */
+  setFeedback(feedback: any): void {
+    const st = this.st();
+    const fb = feedback && typeof feedback === 'object' ? feedback : {};
+    const readValue = (v: any): unknown =>
+      v && typeof v === 'object' && 'value' in v ? v.value : v;
+    let mapped = false;
+    const titleRaw = fb.title ?? fb.$A0;
+    if (typeof titleRaw === 'string' || typeof titleRaw === 'number') {
+      st.feedbackTitle = String(titleRaw);
+      st.title = st.feedbackTitle;
+      mapped = true;
+    }
+    if ('value' in fb || '$A1' in fb) {
+      st.feedbackValue = readValue('value' in fb ? fb.value : fb.$A1);
+      mapped = true;
+    }
+    if (mapped) st.feedbackSeen = true;
+    const unmapped = Object.keys(fb).filter((k) => !['title', 'value', '$A0', '$A1'].includes(k));
+    if (unmapped.length > 0) {
+      this.shim.log('debug', `[${this.rec.uuid}] setFeedback: keys without strip-segment equivalent ignored: ${unmapped.slice(0, 8).join(',')}`, {
+        pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context, keys: unmapped.slice(0, 8),
+      });
+    }
+    this.shim.publishVisual(this.rec.uuid, this.context);
+  }
+
+  /** Declarative layouts ($X1/$B1/...) have no BunDeck renderer: bounded ignore. */
+  setFeedbackLayout(layout: any): void {
+    this.shim.log('debug', `[${this.rec.uuid}] setFeedbackLayout ignored: declarative dial layouts are not rendered by BunDeck (mapped title/value reach only the visual snapshot and the elgato.feedback event; no segment painting of their own)`, {
+      pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context,
+      layout: typeof layout === 'string' ? layout.slice(0, 120) : undefined,
+    });
+  }
+
+  /** Trigger descriptions come from the BunDeck inspector subtabs: bounded ignore. */
+  setTriggerDescription(_description: any): void {
+    this.shim.log('debug', `[${this.rec.uuid}] setTriggerDescription ignored: dial trigger labels are configured in the BunDeck encoder inspector`, {
+      pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context,
+    });
+  }
+
   async getSettings(): Promise<Record<string, any>> {
     return { ...this.st().settings };
   }
@@ -439,6 +611,7 @@ class ShimImpl implements ElgatoShim {
     return [...registry().actions.keys()];
   }
 
+  /** Legacy shim-v1 probe: dial actions are supported now, always false. */
   wasDialRejected(uuid: string): boolean {
     return registry().actions.get(uuid)?.dialRejected ?? false;
   }
@@ -447,7 +620,11 @@ class ShimImpl implements ElgatoShim {
     const rec = registry().actions.get(uuid);
     const st = rec?.contexts.get(context);
     if (!rec || !st) return null;
-    return { title: st.title, image: st.image, state: st.state, alerts: st.alerts, oks: st.oks, settings: { ...st.settings }, appeared: st.seen };
+    return {
+      title: st.title, image: st.image, state: st.state, alerts: st.alerts, oks: st.oks,
+      settings: { ...st.settings }, appeared: st.seen,
+      feedback: st.feedbackSeen ? { title: st.feedbackTitle, value: st.feedbackValue } : null,
+    };
   }
 
   /**
@@ -478,20 +655,35 @@ class ShimImpl implements ElgatoShim {
     const v = this.getVisuals(uuid, context);
     if (!v) return;
     const buttonId = buttonIdOf(context);
-    try {
-      // v2.2 contract: label/state via setButtonState when there is a real button.
-      this.api?.setButtonState?.(buttonId, {
-        state: v.state === null || v.state === undefined ? 'default' : String(v.state),
-        ...(v.title !== null ? { label: v.title } : {}),
-        ...(v.image !== null ? { icon: v.image } : {}),
-      });
-    } catch {}
+    // Encoder contexts (`encoder-…` segment) have no key to repaint:
+    // title/value travel in the visual snapshot and the `elgato.state` /
+    // `elgato.feedback` events instead of the button-state contract (no
+    // segment painting of their own yet).
+    const isEncoderContext = buttonId.startsWith('encoder-');
+    if (!isEncoderContext) {
+      try {
+        // v2.2 contract: label/state via setButtonState when there is a real button.
+        this.api?.setButtonState?.(buttonId, {
+          state: v.state === null || v.state === undefined ? 'default' : String(v.state),
+          ...(v.title !== null ? { label: v.title } : {}),
+          ...(v.image !== null ? { icon: v.image } : {}),
+        });
+      } catch {}
+    }
     try {
       this.api?.emitEvent('elgato.state', {
         pluginId: this.opts.pluginId, action: uuid, context,
         buttonId, state: v, running: true, shim: ELGATO_SHIM_VERSION,
       });
     } catch {}
+    if (isEncoderContext && v.feedback) {
+      try {
+        this.api?.emitEvent('elgato.feedback', {
+          pluginId: this.opts.pluginId, action: uuid, context,
+          buttonId, feedback: v.feedback, title: v.title,
+        });
+      } catch {}
+    }
   }
 
   async persistSettings(uuid: string, context: string): Promise<void> {
@@ -528,6 +720,10 @@ class ShimImpl implements ElgatoShim {
       onDidReceiveSettings: (fn: Handler) => push('didReceiveSettings', fn),
       onSendToPlugin: (fn: Handler) => push('sendToPlugin', fn),
       onTitleParametersDidChange: (fn: Handler) => push('titleParametersDidChange', fn),
+      onDialRotate: (fn: Handler) => push('dialRotate', fn),
+      onDialDown: (fn: Handler) => push('dialDown', fn),
+      onDialUp: (fn: Handler) => push('dialUp', fn),
+      onTouchTap: (fn: Handler) => push('touchTap', fn),
       register: (instance: any) => shim.registerInstance(uuid, instance),
       setTitle: (title: string | null, opts?: { context?: string }) =>
         applyTo(opts?.context ? [opts.context] : null, (c) => c.setTitle(title)),
@@ -539,6 +735,12 @@ class ShimImpl implements ElgatoShim {
         applyTo(opts?.context ? [opts.context] : null, (c) => c.showAlert()),
       showOk: (opts?: { context?: string }) =>
         applyTo(opts?.context ? [opts.context] : null, (c) => c.showOk()),
+      setFeedback: (feedback: any, opts?: { context?: string }) =>
+        applyTo(opts?.context ? [opts.context] : null, (c) => c.setFeedback(feedback)),
+      setFeedbackLayout: (layout: any, opts?: { context?: string }) =>
+        applyTo(opts?.context ? [opts.context] : null, (c) => c.setFeedbackLayout(layout)),
+      setTriggerDescription: (description: any, opts?: { context?: string }) =>
+        applyTo(opts?.context ? [opts.context] : null, (c) => c.setTriggerDescription(description)),
     };
     return proxy;
   }
@@ -546,56 +748,34 @@ class ShimImpl implements ElgatoShim {
   registerInstance(uuid: string, instance: any): void {
     const rec = recordFor(uuid);
     if (!instance || typeof instance !== 'object') {
-      throw new Error(`register(${uuid}): instancia inválida`);
+      throw new Error(`register(${uuid}): invalid instance`);
     }
-    if (instance instanceof DialAction) {
-      // EXPLICIT REJECTION: dial/encoder with no equivalent in BunDeck.
-      rec.dialRejected = true;
-      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en BunDeck (shim v1)`, {
-        pluginId: this.opts.pluginId, action: uuid,
-      });
-      try {
-        this.api?.emitEvent('elgato.dial-rejected', {
-          pluginId: this.opts.pluginId, action: uuid, reason: 'dial sin equivalente hardware',
-        });
-      } catch {}
-      return;
-    }
-    const maybe = (name: keyof typeof METHOD_TO_SLOT) => {
+    // Keypad and dial handlers are both collected (a DialAction may also
+    // handle keys for dual-controller actions, and vice versa). Inherited
+    // base no-ops are skipped to avoid duplicate calls.
+    for (const name of ALL_HANDLER_METHODS) {
       const fn = (instance as any)[name];
-      if (typeof fn === 'function') rec.handlers[METHOD_TO_SLOT[name]].push(fn.bind(instance));
-    };
-    maybe('onKeyDown'); maybe('onKeyUp'); maybe('onWillAppear');
-    maybe('onWillDisappear'); maybe('onDidReceiveSettings');
-    maybe('onSendToPlugin'); maybe('onTitleParametersDidChange');
+      if (typeof fn !== 'function') continue;
+      if (fn === (SingletonAction.prototype as any)[name]) continue;
+      if (fn === (DialAction.prototype as any)[name]) continue;
+      rec.handlers[METHOD_TO_SLOT[name]].push(fn.bind(instance));
+    }
   }
 
   registerSingleton(instance: any): string {
     const uuid = instance?.manifestId ?? instance?.UUID ?? instance?.actionUUID
       ?? (instance?.constructor as any)?.manifestId ?? (instance?.constructor as any)?.UUID;
     if (!uuid || typeof uuid !== 'string') {
-      throw new Error('registerAction: la instancia no declara UUID (manifestId/UUID)');
+      throw new Error('registerAction: instance does not declare a UUID (manifestId/UUID)');
     }
     const rec = recordFor(uuid);
-    if (instance instanceof DialAction) {
-      rec.dialRejected = true;
-      this.log('error', `[${uuid}] DialAction rechazado: sin dial hardware en BunDeck (shim v1)`, {
-        pluginId: this.opts.pluginId, action: uuid,
-      });
-      try {
-        this.api?.emitEvent('elgato.dial-rejected', {
-          pluginId: this.opts.pluginId, action: uuid, reason: 'dial sin equivalente hardware',
-        });
-      } catch {}
-      return uuid;
-    }
-    const names = ['onKeyDown', 'onKeyUp', 'onWillAppear', 'onWillDisappear', 'onDidReceiveSettings', 'onSendToPlugin', 'onTitleParametersDidChange'] as const;
-    for (const n of names) {
-      const fn = (instance as any)[n];
+    for (const name of ALL_HANDLER_METHODS) {
+      const fn = (instance as any)[name];
       // Inherited base no-ops are skipped to avoid duplicate calls.
-      if (typeof fn === 'function' && fn !== (SingletonAction.prototype as any)[n]) {
-        rec.handlers[METHOD_TO_SLOT[n]].push(fn.bind(instance));
-      }
+      if (typeof fn !== 'function') continue;
+      if (fn === (SingletonAction.prototype as any)[name]) continue;
+      if (fn === (DialAction.prototype as any)[name]) continue;
+      rec.handlers[METHOD_TO_SLOT[name]].push(fn.bind(instance));
     }
     return uuid;
   }
@@ -707,22 +887,67 @@ class ShimImpl implements ElgatoShim {
   }
 
   /**
-   * Full key press with a UNIQUE context per button
-   * (`ld:<plugin>:<short>:<buttonId>`): willAppear on first use,
-   * settings = persisted + BunDeck params, keyDown, real hold if the
-   * press is long, keyUp.
+   * Full press with a UNIQUE context per instance
+   * (`ld:<plugin>:<short>:<buttonId|encoder-…>`): willAppear on first use,
+   * settings = persisted + BunDeck params, then the gesture handlers.
+   *
+   * Gesture mapping (BunDeck encoder flow -> Elgato plugin handlers):
+   * - key press (no encoder context): onKeyDown, real hold if long, onKeyUp.
+   * - `cw`/`ccw` rotate: onDialRotate ONCE per execution (one physical
+   *   report = one `executeEncoderFlow` run), payload `ticks` signed with
+   *   the report total from the BunDeck context, `pressed` as carried,
+   *   `coordinates` of the encoder. The plugin therefore sees exactly the
+   *   tick total BunDeck resolved for that gesture: nothing is split or
+   *   coalesced here.
+   * - `push` (already resolved to short/long/double/triple by the driver
+   *   PressTracker before this point): onDialDown + onDialUp once, like a
+   *   completed key press; `long` keeps a real hold between down and up.
+   * - `touch`/`longTouch`: onTouchTap once, `hold` = longTouch, `tapPos`
+   *   from the strip position when present.
+   * - `swipe`: no Elgato plugin event exists for a swipe (HID-only), so it
+   *   is acknowledged with a bounded debug log and no handler runs.
+   *
+   * Surface guard: when the manifest declared `controllers` for this
+   * action, a key gesture on an Encoder-only action (or an encoder gesture
+   * on a Keypad-only action) is a bounded no-op instead of firing the
+   * wrong handlers.
    */
   async fireKey(uuid: string, opts: { params?: any; context?: any }): Promise<FireKeyResult> {
     const t0 = Date.now();
     const rec = recordFor(uuid);
     const ld = opts?.context ?? {};
+    const ctxObj = ld && typeof ld === 'object' ? ld : {};
+    const isEncoder = isEncoderGestureContext(ctxObj);
     const buttonId = typeof ld === 'string'
       ? ld
-      : (ld?.buttonId ?? ld?.button_id ?? 'deck');
+      : isEncoder
+        ? (ctxObj.buttonId ?? encoderContextSegment(ctxObj))
+        : (ctxObj.buttonId ?? ctxObj.button_id ?? 'deck');
     const short = this.shortIdFor(uuid) ?? compactUuid(this.opts.pluginId, uuid);
     const context = `ld:${this.opts.pluginId}:${short}:${buttonId}`;
     const params = (opts?.params && typeof opts.params === 'object' ? opts.params : {}) as Record<string, any>;
     const st = ctxStateOf(rec, context);
+
+    // Surface guard (declared controllers only; unspecified = legacy allow).
+    const controllers = controllersForAction(this.opts.actions, uuid);
+    if (!isEncoder && !actionAllowsKeypad(controllers)) {
+      this.log('warn', `[${uuid}] key press ignored: action is Encoder-only (declared Controllers exclude Keypad)`, {
+        pluginId: this.opts.pluginId, action: uuid, context,
+      });
+      return {
+        ok: true, context, heldMs: 0, downCalled: false, upCalled: false,
+        gesture: 'none', skipped: 'encoder-only-action', visuals: this.getVisuals(uuid, context)!,
+      };
+    }
+    if (isEncoder && !actionAllowsEncoder(controllers)) {
+      this.log('warn', `[${uuid}] encoder gesture ignored: action is Keypad-only (declared Controllers exclude Encoder)`, {
+        pluginId: this.opts.pluginId, action: uuid, context, trigger: ctxObj?.trigger,
+      });
+      return {
+        ok: true, context, heldMs: 0, downCalled: false, upCalled: false,
+        gesture: 'none', skipped: 'keypad-only-action', visuals: this.getVisuals(uuid, context)!,
+      };
+    }
 
     // 1) willAppear on first use of the context (lazy start).
     if (!st.seen) {
@@ -730,7 +955,9 @@ class ShimImpl implements ElgatoShim {
       const raw = await readSetting(this.api, settingsKey(this.opts.pluginId, uuid, context));
       try { st.settings = raw ? { ...(JSON.parse(raw) as Record<string, any>) } : {}; }
       catch { st.settings = {}; }
-      const ev = eventFor(this, rec, context);
+      const ev = eventFor(this, rec, context, isEncoder
+        ? { coordinates: dialCoordinatesOf(ctxObj), controller: 'Encoder' }
+        : undefined);
       await runHandlers(rec.handlers.willAppear, ev, this.log);
       await runHandlers(rec.handlers.didReceiveSettings, ev, this.log);
     }
@@ -740,35 +967,96 @@ class ShimImpl implements ElgatoShim {
     st.settings = { ...(st.settings ?? {}), ...params };
     if (JSON.stringify(st.settings) !== before) {
       await this.persistSettings(uuid, context);
-      const ev = eventFor(this, rec, context);
+      const ev = eventFor(this, rec, context, isEncoder
+        ? { coordinates: dialCoordinatesOf(ctxObj), controller: 'Encoder' }
+        : undefined);
       await runHandlers(rec.handlers.didReceiveSettings, ev, this.log);
     }
 
-    // 3) keyDown.
-    const downEv = eventFor(this, rec, context);
-    const downCalled = await runHandlers(rec.handlers.keyDown, downEv, this.log);
-
-    // 4) Real hold: BunDeck long = delay between keyDown and keyUp.
+    const coordinates = dialCoordinatesOf(ctxObj);
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
-    let heldMs = 0;
-    if (pressType === 'long' || (Number.isFinite(holdMs) && holdMs > 0)) {
-      const wait = Number.isFinite(holdMs) && holdMs > 0 ? Math.min(holdMs, 10_000) : (this.opts.longHoldMs ?? LONG_HOLD_MS_DEFAULT);
-      await sleep(wait);
-      heldMs = Date.now() - t0;
+    const hold = async (): Promise<number> => {
+      if (pressType === 'long' || (Number.isFinite(holdMs) && holdMs > 0)) {
+        const wait = Number.isFinite(holdMs) && holdMs > 0 ? Math.min(holdMs, 10_000) : (this.opts.longHoldMs ?? LONG_HOLD_MS_DEFAULT);
+        await sleep(wait);
+        return Date.now() - t0;
+      }
+      return 0;
+    };
+
+    if (!isEncoder) {
+      // Key press: onKeyDown, real hold if long, onKeyUp (unchanged path).
+      const downCalled = await runHandlers(rec.handlers.keyDown, eventFor(this, rec, context), this.log);
+      const heldMs = await hold();
+      const upCalled = await runHandlers(rec.handlers.keyUp, eventFor(this, rec, context), this.log);
+      this.publishVisual(uuid, context);
+      return {
+        ok: true, context, heldMs, downCalled, upCalled, gesture: 'key',
+        visuals: this.getVisuals(uuid, context)!,
+      };
     }
 
-    // 5) keyUp.
-    const upEv = eventFor(this, rec, context);
-    const upCalled = await runHandlers(rec.handlers.keyUp, upEv, this.log);
-    this.publishVisual(uuid, context);
+    // Encoder gestures: exactly one handler pass per call.
+    const trigger = typeof ctxObj?.trigger === 'string' ? ctxObj.trigger : '';
+    const dialExtra = { coordinates, controller: 'Encoder' as const };
+    let heldMs = 0;
+    let gesture: FireKeyResult['gesture'] = 'none';
+    let dialRotateCalled = false;
+    let dialDownCalled = false;
+    let dialUpCalled = false;
+    let touchTapCalled = false;
 
+    if (trigger === 'cw' || trigger === 'ccw') {
+      const ticks = signedDialTicks(ctxObj);
+      if (ticks !== 0) {
+        gesture = 'dialRotate';
+        dialRotateCalled = await runHandlers(
+          rec.handlers.dialRotate,
+          eventFor(this, rec, context, { ...dialExtra, ticks, pressed: ctxObj?.pressed === true }),
+          this.log,
+        );
+      } else {
+        this.log('debug', `[${uuid}] dialRotate with 0 ticks ignored`, {
+          pluginId: this.opts.pluginId, action: uuid, context,
+        });
+      }
+    } else if (trigger === 'push') {
+      gesture = 'dialPush';
+      dialDownCalled = await runHandlers(rec.handlers.dialDown, eventFor(this, rec, context, dialExtra), this.log);
+      heldMs = await hold();
+      dialUpCalled = await runHandlers(rec.handlers.dialUp, eventFor(this, rec, context, dialExtra), this.log);
+    } else if (trigger === 'touch' || trigger === 'longTouch') {
+      gesture = 'touchTap';
+      const pos = ctxObj?.position;
+      const tapPos: [number, number] | undefined =
+        pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))
+          ? [Number(pos.x), Number(pos.y)]
+          : undefined;
+      touchTapCalled = await runHandlers(
+        rec.handlers.touchTap,
+        eventFor(this, rec, context, {
+          ...dialExtra,
+          hold: trigger === 'longTouch',
+          ...(tapPos ? { tapPos } : {}),
+        }),
+        this.log,
+      );
+    } else if (trigger === 'swipe') {
+      this.log('debug', `[${uuid}] swipe ignored: no Elgato plugin event for strip swipes (HID-only gesture)`, {
+        pluginId: this.opts.pluginId, action: uuid, context,
+      });
+    } else {
+      this.log('debug', `[${uuid}] encoder context without a known trigger ignored`, {
+        pluginId: this.opts.pluginId, action: uuid, context, trigger: trigger || undefined,
+      });
+    }
+
+    this.publishVisual(uuid, context);
     return {
-      ok: true,
-      context,
-      heldMs,
-      downCalled,
-      upCalled,
+      ok: true, context, heldMs,
+      downCalled: dialDownCalled, upCalled: dialUpCalled,
+      gesture, dialRotateCalled, dialDownCalled, dialUpCalled, touchTapCalled,
       visuals: this.getVisuals(uuid, context)!,
     };
   }

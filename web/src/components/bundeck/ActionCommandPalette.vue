@@ -80,7 +80,7 @@ import { simpleIcon } from '../../composables/useSimpleIcons'
 import { mdiIcon } from '../../composables/useMdiIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
-import { actionSurfaceKind, matchesActionQuery } from '../../composables/useActionPresentation'
+import { actionSurfaceKind, isActionOfferedOnSurface, matchesActionQuery } from '../../composables/useActionPresentation'
 import { intentTypesFor, matchesActionQueryWithIntent } from '../../composables/useActionIntent'
 import { LOCAL_ACTIONS } from '../../composables/useKeyEngine'
 
@@ -92,9 +92,10 @@ interface Props {
   detailed?: any[]
   /**
    * Palette for a dial gesture (item 232): filters out control/data surface
-   * actions (free-mode widgets, meaningless in a dial
-   * list) and puts multimedia ones first (volume/mute).
-   * Fine per-manifest compatibility stays deferred (item 235).
+   * actions (free-mode widgets, meaningless in a dial list) and puts
+   * multimedia ones first (volume/mute). Declared Elgato controllers are
+   * honored per mode (item 235): an Encoder-only action is offered here
+   * but not in the key palette, and a Keypad-only one vice versa.
    */
   encoderMode?: boolean
 }
@@ -141,7 +142,7 @@ const manifestOf = (pid: string) => {
 }
 
 const all = computed(() => {
-  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
+  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean; controllers?: string[] }> = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
     list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: icons[l.icon] ?? simpleIcon(l.icon) ?? mdiIcon(l.icon) ?? Settings, surface: 'plain', freeModeOnly: false, disabled: false })
@@ -162,7 +163,8 @@ const all = computed(() => {
         icon: icons[adata?.icon] ?? simpleIcon(adata?.icon) ?? mdiIcon(adata?.icon) ?? Settings,
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
-        disabled
+        disabled,
+        controllers: Array.isArray((adata as any)?.controllers) ? (adata as any).controllers : undefined
       })
     }
   }
@@ -186,11 +188,14 @@ const all = computed(() => {
         icon: icons[(adata as any)?.icon] ?? simpleIcon((adata as any)?.icon) ?? mdiIcon((adata as any)?.icon) ?? Settings,
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
-        disabled: true
+        disabled: true,
+        controllers: Array.isArray((adata as any)?.controllers) ? (adata as any).controllers : undefined
       })
     }
   }
-  let base = list
+  // Declared-controllers surface filter (both modes): an Encoder-only
+  // Elgato action never appears as a key action and vice versa.
+  let base = list.filter((a) => isActionOfferedOnSurface(a, props.encoderMode === true))
   if (props.encoderMode) {
     const dialFriendly = base.filter((a) => a.surface === 'plain' && a.type.startsWith('multimedia.'))
     const rest = base.filter((a) => !(a.surface === 'plain' && a.type.startsWith('multimedia.')) && a.surface === 'plain')

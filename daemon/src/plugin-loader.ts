@@ -15,7 +15,7 @@ import { isBuiltinOverrideEnabled, shouldPreferExternalOverride } from './plugin
 import { getPluginConfiguredStatus } from './plugins/connection-status';
 import { isDiscordTokenExpired, resolveDiscordClientId } from './plugins/discord-rpc';
 import { getTuyaLinkStatus } from './plugins/tuya.plugin';
-import { ensureShimBridge, isShimEnabled, SHIM_IDLE_MS } from './elgato/shim/loader-shim';
+import { ensureShimBridge, isShimEnabled, SHIM_BRIDGE_VERSION, SHIM_IDLE_MS } from './elgato/shim/loader-shim';
 
 // Re-export for compatibility
 export interface PluginManifest extends PluginManifestV2 {}
@@ -621,8 +621,9 @@ export class PluginLoader {
     const id = manifest.id ?? pluginId;
     const pluginsDir = getPluginsDir();
     const pluginDir = path.join(pluginsDir, folderForId(id));
-    // Lazy migration: installation from the host era without a bridge → regenerate.
-    if (manifest.main !== 'shim-bridge.js') {
+    // Lazy migration: installation from the host era without a bridge (or
+    // with a stale bridge format) → regenerate.
+    if (manifest.main !== 'shim-bridge.js' || manifest?.['x-elgato']?.shim?.version !== SHIM_BRIDGE_VERSION) {
       this.emitProgress(id, 'load', 'Migrando plugin Elgato al shim…');
       try {
         if (!ensureShimBridge(pluginDir)) throw new Error('sin bridge regenerable');
