@@ -124,6 +124,19 @@ pub const WHEEL_RIDGE_PERIOD_PX: f32 = 9.0;
 /// `sign*6` on wheel and keys).
 pub const WHEEL_TURN_PER_TICK_PX: f32 = 6.0;
 
+/// Sets an exact corner radius in px (the named `rounded_*` steps
+/// are rem-based and ignore the UI scale; the plate tokens are px
+/// values that must scale with the cell — item 246).
+fn with_radius<T: Styled>(mut el: T, radius_px: f32) -> T {
+    let r: gpui::AbsoluteLength = px(radius_px).into();
+    let radii = &mut el.style().corner_radii;
+    radii.top_left = Some(r);
+    radii.top_right = Some(r);
+    radii.bottom_right = Some(r);
+    radii.bottom_left = Some(r);
+    el
+}
+
 /// Ridge-row offset (0..period) for an accumulated turn in px:
 /// the texture shifts left as the wheel turns (pure).
 pub fn ridge_offset_px(turn_px: f32) -> f32 {
@@ -710,9 +723,10 @@ pub fn linux_input_cells(cols: u32, rows: u32) -> Vec<(f32, f32, f32, f32)> {
     out
 }
 
-/// Window size for the effective model (Plus: strip row + dial card
-/// row + 4x2 keys at 120 px, zones separated by the plate gap and
-/// nothing else; keys-only: the exact grid of `window_size`).
+/// Window size for the effective model (Plus: 4x2 keys at 120 px,
+/// then strip row, then dial card row — the web plate order — zones
+/// separated by the plate gap and nothing else; keys-only: the exact
+/// grid of `window_size`). Total height is order-independent.
 pub fn window_size_for(model: Option<&str>, cols: u32, rows: u32) -> (f32, f32) {
     if model == Some("plus") {
         let w = PLUS_COLS as f32 * PLUS_KEY_PX + (PLUS_COLS - 1) as f32 * GAP_PX;
@@ -852,10 +866,18 @@ pub fn window_size_for_scaled(model: Option<&str>, cols: u32, rows: u32, factor:
     (w * f, h * f)
 }
 
+/// Height of the Plus key grid (logical px): zones stack in the web
+/// plate's order — **keys, then strip, then dials** (`StageBoard`:
+/// `.bd-plate` first, then `.bd-dials` with the strip on top of the
+/// dial row). The strip therefore sits directly under the grid.
+pub fn plus_keys_height() -> f32 {
+    PLUS_ROWS as f32 * PLUS_KEY_PX + (PLUS_ROWS - 1) as f32 * GAP_PX
+}
+
 /// Top-left corner (window-local logical px) of the Plus strip row:
-/// the window top-left corner (no outer padding, no grab band).
+/// directly under the key grid (plate order: keys → strip → dials).
 pub fn plus_strip_origin() -> (f32, f32) {
-    (0.0, 0.0)
+    (0.0, plus_keys_height() + GAP_PX)
 }
 
 /// Top-left corner of dial card `idx` and its centre (window-local px).
@@ -972,28 +994,27 @@ pub fn strip_model_pos_clamped(x: f32, y: f32) -> (f32, f32) {
     (idx as f32 * STRIP_SEG_W + local_x, model_y)
 }
 
-/// Linux input-region cells for the Plus window: strip cells + dial
-/// cards + key cells (window-local logical px).
+/// Linux input-region cells for the Plus window (window-local
+/// logical px), in plate order: key cells, strip cells, dial cards.
 pub fn linux_input_cells_plus() -> Vec<(f32, f32, f32, f32)> {
     let mut out = Vec::new();
     let (ox, oy) = plus_strip_origin();
+    for r in 0..PLUS_ROWS {
+        for c in 0..PLUS_COLS {
+            out.push((
+                ox + c as f32 * (PLUS_KEY_PX + GAP_PX),
+                r as f32 * (PLUS_KEY_PX + GAP_PX),
+                PLUS_KEY_PX,
+                PLUS_KEY_PX,
+            ));
+        }
+    }
     for i in 0..PLUS_NUM_ENCODERS {
         out.push((ox + i as f32 * (PLUS_SEG_W_PX + GAP_PX), oy, PLUS_SEG_W_PX, PLUS_SEG_H_PX));
     }
     let dial_top = oy + PLUS_SEG_H_PX + GAP_PX;
     for i in 0..PLUS_NUM_ENCODERS {
         out.push((ox + i as f32 * (PLUS_KEY_PX + GAP_PX), dial_top, PLUS_KEY_PX, DIAL_CARD_H_PX));
-    }
-    let keys_top = dial_top + DIAL_CARD_H_PX + GAP_PX;
-    for r in 0..PLUS_ROWS {
-        for c in 0..PLUS_COLS {
-            out.push((
-                ox + c as f32 * (PLUS_KEY_PX + GAP_PX),
-                keys_top + r as f32 * (PLUS_KEY_PX + GAP_PX),
-                PLUS_KEY_PX,
-                PLUS_KEY_PX,
-            ));
-        }
     }
     out
 }
@@ -2781,17 +2802,16 @@ impl Render for VirtualDeck {
                 let idx = r * cols + c;
                 let state = self.keys.get(&idx);
                 let label: SharedString = format!("key {}", idx + 1).into();
-                // Web plate key (`.bd-key`, radius `--bd-rk` = 16 px =
-                // `rounded_2xl`): the daemon RGB buffer fills the whole
-                // cell (clipped to the radius), no letterbox, no card
-                // chrome of our own. Pressed mirrors the plate's
-                // `:active` translateY(2px).
-                let mut cell = div()
+                // Web plate key (`.bd-key`, radius `--bd-rk` = 16 px
+                // at any UI scale): the daemon RGB buffer fills the
+                // whole cell (clipped to the radius), no letterbox,
+                // no card chrome of our own. Pressed mirrors the
+                // plate's `:active` translateY(2px).
+                let mut cell = with_radius(div(), 16.0 * s)
                     .id(("key", idx))
                     .w(px(key_px))
                     .h(px(key_px))
                     .flex_none()
-                    .rounded_2xl()
                     .overflow_hidden()
                     .role(Role::Button)
                     .aria_label(label)
@@ -2814,17 +2834,58 @@ impl Render for VirtualDeck {
                     cell = cell.relative().top(px(2.0 * s));
                 }
                 cell = match state.and_then(|st| st.image.clone()) {
-                    Some(image) => cell.child(
-                        img(ImageSource::Render(image))
-                            .w(px(key_px))
-                            .h(px(key_px))
-                            .flex_none()
-                            .opacity(if flashed { 0.55 } else { 1.0 }),
-                    ),
+                    // Filled key: the plate's `.bd-key` shadow stack
+                    // (inset top highlight, inset bottom shade, drop
+                    // shadow, 1px ring) around the daemon buffer.
+                    Some(image) => cell
+                        .shadow(vec![
+                            gpui::BoxShadow {
+                                color: rgba(0xffffff1a).into(),
+                                offset: point(px(0.0), px(1.0 * s)),
+                                blur_radius: px(0.0),
+                                spread_radius: px(0.0),
+                                inset: true,
+                            },
+                            gpui::BoxShadow {
+                                color: rgba(0x00000059).into(),
+                                offset: point(px(0.0), px(-2.0 * s)),
+                                blur_radius: px(0.0),
+                                spread_radius: px(0.0),
+                                inset: true,
+                            },
+                            gpui::BoxShadow {
+                                color: rgba(0x00000099).into(),
+                                offset: point(px(0.0), px(8.0 * s)),
+                                blur_radius: px(8.0 * s),
+                                spread_radius: px(-4.0 * s),
+                                inset: false,
+                            },
+                            gpui::BoxShadow {
+                                color: rgba(0x00000080).into(),
+                                offset: point(px(0.0), px(0.0)),
+                                blur_radius: px(0.0),
+                                spread_radius: px(1.0 * s),
+                                inset: false,
+                            },
+                        ])
+                        .child(
+                            img(ImageSource::Render(image))
+                                .w(px(key_px))
+                                .h(px(key_px))
+                                .flex_none()
+                                .opacity(if flashed { 0.55 } else { 1.0 }),
+                        ),
                     // No assigned key: the plate's `.bd-empty` (transparent
-                    // face, dashed 14%-white border), not an invented card.
+                    // face, dashed 14%-white border at 1.5 px), not an
+                    // invented card.
                     None => {
-                        let empty = cell.border_1().border_dashed().border_color(rgba(EMPTY_BORDER));
+                        let mut empty = cell.border_1().border_dashed().border_color(rgba(EMPTY_BORDER));
+                        let bw: gpui::AbsoluteLength = px(1.5 * s).into();
+                        let widths = &mut empty.style().border_widths;
+                        widths.top = Some(bw);
+                        widths.right = Some(bw);
+                        widths.bottom = Some(bw);
+                        widths.left = Some(bw);
                         if flashed { empty.bg(rgb(0xb58900)) } else { empty }
                     }
                 };
@@ -2833,8 +2894,13 @@ impl Render for VirtualDeck {
             grid_rows.push(row);
         }
 
-        // Plus sections (item 240): strip on top, dial row, key grid below.
+        // Sections in web plate order (item 246): the key grid first,
+        // then (Plus only) the strip row, then the dial row — the
+        // `StageBoard` order (`.bd-plate`, then `.bd-dials` holding
+        // strip over dials). Hit-testing follows the same origins
+        // (`plus_strip_origin` sits under the grid).
         let mut sections: Vec<gpui::AnyElement> = Vec::new();
+        sections.push(div().flex().flex_col().gap(px(gap_px)).children(grid_rows).into_any_element());
         if self.cfg.is_plus() {
             let mut strip_row = div()
                 .id("strip")
@@ -2858,11 +2924,11 @@ impl Render for VirtualDeck {
                     }),
                 );
             for i in 0..PLUS_NUM_ENCODERS {
-                let mut seg = div()
+                // Segment radius: web `.bd-strip-seg` token (6 px).
+                let mut seg = with_radius(div(), 6.0 * s)
                     .w(px(PLUS_SEG_W_PX * s))
                     .h(px(PLUS_SEG_H_PX * s))
                     .flex_none()
-                    .rounded_md()
                     .overflow_hidden();
                 seg = match self.strip_images.get(&i) {
                     Some(image) => seg.child(
@@ -2949,11 +3015,13 @@ impl Render for VirtualDeck {
                         linear_color_stop(rgba(0x00000000), 0.5),
                     )
                 };
-                let wheel = div()
+                // Wheel radius: example `5px/50%` (elliptical ends;
+                // GPUI corners are circular — 5 px uniform is the
+                // closest token; the shading gradient masks the rest).
+                let wheel = with_radius(div(), 5.0 * s)
                     .relative()
                     .w(px(wheel_w))
                     .h(px(wheel_h))
-                    .rounded_md()
                     .overflow_hidden()
                     .opacity(if pressed { 0.55 } else { 1.0 })
                     .child(ridges)
@@ -2975,12 +3043,13 @@ impl Render for VirtualDeck {
                             .bottom(px(0.0))
                             .bg(edge_shade(270.0)),
                     );
-                let cell = div()
+                // Dial card radius: example token 10 px (exact via
+                // `with_radius`; GPUI named steps only offer 8/12).
+                let cell = with_radius(div(), 10.0 * s)
                     .id(("dial", idx))
                     .w(px(key_px))
                     .h(px(DIAL_CARD_H_PX * s))
                     .flex_none()
-                    .rounded_lg()
                     .bg(rgb(DIAL_CARD_BG))
                     .p(px(5.0 * s))
                     .child(wheel);
@@ -2988,7 +3057,6 @@ impl Render for VirtualDeck {
             }
             sections.push(dial_row.into_any_element());
         }
-        sections.push(div().flex().flex_col().gap(px(gap_px)).children(grid_rows).into_any_element());
 
         // Without a daemon: last images dimmed (and clicks discarded).
         let eff_opacity = (self.opacity * if self.connected { 1.0 } else { 0.55 }).clamp(0.0, 1.0);
@@ -3819,7 +3887,27 @@ mod tests {
         assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 378.0));
         let cells = linux_input_cells_plus();
         assert_eq!(cells.len(), 4 + 4 + 8, "strip + dials + keys (no grab band)");
-        assert_eq!(cells[0], (0.0, 0.0, PLUS_SEG_W_PX, PLUS_SEG_H_PX), "strip starts at the origin");
+        assert_eq!(cells[0], (0.0, 0.0, PLUS_KEY_PX, PLUS_KEY_PX), "keys first (plate order)");
+        // Zone order top→bottom: keys (8 cells), strip (4), dials (4).
+        assert_eq!(cells[8].1, plus_keys_height() + GAP_PX, "strip under the grid");
+        assert_eq!(cells[12].1, plus_keys_height() + GAP_PX + PLUS_SEG_H_PX + GAP_PX, "dials under the strip");
+    }
+
+    #[test]
+    fn plus_zone_order_matches_the_web_plate() {
+        // Plate order (StageBoard): keys grid, then strip, then dials.
+        let keys_h = plus_keys_height();
+        assert_eq!(keys_h, 252.0);
+        let (_, strip_y) = plus_strip_origin();
+        assert_eq!(strip_y, keys_h + GAP_PX, "strip directly under the grid");
+        let (_, dial_cy) = plus_dial_center(0);
+        let dial_top = dial_cy - DIAL_CARD_H_PX / 2.0;
+        assert_eq!(dial_top, strip_y + PLUS_SEG_H_PX + GAP_PX, "dials under the strip");
+        assert_eq!(dial_top + DIAL_CARD_H_PX, window_size_for(Some("plus"), 4, 2).1, "dials end at the window bottom");
+        // Hit classification follows the same origins.
+        assert_eq!(strip_segment_at_display(60.0, strip_y + 30.0).map(|(i, _)| i), Some(0));
+        assert_eq!(dial_zone_at(60.0, dial_cy), Some(DialZone::Center(0)));
+        assert_eq!(dial_zone_at(60.0, PLUS_KEY_PX / 2.0), None, "key grid is not a dial zone");
     }
 
     #[test]
@@ -3842,10 +3930,11 @@ mod tests {
         // Plus: strip centre and dial centre are content, the 12 px
         // zone gap between strip and dial row drags.
         let (pw, ph) = window_size_for(Some("plus"), 4, 2);
-        assert!(!is_drag_point(PLUS_KEY_PX / 2.0, PLUS_SEG_H_PX / 2.0, Some("plus"), 4, 2, pw, ph), "strip segment");
+        let (_, strip_y) = plus_strip_origin();
+        assert!(!is_drag_point(PLUS_KEY_PX / 2.0, strip_y + PLUS_SEG_H_PX / 2.0, Some("plus"), 4, 2, pw, ph), "strip segment");
         let (dcx, dcy) = plus_dial_center(1);
         assert!(!is_drag_point(dcx, dcy, Some("plus"), 4, 2, pw, ph), "dial card");
-        let zone_gap_y = PLUS_SEG_H_PX + GAP_PX / 2.0;
+        let zone_gap_y = strip_y + PLUS_SEG_H_PX + GAP_PX / 2.0;
         assert!(is_drag_point(dcx, zone_gap_y, Some("plus"), 4, 2, pw, ph), "inter-zone gap drags");
         // Outside the window never drags.
         assert!(!is_drag_point(-1.0, 10.0, None, 5, 3, 408.0, 240.0));
