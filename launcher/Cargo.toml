@@ -26,12 +26,12 @@ name = "bundeck-virtual-deck"
 path = "src/virtual_deck_main.rs"
 
 [dependencies]
-# Virtual Deck GPUI (ítem 239): solo lo enlaza el bin `bundeck-virtual-deck`
-# (mismo patrón que wry/tao en spotify-auth); el tray NO enlaza GPUI.
-# Par exacto =0.3.0 (gpui + gpui_platform se actualizan juntos).
+# GPUI Virtual Deck (item 239): only the `bundeck-virtual-deck` bin links it
+# (same pattern as wry/tao in spotify-auth); the tray does NOT link GPUI.
+# Exact =0.3.0 pair (gpui + gpui_platform are upgraded together).
 gpui = "=0.3.0"
 base64 = "0.22"
-# Frame/ImageBuffer para RenderImage (mismo `image` 0.25 que enlaza gpui).
+# Frame/ImageBuffer for RenderImage (same `image` 0.25 that gpui links).
 image = { version = "0.25", default-features = false }
 smallvec = "1"
 ureq = { version = "3", features = ["json"] }

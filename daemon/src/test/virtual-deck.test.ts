@@ -1,12 +1,12 @@
 /**
- * virtual-deck.test.ts — Virtual Deck GPUI (ítem 239), lado daemon:
- * kind `virtual-deck` → fila deck asignable; navegación aislada del HW
- * físico (en ambos sentidos); empuje `virtualdeck.keys` tras hello /
- * navegación / button.updated con coalescencia y caché de firmas;
- * regresión de la extracción pura de `generateButtonImage`.
+ * virtual-deck.test.ts — GPUI Virtual Deck (item 239), daemon side:
+ * kind `virtual-deck` → assignable deck row; navigation isolated from
+ * physical HW (both ways); `virtualdeck.keys` push after hello /
+ * navigation / button.updated with coalescing and signature cache;
+ * regression check of the pure `generateButtonImage` extraction.
  *
- * Sin sockets reales: WebSocketManager vía Object.create + WS falsos
- * que capturan envíos (patrón de profile-switch-assignments.test.ts).
+ * No real sockets: WebSocketManager via Object.create + fake WS that
+ * capture sends (pattern from profile-switch-assignments.test.ts).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -119,15 +119,15 @@ function keysMessages(inbox: any[]): any[] {
   return inbox.filter((m) => m.type === 'virtualdeck.keys');
 }
 
-describe('virtual-deck: identidad y fila de dispositivo', () => {
-  it('normalizeDeviceKind reconoce virtual-deck (y alias)', () => {
+describe('virtual-deck: identity and device row', () => {
+  it('normalizeDeviceKind recognizes virtual-deck (and aliases)', () => {
     expect(normalizeDeviceKind('virtual-deck')).toBe('virtual-deck');
     expect(normalizeDeviceKind('VirtualDeck')).toBe('virtual-deck');
     expect(normalizeDeviceKind('virtual')).toBe('virtual-deck');
     expect(normalizeDeviceKind('hardware')).toBe('hardware');
   });
 
-  it('ensureDeviceRow crea fila kind=deck «Virtual Deck» con geometría', () => {
+  it('ensureDeviceRow creates a kind=deck "Virtual Deck" row with geometry', () => {
     const mgr = makeManager();
     const id = `virtual-deck-${uid('row')}`;
     expect(mgr.ensureDeviceRow(id, 'virtual-deck', null, { cols: 5, rows: 3 })).toBe(true);
@@ -136,12 +136,12 @@ describe('virtual-deck: identidad y fila de dispositivo', () => {
     expect(row?.name).toBe('Virtual Deck');
     expect(Number(row?.cols)).toBe(5);
     expect(Number(row?.rows)).toBe(3);
-    // Idempotente: no recrea ni pisa.
+    // Idempotent: does not recreate or overwrite.
     expect(mgr.ensureDeviceRow(id, 'virtual-deck', 'Otro')).toBe(false);
     expect((db.getDevice(id) as any)?.name).toBe('Virtual Deck');
   });
 
-  it('hello del virtual aprovisiona la fila y empuja las teclas', async () => {
+  it('virtual hello provisions the row and pushes the keys', async () => {
     const mgr = makeManager();
     const inbox: any[] = [];
     (mgr as any).clients.set('c-hello', {
@@ -185,8 +185,8 @@ describe('virtual-deck: identidad y fila de dispositivo', () => {
   });
 });
 
-describe('virtual-deck: navegación aislada del HW físico', () => {
-  it('navegar el virtual NO repinta ni fija la sesión del físico', async () => {
+describe('virtual-deck: navigation isolated from physical HW', () => {
+  it('navigating the virtual does NOT repaint or set the physical session', async () => {
     const mgr = makeManager();
     const vd = addClient(mgr, { clientId: 'c-vd', deviceId: VID, kind: 'virtual-deck' });
     addClient(mgr, { clientId: 'c-hw', deviceId: HWID, kind: 'hardware' });
@@ -196,7 +196,7 @@ describe('virtual-deck: navegación aislada del HW físico', () => {
     expect(res.ok).toBe(true);
     expect(hwRepaints).toBe(beforeR);
     expect(hwSetView).toBe(beforeS);
-    // El virtual sí recibe su navegación + el empuje de la página nueva.
+    // The virtual does receive its navigation + the new page push.
     expect(vd.inbox.some((m) => m.type === 'page.navigate' && m.payload.pageId === PAGE2)).toBe(true);
     await sleep(60);
     const msgs = keysMessages(vd.inbox);
@@ -204,7 +204,7 @@ describe('virtual-deck: navegación aislada del HW físico', () => {
     expect(msgs[msgs.length - 1].payload.pageId).toBe(PAGE2);
   });
 
-  it('navegar el físico NO empuja teclas al virtual', async () => {
+  it('navigating the physical pushes no keys to the virtual', async () => {
     const mgr = makeManager();
     const vd = addClient(mgr, { clientId: 'c-vd2', deviceId: VID, kind: 'virtual-deck', pageId: PAGE1 });
     addClient(mgr, { clientId: 'c-hw2', deviceId: HWID, kind: 'hardware', pageId: PAGE1 });
@@ -214,7 +214,7 @@ describe('virtual-deck: navegación aislada del HW físico', () => {
     expect(db.getDeviceSession(VID)?.page_id).toBe(PAGE1);
   });
 
-  it('navigateProfileTo dirigido al virtual tampoco toca el HW', () => {
+  it('navigateProfileTo targeted at the virtual also leaves HW alone', () => {
     const mgr = makeManager();
     addClient(mgr, { clientId: 'c-vd3', deviceId: VID, kind: 'virtual-deck' });
     const beforeR = hwRepaints;
@@ -224,16 +224,16 @@ describe('virtual-deck: navegación aislada del HW físico', () => {
   });
 });
 
-describe('virtual-deck: coalescencia y firmas', () => {
-  it('sin cambios no reenvía; button.updated reenvía solo la tecla cambiada', async () => {
+describe('virtual-deck: coalescing and signatures', () => {
+  it('no resend when unchanged; button.updated resends only the changed key', async () => {
     const mgr = makeManager();
     const vd = addClient(mgr, { clientId: 'c-vd4', deviceId: VID, kind: 'virtual-deck', pageId: PAGE1 });
     await mgr.pushVirtualDeckKeys(VID);
-    await mgr.pushVirtualDeckKeys(VID); // idéntico → sin segundo envío
+    await mgr.pushVirtualDeckKeys(VID); // identical → no second send
     let msgs = keysMessages(vd.inbox);
     expect(msgs.length).toBe(1);
 
-    // Cambio real en BD + broadcast: solo debe viajar la posición 0.
+    // Real DB change + broadcast: only position 0 should travel.
     const btn: any = db.getButton(BTN1);
     btn.data = { ...btn.data, label: 'Uno cambiado' };
     db.updateButton(BTN1, btn.data);
@@ -244,7 +244,7 @@ describe('virtual-deck: coalescencia y firmas', () => {
     expect(msgs[1].payload.keys.length).toBe(1);
     expect(msgs[1].payload.keys[0].position).toBe(0);
 
-    // Tres schedule seguidos (ráfaga) → una sola coalescencia, sin cambios → nada.
+    // Three schedules in a burst → a single coalesced push; unchanged → nothing.
     mgr.scheduleVirtualDeckKeys(VID);
     mgr.scheduleVirtualDeckKeys(VID);
     mgr.scheduleVirtualDeckKeys(VID);
@@ -253,8 +253,8 @@ describe('virtual-deck: coalescencia y firmas', () => {
   });
 });
 
-describe('virtual-deck: regresión de extracción de generateButtonImage', () => {
-  it('driver y función pura producen buffers idénticos', async () => {
+describe('virtual-deck: generateButtonImage extraction regression', () => {
+  it('driver and pure function produce identical buffers', async () => {
     const env = getDaemonDisplayEnv();
     const fixture = { label: 'Hola', backgroundColor: '#123456', textColor: '#ffffff', icon: 'Zap' };
     const viaDriver = await streamDeckDriver.generateButtonImage(fixture, 72, env);

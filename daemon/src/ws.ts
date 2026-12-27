@@ -19,9 +19,9 @@ import { getDaemonDisplayEnv, resolveKeyDisplay, resolvedSignature } from './hw-
 import { buttonHasTrigger } from './flow/migrate';
 import type { PressType } from './flow/types';
 
-/** Tamaño (px) de las imágenes RGB que se empujan al Virtual Deck GPUI. */
+/** Size (px) of the RGB images pushed to the GPUI Virtual Deck. */
 const VIRTUAL_DECK_KEY_SIZE = 144;
-/** PressTypes que pueden viajar como `triggers` por tecla (campo aditivo). */
+/** PressTypes that may travel as per-key `triggers` (additive field). */
 const VIRTUAL_DECK_PRESS_TYPES: PressType[] = ['short', 'long', 'double', 'triple', 'touch-start', 'touch-end'];
 
 export interface WebSocketMessage {
@@ -505,8 +505,8 @@ export class WebSocketManager {
     const deviceId = rawId || client.deviceId;
     const kind = normalizeDeviceKind(payload?.kind ?? client.kind);
     const wantName = typeof payload?.name === 'string' && payload.name.length > 0 ? payload.name : client.name;
-    // Geometría declarada por el Virtual Deck GPUI (item 239): alimenta la
-    // fila `devices` (cols/rows) para `checkPageCompatibility` como un deck.
+    // Geometry declared by the GPUI Virtual Deck (item 239): feeds the
+    // `devices` row (cols/rows) for `checkPageCompatibility` as a deck.
     const helloCols = Number.isInteger(payload?.cols) && payload.cols >= 1 && payload.cols <= 32 ? payload.cols : null;
     const helloRows = Number.isInteger(payload?.rows) && payload.rows >= 1 && payload.rows <= 32 ? payload.rows : null;
     // Nombre visible único por navegador: dos orígenes del mismo navegador
@@ -652,9 +652,9 @@ export class WebSocketManager {
       },
     });
     try { delete (client as any).lanSessionToken; } catch { /* noop */ }
-    // Virtual Deck GPUI (item 239): empuje inicial de imágenes de teclas.
-    // Se limpia la caché de firmas para que el primer push sea completo
-    // (un cliente reconectado arranca con la rejilla vacía).
+    // GPUI Virtual Deck (item 239): initial key-image push.
+    // The signature cache is cleared so the first push is complete
+    // (a reconnected client starts with an empty grid).
     if (kind === 'virtual-deck') {
       try {
         const st = this.vdKeysState();
@@ -663,9 +663,9 @@ export class WebSocketManager {
       } catch { /* noop */ }
       this.scheduleVirtualDeckKeys(deviceId);
     }
-    // Apertura inicial: si el HW ya está conectado pero con sesión vieja,
-    // re-sincronizarlo con su asignación del perfil (best-effort). El hello
-    // del virtual NO debe disparar un repintado del físico (ítem 239).
+    // Initial open: if the HW is already connected with a stale session,
+    // re-sync it with its profile assignment (best-effort). A virtual-deck
+    // hello must NOT trigger a physical repaint (item 239).
     if (kind !== 'virtual-deck') {
       try {
         this.refreshHardwareToAssignment(profileId);
@@ -743,8 +743,8 @@ export class WebSocketManager {
     const k = String(kind ?? '').toLowerCase();
     if (k === 'cli' || k === 'api') return false;
     const hw = isHardwareDeviceId(id) || k === 'hardware' || k === 'streamdeck' || k === 'elgato';
-    // Virtual Deck GPUI (ítem 239): kind propio, fila `deck` asignable
-    // (como el HW a efectos de home/compatibilidad), nunca sesión hardware.
+    // GPUI Virtual Deck (item 239): own kind, assignable `deck` row
+    // (like HW for home/compatibility), never a hardware session.
     const virtual = k === 'virtual-deck' || id.startsWith('virtual-deck');
     const rowKind = hw ? 'deck' : virtual ? 'deck' : 'browser';
     const label = (typeof name === 'string' && name.trim())
@@ -764,10 +764,10 @@ export class WebSocketManager {
   }
 
   /**
-   * ¿Es este deviceId el Virtual Deck GPUI (ítem 239)? Identidad por
-   * prefijo propio (`virtual-deck-*`), por kind de cliente vivo o por la
-   * sesión persistida. Nunca es hardware físico: las guardas de
-   * navegación lo excluyen de todo repintado HW.
+   * Is this deviceId the GPUI Virtual Deck (item 239)? Identity by own
+   * prefix (`virtual-deck-*`), by live client kind, or by the persisted
+   * session. Never physical hardware: the navigation guards exclude it
+   * from every HW repaint.
    */
   public isVirtualDeckDevice(deviceId: string): boolean {
     const id = String(deviceId ?? '');
@@ -782,9 +782,9 @@ export class WebSocketManager {
     return false;
   }
 
-  // ---- Virtual Deck GPUI: empuje de imágenes `virtualdeck.keys` (ítem 239) ----
+  // ---- GPUI Virtual Deck: `virtualdeck.keys` image push (item 239) ----
 
-  /** Coalescencia del empuje de teclas (ms); ajustable en tests. */
+  /** Key-push coalescing delay (ms); adjustable in tests. */
   public virtualDeckKeyDelayMs: number = 150;
 
   private vdKeysStateInstance: {
@@ -805,7 +805,7 @@ export class WebSocketManager {
     return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 150;
   }
 
-  /** Programa (con coalescencia ~150 ms) el empuje de teclas a un virtual deck. */
+  /** Schedules (coalesced ~150 ms) the key push to a virtual deck. */
   public scheduleVirtualDeckKeys(deviceId: string): void {
     try {
       const st = this.vdKeysState();
@@ -840,12 +840,12 @@ export class WebSocketManager {
   }
 
   /**
-   * Envía `virtualdeck.keys` al Virtual Deck con SOLO las teclas cambiadas
-   * (caché de firmas por posición, patrón `paintedKeySigs`): resuelve la
-   * apariencia (`resolveKeyDisplay`) y firma antes de renderizar; genera
-   * con la función pura `generateButtonImage` (misma salida que el HW).
-   * Campos aditivos por tecla: `buttonId` (lo exige POST /buttons/press)
-   * y `triggers` (para el tracker local fiel en Rust).
+   * Sends `virtualdeck.keys` to the Virtual Deck with ONLY changed keys
+   * (per-position signature cache, `paintedKeySigs` pattern): resolves the
+   * appearance (`resolveKeyDisplay`) and signs before rendering; generates
+   * with the pure `generateButtonImage` fn (same output as HW).
+   * Additive per-key fields: `buttonId` (required by POST /buttons/press)
+   * and `triggers` (for the faithful local tracker in Rust).
    */
   public async pushVirtualDeckKeys(deviceId: string): Promise<void> {
     const view = this.getSessionView(deviceId);
@@ -910,15 +910,15 @@ export class WebSocketManager {
         triggers,
       });
     }
-    // Posiciones borradas en esta página: tombstone (ancho 0) para que el
-    // cliente limpie la celda en vez de conservar la imagen vieja.
+    // Positions deleted on this page: tombstone (width 0) so the client
+    // clears the cell instead of keeping the stale image.
     for (const pos of [...sigs.keys()]) {
       if (!seenPositions.has(pos)) {
         sigs.delete(pos);
         changed.push({ position: pos, width: 0, height: 0, format: 'rgb', data: '' });
       }
     }
-    if (changed.length === 0 && !pageChanged) return; // sin cambios: nada que enviar
+    if (changed.length === 0 && !pageChanged) return; // no changes: nothing to send
     this.sendToDevice(deviceId, { type: 'virtualdeck.keys', payload: { deviceId, pageId, profileId, keys: changed } });
   }
 
@@ -1084,9 +1084,9 @@ export class WebSocketManager {
     // Multi-deck (item 234): una conexión registrada (primaria, secundaria
     // física o virtual dev) también es objetivo HW, y el repintado va a
     // SU instancia — navegar el virtual jamás repinta el físico y viceversa.
-    // El Virtual Deck GPUI de producto (ítem 239, prefijo `virtual-deck-`,
-    // distinto del simulador dev `virtual-plus-*`) NUNCA cuenta como HW:
-    // navegarlo no repinta ningún driver y viceversa (su push va por schedule*).
+    // The product GPUI Virtual Deck (item 239, `virtual-deck-` prefix,
+    // distinct from the dev simulator's `virtual-plus-*`) NEVER counts as HW:
+    // navigating it repaints no driver and vice versa (its push uses schedule*).
     const isHwId = (id: string): boolean => {
       if (this.isVirtualDeckDevice(id)) return false;
       return this.clientsOfDevice(id).some((c) => c.kind === 'hardware') ||
@@ -1154,7 +1154,7 @@ export class WebSocketManager {
       }
     }
 
-    // Virtual Deck: reempujar las teclas de SU página (sin tocar el HW).
+    // Virtual Deck: re-push the keys of ITS page (without touching HW).
     this.scheduleVirtualDeckKeysForDevices(deviceIds);
 
     return { ok: true, deliveredTo: delivered, profileId: page.profile_id };
@@ -1214,7 +1214,7 @@ export class WebSocketManager {
       });
 
     const isHwDevice = (id: string): boolean => {
-      if (this.isVirtualDeckDevice(id)) return false; // ítem 239: GPUI nunca HW
+      if (this.isVirtualDeckDevice(id)) return false; // item 239: GPUI is never HW
       return this.clientsOfDevice(id).some((c) => c.kind === 'hardware') ||
         id === (streamDeckDriver as any)?.getDeviceId?.() ||
         !!getDeckDriverForDevice(id) ||
@@ -1297,7 +1297,7 @@ export class WebSocketManager {
       }
     }
 
-    // Virtual Deck: reempujar las teclas de SU página asignada (ítem 239).
+    // Virtual Deck: re-push the keys of ITS assigned page (item 239).
     this.scheduleVirtualDeckKeysForDevices(deviceIds);
 
     return { ok: true, deliveredTo: delivered, pageId: firstPage };
@@ -1331,9 +1331,9 @@ export class WebSocketManager {
     }
     // El HW físico no puede mostrar páginas en modo libre ni de otro tamaño:
     // se rechaza aquí para que la sesión no quede en una página imposible.
-    // Multi-deck: la misma guarda aplica a cualquier conexión registrada
-    // (secundaria física o virtual dev) contra SU geometría. El Virtual
-    // Deck GPUI de producto (ítem 239) queda explícitamente fuera.
+    // Multi-deck: the same guard applies to any registered connection
+    // (secondary physical or dev virtual) against ITS geometry. The product
+    // GPUI Virtual Deck (item 239) stays explicitly excluded.
     const deckDriver: any = getDeckDriverForDevice(deviceId);
     if (view.pageId !== undefined && view.pageId !== null && (isHardwareDeviceId(deviceId) || deckDriver) && !this.isVirtualDeckDevice(deviceId)) {
       const reason = this.hwBlockReason(this.db.getPage(view.pageId), deckDriver ?? undefined);
@@ -1547,7 +1547,7 @@ export class WebSocketManager {
     const pageId = (button as any)?.page_id ?? (button as any)?.pageId ?? null;
     if (this.dropExactDuplicate(`button.updated:${buttonId}`, { buttonId, pageId, button, mutationId })) return;
     this.broadcast('button.updated', { buttonId, button, pageId, mutationId, timestamp: Date.now() }, 'buttons');
-    // Virtual Deck (ítem 239): reempujar solo la tecla cambiada de su página.
+    // Virtual Deck (item 239): re-push only the changed key of its page.
     this.scheduleVirtualDeckKeysForPage(pageId);
   }
 

@@ -1,20 +1,19 @@
-//! `bundeck-virtual-deck` — Virtual Deck flotante GPUI (ítem 239, MVP solo-teclas).
+//! `bundeck-virtual-deck` — floating GPUI Virtual Deck (item 239, keys-only MVP).
 //!
-//! Ventana siempre-visible con rejilla de teclas que se comporta como un
-//! dispositivo asignable más del daemon: cliente WS propio
-//! (`hello{kind:'virtual-deck'}`), imágenes por `virtualdeck.keys` y
-//! pulsaciones por REST `POST /api/v1/buttons/press` con un tracker local
-//! fiel a `PressTracker`/`useKeyEngine` (short/long/double/triple +
-//! touch-start/touch-end según triggers de cada tecla).
+//! Always-visible key-grid window that behaves as one more assignable
+//! daemon device: own WS client (`hello{kind:'virtual-deck'}`), images via
+//! `virtualdeck.keys`, and presses over REST `POST /api/v1/buttons/press`
+//! with a local tracker faithful to `PressTracker`/`useKeyEngine`
+//! (short/long/double/triple + touch-start/touch-end per key triggers).
 //!
-//! Uso: `bundeck-virtual-deck [--version] [--data-dir <ruta>]`
-//! Config local: `<data-dir>/virtual-deck/config.json` (deviceId estable,
-//! cols/rows, últimos bounds lógicos). Instancia única por pidfile.
-//! Sin daemon: la ventana queda visible atenuada con las últimas imágenes
-//! y descarta los clics (nunca encola pulsaciones viejas).
+//! Usage: `bundeck-virtual-deck [--version] [--data-dir <path>]`
+//! Local config: `<data-dir>/virtual-deck/config.json` (stable deviceId,
+//! cols/rows, last logical bounds). Single instance via pidfile.
+//! Without a daemon: the window stays visible dimmed with the last images
+//! and discards clicks (never queues stale presses).
 //!
-//! Arranque opt-in/manual en esta fase; la supervisión del launcher llega
-//! en el ítem 241. Diales/tira virtuales: ítem 240.
+//! Opt-in/manual start in this phase; launcher supervision arrives in
+//! item 241. Virtual dials/strip: item 240.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -35,18 +34,18 @@ const VERSION: &str = match option_env!("BUNDECK_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
-/// Fuente de las pulsaciones ejecutadas por este binario (contexto REST).
+/// Source of the presses this binary executes (REST context).
 const PRESS_SOURCE: &str = "bundeck-virtual-deck";
-/// Opacidad en reposo (ítem 239: constante por ahora; ajustes en 241).
+/// Rest opacity (item 239: constant for now; settings in 241).
 const REST_OPACITY: f32 = 0.4;
 const KEY_PX: f32 = 72.0;
 const GAP_PX: f32 = 8.0;
 const PAD_PX: f32 = 8.0;
 const GRAB_H_PX: f32 = 30.0;
-/// Intervalo mínimo de frames en ventana inactiva (perseguir CPU idle del
-/// spike: 1,9 % de un núcleo; el fundido usa paso por tiempo transcurrido).
+/// Minimum frame interval while inactive (chase the spike's idle CPU:
+/// 1.9% of one core; the fade uses time-based steps).
 const INACTIVE_FRAME_INTERVAL_MS: u64 = 500;
-/// Sondeo del escape-hatch click-through en Windows (ms, como el spike).
+/// Windows click-through escape-hatch poll (ms, as in the spike).
 const ESCAPE_POLL_MS: u64 = 40;
 
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -60,10 +59,10 @@ fn log(msg: &str) {
 }
 
 // ---------------------------------------------------------------------------
-// Tracker local de pulsación (función pura, tiempos inyectados).
-// Puerto fiel de `daemon/src/flow/press-tracker.ts` (+ touch-start/end del
-// driver HW): down arma el long y cancela el short pendiente; up resuelve
-// short/double/triple según triggers y tiempos; poll() expira timers.
+// Local press tracker (pure function, injected times).
+// Faithful port of `daemon/src/flow/press-tracker.ts` (+ HW-driver
+// touch-start/end): down arms the long press and cancels a pending short;
+// up resolves short/double/triple by triggers and times; poll() expires timers.
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,7 +88,7 @@ impl PressType {
     }
 }
 
-/// Triggers relevantes de una tecla (los emite el daemon en `virtualdeck.keys`).
+/// Relevant triggers of a key (emitted by the daemon in `virtualdeck.keys`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyTriggers {
     pub double: bool,
@@ -143,9 +142,9 @@ impl PressTracker {
         self.triggers.get(&key).copied().unwrap_or_default()
     }
 
-    /// Pulsación abajo: touch-start inmediato (si la tecla lo emite) y
-    /// temporizador de long armado. Cancela el short pendiente (los toques
-    /// cortos acumulados se conservan, como en el tracker TS).
+    /// Press down: immediate touch-start (if the key emits it) and armed
+    /// long-press timer. Cancels a pending short (accumulated short taps
+    /// are kept, as in the TS tracker).
     pub fn down(&mut self, key: u32, now: u64) -> Vec<(u32, PressType)> {
         let mut out = Vec::new();
         if self.triggers(key).touch_start {
@@ -158,7 +157,7 @@ impl PressTracker {
         out
     }
 
-    /// Soltada: touch-end (si aplica, también tras un long) y resolución.
+    /// Release: touch-end (if applicable, also after a long) and resolution.
     pub fn up(&mut self, key: u32, now: u64) -> Vec<(u32, PressType)> {
         let mut out = Vec::new();
         let trig = self.triggers(key);
@@ -169,7 +168,7 @@ impl PressTracker {
         t.down_at = None;
         if t.long_fired {
             t.long_fired = false;
-            t.tap_count = 0; // el long consume los toques cortos acumulados
+            t.tap_count = 0; // the long press consumes accumulated short taps
             return out;
         }
         let prev_last_up = t.last_up_at;
@@ -204,7 +203,7 @@ impl PressTracker {
         out
     }
 
-    /// Expira timers (long armado y shorts diferidos) a la hora inyectada.
+    /// Expires timers (armed long and deferred shorts) at the injected time.
     pub fn poll(&mut self, now: u64) -> Vec<(u32, PressType)> {
         let mut out = Vec::new();
         let mut keys: Vec<u32> = self.keys.keys().copied().collect();
@@ -234,7 +233,7 @@ impl PressTracker {
 }
 
 // ---------------------------------------------------------------------------
-// Config local (deviceId estable + geometría + últimos bounds lógicos).
+// Local config (stable deviceId + geometry + last logical bounds).
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -242,7 +241,7 @@ pub struct LocalConfig {
     pub device_id: String,
     pub cols: u32,
     pub rows: u32,
-    pub bounds: Option<(f32, f32, f32, f32)>, // x, y, w, h (píxeles lógicos)
+    pub bounds: Option<(f32, f32, f32, f32)>, // x, y, w, h (logical pixels)
     pub display_uuid: Option<String>,
     pub clickthrough_escape: bool,
 }
@@ -349,9 +348,9 @@ pub fn save_config(path: &Path, cfg: &LocalConfig) {
     }
 }
 
-/// Resolución del data dir (réplica mínima de `updater::user_data_dir`:
+/// Data-dir resolution (minimal replica of `updater::user_data_dir`:
 /// `--data-dir` > `BUNDECK_DATA_DIR` > `%APPDATA%/BunDeck/data` (Win) >
-/// `~/.local/share/BunDeck/data` (resto); sin heurísticas legacy/de repo).
+/// `~/.local/share/BunDeck/data` (elsewhere); no legacy/repo heuristics).
 pub fn resolve_data_dir(cli: Option<&str>) -> PathBuf {
     if let Some(d) = cli {
         if !d.trim().is_empty() {
@@ -380,7 +379,7 @@ pub fn resolve_data_dir(cli: Option<&str>) -> PathBuf {
 }
 
 // ---------------------------------------------------------------------------
-// Clamp de posición contra displays presentes (puro; displays falsos en tests).
+// Position clamp against present displays (pure; fake displays in tests).
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -397,9 +396,9 @@ impl Rect {
     }
 }
 
-/// Origen inicial de la ventana: bounds guardados si su esquina sigue
-/// dentro de algún display presente (con al menos 40 px visibles);
-/// si no, esquina inferior-derecha de la primaria (`displays[0]`).
+/// Initial window origin: saved bounds if its corner is still inside a
+/// present display (with at least 40 px visible); otherwise the primary
+/// display's bottom-right corner (`displays[0]`).
 pub fn clamp_origin(
     saved: Option<(f32, f32)>,
     win_w: f32,
@@ -427,9 +426,9 @@ pub fn window_size(cols: u32, rows: u32) -> (f32, f32) {
     (w, h)
 }
 
-/// Celdas del input-region Linux (UNVERIFIED sin HW Linux): rect ✅rects
-/// (x, y, w, h) de la banda de agarre + cada celda, en píxeles lógicos
-/// locales a la ventana. Los huecos (padding/gaps) quedan fuera.
+/// Linux input-region cells (UNVERIFIED without Linux HW): rects
+/// (x, y, w, h) of the grab band + each cell, in window-local logical
+/// pixels. The gaps (padding/gaps) stay outside.
 pub fn linux_input_cells(cols: u32, rows: u32, win_w: f32) -> Vec<(f32, f32, f32, f32)> {
     let mut out = vec![(0.0, 0.0, win_w, GRAB_H_PX)];
     for r in 0..rows {
@@ -449,7 +448,7 @@ pub fn is_wayland_display(v: Option<&str>) -> bool {
     matches!(v, Some(s) if !s.trim().is_empty())
 }
 
-/// Kind de ventana por SO (decisiones del spike ítem 238).
+/// Window kind per OS (item 238 spike decisions).
 fn window_kind() -> WindowKind {
     #[cfg(windows)]
     {
@@ -457,12 +456,12 @@ fn window_kind() -> WindowKind {
     }
     #[cfg(target_os = "macos")]
     {
-        WindowKind::Floating // NSPanel nivel 3 (ítem 239)
+        WindowKind::Floating // NSPanel level 3 (item 239)
     }
     #[cfg(target_os = "linux")]
     {
-        // X11: PopUp (override-redirect); Wayland: toplevel normal (el
-        // compositor decide posición/above; LayerShell fuera de esta fase).
+        // X11: PopUp (override-redirect); Wayland: plain toplevel (the
+        // compositor decides position/above; LayerShell out of this phase).
         if is_wayland_display(std::env::var("WAYLAND_DISPLAY").ok().as_deref()) {
             WindowKind::Normal
         } else {
@@ -476,7 +475,7 @@ fn window_kind() -> WindowKind {
 }
 
 // ---------------------------------------------------------------------------
-// Protocolo `virtualdeck.keys` (decodificación defensiva, pura).
+// `virtualdeck.keys` protocol (defensive decoding, pure).
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -486,7 +485,7 @@ pub struct KeyImageMsg {
     pub height: u32,
     pub button_id: String,
     pub triggers: Vec<String>,
-    pub data: Vec<u8>, // RGB crudo (vacío en tombstones)
+    pub data: Vec<u8>, // raw RGB (empty on tombstones)
 }
 
 #[derive(Clone, Debug)]
@@ -506,16 +505,16 @@ impl KeysUpdate {
     }
 }
 
-/// Decodifica el payload de `virtualdeck.keys`. Nunca panica: errores de
-/// forma devuelven Err (el caller ignora el mensaje entero) y las teclas
-/// inválidas individuales se descartan conservando las válidas.
+/// Decodes a `virtualdeck.keys` payload. Never panics: shape errors
+/// return Err (the caller ignores the whole message) and individual
+/// invalid keys are dropped while valid ones are kept.
 pub fn decode_keys_payload(payload: &serde_json::Value) -> Result<KeysUpdate, String> {
     let keys_v = payload
         .get("keys")
-        .ok_or_else(|| "virtualdeck.keys sin campo keys".to_string())?;
+        .ok_or_else(|| "virtualdeck.keys without keys field".to_string())?;
     let arr = keys_v
         .as_array()
-        .ok_or_else(|| "virtualdeck.keys.keys no es un array".to_string())?;
+        .ok_or_else(|| "virtualdeck.keys.keys is not an array".to_string())?;
     let get_str = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(|s| s.to_string());
     let mut keys = Vec::new();
     for item in arr {
@@ -535,11 +534,11 @@ fn decode_one_key(item: &serde_json::Value) -> Option<KeyImageMsg> {
     let height = item.get("height")?.as_u64()? as u32;
     let format = item.get("format")?.as_str()?;
     if format != "rgb" {
-        return None; // único formato emitido en esta fase
+        return None; // only format emitted in this phase
     }
     let data_b64 = item.get("data")?.as_str()?;
     if width == 0 || height == 0 {
-        // Tombstone: limpia la celda (sin imagen).
+        // Tombstone: clears the cell (no image).
         return Some(KeyImageMsg { position, width, height, button_id: String::new(), triggers: Vec::new(), data: Vec::new() });
     }
     if width > 1024 || height > 1024 {
@@ -547,7 +546,7 @@ fn decode_one_key(item: &serde_json::Value) -> Option<KeyImageMsg> {
     }
     let data = base64::engine::general_purpose::STANDARD.decode(data_b64).ok()?;
     if data.len() != width as usize * height as usize * 3 {
-        return None; // geometría incoherente con el buffer
+        return None; // geometry inconsistent with the buffer
     }
     let button_id = item.get("buttonId").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let triggers = item
@@ -558,7 +557,7 @@ fn decode_one_key(item: &serde_json::Value) -> Option<KeyImageMsg> {
     Some(KeyImageMsg { position, width, height, button_id, triggers, data })
 }
 
-/// RGB (daemon) → RGBA opaco para `image::Frame` (alpha 255).
+/// RGB (daemon) → opaque RGBA for `image::Frame` (alpha 255).
 pub fn rgb_to_rgba(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let n = width as usize * height as usize;
     if rgb.len() != n * 3 {
@@ -582,7 +581,7 @@ fn make_render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<std::sync
 }
 
 // ---------------------------------------------------------------------------
-// Descubrimiento de puertos + payload REST de pulsación (patrón launcher).
+// Port discovery + press REST payload (launcher pattern).
 // ---------------------------------------------------------------------------
 
 pub fn api_port() -> u16 {
@@ -599,8 +598,8 @@ pub fn parse_ws_port(config_json: &str) -> Option<u16> {
     }
 }
 
-/// Puerto WS vía `GET /config` del daemon (fallback env `WS_PORT` / 3003),
-/// exactamente como `capture.rs` en el launcher. Nada de puertos nuevos.
+/// WS port via the daemon's `GET /config` (fallback env `WS_PORT` / 3003),
+/// exactly like `capture.rs` in the launcher. No new ports.
 pub fn discover_ws_port() -> u16 {
     let url = format!("http://127.0.0.1:{}/config", api_port());
     let agent = ureq::Agent::new_with_config(
@@ -620,8 +619,8 @@ pub fn discover_ws_port() -> u16 {
     std::env::var("WS_PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(3003)
 }
 
-/// Body canónico de `POST /api/v1/buttons/press` (espejo de `postPress` del
-/// driver HW, con `source` propio y nuestro deviceId).
+/// Canonical `POST /api/v1/buttons/press` body (mirror of the HW driver's
+/// `postPress`, with our own `source` and deviceId).
 pub fn build_press_body(
     button_id: &str,
     press_type: PressType,
@@ -655,11 +654,11 @@ fn post_press(api: u16, body: serde_json::Value) {
     let url = format!("http://127.0.0.1:{api}/api/v1/buttons/press");
     match agent.post(&url).send_json(body) {
         Ok(_) => {}
-        Err(e) => log(&format!("press POST falló: {e}")),
+        Err(e) => log(&format!("press POST failed: {e}")),
     }
 }
 
-/// Backoff exponencial con jitter (puro): 500 ms × 2^n, tope 30 s, +jitter.
+/// Exponential backoff with jitter (pure): 500 ms × 2^n, capped at 30 s, +jitter.
 pub fn backoff_delay_ms(attempt: u32, jitter_ms: u64) -> u64 {
     let shift = attempt.min(10);
     let base = (500u64 << shift).min(30_000);
@@ -674,7 +673,7 @@ fn jitter_ms() -> u64 {
 }
 
 // ---------------------------------------------------------------------------
-// Instancia única por deviceId: pidfile en el data dir (mecanismo simple).
+// Single instance per deviceId: pidfile in the data dir (simple mechanism).
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -698,7 +697,7 @@ pub struct InstanceGuard {
 }
 
 impl InstanceGuard {
-    /// Adquiere el pidfile o devuelve Err(()) si ya hay una instancia viva.
+    /// Acquires the pidfile or returns Err(()) if a live instance exists.
     pub fn acquire(dir: &Path) -> Result<Self, ()> {
         let _ = std::fs::create_dir_all(dir);
         let path = dir.join("instance.pid");
@@ -723,7 +722,7 @@ impl InstanceGuard {
                     }
                 }
                 Err(e) => {
-                    log(&format!("pidfile: no se pudo crear ({e}); sigo sin lock"));
+                    log(&format!("pidfile: could not create ({e}); continuing without lock"));
                     return Ok(Self { path: dir.join("instance.pid.unlocked") });
                 }
             }
@@ -772,7 +771,7 @@ pub fn process_alive(pid: u32) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Hilo WS: reconexión con backoff; reenvía mensajes como JSON al GPUI.
+// WS thread: reconnect with backoff; forwards messages as JSON to GPUI.
 // ---------------------------------------------------------------------------
 
 enum WsEvent {
@@ -785,13 +784,13 @@ fn ws_thread(tx: Sender<WsEvent>, cfg: LocalConfig) {
     let mut attempt: u32 = 0;
     loop {
         match ws_session(&tx, &cfg) {
-            Ok(()) => log("sesión WS cerrada por el daemon"),
-            Err(e) => log(&format!("sesión WS falló: {e}")),
+            Ok(()) => log("WS session closed by the daemon"),
+            Err(e) => log(&format!("WS session failed: {e}")),
         }
         let _ = tx.send(WsEvent::Disconnected);
         let delay = backoff_delay_ms(attempt, jitter_ms());
         attempt = attempt.saturating_add(1);
-        log(&format!("reconexión WS en {} ms (intento {attempt})", delay));
+        log(&format!("WS reconnect in {} ms (attempt {attempt})", delay));
         std::thread::sleep(Duration::from_millis(delay));
     }
 }
@@ -824,22 +823,22 @@ fn ws_session(tx: &Sender<WsEvent>, cfg: &LocalConfig) -> Result<(), String> {
             Message::Text(text) => {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
                     if tx.send(WsEvent::Message(v)).is_err() {
-                        return Err("canal GPUI cerrado".to_string());
+                        return Err("GPUI channel closed".to_string());
                     }
                 }
             }
             Message::Ping(data) => {
                 socket.write(Message::Pong(data)).map_err(|e| format!("pong: {e}"))?;
             }
-            Message::Close(_) => return Err("close del daemon".to_string()),
+            Message::Close(_) => return Err("daemon close".to_string()),
             _ => {}
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Escape-hatch click-through en Windows (patrón completo del spike ítem 238):
-// WS_EX_TRANSPARENT|WS_EX_LAYERED en reposo + sondeo de cursor 40 ms.
+// Windows click-through escape hatch (full item-238 spike pattern):
+// WS_EX_TRANSPARENT|WS_EX_LAYERED at rest + 40 ms cursor poll.
 // ---------------------------------------------------------------------------
 
 #[cfg(windows)]
@@ -989,13 +988,13 @@ impl VirtualDeck {
             #[cfg(windows)]
             _escape_poll: None,
         };
-        // Tick periódico: drena el WS y expira timers del tracker.
+        // Periodic tick: drains the WS and expires tracker timers.
         this._tick = Some(cx.spawn({
             async move |this, cx| {
                 let bg = cx.background_executor().clone();
                 loop {
-                    // 100 ms: expira timers del tracker con error ≤100 ms a
-                    // cambio de despertar la mitad que a 50 ms (CPU idle).
+                    // 100 ms: tracker timers expire with ≤100 ms error in
+                    // exchange for waking half as often as at 50 ms (idle CPU).
                     bg.timer(Duration::from_millis(100)).await;
                     let alive = this
                         .update(cx, |this, cx| this.on_tick(cx))
@@ -1006,13 +1005,13 @@ impl VirtualDeck {
                 }
             }
         }));
-        // Escape-hatch (solo Windows, por defecto ON vía config).
+        // Escape hatch (Windows only, default ON via config).
         #[cfg(windows)]
         if this.cfg.clickthrough_escape {
             if let Some(h) = this.hwnd {
                 win_clickthrough::set_clickthrough(win_clickthrough::hwnd_from(h as *mut _), true);
                 this.ct_applied = true;
-                log("escape-hatch click-through activado (reposo)");
+                log("click-through escape hatch enabled (rest)");
             }
             this._escape_poll = Some(cx.spawn({
                 async move |this, cx| {
@@ -1031,7 +1030,7 @@ impl VirtualDeck {
         }
         #[cfg(not(windows))]
         if this.cfg.clickthrough_escape {
-            log("escape-hatch: solo implementado en Windows en esta fase; en este SO la ventana captura todo su rectángulo");
+            log("escape hatch: implemented on Windows only in this phase; on this OS the window captures its whole rectangle");
         }
         this
     }
@@ -1068,11 +1067,11 @@ impl VirtualDeck {
             match ev {
                 WsEvent::Connected => {
                     self.connected = true;
-                    log("WS conectado (esperando session.state)");
+                    log("WS connected (awaiting session.state)");
                 }
                 WsEvent::Disconnected => {
                     if self.connected {
-                        log("WS desconectado: ventana atenuada, clics descartados");
+                        log("WS disconnected: window dimmed, clicks discarded");
                     }
                     self.connected = false;
                     self.pressed_key = None;
@@ -1141,7 +1140,7 @@ impl VirtualDeck {
             }
             "virtualdeck.keys" => match decode_keys_payload(payload) {
                 Ok(update) => self.apply_keys(update),
-                Err(e) => log(&format!("virtualdeck.keys ignorado: {e}")),
+                Err(e) => log(&format!("virtualdeck.keys ignored: {e}")),
             },
             "error" => {
                 if let Some(m) = payload.get("message").and_then(|x| x.as_str()) {
@@ -1185,7 +1184,7 @@ impl VirtualDeck {
 
     fn execute_press(&mut self, position: u32, press_type: PressType) {
         if !self.connected {
-            return; // sin daemon: descartar, nunca encolar pulsaciones viejas
+            return; // no daemon: discard, never queue stale presses
         }
         let Some(state) = self.keys.get(&position) else { return };
         if state.button_id.is_empty() {
@@ -1238,9 +1237,9 @@ impl Render for VirtualDeck {
                 window.is_window_active()
             ));
         }
-        // Fundido con paso proporcional al tiempo transcurrido (el intervalo
-        // de frames en inactivo está limitado por WindowOptions: el paso
-        // fijo del spike haría el fundido lentísimo a 500 ms/frame).
+        // Fade with steps proportional to elapsed time (the inactive frame
+        // interval is capped by WindowOptions: the spike's fixed step would
+        // make the fade crawl at 500 ms/frame).
         if self.animating {
             let now = Instant::now();
             let dt_ms = now.duration_since(self.last_frame_at).as_millis() as f32;
@@ -1254,9 +1253,9 @@ impl Render for VirtualDeck {
                 window.request_animation_frame();
             }
         }
-        // Persistencia de posición en espacio LÓGICO (window.bounds()):
-        // guardar al cambiar (con throttle) — el arrastre del SO no emite
-        // eventos a la app, pero sí repintados al moverse (spike ítem 238).
+        // Position persistence in LOGICAL space (window.bounds()):
+        // save on change (throttled) — OS drag emits no app events, but does
+        // repaint after moving (item 238 spike).
         let b = window.bounds();
         let moved = self.last_bounds.map(|lb| {
             (lb.origin.x - b.origin.x).abs() > px(0.5)
@@ -1272,7 +1271,7 @@ impl Render for VirtualDeck {
                 b.size.width.as_f32(),
                 b.size.height.as_f32(),
             ));
-            // Display que contiene el origen (para re-clamp multi-monitor).
+            // Display containing the origin (for multi-monitor re-clamp).
             for d in cx.displays() {
                 let db = d.bounds();
                 if b.origin.x >= db.origin.x
@@ -1288,9 +1287,9 @@ impl Render for VirtualDeck {
         }
         self.last_bounds = Some(b);
 
-        // Linux/X11 (UNVERIFIED sin hardware): input-region a las celdas
-        // cuando no hay hover; al entrar, región completa. Wayland: la API
-        // también existe, pero no se toca en esta fase (toplevel normal).
+        // Linux/X11 (UNVERIFIED without hardware): input region set to the
+        // cells when not hovered; full region on entry. Wayland: the API
+        // also exists, but it is untouched in this phase (plain toplevel).
         #[cfg(target_os = "linux")]
         {
             let x11 = !is_wayland_display(std::env::var("WAYLAND_DISPLAY").ok().as_deref());
@@ -1321,7 +1320,7 @@ impl Render for VirtualDeck {
             for c in 0..cols {
                 let idx = r * cols + c;
                 let state = self.keys.get(&idx);
-                let label: SharedString = format!("tecla {}", idx + 1).into();
+                let label: SharedString = format!("key {}", idx + 1).into();
                 let mut cell = div()
                     .id(("key", idx))
                     .w(px(KEY_PX))
@@ -1361,9 +1360,9 @@ impl Render for VirtualDeck {
         let status: SharedString = if self.connected {
             "BunDeck Virtual Deck".into()
         } else {
-            "BunDeck Virtual Deck — sin conexión".into()
+            "BunDeck Virtual Deck — offline".into()
         };
-        // Sin daemon: últimas imágenes atenuadas (y clics descartados).
+        // Without a daemon: last images dimmed (and clicks discarded).
         let eff_opacity = (self.opacity * if self.connected { 1.0 } else { 0.55 }).clamp(0.0, 1.0);
 
         div()
@@ -1382,7 +1381,7 @@ impl Render for VirtualDeck {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _ev: &MouseUpEvent, _w, cx| {
-                    // Soltar fuera de la tecla: resolver la pulsación en curso.
+                    // Release outside the key: resolve the press in flight.
                     if let Some(pos) = this.pressed_key {
                         this.press_up(pos);
                         cx.notify();
@@ -1446,7 +1445,7 @@ fn parse_cli() -> (bool, Option<String>) {
                     data_dir = Some(v.clone());
                 }
             }
-            other => log(&format!("WARN argumento desconocido {other}")),
+            other => log(&format!("WARN unknown argument {other}")),
         }
         i += 1;
     }
@@ -1462,21 +1461,21 @@ fn main() {
     }
     let data_dir = resolve_data_dir(cli_data_dir.as_deref());
     let cfg_dir = data_dir.join("virtual-deck");
-    // Instancia única por deviceId (pidfile): un segundo arranque avisa y sale.
+    // Single instance per deviceId (pidfile): a second start warns and exits.
     let _guard = match InstanceGuard::acquire(&cfg_dir) {
         Ok(g) => g,
         Err(()) => {
-            eprintln!("bundeck-virtual-deck ya está en ejecución (pidfile en {}); saliendo", cfg_dir.display());
+            eprintln!("bundeck-virtual-deck is already running (pidfile in {}); exiting", cfg_dir.display());
             std::process::exit(2);
         }
     };
     let cfg_path = cfg_dir.join("config.json");
     let cfg = load_config(&cfg_path);
-    // Persiste ya el deviceId generado (estable entre arranques).
+    // Persist the generated deviceId right away (stable across restarts).
     save_config(&cfg_path, &cfg);
     let (win_w, win_h) = window_size(cfg.cols, cfg.rows);
     log(&format!(
-        "arranque deviceId={} cols={} rows={} kind={:?} escape_windows={} data_dir={}",
+        "startup deviceId={} cols={} rows={} kind={:?} escape_windows={} data_dir={}",
         cfg.device_id,
         cfg.cols,
         cfg.rows,
@@ -1488,7 +1487,7 @@ fn main() {
     let cfg_app = cfg.clone();
     let cfg_path_app = cfg_path.clone();
     application().run(move |cx: &mut App| {
-        // Displays presentes (para clamp + displayId): primaria primero.
+        // Present displays (for clamp + displayId): primary first.
         let displays = cx.displays();
         let rects: Vec<Rect> = displays
             .iter()
@@ -1499,8 +1498,8 @@ fn main() {
             .collect();
         let saved_origin = cfg_app.bounds.map(|(x, y, _, _)| (x, y));
         let (ox, oy) = clamp_origin(saved_origin, win_w, win_h, &rects);
-        // Si hay bounds guardados con tamaño, se respeta su tamaño lógico
-        // solo cuando coincide con la geometría configurada (evita drift).
+        // If saved bounds carry a size, keep that logical size only when it
+        // matches the configured geometry (avoids drift).
         let (init_w, init_h) = match cfg_app.bounds {
             Some((_, _, w, h)) if (w - win_w).abs() < 1.0 && (h - win_h).abs() < 1.0 => (w, h),
             _ => (win_w, win_h),
@@ -1526,8 +1525,8 @@ fn main() {
                 is_movable: true,
                 is_resizable: false,
                 is_minimizable: false,
-                // Perseguir el CPU idle medido en el spike (~1,9 % núcleo):
-                // sin frames pedidos, el límite inactivo recorta presentaciones.
+                // Chase the spike's measured idle CPU (~1.9% of a core):
+                // with no frames requested, the inactive cap cuts presentations.
                 inactive_frame_interval: Some(Duration::from_millis(INACTIVE_FRAME_INTERVAL_MS)),
                 low_power_frame_interval: Some(Duration::from_millis(INACTIVE_FRAME_INTERVAL_MS)),
                 ..Default::default()
@@ -1535,13 +1534,13 @@ fn main() {
             move |window, cx| cx.new(|cx| VirtualDeck::new(window, cx, cfg_move, path_move)),
         )
         .detach_and_log_err(cx);
-        log("ventana encolada (open_window)");
+        log("window queued (open_window)");
     });
     log("gpui run returned (app exited)");
 }
 
 // ---------------------------------------------------------------------------
-// Tests (puros: tracker, decodificación, clamp, identidad, instancia).
+// Tests (pure: tracker, decoding, clamp, identity, instance).
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -1565,7 +1564,7 @@ mod tests {
         let mut t = PressTracker::new(500, 350);
         t.set_triggers(0, trigs(&["short", "double"]));
         t.down(0, 0);
-        assert!(t.up(0, 100).is_empty(), "short diferido esperando doble");
+        assert!(t.up(0, 100).is_empty(), "short deferred awaiting a possible double");
         assert!(t.poll(200).is_empty());
         assert_eq!(t.poll(450), vec![(0, PressType::Short)]); // 100+350
     }
@@ -1577,7 +1576,7 @@ mod tests {
         t.down(0, 1000);
         assert!(t.poll(1499).is_empty());
         assert_eq!(t.poll(1500), vec![(0, PressType::Long)]);
-        assert!(t.up(0, 1700).is_empty(), "tras long el up no dispara short");
+        assert!(t.up(0, 1700).is_empty(), "after a long press, up fires no short");
     }
 
     #[test]
@@ -1588,7 +1587,7 @@ mod tests {
         assert!(t.up(0, 100).is_empty());
         t.down(0, 200);
         assert_eq!(t.up(0, 300), vec![(0, PressType::Double)]);
-        assert!(t.poll(1000).is_empty(), "sin short residual tras el double");
+        assert!(t.poll(1000).is_empty(), "no residual short after the double");
     }
 
     #[test]
@@ -1599,12 +1598,12 @@ mod tests {
             t.down(0, d);
             let out = t.up(0, u);
             if u < 380 {
-                assert!(out.is_empty(), "toques 1-2 difieren la resolución");
+                assert!(out.is_empty(), "taps 1-2 defer resolution");
             } else {
                 assert_eq!(out, vec![(0, PressType::Triple)]);
             }
         }
-        // Dos toques y espera → double (no short).
+        // Two taps and wait → double (not short).
         t.down(0, 1000);
         assert!(t.up(0, 1080).is_empty());
         t.down(0, 1200);
@@ -1621,7 +1620,7 @@ mod tests {
         assert!(t.down(1, 0).is_empty());
         assert_eq!(t.up(0, 100), vec![(0, PressType::TouchEnd), (0, PressType::Short)]);
         assert_eq!(t.up(1, 100), vec![(1, PressType::Short)]);
-        // touch-end también se emite tras un long (como el driver HW).
+        // touch-end is also emitted after a long press (like the HW driver).
         t.down(0, 1000);
         assert_eq!(t.poll(1500), vec![(0, PressType::Long)]);
         assert_eq!(t.up(0, 1600), vec![(0, PressType::TouchEnd)]);
@@ -1639,13 +1638,13 @@ mod tests {
                 { "position": 3, "width": 4, "height": 4, "format": "rgb", "data": good },
                 { "position": 4, "width": 0, "height": 0, "format": "rgb", "data": "" },
                 { "position": 99999, "width": 1, "height": 1, "format": "rgb", "data": "AAAA" },
-                { "sin": "campos" }
+                { "missing": "fields" }
             ]
         });
         let update = decode_keys_payload(&payload).expect("decode ok");
         assert_eq!(update.page_id.as_deref(), Some("p1"));
         assert_eq!(update.profile_id.as_deref(), Some("pr1"));
-        assert_eq!(update.keys.len(), 2, "solo la válida y el tombstone sobreviven");
+        assert_eq!(update.keys.len(), 2, "only the valid key and the tombstone survive");
         assert_eq!(update.keys[0].button_id, "b1");
         assert_eq!(update.keys[0].triggers, vec!["short".to_string(), "double".to_string()]);
         assert_eq!(update.keys[1].position, 4);
@@ -1673,16 +1672,16 @@ mod tests {
             Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 },
             Rect { x: 1920.0, y: 0.0, w: 1280.0, h: 1024.0 },
         ];
-        // Guardada visible en la secundaria: se conserva.
+        // Saved origin visible on the secondary display: kept.
         assert_eq!(clamp_origin(Some((2000.0, 100.0)), 400.0, 300.0, &displays), (2000.0, 100.0));
-        // Guardada fuera de todo display: esquina inferior-derecha primaria.
+        // Saved origin outside every display: primary bottom-right corner.
         assert_eq!(clamp_origin(Some((9000.0, 9000.0)), 400.0, 300.0, &displays), (1504.0, 764.0));
-        // Sin guardada: fallback primaria.
+        // No saved origin: primary fallback.
         assert_eq!(clamp_origin(None, 400.0, 300.0, &displays), (1504.0, 764.0));
-        // Pegada al borde derecho de la primaria: no queda fuera de pantalla.
+        // Against the primary's right edge: stays on screen.
         let (x, y) = clamp_origin(Some((1910.0, 10.0)), 400.0, 300.0, &displays);
         assert!(x <= 1920.0 - 40.0 && y >= 0.0);
-        // Sin displays (headless): primaria sintética 1280×800 → su esquina.
+        // No displays (headless): synthetic 1280×800 primary → its corner.
         assert_eq!(clamp_origin(Some((5.0, 5.0)), 400.0, 300.0, &[]), (864.0, 484.0));
     }
 
@@ -1704,7 +1703,7 @@ mod tests {
         let first = load_config(&path); // no existe: genera
         save_config(&path, &first);
         let second = load_config(&path);
-        assert_eq!(first.device_id, second.device_id, "mismo deviceId tras reinicio");
+        assert_eq!(first.device_id, second.device_id, "same deviceId after restart");
         let mut edited = second.clone();
         edited.bounds = Some((10.0, 20.0, 408.0, 278.0));
         edited.cols = 4;

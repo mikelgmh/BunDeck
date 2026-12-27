@@ -2336,14 +2336,15 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Genera la imagen de una tecla replicando StageBoard (web): fondo
-   * `backgroundColor` (+ `backgroundImage` en cover), centro
-   * (`dynamicValue` > `iconImage` > icono Lucide tintado > `emoji`),
-   * `textTop` arriba y `textBottom`/`label` abajo (si `showTitle`).
-   * Icono y texto coexisten (antes el icono solo se pintaba sin texto).
+   * Generates a key image replicating StageBoard (web): background
+   * `backgroundColor` (+ `backgroundImage` in cover), center
+   * (`dynamicValue` > `iconImage` > tinted Lucide icon > `emoji`),
+   * `textTop` at top and `textBottom`/`label` at bottom (if `showTitle`).
+   * Icon and text coexist (before, the icon was painted without text).
    *
-   * `buttonData` puede venir en crudo (con `looks`/`{{vars}}`): se resuelve
-   * con `resolveKeyDisplay`. El buffer es RGB top-down del tamaño nativo.
+   * `buttonData` may arrive raw (with `looks`/`{{vars}}`): it is resolved
+   * with `resolveKeyDisplay`. The buffer is native-size top-down RGB.
+   * Delegates to the pure function in `key-image.ts` (no connection state).
    */
   async generateButtonImage(buttonData: any, size?: number, env?: Env): Promise<Buffer> {
     const s = size && Number.isInteger(size) && size > 0 ? size : this.getIconSize();

@@ -1,17 +1,17 @@
 /**
- * key-image.ts — Composición pura de la imagen de una tecla (canvas).
+ * key-image.ts — Pure composition of a key image (canvas).
  *
- * Extraído de `streamdeck-driver.ts` (item 239) sin dependencia de
- * conexión: solo canvas + `resolveKeyDisplay` + tamaño. Lo usan el
- * driver HW (método delegado en la clase) y el empuje `virtualdeck.keys`
- * del Virtual Deck GPUI. Salida idéntica a la histórica: buffer RGB
- * top-down cuadrado de `size`×`size`.
+ * Extracted from `streamdeck-driver.ts` (item 239) with no connection
+ * dependency: only canvas + `resolveKeyDisplay` + size. Used by the
+ * HW driver (delegated class method) and by the `virtualdeck.keys`
+ * push of the GPUI Virtual Deck. Output identical to the historical
+ * one: square top-down RGB buffer of `size`×`size`.
  */
 
 import { DEFAULT_KEY_BG, DEFAULT_KEY_FG, getDaemonDisplayEnv, resolveKeyDisplay } from './key-display';
 import type { Env } from '../variables/expressions';
 
-// canvas también es nativo: perezoso para no tumbar el daemon sin él.
+// canvas is native too: lazy so a missing canvas does not take the daemon down.
 let canvasMod: any = null;
 let canvasFailed = false;
 export async function getCanvas(): Promise<any | null> {
@@ -22,14 +22,14 @@ export async function getCanvas(): Promise<any | null> {
     return canvasMod;
   } catch (e) {
     canvasFailed = true;
-    console.warn('⚠️ canvas no disponible (render HW desactivado):', e instanceof Error ? e.message : e);
+    console.warn('⚠️ canvas unavailable (HW render disabled):', e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-// Cache del módulo 'lucide' (paquete grande): un solo import en vez de
-// uno por botón. Sin esto, cada render de icono re-parsea el paquete
-// en el hilo principal y retrasa segundos el arranque con HW conectado.
+// Cache of the 'lucide' module (large package): a single import instead of
+// one per button. Without it, every icon render re-parses the package
+// on the main thread and delays startup by seconds with HW connected.
 let lucideModulePromise: Promise<any> | null = null;
 function getLucideModule(): Promise<any> {
   if (!lucideModulePromise) {
@@ -41,9 +41,9 @@ function getLucideModule(): Promise<any> {
   return lucideModulePromise;
 }
 
-// Cache del módulo 'simple-icons' (marcas como YouTube/Twitch/GitHub que
-// Lucide eliminó y por eso en el HW caían al fallback de texto). Solo se
-// carga bajo demanda, la primera vez que se pide un icono de marca.
+// Cache of the 'simple-icons' module (brands like YouTube/Twitch/GitHub that
+// Lucide removed, so HW fell back to text). Loaded on demand, the first
+// time a brand icon is requested.
 let simpleIconsModulePromise: Promise<any> | null = null;
 function getSimpleIconsModule(): Promise<any> {
   if (!simpleIconsModulePromise) {
@@ -55,11 +55,11 @@ function getSimpleIconsModule(): Promise<any> {
   return simpleIconsModulePromise;
 }
 
-/** slug (minúsculas) → icono simple-icons, construido una sola vez. */
+/** slug (lowercase) → simple-icons icon, built once. */
 let simpleIconsBySlugCache: Map<string, any> | null = null;
-/** título normalizado (sin espacios/puntuación) → icono. */
+/** normalized title (no spaces/punctuation) → icon. */
 let simpleIconsByTitleCache: Map<string, any> | null = null;
-/** lista para búsqueda por palabra del título (`Chrome` → Google Chrome). */
+/** list for word-of-title search (`Chrome` → Google Chrome). */
 let simpleIconsListCache: Array<any> | null = null;
 const normBrandText = (s: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 async function getSimpleIconsIndex(): Promise<{ bySlug: Map<string, any>; byTitle: Map<string, any>; all: Array<any> }> {
@@ -91,13 +91,13 @@ async function getSimpleIconsBySlug(): Promise<Map<string, any>> {
 }
 
 /**
- * Resuelve un icono de marca simple-icons a partir del nombre guardado:
- * - `si:<slug>` (pestaña «Simple Icons» del selector): p. ej. `si:youtube`.
- * - Nombre Lucide de marca eliminada (perfiles antiguos): `Youtube`,
+ * Resolves a simple-icons brand icon from the stored name:
+ * - `si:<slug>` (the selector's "Simple Icons" tab): e.g. `si:youtube`.
+ * - Removed Lucide brand name (legacy profiles): `Youtube`,
  *   `Twitch`, `Github` → slugs `youtube`, `twitch`, `github`.
- * - Nombre PascalCase de marca de la pestaña «Iconos» (`Facebook`,
- *   `Chrome`…): slug, título o palabra del título (`Google Chrome`).
- * Devuelve el `path` SVG (glifo sólido 24×24) o null si no es una marca.
+ * - Brand PascalCase name from the "Icons" tab (`Facebook`,
+ *   `Chrome`…): slug, title or title word (`Google Chrome`).
+ * Returns the SVG `path` (solid 24×24 glyph) or null if not a brand.
  */
 async function getSimpleIconPath(iconName: string): Promise<string | null> {
   const raw = iconName.trim();
@@ -113,9 +113,9 @@ async function getSimpleIconPath(iconName: string): Promise<string | null> {
       const icon = bySlug.get(slug);
       return icon && typeof icon.path === 'string' ? icon.path : null;
     }
-    // Marca con nombre PascalCase (el lookup Lucide ya falló): probar slug,
-    // título normalizado y palabra suelta del título. Solo minúsculas de
-    // sobra (nombres de 1 letra como `X` se resuelven por Lucide antes).
+    // Brand with PascalCase name (the Lucide lookup already failed): try slug,
+    // normalized title and single title word. Lowercase only for
+    // leftovers (one-letter names like `X` resolve via Lucide first).
     if (/^[A-Z][A-Za-z0-9]*$/.test(raw) && raw.length >= 2) {
       const low = raw.toLowerCase();
       const direct = bySlug.get(low) ?? byTitle.get(normBrandText(raw));
@@ -131,10 +131,10 @@ async function getSimpleIconPath(iconName: string): Promise<string | null> {
   }
 }
 
-// Cache del módulo '@mdi/js' (pestaña «Material»: `mdi:<kebab>`, p. ej.
-// `mdi:home-assistant`). Las exportaciones son paths SVG directos
-// (`mdiHomeAssistant: "M..."`), sin metadatos: el kebab se convierte a
-// PascalCase con prefijo `mdi` para buscar la exportación.
+// Cache of the '@mdi/js' module ("Material" tab: `mdi:<kebab>`, e.g.
+// `mdi:home-assistant`). Exports are direct SVG paths
+// (`mdiHomeAssistant: "M..."`), no metadata: the kebab is converted to
+// PascalCase with the `mdi` prefix to look up the export.
 let mdiModulePromise: Promise<any> | null = null;
 function getMdiModule(): Promise<any> {
   if (!mdiModulePromise) {
@@ -152,8 +152,8 @@ function mdiKebabToExport(kebab: string): string {
 }
 
 /**
- * Resuelve un icono Material (`mdi:<kebab>`, pestaña «Material» del
- * selector) a su `path` SVG (glifo relleno 24×24) o null si no es MDI.
+ * Resolves a Material icon (`mdi:<kebab>`, "Material" tab of the
+ * selector) to its SVG `path` (solid filled 24×24 glyph) or null if not MDI.
  */
 async function getMdiIconPath(iconName: string): Promise<string | null> {
   const m = /^mdi:([a-z0-9]+(-[a-z0-9]+)*)$/.exec(iconName.trim());
@@ -168,14 +168,14 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
 }
 
   /**
-   * Genera la imagen de una tecla replicando StageBoard (web): fondo
-   * `backgroundColor` (+ `backgroundImage` en cover), centro
-   * (`dynamicValue` > `iconImage` > icono Lucide tintado > `emoji`),
-   * `textTop` arriba y `textBottom`/`label` abajo (si `showTitle`).
-   * Icono y texto coexisten (antes el icono solo se pintaba sin texto).
+ * Generates a key image replicating StageBoard (web): background
+ * `backgroundColor` (+ `backgroundImage` in cover), center
+ * (`dynamicValue` > `iconImage` > tinted Lucide icon > `emoji`),
+ * `textTop` at top and `textBottom`/`label` at bottom (if `showTitle`).
+ * Icon and text coexist (before, the icon was painted without text).
    *
-   * `buttonData` puede venir en crudo (con `looks`/`{{vars}}`): se resuelve
-   * con `resolveKeyDisplay`. El buffer es RGB top-down del tamaño nativo.
+ * `buttonData` may arrive raw (with `looks`/`{{vars}}`): it is resolved
+ * with `resolveKeyDisplay`. The buffer is native-size top-down RGB.
    */
   export async function generateButtonImage(buttonData: any, size: number, env?: Env): Promise<Buffer> {
     const s = size && Number.isInteger(size) && size > 0 ? size : 72;
@@ -183,7 +183,7 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
     const height = s;
 
     const canvasLib = await getCanvas();
-    if (!canvasLib) throw new Error('canvas no disponible: no se puede renderizar la tecla');
+    if (!canvasLib) throw new Error('canvas unavailable: cannot render the key');
 
     const eff = resolveKeyDisplay(buttonData ?? {}, env ?? getDaemonDisplayEnv());
 
@@ -191,19 +191,19 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
     const ctx = canvas.getContext('2d');
     const U = s / 72;
 
-    // Fondo sólido (la web usa gradiente; el HW pide color plano).
+  // Solid background (the web uses a gradient; HW asks for flat color).
     ctx.fillStyle = eff.backgroundColor || DEFAULT_KEY_BG;
     ctx.fillRect(0, 0, width, height);
 
-    // Imagen de fondo en cover (best-effort).
+  // Background image in cover (best-effort).
     await tryDrawKeyImage(ctx, canvasLib, eff.backgroundImage, width, height, true);
 
-    // Color de texto/icono.
+  // Text/icon color.
     const fg = eff.textColor || DEFAULT_KEY_FG;
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // Relieve: sombra inferior sutil (mismo efecto que la web con text-shadow).
+  // Relief: subtle bottom shadow (same effect as web text-shadow).
     try {
       if ((eff as any).textRelief === true) {
         (ctx as any).shadowColor = 'rgba(0,0,0,0.65)';
@@ -213,10 +213,10 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
         (ctx as any).shadowColor = 'transparent';
         try { (ctx as any).shadowOffsetY = 0; } catch { /* noop */ }
       }
-    } catch { /* canvas sin sombras */ }
+    } catch { /* canvas without shadows */ }
     
-    // Layout tipo web: textTop arriba, centro (dinámico/imagen/icono/emoji)
-    // y textBottom/label abajo. Icono y texto coexisten.
+  // Web-style layout: textTop at top, center (dynamic/image/icon/emoji)
+  // and textBottom/label at bottom. Icon and text coexist.
     const cx = width / 2;
     const hasTop = eff.textTop.trim() !== '';
     const bottomText = eff.textBottom.trim() || eff.label.trim();
@@ -236,7 +236,7 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
           fs -= 1;
           ctx.font = `${weight ? weight + ' ' : ''}${fs}px ${FONT_FAMILY}`;
         }
-      } catch { /* medida no disponible: tamaño base */ }
+      } catch { /* measurement unavailable: base size */ }
       return fs;
     };
     const ellipsis = (text: string): string => {
@@ -252,11 +252,11 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
 
     const dyn = eff.dynamicValue.trim();
     if (dyn !== '') {
-      // Valor dinámico: grande y centrado (web: .bd-dyn mono).
+    // Dynamic value: large and centered (web: .bd-dyn mono).
       fitFont(dyn, dyn.length > 6 ? 16 * U : 22 * U, 'bold');
       ctx.fillText(ellipsis(dyn), cx, centerY);
     } else {
-      // Centro: iconImage (contain) > icono Lucide tintado > emoji.
+    // Center: iconImage (contain) > tinted Lucide icon > emoji.
       const box = Math.min((hasBottom ? 34 : 42) * U, (height - topH - botH) * 0.92);
       let centerDone = false;
       if (eff.iconImage) {
@@ -273,7 +273,7 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
         centerDone = true;
       }
       if (!centerDone) {
-        // Sin visual central: texto grande (clásico por texto).
+      // No central visual: large text (classic by-text keys).
         const t = bottomText || eff.textTop.trim();
         if (t !== '') {
           if (t.length > 8 && t.includes(' ')) {
@@ -290,12 +290,12 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
       }
     }
 
-    // textTop arriba (web: .bd-tt).
+  // textTop at top (web: .bd-tt).
     if (hasTop) {
       fitFont(eff.textTop.trim(), Math.max(10 * U, eff.fontSize * U * 0.85));
       ctx.fillText(ellipsis(eff.textTop.trim()), cx, topH / 2 + 1 * U);
     }
-    // textBottom/label abajo (web: .bd-tb/small, tono atenuado).
+  // textBottom/label at bottom (web: .bd-tb/small, dimmed tone).
     if (hasBottom) {
       fitFont(bottomText, Math.max(10 * U, eff.fontSize * U * 0.8));
       const prevAlpha = ctx.globalAlpha;
@@ -304,9 +304,9 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
       try { ctx.globalAlpha = prevAlpha; } catch { /* noop */ }
     }
 
-    // Badge/contador de modo fijo (p. ej. nº de correos sin leer):
-    // píldora arriba-derecha SOBRE icono/texto, sin reemplazar el centro
-    // (dynamicValue sí ocupa el centro). Admite {{vars}} (ya interpolado).
+  // Fixed-mode badge/counter (e.g. unread mail count):
+  // pill at top-right OVER icon/text, without replacing the center
+  // (dynamicValue does take the center). Supports {{vars}} (already interpolated).
     try {
       (ctx as any).shadowColor = 'transparent';
       try { (ctx as any).shadowOffsetY = 0; } catch { /* noop */ }
@@ -318,7 +318,7 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
         const fs = 12 * U;
         ctx.font = `bold ${fs}px ${FONT_FAMILY}`;
         let tw = fs * 0.9;
-        try { tw = ctx.measureText(short).width; } catch { /* estimación */ }
+        try { tw = ctx.measureText(short).width; } catch { /* estimate */ }
         const padX = 5 * U;
         const bw = Math.min(width - 8 * U, tw + padX * 2);
         const bh = 17 * U;
@@ -344,30 +344,30 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
         ctx.fillStyle = fg;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-      } catch { /* best-effort: el badge nunca rompe el render */ }
+      } catch { /* best-effort: the badge never breaks the render */ }
     }
 
-    // Buffer RGB top-down nativo (lo que fillKeyBuffer espera por defecto).
+  // Native top-down RGB buffer (what fillKeyBuffer expects by default).
     return canvasToRGBBuffer(canvas);
   }
 
   /**
-   * Dibuja un icono Lucide centrado en (cx, cy) dentro de un cuadrado `box`,
-   * tintado con `color` (= textColor, como la web vía currentColor).
-   * Usa el `Path2D` de @napi-rs/canvas: el global no existe en Bun y era
-   * la causa de que ningún icono llegase al StreamDeck.
+ * Draws a Lucide icon centered at (cx, cy) inside a `box` square,
+ * tinted with `color` (= textColor, like the web via currentColor).
+ * Uses @napi-rs/canvas `Path2D`: the global does not exist in Bun and was
+ * the reason no icon ever reached the StreamDeck.
    */
   async function tryDrawLucideIcon(
     ctx: any, canvasLib: any, iconName: string, cx: number, cy: number, box: number, color: string,
   ): Promise<boolean> {
     try {
-      // Normalizar nombre: ArrowBigDown -> ArrowBigDown, arrow-big-down -> ArrowBigDown
-      // Lucide usa PascalCase en el paquete 'lucide'. Además se acepta el
-      // prefijo de alias `Lucide*` que muestra el selector web
-      // (`LucideActivity` -> `Activity`): en el HW no existe como tal.
+      // Normalize name: ArrowBigDown -> ArrowBigDown, arrow-big-down -> ArrowBigDown
+      // Lucide uses PascalCase in the 'lucide' package. The `Lucide*` alias
+      // prefix shown by the web selector is also accepted
+      // (`LucideActivity` -> `Activity`): it does not exist as such on HW.
       const normalized = iconName.replace(/-/g, '').replace(/^./, (c: string) => c.toUpperCase());
       const stripLucide = (s: string) => s.replace(/^Lucide(?=[A-Z])/, '');
-      // También probar con el nombre tal cual
+      // Also try the name as-is
       const candidates = [iconName, normalized, iconName.replace(/Icon$/, ''), normalized.replace(/Icon$/, ''), stripLucide(iconName), stripLucide(normalized)];
       
       let iconData: any = null;
@@ -380,7 +380,7 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
             foundName = cand;
             break;
           }
-          // Probar kebab-case a PascalCase
+      // Try kebab-case to PascalCase
           const pascal = cand.split('-').map((p: string) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
           if (mod[pascal]) {
             iconData = mod[pascal];
@@ -391,15 +391,15 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
       }
       
       if (!iconData || !Array.isArray(iconData) || iconData.length === 0) {
-        // Lucide eliminó las marcas (YouTube/Twitch/GitHub…): probar con
-        // simple-icons (`si:<slug>` o el nombre heredado) y con MDI
-        // (`mdi:<kebab>`). Sin esto el HW caía al fallback de texto
-        // mientras la web sí mostraba el logo.
+        // Lucide removed the brands (YouTube/Twitch/GitHub…): try
+        // simple-icons (`si:<slug>` or the inherited name) and MDI
+        // (`mdi:<kebab>`). Without this HW fell back to text
+        // while the web did show the logo.
         return await tryDrawSimpleIcon(ctx, canvasLib, iconName, cx, cy, box, color);
       }
 
-      // iconData es array de [tag, attrs] como [["path", {d: "..."}]]
-      // Dibujar centrado en (cx, cy) dentro del cuadrado `box` (viewBox 24).
+      // iconData is an array of [tag, attrs] like [["path", {d: "..."}]]
+      // Draw centered at (cx, cy) inside the `box` square (viewBox 24).
       const scale = box / 24;
       const offsetX = cx - (24 * scale) / 2;
       const offsetY = cy - (24 * scale) / 2;
@@ -470,10 +470,10 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
   }
 
   /**
-   * Dibuja un icono de marca simple-icons centrado en (cx, cy) dentro de un
-   * cuadrado `box`, tintado con `color`. Los glifos de simple-icons son
-   * sólidos (una sola ruta con relleno), al contrario que los trazos Lucide.
-   * Si no es una marca, cae a MDI (`mdi:<kebab>`, misma técnica de relleno).
+ * Draws a simple-icons brand icon centered at (cx, cy) inside a `box`
+ * square, tinted with `color`. simple-icons glyphs are solid
+ * (a single filled path), unlike Lucide strokes.
+ * If it is not a brand, falls back to MDI (`mdi:<kebab>`, same fill technique).
    */
   async function tryDrawSimpleIcon(
     ctx: any, canvasLib: any, iconName: string, cx: number, cy: number, box: number, color: string,
@@ -501,9 +501,9 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
   }
 
   /**
-   * Dibuja un icono Material (`mdi:<kebab>`, pestaña «Material») centrado en
-   * (cx, cy) dentro de un cuadrado `box`, tintado con `color`. Los glifos de
-   * MDI son sólidos (una sola ruta con relleno 24×24), como los de
+ * Draws a Material icon (`mdi:<kebab>`, "Material" tab) centered at
+ * (cx, cy) inside a `box` square, tinted with `color`. MDI glyphs are
+ * solid (a single filled 24×24 path), like simple-icons ones.
    * simple-icons.
    */
   async function tryDrawMdiIcon(
@@ -532,9 +532,9 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
   }
 
   /**
-   * Dibuja `iconImage` contenida (fit) y centrada en (cx, cy) dentro de un
-   * cuadrado `box` (web: `.bd-kimg` 40px con cover y radio). Devuelve false
-   * si no se pudo cargar: el llamador prueba con icono/emoji/texto.
+ * Draws `iconImage` contained (fit) and centered at (cx, cy) inside a
+ * `box` square (web: `.bd-kimg` 40px with cover and radius). Returns false
+ * if it could not be loaded: the caller tries icon/emoji/text.
    */
   async function tryDrawKeyImageBox(
     ctx: any,
@@ -585,10 +585,10 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
   }
 
   /**
-   * Dibuja la imagen personalizada de la tecla (`iconImage`/`backgroundImage`,
-   * URLs `/assets/<fichero>`) con recorte «cover» a 72x72.
-   * Best-effort: GIF → primer frame; si no se puede cargar, no dibuja nada
-   * y el llamador sigue con color + texto/icono.
+ * Draws the key's custom image (`iconImage`/`backgroundImage`,
+ * `/assets/<file>` URLs) cover-cropped to 72x72.
+ * Best-effort: GIF → first frame; if it cannot load, draws nothing
+ * and the caller continues with color + text/icon.
    */
   async function tryDrawKeyImage(
     ctx: any,
@@ -637,9 +637,9 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
     const imageData = canvas.getContext('2d').getImageData(0, 0, width, height);
     const data = imageData.data;
 
-    // RGB top-down: es lo que fillKeyBuffer espera por defecto
-    // (format 'rgb': fila 0 = arriba, stride width*3). Antes se emitía
-    // BGR bottom-up de la era BMP y los rojos/azules salían cruzados.
+  // Top-down RGB: what fillKeyBuffer expects by default
+  // (format 'rgb': row 0 = top, stride width*3). It used to emit
+  // bottom-up BGR from the BMP era and reds/blues came out swapped.
     const buffer = Buffer.alloc(width * height * 3);
     let offset = 0;
 
