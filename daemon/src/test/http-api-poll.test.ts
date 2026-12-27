@@ -176,6 +176,17 @@ describe('http.api-poll pure helpers', () => {
         expect(sanitizeHeadersForLog({ authorization: 'x' })).toEqual({ authorization: '[redacted]' })
     })
 
+    it('sanitizeHeadersForLog redacts x-api-key headers (Levelcast-style keys)', () => {
+        expect(sanitizeHeadersForLog({ 'X-API-KEY': 'fake-test-key', 'X-A': 'b' })).toEqual({
+            'X-API-KEY': '[redacted]',
+            'X-A': 'b',
+        })
+        expect(sanitizeHeadersForLog({ 'x-api-key': 'fake', apikey: 'fake2' })).toEqual({
+            'x-api-key': '[redacted]',
+            apikey: '[redacted]',
+        })
+    })
+
     it('parseJsonSafe / suggestVarName / inferMappingType', () => {
         expect(parseJsonSafe('{"a":1}').data).toEqual({ a: 1 })
         expect(parseJsonSafe('nope').ok).toBe(false)
@@ -217,6 +228,15 @@ describe('http.api-poll manifest', () => {
         expect(oneShot.schema.properties.headers.ui.component).not.toBe('hidden')
         expect(oneShot.schema.properties.body.ui.component).not.toBe('hidden')
         expect(oneShot.schema.properties.queryParams).toBeDefined()
+    })
+
+    it('http.http declares the same mappings field as api-poll (press-time fetch to variables)', () => {
+        const { plugin } = makePlugin()
+        const oneShot = plugin.getManifest().actions.find((a: any) => a.id === 'http')
+        expect(oneShot.schema.properties.mappings).toBeDefined()
+        expect(oneShot.schema.properties.mappings.type).toBe('array')
+        expect(oneShot.schema.properties.mappings.ui.component).toBe('textarea')
+        expect(oneShot.schema.required).toEqual(['url'])
     })
 })
 
@@ -345,5 +365,90 @@ describe('http.api-poll handler', () => {
         }, {})
         expect(r2.httpOk).toBe(false)
         expect(store.get('keep2')?.value).toBe(9)
+    })
+})
+
+describe('http.http response mappings (press)', () => {
+    // Owner-shaped payload: data[0].readings[0].glucose (numeric). The
+    // units field is an invented stand-in to prove a second mapping
+    // (e.g. glucose_units) publishes and renders the same way.
+    const LEVELCAST_WITH_UNITS = {
+        data: [{ readings: [{ glucose: 65, units: 'mg/dL' }] }],
+    }
+    const GLUCOSE_MAPPINGS = [
+        { path: 'data[0].readings[0].glucose', varName: 'glucose', type: 'numeric' },
+        { path: 'data[0].readings[0].units', varName: 'glucose_units', type: 'txt' },
+    ]
+
+    it('publishes mapped variables on press so {{var}} titles/looks follow', async () => {
+        const { plugin, logs } = makePlugin()
+        const seen = stubFetch(() => new Response(JSON.stringify(LEVELCAST_WITH_UNITS), { status: 200 }))
+        const res = await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/levelcast',
+            method: 'GET',
+            headers: { 'X-API-KEY': 'fake-test-key' },
+            mappings: GLUCOSE_MAPPINGS,
+        }, {})
+        expect(seen[0].headers['X-API-KEY']).toBe('fake-test-key')
+        expect(res.status).toBe(200)
+        expect(res.body).toContain('glucose')
+        expect(res.values).toEqual({ glucose: 65, glucose_units: 'mg/dL' })
+        expect(getVariableStore().get('glucose')?.value).toBe(65)
+        expect(getVariableStore().get('glucose_units')?.value).toBe('mg/dL')
+        // The api key header value is never logged.
+        expect(JSON.stringify(logs)).not.toContain('fake-test-key')
+    })
+
+    it('without mappings keeps the legacy result shape (no values key)', async () => {
+        const { plugin } = makePlugin()
+        stubFetch(() => new Response(' mercury ', { status: 200 }))
+        const res = await plugin.getActionHandlers().get('http')!({ url: 'https://api.example.com/x' }, {})
+        expect(res.status).toBe(200)
+        expect(res.body).toBe(' mercury ')
+        expect(res.values).toBeUndefined()
+    })
+
+    it('keeps last values on HTTP errors, non-JSON bodies and network failures', async () => {
+        const { plugin } = makePlugin()
+        const store = getVariableStore()
+        await store.set('glucose', 123, { type: 'numeric' })
+
+        stubFetch(() => new Response('boom', { status: 500 }))
+        const r1 = await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/levelcast', mappings: GLUCOSE_MAPPINGS,
+        }, {})
+        expect(r1.status).toBe(500)
+        expect(r1.values).toEqual({})
+        expect(store.get('glucose')?.value).toBe(123)
+
+        stubFetch(() => new Response('<html>hi</html>', { status: 200 }))
+        const r2 = await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/levelcast', mappings: GLUCOSE_MAPPINGS,
+        }, {})
+        expect(r2.values).toEqual({})
+        expect(store.get('glucose')?.value).toBe(123)
+
+        stubFetch(() => { throw new Error('dns fail') })
+        await expect(plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/levelcast', mappings: GLUCOSE_MAPPINGS,
+        }, {})).rejects.toThrow(/dns fail/)
+        expect(store.get('glucose')?.value).toBe(123)
+    })
+
+    it('skips absent paths (last value kept) and warns about dropped mappings', async () => {
+        const { plugin, logs } = makePlugin()
+        const store = getVariableStore()
+        await store.set('glucose_units', 'mg/dL', { type: 'text' })
+        stubFetch(() => new Response(JSON.stringify({ data: [{ readings: [{ glucose: 71 }] }] }), { status: 200 }))
+        const res = await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/levelcast',
+            mappings: [
+                ...GLUCOSE_MAPPINGS,
+                { path: 'data[0].readings[0].glucose', varName: 'and', type: 'numeric' },
+            ],
+        }, {})
+        expect(res.values).toEqual({ glucose: 71 })
+        expect(store.get('glucose_units')?.value).toBe('mg/dL')
+        expect(logs.some((l) => l.level === 'warn' && /mapping.*ignored/i.test(l.message))).toBe(true)
     })
 })

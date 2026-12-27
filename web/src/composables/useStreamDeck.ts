@@ -3286,28 +3286,43 @@ export function useStreamDeck() {
   const savedActionsHaveDynamic = (actions: any): boolean =>
     Array.isArray(actions) && actions.some(isDynamicActionType)
 
+  // `pressActions.click` manda sobre `actions[]` al pulsar (espejo legacy
+  // en usePressActions): una tecla creada por API/MCP puede traer la acción
+  // dinámica SOLO en pressActions.click (sin espejo en actions[]), y el
+  // sondeo debe encontrarla igual, o el valor nunca se refresca en vivo.
+  const pressClickActions = (data: any): any[] =>
+    Array.isArray(data?.pressActions?.click) ? data.pressActions.click : []
+
   const hasDynamicAction = (button: ButtonEntity | null | undefined) => {
     // Check saved button data
     if (savedActionsHaveDynamic(button?.data?.actions)) return true
+    if (savedActionsHaveDynamic(pressClickActions(button?.data))) return true
     // Check current button config, pero solo si el botón consultado es el
     // que se está editando (o no hay botón: pregunta por el borrador actual).
     if ((!button && selectedButton.value !== null) || isSelectedButton(button)) {
-      return savedActionsHaveDynamic(buttonConfig.value.actions)
+      return savedActionsHaveDynamic(buttonConfig.value.actions) ||
+        savedActionsHaveDynamic(pressClickActions(buttonConfig.value))
     }
     return false
   }
 
   const getDynamicAction = (button: ButtonEntity | null | undefined) => {
-    // Check saved button data
-    const saved = button?.data?.actions
-    if (Array.isArray(saved)) {
-      const found = saved.find(isDynamicActionType)
-      if (found) return found
+    // Check saved button data (actions[] primero; pressActions.click si la
+    // tecla solo trae la dinámica ahí).
+    for (const list of [button?.data?.actions, pressClickActions(button?.data)]) {
+      if (Array.isArray(list)) {
+        const found = (list as any[]).find(isDynamicActionType)
+        if (found) return found
+      }
     }
     // Check current button config (solo para el botón en edición).
     if ((!button && selectedButton.value !== null) || isSelectedButton(button)) {
-      const draft = buttonConfig.value.actions
-      if (Array.isArray(draft)) return draft.find(isDynamicActionType) ?? null
+      for (const list of [buttonConfig.value.actions, pressClickActions(buttonConfig.value)]) {
+        if (Array.isArray(list)) {
+          const found = (list as any[]).find(isDynamicActionType)
+          if (found) return found
+        }
+      }
     }
     return null
   }

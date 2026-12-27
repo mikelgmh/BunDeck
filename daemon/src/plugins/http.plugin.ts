@@ -219,12 +219,14 @@ export function buildUrlWithQuery(url: string, queryParams: unknown): string {
     return u.toString()
 }
 
+const SECRET_HEADER_RE = /authorization|api[-_]?key/i
+
 /** Copy of headers with secret values redacted for logs. Pure. */
 export function sanitizeHeadersForLog(headers: unknown): Record<string, string> {
     const map = normalizeStringMap(headers)
     const out: Record<string, string> = Object.create(null)
     for (const [k, v] of Object.entries(map)) {
-        if (k.toLowerCase() === 'authorization') out[k] = '[redacted]'
+        if (SECRET_HEADER_RE.test(k)) out[k] = '[redacted]'
         else out[k] = v
     }
     return out
@@ -299,7 +301,7 @@ export class HttpPlugin {
         return {
             id: 'http',
             name: 'HTTP Requests',
-            version: '1.2.0',
+            version: '1.3.0',
             description: 'Make HTTP/HTTPS requests to APIs and webhooks, or poll a JSON API into live variables',
             i18n: { es: { name: 'Peticiones HTTP', description: 'Realiza peticiones HTTP/HTTPS a APIs y webhooks, o sondea una API JSON hacia variables en vivo' }, en: { name: 'HTTP Requests', description: 'Make HTTP/HTTPS requests to APIs and webhooks, or poll a JSON API into live variables' } },
             author: 'BunDeck',
@@ -311,8 +313,8 @@ export class HttpPlugin {
                 {
                     id: 'http',
                     name: 'HTTP Request',
-                    description: 'Make an HTTP request',
-                    i18n: { es: { name: 'Petición HTTP', description: 'Realiza una petición HTTP' }, en: { name: 'HTTP Request', description: 'Make an HTTP request' } },
+                    description: 'Make an HTTP request; optionally map JSON response fields to global variables (titles {{var}} and looks update on press)',
+                    i18n: { es: { name: 'Petición HTTP', description: 'Realiza una petición HTTP; opcionalmente mapea campos JSON de la respuesta a variables globales (los títulos {{var}} y los aspectos se actualizan al pulsar)' }, en: { name: 'HTTP Request', description: 'Make an HTTP request; optionally map JSON response fields to global variables (titles {{var}} and looks update on press)' } },
                     icon: 'Globe',
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     schema: {
@@ -390,7 +392,20 @@ export class HttpPlugin {
                                 maximum: 60000,
                                 ui: { component: 'input', type: 'number', min: 500, max: 60000, placeholder: '15000' }
                             ,
-                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Timeout de la petición (por defecto 15000, máx 60000)', 'placeholder': '15000' }, en: { 'title': 'Timeout (ms)', 'description': 'Request timeout (15000 by default, 60000 max)', 'placeholder': '15000' } },}
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Timeout de la petición (por defecto 15000, máx 60000)', 'placeholder': '15000' }, en: { 'title': 'Timeout (ms)', 'description': 'Request timeout (15000 by default, 60000 max)', 'placeholder': '15000' } },},
+                            mappings: {
+                                type: 'array',
+                                title: 'Mappings',
+                                description: 'Optional JSON paths to global variables, e.g. [{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]. Applied on 2xx JSON responses at press time; absent fields are skipped (last value kept). Types: bool, numeric, txt.',
+                                default: [],
+                                items: { type: 'object' },
+                                ui: {
+                                    component: 'textarea',
+                                    placeholder: '[{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]',
+                                    rows: 5
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Mapeos', 'description': 'Rutas JSON opcionales a variables globales, p. ej. [{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]. Se aplican con respuestas JSON 2xx al pulsar; los campos ausentes se omiten (se conserva el último valor). Tipos: bool, numeric, txt.', 'placeholder': '[{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]' }, en: { 'title': 'Mappings', 'description': 'Optional JSON paths to global variables, e.g. [{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]. Applied on 2xx JSON responses at press time; absent fields are skipped (last value kept). Types: bool, numeric, txt.', 'placeholder': '[{"path":"data[0].readings[0].glucose","varName":"glucose","type":"numeric"}]' } },}
                         },
                         required: ['url']
                     }
@@ -553,8 +568,47 @@ export class HttpPlugin {
         return out
     }
 
+    /**
+     * Publish mapped JSON fields as live global variables (titles {{var}}
+     * and looks follow). Best-effort per variable; values are read BACK
+     * from the store so the result never differs from what was published
+     * (existing variables keep their stored type). Shared by http.http
+     * (on press) and http.api-poll (per poll cycle).
+     */
+    private async publishMappedValues(
+        mappings: Array<{ path: string; varName: string; type: ApiPollVarType }>,
+        payload: unknown,
+        source: string,
+    ): Promise<Record<string, boolean | number | string>> {
+        const extracted = extractMappedValues(payload, mappings)
+        try {
+            const store = getVariableStore()
+            const published: Record<string, boolean | number | string> = {}
+            for (const m of mappings) {
+                try {
+                    const v = extracted[m.varName]
+                    if (v === undefined) continue
+                    const updated = await store.set(m.varName, v, { scope: 'global', scopeId: '', type: varStoreTypeFor(m.type), source })
+                    published[m.varName] = updated.value as boolean | number | string
+                } catch {
+                    // best-effort per variable
+                }
+            }
+            return published
+        } catch {
+            // store unavailable (tests with stubbed handlers): extracted values still returned
+            return extracted
+        }
+    }
+
+    private warnDroppedMappings(rawMappings: unknown, mappings: unknown[], label: string): void {
+        if (Array.isArray(rawMappings) && rawMappings.length > mappings.length) {
+            this.context.log('warn', `${label}: ${rawMappings.length - mappings.length} mapping(s) ignored (each needs a JSON path and a valid, non-reserved global variable name)`, {})
+        }
+    }
+
     private async executeHttpAction(params: any, context: any): Promise<any> {
-        const { url: rawUrl, method = 'GET', headers: rawHeaders = {}, body: rawBody, timeoutMs = REQUEST_TIMEOUT_MS, queryParams: rawQuery } = params
+        const { url: rawUrl, method = 'GET', headers: rawHeaders = {}, body: rawBody, timeoutMs = REQUEST_TIMEOUT_MS, queryParams: rawQuery, mappings: rawMappings = [] } = params ?? {}
 
         const url = typeof rawUrl === 'string' && rawUrl.includes('{{') ? this.renderLenient(rawUrl) : rawUrl
         if (!url) {
@@ -585,6 +639,8 @@ export class HttpPlugin {
             this.context.log('warn', `HTTP a localhost: ${upperMethod} ${parsed.hostname} (el plugin http no expone secretos del daemon)`)
         }
         const timeout = Math.min(Math.max(Number(timeoutMs) || REQUEST_TIMEOUT_MS, 500), 60000)
+        const mappings = normalizeMappings(rawMappings)
+        this.warnDroppedMappings(rawMappings, mappings, 'HTTP request')
 
         this.context.log('info', `Making HTTP request: ${upperMethod} ${parsed.hostname}${parsed.pathname}`, {
             headers: sanitizeHeadersForLog(headers),
@@ -615,11 +671,31 @@ export class HttpPlugin {
                 statusText: response.statusText
             })
 
+            // Optional response mappings (same format as http.api-poll):
+            // publish globals on 2xx JSON so the pressed key shows the
+            // fetched value ({{var}} titles + looks). HTTP errors and
+            // non-JSON bodies keep the last published values untouched.
+            let mappedValues: Record<string, boolean | number | string> | undefined
+            if (mappings.length > 0) {
+                mappedValues = {}
+                if (!response.ok) {
+                    this.context.log('warn', `HTTP request: mappings skipped on HTTP ${response.status} (last values kept)`, { status: response.status })
+                } else {
+                    const parsedJson = parseJsonSafe(responseBody)
+                    if (!parsedJson.ok) {
+                        this.context.log('warn', `HTTP request: mappings skipped, response is not JSON (last values kept)`, { status: response.status })
+                    } else {
+                        mappedValues = await this.publishMappedValues(mappings, parsedJson.data, 'action:http.http')
+                    }
+                }
+            }
+
             return {
                 status: response.status,
                 statusText: response.statusText,
                 headers: Object.fromEntries(response.headers.entries()),
-                body: responseBody
+                body: responseBody,
+                ...(mappedValues !== undefined ? { values: mappedValues } : {}),
             }
         } catch (error: any) {
             if (error?.name === 'AbortError') {
@@ -715,30 +791,8 @@ export class HttpPlugin {
                 })
                 return { status, ok: false, httpOk: false, values: {}, intervalMs: interval, state: 'error', error: 'Response is not JSON' }
             }
-            const extracted = extractMappedValues(parsedJson.data, mappings)
             // Publish live (global scope) so {{var}} titles and looks[] follow.
-            // Best-effort per variable: one bad name never blocks the rest.
-            // The declared mapping type applies to NEW variables; existing
-            // ones keep their stored type, so values are read BACK from the
-            // store to never report a value that differs from the published one.
-            let values: Record<string, boolean | number | string> = { ...extracted }
-            try {
-                const store = getVariableStore()
-                const published: Record<string, boolean | number | string> = {}
-                for (const m of mappings) {
-                    try {
-                        const v = extracted[m.varName]
-                        if (v === undefined) continue
-                        const updated = await store.set(m.varName, v, { scope: 'global', scopeId: '', type: varStoreTypeFor(m.type), source: 'action:http.api-poll' })
-                        published[m.varName] = updated.value as boolean | number | string
-                    } catch {
-                        // best-effort per variable
-                    }
-                }
-                values = published
-            } catch {
-                // store unavailable (tests with stubbed handlers): extracted values still returned
-            }
+            const values = await this.publishMappedValues(mappings, parsedJson.data, 'action:http.api-poll')
             this.context.log('info', `HTTP API poll completed: ${upperMethod} ${parsed.hostname}${parsed.pathname}`, { status, vars: Object.keys(values).length })
             return { status, ok: true, httpOk: true, values, intervalMs: interval, state: 'ok', preview: text.slice(0, API_POLL_PREVIEW_MAX_CHARS) }
         } catch (error: any) {
