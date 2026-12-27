@@ -514,12 +514,13 @@ class ActionClient {
   }
 
   /**
-   * Dial feedback (Elgato `setFeedback`): only the parts the BunDeck strip
-   * segment can show are mapped — `title` (or the built-in `$A0`/`title`
-   * key) becomes the segment title and `value` (or `$A1`, scalar or
-   * `{value}`) becomes the segment value, both travelling in the visual
-   * snapshot (`elgato.state`/`elgato.feedback`). Every other layout key
-   * is ignored with one bounded debug line per call.
+   * Dial feedback (Elgato `setFeedback`): `title` (or the built-in
+   * `$A0`/`title` key) and `value` (or `$A1`, scalar or `{value}`) feed
+   * only the visual snapshot (`feedback.title`/`feedback.value`) and the
+   * `elgato.feedback` event — no consumer paints them on the strip
+   * segment yet (segment painting is driven by the encoder `feedback`
+   * config). Every other layout key is ignored with one bounded debug
+   * line per call.
    */
   setFeedback(feedback: any): void {
     const st = this.st();
@@ -549,7 +550,7 @@ class ActionClient {
 
   /** Declarative layouts ($X1/$B1/...) have no BunDeck renderer: bounded ignore. */
   setFeedbackLayout(layout: any): void {
-    this.shim.log('debug', `[${this.rec.uuid}] setFeedbackLayout ignored: declarative dial layouts are not rendered by BunDeck (segment shows mapped title/value only)`, {
+    this.shim.log('debug', `[${this.rec.uuid}] setFeedbackLayout ignored: declarative dial layouts are not rendered by BunDeck (mapped title/value reach only the visual snapshot and the elgato.feedback event; no segment painting of their own)`, {
       pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context,
       layout: typeof layout === 'string' ? layout.slice(0, 120) : undefined,
     });
@@ -654,9 +655,10 @@ class ShimImpl implements ElgatoShim {
     const v = this.getVisuals(uuid, context);
     if (!v) return;
     const buttonId = buttonIdOf(context);
-    // Encoder contexts (`encoder-…` segment) have no key to repaint: the
-    // strip segment receives title/value through `elgato.state` /
-    // `elgato.feedback` instead of the button-state contract.
+    // Encoder contexts (`encoder-…` segment) have no key to repaint:
+    // title/value travel in the visual snapshot and the `elgato.state` /
+    // `elgato.feedback` events instead of the button-state contract (no
+    // segment painting of their own yet).
     const isEncoderContext = buttonId.startsWith('encoder-');
     if (!isEncoderContext) {
       try {
