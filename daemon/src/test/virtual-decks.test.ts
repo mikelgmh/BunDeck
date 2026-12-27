@@ -17,7 +17,8 @@ fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 import { initDatabase, DatabaseService } from '../db';
 import { handleVirtualDecks } from '../api/virtual-decks';
 import { buildUnifiedDevices } from '../api/devices';
-import { isProductVirtualDeckId, virtualDeckSettingsKey, virtualDeckTestKey } from '../virtual-deck-definitions';
+import { WebSocketManager } from '../ws';
+import { isProductVirtualDeckId, virtualDeckResetKey, virtualDeckSettingsKey, virtualDeckTestKey } from '../virtual-deck-definitions';
 
 let db: DatabaseService;
 const PROF = 'prof-vd241';
@@ -206,6 +207,55 @@ describe('virtual-decks: test (Probar)', () => {
     expect(sentToDevice).toHaveLength(1);
     expect(sentToDevice[0].message.type).toBe('virtualdeck.test');
     onlineNow = [];
+  });
+});
+
+describe('virtual-decks: reset position and hello consumption ack (review F5/F6)', () => {
+  it('POST reset-position records the request and exposes it in the definition', async () => {
+    const { body: def } = await call('POST', '/api/v1/virtual-decks', { name: 'ResetVD' });
+    const res = await call('POST', `/api/v1/virtual-decks/${def.id}/reset-position`, {});
+    expect(res.status).toBe(200);
+    expect(res.body.resetRequestedAt).toBeTruthy();
+    expect(db.getSetting(virtualDeckResetKey(def.id))).toBe(res.body.resetRequestedAt);
+    const got = await call('GET', `/api/v1/virtual-decks/${def.id}`);
+    expect(got.body.resetRequestedAt).toBe(res.body.resetRequestedAt);
+    const missing = await call('POST', '/api/v1/virtual-decks/virtual-deck-does-not-exist/reset-position', {});
+    expect(missing.status).toBe(404);
+  });
+
+  it('a virtual-deck hello clears pending test/reset keys (consumption ack)', async () => {
+    const { body: def } = await call('POST', '/api/v1/virtual-decks', { name: 'AckVD', model: 'keys' });
+    await call('POST', `/api/v1/virtual-decks/${def.id}/test`, {});
+    await call('POST', `/api/v1/virtual-decks/${def.id}/reset-position`, {});
+    expect(db.getSetting(virtualDeckTestKey(def.id))).toBeTruthy();
+    expect(db.getSetting(virtualDeckResetKey(def.id))).toBeTruthy();
+
+    const mgr = Object.create(WebSocketManager.prototype) as WebSocketManager;
+    (mgr as any).clients = new Map();
+    (mgr as any).db = db;
+    (mgr as any).server = null;
+    (mgr as any).lastBroadcast = new Map();
+    (mgr as any).virtualDeckKeyDelayMs = 0;
+    const inbox: any[] = [];
+    (mgr as any).clients.set('c-ack', {
+      id: 'c-ack',
+      ws: { readyState: 1, send: (t: string) => inbox.push(JSON.parse(String(t))), close: () => {} },
+      subscriptions: new Set<string>(),
+      deviceId: 'pending-hello',
+      kind: 'unknown',
+      name: null,
+      profileId: null,
+      pageId: null,
+      connectedAt: Date.now(),
+      lastSeen: Date.now(),
+      source: 'ws',
+      ip: '127.0.0.1',
+      lanAuthed: true,
+    });
+    (mgr as any).handleHello('c-ack', { deviceId: def.id, kind: 'virtual-deck', name: def.name, cols: 5, rows: 3 });
+    expect(inbox.some((m) => m.type === 'session.state')).toBe(true);
+    expect(db.getSetting(virtualDeckTestKey(def.id))).toBeNull();
+    expect(db.getSetting(virtualDeckResetKey(def.id))).toBeNull();
   });
 });
 

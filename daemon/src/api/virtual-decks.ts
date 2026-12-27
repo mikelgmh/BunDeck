@@ -18,6 +18,10 @@
  * - `POST   /api/v1/virtual-decks/:id/test` — "Probar": online → targeted
  *   `virtualdeck.test` flash; offline → records a test request the
  *   launcher supervisor consumes to spawn the window. Paused → 409.
+ * - `POST   /api/v1/virtual-decks/:id/reset-position` — records a reset
+ *   request; the supervisor clears saved bounds and restarts a live
+ *   process. Both pending keys are cleared by the daemon on the deck's
+ *   next hello (consumption ack, review F5/F6).
  *
  * Path is plural `virtual-decks` on purpose: the dev simulator keeps
  * `/api/v1/devices/virtual-deck/*` (item 234, flag-gated) untouched.
@@ -37,6 +41,7 @@ import {
   mergeVirtualDeckSettings,
   parseVirtualDeckSettings,
   suggestedVirtualDeckName,
+  virtualDeckResetKey,
   virtualDeckSettingsKey,
   virtualDeckTestKey,
   type VirtualDeckSettings,
@@ -86,8 +91,10 @@ function toDefinition(db: any, row: any, online: Set<string>): any {
     lastSeen = session?.updated_at ?? row.updated_at ?? null;
   } catch { /* best-effort */ }
   let testRequestedAt: string | null = null;
+  let resetRequestedAt: string | null = null;
   try {
     testRequestedAt = db.getSetting(virtualDeckTestKey(row.id));
+    resetRequestedAt = db.getSetting(virtualDeckResetKey(row.id));
   } catch { /* noop */ }
   return buildVirtualDeckDefinition({
     row,
@@ -95,6 +102,7 @@ function toDefinition(db: any, row: any, online: Set<string>): any {
     online: online.has(String(row.id)),
     lastSeen,
     testRequestedAt,
+    resetRequestedAt,
   });
 }
 
@@ -128,6 +136,7 @@ export function deleteVirtualDeckDefinition(
   try { db.deleteDeviceSession(id); } catch { /* noop */ }
   try { db.deleteSetting(virtualDeckSettingsKey(id)); } catch { /* noop */ }
   try { db.deleteSetting(virtualDeckTestKey(id)); } catch { /* noop */ }
+  try { db.deleteSetting(virtualDeckResetKey(id)); } catch { /* noop */ }
   // Tombstone: a still-running binary reconnecting inside the supervisor
   // poll window must not resurrect the row via hello auto-provision.
   try {
@@ -187,10 +196,11 @@ export const handleVirtualDecks: ApiHandler = async (req, { method, path, db, se
   }
 
   // ---- One definition ----
-  const match = path.match(/^\/api\/v1\/virtual-decks\/([^/]+)(\/test)?$/);
+  const match = path.match(/^\/api\/v1\/virtual-decks\/([^/]+)(\/(test|reset-position))?$/);
   if (!match) return null;
   const id = decodeURIComponent(match[1]);
-  const isTest = !!match[2];
+  const isTest = match[3] === 'test';
+  const isResetPosition = match[3] === 'reset-position';
   if (!isProductVirtualDeckId(id)) {
     return jsonResponse({ error: 'Virtual Deck not found' }, 404);
   }
@@ -202,7 +212,7 @@ export const handleVirtualDecks: ApiHandler = async (req, { method, path, db, se
     const settings = readSettings(db, id);
     if (!settings.enabled) {
       return jsonResponse(
-        { error: 'Virtual Deck pausado: actívalo para probarlo.', code: 'VIRTUAL_DECK_PAUSED' },
+        { error: 'Virtual Deck paused: enable it to test it.', code: 'VIRTUAL_DECK_PAUSED' },
         409,
       );
     }
@@ -220,6 +230,17 @@ export const handleVirtualDecks: ApiHandler = async (req, { method, path, db, se
     const at = new Date().toISOString();
     try { db.setSetting(virtualDeckTestKey(id), at); } catch { /* noop */ }
     return jsonResponse({ success: true, deviceId: id, online: false, pending: true, testRequestedAt: at });
+  }
+
+  if (isResetPosition) {
+    if (method !== 'POST') return null;
+    // Reset position (review F6): record the request; the launcher
+    // supervisor clears the saved bounds from the per-device config
+    // and restarts a live process so the window re-clamps. Works
+    // while paused too (bounds cleared before the next spawn).
+    const at = new Date().toISOString();
+    try { db.setSetting(virtualDeckResetKey(id), at); } catch { /* noop */ }
+    return jsonResponse({ success: true, deviceId: id, resetRequestedAt: at });
   }
 
   if (method === 'GET') {

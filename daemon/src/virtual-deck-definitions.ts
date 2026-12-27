@@ -76,6 +76,16 @@ export function virtualDeckTestKey(deviceId: string): string {
   return `devices.${deviceId}.virtualDeckTestAt`;
 }
 
+/**
+ * Settings key holding a pending "reset position" request (ISO
+ * timestamp, item 241 review F6). The launcher supervisor consumes
+ * it (clears saved bounds, restarts the process); the daemon deletes
+ * it when the deck's next hello arrives (same ack as the test key).
+ */
+export function virtualDeckResetKey(deviceId: string): string {
+  return `devices.${deviceId}.virtualDeckResetAt`;
+}
+
 function asBool(v: unknown, fallback: boolean): boolean {
   if (v === true || v === 1) return true;
   if (v === false || v === 0) return false;
@@ -137,7 +147,7 @@ function cleanBoolField(body: any, key: string): { ok: boolean; value?: boolean;
   if (v === undefined) return { ok: true };
   if (v === true || v === 1) return { ok: true, value: true };
   if (v === false || v === 0) return { ok: true, value: false };
-  return { ok: false, error: `${key} debe ser booleano` };
+  return { ok: false, error: `${key} must be a boolean` };
 }
 
 /**
@@ -151,14 +161,14 @@ export function cleanVirtualDeckPatch(body: any): { ok: boolean; error?: string;
 
   if (body?.name !== undefined) {
     if (typeof body.name !== 'string' || !body.name.trim()) {
-      return { ok: false, error: 'name es obligatorio' };
+      return { ok: false, error: 'name is required' };
     }
     out.name = body.name.trim().slice(0, 80);
   }
 
   if (body?.model !== undefined) {
     const spec = normalizeVirtualDeckModel(body.model);
-    if (!spec) return { ok: false, error: 'model debe ser uno de: keys, plus' };
+    if (!spec) return { ok: false, error: 'model must be one of: keys, plus' };
     out.modelSpec = spec;
   }
 
@@ -167,7 +177,7 @@ export function cleanVirtualDeckPatch(body: any): { ok: boolean; error?: string;
   const paused = cleanBoolField(body, 'paused');
   if (!paused.ok) return { ok: false, error: paused.error };
   if (enabled.value !== undefined && paused.value !== undefined && enabled.value === paused.value) {
-    return { ok: false, error: 'enabled y paused se contradicen' };
+    return { ok: false, error: 'enabled and paused contradict each other' };
   }
   if (enabled.value !== undefined) settings.enabled = enabled.value;
   else if (paused.value !== undefined) settings.enabled = !paused.value;
@@ -175,7 +185,7 @@ export function cleanVirtualDeckPatch(body: any): { ok: boolean; error?: string;
   if (body?.opacityRest !== undefined) {
     const n = body.opacityRest;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 15 || n > 90) {
-      return { ok: false, error: 'opacityRest debe ser un entero entre 15 y 90' };
+      return { ok: false, error: 'opacityRest must be an integer between 15 and 90' };
     }
     settings.opacityRest = n;
   }
@@ -191,7 +201,7 @@ export function cleanVirtualDeckPatch(body: any): { ok: boolean; error?: string;
   if (body?.scale !== undefined) {
     const s = String(body.scale).trim().toUpperCase();
     if (s !== 'S' && s !== 'M' && s !== 'L') {
-      return { ok: false, error: 'scale debe ser uno de: S, M, L' };
+      return { ok: false, error: 'scale must be one of: S, M, L' };
     }
     settings.scale = s as VirtualDeckScale;
     settings.scaleFactor = VIRTUAL_DECK_SCALE_FACTORS[s as VirtualDeckScale];
@@ -227,6 +237,7 @@ export function buildVirtualDeckDefinition(opts: {
   online: boolean;
   lastSeen?: number | null;
   testRequestedAt?: string | null;
+  resetRequestedAt?: string | null;
 }): any {
   const row = opts.row;
   const spec = row?.model === 'plus' ? VIRTUAL_DECK_MODELS.plus : VIRTUAL_DECK_MODELS.keys;
@@ -252,6 +263,7 @@ export function buildVirtualDeckDefinition(opts: {
     online: !!opts.online,
     lastSeen: opts.lastSeen ?? null,
     testRequestedAt: opts.testRequestedAt ?? null,
+    resetRequestedAt: opts.resetRequestedAt ?? null,
     created_at: row.created_at ?? null,
     updated_at: row.updated_at ?? null,
   };

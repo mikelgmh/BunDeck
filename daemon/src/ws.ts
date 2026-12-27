@@ -14,6 +14,7 @@ import { bindDeviceToToken } from './remote/device-bindings';
 import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice, DECK_MODELS } from './devices';
 import { getEventBus, BUS_WS_FORWARD, busWsTopic, type EventBus } from './events/bus';
 import { resolveNavTargets, normalizeDeviceKind, type NavTargets } from './sessions';
+import { virtualDeckResetKey, virtualDeckTestKey } from './virtual-deck-definitions';
 import { generateButtonImage as generateButtonImagePure } from './hw-driver/key-image';
 import {
   generateStripSegmentImage as generateStripSegmentImagePure,
@@ -692,6 +693,13 @@ export class WebSocketManager {
         stp.sigs.delete(deviceId);
         stp.pageByDevice.delete(deviceId);
       } catch { /* noop */ }
+      // Consumption ack (item 241 review F5/F6): this hello proves the
+      // deck is up, so any pending web "Probar" / reset-position
+      // request has been acted on. Clearing the keys here stops a
+      // historical request from respawning the deck after a launcher
+      // restart (the supervisor also keeps its RAM served-set).
+      try { this.db.deleteSetting(virtualDeckTestKey(deviceId)); } catch { /* noop */ }
+      try { this.db.deleteSetting(virtualDeckResetKey(deviceId)); } catch { /* noop */ }
       this.scheduleVirtualDeckKeys(deviceId);
     }
     // Initial open: if the HW is already connected with a stale session,
