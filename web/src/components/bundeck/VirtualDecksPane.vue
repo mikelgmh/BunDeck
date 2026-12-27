@@ -62,6 +62,11 @@
             :data-cy="`bd-virtual-deck-test-${d.id}`"
             @click="testDeck(d)"
           >{{ t('bd.test') }}</button>
+          <button
+            class="bd-btn"
+            :data-cy="`bd-virtual-deck-reset-${d.id}`"
+            @click="resetPosition(d)"
+          >{{ t('bd.virtualDeckResetPosition') }}</button>
           <button class="bd-btn bd-dng" :data-cy="`bd-virtual-deck-delete-${d.id}`" @click="confirmDeleteId = d.id">
             {{ t('bd.virtualDeckDelete') }}
           </button>
@@ -234,6 +239,15 @@ const createDeck = async () => {
     emit('notify', e instanceof Error ? e.message : String(e))
   } finally {
     busy.value = false
+  }
+}
+
+const resetPosition = async (d: VirtualDeckDefinition) => {
+  try {
+    await req(`/virtual-decks/${encodeURIComponent(d.id)}/reset-position`, { method: 'POST', body: '{}' })
+    emit('notify', t('bd.virtualDeckResetDone'))
+  } catch (e) {
+    emit('notify', e instanceof Error ? e.message : String(e))
   }
 }
 

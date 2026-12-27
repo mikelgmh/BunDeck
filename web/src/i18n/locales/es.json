@@ -739,6 +739,8 @@
         "virtualDeckApplyNote": "La opacidad, el tamaño y siempre al frente se aplican al (re)iniciar la ventana; activado/arranque los recoge el launcher en unos segundos.",
         "virtualDeckTestPending": "Encendiendo la ventana virtual…",
         "virtualDeckTestFlashed": "Prueba enviada a la ventana virtual.",
+        "virtualDeckResetPosition": "Restablecer posición",
+        "virtualDeckResetDone": "Restablecimiento de posición solicitado: la ventana reiniciará en su esquina por defecto.",
         "deviceHardware": "Hardware conectado",
         "deviceHardwareSub": "Selecciona y ajusta el Stream Deck conectado a este ordenador.",
         "deviceProfiles": "Dispositivos conectados",

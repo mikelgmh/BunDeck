@@ -64,11 +64,14 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     decks = [...decks, def]
     return json(def, 201)
   }
-  const one = u.match(/\/virtual-decks\/([^/]+)(\/test)?$/)
+  const one = u.match(/\/virtual-decks\/([^/]+)(\/(test|reset-position))?$/)
   if (one) {
     const id = decodeURIComponent(one[1])
     const row = decks.find((d) => d.id === id)
     if (!row) return json({ error: 'Virtual Deck not found' }, 404)
+    if (one[3] === 'reset-position' && method === 'POST') {
+      return json({ success: true, deviceId: id, resetRequestedAt: '2026-01-01T00:00:00.000Z' })
+    }
     if (one[2] && method === 'POST') {
       if (row.paused) return json({ error: 'Virtual Deck pausado', code: 'VIRTUAL_DECK_PAUSED' }, 409)
       return json(testOnline
@@ -168,6 +171,15 @@ describe('VirtualDecksPane (item 241)', () => {
     await w.find('[data-cy="bd-virtual-deck-test-virtual-deck-aa241"]').trigger('click')
     await flushPromises()
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/test'))).toBe(true)
+    w.unmount()
+  })
+
+  it('reset position posts to /reset-position', async () => {
+    const w = mountPane()
+    await flushPromises()
+    await w.find('[data-cy="bd-virtual-deck-reset-virtual-deck-aa241"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/reset-position'))).toBe(true)
     w.unmount()
   })
 

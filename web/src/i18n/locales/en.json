@@ -739,6 +739,8 @@
         "virtualDeckApplyNote": "Opacity, size and always-on-top apply when the window (re)starts; enable/autostart are picked up by the launcher within a few seconds.",
         "virtualDeckTestPending": "Starting the virtual window…",
         "virtualDeckTestFlashed": "Test sent to the virtual window.",
+        "virtualDeckResetPosition": "Reset position",
+        "virtualDeckResetDone": "Position reset requested: the window will restart at its default corner.",
         "deviceHardware": "Connected hardware",
         "deviceHardwareSub": "Select and adjust the Stream Deck connected to this computer.",
         "deviceProfiles": "Connected devices",
