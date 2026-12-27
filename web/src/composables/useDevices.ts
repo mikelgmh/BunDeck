@@ -56,6 +56,12 @@ export const DECK_MODELS: DeckModel[] = [
   { id: 'mk2', label: 'Stream Deck MK.2', cols: 5, rows: 3 },
   { id: 'neo', label: 'Stream Deck Neo', cols: 4, rows: 2 },
   { id: 'xl', label: 'Stream Deck XL', cols: 8, rows: 4 },
+  // Espejo de daemon/src/devices.ts (lib 7.9.0 DEVICE_MODEL_INFO):
+  // + 4×2 con 4 diales, + XL 9×4 con 6, Studio bloque 16×2, Galleon 3×4.
+  { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2 },
+  { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4 },
+  { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2 },
+  { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4 },
 ]
 
 export const DEFAULT_DECK_MODEL = 'mk2'
@@ -259,7 +265,12 @@ export function firstCompatibleRoot(
 export interface HwStatus {
   connected: boolean
   grid: { cols: number; rows: number } | null
+  /** Modelo BunDeck resuelto por el daemon (modelInfo real > guess). */
   modelGuess: string | null
+  /** DeviceModelId crudo de la librería Elgato, o null sin modelInfo. */
+  modelId?: string | null
+  numEncoders?: number
+  numLcdSegments?: number
 }
 
 /** Locked screen snapshot entry (phantom-page cleanup on forget). */
@@ -341,6 +352,9 @@ export function useDevices(apiBase: () => string) {
         connected: !!st.isConnected,
         grid: st.grid ?? null,
         modelGuess: st.modelGuess ?? null,
+        modelId: st.modelId ?? null,
+        numEncoders: typeof st.numEncoders === 'number' ? st.numEncoders : 0,
+        numLcdSegments: typeof st.numLcdSegments === 'number' ? st.numLcdSegments : 0,
       }
     } catch {
       hwStatus.value = { connected: false, grid: null, modelGuess: null }

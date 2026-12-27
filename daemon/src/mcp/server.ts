@@ -3023,14 +3023,19 @@ async function callTool(name: string, args: any, ctx: McpContext) {
     case 'get_streamdeck_status': {
       try {
         const { streamDeckDriver } = await import('../hw-driver/streamdeck-driver');
-        const { guessDeckModel } = await import('../devices');
+        const { resolveLiveDeckModelId } = await import('../devices');
         const grid = streamDeckDriver.getGridGeometry();
+        const libModelId = streamDeckDriver.getModelId?.() ?? null;
         return {
           isConnected: streamDeckDriver.isConnected(),
           connectedDevice: streamDeckDriver.getConnectedDevice?.() ?? null,
           keyCount: streamDeckDriver.getKeyCount?.() ?? null,
           grid: grid ?? null,
-          modelGuess: guessDeckModel(grid),
+          // Resuelto: modelInfo real (mapeado) > guess por rejilla.
+          modelGuess: resolveLiveDeckModelId(libModelId, grid),
+          modelId: libModelId,
+          numEncoders: streamDeckDriver.getNumEncoders?.() ?? 0,
+          numLcdSegments: streamDeckDriver.getNumLcdSegments?.() ?? 0,
         };
       } catch (e) {
         return { isConnected: false, grid: null, modelGuess: null, note: 'driver no disponible' };

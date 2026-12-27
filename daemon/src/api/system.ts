@@ -879,7 +879,19 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   if (path === '/api/v1/devices/streamdeck/status') {
     if (method === 'GET') {
       const grid = streamDeckDriver.getGridGeometry();
-      const { guessDeckModel } = await import('../devices');
+      const { resolveLiveDeckModelId } = await import('../devices');
+      // Identidad real de la librería (modelInfo.id 7.9) si existe; si
+      // no, el modelo resuelto cae al guess por rejilla. `modelGuess` se
+      // mantiene por compatibilidad pero ya resuelto (lib > guess): un
+      // + 4×2 con modelInfo reporta 'plus', no 'neo'.
+      const libModelId = (() => {
+        try {
+          return streamDeckDriver.getModelId?.() ?? null;
+        } catch {
+          return null;
+        }
+      })();
+      const liveModel = resolveLiveDeckModelId(libModelId, grid);
       // Si ya tenemos el HID abierto, la app oficial no puede tenerlo:
       // se omite el scan de procesos (spawn de powershell, ~0.5-2 s) y el
       // listado HID. Solo se busca conflicto cuando NO estamos conectados.
@@ -911,7 +923,25 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         connectedDevice: streamDeckDriver.getConnectedDevice(),
         keyCount: streamDeckDriver.getKeyCount(),
         grid,
-        modelGuess: guessDeckModel(grid),
+        // Modelo BunDeck resuelto (lib modelInfo mapeado > guess).
+        modelGuess: liveModel,
+        // Id crudo de la librería (DeviceModelId 7.9) o null sin HW/sin
+        // modelInfo. numEncoders/numLcdSegments: 0 si el modelo no tiene.
+        modelId: libModelId,
+        numEncoders: (() => {
+          try {
+            return streamDeckDriver.getNumEncoders?.() ?? 0;
+          } catch {
+            return 0;
+          }
+        })(),
+        numLcdSegments: (() => {
+          try {
+            return streamDeckDriver.getNumLcdSegments?.() ?? 0;
+          } catch {
+            return 0;
+          }
+        })(),
         // Estado del binding nativo: distingue "sin hardware" (binding OK,
         // lista vacía) de "sin soporte" (hid/ ausente o error USB).
         hid: getHidSupportStatus(),

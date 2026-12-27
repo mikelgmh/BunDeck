@@ -26,12 +26,29 @@ export function isGenericScreenKind(kind: unknown): boolean {
 }
 export type PageLayout = 'classic' | 'gridstack';
 
-/** Modelos físicos conocidos (tamaño fijo en teclas: cols × rows). */
+/**
+ * Modelos físicos conocidos (tamaño fijo en teclas: cols × rows).
+ * `encoders`/`lcdSegments`/`vid`/`pid` son opcionales para no romper los
+ * presets antiguos; en los modelos con diales salen de
+ * `DEVICE_MODEL_INFO` de `@elgato-stream-deck/core` 7.9.0 (verificado en
+ * el paquete instalado: `usb` + `controls` runtime, no solo tipos).
+ * `cols`×`rows` es el bloque de botones LCD (para Studio las teclas
+ * ocupan columnas 1..16 tras un encoder; para Galleon filas 2..5 bajo
+ * tira+encoders: el bloque útil es 16×2 y 3×4 respectivamente).
+ */
 export interface DeckModel {
   id: string;
   label: string;
   cols: number;
   rows: number;
+  /** Nº de encoders/diales físicos (0 = sin diales). */
+  encoders?: number;
+  /** Nº de segmentos LCD/tiras táctiles físicas. */
+  lcdSegments?: number;
+  /** VID USB (de `DEVICE_MODEL_INFO[id].usb[0]` de la lib). */
+  vid?: number | null;
+  /** PID USB (de `DEVICE_MODEL_INFO[id].usb[0]` de la lib). */
+  pid?: number | null;
 }
 
 export const DECK_MODELS: DeckModel[] = [
@@ -39,6 +56,18 @@ export const DECK_MODELS: DeckModel[] = [
   { id: 'mk2', label: 'Stream Deck MK.2', cols: 5, rows: 3 },
   { id: 'neo', label: 'Stream Deck Neo', cols: 4, rows: 2 },
   { id: 'xl', label: 'Stream Deck XL', cols: 8, rows: 4 },
+  // + : 8 botones 4×2 (120px), 4 encoders, tira 800×100. VID 0x0FD9 PID 0x0084.
+  { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2, encoders: 4, lcdSegments: 1, vid: 0x0fd9, pid: 0x0084 },
+  // + XL: 36 botones 9×4 (112px), 6 encoders, tira 1200×100. VID 0x0FD9 PID 0x00C6.
+  { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4, encoders: 6, lcdSegments: 1, vid: 0x0fd9, pid: 0x00c6 },
+  // Studio: 32 botones en bloque 16×2 (144×112 px, NO cuadrados: el
+  // pipeline de pintado actual es cuadrado — detección sí, pintado HW
+  // pendiente de soporte rectangular; ver PR). 2 encoders, sin tira.
+  { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2, encoders: 2, lcdSegments: 0, vid: 0x0fd9, pid: 0x00aa },
+  // Galleon K100 SD: 12 botones en bloque 3×4 (160px), 2 encoders,
+  // pantalla 720×384. VID Corsair 0x1B1C, PID 0x2B18 (match lib con
+  // hidUsage/hidInterface; aquí solo identificación).
+  { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4, encoders: 2, lcdSegments: 1, vid: 0x1b1c, pid: 0x2b18 },
 ];
 
 export const DEFAULT_DECK_MODEL = 'mk2';
@@ -466,10 +495,70 @@ export function checkPageCompatibility(
 /**
  * Adivina el modelo DPRE a partir de una geometría detectada
  * (p. ej. la que expone `getGridGeometry()` del driver).
+ * OJO: es solo un fallback sin identidad real. + y Neo comparten 4×2:
+ * sin `modelInfo` el primero que matchea el catálogo es `neo`, así que
+ * un + sin modelInfo se etiquetaría Neo (por eso el camino vivo prefiere
+ * el id de la librería, ver `resolveLiveDeckModelId`).
  */
 export function guessDeckModel(grid: { cols: number; rows: number } | null | undefined): string | null {
   if (!grid) return null;
   return DECK_MODELS.find((m) => m.cols === grid.cols && m.rows === grid.rows)?.id ?? null;
+}
+
+/**
+ * Traduce el `DeviceModelId` de `@elgato-stream-deck/core` 7.9.0
+ * (`streamDeck.modelInfo.id`, p. ej. `'original-mk2'`, `'plus-xl'`,
+ * `'galleon-k100'`) al id de catálogo BunDeck (`'mk2'`, `'plus-xl'`, …).
+ * Los módulos 6/15/32 comparten rejilla con mini/mk2/xl y se mapean a
+ * esos presets. Devuelve null para ids sin preset (pedal, network-dock…)
+ * o entradas no string/vacías.
+ */
+export function deckModelIdFromLibModelId(libModelId: unknown): string | null {
+  if (typeof libModelId !== 'string' || !libModelId) return null;
+  switch (libModelId) {
+    case 'mini':
+    case '6-module':
+      return 'mini';
+    case 'original':
+    case 'originalv2':
+    case 'original-mk2':
+    case 'original-mk2-scissor':
+    case '15-module':
+    case '15-module-scissor':
+      return 'mk2';
+    case 'xl':
+    case '32-module':
+      return 'xl';
+    case 'neo':
+      return 'neo';
+    case 'plus':
+      return 'plus';
+    case 'plus-xl':
+      return 'plus-xl';
+    case 'studio':
+      return 'studio';
+    case 'galleon-k100':
+      return 'galleon-k100';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Modelo BunDeck del hardware vivo: si la librería reporta
+ * `modelInfo.id` manda ese (mapeado); `guessDeckModel` SOLO se usa
+ * como fallback cuando no hay id de librería. Con id presente pero sin
+ * preset el resultado es null (no inventar por rejilla: un futuro
+ * modelo 4×2 con diales no debe etiquetarse Neo).
+ */
+export function resolveLiveDeckModelId(
+  libModelId: unknown,
+  grid: { cols: number; rows: number } | null | undefined,
+): string | null {
+  if (typeof libModelId === 'string' && libModelId) {
+    return deckModelIdFromLibModelId(libModelId);
+  }
+  return guessDeckModel(grid);
 }
 
 /** ¿Es este deviceId la sesión del hardware físico? */
