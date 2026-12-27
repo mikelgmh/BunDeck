@@ -327,6 +327,7 @@
         :has-touch-strip="hasTouchStrip"
         :encoder-labels="encoderLabels"
         @encoder-click="selectEncoder"
+        @encoder-rotate="onEncoderRotate"
         @button-click="(pos) => selectButton(pos)"
         @button-execute="(pos) => onExecute(pos)"
         @button-long-press="(pos) => engine.execKey(pos, 'long')"
@@ -1141,6 +1142,29 @@ const onEncoderUpdate = (data: EncoderDataShape) => {
     void saveEncoderData().catch((e) => bdShowToast(String((e as Error)?.message ?? e)))
   }, 400)
 }
+/** Plate dial drag rotation (item 250): same POST /encoders/press
+ *  path as the HW driver and the encoder Test button, signed
+ *  tick batches from the drag accumulator. Best-effort (a failed
+ *  rotation never blocks the board). */
+const onEncoderRotate = (index: number, ticks: number) => {
+  if (!currentPage.value || ticks === 0) return
+  void apiRequest('/encoders/press', {
+    method: 'POST',
+    body: JSON.stringify({
+      pageId: currentPage.value.id,
+      encoderIndex: index,
+      trigger: ticks > 0 ? 'cw' : 'ccw',
+      context: {
+        ticks,
+        pressed: false,
+        source: 'web',
+        deviceId: deviceId.value,
+        profileId: currentProfile.value?.id,
+      },
+    }),
+  }).catch(() => {})
+}
+
 /** Test a dial gesture ONCE, via the driver path (after saving). */
 const onTestEncoder = async (key: EncoderTabKey) => {
   if (selectedEncoder.value === null || !currentPage.value) return

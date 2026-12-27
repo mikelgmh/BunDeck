@@ -120,9 +120,9 @@ const WHEEL_RIDGE_COLORS: [u32; 3] = [0x4a4a58, 0x1d1d25, 0x30303b];
 const WHEEL_RIDGE_WIDTHS: [f32; 3] = [4.0, 3.0, 2.0];
 /// Ridge texture period (sum of the ridge widths; pure helpers below).
 pub const WHEEL_RIDGE_PERIOD_PX: f32 = 9.0;
-/// Texture travel per encoder tick (example: `set(..., n*6)` / default
-/// `sign*6` on wheel and keys).
-pub const WHEEL_TURN_PER_TICK_PX: f32 = 6.0;
+/// (Texture travel is continuous from the pointer delta itself —
+/// wheel lines/pixels and horizontal drag each accumulate turn
+/// directly; see TURN_PER_LINE_PX / DRAG_PX_PER_TICK.)
 
 /// Sets an exact corner radius in px (the named `rounded_*` steps
 /// are rem-based and ignore the UI scale; the plate tokens are px
@@ -860,8 +860,6 @@ pub struct DialGrab {
     pub idx: u32,
     /// Unscaled window-local press position.
     pub down_pos: (f32, f32),
-    /// Unscaled window-local angle at press time.
-    pub down_angle: f64,
     /// True once the press converted into an active rotation drag.
     pub rotating: bool,
 }
@@ -1380,79 +1378,40 @@ impl WheelTicks {
     }
 }
 
-/// Degrees of circular drag around the dial centre that complete one tick.
-pub const DEGREES_PER_TICK: f64 = 30.0;
+/// Horizontal drag distance (logical px) that completes one tick
+/// (item 250). The owner's example drags horizontally: 4px of
+/// pointer travel per value step with the texture following the
+/// pointer 1:1. BunDeck ticks are coarser than example value
+/// steps, so 16px/tick reads as a deliberate detent (~7 ticks
+/// across the 120px card) while the texture itself moves
+/// continuously with every pixel of pointer travel.
+pub const DRAG_PX_PER_TICK: f32 = 16.0;
 
-/// Angle (degrees) of a point around a centre. Screen coordinates have y
-/// pointing down, so a clockwise drag yields increasing angles: positive
-/// accumulated degrees = clockwise = cw (+ ticks).
-pub fn dial_angle_deg(center: (f32, f32), pos: (f32, f32)) -> f64 {
-    (pos.1 as f64 - center.1 as f64).atan2(pos.0 as f64 - center.0 as f64).to_degrees()
-}
-
-/// Shortest signed delta from `from_deg` to `to_deg` in (-180, 180]
-/// (pure; continuous drag tracking across the ±180 seam).
-pub fn angle_delta_deg(from_deg: f64, to_deg: f64) -> f64 {
-    let mut d = to_deg - from_deg;
-    while d > 180.0 {
-        d -= 360.0;
-    }
-    while d <= -180.0 {
-        d += 360.0;
-    }
-    d
-}
-
-/// Texture travel for a continuous drag rotation (pure): the wheel
-/// texture follows the pointer angle continuously (6px per 30°
-/// sector, the same rate at which ticks are emitted), instead of
-/// jumping only when a sector completes.
-pub fn turn_delta_for_angle(deg: f64) -> f32 {
-    (deg * (WHEEL_TURN_PER_TICK_PX as f64 / DEGREES_PER_TICK)) as f32
-}
-
-/// Per-dial circular-drag accumulator (~30 accumulated degrees = 1 tick).
+/// Per-dial horizontal-drag accumulator (pure). `move_by` returns
+/// the signed ticks completed and the texture travel for this
+/// move; the fractional carry persists across moves and drags
+/// (never lost between gestures, never double-counted with the
+/// wheel accumulator, which is separate).
 #[derive(Clone, Copy, Debug, Default)]
-pub struct DialDragTracker {
-    last_angle_deg: Option<f64>,
-    accum_deg: f64,
+pub struct DialHorizTracker {
+    carry_px: f32,
 }
 
-impl DialDragTracker {
+impl DialHorizTracker {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn begin(&mut self, angle_deg: f64) {
-        self.last_angle_deg = Some(angle_deg);
-        self.accum_deg = 0.0;
-    }
-
-    /// Feeds a new pointer angle; returns the signed ticks completed by
-    /// this move (0 when the accumulated rotation has not reached a tick).
-    pub fn move_to(&mut self, angle_deg: f64) -> i32 {
-        let Some(last) = self.last_angle_deg else { return 0 };
-        if !angle_deg.is_finite() {
-            return 0;
+    /// Feeds one horizontal pointer delta (px, + = right = cw).
+    /// Returns (ticks completed, texture travel = the same delta).
+    pub fn move_by(&mut self, dx: f32) -> (i32, f32) {
+        if !dx.is_finite() {
+            return (0, 0.0);
         }
-        // Shortest-path delta in (-180, 180].
-        let mut delta = angle_deg - last;
-        while delta > 180.0 {
-            delta -= 360.0;
-        }
-        while delta <= -180.0 {
-            delta += 360.0;
-        }
-        self.last_angle_deg = Some(angle_deg);
-        self.accum_deg += delta;
-        let whole = (self.accum_deg / DEGREES_PER_TICK).trunc();
-        self.accum_deg -= whole * DEGREES_PER_TICK;
-        whole as i32
-    }
-
-    pub fn end(&mut self) {
-        self.last_angle_deg = None;
-        self.accum_deg = 0.0;
+        self.carry_px += dx;
+        let whole = (self.carry_px / DRAG_PX_PER_TICK).trunc();
+        self.carry_px -= whole * DRAG_PX_PER_TICK;
+        (whole as i32, dx)
     }
 }
 
@@ -2056,7 +2015,11 @@ struct VirtualDeck {
     /// per-tick jumps).
     dial_turn: [f32; PLUS_NUM_ENCODERS as usize],
     /// Last drag pointer angle (deg) for continuous texture travel.
-    dial_drag_last_angle: Option<f64>,
+    /// Last horizontal drag pointer x (unscaled logical px).
+    dial_drag_last_x: Option<f32>,
+    /// Per-dial horizontal drag accumulators (carry persists
+    /// across drags, like the wheel carry).
+    dial_drag_trackers: [DialHorizTracker; PLUS_NUM_ENCODERS as usize],
     /// Centre-press candidate (item 248): a press started on the
     /// dial centre arms the push tracker immediately (touch-start /
     /// long press as before), but moving past the grab threshold
@@ -2065,7 +2028,8 @@ struct VirtualDeck {
     dial_grab: Option<DialGrab>,
     /// Cached wheel textures per dial: (quantized offset, w, h, image).
     dial_wheel_tex: [Option<(i32, u32, u32, std::sync::Arc<RenderImage>)>; PLUS_NUM_ENCODERS as usize],
-    dial_drag: Option<(u32, DialDragTracker)>,
+    /// Active rotation drag's dial index (item 250: horizontal).
+    dial_drag: Option<u32>,
     dial_center_down: Option<u32>,
     strip_tracker: StripGestureTracker,
     tracker: PressTracker,
@@ -2123,7 +2087,8 @@ impl VirtualDeck {
             strip_images: HashMap::new(),
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
             dial_turn: [0.0; PLUS_NUM_ENCODERS as usize],
-            dial_drag_last_angle: None,
+            dial_drag_last_x: None,
+            dial_drag_trackers: std::array::from_fn(|_| DialHorizTracker::new()),
             dial_grab: None,
             dial_wheel_tex: std::array::from_fn(|_| None),
             dial_drag: None,
@@ -2306,7 +2271,7 @@ impl VirtualDeck {
                     self.pressed_key = None;
                     self.dial_center_down = None;
                     self.dial_drag = None;
-        self.dial_drag_last_angle = None;
+        self.dial_drag_last_x = None;
         self.dial_grab = None;
                     self.strip_tracker.cancel();
                 }
@@ -2446,7 +2411,7 @@ impl VirtualDeck {
         self.strip_images.clear();
         self.strip_tracker.cancel();
         self.dial_drag = None;
-        self.dial_drag_last_angle = None;
+        self.dial_drag_last_x = None;
         self.dial_grab = None;
         self.dial_center_down = None;
         for idx in 0..PLUS_NUM_ENCODERS {
@@ -2594,24 +2559,19 @@ impl VirtualDeck {
                 self.dial_center_down = Some(idx);
                 let events = self.tracker.down(DIAL_TRACKER_BASE + idx, self.now_ms());
                 self.execute_events(events);
-                // Item 248: the press stays a push candidate, but
-                // dragging from here converts to rotation (below)
-                // instead of never rotating from the centre.
-                let center = plus_dial_center(idx);
+                // Item 248/250: the press stays a push candidate,
+                // but dragging from here converts to horizontal
+                // rotation (below) instead of never rotating.
                 self.dial_grab = Some(DialGrab {
                     idx,
                     down_pos: (x, y),
-                    down_angle: dial_angle_deg(center, (x, y)),
                     rotating: false,
                 });
             }
             Some(DialZone::Ring(idx)) => {
-                let center = plus_dial_center(idx);
-                let angle = dial_angle_deg(center, (x, y));
-                let mut t = DialDragTracker::new();
-                t.begin(angle);
-                self.dial_drag_last_angle = Some(angle);
-                self.dial_drag = Some((idx, t));
+                // Ring grabs rotate immediately (horizontal model).
+                self.dial_drag_last_x = Some(x);
+                self.dial_drag = Some(idx);
             }
             None => {}
         }
@@ -2632,54 +2592,51 @@ impl VirtualDeck {
     /// and positions are idempotent under duplicate delivery).
     fn on_pointer_move(&mut self, x: f32, y: f32) {
         let (x, y) = self.cfg.unscale(x, y);
-        // Item 248: a centre press dragged past the grab threshold
-        // converts into a rotation drag (discarding the push
-        // resolution; a deferred short is cancelled by forget).
+        let mut pending: Option<(u32, i32)> = None;
+        // Item 248/250: a centre press dragged past the grab
+        // threshold converts into a horizontal rotation drag
+        // (discarding the push resolution; a deferred short is
+        // cancelled by forget). Travel counts from the press
+        // point, so the texture follows the pointer from the grab.
         if self.dial_drag.is_none() {
             if let Some(grab) = self.dial_grab.as_ref() {
                 if !grab.rotating && grab_should_rotate(grab.down_pos, (x, y)) {
                     let idx = grab.idx;
-                    let center = plus_dial_center(idx);
-                    let angle = dial_angle_deg(center, (x, y));
-                    // Travel includes the swing from the press point
-                    // to here (the texture follows the pointer from
-                    // the grab, not from the conversion instant).
-                    let press_delta = turn_delta_for_angle(angle_delta_deg(grab.down_angle, angle));
+                    let dx_total = x - grab.down_pos.0;
+                    let (ticks, travel) = self.dial_drag_trackers[idx as usize].move_by(dx_total);
                     if let Some(turn) = self.dial_turn.get_mut(idx as usize) {
-                        *turn += press_delta;
+                        *turn += travel;
+                    }
+                    if ticks != 0 {
+                        pending = Some((idx, ticks));
                     }
                     let _discarded = self.tracker.up(DIAL_TRACKER_BASE + idx, self.now_ms());
                     self.tracker.forget(DIAL_TRACKER_BASE + idx);
                     if self.dial_center_down == Some(idx) {
                         self.dial_center_down = None;
                     }
-                    let mut t = DialDragTracker::new();
-                    t.begin(angle);
-                    self.dial_drag_last_angle = Some(angle);
-                    self.dial_drag = Some((idx, t));
+                    self.dial_drag_last_x = Some(x);
+                    self.dial_drag = Some(idx);
                     if let Some(g) = self.dial_grab.as_mut() {
                         g.rotating = true;
                     }
                 }
             }
         }
-        let mut pending: Option<(u32, i32)> = None;
-        if let Some((idx, tracker)) = self.dial_drag.as_mut() {
-            let center = plus_dial_center(*idx);
-            let angle = dial_angle_deg(center, (x, y));
-            // Texture follows the angle continuously (item 247);
-            // duplicate delivery of the same move yields delta 0.
-            if let Some(prev) = self.dial_drag_last_angle {
-                let delta = turn_delta_for_angle(angle_delta_deg(prev, angle));
-                if let Some(turn) = self.dial_turn.get_mut(*idx as usize) {
-                    *turn += delta;
+        if let Some(idx) = self.dial_drag {
+            // Horizontal model (item 250, the owner's example):
+            // texture travel = pointer dx 1:1, ticks per 16px
+            // accumulated. Duplicate delivery yields dx 0.
+            if let Some(last) = self.dial_drag_last_x {
+                let (ticks, travel) = self.dial_drag_trackers[idx as usize].move_by(x - last);
+                if let Some(turn) = self.dial_turn.get_mut(idx as usize) {
+                    *turn += travel;
+                }
+                if ticks != 0 {
+                    pending = Some((idx, ticks));
                 }
             }
-            self.dial_drag_last_angle = Some(angle);
-            let ticks = tracker.move_to(angle);
-            if ticks != 0 {
-                pending = Some((*idx, ticks));
-            }
+            self.dial_drag_last_x = Some(x);
         }
         if let Some((idx, ticks)) = pending {
             self.execute_dial_ticks(idx, ticks);
@@ -2699,9 +2656,8 @@ impl VirtualDeck {
                 self.dial_grab = None;
             }
         }
-        if let Some((_, mut tracker)) = self.dial_drag.take() {
-            tracker.end();
-            self.dial_drag_last_angle = None;
+        if self.dial_drag.take().is_some() {
+            self.dial_drag_last_x = None;
             self.dial_grab = None;
         }
         if self.strip_tracker.is_active() {
@@ -3886,46 +3842,45 @@ mod tests {
     }
 
     #[test]
-    fn circular_drag_one_tick_per_30_degrees_with_carry_and_wrap() {
-        let mut d = DialDragTracker::new();
-        d.begin(0.0);
-        assert_eq!(d.move_to(15.0), 0);
-        assert_eq!(d.move_to(30.0), 1, "~30 accumulated degrees = 1 tick cw");
-        assert_eq!(d.move_to(75.0), 1, "+45 degrees: 1 tick, 15 carried");
-        assert_eq!(d.move_to(60.0), 0, "-15 degrees cancels the carry");
-        assert_eq!(d.move_to(20.0), -1, "-40 degrees = 1 tick ccw");
-        d.end();
-        assert_eq!(d.move_to(29.0), 0, "after end, moves are inert");
-        // Wrap-around at +/-180 takes the shortest path.
-        let mut w = DialDragTracker::new();
-        w.begin(170.0);
-        assert_eq!(w.move_to(-170.0), 0, "+20 degrees across the wrap");
-        assert_eq!(w.move_to(-140.0), 1, "another +30 = 1 tick");
-        // Screen-space angle: clockwise (downward on the right) is positive.
-        assert!((dial_angle_deg((100.0, 100.0), (150.0, 100.0))).abs() < 0.01);
-        assert!((dial_angle_deg((100.0, 100.0), (100.0, 150.0)) - 90.0).abs() < 0.01);
+    fn horizontal_drag_ticks_carry_and_sign() {
+        // Item 250 model: 16px of horizontal travel = 1 tick,
+        // texture travel = the same delta (1:1 with the pointer).
+        let mut d = DialHorizTracker::new();
+        assert_eq!(d.move_by(8.0), (0, 8.0), "sub-tick: texture moves, no execution yet");
+        assert_eq!(d.move_by(8.0), (1, 8.0), "16px accumulated = 1 tick cw");
+        assert_eq!(d.move_by(40.0), (2, 40.0), "40px = 2 ticks, 8 carried");
+        assert_eq!(d.move_by(-8.0), (0, -8.0), "reversal cancels the carry first");
+        assert_eq!(d.move_by(-40.0), (-2, -40.0), "signed accumulation across zero");
+        assert_eq!(d.move_by(f32::NAN), (0, 0.0), "non-finite deltas are inert");
+        // A full 120px card-width drag: 7 ticks, 8px carried into
+        // the next gesture (carry is never reset by the tracker).
+        let mut w = DialHorizTracker::new();
+        let mut total_ticks = 0;
+        let mut total_turn = 0.0f32;
+        for _ in 0..10 {
+            let (t, turn) = w.move_by(12.0);
+            total_ticks += t;
+            total_turn += turn;
+        }
+        assert_eq!(total_ticks, 7);
+        assert_eq!(total_turn, 120.0);
+        assert_eq!(w.move_by(8.0).0, 1, "carried 8px + 8px completes another tick next gesture");
     }
 
     #[test]
     fn continuous_drag_angle_and_texture_pixels() {
-        // Shortest-path deltas across the seam.
-        assert_eq!(angle_delta_deg(170.0, -170.0), 20.0);
-        assert_eq!(angle_delta_deg(-170.0, 170.0), -20.0);
-        assert_eq!(angle_delta_deg(10.0, 10.0), 0.0);
-        assert_eq!(angle_delta_deg(0.0, 180.0), 180.0);
-        // Continuous texture travel: 30 degrees (one tick sector)
-        // = 6px, and sub-sector motion already moves the texture.
-        assert_eq!(turn_delta_for_angle(30.0), 6.0);
-        assert_eq!(turn_delta_for_angle(15.0), 3.0, "half a sector already shifts 3px (no puntito)");
-        assert_eq!(turn_delta_for_angle(-30.0), -6.0);
-        // A simulated 45-degree drag in small steps accumulates the
-        // same travel as one jump (continuous sum is path-exact).
-        let steps = [0.0, 5.0, 12.0, 20.0, 31.0, 45.0];
+        // Horizontal drag travel is path-exact: small steps sum to
+        // the same texture travel as one jump, in both directions.
+        let mut d = DialHorizTracker::new();
         let mut total = 0.0f32;
-        for w in steps.windows(2) {
-            total += turn_delta_for_angle(angle_delta_deg(w[0], w[1]));
+        let mut ticks = 0i32;
+        for dx in [3.0f32, 4.0, 8.0, 11.0, 14.0, 8.0] {
+            let (t, turn) = d.move_by(dx);
+            ticks += t;
+            total += turn;
         }
-        assert_eq!(total, 9.0);
+        assert_eq!(total, 48.0);
+        assert_eq!(ticks, 3, "48px = 3 ticks at 16px/tick");
         // Texture pixels: ridge pattern by offset, edge darkening.
         let (r, g, b) = wheel_texture_pixel(55, 110, 0);
         assert_eq!((r, g, b), (0x4a, 0x4a, 0x58), "centre of a light ridge at full factor");

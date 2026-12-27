@@ -239,11 +239,16 @@
             :aria-label="encoderLabel(i - 1) ? `${encoderLabel(i - 1)} — ${t('bd.encoderDial')} ${i}` : `${t('bd.encoderDial')} ${i}`"
             :data-cy="`bd-dial-${i - 1}`"
             @click="onDialClick(i - 1)"
+            @pointerdown="onDialPointerDown($event, i - 1)"
+            @pointermove="onDialPointerMove($event, i - 1)"
+            @pointerup="onDialPointerUp($event, i - 1)"
+            @pointercancel="onDialPointerUp($event, i - 1)"
           >
             <!-- Knurled wheel per the owner's dial example
                  (deck-con-dials.html): names/values live on the
-                 strip segments above, the dial itself is the wheel. -->
-            <span class="bd-wheel" aria-hidden="true"></span>
+                 strip segments above, the dial itself is the wheel.
+                 Horizontal drags shift the ridge layer 1:1 (item 250). -->
+            <span class="bd-wheel" :style="{ backgroundPosition: `0 0, ${dialTurn[i - 1] ?? 0}px 0` }" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -557,6 +562,8 @@ interface Emits {
   (e: 'manage-devices'): void
   /** Select a dial in edit mode (the inspector switches to dial mode). */
   (e: 'encoder-click', index: number): void
+  /** Horizontal dial drag rotation, signed ticks (item 250). */
+  (e: 'encoder-rotate', index: number, ticks: number): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -1496,8 +1503,56 @@ const keyAriaLabel = (position: number) => {
 
 /** Click on a dial: select only in edit mode (in use the dial is visual). */
 const onDialClick = (index: number) => {
+  // A drag that converted this press already rotated the dial:
+  // the trailing click must not also select (item 250).
+  if (dialDragMoved.value) {
+    dialDragMoved.value = false
+    return
+  }
   if (props.mode !== 'edit' || props.kiosk) return
   emit('encoder-click', index)
+}
+
+/**
+ * Horizontal dial drag (item 250, owner example model): pointer
+ * capture on the whole card, texture follows the pointer 1:1
+ * while dragging, ticks emit per 16px accumulated with the
+ * fractional carry kept per dial across gestures. A press that
+ * never passes the 6px threshold stays a plain click (select).
+ * The plate previously had no dial drag handler at all.
+ */
+const DIAL_DRAG_PX_PER_TICK = 16
+const DIAL_DRAG_THRESHOLD_PX = 6
+const dialDrag = ref<null | { idx: number; startX: number; lastX: number; moved: boolean }>(null)
+const dialTurn = ref<Record<number, number>>({})
+const dialCarry = ref<Record<number, number>>({})
+const dialDragMoved = ref(false)
+
+const onDialPointerDown = (e: PointerEvent, idx: number) => {
+  dialDrag.value = { idx, startX: e.clientX, lastX: e.clientX, moved: false }
+  try {
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  } catch { /* capture is best-effort (jsdom/tests) */ }
+}
+const onDialPointerMove = (e: PointerEvent, idx: number) => {
+  const d = dialDrag.value
+  if (!d || d.idx !== idx) return
+  if (!d.moved && Math.abs(e.clientX - d.startX) <= DIAL_DRAG_THRESHOLD_PX) return
+  d.moved = true
+  dialDragMoved.value = true
+  const dx = e.clientX - d.lastX
+  d.lastX = e.clientX
+  dialTurn.value[idx] = (dialTurn.value[idx] ?? 0) + dx
+  let carry = (dialCarry.value[idx] ?? 0) + dx
+  const ticks = Math.trunc(carry / DIAL_DRAG_PX_PER_TICK)
+  if (ticks !== 0) {
+    carry -= ticks * DIAL_DRAG_PX_PER_TICK
+    emit('encoder-rotate', idx, ticks)
+  }
+  dialCarry.value[idx] = carry
+}
+const onDialPointerUp = (_e: PointerEvent, idx: number) => {
+  if (dialDrag.value?.idx === idx) dialDrag.value = null
 }
 const encoderLabel = (index: number): string => props.encoderLabels?.[index] ?? ''
 
