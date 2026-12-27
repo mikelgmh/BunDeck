@@ -146,7 +146,6 @@
         "permFix": "Needs fixing",
         "permPending": "Pending",
         "permHint": "Permission {area}: {status}.",
-        "permHelp": "If any permission is not OK, follow the system instructions for BunDeck (Linux: udev rules; macOS: allow Input in Privacy; Windows: run as administrator) and press Refresh.",
         "unassignedToast": "Notify unassigned key",
         "unassignedToastHint": "When you press a key on a dedicated keypad that opens nothing yet, show a notice to assign it right away. Your main keyboard keeps typing as usual: only already-mapped keys are intercepted.",
         "unassignedFound": "Key {code} is unassigned: press the notice button to assign it now.",

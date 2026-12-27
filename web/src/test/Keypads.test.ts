@@ -614,7 +614,6 @@ describe('i18n keypad (es+en)', () => {
     'keypad.permFix',
     'keypad.permPending',
     'keypad.permHint',
-    'keypad.permHelp',
     'keypad.unassignedToast',
     'keypad.unassignedToastHint',
     'keypad.unassignedFound',
