@@ -25,6 +25,7 @@ mod strings;
 mod tray;
 pub mod updater;
 mod update_notify;
+mod virtual_deck_supervisor;
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -618,11 +619,29 @@ fn handle_tray_event(ev: tray::TrayEvent) {
             open_dashboard();
         }
         tray::TrayEvent::Quit => {
+            // Stop supervised Virtual Decks too: no orphan windows
+            // outlive the launcher (item 241 supervisor).
+            virtual_deck_supervisor::stop_all();
             if monitor::shutdown_daemon() {
                 persist_update_log("Apagado solicitado desde Salir.");
             }
             // The icon is cleaned by whoever manages the tray (main); here exiting suffices.
             std::process::exit(0);
+        }
+        // Virtual Deck submenu (item 241): show spawns the process and
+        // keeps it shown across polls; hide/stop terminates it (hide ==
+        // stop by design: the binary has no hidden-window mode).
+        tray::TrayEvent::VirtualDeckShow(id) => {
+            virtual_deck_supervisor::set_shown(&id, true);
+        }
+        tray::TrayEvent::VirtualDeckHide(id) => {
+            virtual_deck_supervisor::set_shown(&id, false);
+        }
+        tray::TrayEvent::VirtualDeckToggleTop(id) => {
+            virtual_deck_supervisor::toggle_always_on_top(&id);
+        }
+        tray::TrayEvent::VirtualDeckStop(id) => {
+            virtual_deck_supervisor::stop_one(&id);
         }
     }
 }
@@ -661,6 +680,12 @@ fn background_loop() {
             last_autostart = Instant::now();
             autostart::sync_from_daemon();
         }
+
+        // 1b) Virtual Deck supervision (item 241): reconcile process
+        // spawn/stop against the daemon definitions every lap (~5 s):
+        // autostart decks come up with the launcher, paused/deleted
+        // ones are reaped, web "Probar" requests spawn on demand.
+        virtual_deck_supervisor::poll_from_daemon();
 
         // 2) Daemon watch: when it must run and fell (and no apply is under
         //    way explaining the fall), respawn. When the API answers but with a
