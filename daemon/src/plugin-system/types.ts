@@ -39,6 +39,13 @@ export interface PluginActionV2 {
   name: string;
   description?: string;
   icon?: string;
+  /**
+   * Declared Elgato controllers for imported actions (`['Keypad']`,
+   * `['Encoder']`, or both). Absent on native actions = offered on every
+   * surface; the palette and the Elgato shim use it to keep Encoder-only
+   * actions out of key lists (and vice versa).
+   */
+  controllers?: string[];
   schema?: PluginActionSchema;
   // For dynamic actions (pc-vitals) that poll
   dynamic?: boolean;

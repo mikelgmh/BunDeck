@@ -103,6 +103,10 @@ export interface ElgatoActionReport {
   id: string; // suffix convertible to our action id
   name: string;
   keypad: boolean;
+  /** Declares the Encoder controller (dial action). */
+  encoder: boolean;
+  /** Normalized declared controllers (`['Keypad']` when omitted, per Elgato). */
+  controllers: string[];
   status: 'ok' | 'skip';
   reason?: string;
 }
@@ -171,22 +175,29 @@ export function analyzeElgatoManifest(manifest: any): ElgatoReport {
   const controllers = new Set<string>();
   if (Array.isArray(Actions)) {
     for (const a of Actions) {
-      const ctrls = Array.isArray(a.Controllers) ? a.Controllers : [];
-      ctrls.forEach((c) => controllers.add(c));
+      const ctrls = (Array.isArray(a.Controllers) ? a.Controllers : [])
+        .filter((c: any) => typeof c === 'string' && c.length > 0);
+      ctrls.forEach((c: string) => controllers.add(c));
+      // BunDeck has encoder flows (cw/ccw/push/strip) since the dial
+      // phases, so Encoder actions are importable like Keypad ones; each
+      // converted action carries its declared controllers so the catalog
+      // and the shim only offer/run it on the matching surface.
       const keypad = ctrls.length === 0 || ctrls.includes('Keypad');
+      const encoder = ctrls.includes('Encoder');
+      const declared = ctrls.length === 0 ? ['Keypad'] : ctrls;
       const id = UUID ? actionIdFor(UUID, a.UUID ?? '') : 'action';
       if (!a.UUID || !a.Name) {
-        actions.push({ uuid: a.UUID ?? '?', id, name: a.Name ?? '?', keypad, status: 'skip', reason: 'UUID/Name ausente' });
+        actions.push({ uuid: a.UUID ?? '?', id, name: a.Name ?? '?', keypad, encoder, controllers: declared, status: 'skip', reason: 'UUID/Name ausente' });
         continue;
       }
-      if (!keypad) {
-        actions.push({ uuid: a.UUID, id, name: a.Name, keypad, status: 'skip', reason: `Controllers [${ctrls.join(',')}] sin Keypad: sin equivalente hardware` });
+      if (!keypad && !encoder) {
+        actions.push({ uuid: a.UUID, id, name: a.Name, keypad, encoder, controllers: declared, status: 'skip', reason: `Controllers [${ctrls.join(',')}] sin Keypad ni Encoder: sin equivalente en BunDeck` });
         continue;
       }
-      actions.push({ uuid: a.UUID, id, name: a.Name, keypad, status: 'ok' });
+      actions.push({ uuid: a.UUID, id, name: a.Name, keypad, encoder, controllers: declared, status: 'ok' });
     }
     if (actions.length > 0 && !actions.some((a) => a.status === 'ok')) {
-      reasons.push('Ninguna acción es Keypad (diales/encoders sin equivalente en BunDeck)');
+      reasons.push('Ninguna acción es Keypad ni Encoder (sin equivalente en BunDeck)');
     }
   }
   if (manifest.SDKVersion === 1) warnings.push('SDKVersion 1: protocolo clásico, el shim lo soporta pero sin probar');
@@ -228,6 +239,9 @@ export function convertElgatoManifest(elgato: ElgatoManifest, report: ElgatoRepo
         id: a.id,
         name: a.name,
         description: (elgato.Actions.find((x) => x.UUID === a.uuid)?.Tooltip) ?? '',
+        // Declared Elgato controllers: palette/shim surface filtering
+        // (an Encoder-only action is not offered as a key action).
+        controllers: a.controllers,
       })),
     'x-elgato': {
       uuid: report.uuid,

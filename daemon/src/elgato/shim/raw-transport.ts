@@ -26,9 +26,16 @@
  */
 
 import {
+  actionAllowsEncoder,
+  actionAllowsKeypad,
+  controllersForAction,
   createElgatoShim,
   compactElgatoUuid,
+  dialCoordinatesOf,
+  encoderContextSegment,
+  isEncoderGestureContext,
   LONG_HOLD_MS_DEFAULT,
+  signedDialTicks,
   VIRTUAL_DEVICE_ID,
   type ElgatoShim,
   type RawActionClient,
@@ -55,6 +62,13 @@ export interface RawFireKeyResult {
   downCalled: boolean;
   upCalled: boolean;
   visuals: VisualSnapshot;
+  /** Gesture actually dispatched (mirrors the SDK shim result). */
+  gesture?: 'key' | 'dialRotate' | 'dialPush' | 'touchTap' | 'none';
+  dialRotateCalled?: boolean;
+  dialDownCalled?: boolean;
+  dialUpCalled?: boolean;
+  touchTapCalled?: boolean;
+  skipped?: string;
 }
 
 /** Plugin→host message of the raw protocol (JSON via `ws.send`). */
@@ -377,6 +391,22 @@ class RawHost {
         } catch {}
         break;
       }
+      case 'setFeedback': {
+        if (!ctx) return;
+        clientFor(ctx, msg.action)?.setFeedback?.({ ...(payload ?? {}) });
+        break;
+      }
+      case 'setFeedbackLayout': {
+        if (!ctx) return;
+        // Declarative layouts are not rendered (bounded ignore in the client).
+        clientFor(ctx, msg.action)?.setFeedbackLayout?.(payload);
+        break;
+      }
+      case 'setTriggerDescription': {
+        if (!ctx) return;
+        clientFor(ctx, msg.action)?.setTriggerDescription?.(payload);
+        break;
+      }
       case 'sendToPlugin': {
         // The plugin responds to our sends; re-emit as an event for
         // observability (the real host would route it to the PI).
@@ -397,16 +427,24 @@ class RawHost {
   }
 
   /**
-   * Full press with a UNIQUE context per button (same convention as
+   * Full press with a UNIQUE context per instance (same convention as
    * `ShimImpl.fireKey`): willAppear on first use (with persisted settings +
-   * params), keyDown, real hold if the press is long, keyUp.
+   * params), then the gesture events. Key presses emit keyDown/keyUp;
+   * encoder gestures emit dialRotate (once per execution, signed ticks +
+   * pressed + coordinates), dialDown/dialUp for a resolved push, or
+   * touchTap for a strip tap. Swipes have no raw-protocol plugin event and
+   * are acknowledged with a bounded debug log.
    */
   async fireKey(uuid: string, opts: { params?: any; context?: any }): Promise<RawFireKeyResult> {
     const t0 = Date.now();
     const ld = opts?.context ?? {};
+    const ctxObj = ld && typeof ld === 'object' ? ld : {};
+    const isEncoder = isEncoderGestureContext(ctxObj);
     const buttonId = typeof ld === 'string'
       ? ld
-      : (ld?.buttonId ?? ld?.button_id ?? 'deck');
+      : isEncoder
+        ? (ctxObj.buttonId ?? encoderContextSegment(ctxObj))
+        : (ctxObj.buttonId ?? ctxObj.button_id ?? 'deck');
     const context = this.contextFor(uuid, String(buttonId));
     const params = (opts?.params && typeof opts.params === 'object' ? opts.params : {}) as Record<string, any>;
 
@@ -416,6 +454,24 @@ class RawHost {
       this.contexts.set(context, rec);
     }
     const client = this.shim.rawAction(uuid, context);
+    const visualsNow = async (): Promise<VisualSnapshot> =>
+      this.shim.getVisuals(uuid, context) ?? defaultVisuals(await client.getSettings());
+
+    // Surface guard (declared controllers only; mirrors the SDK shim).
+    const controllers = controllersForAction(this.opts.actions, uuid);
+    if (!isEncoder && !actionAllowsKeypad(controllers)) {
+      this.log('warn', `[raw:${uuid}] key press ignored: action is Encoder-only`, { pluginId: this.opts.pluginId, action: uuid, context });
+      return { ok: true, context, heldMs: 0, downCalled: false, upCalled: false, gesture: 'none', skipped: 'encoder-only-action', visuals: await visualsNow() };
+    }
+    if (isEncoder && !actionAllowsEncoder(controllers)) {
+      this.log('warn', `[raw:${uuid}] encoder gesture ignored: action is Keypad-only`, { pluginId: this.opts.pluginId, action: uuid, context, trigger: ctxObj?.trigger });
+      return { ok: true, context, heldMs: 0, downCalled: false, upCalled: false, gesture: 'none', skipped: 'keypad-only-action', visuals: await visualsNow() };
+    }
+
+    const basePayload = (): Record<string, any> =>
+      isEncoder
+        ? { coordinates: dialCoordinatesOf(ctxObj), controller: 'Encoder' }
+        : { coordinates: { column: 0, row: 0 } };
 
     // 1) willAppear on first use (lazy start) + didReceiveSettings.
     if (!rec.seen) {
@@ -425,11 +481,11 @@ class RawHost {
       await client.setSettings(merged);
       this.sendToContext(context, 'willAppear', {
         action: uuid,
-        payload: { settings: merged, coordinates: { column: 0, row: 0 }, state: 0, isInMultiAction: false },
+        payload: { settings: merged, ...basePayload(), state: 0, isInMultiAction: false },
       });
       this.sendToContext(context, 'didReceiveSettings', {
         action: uuid,
-        payload: { settings: merged, coordinates: { column: 0, row: 0 } },
+        payload: { settings: merged, ...basePayload() },
       });
     } else if (Object.keys(params).length > 0) {
       // 2) BunDeck params are merged (they win) and notified.
@@ -439,36 +495,92 @@ class RawHost {
         await client.setSettings(merged);
         this.sendToContext(context, 'didReceiveSettings', {
           action: uuid,
-          payload: { settings: merged, coordinates: { column: 0, row: 0 } },
+          payload: { settings: merged, ...basePayload() },
         });
       }
     }
 
-    // 3) keyDown.
-    const currentSettings = await client.getSettings();
-    const downCalled = this.sendToContext(context, 'keyDown', {
-      action: uuid,
-      payload: { settings: currentSettings, coordinates: { column: 0, row: 0 } },
-    });
-
-    // 4) Real hold: BunDeck long = delay between keyDown and keyUp.
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
-    let heldMs = 0;
-    if (pressType === 'long' || (Number.isFinite(holdMs) && holdMs > 0)) {
-      const wait = Number.isFinite(holdMs) && holdMs > 0 ? Math.min(holdMs, 10_000) : LONG_HOLD_MS_DEFAULT;
-      await sleep(wait);
-      heldMs = Date.now() - t0;
+    const hold = async (): Promise<number> => {
+      if (pressType === 'long' || (Number.isFinite(holdMs) && holdMs > 0)) {
+        const wait = Number.isFinite(holdMs) && holdMs > 0 ? Math.min(holdMs, 10_000) : LONG_HOLD_MS_DEFAULT;
+        await sleep(wait);
+        return Date.now() - t0;
+      }
+      return 0;
+    };
+
+    if (!isEncoder) {
+      const downCalled = this.sendToContext(context, 'keyDown', {
+        action: uuid,
+        payload: { settings: await client.getSettings(), ...basePayload() },
+      });
+      const heldMs = await hold();
+      const upCalled = this.sendToContext(context, 'keyUp', {
+        action: uuid,
+        payload: { settings: await client.getSettings(), ...basePayload() },
+      });
+      return { ok: true, context, heldMs, downCalled, upCalled, gesture: 'key', visuals: await visualsNow() };
     }
 
-    // 5) keyUp.
-    const upCalled = this.sendToContext(context, 'keyUp', {
-      action: uuid,
-      payload: { settings: await client.getSettings(), coordinates: { column: 0, row: 0 } },
-    });
+    const trigger = typeof ctxObj?.trigger === 'string' ? ctxObj.trigger : '';
+    let heldMs = 0;
+    let gesture: RawFireKeyResult['gesture'] = 'none';
+    let dialRotateCalled = false;
+    let dialDownCalled = false;
+    let dialUpCalled = false;
+    let touchTapCalled = false;
 
-    const visuals = this.shim.getVisuals(uuid, context) ?? defaultVisuals(await client.getSettings());
-    return { ok: true, context, heldMs, downCalled, upCalled, visuals };
+    if (trigger === 'cw' || trigger === 'ccw') {
+      const ticks = signedDialTicks(ctxObj);
+      if (ticks !== 0) {
+        gesture = 'dialRotate';
+        dialRotateCalled = this.sendToContext(context, 'dialRotate', {
+          action: uuid,
+          payload: { settings: await client.getSettings(), ...basePayload(), ticks, pressed: ctxObj?.pressed === true },
+        });
+      } else {
+        this.log('debug', `[raw:${uuid}] dialRotate with 0 ticks ignored`, { pluginId: this.opts.pluginId, action: uuid, context });
+      }
+    } else if (trigger === 'push') {
+      gesture = 'dialPush';
+      dialDownCalled = this.sendToContext(context, 'dialDown', {
+        action: uuid,
+        payload: { settings: await client.getSettings(), ...basePayload() },
+      });
+      heldMs = await hold();
+      dialUpCalled = this.sendToContext(context, 'dialUp', {
+        action: uuid,
+        payload: { settings: await client.getSettings(), ...basePayload() },
+      });
+    } else if (trigger === 'touch' || trigger === 'longTouch') {
+      gesture = 'touchTap';
+      const pos = ctxObj?.position;
+      const tapPos: [number, number] | undefined =
+        pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))
+          ? [Number(pos.x), Number(pos.y)]
+          : undefined;
+      touchTapCalled = this.sendToContext(context, 'touchTap', {
+        action: uuid,
+        payload: {
+          settings: await client.getSettings(), ...basePayload(),
+          hold: trigger === 'longTouch',
+          ...(tapPos ? { tapPos } : {}),
+        },
+      });
+    } else if (trigger === 'swipe') {
+      this.log('debug', `[raw:${uuid}] swipe ignored: no plugin event for strip swipes`, { pluginId: this.opts.pluginId, action: uuid, context });
+    } else {
+      this.log('debug', `[raw:${uuid}] encoder context without a known trigger ignored`, { pluginId: this.opts.pluginId, action: uuid, context, trigger: trigger || undefined });
+    }
+
+    return {
+      ok: true, context, heldMs,
+      downCalled: dialDownCalled, upCalled: dialUpCalled,
+      gesture, dialRotateCalled, dialDownCalled, dialUpCalled, touchTapCalled,
+      visuals: await visualsNow(),
+    };
   }
 
   getVisuals(uuid: string, context: string): VisualSnapshot | null {
