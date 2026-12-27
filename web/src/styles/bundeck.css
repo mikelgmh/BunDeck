@@ -250,10 +250,13 @@
 .bundeck .bd-strip-preview-value { font-size: 16px; font-weight: 700; color: #e8e9eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bundeck .bd-strip-preview-bar { display: block; height: 6px; border-radius: 3px; background: #2d3036; overflow: hidden; margin-top: auto; }
 .bundeck .bd-strip-preview-bar > i { display: block; height: 100%; background: #86cba5; }
-.bundeck .bd-dials-row { display: flex; gap: 12px; justify-content: space-around; }
-.bundeck .bd-dial { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 12px; color: var(--bd-g); background: linear-gradient(180deg, var(--bd-k1), var(--bd-k2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5); }
-.bundeck .bd-dial.bd-sel { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
-.bundeck .bd-dial-label { font-size: 11px; font-weight: 500; color: var(--bd-kt); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bundeck .bd-dials-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 12px; }
+/* Dial card + knurled wheel per the owner's example
+   (deck-con-dials.html): dark well, wheel texture, ew-resize. */
+.bundeck .bd-dial { height: 42px; padding: 5px; border: 0; border-radius: 10px; background: #08080b; box-shadow: inset 0 3px 6px #000, 0 1px rgba(255, 255, 255, 0.12); cursor: ew-resize; touch-action: none; }
+.bundeck .bd-dial.bd-sel { box-shadow: inset 0 3px 6px #000, 0 1px rgba(255, 255, 255, 0.12), 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
+.bundeck .bd-wheel { display: block; height: 100%; border-radius: 5px / 50%; background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,0) 28%, rgba(255,255,255,.15) 50%, rgba(0,0,0,0) 72%, rgba(0,0,0,.8)), repeating-linear-gradient(90deg, #4a4a58 0 4px, #1d1d25 4px 7px, #30303b 7px 9px); box-shadow: inset 0 2px rgba(255,255,255,.19), inset 0 -3px rgba(0,0,0,.6); }
+.bundeck .bd-dial:active .bd-wheel { filter: brightness(0.55); }
 
 /* - Keys - */
 .bundeck .bd-key { position: relative; width: var(--bd-ks); height: var(--bd-ks); border-radius: var(--bd-rk); color: var(--bd-g); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(180deg, var(--bd-k1), var(--bd-k2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5); }

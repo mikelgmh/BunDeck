@@ -89,13 +89,10 @@ pub const DRAG_BORDER_PX: f32 = 3.0;
 /// plate gradient `--bd-p1 -> --bd-p2`, key face `--bd-k1 -> --bd-k2`.
 const PLATE_TOP: u32 = 0x212328;
 const PLATE_BOTTOM: u32 = 0x17181b;
-const KEY_FACE_TOP: u32 = 0x2d3036;
-const KEY_FACE_BOTTOM: u32 = 0x202226;
 /// Empty key border: white at 14% (`.bd-key.bd-empty` dashed border).
 const EMPTY_BORDER: u32 = 0xffffff24;
-/// Dial label color (`--bd-kt`) and strip segment standby background
-/// (the daemon strip composition's own background, `strip-image.ts`).
-const DIAL_TEXT: u32 = 0xc5c8cc;
+/// Strip segment standby background (the daemon strip composition's
+/// own background, `strip-image.ts`).
 const STRIP_EMPTY_BG: u32 = 0x10131a;
 /// Plus model (item 240): fixed geometry matching `DECK_MODELS.plus`
 /// (4x2 keys of 120 px, 4 dials, 800x100 strip in 200x100 segments).
@@ -109,11 +106,33 @@ const PLUS_KEY_PX: f32 = 120.0;
 /// strip aligns with the 4 key columns (same total width).
 const PLUS_SEG_W_PX: f32 = 120.0;
 const PLUS_SEG_H_PX: f32 = 60.0;
-/// Dial card height (display px): the web plate dial card
-/// (`.bd-dial { padding: 8px 10px; border-radius: 12px }` with an 11 px
-/// label) rendered at this window's scale. No drawn wheel: the card
-/// itself is the dial (push = press, wheel/drag = rotation).
-const DIAL_CARD_H_PX: f32 = 40.0;
+/// Dial card height (display px): 42 px from the owner's dial
+/// example (`deck-con-dials.html`: `.bd-dial { height: 42px }`),
+/// rendered at this window's scale. The card is a dark well holding
+/// a knurled wheel (see `WHEEL_RIDGE_*`): push = press on the card
+/// centre, wheel/drag = rotation, and the ridge texture shifts by
+/// 6 px per tick so rotation is visible.
+const DIAL_CARD_H_PX: f32 = 42.0;
+/// Wheel tokens from the example: card background `#08080b`, ridge
+/// repeating gradient `#4a4a58 0-4px, #1d1d25 4-7px, #30303b 7-9px`.
+const DIAL_CARD_BG: u32 = 0x08080b;
+const WHEEL_RIDGE_COLORS: [u32; 3] = [0x4a4a58, 0x1d1d25, 0x30303b];
+const WHEEL_RIDGE_WIDTHS: [f32; 3] = [4.0, 3.0, 2.0];
+/// Ridge texture period (sum of the ridge widths; pure helpers below).
+pub const WHEEL_RIDGE_PERIOD_PX: f32 = 9.0;
+/// Texture travel per encoder tick (example: `set(..., n*6)` / default
+/// `sign*6` on wheel and keys).
+pub const WHEEL_TURN_PER_TICK_PX: f32 = 6.0;
+
+/// Ridge-row offset (0..period) for an accumulated turn in px:
+/// the texture shifts left as the wheel turns (pure).
+pub fn ridge_offset_px(turn_px: f32) -> f32 {
+    if !turn_px.is_finite() {
+        return 0.0;
+    }
+    let m = turn_px % WHEEL_RIDGE_PERIOD_PX;
+    if m < 0.0 { m + WHEEL_RIDGE_PERIOD_PX } else { m }
+}
 /// Push centre radius: inside it a press is the dial push, not a drag.
 const DIAL_CENTER_R_PX: f32 = 19.0;
 /// Model-space strip segment size (what the daemon paints and what the
@@ -1899,6 +1918,10 @@ struct VirtualDeck {
     keys: HashMap<u32, KeyState>,
     strip_images: HashMap<u32, std::sync::Arc<RenderImage>>,
     dial_wheels: [WheelTicks; PLUS_NUM_ENCODERS as usize],
+    /// Accumulated wheel texture travel per dial (px, item 245):
+    /// every rotation tick shifts the ridge texture so turning is
+    /// visible, like the example's `backgroundPosition` animation.
+    dial_turn: [f32; PLUS_NUM_ENCODERS as usize],
     dial_drag: Option<(u32, DialDragTracker)>,
     dial_center_down: Option<u32>,
     strip_tracker: StripGestureTracker,
@@ -1956,6 +1979,7 @@ impl VirtualDeck {
             keys: HashMap::new(),
             strip_images: HashMap::new(),
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
+            dial_turn: [0.0; PLUS_NUM_ENCODERS as usize],
             dial_drag: None,
             dial_center_down: None,
             strip_tracker: StripGestureTracker::new(STRIP_LONG_MS, PLUS_NUM_ENCODERS),
@@ -2365,6 +2389,9 @@ impl VirtualDeck {
     fn execute_dial_ticks(&mut self, encoder_index: u32, ticks: i32) {
         if ticks == 0 {
             return;
+        }
+        if let Some(turn) = self.dial_turn.get_mut(encoder_index as usize) {
+            *turn += WHEEL_TURN_PER_TICK_PX * ticks as f32;
         }
         let trigger = if ticks > 0 { "cw" } else { "ccw" };
         let pressed = self.dial_center_down == Some(encoder_index);
@@ -2858,6 +2885,7 @@ impl Render for VirtualDeck {
                 .flex_row()
                 .gap(px(gap_px))
                 .h(px(DIAL_CARD_H_PX * s))
+                .cursor_ew_resize()
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
@@ -2883,35 +2911,79 @@ impl Render for VirtualDeck {
                     cx.notify();
                 }));
             for idx in 0..PLUS_NUM_ENCODERS {
-                // Web plate dial card (`.bd-dial`): key-face gradient,
-                // 12 px radius (`rounded_xl`), centred label. The label
-                // is the encoder number — the plate's own fallback when
-                // the encoder has no label (the strip protocol carries
-                // no label text, the segment buffer does the talking).
-                // Rotation is wheel / circular drag on the card; push
-                // is a press on the card centre (see `dial_zone_at`).
+                // Dial per the owner's example (`deck-con-dials.html`):
+                // a dark well card (`#08080b`, 10 px radius, 42 px tall,
+                // 5 px padding) holding a knurled wheel — repeating
+                // ridges shaded dark at both edges like the example's
+                // horizontal gradient. Every tick shifts the ridge
+                // texture (`dial_turn`), so rotation is visible. A
+                // centre press dims the wheel (the example's pressed
+                // brightness). No label on the wheel: names/values
+                // live on the strip segments above (daemon buffers).
                 let pressed = self.dial_center_down == Some(idx);
-                let face = linear_gradient(
-                    180.0,
-                    linear_color_stop(rgb(KEY_FACE_TOP), 0.0),
-                    linear_color_stop(rgb(KEY_FACE_BOTTOM), 1.0),
-                );
-                let mut cell = div()
+                let wheel_w = key_px - 10.0 * s;
+                let wheel_h = (DIAL_CARD_H_PX - 10.0) * s;
+                let turn = self.dial_turn.get(idx as usize).copied().unwrap_or(0.0);
+                let mut ridges = div()
+                    .flex()
+                    .flex_row()
+                    .relative()
+                    .left(px(-ridge_offset_px(turn) * s));
+                let mut covered = 0.0f32;
+                while covered < wheel_w + WHEEL_RIDGE_PERIOD_PX * s {
+                    for (w, c) in WHEEL_RIDGE_WIDTHS.iter().zip(WHEEL_RIDGE_COLORS.iter()) {
+                        ridges = ridges.child(
+                            div()
+                                .w(px(w * s))
+                                .h(px(wheel_h))
+                                .flex_none()
+                                .bg(rgb(*c)),
+                        );
+                        covered += w * s;
+                    }
+                }
+                let edge_shade = |angle: f32| {
+                    linear_gradient(
+                        angle,
+                        linear_color_stop(rgba(0x000000cc), 0.0),
+                        linear_color_stop(rgba(0x00000000), 0.5),
+                    )
+                };
+                let wheel = div()
+                    .relative()
+                    .w(px(wheel_w))
+                    .h(px(wheel_h))
+                    .rounded_md()
+                    .overflow_hidden()
+                    .opacity(if pressed { 0.55 } else { 1.0 })
+                    .child(ridges)
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bottom(px(0.0))
+                            .bg(edge_shade(90.0)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bottom(px(0.0))
+                            .bg(edge_shade(270.0)),
+                    );
+                let cell = div()
                     .id(("dial", idx))
                     .w(px(key_px))
                     .h(px(DIAL_CARD_H_PX * s))
                     .flex_none()
-                    .rounded_xl()
-                    .bg(face)
-                    .text_color(rgb(DIAL_TEXT))
-                    .text_xs()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(SharedString::from(format!("{}", idx + 1)));
-                if pressed {
-                    cell = cell.relative().top(px(2.0 * s));
-                }
+                    .rounded_lg()
+                    .bg(rgb(DIAL_CARD_BG))
+                    .p(px(5.0 * s))
+                    .child(wheel);
                 dial_row = dial_row.child(cell);
             }
             sections.push(dial_row.into_any_element());
@@ -3568,6 +3640,20 @@ mod tests {
     }
 
     #[test]
+    fn wheel_ridge_offset_wraps_within_the_period() {
+        assert_eq!(ridge_offset_px(0.0), 0.0);
+        assert_eq!(ridge_offset_px(6.0), 6.0, "one tick travels 6 px");
+        assert_eq!(ridge_offset_px(9.0), 0.0, "full period wraps");
+        assert_eq!(ridge_offset_px(15.0), 6.0);
+        assert_eq!(ridge_offset_px(-3.0), 6.0, "counter-clockwise wraps positively");
+        assert_eq!(ridge_offset_px(-9.0), 0.0);
+        assert_eq!(ridge_offset_px(f32::NAN), 0.0, "invalid turn degrades to rest");
+        assert_eq!(ridge_offset_px(f32::INFINITY), 0.0);
+        // Ridge widths sum to the period (example tokens).
+        assert_eq!(WHEEL_RIDGE_WIDTHS.iter().sum::<f32>(), WHEEL_RIDGE_PERIOD_PX);
+    }
+
+    #[test]
     fn dial_zones_classify_centre_and_card_ring() {
         let (cx, cy) = plus_dial_center(0);
         assert_eq!(dial_zone_at(cx, cy), Some(DialZone::Center(0)));
@@ -3729,8 +3815,8 @@ mod tests {
         // Exact grid: 5x3 cells of 72 px with the 12 px plate gap.
         assert_eq!(window_size_for(None, 5, 3), (408.0, 240.0));
         assert_eq!(window_size(1, 1), (KEY_PX, KEY_PX), "single cell: no gap, no padding");
-        // Plus: strip 60 + gap 12 + dial card 40 + gap 12 + keys 252.
-        assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 376.0));
+        // Plus: strip 60 + gap 12 + dial card 42 + gap 12 + keys 252.
+        assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 378.0));
         let cells = linux_input_cells_plus();
         assert_eq!(cells.len(), 4 + 4 + 8, "strip + dials + keys (no grab band)");
         assert_eq!(cells[0], (0.0, 0.0, PLUS_SEG_W_PX, PLUS_SEG_H_PX), "strip starts at the origin");
@@ -3867,7 +3953,7 @@ mod tests {
         let (w, h) = window_size_for_scaled(None, 5, 3, 1.25);
         assert!((w - 510.0).abs() < 0.01 && (h - 300.0).abs() < 0.01);
         let (pw, ph) = window_size_for_scaled(Some("plus"), 4, 2, 0.75);
-        assert!((pw - 387.0).abs() < 0.01 && (ph - 282.0).abs() < 0.01);
+        assert!((pw - 387.0).abs() < 0.01 && (ph - 283.5).abs() < 0.01);
     }
 
     #[test]

@@ -236,13 +236,14 @@
             class="bd-dial"
             :class="{ 'bd-sel': selectedEncoder === i - 1 }"
             :aria-pressed="selectedEncoder === i - 1"
-            :aria-label="`${t('bd.encoderDial')} ${i}`"
+            :aria-label="encoderLabel(i - 1) ? `${encoderLabel(i - 1)} — ${t('bd.encoderDial')} ${i}` : `${t('bd.encoderDial')} ${i}`"
             :data-cy="`bd-dial-${i - 1}`"
             @click="onDialClick(i - 1)"
           >
-            <Disc3 :size="26" stroke-width="1.75" aria-hidden="true" />
-            <span v-if="encoderLabel(i - 1)" class="bd-dial-label">{{ encoderLabel(i - 1) }}</span>
-            <span v-else class="bd-dial-label">{{ i }}</span>
+            <!-- Knurled wheel per the owner's dial example
+                 (deck-con-dials.html): names/values live on the
+                 strip segments above, the dial itself is the wheel. -->
+            <span class="bd-wheel" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -438,7 +439,7 @@ import 'gridstack/dist/gridstack.min.css'
 // imports fatten the initial chunk and gridstack breaks Astro SSR
 // (gridstack-engine with no extension).
 import {
-  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus, Disc3
+  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import Marquee from './widgets/shared/Marquee.vue'
