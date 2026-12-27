@@ -3,14 +3,14 @@ import { PLUGIN_API_VERSION } from './types';
 
 const VALID_PERMISSIONS: Set<string> = new Set([
   'shell', 'filesystem', 'http', 'network', 'system', 'monitoring', 'clipboard', 'notifications',
-  // Legados de plugins built-in actuales (mantener compat)
+  // Legacy entries of current built-in plugins (keep compatibility)
   'keyboard', 'input', 'multimedia', 'browser', 'process', 'navigation', 'ui', 'utility',
-  // Legado del plugin de ejemplo: `emitEvent` es API core (siempre disponible),
-  // no un permiso. Se acepta para no romper manifests existentes; se ignora.
+  // Legacy from the example plugin: `emitEvent` is core API (always available),
+  // not a permission. It is accepted so existing manifests do not break; it is ignored.
   'emitEvent'
 ]);
 
-// IDs simples (shell, mi-plugin) o con scope (@scope/mi-plugin)
+// Simple IDs (shell, mi-plugin) or scoped ones (@scope/mi-plugin)
 const SIMPLE_ID = /^[a-z0-9][a-z0-9._-]*[a-z0-9]$/i;
 const SCOPED_ID = /^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*[a-z0-9]$/i;
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -94,8 +94,8 @@ export function validateManifest(manifest: any): ValidationResult {
       if (a.cooldownMs !== undefined && (typeof a.cooldownMs !== 'number' || a.cooldownMs < 0 || a.cooldownMs > 3600000)) {
         errors.push(`action ${a.id} cooldownMs 0-3600000`);
       }
-      // Presentación de la tecla: 'control' posee la superficie (un solo
-      // control por tecla). `dynamic` (dato en tecla estándar) no es excluyente.
+      // Key presentation: 'control' owns the surface (a single
+      // control per key). `dynamic` (data on a standard key) is not mutually exclusive.
       if (a.surface !== undefined && a.surface !== 'control') {
         errors.push(`action ${a.id} surface debe ser 'control'`);
       }
@@ -142,7 +142,7 @@ export function validateManifest(manifest: any): ValidationResult {
   if (manifest.engine && typeof manifest.engine !== 'string') errors.push('engine debe ser string semver range');
   if (manifest.apiVersion && typeof manifest.apiVersion !== 'string') errors.push('apiVersion debe ser string');
   else if (typeof manifest.apiVersion === 'string') {
-    // Contrato versionado: avisar si el plugin pide un API mayor que el daemon.
+    // Versioned contract: warn if the plugin requests a newer API than the daemon.
     const majorOf = (v: string): number | null => {
       const m = /^\s*v?(\d+)/.exec(v);
       return m ? parseInt(m[1], 10) : null;
@@ -219,7 +219,7 @@ export function assertValidManifest(manifest: any): asserts manifest is PluginMa
   if (!r.valid) throw new Error(`Manifest inválido: ${r.errors.join('; ')}`);
 }
 
-// --- semver mínimo (sin dependencias) ---
+// --- minimal semver (no dependencies) ---
 
 export function parseSemver(v: string): [number, number, number] | null {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v);
@@ -227,7 +227,7 @@ export function parseSemver(v: string): [number, number, number] | null {
   return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
 }
 
-/** -1 si a<b, 0 si iguales, 1 si a>b */
+/** -1 if a<b, 0 if equal, 1 if a>b */
 export function compareSemver(a: string, b: string): number {
   const pa = parseSemver(a); const pb = parseSemver(b);
   if (!pa || !pb) return 0;
@@ -238,7 +238,7 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-/** Soporta '*', 'x', '^1.2.3', '~1.2.3', '>=1.2.3', '=1.2.3' y '1.2.3'. */
+/** Supports '*', 'x', '^1.2.3', '~1.2.3', '>=1.2.3', '=1.2.3' and '1.2.3'. */
 export function satisfiesEngine(engine: string, current: string): boolean {
   const e = engine.trim();
   if (!e || e === '*' || e.toLowerCase() === 'x') return true;
@@ -249,7 +249,7 @@ export function satisfiesEngine(engine: string, current: string): boolean {
     const base = parseSemver(clean(e.slice(1)));
     if (!base) return true;
     if (compareSemver(current, `${base[0]}.${base[1]}.${base[2]}`) < 0) return false;
-    // ^0.x es más estricto, pero aquí basta con major igual cuando major>0
+    // ^0.x is stricter, but here matching the major is enough when major>0
     if (base[0] > 0) return cur[0] === base[0];
     if (base[1] > 0) return cur[0] === 0 && cur[1] === base[1];
     return cur[0] === 0 && cur[1] === 0 && cur[2] === base[2];

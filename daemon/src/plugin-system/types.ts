@@ -1,13 +1,13 @@
 /**
- * Plugin System v2 — tipos centralizados
- * Usa bun:sqlite nativo para persistencia, sin libs externas
+ * Plugin System v2 — centralized types
+ * Uses native bun:sqlite for persistence, no external libs
  */
 
-/** Versión del API que el daemon ofrece a los plugins externos. */
+/** API version that the daemon offers to external plugins. */
 export const PLUGIN_API_VERSION = '2.2';
-/** Versión mínima de BunDeck que este daemon declara (para `engine`). */
+/** Minimum BunDeck version that this daemon declares (for `engine`). */
 export const BUNDECK_ENGINE_VERSION = '1.5.0';
-/** Rango engine recomendado para manifests nativos/externos actuales. */
+/** Recommended engine range for current native/external manifests. */
 export const RECOMMENDED_ENGINE_RANGE = '^1.5.0';
 
 export type PluginPermission =
@@ -40,97 +40,97 @@ export interface PluginActionV2 {
   description?: string;
   icon?: string;
   schema?: PluginActionSchema;
-  // Para acciones dinámicas (pc-vitals) que hacen polling
+  // For dynamic actions (pc-vitals) that poll
   dynamic?: boolean;
   /**
-   * Presentación que la acción aporta a la tecla.
-   * - Ausente = acción de ejecución: hace algo al pulsar, no cambia la tecla.
-   * - `dynamic: true` = dato dinámico: su valor se muestra DENTRO de la
-   *   tecla estándar (icono/texto/imagen se conservan).
-   * - `surface: 'control'` = control interactivo: POSEE la superficie de la
-   *   tecla y la reemplaza por un componente propio (ej. volumen). Solo puede
-   *   haber un control por tecla; añadir otro pide reemplazar.
+   * Presentation that the action adds to the key.
+   * - Absent = execution action: it does something on press, it does not change the key.
+   * - `dynamic: true` = dynamic data: its value is shown INSIDE the
+   *   standard key (icon/text/image are preserved).
+   * - `surface: 'control'` = interactive control: it OWNS the key surface
+   *   and replaces it with its own component (e.g. volume). There can only
+   *   be one control per key; adding another asks to replace it.
    */
   surface?: 'control';
   /**
-   * Componente visual que renderiza el control. Lista cerrada del lado UI
-   * (el daemon nunca envía HTML/JS a renderizar, por seguridad).
-   * Valores conocidos: 'volume-range'.
+   * Visual component that renders the control. Closed list on the UI side
+   * (the daemon never sends HTML/JS to render, for security).
+   * Known values: 'volume-range'.
    */
   component?: string;
-  /** El control se representa como widget interactivo en modo libre; en
-   *  rejilla fija la tecla usa su aspecto normal (icono + badge opcional).
-   *  Legado: `freeModeOnly` se acepta y valida por compatibilidad con
-   *  manifiestos antiguos, pero el daemon ya no lo emite: toda acción
-   *  asignable a un botón funciona en modo fijo (ejecutar al pulsar). */
+  /** The control is rendered as an interactive widget in free mode; in
+   *  a fixed grid the key uses its normal appearance (icon + optional badge).
+   *  Legacy: `freeModeOnly` is accepted and validated for compatibility with
+   *  old manifests, but the daemon no longer emits it: every action
+   *  assignable to a button works in fixed mode (run on press). */
   freeModeOnly?: boolean;
-  /** Intervalo de polling sugerido para botones dinámicos (ms). */
+  /** Suggested polling interval for dynamic buttons (ms). */
   pollMs?: number;
-  // Timeout y cooldown opcionales
+  // Optional timeout and cooldown
   timeoutMs?: number;
   cooldownMs?: number;
   /**
-   * Variables de estado que la acción expone al ejecutarse con éxito
-   * (contrato daemon `variables/exposed.ts` + runtime en ActionRunner).
-   * La UI las lista en Aspecto como "variables disponibles" con su valor
-   * en vivo. Solo toggles/estados: no lógica compleja.
+   * State variables that the action exposes when it succeeds
+   * (daemon contract `variables/exposed.ts` + runtime in ActionRunner).
+   * The UI lists them in Appearance as "available variables" with their
+   * live value. Only toggles/states: no complex logic.
    */
   variables?: PluginActionVarDecl[];
   /**
-   * Estados discretos del botón para iconos dinámicos desde integraciones
-   * (ej. spotify: playing/paused; obs: streaming on/off). La UI mapea
-   * `result.state` (string) a label/icono sin lógica custom por plugin.
+   * Discrete button states for dynamic icons from integrations
+   * (e.g. spotify: playing/paused; obs: streaming on/off). The UI maps
+   * `result.state` (string) to a label/icon with no custom logic per plugin.
    */
   states?: PluginButtonStateDef[];
   /**
-   * Opciones dinámicas de un campo del schema: se resuelven ejecutando
-   * otra acción del MISMO plugin (sin red directa desde la UI).
-   * Ej. obs.scene.scene <- obs.scene-list.
+   * Dynamic options for a schema field: resolved by running
+   * another action from the SAME plugin (no direct network from the UI).
+   * E.g. obs.scene.scene <- obs.scene-list.
    */
   optionsFrom?: PluginDynamicOptions;
 }
 
-/** Variable de estado expuesta por una acción (contrato variables/exposed.ts). */
+/** State variable exposed by an action (variables/exposed.ts contract). */
 export interface PluginActionVarDecl {
-  /** Nombre global (válido para validateVarName: sin puntos). */
+  /** Global name (valid for validateVarName: no dots). */
   name: string;
-  /** Hoy todas son booleanas (toggles/estados). */
+  /** Today they are all boolean (toggles/states). */
   type: 'bool';
-  /** Etiqueta legible para la UI. */
+  /** Human-readable label for the UI. */
   label?: string;
 }
 
-/** Estado discreto de botón/icono declarado por una acción. */
+/** Discrete button/icon state declared by an action. */
 export interface PluginButtonStateDef {
-  /** Valor que devuelve la acción en `result.state`. */
+  /** Value returned by the action in `result.state`. */
   value: string;
-  /** Etiqueta legible para la UI. */
+  /** Human-readable label for the UI. */
   label: string;
-  /** Icono (nombre Lucide) cuando el botón está en este estado. */
+  /** Icon (Lucide name) when the button is in this state. */
   icon?: string;
 }
 
-/** Origen de opciones dinámicas para un campo select. */
+/** Source of dynamic options for a select field. */
 export interface PluginDynamicOptions {
-  /** Campo del schema (properties) cuyas options se rellenan. */
+  /** Schema (properties) field whose options are filled in. */
   field: string;
-  /** Acción del mismo plugin que devuelve `{ options: [{value,label}] }`. */
+  /** Action from the same plugin that returns `{ options: [{value,label}] }`. */
   sourceAction: string;
-  /** Caché sugerida en la UI (ms). Por defecto 30000. */
+  /** Suggested cache time in the UI (ms). Default 30000. */
   cacheMs?: number;
-  /** Campos de `params` que se reenvían a sourceAction (whitelist). */
+  /** `params` fields forwarded to sourceAction (whitelist). */
   forwardParams?: string[];
 }
 
-/** Widget básico personalizado (texto/progreso/lista). Renderea `result.widget`. */
+/** Basic custom widget (text/progress/list). Renders `result.widget`. */
 export interface PluginWidgetDefinition {
   id: string;
   kind: 'text' | 'progress' | 'list' | 'gauge' | 'toggle';
   title?: string;
   description?: string;
-  /** Acción del plugin que devuelve los datos del widget. */
+  /** Plugin action that returns the widget data. */
   sourceAction?: string;
-  /** Refresco sugerido (ms). Por defecto 5000. */
+  /** Suggested refresh (ms). Default 5000. */
   refreshMs?: number;
 }
 
@@ -143,25 +143,25 @@ export interface PluginUpdateConfig {
 }
 
 export interface PluginManifestV2 {
-  id: string; // ej: 'shell' o '@scope/my-plugin'
+  id: string; // e.g.: 'shell' or '@scope/my-plugin'
   name: string;
   version: string; // semver
   description?: string;
   author?: string;
   license?: string;
-  engine?: string; // ej: '^1.0.0' versión BunDeck requerida
-  apiVersion?: string; // versión del Plugin API usada (ej: '2.2')
-  main?: string; // punto de entrada (por defecto main.js)
+  engine?: string; // e.g.: '^1.0.0' required BunDeck version
+  apiVersion?: string; // version of the Plugin API used (e.g.: '2.2')
+  main?: string; // entry point (main.js by default)
   permissions: PluginPermission[];
   actions: PluginActionV2[];
-  /** Categoría funcional (system | integrations | media | input | utility). */
+  /** Functional category (system | integrations | media | input | utility). */
   category?: string;
-  /** SO soportados estilo process.platform. Por defecto todos. */
+  /** Supported OSs in process.platform style. All by default. */
   os?: string[];
   /**
-   * Widgets básicos personalizados del plugin (contrato público v2.2).
-   * Cada widget declara kind + sourceAction; el daemon no ejecuta JS
-   * de terceros para renderizar: solo transporta `result.widget`.
+   * Basic custom plugin widgets (public v2.2 contract).
+   * Each widget declares kind + sourceAction; the daemon does not run third-party
+   * JS to render: it only transports `result.widget`.
    */
   widgets?: PluginWidgetDefinition[];
   ui?: {
@@ -169,34 +169,34 @@ export interface PluginManifestV2 {
     routes?: string[];
     settingsSchema?: any;
   };
-  // Ajustes generales del plugin (token, URL...). Se editan desde la UI
-  // (menú ⋯ del plugin) y los handlers los leen como valores por defecto.
+  // General plugin settings (token, URL...). Edited from the UI
+  // (the plugin's ⋯ menu) and read by handlers as default values.
   settingsSchema?: PluginSettingsSchema;
-  // Instrucciones de configuración/uso en texto plano (se muestran en la UI).
+  // Plain-text configuration/usage instructions (shown in the UI).
   instructions?: string;
-  // Metadatos instalables
+  // Installable metadata
   homepage?: string;
   repository?: string | { url?: string; type?: string };
   /**
-   * Fuente de actualización para chequeo manual/periódico (opt-in).
-   * - `url`: registry JSON, manifest.json remoto, repo git o ZIP.
-   * - `ref`: rama/tag/rango para repos git (ej. "^1.0.0", "main").
-   * - `channel`: "stable" | "beta" | "latest" (informativo).
-   * - `autoUpdate`: opt-in por plugin (por defecto manda el setting global).
+   * Update source for manual/periodic checking (opt-in).
+   * - `url`: registry JSON, remote manifest.json, git repo or ZIP.
+   * - `ref`: branch/tag/range for git repos (e.g. "^1.0.0", "main").
+   * - `channel`: "stable" | "beta" | "latest" (informational).
+   * - `autoUpdate`: per-plugin opt-in (the global setting rules by default).
    */
   updates?: PluginUpdateConfig;
-  /** Alias legacy de `updates.url` (se acepta por compatibilidad). */
+  /** Legacy alias of `updates.url` (accepted for compatibility). */
   updateUrl?: string;
 }
 
 export interface LoadedPluginV2 {
   manifest: PluginManifestV2;
-  path: string; // built-in:// o data/plugins/<id>
+  path: string; // built-in:// or data/plugins/<id>
   enabled: boolean;
-  // Para externos: worker o módulo
+  // For external ones: worker or module
   worker?: Worker;
   module?: any;
-  // Estado
+  // State
   installedAt: number;
   updatedAt: number;
 }
@@ -205,27 +205,27 @@ export type PluginSourceType = 'builtin' | 'zip' | 'git' | 'marketplace' | 'dire
 
 export interface PluginInstallSource {
   kind: PluginSourceType | 'url';
-  /** URL git, URL zip, o ruta local (según kind). */
+  /** Git URL, zip URL, or local path (depending on kind). */
   url?: string;
-  /** rama/tag/commit para git. */
+  /** branch/tag/commit for git. */
   ref?: string;
-  /** Versión esperada (marketplace). */
+  /** Expected version (marketplace). */
   version?: string;
-  /** checksum sha256 esperado (zip/marketplace). */
+  /** expected sha256 checksum (zip/marketplace). */
   checksum?: string;
 }
 
 export interface PluginAPI {
-  // Eventos → WS broadcast
+  // Events → WS broadcast
   emitEvent(eventName: string, payload: any): void;
   /**
-   * Estado del botón (contrato v2.2): la UI lo mapea a label/icono
-   * según `states` de la acción. Transporte sobre `button.state`.
+   * Button state (v2.2 contract): the UI maps it to a label/icon
+   * according to the action's `states`. Transported over `button.state`.
    */
   setButtonState?(buttonId: string, state: PluginButtonStateUpdate): void;
-  /** Actualización de widget personalizado (transporte sobre `widget.update`). */
+  /** Custom widget update (transported over `widget.update`). */
   setWidget?(widgetId: string, data: unknown): void;
-  /** Todos los ajustes del plugin de una vez (evita N llamadas). */
+  /** All plugin settings at once (avoids N calls). */
   getSettings?(): Promise<Record<string, string>>;
   // Storage namespaced (bun:sqlite)
   getSetting(key: string): string | null;
@@ -233,43 +233,43 @@ export interface PluginAPI {
   deleteSetting(key: string): void;
   // Logging → db.addLog
   log(level: 'info' | 'warn' | 'error' | 'debug', message: string, meta?: any): void;
-  // HTTP con whitelist por permisos
+  // HTTP with a permission whitelist
   http: {
     fetch(url: string, init?: RequestInit): Promise<Response>;
   };
-  // FS restringido a data/plugins/<id>/
+  // FS restricted to data/plugins/<id>/
   fs: {
     readFile(relativePath: string): Promise<string>;
     writeFile(relativePath: string, content: string): Promise<void>;
     exists(relativePath: string): Promise<boolean>;
   };
-  // Registrar handler (solo dentro de register)
+  // Register a handler (only inside register)
   onAction(actionId: string, handler: (params: any, context: any) => Promise<any>): void;
 }
 
 export interface PluginModule {
   register(api: PluginAPI): void | Promise<void>;
   unload?(): void | Promise<void>;
-  // Opcional: activate/deactivate
+  // Optional: activate/deactivate
   activate?(): void;
   deactivate?(): void;
 }
 
-/** Actualización de estado de botón emitida por un plugin (v2.2). */
+/** Button state update emitted by a plugin (v2.2). */
 export interface PluginButtonStateUpdate {
-  /** Debe coincidir con un `states[].value` de la acción si existe. */
+  /** Must match one of the action's `states[].value` values if any exists. */
   state: string;
-  /** Etiqueta opcional (override puntual). */
+  /** Optional label (one-off override). */
   label?: string;
-  /** Icono opcional (nombre Lucide). */
+  /** Optional icon (Lucide name). */
   icon?: string;
-  /** Valor principal para botones dinámicos (ej. "23°C", "3 en vivo"). */
+  /** Main value for dynamic buttons (e.g. "23°C", "3 live"). */
   value?: string | number;
 }
 
 const SECRET_HINTS = ['token', 'secret', 'password', 'passwd', 'api_key', 'apikey', 'private', 'bearer', 'oauth'];
 
-/** ¿Un campo del settingsSchema/actionSchema guarda un secreto? */
+/** Does a settingsSchema/actionSchema field hold a secret? */
 export function isSecretField(fieldName: string, prop: any): boolean {
   if (prop?.secret === true) return true;
   const ui = prop?.ui ?? {};
@@ -278,15 +278,15 @@ export function isSecretField(fieldName: string, prop: any): boolean {
   return SECRET_HINTS.some((h) => lower.includes(h));
 }
 
-/** Nombres de campos secretos de un schema (settingsSchema). */
+/** Names of secret fields in a schema (settingsSchema). */
 export function secretFieldsOf(schema: any): string[] {
   const props = schema?.properties ?? {};
   return Object.keys(props).filter((k) => isSecretField(k, props[k]));
 }
 
 /**
- * Copia de valores con secretos enmascarados (para logs/diagnóstico).
- * Nunca se persiste: solo para no filtrar tokens en respuestas de debug.
+ * Copy of values with masked secrets (for logs/diagnostics).
+ * Never persisted: only so as not to leak tokens in debug responses.
  */
 export function redactSettings(schema: any, values: Record<string, any>): Record<string, any> {
   const secrets = new Set(secretFieldsOf(schema));
@@ -297,7 +297,7 @@ export function redactSettings(schema: any, values: Record<string, any>): Record
   return out;
 }
 
-/** Normaliza el `state` devuelto por una acción al catálogo `states`. */
+/** Normalizes the `state` returned by an action to the `states` catalog. */
 export function normalizeButtonState(states: PluginButtonStateDef[] | undefined, raw: unknown): string | null {
   if (!Array.isArray(states) || states.length === 0) return null;
   const s = String(raw ?? '');

@@ -1,18 +1,18 @@
 /**
- * Chequeo de actualizaciones de plugins externos (manual + periódico).
+ * Update check for external plugins (manual + periodic).
  *
- * - Los built-in se excluyen: se actualizan con BunDeck.
- * - Fuentes soportadas por plugin (prioridad):
- *   1. `manifest.updates.url` (o legacy `manifest.updateUrl`)
- *   2. `manifest.repository` (string o { url })
- *   3. `record.origin` (DB: url git / zip / marketplace)
- * - Tipos de fuente:
- *   - git: `git ls-remote --tags <url>` → mejor tag semver > instalada.
- *   - http(s) JSON: manifest remoto `{ version }` o registry
+ * - Built-ins are excluded: they are updated together with BunDeck.
+ * - Supported sources per plugin (priority):
+ *   1. `manifest.updates.url` (or legacy `manifest.updateUrl`)
+ *   2. `manifest.repository` (string or { url })
+ *   3. `record.origin` (DB: git url / zip / marketplace)
+ * - Source types:
+ *   - git: `git ls-remote --tags <url>` → best semver tag > installed.
+ *   - http(s) JSON: remote manifest `{ version }` or registry
  *     `{ plugins: [{ id, version, ... }] }`.
- *   - zip sin JSON: sin versión remota (se informa `unknown`, no se propone).
+ *   - zip without JSON: no remote version (`unknown` is reported, none is proposed).
  *
- * Sin red en tests: la lógica pura recibe `fetchFn`/`lsRemoteFn` inyectados.
+ * No network in tests: the pure logic receives injected `fetchFn`/`lsRemoteFn`.
  */
 
 import { compareSemver, parseSemver, satisfiesEngine } from './plugin-system/validator';
@@ -49,7 +49,7 @@ function asRepoUrl(repo: unknown): string | null {
   return null;
 }
 
-/** Prioridad: updates.url > updateUrl > repository > record.origin. */
+/** Priority: updates.url > updateUrl > repository > record.origin. */
 export function resolveUpdateSource(manifest: any, record?: any): UpdateSource {
   const fromManifest: string | null =
     (typeof manifest?.updates?.url === 'string' && manifest.updates.url.trim()) ||
@@ -70,16 +70,16 @@ export function classifyUpdateUrl(url: string): UpdateSource['kind'] {
   const u = url.trim();
   if (/\.zip(\?|#|$)/i.test(u)) return 'zip';
   if (/\.git(\?|#|$)/i.test(u) || u.startsWith('git@') || /^https?:\/\/[^/]+\/[^/]+\/[^/]+(\.git)?\/?$/i.test(u) && (u.includes('github.com') || u.includes('gitlab.com'))) {
-    // Heurística conservadora: hosts git conocidos o sufijo .git / scp-like.
+    // Conservative heuristic: known git hosts or a .git suffix / scp-like.
     return 'git';
   }
   if (/^https?:\/\//i.test(u)) return 'json';
-  // Ruta local o git genérico: si no es http, asumir git si parece repo.
+  // Local path or generic git: if it is not http, assume git if it looks like a repo.
   if (u.includes('://') || u.startsWith('git@')) return 'git';
   return 'unknown';
 }
 
-/** Parsea `git ls-remote --tags <url>` → lista de tags (sin `^{}`). */
+/** Parses `git ls-remote --tags <url>` → list of tags (without `^{}`). */
 export function parseLsRemoteTags(output: string): string[] {
   const tags: string[] = [];
   for (const line of output.split('\n')) {
@@ -89,7 +89,7 @@ export function parseLsRemoteTags(output: string): string[] {
   return [...new Set(tags)].filter(Boolean);
 }
 
-/** Mejor tag semver (mayor) de una lista, o null. */
+/** Best semver tag (highest) of a list, or null. */
 export function pickLatestTag(tags: string[]): string | null {
   let best: string | null = null;
   let bestVer: string | null = null;
@@ -128,7 +128,7 @@ async function defaultLsRemote(url: string): Promise<string[]> {
   return parseLsRemoteTags(out);
 }
 
-/** Extrae `{ version }` de un JSON remoto (manifest o registry). */
+/** Extracts `{ version }` from a remote JSON (manifest or registry). */
 export function extractVersionFor(remote: any, pluginId: string): string | null {
   if (!remote || typeof remote !== 'object') return null;
   if (typeof remote.version === 'string' && parseSemver(remote.version)) return remote.version;
@@ -176,7 +176,7 @@ export async function checkOnePlugin(
     if (src.kind === 'git') {
       const ls = opts.lsRemoteFn ?? defaultLsRemote;
       const tags = await ls(src.url);
-      // Si el plugin fijó un rango (ref), respetar el mejor dentro del rango.
+      // If the plugin pinned a range (ref), respect the best match inside the range.
       let latestTag: string | null = null;
       if (src.ref && /^[\^~>=<*x]/.test(src.ref.trim())) {
         const { pickBestTag } = await import('./catalog');
@@ -229,7 +229,7 @@ export interface CheckInput {
   record?: any;
 }
 
-/** Chequeo puro sobre una lista (testeable, sin DB). Excluye built-ins. */
+/** Pure check over a list (testable, no DB). Excludes built-ins. */
 export async function checkForPluginUpdates(
   inputs: CheckInput[],
   opts: { fetchFn?: FetchFn; lsRemoteFn?: LsRemoteFn; includeDisabled?: boolean } = {},
@@ -242,7 +242,7 @@ export async function checkForPluginUpdates(
   return { checkedAt: Date.now(), total: out.length, updates: out };
 }
 
-// ---- Servicio con timer (arranca desde server.ts) ----
+// ---- Timer service (started from server.ts) ----
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -264,10 +264,10 @@ export function isAutoUpdateEnabled(db: { getSetting(k: string): string | null }
 }
 
 /**
- * Ejecuta un chequeo con la DB real y emite WS:
- * - `plugin.update-available` por cada plugin con versión mayor.
- * - `plugin.updates-checked` con el resumen.
- * Devuelve el resumen (para la API manual).
+ * Runs a check against the real DB and emits WS:
+ * - `plugin.update-available` for each plugin with a newer version.
+ * - `plugin.updates-checked` with the summary.
+ * Returns the summary (for the manual API).
  */
 export async function runUpdateCheck(services: {
   db: any;
@@ -301,15 +301,15 @@ export async function runUpdateCheck(services: {
       'plugins',
     );
   } catch { /* best-effort */ }
-  // Auto-update opt-in global: solo plugins con origen git/json y engine
-  // compatible. Nunca auto-instala zips sin manifest remoto ni built-ins.
-  // Por defecto DESACTIVADO (setting plugins.autoUpdate=1 para activar).
+  // Global opt-in auto-update: only plugins with a git/json origin and a compatible
+  // engine. It never auto-installs zips without a remote manifest or built-ins.
+  // DISABLED by default (setting plugins.autoUpdate=1 to enable).
   try {
     if (db && isAutoUpdateEnabled(db)) {
       const { PluginLoader } = await import('./plugin-loader');
-      void PluginLoader; // (evita import circular en tipos; el loader real llega por global)
+      void PluginLoader; // (avoid a circular import in types; the real loader arrives via global)
     }
-  } catch { /* el auto-update lo ejecuta server.ts con el loader real */ }
+  } catch { /* auto-update is run by server.ts with the real loader */ }
   return res;
 }
 
@@ -321,7 +321,7 @@ function safeParse(text: string): any {
   }
 }
 
-/** Arranca el timer periódico (idempotente). Intervalo desde settings. */
+/** Starts the periodic timer (idempotent). Interval from settings. */
 export function startPluginUpdateChecker(opts: {
   db: any;
   broadcaster?: { broadcast(e: string, p: any, t?: string): void } | null;
@@ -334,7 +334,7 @@ export function startPluginUpdateChecker(opts: {
   const tick = async () => {
     try {
       const res = await runUpdateCheck({ db: opts.db, broadcaster: opts.broadcaster });
-      // Auto-update global opt-in: actualizar lo compatible automáticamente.
+      // Global opt-in auto-update: automatically update compatible plugins.
       try {
         if (isAutoUpdateEnabled(opts.db) && opts.pluginLoader) {
           for (const u of res.updates) {

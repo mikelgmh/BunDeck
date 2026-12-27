@@ -11,22 +11,22 @@ export interface SandboxOptions {
   cooldownMs?: number;
 }
 
-/** Destino de `emitEvent`: normalmente `wsManager.broadcast(...)`. */
+/** `emitEvent` destination: normally `wsManager.broadcast(...)`. */
 export type PluginEventSink = (eventName: string, payload: any, pluginId: string) => void;
 
 const MAX_HTTP_BODY = 5 * 1024 * 1024; // 5MB
-const MAX_FILE_WRITE = 2 * 1024 * 1024; // 2MB por archivo de plugin
-const MAX_SETTING_VALUE = 64 * 1024; // 64KB por setting
+const MAX_FILE_WRITE = 2 * 1024 * 1024; // 2MB per plugin file
+const MAX_SETTING_VALUE = 64 * 1024; // 64KB per setting
 const HTTP_TIMEOUT_MS = 30000;
 
-/** Límites del contrato v2.2 (estados de botón y widgets). Sin eval en daemon. */
+/** Limits of the v2.2 contract (button states and widgets). No eval in the daemon. */
 const MAX_BUTTON_STATE_CHARS = 8 * 1024;
 export const BUTTON_STATE_EVENT = 'button.state';
 export const WIDGET_UPDATE_EVENT = 'widget.update';
 
 /**
- * Resuelve una ruta relativa del plugin dentro de su sandbox
- * (`<data>/plugins/<pluginId>/`). Lanza si hay path traversal.
+ * Resolves a plugin-relative path inside its sandbox
+ * (`<data>/plugins/<pluginId>/`). Throws if there is path traversal.
  */
 export function resolvePluginPath(pluginId: string, relativePath: string): string {
   const base = path.resolve(getDataDir(), 'plugins', pluginId);
@@ -41,7 +41,7 @@ export class PluginSandbox {
   private lastExecution = new Map<string, number>();
   private eventSink: PluginEventSink | null = null;
 
-  /** Inyecta el destino real de eventos (WebSocketManager). Sin esto, `emitEvent` solo queda en logs. */
+  /** Injects the real event destination (WebSocketManager). Without this, `emitEvent` only stays in the logs. */
   public setEventSink(sink: PluginEventSink | null): void {
     this.eventSink = sink;
   }
@@ -51,8 +51,8 @@ export class PluginSandbox {
   }
 
   /**
-   * Ejecuta una operación pedida por el Worker del plugin, aplicando permisos
-   * del manifest EN EL PADRE. El Worker nunca toca SQLite ni el FS directamente.
+   * Runs an operation requested by the plugin Worker, applying the
+   * manifest permissions IN THE PARENT. The Worker never touches SQLite or the FS directly.
    */
   async runOp(manifest: PluginManifestV2, op: WorkerOpName, args: any): Promise<any> {
     const pluginId = manifest.id;
@@ -61,7 +61,7 @@ export class PluginSandbox {
       case 'get-setting':
         return db.getSetting(`plugin.${pluginId}.${args.key}`);
       case 'get-settings': {
-        // Lote de ajustes (contrato v2.2): evita N idas y vueltas del worker.
+        // Batch of settings (v2.2 contract): avoids N round trips to the worker.
         const keys = Array.isArray(args?.keys) ? args.keys.filter((k: unknown) => typeof k === 'string') : null;
         if (!keys) throw new Error('get-settings requiere keys: string[]');
         if (keys.length > 64) throw new Error('get-settings: máximo 64 claves');
@@ -97,8 +97,8 @@ export class PluginSandbox {
         this.eventSink?.(args.eventName, args.payload, pluginId);
         return undefined;
       case 'button-state': {
-        // Contrato v2.2: estados de botón e iconos dinámicos desde integraciones.
-        // Transporte como evento reservado `button.state` (topic plugins).
+        // v2.2 contract: button states and dynamic icons from integrations.
+        // Transported as the reserved `button.state` event (plugins topic).
         const buttonId = String(args?.buttonId ?? '');
         const state = String(args?.state?.state ?? args?.state ?? '');
         if (!buttonId || buttonId.length > 128) throw new Error('button-state: buttonId inválido');
@@ -168,12 +168,12 @@ export class PluginSandbox {
   }
 
   /**
-   * LEGADO: ejecuta un handler EN PROCESO con timeout aparente.
+   * LEGACY: runs a handler IN-PROCESS with an apparent timeout.
    *
-   * Solo para código nativo/tests. Los plugins externos SIEMPRE corren en
-   * Worker (ver `plugin-worker.ts`), donde el timeout es real
-   * (`Worker.terminate()` + re-spawn). Este `Promise.race` NO cancela el
-   * handler: se mantiene únicamente por compatibilidad.
+   * Only for native code/tests. External plugins ALWAYS run in a
+   * Worker (see `plugin-worker.ts`), where the timeout is real
+   * (`Worker.terminate()` + re-spawn). This `Promise.race` does NOT cancel the
+   * handler: it is kept only for compatibility.
    */
   async executeWithSandbox(
     manifest: PluginManifestV2,
@@ -191,7 +191,7 @@ export class PluginSandbox {
       }
     }
 
-    // Política de shell: lista de denegados (NO es sandbox, ver permissions.ts).
+    // Shell policy: denylist (NOT a sandbox, see permissions.ts).
     if (params?.command && typeof params.command === 'string') {
       try { checkShellPermission(manifest, params.command); } catch (e) { throw e; }
     }

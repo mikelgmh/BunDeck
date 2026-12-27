@@ -28,11 +28,11 @@ export function isLocalhostUrl(url: string): boolean {
   } catch { return false; }
 }
 
-/** IPs de metadatos cloud (SSRF): nunca accesibles sin permiso `system`. */
+/** Cloud metadata IPs (SSRF): never accessible without the `system` permission. */
 const METADATA_HOSTS = new Set(['169.254.169.254', 'metadata.google.internal']);
 
 export function checkUrlPermission(manifest: PluginManifestV2, url: string): void {
-  // http/network permiten cualquier URL https/http; sin permiso bloquea
+  // http/network allow any https/http URL; without permission it blocks
   if (!hasPermission(manifest, 'http') && !hasPermission(manifest, 'network')) {
     throw new Error(`Plugin ${manifest.id} no tiene permiso http/network para fetch ${url}`);
   }
@@ -43,7 +43,7 @@ export function checkUrlPermission(manifest: PluginManifestV2, url: string): voi
   if (METADATA_HOSTS.has(u.hostname)) {
     throw new Error(`Acceso a endpoint de metadatos cloud bloqueado (${u.hostname})`);
   }
-  // Bloquear localhost sin permiso system (evitar SSRF a daemon)
+  // Block localhost without the system permission (avoid SSRF to the daemon)
   if (['localhost', '127.0.0.1', '::1'].includes(u.hostname) && !hasPermission(manifest, 'system')) {
     throw new Error(`Acceso a localhost requiere permiso system`);
   }
@@ -51,11 +51,11 @@ export function checkUrlPermission(manifest: PluginManifestV2, url: string): voi
 
 export function checkShellPermission(manifest: PluginManifestV2, command: string): void {
   requirePermission(manifest, 'shell');
-  // Lista de DENEGADOS, no sandbox: solo bloquea patrones conocidos.
-  // El aislamiento real de plugins externos lo da el Worker (memoria/proceso
-  // lógico separada, timeout con terminate, I/O mediada por el padre), pero un
-  // plugin malicioso dentro del Worker aún puede importar node:child_process.
-  // No presentes esto como contención a nivel OS.
+  // DENYLIST, not a sandbox: it only blocks known patterns.
+  // Real isolation of external plugins is provided by the Worker (separate memory/process
+  // space, timeout with terminate, parent-mediated I/O), but a
+  // malicious plugin inside the Worker can still import node:child_process.
+  // Do not present this as OS-level containment.
   const blocked = ['rm -rf /', 'rm -rf /*', ':(){:|:&};:', 'mkfs', 'dd if=', 'format', 'shutdown', 'reboot', 'halt', 'poweroff', 'del /f /s /q c:\\windows', 'takeown', 'cipher /w', 'powershell -enc', 'powershell.exe -enc', 'frombase64string', '| sh'];
   const lower = command.toLowerCase();
   for (const b of blocked) if (lower.includes(b)) throw new Error(`Comando bloqueado por política: ${b}`);
@@ -65,7 +65,7 @@ export function getPermissionDescriptions(perms: string[]): string[] {
   return perms.map(p => (PERMISSION_DESCRIPTIONS as Record<string, string>)[p] || p);
 }
 
-/** Permisos que implican acceso amplio al equipo (para avisos en UI). */
+/** Permissions that imply broad access to the machine (for UI warnings). */
 export function isPrivilegedPermission(perm: string): boolean {
   return perm === 'shell' || perm === 'system' || perm === 'filesystem';
 }

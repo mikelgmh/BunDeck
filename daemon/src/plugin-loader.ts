@@ -17,30 +17,30 @@ import { isDiscordTokenExpired, resolveDiscordClientId } from './plugins/discord
 import { getTuyaLinkStatus } from './plugins/tuya.plugin';
 import { ensureShimBridge, isShimEnabled, SHIM_IDLE_MS } from './elgato/shim/loader-shim';
 
-// Re-export para compatibilidad
+// Re-export for compatibility
 export interface PluginManifest extends PluginManifestV2 {}
 export interface PluginAction extends PluginActionV2 {}
 export interface LoadedPlugin extends LoadedPluginV2 {
   module: any;
 }
 
-/** Firma mínima del WebSocketManager necesaria para propagar eventos de plugins. */
+/** Minimal WebSocketManager signature needed to propagate plugin events. */
 export interface PluginEventBroadcaster {
   broadcast(eventType: string, payload: any, topic?: string): void;
 }
 
 /**
- * Estado real de Discord para el bundle de ajustes (solo lectura síncrona
- * de valores guardados, sin red ni RPC).
- * - `not-configured`: ni siquiera hay Client ID resoluble (zero-config caído).
- * - `needs-auth`: nunca se autorizó (sin access token).
- * - `token-expired`: hay token pero caducó (hay que reautorizar).
- * - `authorized`: hay token vigente (el vivo `connected`/`discord-closed`
- *   lo distingue la acción `discord.status`).
+ * Real Discord state for the settings bundle (synchronous read-only
+ * of saved values, no network or RPC).
+ * - `not-configured`: there is not even a resolvable Client ID (zero-config unavailable).
+ * - `needs-auth`: never authorized (no access token).
+ * - `token-expired`: there is a token but it expired (needs re-authorization).
+ * - `authorized`: there is a valid token (the live `connected`/`discord-closed`
+ *   distinction is made by the `discord.status` action).
  */
 export type DiscordBundleStatus = 'not-configured' | 'needs-auth' | 'token-expired' | 'authorized';
 
-/** Estado de vinculación Tuya (solo lectura de ajustes guardados, sin red). */
+/** Tuya linking state (read-only of saved settings, no network). */
 export type TuyaBundleStatus = 'linked' | 'needs-auth';
 
 export function getDiscordBundleStatus(values: Record<string, any> | null | undefined): {
@@ -73,12 +73,12 @@ export const BUILT_IN_IDS = new Set([
 ]);
 
 /**
- * IDs de todos los plugins nativos (los de `plugins/index.ts`).
- * La lista estática de arriba se quedó en 15 y dejaba a 27 nativos
- * (discord, timer, flow, ...) fuera: `loadPlugin` los trataba como
- * externos, fallaba ("registrado pero sin carpeta") y sus acciones no
- * aparecían en `/api/v1/plugins/actions`. Se completa en perezoso desde
- * los manifiestos nativos para no desincronizarse al añadir plugins.
+ * IDs of all native plugins (those in `plugins/index.ts`).
+ * The static list above stopped at 15 and left out 27 natives
+ * (discord, timer, flow, ...): `loadPlugin` treated them as
+ * external, failed ("registrado pero sin carpeta") and their actions did not
+ * appear in `/api/v1/plugins/actions`. It is lazily completed from
+ * the native manifests so as not to drift out of sync when adding plugins.
  */
 let nativeIdsCache: Set<string> | null = null;
 function nativePluginIds(): Set<string> {
@@ -92,7 +92,7 @@ function nativePluginIds(): Set<string> {
       for (const id of ids) BUILT_IN_IDS.add(id);
       return nativeIdsCache;
     }
-  } catch { /* fallback a la lista estática */ }
+  } catch { /* fallback to the static list */ }
   nativeIdsCache = new Set(BUILT_IN_IDS);
   return nativeIdsCache;
 }
@@ -102,7 +102,7 @@ export function isBuiltIn(id: string): boolean {
   return nativePluginIds().has(id);
 }
 
-/** Carpeta en disco para un id (los scoped usan __ en vez de /). */
+/** Folder on disk for an id (scoped ones use __ instead of /). */
 export function folderForId(id: string): string {
   return id.replace(/^@/, '').replace(/\//g, '__');
 }
@@ -114,16 +114,16 @@ function isTempEntry(name: string): boolean {
 
 export interface LoadOptions {
   force?: boolean;
-  /** Interno: el shim lo usa para activar el Worker sin re-delegar. */
+  /** Internal: the shim uses it to activate the Worker without re-delegating. */
   skipElgatoDelegation?: boolean;
 }
 export interface InstallOptions {
-  force?: boolean; // permite engine incompatible o downgrade
-  enabled?: boolean; // por defecto true
+  force?: boolean; // allows an incompatible engine or a downgrade
+  enabled?: boolean; // true by default
   sourceType?: string;
   origin?: string;
   ref?: string;
-  /** Progreso fino (además del broadcast WS plugin.install-progress). */
+  /** Fine-grained progress (in addition to the plugin.install-progress WS broadcast). */
   onProgress?: (stage: string, message: string) => void;
 }
 
@@ -132,30 +132,30 @@ export type InstallStage = 'download' | 'clone' | 'extract' | 'detect' | 'valida
 export class PluginLoader {
   private loadedPlugins: Map<string, LoadedPlugin> = new Map();
   private pluginActions: Map<string, PluginAction> = new Map();
-  // Handlers reales de plugins externos (fullActionId -> handler)
+  // Real handlers for external plugins (fullActionId -> handler)
   private externalHandlers: Map<string, Function> = new Map();
-  // Un Worker por plugin externo (aislamiento real; ver plugin-system/plugin-worker.ts)
+  // One Worker per external plugin (real isolation; see plugin-system/plugin-worker.ts)
   private externalWorkers: Map<string, ExternalPluginWorker> = new Map();
-  // Plugins Elgato con runtime fase 2 en marcha (host Elgato, sin Worker).
-  // LEGACY (deprecated): solo se usa con BUNDECK_ELGATO_SHIM=0. El shim
-  // ejecuta los plugins en el Worker actual (ver elgato/shim/).
+  // Elgato plugins with a phase-2 runtime underway (Elgato host, no Worker).
+  // LEGACY (deprecated): only used with BUNDECK_ELGATO_SHIM=0. The shim
+  // runs the plugins in the current Worker (see elgato/shim/).
   private elgatoRunning: Set<string> = new Set<string>();
-  // Shim: última pulsación por plugin (parada por inactividad), visuales
-  // cacheados por contexto (para getElgatoState sin canal extra) y
-  // activaciones en curso (evita doble spawn en pulsaciones concurrentes).
+  // Shim: last press per plugin (stopped due to inactivity), visuals
+  // cached per context (for getElgatoState without an extra channel) and
+  // activations in progress (avoids a double spawn on concurrent presses).
   private elgatoLastUsed: Map<string, number> = new Map();
   private elgatoIdleTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private elgatoVisuals: Map<string, Map<string, any>> = new Map();
   private elgatoLazy: Set<string> = new Set();
   private elgatoActivating: Map<string, Promise<void>> = new Map();
-  // Plugins externos que fallaron al registrarse/crashearon (fullActionId -> error)
+  // External plugins that failed to register/crashed (fullActionId -> error)
   private pluginErrors: Map<string, string> = new Map();
   private broadcaster: PluginEventBroadcaster | null = null;
   private db: DatabaseService;
   private watcher?: chokidar.FSWatcher;
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private installing = new Set<string>();
-  // Callbacks para integrar con ActionRunner
+  // Callbacks to integrate with ActionRunner
   private onExternalActionRegistered?: (fullId: string, handler: Function) => void;
   private onExternalActionUnregistered?: (fullId: string) => void;
 
@@ -169,29 +169,29 @@ export class PluginLoader {
     this.setupPluginWatcher();
   }
 
-  // Permite a ActionRunner inyectar callbacks tras construcción (evita ciclo)
+  // Allows ActionRunner to inject callbacks after construction (avoids a cycle)
   public setActionCallbacks(
     onRegistered: (fullId: string, handler: Function) => void,
     onUnregistered: (fullId: string) => void
   ) {
     this.onExternalActionRegistered = onRegistered;
     this.onExternalActionUnregistered = onUnregistered;
-    // Re-registrar handlers ya cargados
+    // Re-register already-loaded handlers
     for (const [fullId, handler] of this.externalHandlers.entries()) {
       onRegistered(fullId, handler);
     }
   }
 
   /**
-   * Inyecta el WebSocketManager para que `api.emitEvent` de los plugins
-   * externos propague de verdad (antes era no-op). Sin esto, los eventos
-   * solo quedan registrados en los logs de DB.
+   * Injects the WebSocketManager so that `api.emitEvent` from external
+   * plugins really propagates (it used to be a no-op). Without this, events
+   * are only recorded in the DB logs.
    */
   public setWebSocketManager(ws: PluginEventBroadcaster | null): void {
     this.broadcaster = ws;
   }
 
-  /** Último error conocido de un plugin externo (registro/crash/timeout). */
+  /** Last known error for an external plugin (registration/crash/timeout). */
   public getPluginError(pluginId: string): string | null {
     if (this.pluginErrors.has(pluginId)) return this.pluginErrors.get(pluginId)!;
     try {
@@ -201,9 +201,9 @@ export class PluginLoader {
   }
 
   /**
-   * Progreso de instalación/importación: broadcast WS
-   * (`plugin.install-progress`, topic plugins) + callback opcional.
-   * La UI lo usa para mostrar descarga/instalación/errores en vivo.
+   * Installation/import progress: WS broadcast
+   * (`plugin.install-progress`, plugins topic) + optional callback.
+   * The UI uses it to show download/installation/errors live.
    */
   public emitProgress(key: string, stage: string, message: string, cb?: (stage: string, message: string) => void): void {
     try { cb?.(stage, message); } catch {}
@@ -214,7 +214,7 @@ export class PluginLoader {
 
   private setupPluginWatcher() {
     const pluginsDir = getPluginsDir();
-    // Asegurar que existe (usa bun:sqlite ensure, pero por si acaso)
+    // Ensure it exists (uses bun:sqlite ensure, but just in case)
     try { fs.mkdirSync(pluginsDir, { recursive: true }); } catch {}
     this.watcher = chokidar.watch(pluginsDir, {
       ignored: /(^|[\/\\])\../,
@@ -230,14 +230,14 @@ export class PluginLoader {
   }
 
   private async handlePluginFileChange(filePath: string, event: string) {
-    // Debounce 300ms por plugin para evitar bucles chokidar
+    // 300ms debounce per plugin to avoid chokidar loops
     const isRelevant = filePath.includes('manifest.json') || filePath.includes('main.js') || filePath.includes('main.mjs');
     if (!isRelevant) return;
 
-    // Fix Windows: usar path.sep
+    // Fix Windows: use path.sep
     const normalized = filePath.split(path.sep).join('/');
     const parts = normalized.split('/');
-    // .../plugins/<id>/manifest.json -> <id> es penúltimo
+    // .../plugins/<id>/manifest.json -> <id> is second-to-last
     const pluginDir = parts[parts.length - 2];
     if (!pluginDir || pluginDir === 'plugins') return;
     if (isTempEntry(pluginDir)) return;
@@ -259,8 +259,8 @@ export class PluginLoader {
 
   public async loadAllPlugins(): Promise<void> {
     console.log('🔌 Loading plugins...');
-    // 1) Cargar desde DB solo los habilitados. Los deshabilitados NO se cargan:
-    // antes el descubrimiento del filesystem podía ejecutar plugins desactivados.
+    // 1) Load only enabled ones from the DB. Disabled ones are NOT loaded:
+    // previously filesystem discovery could run disabled plugins.
     let records: any[] = [];
     try { records = this.db.getPlugins(); }
     catch (e) { console.error('Failed to read plugins DB:', e); }
@@ -271,7 +271,7 @@ export class PluginLoader {
         continue;
       }
       if (Number(rec.enabled) !== 1) {
-        // Asegurar que no queda cargado de una sesión anterior
+        // Ensure it is not left loaded from a previous session
         if (this.loadedPlugins.has(rec.id)) this.unloadPlugin(rec.id);
         continue;
       }
@@ -281,9 +281,9 @@ export class PluginLoader {
         console.error(`Failed to load plugin ${rec.id}:`, e);
       }
     }
-    // 2) Descubrir plugins en filesystem que no están en DB (dev, sin instalar):
-    // se registran como DESHABILITADOS y no se cargan hasta que el usuario
-    // los habilite. Evita ejecución sorpresa de código.
+    // 2) Discover plugins on the filesystem that are not in the DB (dev, not installed):
+    // they are registered as DISABLED and are not loaded until the user
+    // enables them. Avoids surprise code execution.
     try {
       const pluginsDir = getPluginsDir();
       const entries = fs.readdirSync(pluginsDir, { withFileTypes: true });
@@ -307,7 +307,7 @@ export class PluginLoader {
           console.warn(`Plugin FS ${folder} con manifest inválido, no se registra: ${vr.errors.join('; ')}`);
           continue;
         }
-        // Registrar deshabilitado por defecto
+        // Register disabled by default
         try {
           this.db.upsertPluginRecord({
             id, name: manifest.name, version: manifest.version, manifest,
@@ -325,9 +325,9 @@ export class PluginLoader {
   }
 
   public async loadPlugin(pluginId: string, opts: LoadOptions = {}): Promise<boolean> {
-    // Built-ins: cargan desde DB/ActionRunner, salvo override externo válido
-    // (`<data>/plugins/<id>/` con versión mayor + opt-in
-    // `plugins.allowBuiltinOverride=1`, o override ya instalado).
+    // Built-ins: load from DB/ActionRunner, unless a valid external override
+    // (`<data>/plugins/<id>/` with a higher version + opt-in
+    // `plugins.allowBuiltinOverride=1`, or an already-installed override).
     let rec: any = null;
     try { rec = this.db.getPlugin(pluginId); } catch {}
     if (rec && isBuiltIn(pluginId)) {
@@ -355,14 +355,14 @@ export class PluginLoader {
       return this.loadBuiltInPlugin(rec);
     }
     if (rec && Number(rec.enabled) !== 1 && !opts.force) {
-      // Deshabilitado: asegurar descarga y no cargar
+      // Disabled: ensure it is unloaded and do not load it
       if (this.loadedPlugins.has(pluginId)) this.unloadPlugin(pluginId);
       return false;
     }
     if (rec && !isBuiltIn(pluginId)) {
-      // Delegación Elgato: manifest con x-elgato → shim en el Worker actual
-      // (loadElgatoPlugin; legacy por proceso solo con SHIM=0). Lee DB y,
-      // si no cuadra, el manifest en disco.
+      // Elgato delegation: manifest with x-elgato → shim in the current Worker
+      // (loadElgatoPlugin; legacy per-process only with SHIM=0). Reads the DB and,
+      // if they don't match, the manifest on disk.
       try {
         let m: any = null;
         try { m = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest; } catch {}
@@ -378,7 +378,7 @@ export class PluginLoader {
       if (fs.existsSync(fsManifest)) {
         return this.loadExternalPlugin(pluginId, opts);
       }
-      // Registro sin carpeta (zip fallido, etc.): marcar error
+      // Registration without a folder (failed zip, etc.): mark error
       throw new Error(`Plugin ${pluginId} registrado pero sin carpeta en ${folder}`);
     }
     return this.loadExternalPlugin(pluginId, { force: true });
@@ -390,13 +390,13 @@ export class PluginLoader {
     const vr = validateManifest(manifest);
     if (!vr.valid) throw new Error(`Invalid manifest ${pluginRecord.id}: ${vr.errors.join('; ')}`);
 
-    // Si estaba deshabilitado en DB, no registrar acciones (pero mantener visible)
+    // If it was disabled in the DB, do not register actions (but keep it visible)
     if (Number(pluginRecord.enabled) !== 1) {
       if (this.loadedPlugins.has(pluginRecord.id)) this.unloadPlugin(pluginRecord.id);
       return false;
     }
 
-    // Dummy module — handlers reales viven en ActionRunner (nativos)
+    // Dummy module — real handlers live in ActionRunner (natives)
     const loadedPlugin: LoadedPlugin = {
       manifest,
       module: {
@@ -408,7 +408,7 @@ export class PluginLoader {
       updatedAt: Date.now(),
     };
 
-    // Evitar duplicados al recargar
+    // Avoid duplicates when reloading
     for (const [k] of this.pluginActions) {
       if (k.startsWith(`${pluginRecord.id}.`)) this.pluginActions.delete(k);
     }
@@ -448,7 +448,7 @@ export class PluginLoader {
     if (manifest.id !== pluginId && folderForId(manifest.id) !== folder) {
       throw new Error(`Manifest id ${manifest.id} no coincide con carpeta ${folder}`);
     }
-    // Comprobar enabled salvo force (instalación/habilitación explícita)
+    // Check enabled unless force (explicit installation/enabling)
     if (!opts.force) {
       try {
         const rec = this.db.getPlugin(manifest.id) as any;
@@ -459,8 +459,8 @@ export class PluginLoader {
       } catch {}
     }
 
-    // Delegación Elgato al shim (antes de buscar main.js). El shim activa el
-    // Worker directamente con skipElgatoDelegation para no re-entrar aquí.
+    // Elgato delegation to the shim (before looking for main.js). The shim activates the
+    // Worker directly with skipElgatoDelegation so as not to re-enter here.
     if (this.isElgatoPlugin(manifest) && !opts.skipElgatoDelegation) {
       return this.loadElgatoPlugin(manifest.id ?? pluginId);
     }
@@ -468,15 +468,15 @@ export class PluginLoader {
     const mainPath = this.resolveMain(pluginPath, manifest);
     if (!mainPath) throw new Error(`Plugin main not found in ${pluginPath} (manifest.main o main.js/main.mjs/index.js)`);
 
-    // Compatibilidad engine (aviso, no bloqueo duro salvo install que sí valida)
+    // Engine compatibility (warning, not a hard block except on install, which does validate)
     if (manifest.engine && !satisfiesEngine(manifest.engine, BUNDECK_ENGINE_VERSION)) {
       console.warn(`Plugin ${pluginId} pide engine ${manifest.engine}, daemon es ${BUNDECK_ENGINE_VERSION}`);
     }
 
-    // FASE 2: el main del plugin corre en SU PROPIO Bun Worker. El daemon
-    // nunca hace import() del plugin: sin módulo acumulado en memoria y con
-    // timeout/crash reales (terminate + re-spawn).
-    // Si había un worker previo (reload), terminarlo primero: adiós fuga de módulos.
+    // PHASE 2: the plugin's main runs in ITS OWN Bun Worker. The daemon
+    // never does import() of the plugin: no accumulated module in memory and with
+    // real timeout/crash (terminate + re-spawn).
+    // If there was a previous worker (reload), terminate it first: goodbye module leak.
     const prev = this.externalWorkers.get(manifest.id);
     if (prev) {
       try { prev.terminate(); } catch {}
@@ -493,9 +493,9 @@ export class PluginLoader {
     try {
       registered = await worker.start();
     } catch (e) {
-      // El crash en registro NO tumba el loader: se marca en error y se loguea.
-      // Se registran las acciones del manifest con handlers que reportan el error,
-      // para que el índice de acciones siga completo.
+      // A crash during registration does NOT bring down the loader: it is marked as error and logged.
+      // The manifest actions are registered with handlers that report the error,
+      // so that the action index stays complete.
       const errMsg = e instanceof Error ? e.message : String(e);
       this.pluginErrors.set(manifest.id, errMsg);
       try {
@@ -516,7 +516,7 @@ export class PluginLoader {
     try { this.db.setPluginStatus(manifest.id, 'active', null); } catch {}
     this.externalWorkers.set(manifest.id, worker);
 
-    // Índice de acciones del manifest.
+    // Action index from the manifest.
     for (const [k] of [...this.pluginActions.keys()]) {
       if (k.startsWith(`${manifest.id}.`)) this.pluginActions.delete(k);
     }
@@ -525,9 +525,9 @@ export class PluginLoader {
       this.pluginActions.set(fullActionId, ensureActionI18n({ ...action, id: fullActionId }) as any);
     });
 
-    // Handlers: cada acción delega al worker (permisos/cooldown/timeout en el padre).
-    // Solo se exponen acciones declaradas en el manifest; si el plugin registró
-    // alguna no declarada, se ignora con un warning.
+    // Handlers: each action delegates to the worker (permissions/cooldown/timeout in the parent).
+    // Only actions declared in the manifest are exposed; if the plugin registered
+    // any undeclared ones, they are ignored with a warning.
     const declared = new Set(manifest.actions.map((a: PluginAction) => a.id));
     for (const actionId of registered) {
       if (!declared.has(actionId)) {
@@ -535,7 +535,7 @@ export class PluginLoader {
         continue;
       }
       const fullId = `${manifest.id}.${actionId}`;
-      // Limpiar handler previo si existía (reload)
+      // Clear the previous handler if it existed (reload)
       if (this.externalHandlers.has(fullId)) {
         this.externalHandlers.delete(fullId);
         this.onExternalActionUnregistered?.(fullId);
@@ -551,12 +551,12 @@ export class PluginLoader {
     return true;
   }
 
-  /** ¿Es un manifest Elgato convertido (trae x-elgato)? */
+  /** Is it a converted Elgato manifest (it carries x-elgato)? */
   public isElgatoPlugin(manifest: any): boolean {
     return !!manifest && typeof manifest === 'object' && !!(manifest as any)['x-elgato'];
   }
 
-  /** Lee el manifest en disco de un plugin (la DB puede estar desincronizada). */
+  /** Reads a plugin's manifest from disk (the DB may be out of sync). */
   private readDiskManifest(pluginId: string): any | null {
     try {
       const p = path.join(getPluginsDir(), folderForId(pluginId), 'manifest.json');
@@ -565,13 +565,13 @@ export class PluginLoader {
     } catch { return null; }
   }
 
-  // Manager singleton del runtime Elgato (fase 2). `any` + import dinámico:
-  // `elgato/runtime.ts` lo crea otro agente y esto no debe romperse si falta.
+  // Singleton manager for the Elgato runtime (phase 2). `any` + dynamic import:
+  // `elgato/runtime.ts` is created by another agent and this must not break if it is missing.
   private elgatoManager: any = null;
 
   /**
-   * Localiza o crea el manager del runtime Elgato (fase 2).
-   * Import dinámico + `any` a propósito: no rompe si el módulo aún no existe.
+   * Locates or creates the Elgato runtime manager (phase 2).
+   * Dynamic import + `any` on purpose: does not break if the module does not exist yet.
    */
   private async getElgatoManager(): Promise<any> {
     if (this.elgatoManager) return this.elgatoManager;
@@ -583,7 +583,7 @@ export class PluginLoader {
     this.elgatoManager = new Cls({
       pluginsDir: getPluginsDir(),
       db: this.db,
-      // setTitle/setImage/setState del plugin → broadcast para la UI.
+      // setTitle/setImage/setState from the plugin → broadcast for the UI.
       onStateChange: (cbPluginId: string, context: string, state: any) => {
         try {
           this.broadcaster?.broadcast('elgato.state', { pluginId: cbPluginId, context, state, running: true }, 'plugins');
@@ -594,15 +594,15 @@ export class PluginLoader {
   }
 
   /**
-   * Arranca un plugin Elgato.
+   * Starts an Elgato plugin.
    *
-   * Con el shim (por defecto): registro perezoso en el Worker actual, sin
-   * procesos `node` ni `Bun.serve`. El Worker se crea en la primera
-   * pulsación y se libera tras 60s sin uso. El contexto es único por botón
-   * (`ld:<plugin>:<acción>:<buttonId>`), sin divergencia `:deck` vs botón.
+   * With the shim (default): lazy registration in the current Worker, without
+   * `node` processes or `Bun.serve`. The Worker is created on the first
+   * press and released after 60s without use. The context is unique per button
+   * (`ld:<plugin>:<action>:<buttonId>`), with no divergence between `:deck` and the button.
    *
-   * Con `BUNDECK_ELGATO_SHIM=0`: delega al runtime legacy por proceso
-   * (host Elgato, deprecated).
+   * With `BUNDECK_ELGATO_SHIM=0`: delegates to the legacy per-process runtime
+   * (Elgato host, deprecated).
    */
   public async loadElgatoPlugin(pluginId: string): Promise<boolean> {
     if (isShimEnabled()) {
@@ -612,8 +612,8 @@ export class PluginLoader {
   }
 
   /**
-   * Registro perezoso del shim: publica el índice de acciones + handlers
-   * que activan el Worker en la primera pulsación (sin spawnear nada).
+   * Lazy shim registration: publishes the action index + handlers
+   * that activate the Worker on the first press (spawns nothing).
    */
   public async loadElgatoPluginShim(pluginId: string): Promise<boolean> {
     let manifest = this.readDiskManifest(pluginId);
@@ -621,7 +621,7 @@ export class PluginLoader {
     const id = manifest.id ?? pluginId;
     const pluginsDir = getPluginsDir();
     const pluginDir = path.join(pluginsDir, folderForId(id));
-    // Migración perezosa: instalación de la era host sin bridge → regenerar.
+    // Lazy migration: installation from the host era without a bridge → regenerate.
     if (manifest.main !== 'shim-bridge.js') {
       this.emitProgress(id, 'load', 'Migrando plugin Elgato al shim…');
       try {
@@ -663,7 +663,7 @@ export class PluginLoader {
     return true;
   }
 
-  /** Handlers que activan el Worker en la primera pulsación. */
+  /** Handlers that activate the Worker on the first press. */
   private registerLazyHandlers(id: string, manifest: any): void {
     for (const action of (manifest?.actions ?? []) as any[]) {
       const fullActionId = `${id}.${(action as any).id}`;
@@ -688,7 +688,7 @@ export class PluginLoader {
     }
   }
 
-  /** Crea el Worker del shim (una vez; concurrentes comparten el vuelo). */
+  /** Creates the shim Worker (once; concurrent calls share the flight). */
   private async activateElgatoWorker(id: string): Promise<void> {
     const inflight = this.elgatoActivating.get(id);
     if (inflight) {
@@ -708,7 +708,7 @@ export class PluginLoader {
     this.elgatoLazy.delete(id);
     const ok = await this.loadExternalPlugin(id, { force: true, skipElgatoDelegation: true });
     if (!ok) {
-      // El worker falló: loadExternalPlugin ya registró handlers de error.
+      // The worker failed: loadExternalPlugin already registered error handlers.
       throw new Error(this.getPluginError(id) ?? `No se pudo activar el Worker de ${id}`);
     }
     this.wrapElgatoHandlers(id);
@@ -718,7 +718,7 @@ export class PluginLoader {
     } catch {}
   }
 
-  /** Envuelve los handlers reales: toque de actividad + caché de visuales. */
+  /** Wraps the real handlers: activity touch + visuals cache. */
   private wrapElgatoHandlers(id: string): void {
     const plugin = this.loadedPlugins.get(id);
     const actions = plugin?.manifest.actions ?? this.readDiskManifest(id)?.actions ?? [];
@@ -735,8 +735,8 @@ export class PluginLoader {
           this.touchElgato(id);
         }
         try {
-          // El bridge devuelve { visuals, context }: caché para elgato-state
-          // sin canal extra con el Worker.
+          // The bridge returns { visuals, context }: cache for elgato-state
+          // without an extra channel to the Worker.
           if (res && typeof res === 'object' && (res as any).visuals && (res as any).context) {
             let byCtx = this.elgatoVisuals.get(id);
             if (!byCtx) {
@@ -756,7 +756,7 @@ export class PluginLoader {
     }
   }
 
-  /** Actividad: rearma la parada por inactividad (60s sin uso). */
+  /** Activity: rearms the inactivity stop (60s without use). */
   private touchElgato(id: string): void {
     this.elgatoLastUsed.set(id, Date.now());
     const prev = this.elgatoIdleTimers.get(id);
@@ -770,9 +770,9 @@ export class PluginLoader {
   }
 
   /**
-   * Parada por inactividad: termina el Worker y vuelve a handlers
-   * perezosos (el índice y los visuales se conservan). La próxima
-   * pulsación reactiva sin intervención.
+   * Inactivity stop: terminates the Worker and returns to lazy handlers
+   * (the index and visuals are preserved). The next
+   * press reactivates it without intervention.
    */
   private async reapElgatoWorker(id: string): Promise<void> {
     try {
@@ -794,8 +794,8 @@ export class PluginLoader {
   }
 
   /**
-   * Arranque legacy por proceso (host Elgato fase 2). DEPRECATED: solo con
-   * `BUNDECK_ELGATO_SHIM=0`. Sin mantenimiento: el shim es el camino.
+   * Legacy per-process startup (Elgato phase-2 host). DEPRECATED: only with
+   * `BUNDECK_ELGATO_SHIM=0`. Unmaintained: the shim is the path.
    */
   public async loadElgatoPluginLegacy(pluginId: string): Promise<boolean> {
     const manifest = this.readDiskManifest(pluginId);
@@ -820,13 +820,13 @@ export class PluginLoader {
       return false;
     }
 
-    // Manifest original Elgato (para UUIDs de acciones y CodePath).
+    // Original Elgato manifest (for action UUIDs and CodePath).
     let elgatoRaw: any = null;
     try {
       const p = path.join(pluginDir, 'elgato-manifest.json');
       if (fs.existsSync(p)) elgatoRaw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
     } catch {}
-    // Mapa actionId BunDeck -> UUID Elgato (recalculado del manifest original).
+    // BunDeck actionId -> Elgato UUID map (recomputed from the original manifest).
     let uuidOf = new Map<string, string>();
     try {
       const { analyzeElgatoManifest } = (await import('./elgato/manifest')) as any;
@@ -838,7 +838,7 @@ export class PluginLoader {
       }
     } catch {}
     if (uuidOf.size === 0 && Array.isArray(manifest['x-elgato']?.originalActions)) {
-      // Fallback: alinear por orden con los UUIDs originales.
+      // Fallback: align by order with the original UUIDs.
       const origs = manifest['x-elgato'].originalActions as string[];
       manifest.actions?.forEach((a: any, i: number) => {
         if (a?.id && origs[i]) uuidOf.set(a.id, origs[i]);
@@ -853,7 +853,7 @@ export class PluginLoader {
     };
 
     try {
-      // El host resuelve el CodePath por plataforma desde el manifest original.
+      // The host resolves CodePath per platform from the original manifest.
       const rawForStart = elgatoRaw ?? { CodePath: manifest['x-elgato']?.codePath };
       await manager.start(id, rawForStart);
     } catch (e) {
@@ -871,14 +871,14 @@ export class PluginLoader {
       return false;
     }
 
-    // Índice de acciones + handlers keyDown+keyUp delegados al runtime.
+    // Action index + keyDown+keyUp handlers delegated to the runtime.
     for (const [k] of [...this.pluginActions.keys()]) {
       if (k.startsWith(`${id}.`)) this.pluginActions.delete(k);
     }
     const fireKey = async (actionId: string, params: any, context: any) => {
       const elgatoUuid = uuidOf.get(actionId) ?? actionId;
-      // Contexto Elgato estable por botón+acción: el primer envío dispara
-      // willAppear en el host y los siguientes reutilizan el contexto.
+      // Stable Elgato context per button+action: the first send triggers
+      // willAppear in the host and subsequent ones reuse the context.
       const buttonId = (context as any)?.buttonId ?? 'deck';
       const ctx = `ld:${id}:${actionId}:${buttonId}`;
       const down = manager.sendKey(id, elgatoUuid, ctx, 'keyDown');
@@ -904,9 +904,9 @@ export class PluginLoader {
     this.pluginErrors.delete(id);
     this.elgatoRunning.add(id);
     this.loadedPlugins.set(id, this.makeLoadedPlugin(id, manifest, pluginDir));
-    // Anunciar un contexto virtual por acción (willAppear sin pulsar) para
-    // que el plugin arranque su render nada más activarse (DeckCal hace
-    // polling y setTitle/setImage en cuanto ve willAppear).
+    // Announce a virtual context per action (willAppear without pressing) so that
+    // the plugin starts its render as soon as it is activated (DeckCal does
+    // polling and setTitle/setImage as soon as it sees willAppear).
     try {
       if (typeof manager.ensureContext === 'function') {
         for (const [actionId, elgatoUuid] of uuidOf.entries()) {
@@ -924,12 +924,12 @@ export class PluginLoader {
     return true;
   }
 
-  /** Detiene un plugin Elgato y limpia su índice. No tumba si el runtime falta. */
+  /** Stops an Elgato plugin and cleans up its index. Does not drop it if the runtime is missing. */
   public unloadElgatoPlugin(pluginId: string): void {
     const id = this.resolveCanonicalId(pluginId);
     if (isShimEnabled()) {
-      // Shim: parar el temporizador, terminar el Worker si existe y quitar
-      // el índice. Sin manager por proceso.
+      // Shim: stop the timer, terminate the Worker if it exists and remove
+      // the index. No per-process manager.
       const timer = this.elgatoIdleTimers.get(id);
       if (timer) {
         clearTimeout(timer);
@@ -966,7 +966,7 @@ export class PluginLoader {
       console.log(`✓ Unloaded Elgato plugin (shim): ${id}`);
       return;
     }
-    // Parada legacy del runtime por proceso (best-effort, sin import si no hay manager).
+    // Legacy stop of the per-process runtime (best-effort, no import if there is no manager).
     const m = this.elgatoManager;
     if (m && typeof m.stop === 'function') {
       void (async () => { try { await m.stop(id); } catch {} })();
@@ -994,12 +994,12 @@ export class PluginLoader {
   }
 
   /**
-   * Estado Elgato para la UI.
-   * - Shim: `running` = Worker vivo (perezoso/inactividad), `state` =
-   *   visuales cacheados por contexto de la última pulsación (sin canal
-   *   extra con el Worker).
-   * - Legacy (`BUNDECK_ELGATO_SHIM=0`): snapshot del manager por proceso.
-   * Solo lee el manager ya creado: sin efectos laterales ni imports nuevos.
+   * Elgato state for the UI.
+   * - Shim: `running` = live Worker (lazy/inactivity), `state` =
+   *   visuals cached per context from the last press (no
+   *   extra channel to the Worker).
+   * - Legacy (`BUNDECK_ELGATO_SHIM=0`): snapshot from the per-process manager.
+   * Only reads the already-created manager: no side effects or new imports.
    */
   public async getElgatoState(pluginId: string, actionUUID?: string): Promise<any> {
     const id = this.resolveCanonicalId(pluginId);
@@ -1052,7 +1052,7 @@ export class PluginLoader {
     };
   }
 
-  /** Handlers que fallan con el error de registro: el plugin existe pero no corre. */
+  /** Handlers that fail with the registration error: the plugin exists but does not run. */
   private registerErrorHandlers(pluginId: string, manifest: PluginManifestV2, errMsg: string): void {
     manifest.actions.forEach((action: PluginAction) => {
       const fullActionId = `${pluginId}.${action.id}`;
@@ -1083,13 +1083,13 @@ export class PluginLoader {
   }
 
   private resolveCanonicalId(input: string): string {
-    // Acepta tanto id como nombre de carpeta
+    // Accepts both an id and a folder name
     if (this.loadedPlugins.has(input)) return input;
     try {
       const rec = this.db.getPlugin(input) as any;
       if (rec) return rec.id;
     } catch {}
-    // Buscar por carpeta sanitizada
+    // Search by sanitized folder
     try {
       const all = this.db.getPlugins();
       const found = all.find((p: any) => folderForId(p.id) === input);
@@ -1100,7 +1100,7 @@ export class PluginLoader {
 
   public unloadPlugin(pluginId: string): void {
     const id = this.resolveCanonicalId(pluginId);
-    // Delegación Elgato fase 2 (por set en marcha o por manifest en disco).
+    // Elgato phase-2 delegation (by running set or by manifest on disk).
     if (this.elgatoRunning.has(id)) { this.unloadElgatoPlugin(id); return; }
     try {
       const m = this.readDiskManifest(id);
@@ -1109,7 +1109,7 @@ export class PluginLoader {
     const plugin = this.loadedPlugins.get(id);
     if (!plugin) return;
 
-    // Terminar el worker: reload/unload limpio, sin módulos acumulados en memoria.
+    // Terminate the worker: clean reload/unload, no accumulated modules in memory.
     const worker = this.externalWorkers.get(id);
     if (worker) {
       try { worker.terminate(); } catch (e) { console.error(`Error terminating worker ${id}:`, e); }
@@ -1117,7 +1117,7 @@ export class PluginLoader {
     }
     this.pluginErrors.delete(id);
 
-    // Quitar actions del índice y handlers externos
+    // Remove actions from the index and external handlers
     try {
       plugin.manifest.actions.forEach((action) => {
         const fullActionId = `${id}.${action.id}`;
@@ -1133,7 +1133,7 @@ export class PluginLoader {
     console.log(`✓ Unloaded plugin: ${id}`);
   }
 
-  // Para ActionRunner: obtener handler externo si existe
+  // For ActionRunner: get the external handler if it exists
   public getExternalHandler(fullActionId: string): Function | undefined {
     return this.externalHandlers.get(fullActionId);
   }
@@ -1148,7 +1148,7 @@ export class PluginLoader {
   public getPlugin(pluginId: string): LoadedPlugin | undefined { return this.loadedPlugins.get(this.resolveCanonicalId(pluginId)); }
   public getAction(actionId: string): PluginAction | undefined { return this.pluginActions.get(actionId); }
 
-  // ---------- ciclo de vida marketplace ----------
+  // ---------- marketplace lifecycle ----------
 
   public async enablePlugin(pluginId: string): Promise<boolean> {
     if (isBuiltIn(pluginId)) {
@@ -1156,7 +1156,7 @@ export class PluginLoader {
       try { this.db.setPluginStatus(pluginId, 'active', null); } catch {}
       await this.loadPlugin(pluginId, { force: true });
       this.broadcaster?.broadcast('plugin.enabled', { pluginId, enabled: true }, 'plugins');
-      // Override externo: avisar como instalado para refrescar acciones.
+      // External override: notify as installed to refresh actions.
       try {
         const rec = this.db.getPlugin(pluginId) as any;
         if ((rec?.source_type && rec.source_type !== 'builtin') || this.readDiskManifest(pluginId)) {
@@ -1167,8 +1167,8 @@ export class PluginLoader {
     }
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
-    // Delegación Elgato: el shim usa el Worker actual (legacy por proceso
-    // solo con BUNDECK_ELGATO_SHIM=0).
+    // Elgato delegation: the shim uses the current Worker (legacy per-process
+    // only with BUNDECK_ELGATO_SHIM=0).
     try {
       let m: any = null;
       try { m = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest; } catch {}
@@ -1176,13 +1176,13 @@ export class PluginLoader {
       if (m && this.isElgatoPlugin(m)) {
         this.db.setPluginEnabled(pluginId, true);
         const elgOk = await this.loadElgatoPlugin((m as any).id ?? pluginId);
-        // loadElgatoPlugin ya emitió plugin.status/elgato.state + install-progress.
+        // loadElgatoPlugin already emitted plugin.status/elgato.state + install-progress.
         this.broadcaster?.broadcast('plugin.enabled', { pluginId, enabled: true }, 'plugins');
         if (elgOk) {
           this.broadcaster?.broadcast('plugin.installed', { pluginId, plugin: this.db.getPlugin(pluginId) }, 'plugins');
         } else {
-          // Seguridad: si el arranque falló sin progreso (retorno temprano),
-          // cerrar el cartel "Arrancando…" con un error visible.
+          // Safety: if startup failed without progress (early return),
+          // close the "Starting…" banner with a visible error.
           const err = this.getPluginError((m as any).id ?? pluginId) ?? 'fallo al arrancar el runtime Elgato';
           this.emitProgress((m as any).id ?? pluginId, 'error', err);
         }
@@ -1211,7 +1211,7 @@ export class PluginLoader {
   }
 
   public async disablePlugin(pluginId: string): Promise<boolean> {
-    // Delegación Elgato fase 2: parar el runtime en vez del Worker.
+    // Elgato phase-2 delegation: stop the runtime instead of the Worker.
     const cid = this.resolveCanonicalId(pluginId);
     let isElg = this.elgatoRunning.has(cid);
     if (!isElg) {
@@ -1240,8 +1240,8 @@ export class PluginLoader {
       const loaded = this.loadedPlugins.has(r.id);
       const actions = manifest?.actions ?? [];
       const elgato = this.isElgatoPlugin(manifest);
-      // Estado de configuración genérico (a prueba de futuro):
-      // cualquier plugin con settingsSchema.required entra en el gating.
+      // Generic configuration state (future-proof):
+      // any plugin with settingsSchema.required enters the gating.
       let configured = true;
       let missing: string[] = [];
       let requiresConfiguration = false;
@@ -1251,7 +1251,7 @@ export class PluginLoader {
         configured = st.configured;
         missing = st.missing;
         requiresConfiguration = st.requiresConfiguration;
-      } catch { /* sin DB: se asume configurado */ }
+      } catch { /* no DB: assumed configured */ }
       return {
         id: r.id,
         name: r.name ?? manifest?.name ?? r.id,
@@ -1292,7 +1292,7 @@ export class PluginLoader {
     });
   }
 
-  /** Ajustes generales del plugin: schema + instrucciones + valores actuales. */
+  /** General plugin settings: schema + instructions + current values. */
   public getPluginSettingsBundle(pluginId: string): { schema: any | null; values: Record<string, string>; instructions: string | null; configured: boolean; missing: string[]; requiresConfiguration: boolean; oauth: any | null; secretFields: string[]; discordStatus?: DiscordBundleStatus | null; tuyaStatus?: TuyaBundleStatus | null } {
     const id = this.resolveCanonicalId(pluginId);
     const loaded = this.loadedPlugins.get(id);
@@ -1304,7 +1304,7 @@ export class PluginLoader {
       } catch { manifest = null; }
     }
     if (!manifest) {
-      // Fallback: manifiesto estático del nativo (DB vacía o sin registro)
+      // Fallback: the native's static manifest (empty DB or no record)
       try {
         manifest = getNativeManifests().find((m: any) => m.id === id) ?? null;
       } catch { manifest = null; }
@@ -1313,14 +1313,14 @@ export class PluginLoader {
     const schema = manifest.settingsSchema ?? manifest.ui?.settingsSchema ?? null;
     const values = this.db.getPluginSettings(manifest.id ?? id);
     const st = getPluginConfiguredStatus(manifest, values);
-    // Discord: estado REAL en vez del genérico (el schema no declara
-    // `required`, así que el genérico siempre diría configured:true aunque
-    // nunca se haya autorizado). Solo lectura de ajustes guardados, sin red:
-    // - sin clientId resoluble → not-configured (ni el zero-config aplica)
-    // - sin token → needs-auth · token caducado → token-expired
-    // - con token vigente → authorized (el `connected` vs `discord-closed`
-    //   en vivo lo resuelve la acción discord.status vía POST .../key).
-    // Otros plugins (Spotify incluido) usan el contrato genérico intacto.
+    // Discord: REAL state instead of the generic one (the schema does not declare
+    // `required`, so the generic would always say configured:true even though
+    // it was never authorized). Read-only of saved settings, no network:
+    // - no resolvable clientId → not-configured (not even zero-config applies)
+    // - no token → needs-auth · expired token → token-expired
+    // - with a valid token → authorized (the live `connected` vs `discord-closed`
+    //   is resolved by the discord.status action via POST .../key).
+    // Other plugins (Spotify included) use the generic contract intact.
     let configured = st.configured;
     let missing = st.missing;
     let requiresConfiguration = st.requiresConfiguration;
@@ -1334,18 +1334,18 @@ export class PluginLoader {
         requiresConfiguration = ds.requiresConfiguration;
         discordStatus = ds.status;
       } else if (manifest?.id === 'tuya' || manifest?.oauth?.provider === 'tuya') {
-        // Tuya: vinculado = sesión guardada (access+refresh+endpoint). Sin
-        // userCode falta el ajuste; con userCode pero sin sesión hay que
-        // vincular con QR (el diálogo muestra la sección propia).
+        // Tuya: linked = saved session (access+refresh+endpoint). Without
+        // userCode the setting is missing; with userCode but no session it must be
+        // linked via QR (the dialog shows its own section).
         const ts = getTuyaLinkStatus(values);
         const userCode = typeof values?.userCode === 'string' ? values.userCode.trim() : '';
         tuyaStatus = ts.status;
         missing = userCode ? [] : ['userCode'];
         configured = ts.linked && userCode.length > 0;
       }
-    } catch { /* mejor esfuerzo: cae al genérico */ }
-    // Config flows seguros: la UI usa `secretFields` para pintar inputs
-    // password y no autocompletar/eco en logs (nunca viajan en claro a WS).
+    } catch { /* best-effort: falls back to the generic one */ }
+    // Secure config flows: the UI uses `secretFields` to render password inputs
+    // and not autocomplete/echo them in logs (they never travel in clear text over WS).
     let secretFields: string[] = [];
     try {
       secretFields = secretFieldsOf(schema);
@@ -1364,7 +1364,7 @@ export class PluginLoader {
     };
   }
 
-  /** Valida contra el settingsSchema (required + tipos/enum) y guarda. */
+  /** Validates against the settingsSchema (required + types/enum) and saves. */
   public savePluginSettings(pluginId: string, values: Record<string, any>): Record<string, string> {
     for (const key of Object.keys(values ?? {})) {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) throw new Error(`Clave de ajuste inválida: ${key}`);
@@ -1381,9 +1381,9 @@ export class PluginLoader {
       }
       const props = schema.properties ?? {};
       for (const [key, value] of Object.entries(values ?? {})) {
-        if (value === null || value === undefined || value === '') continue; // borrar: permitido
+        if (value === null || value === undefined || value === '') continue; // delete: allowed
         const prop = props[key];
-        if (!prop) continue; // clave extra: se guarda igualmente (compat)
+        if (!prop) continue; // extra key: saved anyway (compat)
         const t = prop.type;
         if (t === 'number' || t === 'integer') {
           const n = Number(value);
@@ -1407,8 +1407,8 @@ export class PluginLoader {
     try {
       this.broadcaster?.broadcast('plugin.settings', { pluginId: canonicalId }, 'plugins');
     } catch {}
-    // Home Assistant: reconectar el watcher realtime con la nueva config
-    // (baseUrl/token). Best-effort: nunca rompe el guardado de ajustes.
+    // Home Assistant: reconnect the realtime watcher with the new config
+    // (baseUrl/token). Best-effort: never breaks saving settings.
     if (canonicalId === 'homeassistant') {
       try {
         const mod = require('./plugins/homeassistant-watcher') as typeof import('./plugins/homeassistant-watcher');
@@ -1487,7 +1487,7 @@ export class PluginLoader {
     };
   }
 
-  // ----- instalación atómica con staging -----
+  // ----- atomic installation with staging -----
 
   private stageDirFor(folder: string): string {
     return path.join(getPluginsDir(), `.staging_${folder}_${Date.now()}`);
@@ -1522,13 +1522,13 @@ export class PluginLoader {
     if (expectedId && manifest.id !== expectedId && folderForId(expectedId) !== folder && expectedId !== folder) {
       throw new Error(`Manifest id ${manifest.id} no coincide con ${expectedId}`);
     }
-    // El código debe vivir junto al manifest (misma carpeta que lo contiene)
+    // The code must live next to the manifest (the same folder that contains it)
     const codeRoot = path.dirname(found);
     const mainCandidates = manifest.main ? [manifest.main, 'main.js', 'main.mjs', 'index.js'] : ['main.js', 'main.mjs', 'index.js'];
     const hasMain = mainCandidates.some((c: string) => !c.includes('..') && fs.existsSync(path.join(codeRoot, c)));
     if (!hasMain) throw new Error(`Paquete sin main (buscado ${mainCandidates.join(',')})`);
-    // Si el manifest está en subcarpeta del staging (zip con carpeta raíz),
-    // aplanar: mover contenido a la raíz del staging para activación uniforme
+    // If the manifest is in a staging subfolder (zip with a root folder),
+    // flatten: move the contents to the staging root for uniform activation
     if (path.resolve(codeRoot) !== path.resolve(stageDir)) {
       for (const ent of fs.readdirSync(codeRoot, { withFileTypes: true })) {
         const s = path.join(codeRoot, ent.name);
@@ -1549,9 +1549,9 @@ export class PluginLoader {
   }
 
   /**
-   * Activa un staging BunDeck o delega al importador Elgato si el
-   * paquete es un .sdPlugin (detección automática: pegar una URL de
-   * GitHub de Elgato funciona sin endpoint separado).
+   * Activates a BunDeck staging or delegates to the Elgato importer if the
+   * package is a .sdPlugin (automatic detection: pasting an Elgato GitHub
+   * URL works without a separate endpoint).
    */
   private async activateStagedOrElgato(
     stageDir: string,
@@ -1574,10 +1574,10 @@ export class PluginLoader {
         });
         try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
         this.emitProgress(res.pluginId, 'done', `Importado ${res.pluginId} (habilitado por defecto)`, opts.onProgress);
-        // Auto-registro en segundo plano (sin bloquear la respuesta HTTP):
-        // el progreso real (load → done/error) llega por WS. Con el shim el
-        // registro es perezoso (sin Worker hasta la primera pulsación);
-        // needs-manual queda habilitado=0 para diagnóstico.
+        // Auto-registration in the background (without blocking the HTTP response):
+        // real progress (load → done/error) arrives over WS. With the shim,
+        // registration is lazy (no Worker until the first press);
+        // needs-manual stays enabled=0 for diagnostics.
         try {
           const rec = this.db.getPlugin(res.pluginId) as any;
           if (rec && Number(rec.enabled) === 1 && (rec.status === 'active' || rec.status === 'elgato-stopped')) {
@@ -1632,9 +1632,9 @@ export class PluginLoader {
     this.installing.add(folder);
     this.installing.add(pluginId);
     this.emitProgress(pluginId, 'activate', 'Activando nueva versión…', opts.onProgress);
-    // Descargar versión activa antes de tocar disco
+    // Unload the active version before touching disk
     if (this.loadedPlugins.has(pluginId)) this.unloadPlugin(pluginId);
-    // Guardar backup de la versión previa (una sola)
+    // Save a backup of the previous version (a single one)
     const hadDest = fs.existsSync(dest);
     try {
       if (hadDest) {
@@ -1643,7 +1643,7 @@ export class PluginLoader {
       }
       fs.renameSync(stageDir, dest);
     } catch (e) {
-      // Rollback inmediato si el swap falla
+      // Immediate rollback if the swap fails
       try {
         if (fs.existsSync(dest) && !hadDest) fs.rmSync(dest, { recursive: true, force: true });
         if (hadDest && fs.existsSync(backup) && !fs.existsSync(dest)) fs.renameSync(backup, dest);
@@ -1653,7 +1653,7 @@ export class PluginLoader {
       throw e;
     }
 
-    // Persistir registro
+    // Persist the record
     const now = Date.now();
     const wantEnabled = opts.enabled ?? (prevRec ? Number(prevRec.enabled) === 1 : true);
     try {
@@ -1670,10 +1670,10 @@ export class PluginLoader {
         previous_version: prevVersion,
         previous_manifest: prevManifest,
       } as any);
-      // updated_at explícito
+      // explicit updated_at
       try { getDatabase().prepare('UPDATE plugins SET updated_at = ? WHERE id = ?').run(now, pluginId); } catch {}
     } catch (e) {
-      // Revertir swap si la DB falla
+      // Revert the swap if the DB fails
       try {
         fs.rmSync(dest, { recursive: true, force: true });
         if (hadDest && fs.existsSync(backup)) fs.renameSync(backup, dest);
@@ -1685,7 +1685,7 @@ export class PluginLoader {
     this.installing.delete(folder);
     this.installing.delete(pluginId);
 
-    // Cargar y verificar: si el arranque falla, rollback a backup
+    // Load and verify: if startup fails, rollback to the backup
     const shouldEnable = opts.enabled ?? (prevRec ? Number(prevRec.enabled) === 1 : true);
     if (shouldEnable) {
       this.emitProgress(pluginId, 'load', 'Arrancando plugin…', opts.onProgress);
@@ -1702,7 +1702,7 @@ export class PluginLoader {
     } else {
       this.db.setPluginEnabled(pluginId, false);
     }
-    // Limpiar staging residual
+    // Clean up residual staging
     try { if (fs.existsSync(stageDir)) fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
     console.log(`✓ Installed plugin: ${pluginId} v${manifest.version}`);
     try { invalidateCatalog(); } catch {}
@@ -1720,7 +1720,7 @@ export class PluginLoader {
       throw new Error('Checksum del ZIP no coincide');
     }
 
-    // Extraer a staging (adm-zip si está, si no tar del sistema)
+    // Extract to staging (adm-zip if available, otherwise the system tar)
     const stage = path.join(pluginsDir, `.staging_zip_${Date.now()}`);
     fs.mkdirSync(stage, { recursive: true });
     const label = `file:${path.basename(zipPath)}`;
@@ -1742,7 +1742,7 @@ export class PluginLoader {
       const id = await this.activateStagedOrElgato(stage, label, {
         ...opts, sourceType: opts.sourceType ?? 'zip', origin: opts.origin ?? label,
       });
-      // Guardar checksum del paquete
+      // Save the package checksum
       try { getDatabase().prepare('UPDATE plugins SET checksum = ? WHERE id = ?').run(checksum, id); } catch {}
       return id;
     } catch (e) {
@@ -1751,7 +1751,7 @@ export class PluginLoader {
     }
   }
 
-  /** Instala desde una carpeta local (útil para dev y tests): copia a staging y activa. */
+  /** Installs from a local folder (useful for dev and tests): copies to staging and activates. */
   public async installPluginFromDirectory(srcDir: string, opts: InstallOptions = {}): Promise<string> {
     if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
       throw new Error(`Directorio no encontrado: ${srcDir}`);
@@ -1773,7 +1773,7 @@ export class PluginLoader {
     }
   }
 
-  /** Instala/actualiza desde un repo git (marketplace con pull). Clona a staging, no hace pull sobre el directorio activo. */
+  /** Installs/updates from a git repo (marketplace with pull). Clones to staging, does not pull over the active directory. */
   public async installPluginFromGit(url: string, opts: InstallOptions & { ref?: string } = {}): Promise<string> {
     if (!url || typeof url !== 'string') throw new Error('URL git requerida');
     if (url.includes('..') && !url.includes('://') && !url.startsWith('/') && !/^[A-Za-z]:\\/.test(url)) {
@@ -1783,9 +1783,9 @@ export class PluginLoader {
     await fs.promises.mkdir(pluginsDir, { recursive: true });
     const stage = path.join(pluginsDir, `.staging_git_${Date.now()}`);
     this.emitProgress(url, 'clone', `Clonando ${url}…`, opts.onProgress);
-    // Instalación versionada: si `ref` es un rango (^1.0.0, >=2.0.0, *) se
-    // clona completo, se elige el mejor tag y se hace checkout. Si es
-    // rama/tag literal se clona --depth 1 como antes.
+    // Versioned installation: if `ref` is a range (^1.0.0, >=2.0.0, *) it is
+    // fully cloned, the best tag is chosen and checkout is done. If it is a
+    // literal branch/tag it is cloned with --depth 1 as before.
     const wantsRange = typeof opts.ref === 'string' && isVersionRangeRef(opts.ref);
     const args = wantsRange ? ['clone', url, stage] : ['clone', '--depth', '1'];
     if (!wantsRange && opts.ref) args.push('--branch', opts.ref);
@@ -1806,7 +1806,7 @@ export class PluginLoader {
       this.emitProgress(url, 'error', msg, opts.onProgress);
       throw new Error(msg);
     }
-    // Checkout del mejor tag cuando se pidió un rango de versión.
+    // Checkout of the best tag when a version range was requested.
     if (wantsRange) {
       try {
         const tagProc = Bun.spawn(['git', '-C', stage, 'tag', '--list'], { windowsHide: true,  stdout: 'pipe', stderr: 'pipe' });
@@ -1825,7 +1825,7 @@ export class PluginLoader {
           this.emitProgress(url, 'clone', `Sin tags para el rango ${opts.ref}: usando HEAD`, opts.onProgress);
         }
       } catch (e) {
-        // Best-effort: si el checkout falla, se sigue con HEAD pero avisando.
+        // Best-effort: if checkout fails, continue with HEAD but with a warning.
         this.emitProgress(url, 'clone', `No se pudo fijar el rango ${opts.ref}, usando HEAD`, opts.onProgress);
       }
     }
@@ -1835,7 +1835,7 @@ export class PluginLoader {
       await p2.exited;
       if (p2.exitCode === 0) commit = (await new Response(p2.stdout).text()).trim() || null;
     } catch {}
-    // Quitar .git del staging para no arrastrar historial al directorio activo
+    // Remove .git from staging so as not to drag history into the active directory
     try { fs.rmSync(path.join(stage, '.git'), { recursive: true, force: true }); } catch {}
     try {
       return await this.activateStagedOrElgato(stage, url, {
@@ -1848,7 +1848,7 @@ export class PluginLoader {
     }
   }
 
-  /** Descarga un ZIP desde URL (marketplace) a temporal y lo instala, con progreso real. */
+  /** Downloads a ZIP from a URL (marketplace) to a temp location and installs it, with real progress. */
   public async installPluginFromUrl(zipUrl: string, opts: InstallOptions = {}): Promise<string> {
     if (!/^https?:\/\//i.test(zipUrl)) throw new Error('URL debe ser http(s)');
     const prog = (s: string, m: string) => this.emitProgress(zipUrl, s, m, opts.onProgress);
@@ -1905,12 +1905,12 @@ export class PluginLoader {
     }
   }
 
-  /** Actualiza un plugin ya instalado desde git/URL/directorio. */
+  /** Updates an already-installed plugin from git/URL/directory. */
   public async updatePlugin(pluginId: string, source: { url?: string; ref?: string; dir?: string; zipPath?: string; version?: string; force?: boolean; onProgress?: (stage: string, message: string) => void } = {}): Promise<string> {
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
-    // Built-ins: bloqueados salvo override externo válido (ya instalado o
-    // carpeta en disco). El override se actualiza como un externo normal.
+    // Built-ins: blocked unless a valid external override exists (already installed or
+    // a folder on disk). The override is updated like a normal external one.
     if (isBuiltIn(pluginId)) {
       const diskManifest = this.readDiskManifest(pluginId);
       const hasOverride = (rec.source_type && rec.source_type !== 'builtin') || !!diskManifest;
@@ -1919,7 +1919,7 @@ export class PluginLoader {
     const prog = source.onProgress;
     this.emitProgress(pluginId, 'clone', 'Buscando actualización…', prog);
     const prevVersion = rec.version;
-    // Fallback: manifest.updates.url / updateUrl / repository si no se pasa url
+    // Fallback: manifest.updates.url / updateUrl / repository if no url is passed
     let manifestUpdates: { url?: string; ref?: string } | null = null;
     try {
       const m = typeof rec.manifest === 'string' ? JSON.parse(rec.manifest) : rec.manifest;
@@ -1929,7 +1929,7 @@ export class PluginLoader {
       const url = (typeof u?.url === 'string' && u.url) || (typeof (m as any)?.updateUrl === 'string' && (m as any).updateUrl) || repoUrl || null;
       const ref = (typeof u?.ref === 'string' && u.ref) || null;
       if (url) manifestUpdates = { url, ref: ref ?? undefined };
-    } catch { /* sin manifest: seguir con origin */ }
+    } catch { /* no manifest: continue with origin */ }
     const effUrl = source.url ?? manifestUpdates?.url ?? null;
     const effRef = source.ref ?? manifestUpdates?.ref ?? rec.ref ?? undefined;
     let id: string;
@@ -1939,7 +1939,7 @@ export class PluginLoader {
     else if (effUrl) id = await this.installPluginFromGit(effUrl, { force: source.force, ref: effRef, onProgress: prog });
     else if (rec.source_type === 'git' && rec.origin) id = await this.installPluginFromGit(rec.origin, { force: source.force, ref: source.ref ?? rec.ref ?? undefined, onProgress: prog });
     else throw new Error('Sin origen para actualizar: indica url, dir o zipPath');
-    // Aviso si no hubo cambio de versión
+    // Notice if there was no version change
     try {
       const now = this.db.getPlugin(id) as any;
       if (now && prevVersion && now.version === prevVersion) {
@@ -1949,7 +1949,7 @@ export class PluginLoader {
     return id;
   }
 
-  /** Revierte a la versión previa guardada en backup. */
+  /** Reverts to the previous version saved in the backup. */
   public async rollbackPlugin(pluginId: string): Promise<boolean> {
     const rec = this.db.getPlugin(pluginId) as any;
     if (!rec) throw new Error(`Plugin desconocido: ${pluginId}`);
@@ -1980,8 +1980,8 @@ export class PluginLoader {
   }
 
   public async uninstallPlugin(pluginId: string): Promise<boolean> {
-    // Proteger built-ins, salvo override externo: desinstalar el override
-    // restaura el nativo (no borra el built-in).
+    // Protect built-ins, except for an external override: uninstalling the override
+    // restores the native one (does not delete the built-in).
     if (isBuiltIn(pluginId)) {
       const rec = this.db.getPlugin(pluginId) as any;
       const hasOverride =
@@ -2002,7 +2002,7 @@ export class PluginLoader {
           }
         }
       } catch {}
-      // Restaurar el nativo desde el código (sin pasar por el seed).
+      // Restore the native one from code (without going through the seed).
       try {
         const native = getNativeManifests().find((m: any) => m?.id === pluginId) ?? null;
         if (native) {
@@ -2040,7 +2040,7 @@ export class PluginLoader {
         }
       } catch (e) { console.warn(`No se pudo borrar archivos de ${pluginId}:`, e); }
     }
-    // Limpiar staging/backup residuales
+    // Clean up residual staging/backup
     try {
       for (const ent of fs.readdirSync(pluginsDir)) {
         if (ent.includes(folderForId(pluginId)) && isTempEntry(ent)) {
@@ -2049,7 +2049,7 @@ export class PluginLoader {
       }
     } catch {}
     try {
-      // Limpiar settings namespaced
+      // Clean up namespaced settings
       getDatabase().prepare("DELETE FROM settings WHERE key LIKE ?").run(`plugin.${pluginId}.%`);
     } catch (e) { console.warn(`No se pudo limpiar settings de ${pluginId}:`, e); }
     try { invalidateCatalog(); } catch {}
