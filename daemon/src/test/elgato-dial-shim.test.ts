@@ -32,6 +32,7 @@ import {
   createElgatoShim,
   DialAction,
   SingletonAction,
+  signedDialTicks,
   type ShimApi,
 } from '../elgato/shim/sdk';
 import { createRawHost, installRawGlobals, VirtualElgatoSocket, RAW_HOST_KEY } from '../elgato/shim/raw-transport';
@@ -150,6 +151,68 @@ describe('(a) DialAction rotate: signed ticks, pressed, coordinates, once per ge
     expect(r.dialRotateCalled).toBe(true);
     expect(got).toEqual([1]);
   });
+
+  it('explicit context coordinates win over the encoderIndex emulation', async () => {
+    const uuid = 'com.ld.dial.coords.knob';
+    const shim = createElgatoShim(fakeApi(), {
+      pluginId: 'com.ld.dial.coords',
+      actions: [{ shortId: 'knob', uuid, controllers: ['Encoder'] }],
+    });
+    const payloads: any[] = [];
+    shim.action(uuid).onDialRotate((ev: any) => { payloads.push(ev.payload); });
+    const r = await shim.fireKey(uuid, {
+      params: {},
+      context: { trigger: 'cw', ticks: 2, pressed: false, encoderIndex: 2, coordinates: { column: 9, row: 1 } },
+    });
+    expect(r.dialRotateCalled).toBe(true);
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0].coordinates).toEqual({ column: 9, row: 1 });
+  });
+
+  it('touch without a strip position carries no tapPos key (nothing invented)', async () => {
+    const uuid = 'com.ld.dial.tappos.knob';
+    const shim = createElgatoShim(fakeApi(), {
+      pluginId: 'com.ld.dial.tappos',
+      actions: [{ shortId: 'knob', uuid, controllers: ['Encoder'] }],
+    });
+    const payloads: any[] = [];
+    shim.action(uuid).onTouchTap((ev: any) => { payloads.push(ev.payload); });
+    const r = await shim.fireKey(uuid, {
+      params: {},
+      context: { trigger: 'touch', ticks: 0, pressed: false, encoderIndex: 1, pageId: PAGE },
+    });
+    expect(r.touchTapCalled).toBe(true);
+    expect(payloads).toHaveLength(1);
+    expect('tapPos' in payloads[0]).toBe(false);
+    expect(payloads[0].hold).toBe(false);
+  });
+
+  it('explicit ticks:0 is authoritative — no invented tick (M2)', async () => {
+    // Function semantics: present finite ticks (incl. 0) win verbatim;
+    // the cw/ccw ±1 fallback applies only when ticks is absent/non-finite.
+    expect(signedDialTicks({ trigger: 'cw', ticks: 0 })).toBe(0);
+    expect(signedDialTicks({ trigger: 'ccw', ticks: 0 })).toBe(0);
+    expect(signedDialTicks({ trigger: 'cw', ticks: -3 })).toBe(-3);
+    expect(signedDialTicks({ trigger: 'cw' })).toBe(1);
+    expect(signedDialTicks({ trigger: 'ccw' })).toBe(-1);
+    expect(signedDialTicks({ trigger: 'ccw', ticks: undefined })).toBe(-1);
+
+    // End-to-end: an explicit 0 through fireKey must not invent a ±1 tick
+    // for the plugin (the rotate branch stays a no-op for a zero report).
+    const uuid = 'com.ld.dial.zero.knob';
+    const shim = createElgatoShim(fakeApi(), {
+      pluginId: 'com.ld.dial.zero',
+      actions: [{ shortId: 'knob', uuid, controllers: ['Encoder'] }],
+    });
+    const ticksSeen: number[] = [];
+    shim.action(uuid).onDialRotate((ev: any) => { ticksSeen.push(ev.payload.ticks); });
+    const r = await shim.fireKey(uuid, {
+      params: {},
+      context: { trigger: 'ccw', ticks: 0, pressed: false, encoderIndex: 0 },
+    });
+    expect(r.gesture).toBe('none');
+    expect(ticksSeen).toEqual([]);
+  });
 });
 
 describe('(b) push pressTypes: one down/up pair per resolved gesture', () => {
@@ -253,6 +316,29 @@ describe('feedback mapping (strip segment title/value)', () => {
     expect(r.ok).toBe(true);
     expect(r.visuals.feedback).toEqual({ title: 'Volume', value: 42 });
     expect(r.visuals.title).toBe('Volume');
+  });
+
+  it('setFeedback with no mapped title/value leaves feedback null and emits no elgato.feedback (M5)', async () => {
+    const calls: any[] = [];
+    const uuid = 'com.ld.dial.fbempty.knob';
+    const shim = createElgatoShim(fakeApi(calls), {
+      pluginId: 'com.ld.dial.fbempty',
+      actions: [{ shortId: 'knob', uuid, controllers: ['Encoder'] }],
+    });
+    class Knob extends DialAction {
+      override async onDialRotate(ev: any) {
+        ev.action.setFeedback({ $B1: { value: 0.5 } });
+        ev.action.setFeedback({});
+      }
+    }
+    shim.action(uuid).register(new Knob());
+    const r = await shim.fireKey(uuid, {
+      params: {},
+      context: { trigger: 'cw', ticks: 1, pressed: false, encoderIndex: 0 },
+    });
+    expect(r.ok).toBe(true);
+    expect(r.visuals.feedback).toBeNull();
+    expect(calls.some(([k, name]) => k === 'emit' && name === 'elgato.feedback')).toBe(false);
   });
 });
 

@@ -97,13 +97,15 @@ export function isEncoderGestureContext(ctx: any): boolean {
 }
 
 /**
- * Signed ticks for a rotate gesture: the context value wins (the driver /
- * API already resolved the report total); cw/ccw fall back to +1/-1 when
- * the caller did not carry a magnitude.
+ * Signed ticks for a rotate gesture: a present, finite context value is
+ * authoritative — including explicit 0 (the driver / API already resolved
+ * the report total, so no tick is invented). Only when ticks is absent or
+ * non-finite do cw/ccw fall back to +1/-1 by trigger.
  */
 export function signedDialTicks(ctx: any): number {
+  const present = ctx?.ticks !== undefined && ctx?.ticks !== null;
   const raw = Number(ctx?.ticks);
-  if (Number.isFinite(raw) && raw !== 0) return Math.trunc(raw);
+  if (present && Number.isFinite(raw)) return Math.trunc(raw);
   if (ctx?.trigger === 'ccw') return -1;
   if (ctx?.trigger === 'cw') return 1;
   return 0;
@@ -185,8 +187,10 @@ export interface VisualSnapshot {
   settings: Record<string, any>;
   appeared: boolean;
   /**
-   * Mapped `setFeedback` values (dial actions): `title` feeds the segment
-   * title, `value` the segment value. Null when the plugin never called it.
+   * Mapped `setFeedback` values (dial actions): `title`/`value` feed only
+   * this visual snapshot and the `elgato.feedback` event — they do not
+   * paint the strip segment by themselves. Null when no title/value was
+   * ever mapped.
    */
   feedback?: { title: string | null; value: unknown } | null;
 }
@@ -314,7 +318,7 @@ export interface RawActionClient {
   getSettings(): Promise<Record<string, any>>;
   setSettings(settings: Record<string, any>): Promise<void>;
   sendToPropertyInspector(payload: any): void;
-  /** Dial feedback: maps title/value onto the strip segment (see ActionClient). */
+  /** Dial feedback: maps title/value onto the visual snapshot + `elgato.feedback` event (see ActionClient). */
   setFeedback?(feedback: any): void;
   setFeedbackLayout?(layout: any): void;
   setTriggerDescription?(description: any): void;
@@ -533,14 +537,13 @@ class ActionClient {
       st.feedbackValue = readValue('value' in fb ? fb.value : fb.$A1);
       mapped = true;
     }
-    st.feedbackSeen = true;
+    if (mapped) st.feedbackSeen = true;
     const unmapped = Object.keys(fb).filter((k) => !['title', 'value', '$A0', '$A1'].includes(k));
     if (unmapped.length > 0) {
       this.shim.log('debug', `[${this.rec.uuid}] setFeedback: keys without strip-segment equivalent ignored: ${unmapped.slice(0, 8).join(',')}`, {
         pluginId: this.shim.opts.pluginId, action: this.rec.uuid, context: this.context, keys: unmapped.slice(0, 8),
       });
     }
-    void mapped;
     this.shim.publishVisual(this.rec.uuid, this.context);
   }
 
