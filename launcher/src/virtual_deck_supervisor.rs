@@ -553,6 +553,22 @@ fn reset_failures(st: &mut SupervisorState, device_id: &str) {
     st.next_retry_at.remove(device_id);
 }
 
+/// Marks a web test request consumed after a successful spawn AND
+/// persists the deck like a manual Show (iteration 2 fix): without
+/// the manual_show insert, the next poll would see test_new=false
+/// (served here, and acked by the daemon on hello), autostart=false,
+/// and stop the just-opened window ~5s later. Probar = Show from the
+/// web; tray Hide, pausing, or deleting the definition close it again.
+fn note_test_spawn_consumed(st: &mut SupervisorState, def: &VirtualDeckDefinition, test_new: bool) {
+    if !test_new {
+        return;
+    }
+    if let Some(at) = &def.test_requested_at {
+        st.served_tests.insert(def.id.clone(), at.clone());
+    }
+    st.manual_show.insert(def.id.clone());
+}
+
 /// Drops every per-deck bookkeeping entry (deleted definition).
 fn forget_deck(st: &mut SupervisorState, device_id: &str) {
     st.running.remove(device_id);
@@ -767,11 +783,9 @@ pub fn poll_from_daemon() {
         if want && running.is_none() && !backoff_blocked {
             match spawn_one(def, &mut st) {
                 Some(_) => {
-                    if test_new {
-                        if let Some(at) = &def.test_requested_at {
-                            st.served_tests.insert(def.id.clone(), at.clone());
-                        }
-                    }
+                    // Test spawn persists like a manual Show (see
+                    // note_test_spawn_consumed): served + manual_show.
+                    note_test_spawn_consumed(&mut st, def, test_new);
                 }
                 None => {
                     // Missing/unspawnable binary (F7): the test request
@@ -1071,6 +1085,66 @@ mod tests {
             def(&[("enabled", serde_json::json!(false)), ("paused", serde_json::json!(true))])
         ));
         assert!(!arr[0].enabled);
+    }
+
+    #[test]
+    fn test_spawn_persists_like_manual_show_until_hide_or_pause() {
+        // Iteration 2 regression: a deck opened by web Probar (autostart
+        // off) must stay desired after the test request is consumed.
+        let mut def = parse_definitions(&format!(
+            "[{}]",
+            def(&[("testRequestedAt", serde_json::json!("2026-01-01T00:00:00Z"))])
+        ))
+        .remove(0);
+        assert!(!def.autostart);
+        let mut st = SupervisorState {
+            running: HashMap::new(),
+            manual_show: HashSet::new(),
+            served_tests: HashMap::new(),
+            definitions: Vec::new(),
+            failures: HashMap::new(),
+            next_retry_at: HashMap::new(),
+            last_spawn_at: HashMap::new(),
+            def_signatures: HashMap::new(),
+            served_resets: HashMap::new(),
+            missing_log_at: HashMap::new(),
+        };
+        // The poll spawns because of the new test request...
+        assert!(desired_running(&def, st.manual_show.contains(&def.id), true));
+        note_test_spawn_consumed(&mut st, &def, true);
+        assert_eq!(
+            st.served_tests.get(&def.id).map(|s| s.as_str()),
+            Some("2026-01-01T00:00:00Z"),
+            "test request consumed exactly once"
+        );
+        // ...and the NEXT poll (test already served and acked away by
+        // the daemon, so test_new=false) must still desire the deck:
+        // this assertion is the regression the fix addresses.
+        assert!(st.manual_show.contains(&def.id), "test spawn persists as manual show");
+        assert!(desired_running(&def, st.manual_show.contains(&def.id), false));
+        // Tray Hide removes the persistence -> no longer desired.
+        st.manual_show.remove(&def.id);
+        assert!(!desired_running(&def, st.manual_show.contains(&def.id), false));
+        // Pausing wins even over a manual show.
+        st.manual_show.insert(def.id.clone());
+        def.enabled = false;
+        assert!(!desired_running(&def, st.manual_show.contains(&def.id), false));
+        // A non-test spawn does not invent persistence.
+        let mut st2 = SupervisorState {
+            running: HashMap::new(),
+            manual_show: HashSet::new(),
+            served_tests: HashMap::new(),
+            definitions: Vec::new(),
+            failures: HashMap::new(),
+            next_retry_at: HashMap::new(),
+            last_spawn_at: HashMap::new(),
+            def_signatures: HashMap::new(),
+            served_resets: HashMap::new(),
+            missing_log_at: HashMap::new(),
+        };
+        note_test_spawn_consumed(&mut st2, &def, false);
+        assert!(!st2.manual_show.contains(&def.id));
+        assert!(st2.served_tests.is_empty());
     }
 
     #[test]
