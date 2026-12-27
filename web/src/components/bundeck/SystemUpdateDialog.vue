@@ -466,11 +466,13 @@ const download = async () => {
     downloadStarting.value = false
     downloadStaleSignature.value = ''
     clearDownloadRequested()
-    // Quitar siempre el optimista: el POST falló y esta petición no arrancó
-    // nada (la guarda de arriba impide que hubiera una descarga real en
-    // curso al pulsar). Si se deja el `queued`, `downloadingReal` lo toma
-    // por progreso real y el botón seguiría deshabilitado tras el fallo.
-    if (status.value?.download) {
+    // Quitar solo el optimista (`queued`): el POST falló, pero el poll de
+    // show() puede haber adoptado mientras tanto progreso/terminal real del
+    // launcher (la petición llegó a encolarse pese al error de respuesta);
+    // ese estado real se conserva. Si quedara el `queued`,
+    // `downloadingReal` lo tomaría por progreso real y el botón seguiría
+    // deshabilitado tras el fallo sin descarga en curso.
+    if (status.value?.download?.stage === 'queued') {
       const next = { ...status.value, download: null }
       status.value = next
       setFromUpdateStatus(next)

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import SystemUpdateDialog from '../components/bundeck/SystemUpdateDialog.vue'
 import {
+  useUpdateState,
   setUpdatePending,
   setUpdateAvailable,
   setApplyTarget,
@@ -110,6 +111,7 @@ describe('SystemUpdateDialog (descarga)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('deshabilita el botón en el mismo tick del clic, antes de resolver el POST y antes del toast', async () => {
@@ -201,6 +203,150 @@ describe('SystemUpdateDialog (descarga)', () => {
       await flushPromises()
       expect(isDisabled(wrapper)).toBe(false)
       expect(wrapper.find('[role="alert"]').text()).toContain('network down')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('F1: si el poll adopta progreso real durante el POST y luego el POST rechaza, el progreso se conserva y el botón sigue deshabilitado', async () => {
+    vi.useFakeTimers()
+    const realProgress: DownloadState = {
+      stage: 'Descargando bundle.zip...',
+      downloaded: 420,
+      total: 1000,
+      done: false,
+      error: null
+    }
+    let currentStatus = statusBody(null)
+    const post = deferred<Response>()
+    const { wrapper, downloadCalls } = await mountDialog({
+      getStatus: () => currentStatus,
+      downloadImpl: () => post.promise
+    })
+    try {
+      await downloadBtn(wrapper).trigger('click')
+      expect(downloadCalls).toHaveLength(1)
+      expect(isDisabled(wrapper)).toBe(true)
+
+      // El launcher recoge la petición enseguida y escribe progreso real;
+      // el poll de show() (2 s) lo adopta mientras el POST sigue en vuelo.
+      currentStatus = statusBody(realProgress)
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(useUpdateState().downloadPct.value).toBe(42)
+      expect(isDisabled(wrapper)).toBe(true)
+
+      // La respuesta del POST se pierde (rechazo ambiguo): el catch no debe
+      // borrar el progreso real adoptado por el poll. Se conserva en el
+      // estado de la modal: botón deshabilitado con la etiqueta de
+      // descargando (con totales), no la de descargar. (El badge compartido
+      // sí lo limpia clearDownloadRequested() del catch; el siguiente poll
+      // lo restaura desde el progreso real.)
+      post.reject(new Error('network down'))
+      await flushPromises()
+      expect(isDisabled(wrapper)).toBe(true)
+      expect(downloadBtn(wrapper).exists()).toBe(true)
+      expect(downloadBtn(wrapper).text()).toContain('bd.sysUpdateDownloading')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('camino de éxito: stale → progreso real → done distinto con pending muestra Apply y oculta Download', async () => {
+    vi.useFakeTimers()
+    const staleDone: DownloadState = {
+      stage: 'Lista la versión 1.0.0',
+      downloaded: null,
+      total: null,
+      done: true,
+      error: null
+    }
+    let currentStatus = statusBody(staleDone)
+    const post = deferred<Response>()
+    const { wrapper } = await mountDialog({
+      getStatus: () => currentStatus,
+      downloadImpl: () => post.promise
+    })
+    try {
+      await downloadBtn(wrapper).trigger('click')
+      expect(isDisabled(wrapper)).toBe(true)
+
+      // El launcher arranca: el refresh del POST adopta progreso real.
+      currentStatus = statusBody({
+        stage: 'Descargando bundle.zip...',
+        downloaded: 420,
+        total: 1000,
+        done: false,
+        error: null
+      })
+      post.resolve(okJson({ success: true, queued: 'download' }))
+      await flushPromises()
+      expect(wrapper.emitted('notify')?.[0]).toEqual(['bd.sysUpdateDownloadStarted'])
+      expect(downloadBtn(wrapper).exists()).toBe(true)
+      expect(isDisabled(wrapper)).toBe(true)
+      expect(wrapper.find('[data-cy="bd-sysupdate-apply"]').exists()).toBe(false)
+
+      // Termina y queda staged (pending): terminal distinto del stale, con
+      // pending. El siguiente poll lo adopta: Apply aparece, Download no.
+      currentStatus = statusBody(
+        { stage: 'Lista la versión 2.0.0', downloaded: null, total: null, done: true, error: null },
+        '2.0.0'
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(wrapper.find('[data-cy="bd-sysupdate-apply"]').exists()).toBe(true)
+      expect(downloadBtn(wrapper).exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('camino de éxito con error: stale → progreso real → error distinto muestra applyError y rehabilita el botón', async () => {
+    vi.useFakeTimers()
+    const staleDone: DownloadState = {
+      stage: 'Lista la versión 1.0.0',
+      downloaded: null,
+      total: null,
+      done: true,
+      error: null
+    }
+    let currentStatus = statusBody(staleDone)
+    const post = deferred<Response>()
+    const { wrapper } = await mountDialog({
+      getStatus: () => currentStatus,
+      downloadImpl: () => post.promise
+    })
+    try {
+      await downloadBtn(wrapper).trigger('click')
+      expect(isDisabled(wrapper)).toBe(true)
+
+      currentStatus = statusBody({
+        stage: 'Descargando bundle.zip...',
+        downloaded: 420,
+        total: 1000,
+        done: false,
+        error: null
+      })
+      post.resolve(okJson({ success: true, queued: 'download' }))
+      await flushPromises()
+      expect(isDisabled(wrapper)).toBe(true)
+
+      // La descarga falla en el launcher con un error distinto del stale:
+      // el poll lo adopta, se muestra applyError y se puede reintentar.
+      currentStatus = statusBody({
+        stage: 'Fallo de actualizacion: boom distinta',
+        downloaded: 420,
+        total: 1000,
+        done: false,
+        error: 'boom distinta'
+      })
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      const applyError = wrapper.find('[data-cy="bd-sysupdate-apply-error"]')
+      expect(applyError.exists()).toBe(true)
+      expect(applyError.text()).toContain('boom distinta')
+      expect(downloadBtn(wrapper).exists()).toBe(true)
+      expect(isDisabled(wrapper)).toBe(false)
     } finally {
       wrapper.unmount()
     }
