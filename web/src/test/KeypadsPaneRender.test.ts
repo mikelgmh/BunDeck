@@ -41,14 +41,16 @@ const kp1: any = {
   hw_path: null,
 }
 
-const sdList = [{ path: 'sd-path-1', model: 'MK.2', cols: 5, rows: 3 }]
+let mockSdList = [{ path: 'sd-path-1', model: 'MK.2', cols: 5, rows: 3 }]
+let mockPermissions: Record<string, string> = {}
+let mockLogicalDevices: any[] | null = null
 
 let mockKeyboards: any[] = []
 
 const fetchMock = vi.fn(async (url: string, init?: any) => {
   const u = String(url)
   if (u.includes('/input/keyboards')) {
-    return { ok: true, status: 200, json: async () => ({ keyboards: mockKeyboards, helper: { alive: true, version: '1', caps: [] }, permissions: {} }) } as any
+    return { ok: true, status: 200, json: async () => ({ keyboards: mockKeyboards, helper: { alive: true, version: '1', caps: [] }, permissions: mockPermissions }) } as any
   }
   if (u.includes('/input/detect/start')) {
     return { ok: true, status: 200, json: async () => ({ ok: true, sessionId: 'detect-1' }) } as any
@@ -63,22 +65,25 @@ const fetchMock = vi.fn(async (url: string, init?: any) => {
     return { ok: true, status: 200, json: async () => ({ ok: true, stopped: true }) } as any
   }
   if (u.includes('/input/status')) {
-    return { ok: true, status: 200, json: async () => ({ permissions: {} }) } as any
+    return { ok: true, status: 200, json: async () => ({ permissions: mockPermissions }) } as any
   }
   if (u.includes('/devices/streamdeck/status')) {
     return { ok: true, status: 200, json: async () => ({ isConnected: true, connectedDevice: 'sd-path-1' }) } as any
   }
   if (u.includes('/devices/streamdeck') && !(init?.method && init.method !== 'GET')) {
-    return { ok: true, status: 200, json: async () => sdList } as any
+    return { ok: true, status: 200, json: async () => mockSdList } as any
   }
   if (u.endsWith('/devices')) {
-    return { ok: true, status: 200, json: async () => ({ id: 'kp-1', name: 'Pad' }) } as any
+    return { ok: true, status: 200, json: async () => mockLogicalDevices ?? ({ id: 'kp-1', name: 'Pad' }) } as any
   }
   return { ok: true, status: 200, json: async () => ({}) } as any
 })
 
 beforeEach(() => {
   mockKeyboards = [kbExt]
+  mockSdList = [{ path: 'sd-path-1', model: 'MK.2', cols: 5, rows: 3 }]
+  mockPermissions = {}
+  mockLogicalDevices = null
   fetchMock.mockClear()
   vi.stubGlobal('fetch', fetchMock)
   if (typeof HTMLDialogElement !== 'undefined') {
@@ -513,6 +518,88 @@ describe('KeyLearnWizard: primarios blancos + flujo de pasos', () => {
     expect(wrapper.find('[data-cy="keypad-wizard-step-2"]').exists()).toBe(true)
     expect(wrapper.find('[data-cy="keypad-wizard-step-3"]').exists()).toBe(false)
     expect(wrapper.find('[data-cy="keypad-wizard-detect"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('KeypadsPane: sin chip input-monitoring ni párrafo permHelp', () => {
+  it('oculta el chip input-monitoring y el párrafo de ayuda; otros permisos y Actualizar quedan', async () => {
+    mockPermissions = { 'input-monitoring': 'unknown', 'evdev-open': 'denied' }
+    const wrapper = mount(KeypadsPane, {
+      props: { apiBase: 'http://localhost:3001/api/v1', devices: [] },
+      global: {
+        stubs: {
+          KeyLearnWizard: { template: '<div />' },
+          DeviceSettingsDialog: { template: '<div />' },
+        },
+      },
+    })
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="keypad-perm-input-monitoring"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('input-monitoring')
+    expect(wrapper.find('[data-cy="keypad-perm-evdev-open"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="keypad-perm-help"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('keypad.permHelp')
+    expect(wrapper.find('[data-cy="keypad-refresh"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('KeypadsPane: dispositivos fantasma nunca conectados', () => {
+  const seedDeck: any = {
+    id: 'streamdeck-local', name: 'Stream Deck', kind: 'deck',
+    model: null, cols: null, rows: null, hw_path: null, online: false,
+  }
+  const previouslyConnectedDeck: any = {
+    ...seedDeck, model: 'mk2', cols: 5, rows: 3, hw_path: '/dev/hidraw9',
+  }
+  const mountPane = async (devices: any[]) => {
+    const wrapper = mount(KeypadsPane, {
+      props: { apiBase: 'http://localhost:3001/api/v1', devices },
+      global: {
+        stubs: {
+          KeyLearnWizard: { template: '<div />' },
+          DeviceSettingsDialog: { template: '<div />' },
+        },
+      },
+    })
+    await flushPromises()
+    await flushPromises()
+    return wrapper
+  }
+
+  it('registro semilla sin conexión previa: oculto aunque llegue por props y por GET /devices', async () => {
+    mockKeyboards = []
+    mockSdList = []
+    mockLogicalDevices = [seedDeck]
+    const wrapper = await mountPane([seedDeck])
+    expect(wrapper.find('[data-cy="bd-device-row-streamdeck-local"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-cy^="bd-device-row-"]')).toHaveLength(0)
+    expect(wrapper.find('[data-cy="keypad-empty"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('registro con conexión previa ahora desconectado: visible una sola vez como Sin conexión', async () => {
+    mockKeyboards = []
+    mockSdList = []
+    mockLogicalDevices = [previouslyConnectedDeck]
+    const wrapper = await mountPane([previouslyConnectedDeck])
+    const rows = wrapper.findAll('[data-cy="bd-device-row-streamdeck-local"]')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toContain('bd.deviceDisconnected')
+    expect(wrapper.findAll('[data-cy^="bd-device-row-"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('enumeración viva + fila lógica semilla del mismo deck: una sola fila (sin duplicado)', async () => {
+    mockKeyboards = []
+    mockSdList = [{ path: 'sd-path-1', model: 'MK.2', cols: 5, rows: 3 }]
+    mockLogicalDevices = [seedDeck]
+    const wrapper = await mountPane([seedDeck])
+    expect(wrapper.findAll('[data-cy^="bd-device-row-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-cy="bd-device-row-streamdeck-local"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-device-row-sd-0"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

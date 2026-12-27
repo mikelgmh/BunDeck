@@ -146,7 +146,6 @@
         "permFix": "Hay que arreglarlo",
         "permPending": "Pendiente",
         "permHint": "Permiso {area}: {status}.",
-        "permHelp": "Si algún permiso no está en OK, sigue las instrucciones del sistema para BunDeck (Linux: reglas udev; macOS: permitir Entrada en Privacidad; Windows: ejecutar como administrador) y pulsa Actualizar.",
         "unassignedToast": "Avisar de tecla sin asignar",
         "unassignedToastHint": "Al pulsar una tecla de un teclado dedicado que aún no abre nada, muestra un aviso para asignarla ahora mismo. Tu teclado principal sigue escribiendo igual: solo se interceptan las teclas ya mapeadas.",
         "unassignedFound": "Tecla {code} sin asignar: pulsa el botón del aviso para asignarla ahora.",

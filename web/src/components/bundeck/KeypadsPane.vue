@@ -33,9 +33,6 @@
             : 'background: var(--bd-warn, #e8890c); color: #fff'"
       >{{ p.area }}: {{ permLabel(p.status) }}</span>
     </div>
-    <p v-if="permEntries.some((p) => permTone(p.status) !== 'ok')" class="bd-hint" data-cy="keypad-perm-help">
-      {{ t('keypad.permHelp') }}
-    </p>
     <p v-if="helper && !helper.alive" class="bd-hint" data-cy="keypad-helper-off">
       {{ t('keypad.helperOff') }}
     </p>
@@ -269,8 +266,12 @@ const keypads = computed(() => {
 const permEntries = computed(() =>
   // El estado interno del hook WH_KEYBOARD_LL del helper no se muestra:
   // es ruido en Ajustes > Hardware (solo importan los permisos del SO).
+  // El chip input-monitoring tampoco se muestra (pedido del owner).
   Object.entries(permissions.value ?? {})
-    .filter(([area]) => String(area ?? '').toLowerCase() !== 'hook')
+    .filter(([area]) => {
+      const a = String(area ?? '').toLowerCase()
+      return a !== 'hook' && a !== 'input-monitoring'
+    })
     .map(([area, status]) => ({ area, status })),
 )
 
@@ -385,19 +386,60 @@ interface UnifiedRow {
 const kbGroups = computed<KeyboardGroup[]>(() => groupKeyboards(keyboards.value))
 
 const deckRows = computed<UnifiedRow[]>(() => {
-  const logicalDecks = [...props.devices, ...logical.value].filter(
-    (d) => d && d.kind === 'deck',
-  )
+  // The same logical row can arrive via props AND via GET /devices
+  // (logical): dedupe by stable id (merging non-null fields) or the same
+  // deck renders twice.
+  const byId = new Map<string, LogicalDevice>()
+  for (const d of [...props.devices, ...logical.value]) {
+    if (!d || d.kind !== 'deck' || !d.id) continue
+    const prev = byId.get(d.id)
+    if (!prev) { byId.set(d.id, d); continue }
+    const merged: Record<string, unknown> = { ...(prev as any) }
+    for (const [k, v] of Object.entries(d as any)) {
+      if (v !== undefined && v !== null) merged[k] = v
+    }
+    merged.online = !!(prev.online || (d as any).online)
+    byId.set(d.id, merged as LogicalDevice)
+  }
+  const logicalDecks = [...byId.values()]
+  // Persisted evidence of a past successful connection: hw_path/geometry
+  // are only filled by alignHardwareRowWithLiveGeometry (daemon) while the
+  // driver reports a connected device. The seeded streamdeck-local row
+  // (all null, created by ensureHardwareRow even with no hardware ever
+  // plugged into this machine) has none and must not render as a
+  // disconnected ghost. Rows are filtered at render only; nothing is
+  // deleted from persistence.
+  const hasEverConnected = (d: LogicalDevice): boolean =>
+    !!d.online
+    || !!String((d as any).hw_path ?? '').trim()
+    || !!String(d.model ?? '').trim()
+    || d.cols != null
+    || d.rows != null
+  const deckSub = (d: LogicalDevice): string => d.cols && d.rows
+    ? t('bd.deviceDeckSize', { model: (d.model ?? '').trim() || 'Stream Deck', cols: d.cols, rows: d.rows })
+    : ((d.model ?? '').trim() || 'Stream Deck')
   const rows: UnifiedRow[] = []
+  const seenPaths = new Set<string>()
   if (streamdecks.value.length) {
+    const matchedIds = new Set<string>()
     streamdecks.value.forEach((sd: any, i: number) => {
       const path = String(sd?.path ?? '')
+      if (path) {
+        if (seenPaths.has(path)) return
+        seenPaths.add(path)
+      }
       const model = String(sd?.model ?? '').trim() || 'Stream Deck'
       const cols = Number.isFinite(+sd?.cols) ? +sd.cols : null
       const rowsN = Number.isFinite(+sd?.rows) ? +sd.rows : null
-      const match = logicalDecks.find(
-        (d) => String((d as any).hw_path ?? '') === path && path !== '',
-      )
+      // Match by hw_path; the singleton hardware row (streamdeck-local,
+      // the driver's fixed id) has hw_path=null until a first connection
+      // aligns it, so also match it to the first unmatched live device —
+      // otherwise live row + logical row render the same deck twice.
+      let match = path
+        ? logicalDecks.find((d) => !matchedIds.has(d.id) && String((d as any).hw_path ?? '') === path)
+        : undefined
+      if (!match) match = logicalDecks.find((d) => d.id === 'streamdeck-local' && !matchedIds.has(d.id))
+      if (match) matchedIds.add(match.id)
       const name = match?.name || model
       const key = match?.id || (path ? `sd-${i}` : `deck-${i}`)
       const connected = !!path && path === connectedSdPath.value
@@ -417,17 +459,20 @@ const deckRows = computed<UnifiedRow[]>(() => {
         deckRows: rowsN,
       })
     })
-    // Decks lógicos sin presencia física: se muestran desconectados.
+    // Decks lógicos sin presencia física: se muestran desconectados,
+    // salvo los nunca conectados (sin evidencia persistida).
     for (const d of logicalDecks) {
+      if (matchedIds.has(d.id)) continue
       const hwPath = String((d as any).hw_path ?? '')
       if (hwPath && streamdecks.value.some((sd: any) => String(sd?.path ?? '') === hwPath)) continue
+      if (hwPath && seenPaths.has(hwPath)) continue
+      if (!hasEverConnected(d)) continue
+      if (hwPath) seenPaths.add(hwPath)
       rows.push({
         key: d.id,
         kind: 'deck',
         name: d.name,
-        sub: d.cols && d.rows
-          ? t('bd.deviceDeckSize', { model: (d.model ?? '').trim() || 'Stream Deck', cols: d.cols, rows: d.rows })
-          : ((d.model ?? '').trim() || 'Stream Deck'),
+        sub: deckSub(d),
         detail: '',
         connected: false,
         deckPath: hwPath,
@@ -437,22 +482,24 @@ const deckRows = computed<UnifiedRow[]>(() => {
       })
     }
   } else {
-    logicalDecks.forEach((d) => {
+    for (const d of logicalDecks) {
+      if (!hasEverConnected(d)) continue
+      const hwPath = String((d as any).hw_path ?? '')
+      if (hwPath && seenPaths.has(hwPath)) continue
+      if (hwPath) seenPaths.add(hwPath)
       rows.push({
         key: d.id,
         kind: 'deck',
         name: d.name,
-        sub: d.cols && d.rows
-          ? t('bd.deviceDeckSize', { model: (d.model ?? '').trim() || 'Stream Deck', cols: d.cols, rows: d.rows })
-          : ((d.model ?? '').trim() || 'Stream Deck'),
+        sub: deckSub(d),
         detail: '',
         connected: !!d.online,
-        deckPath: String((d as any).hw_path ?? ''),
+        deckPath: hwPath,
         deckModel: d.model,
         deckCols: d.cols,
         deckRows: d.rows,
       })
-    })
+    }
   }
   return rows
 })
