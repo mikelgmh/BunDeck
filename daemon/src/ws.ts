@@ -11,18 +11,32 @@ import { isLoopbackIp, hasValidLanSession, LAN_DENIED_CODE, LAN_PENDING_CODE } f
 import { peekLanInvite, requestLanApproval, validateLanSession } from './remote/lan-invites';
 import { validateUiSession } from './remote/ui-policy';
 import { bindDeviceToToken } from './remote/device-bindings';
-import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice } from './devices';
+import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice, DECK_MODELS } from './devices';
 import { getEventBus, BUS_WS_FORWARD, busWsTopic, type EventBus } from './events/bus';
 import { resolveNavTargets, normalizeDeviceKind, type NavTargets } from './sessions';
 import { generateButtonImage as generateButtonImagePure } from './hw-driver/key-image';
+import {
+  generateStripSegmentImage as generateStripSegmentImagePure,
+  resolveStripSegmentContent as resolveStripSegmentContentPure,
+  stripEncoderRefsVar,
+} from './hw-driver/strip-image';
+import { getVariableStore } from './variables/store';
 import { getDaemonDisplayEnv, resolveKeyDisplay, resolvedSignature } from './hw-driver/key-display';
-import { buttonHasTrigger } from './flow/migrate';
+import { buttonHasTrigger, encoderHasTrigger, type EncoderTriggerKey } from './flow/migrate';
 import type { PressType } from './flow/types';
 
 /** Size (px) of the RGB images pushed to the GPUI Virtual Deck. */
 const VIRTUAL_DECK_KEY_SIZE = 144;
 /** PressTypes that may travel as per-key `triggers` (additive field). */
 const VIRTUAL_DECK_PRESS_TYPES: PressType[] = ['short', 'long', 'double', 'triple', 'touch-start', 'touch-end'];
+/** Touch-strip segment size of the Plus model (800x100 window / 4 encoders). */
+const VIRTUAL_DECK_STRIP_SEGMENT_W = 200;
+const VIRTUAL_DECK_STRIP_SEGMENT_H = 100;
+/** Strip-push coalescing delay (ms), mirroring the HW driver's ~120 ms. */
+const VIRTUAL_DECK_STRIP_DELAY_MS = 120;
+/** Encoder triggers that may travel as per-segment `triggers` (additive). */
+const VIRTUAL_DECK_STRIP_TRIGGERS: EncoderTriggerKey[] = ['cw', 'ccw', 'touch', 'longTouch', 'swipe'];
+const VIRTUAL_DECK_PUSH_TYPES: Array<'short' | 'long' | 'double' | 'triple'> = ['short', 'long', 'double', 'triple'];
 
 export interface WebSocketMessage {
   type: string;
@@ -48,6 +62,10 @@ export interface WebSocketClient {
   source: string;
   /** IP remota del socket (null en túnel). */
   ip: string | null;
+  /** Declared capabilities (GPUI Virtual Deck Plus `hello`, item 240). */
+  numEncoders?: number | null;
+  numLcdSegments?: number | null;
+  model?: string | null;
   /**
    * ¿Autorizado a controlar? Loopback y túnel (ya autenticado por el relay)
    * nacen autorizados; el resto debe presentar invitación/sesión en `hello`.
@@ -509,6 +527,13 @@ export class WebSocketManager {
     // `devices` row (cols/rows) for `checkPageCompatibility` as a deck.
     const helloCols = Number.isInteger(payload?.cols) && payload.cols >= 1 && payload.cols <= 32 ? payload.cols : null;
     const helloRows = Number.isInteger(payload?.rows) && payload.rows >= 1 && payload.rows <= 32 ? payload.rows : null;
+    // Plus capabilities (item 240): model + encoder/strip counts declared
+    // in `hello`. Validated defensively; anything invalid degrades the
+    // client to the keys-only behaviour of item 239.
+    const helloModelRaw = typeof payload?.model === 'string' ? payload.model : null;
+    const helloModel = helloModelRaw && DECK_MODELS.some((m) => m.id === helloModelRaw) ? helloModelRaw : null;
+    const helloNumEncoders = Number.isInteger(payload?.numEncoders) && payload.numEncoders >= 0 && payload.numEncoders <= 8 ? payload.numEncoders : null;
+    const helloNumLcdSegments = Number.isInteger(payload?.numLcdSegments) && payload.numLcdSegments >= 0 && payload.numLcdSegments <= 4 ? payload.numLcdSegments : null;
     // Nombre visible único por navegador: dos orígenes del mismo navegador
     // no deben verse idénticos (p. ej. dos "Brave").
     // - Se respeta el nombre personalizado (fila renombrada a mano).
@@ -536,7 +561,7 @@ export class WebSocketManager {
         name = `${name} ${deviceId.slice(0, 4)}`;
       }
       if (!row) {
-        try { helloCreatedRow = this.ensureDeviceRow(deviceId, kind, name, { cols: helloCols, rows: helloRows }); } catch { /* noop */ }
+        try { helloCreatedRow = this.ensureDeviceRow(deviceId, kind, name, { cols: helloCols, rows: helloRows, model: helloModel }); } catch { /* noop */ }
       } else if ((rowName || null) !== (name || null)) {
         try { this.db.updateDevice(deviceId, { name: name ?? '' }); } catch { /* noop */ }
       }
@@ -545,6 +570,9 @@ export class WebSocketManager {
     client.deviceId = deviceId;
     client.kind = kind;
     client.name = name;
+    client.numEncoders = helloNumEncoders;
+    client.numLcdSegments = helloNumLcdSegments;
+    client.model = helloModel;
     client.lastSeen = Date.now();
 
     // Persistir identidad (crea la fila si no existe)
@@ -623,7 +651,7 @@ export class WebSocketManager {
     // unificada y las asignaciones por perfil lo ven sin pasos extra.
     let deviceCreated = helloCreatedRow;
     try {
-      deviceCreated = this.ensureDeviceRow(deviceId, kind, name, { cols: helloCols, rows: helloRows }) || deviceCreated;
+      deviceCreated = this.ensureDeviceRow(deviceId, kind, name, { cols: helloCols, rows: helloRows, model: helloModel }) || deviceCreated;
     } catch { /* mejor esfuerzo */ }
     try {
       if (deviceCreated) {
@@ -660,6 +688,9 @@ export class WebSocketManager {
         const st = this.vdKeysState();
         st.sigs.delete(deviceId);
         st.pageByDevice.delete(deviceId);
+        const stp = this.vdStripState();
+        stp.sigs.delete(deviceId);
+        stp.pageByDevice.delete(deviceId);
       } catch { /* noop */ }
       this.scheduleVirtualDeckKeys(deviceId);
     }
@@ -732,7 +763,7 @@ export class WebSocketManager {
    * - Navegadores/relay → `browser`. `cli` y `tunnel:*` provisionales no se
    *   aprovisionan (no son pantallas asignables).
    */
-  public ensureDeviceRow(deviceId: string, kind?: string | null, name?: string | null, opts?: { cols?: number | null; rows?: number | null }): boolean {
+  public ensureDeviceRow(deviceId: string, kind?: string | null, name?: string | null, opts?: { cols?: number | null; rows?: number | null; model?: string | null }): boolean {
     const id = String(deviceId ?? '');
     if (!id || id.startsWith('tunnel:')) return false;
     try {
@@ -752,7 +783,7 @@ export class WebSocketManager {
       : hw ? 'Stream Deck' : virtual ? 'Virtual Deck' : `Navegador ${id.slice(0, 4)}`;
     try {
       this.db.createDevice({
-        id, name: label, kind: rowKind as any, model: null,
+        id, name: label, kind: rowKind as any, model: virtual ? (opts?.model ?? null) : null,
         cols: virtual ? (opts?.cols ?? null) : null,
         rows: virtual ? (opts?.rows ?? null) : null,
         hw_path: null,
@@ -818,6 +849,10 @@ export class WebSocketManager {
       try { (timer as any)?.unref?.(); } catch { /* noop */ }
       st.timers.set(deviceId, timer);
     } catch { /* noop */ }
+    // Plus (item 240): every keys schedule also schedules the strip push
+    // (no-op for keys-only clients), so hello/navigation/button paths
+    // repaint both surfaces of a Plus virtual with the same coalescing.
+    try { this.scheduleVirtualDeckStrip(deviceId); } catch { /* noop */ }
   }
 
   private scheduleVirtualDeckKeysForDevices(deviceIds: Iterable<string>): void {
@@ -920,6 +955,205 @@ export class WebSocketManager {
     }
     if (changed.length === 0 && !pageChanged) return; // no changes: nothing to send
     this.sendToDevice(deviceId, { type: 'virtualdeck.keys', payload: { deviceId, pageId, profileId, keys: changed } });
+  }
+
+  // ---- GPUI Virtual Deck Plus: `virtualdeck.strip` image push (item 240) ----
+  //
+  // Second consumer of the physical strip composition (item 233): the
+  // same pure segment content/canvas (`strip-image.ts`) is pushed to the
+  // GPUI window as 200x100 RGB segments. Buffers arrive already oriented
+  // for the logical window (like `fillLcdRegion` on the +XL), so the Rust
+  // side never rotates. Signature cache per segment + ~120 ms coalescing
+  // mirror the HW driver; a page change repaints every segment.
+
+  /** Strip-push coalescing delay (ms); adjustable in tests. */
+  public virtualDeckStripDelayMs: number = VIRTUAL_DECK_STRIP_DELAY_MS;
+
+  private vdStripStateInstance: {
+    timers: Map<string, ReturnType<typeof setTimeout>>;
+    sigs: Map<string, Map<number, string>>;
+    pageByDevice: Map<string, string | null>;
+    varStore: any;
+  } | null = null;
+
+  private vdStripState(): { timers: Map<string, ReturnType<typeof setTimeout>>; sigs: Map<string, Map<number, string>>; pageByDevice: Map<string, string | null>; varStore: any } {
+    if (!this.vdStripStateInstance) {
+      this.vdStripStateInstance = { timers: new Map(), sigs: new Map(), pageByDevice: new Map(), varStore: null };
+    }
+    return this.vdStripStateInstance;
+  }
+
+  private vdStripDelayMs(): number {
+    const v = (this as any).virtualDeckStripDelayMs;
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : VIRTUAL_DECK_STRIP_DELAY_MS;
+  }
+
+  /**
+   * Strip geometry declared by this device's `hello` (Plus capabilities),
+   * or null for keys-only clients (item 239 unchanged: no strip push).
+   */
+  public virtualDeckStripGeometryFor(deviceId: string): { numEncoders: number; segmentWidth: number; segmentHeight: number } | null {
+    try {
+      for (const c of this.clientsOfDevice(deviceId)) {
+        const n = (c as any).numEncoders;
+        if (Number.isInteger(n) && n >= 1 && n <= 8) {
+          return { numEncoders: n, segmentWidth: VIRTUAL_DECK_STRIP_SEGMENT_W, segmentHeight: VIRTUAL_DECK_STRIP_SEGMENT_H };
+        }
+      }
+    } catch { /* noop */ }
+    return null;
+  }
+
+  /** Schedules (coalesced ~120 ms) the strip push to a Plus virtual deck. */
+  public scheduleVirtualDeckStrip(deviceId: string): void {
+    try {
+      if (!this.virtualDeckStripGeometryFor(deviceId)) return;
+      const st = this.vdStripState();
+      const prev = st.timers.get(deviceId);
+      if (prev) { try { clearTimeout(prev); } catch { /* noop */ } }
+      const timer = setTimeout(() => {
+        st.timers.delete(deviceId);
+        void this.pushVirtualDeckStrip(deviceId).catch(() => { /* best-effort */ });
+      }, this.vdStripDelayMs());
+      try { (timer as any)?.unref?.(); } catch { /* noop */ }
+      st.timers.set(deviceId, timer);
+      this.ensureVirtualDeckStripVarSubscription();
+    } catch { /* noop */ }
+  }
+
+  private scheduleVirtualDeckStripForPage(pageId: string | null): void {
+    if (!pageId) return;
+    try {
+      const seen = new Set<string>();
+      for (const c of this.clients.values()) {
+        if (c.pageId === pageId && !seen.has(c.deviceId) && this.isVirtualDeckDevice(c.deviceId)) {
+          seen.add(c.deviceId);
+          this.scheduleVirtualDeckStrip(c.deviceId);
+        }
+      }
+    } catch { /* noop */ }
+  }
+
+  /**
+   * Sends `virtualdeck.strip` to the Plus Virtual Deck with ONLY changed
+   * segments (per-index signature cache). Segment payload:
+   * `{index, width, height, format:'rgb', data:base64}` plus the additive
+   * `encoderId` (when configured) and `triggers` (configured encoder
+   * triggers, push kinds as `push:<pressType>` for the local tracker).
+   */
+  public async pushVirtualDeckStrip(deviceId: string): Promise<void> {
+    const geo = this.virtualDeckStripGeometryFor(deviceId);
+    if (!geo) return;
+    this.ensureVirtualDeckStripVarSubscription();
+    const view = this.getSessionView(deviceId);
+    const profileId = view?.profileId ?? null;
+    const pageId = view?.pageId ?? null;
+    const st = this.vdStripState();
+    if (!pageId) {
+      st.sigs.delete(deviceId);
+      st.pageByDevice.set(deviceId, null);
+      this.sendToDevice(deviceId, { type: 'virtualdeck.strip', payload: { deviceId, pageId: null, profileId, segments: [] } });
+      return;
+    }
+    const page = this.db.getPage(pageId);
+    if (!page) {
+      st.sigs.delete(deviceId);
+      st.pageByDevice.set(deviceId, null);
+      this.sendToDevice(deviceId, { type: 'virtualdeck.strip', payload: { deviceId, pageId: null, profileId, segments: [] } });
+      return;
+    }
+    const pageChanged = st.pageByDevice.get(deviceId) !== pageId;
+    if (pageChanged) {
+      st.pageByDevice.set(deviceId, pageId);
+      st.sigs.set(deviceId, new Map());
+    }
+    let sigs = st.sigs.get(deviceId);
+    if (!sigs) { sigs = new Map(); st.sigs.set(deviceId, sigs); }
+
+    let profileName = '';
+    let pageName = String(page.name ?? '');
+    try {
+      profileName = String(this.db.getProfile(page.profile_id)?.name ?? '');
+    } catch { /* best-effort */ }
+    const env = getDaemonDisplayEnv(profileName, pageName);
+    const contentGeo = {
+      lcdIndex: 0,
+      numEncoders: geo.numEncoders,
+      windowWidth: geo.numEncoders * geo.segmentWidth,
+      windowHeight: geo.segmentHeight,
+      segmentWidth: geo.segmentWidth,
+      segmentHeight: geo.segmentHeight,
+      drawRegions: true,
+    };
+    let encoders: any[] = [];
+    try { encoders = this.db.getEncodersByPage(pageId) as any[]; } catch { encoders = []; }
+    const byIndex = new Map<number, any>();
+    for (const e of encoders) {
+      const idx = Number((e as any)?.encoder_index);
+      if (Number.isInteger(idx) && idx >= 0) byIndex.set(idx, e);
+    }
+    const changed: any[] = [];
+    for (let idx = 0; idx < geo.numEncoders; idx++) {
+      const enc = byIndex.get(idx) ?? null;
+      const data = (enc as any)?.data ?? {};
+      const content = resolveStripSegmentContentPure(data, idx, env, contentGeo);
+      if (sigs.get(idx) === content.sig) continue;
+      const buf = await generateStripSegmentImagePure(content, geo.segmentWidth, geo.segmentHeight);
+      sigs.set(idx, content.sig);
+      const triggers: string[] = [];
+      for (const t of VIRTUAL_DECK_STRIP_TRIGGERS) {
+        try { if (encoderHasTrigger(data, t)) triggers.push(String(t)); } catch { /* noop */ }
+      }
+      for (const t of VIRTUAL_DECK_PUSH_TYPES) {
+        try { if (encoderHasTrigger(data, { push: t })) triggers.push(`push:${t}`); } catch { /* noop */ }
+      }
+      changed.push({
+        index: idx,
+        width: geo.segmentWidth,
+        height: geo.segmentHeight,
+        format: 'rgb',
+        data: buf.toString('base64'),
+        ...((enc as any)?.id ? { encoderId: String((enc as any).id) } : {}),
+        triggers,
+      });
+    }
+    if (changed.length === 0 && !pageChanged) return; // no changes: nothing to send
+    this.sendToDevice(deviceId, { type: 'virtualdeck.strip', payload: { deviceId, pageId, profileId, segments: changed } });
+  }
+
+  /**
+   * Lazy single subscription to the variable store (same repaint trigger
+   * as the HW driver's strip subscription): when a variable referenced by
+   * a Plus virtual's page encoders changes, its strip is re-pushed
+   * (coalesced; signature cache drops no-change sends).
+   */
+  private ensureVirtualDeckStripVarSubscription(): void {
+    try {
+      const st = this.vdStripState();
+      let store: any = null;
+      try { store = getVariableStore(); } catch { store = null; }
+      if (!store || typeof store.onChange !== 'function') return;
+      if (st.varStore === store) return;
+      st.varStore = store;
+      store.onChange((p: any) => {
+        try {
+          const name = typeof p?.name === 'string' ? p.name : '';
+          if (!name) return;
+          const seen = new Set<string>();
+          for (const c of this.clients.values()) {
+            if (!c.pageId || seen.has(c.deviceId)) continue;
+            seen.add(c.deviceId);
+            if (!this.isVirtualDeckDevice(c.deviceId)) continue;
+            if (!this.virtualDeckStripGeometryFor(c.deviceId)) continue;
+            let encoders: any[] = [];
+            try { encoders = this.db.getEncodersByPage(c.pageId) as any[]; } catch { encoders = []; }
+            if (encoders.some((e: any) => stripEncoderRefsVar(e?.data ?? {}, name))) {
+              this.scheduleVirtualDeckStrip(c.deviceId);
+            }
+          }
+        } catch { /* best-effort */ }
+      });
+    } catch { /* noop */ }
   }
 
   /** Cierra todos los WS vivos de un dispositivo (olvidar+prohibir). */
@@ -1509,6 +1743,14 @@ export class WebSocketManager {
     // Las entidades que lee el hello van cacheadas: cualquier broadcast
     // que las mute invalida la caché para no servir vistas viejas.
     try { this.invalidateHelloCache(eventType); } catch { /* noop */ }
+    // Encoder CRUD (item 240): re-push the strip of Plus virtuals viewing
+    // the edited page (signature cache drops no-change segments).
+    try {
+      if (eventType.startsWith('encoder.')) {
+        const pid = (payload as any)?.pageId ?? (payload as any)?.encoder?.page_id ?? null;
+        this.scheduleVirtualDeckStripForPage(pid);
+      }
+    } catch { /* noop */ }
     const message: WebSocketMessage = {
       type: eventType,
       payload,

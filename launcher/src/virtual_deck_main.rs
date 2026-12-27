@@ -1,19 +1,36 @@
-//! `bundeck-virtual-deck` — floating GPUI Virtual Deck (item 239, keys-only MVP).
+//! `bundeck-virtual-deck` — floating GPUI Virtual Deck (items 239/240).
 //!
-//! Always-visible key-grid window that behaves as one more assignable
-//! daemon device: own WS client (`hello{kind:'virtual-deck'}`), images via
-//! `virtualdeck.keys`, and presses over REST `POST /api/v1/buttons/press`
+//! Always-visible window that behaves as one more assignable daemon
+//! device: own WS client (`hello{kind:'virtual-deck'}`), key images via
+//! `virtualdeck.keys`, presses over REST `POST /api/v1/buttons/press`
 //! with a local tracker faithful to `PressTracker`/`useKeyEngine`
 //! (short/long/double/triple + touch-start/touch-end per key triggers).
 //!
+//! Two local models (config `model`): keys-only (item 239 default: the
+//! configurable `cols`x`rows` grid) and `plus` (item 240: 4x2 keys at
+//! 120 px + 4 dials + 800x100 touch strip in 200 px segments, matching
+//! `DECK_MODELS.plus`). The model is declared in the `hello` capabilities
+//! (`model`, `numEncoders`, `numLcdSegments`); changing it requires
+//! editing `config.json` and RESTARTING the binary (no live switching in
+//! this phase; the creation UI arrives in item 241).
+//!
+//! Plus gestures (one encoder execution per gesture-report, over the
+//! existing `POST /api/v1/encoders/press`): mouse wheel over a dial =
+//! signed ticks (1 line = 1 tick, pixels accumulate at 100 px/tick);
+//! circular drag around the dial centre = 1 tick per ~30 degrees;
+//! -/+ step buttons on hover = exactly +/-1 tick; centre click = push
+//! through the same local tracker (long fixed at 500 ms); strip tap /
+//! long-tap (>=500 ms) / horizontal swipe each fire once. Without a
+//! daemon every gesture is discarded, never queued.
+//!
 //! Usage: `bundeck-virtual-deck [--version] [--data-dir <path>]`
 //! Local config: `<data-dir>/virtual-deck/config.json` (stable deviceId,
-//! cols/rows, last logical bounds). Single instance via pidfile.
+//! model, cols/rows, last logical bounds). Single instance via pidfile.
 //! Without a daemon: the window stays visible dimmed with the last images
 //! and discards clicks (never queues stale presses).
 //!
 //! Opt-in/manual start in this phase; launcher supervision arrives in
-//! item 241. Virtual dials/strip: item 240.
+//! item 241.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,10 +40,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use gpui::{
-    App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
-    Pixels, Render, SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowKind, WindowOptions, div, img, point, prelude::*, px, rgb, size, ImageSource,
-    RenderImage, Role,
+    App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Render, ScrollDelta, ScrollEvent, SharedString, Task, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, img, point,
+    prelude::*, px, rgb, size, ImageSource, RenderImage, Role,
 };
 use gpui_platform::application;
 
@@ -42,6 +59,33 @@ const KEY_PX: f32 = 72.0;
 const GAP_PX: f32 = 8.0;
 const PAD_PX: f32 = 8.0;
 const GRAB_H_PX: f32 = 30.0;
+/// Plus model (item 240): fixed geometry matching `DECK_MODELS.plus`
+/// (4x2 keys of 120 px, 4 dials, 800x100 strip in 200x100 segments).
+pub const PLUS_COLS: u32 = 4;
+pub const PLUS_ROWS: u32 = 2;
+pub const PLUS_NUM_ENCODERS: u32 = 4;
+pub const PLUS_NUM_LCD_SEGMENTS: u32 = 1;
+/// Model key display size (1:1 with the physical 120 px key).
+const PLUS_KEY_PX: f32 = 120.0;
+/// Strip segment display size: 200x100 model px shown at 120x60 so the
+/// strip aligns with the 4 key columns (same total width).
+const PLUS_SEG_W_PX: f32 = 120.0;
+const PLUS_SEG_H_PX: f32 = 60.0;
+/// Dial row height and drawn circle diameter (display px).
+const DIAL_ROW_H_PX: f32 = 92.0;
+const DIAL_CIRCLE_PX: f32 = 76.0;
+/// Push centre radius: inside it a press is the dial push, not a drag.
+const DIAL_CENTER_R_PX: f32 = 19.0;
+/// -/+ step button zones at the dial cell sides (display px).
+const STEP_BTN_W_PX: f32 = 24.0;
+const STEP_BTN_H_PX: f32 = 28.0;
+/// Model-space strip segment size (what the daemon paints and what the
+/// gesture coordinates use: window 800x100, segments of 200x100).
+pub const STRIP_SEG_W: f32 = 200.0;
+pub const STRIP_SEG_H: f32 = 100.0;
+/// Tracker key namespace for dial pushes (disjoint from key positions,
+/// same shared `PressTracker` semantics as the keys).
+pub const DIAL_TRACKER_BASE: u32 = 10000;
 /// Minimum frame interval while inactive (chase the spike's idle CPU:
 /// 1.9% of one core; the fade uses time-based steps).
 const INACTIVE_FRAME_INTERVAL_MS: u64 = 500;
@@ -239,6 +283,10 @@ impl PressTracker {
 #[derive(Clone, Debug)]
 pub struct LocalConfig {
     pub device_id: String,
+    /// Local model: `None` = keys-only (item 239), `Some("plus")` = Plus
+    /// with dials + touch strip (item 240). Changing it takes effect on
+    /// the next binary start (documented restart requirement).
+    pub model: Option<String>,
     pub cols: u32,
     pub rows: u32,
     pub bounds: Option<(f32, f32, f32, f32)>, // x, y, w, h (logical pixels)
@@ -250,12 +298,29 @@ impl Default for LocalConfig {
     fn default() -> Self {
         Self {
             device_id: new_device_id(),
+            model: None,
             cols: 5,
             rows: 3,
             bounds: None,
             display_uuid: None,
             clickthrough_escape: true,
         }
+    }
+}
+
+impl LocalConfig {
+    pub fn is_plus(&self) -> bool {
+        self.model.as_deref() == Some("plus")
+    }
+}
+
+/// Effective key geometry: the Plus model fixes 4x2 (its config cols/rows
+/// are ignored); keys-only keeps the configurable geometry of item 239.
+pub fn effective_cols_rows(model: Option<&str>, cols: u32, rows: u32) -> (u32, u32) {
+    if model == Some("plus") {
+        (PLUS_COLS, PLUS_ROWS)
+    } else {
+        (cols, rows)
     }
 }
 
@@ -298,6 +363,11 @@ pub fn load_config(path: &Path) -> LocalConfig {
             cfg.device_id = id.to_string();
         }
     }
+    if let Some(m) = v.get("model").and_then(|x| x.as_str()) {
+        if m == "plus" {
+            cfg.model = Some("plus".to_string());
+        }
+    }
     if let Some(c) = v.get("cols").and_then(|x| x.as_u64()) {
         if (1..=16).contains(&c) {
             cfg.cols = c as u32;
@@ -333,6 +403,7 @@ pub fn save_config(path: &Path, cfg: &LocalConfig) {
     });
     let v = serde_json::json!({
         "deviceId": cfg.device_id,
+        "model": cfg.model,
         "cols": cfg.cols,
         "rows": cfg.rows,
         "bounds": bounds,
@@ -438,6 +509,176 @@ pub fn linux_input_cells(cols: u32, rows: u32, win_w: f32) -> Vec<(f32, f32, f32
                 GRAB_H_PX + PAD_PX + r as f32 * (KEY_PX + GAP_PX),
                 KEY_PX,
                 KEY_PX,
+            ));
+        }
+    }
+    out
+}
+
+/// Window size for the effective model (Plus: grab + strip + dial row +
+/// 4x2 keys at 120 px; keys-only: the item-239 formula).
+pub fn window_size_for(model: Option<&str>, cols: u32, rows: u32) -> (f32, f32) {
+    if model == Some("plus") {
+        let w = PAD_PX * 2.0 + PLUS_COLS as f32 * PLUS_KEY_PX + (PLUS_COLS - 1) as f32 * GAP_PX;
+        let keys_h = PLUS_ROWS as f32 * PLUS_KEY_PX + (PLUS_ROWS - 1) as f32 * GAP_PX;
+        let h = GRAB_H_PX + PAD_PX + PLUS_SEG_H_PX + GAP_PX + DIAL_ROW_H_PX + GAP_PX + keys_h + PAD_PX;
+        (w, h)
+    } else {
+        window_size(cols, rows)
+    }
+}
+
+/// Top-left corner (window-local logical px) of the Plus strip row.
+pub fn plus_strip_origin() -> (f32, f32) {
+    (PAD_PX, GRAB_H_PX + PAD_PX)
+}
+
+/// Top-left corner of dial cell `idx` and its centre (window-local px).
+pub fn plus_dial_center(idx: u32) -> (f32, f32) {
+    let (ox, oy) = plus_strip_origin();
+    let x = ox + idx as f32 * (PLUS_KEY_PX + GAP_PX) + PLUS_KEY_PX / 2.0;
+    let y = oy + PLUS_SEG_H_PX + GAP_PX + DIAL_ROW_H_PX / 2.0;
+    (x, y)
+}
+
+/// Hit zone of a point over the dial row (window-local px), if any.
+/// Priority: step buttons (cell sides) > push centre > rotation ring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DialZone {
+    StepMinus(u32),
+    StepPlus(u32),
+    Center(u32),
+    Ring(u32),
+}
+
+impl DialZone {
+    pub fn encoder_index(&self) -> u32 {
+        match self {
+            DialZone::StepMinus(i) | DialZone::StepPlus(i) | DialZone::Center(i) | DialZone::Ring(i) => *i,
+        }
+    }
+}
+
+pub fn dial_zone_at(x: f32, y: f32) -> Option<DialZone> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let (ox, oy) = plus_strip_origin();
+    let row_top = oy + PLUS_SEG_H_PX + GAP_PX;
+    if y < row_top || y >= row_top + DIAL_ROW_H_PX {
+        return None;
+    }
+    let rel = x - ox;
+    if rel < 0.0 {
+        return None;
+    }
+    let cell = PLUS_KEY_PX + GAP_PX;
+    let idx = (rel / cell) as u32;
+    if idx >= PLUS_NUM_ENCODERS {
+        return None;
+    }
+    let cell_left = ox + idx as f32 * cell;
+    if x < cell_left || x >= cell_left + PLUS_KEY_PX {
+        return None; // gap between cells
+    }
+    let (cx, cy) = plus_dial_center(idx);
+    let half_btn_h = STEP_BTN_H_PX / 2.0;
+    if y >= cy - half_btn_h && y <= cy + half_btn_h {
+        if x >= cell_left && x < cell_left + STEP_BTN_W_PX {
+            return Some(DialZone::StepMinus(idx));
+        }
+        if x >= cell_left + PLUS_KEY_PX - STEP_BTN_W_PX && x < cell_left + PLUS_KEY_PX {
+            return Some(DialZone::StepPlus(idx));
+        }
+    }
+    let dx = x - cx;
+    let dy = y - cy;
+    let r = (dx * dx + dy * dy).sqrt();
+    if r <= DIAL_CENTER_R_PX {
+        return Some(DialZone::Center(idx));
+    }
+    if r <= DIAL_CIRCLE_PX / 2.0 {
+        return Some(DialZone::Ring(idx));
+    }
+    None
+}
+
+/// Dial index under a point anywhere in the dial row (for wheel events,
+/// which GPUI addresses by position), if any.
+pub fn dial_index_at(x: f32, y: f32) -> Option<u32> {
+    dial_zone_at(x, y).map(|z| z.encoder_index()).or_else(|| {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let (ox, oy) = plus_strip_origin();
+        let row_top = oy + PLUS_SEG_H_PX + GAP_PX;
+        if y < row_top || y >= row_top + DIAL_ROW_H_PX || x < ox {
+            return None;
+        }
+        let idx = ((x - ox) / (PLUS_KEY_PX + GAP_PX)) as u32;
+        (idx < PLUS_NUM_ENCODERS).then_some(idx)
+    })
+}
+
+/// Strip segment + model-space position (0..800 x 0..100) under a display
+/// point, if inside the strip row.
+pub fn strip_segment_at_display(x: f32, y: f32) -> Option<(u32, (f32, f32))> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let (ox, oy) = plus_strip_origin();
+    if y < oy || y >= oy + PLUS_SEG_H_PX || x < ox {
+        return None;
+    }
+    let rel = x - ox;
+    let cell = PLUS_SEG_W_PX + GAP_PX;
+    let idx = (rel / cell) as u32;
+    if idx >= PLUS_NUM_ENCODERS {
+        return None;
+    }
+    let seg_left = ox + idx as f32 * cell;
+    if x >= seg_left + PLUS_SEG_W_PX {
+        return None; // gap between segments
+    }
+    let local_x = (x - seg_left) * (STRIP_SEG_W / PLUS_SEG_W_PX);
+    let model_y = (y - oy) * (STRIP_SEG_H / PLUS_SEG_H_PX);
+    Some((idx, (idx as f32 * STRIP_SEG_W + local_x, model_y)))
+}
+
+/// Model-space strip position clamped into the 800x100 window (used while
+/// a strip gesture is being dragged, even if the pointer leaves the row).
+pub fn strip_model_pos_clamped(x: f32, y: f32) -> (f32, f32) {
+    let (ox, oy) = plus_strip_origin();
+    let disp_x = x.clamp(ox, ox + PLUS_NUM_ENCODERS as f32 * PLUS_SEG_W_PX + (PLUS_NUM_ENCODERS - 1) as f32 * GAP_PX);
+    let rel = disp_x - ox;
+    let cell = PLUS_SEG_W_PX + GAP_PX;
+    let idx = ((rel / cell) as u32).min(PLUS_NUM_ENCODERS - 1);
+    let seg_left = ox + idx as f32 * cell;
+    let local_x = (disp_x - seg_left).clamp(0.0, PLUS_SEG_W_PX) * (STRIP_SEG_W / PLUS_SEG_W_PX);
+    let model_y = ((y - oy) * (STRIP_SEG_H / PLUS_SEG_H_PX)).clamp(0.0, STRIP_SEG_H);
+    (idx as f32 * STRIP_SEG_W + local_x, model_y)
+}
+
+/// Linux input-region cells for the Plus window: grab band + strip cells
+/// + dial cells + key cells (window-local logical px).
+pub fn linux_input_cells_plus(win_w: f32) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = vec![(0.0, 0.0, win_w, GRAB_H_PX)];
+    let (ox, oy) = plus_strip_origin();
+    for i in 0..PLUS_NUM_ENCODERS {
+        out.push((ox + i as f32 * (PLUS_SEG_W_PX + GAP_PX), oy, PLUS_SEG_W_PX, PLUS_SEG_H_PX));
+    }
+    let dial_top = oy + PLUS_SEG_H_PX + GAP_PX;
+    for i in 0..PLUS_NUM_ENCODERS {
+        out.push((ox + i as f32 * (PLUS_KEY_PX + GAP_PX), dial_top, PLUS_KEY_PX, DIAL_ROW_H_PX));
+    }
+    let keys_top = dial_top + DIAL_ROW_H_PX + GAP_PX;
+    for r in 0..PLUS_ROWS {
+        for c in 0..PLUS_COLS {
+            out.push((
+                ox + c as f32 * (PLUS_KEY_PX + GAP_PX),
+                keys_top + r as f32 * (PLUS_KEY_PX + GAP_PX),
+                PLUS_KEY_PX,
+                PLUS_KEY_PX,
             ));
         }
     }
@@ -573,6 +814,320 @@ pub fn rgb_to_rgba(rgb: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
+// ---------------------------------------------------------------------------
+// `virtualdeck.strip` protocol (defensive decoding, pure; item 240).
+// Wire shape: {deviceId, pageId, profileId, segments:[{index, width,
+// height, format:'rgb', data:base64, encoderId?, triggers?}]}. Buffers
+// arrive already oriented for the logical window: no rotation in Rust.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct StripSegmentMsg {
+    pub index: u32,
+    pub width: u32,
+    pub height: u32,
+    pub encoder_id: String,
+    pub triggers: Vec<String>,
+    pub data: Vec<u8>, // raw RGB (empty on tombstones)
+}
+
+#[derive(Clone, Debug)]
+pub struct StripUpdate {
+    pub page_id: Option<String>,
+    pub profile_id: Option<String>,
+    pub segments: Vec<StripSegmentMsg>,
+}
+
+impl StripUpdate {
+    pub fn replace_page(&self, current: Option<&str>) -> bool {
+        match (&self.page_id, current) {
+            (Some(p), Some(c)) => p != c,
+            (Some(_), None) => true,
+            _ => false,
+        }
+    }
+}
+
+/// Decodes a `virtualdeck.strip` payload. Never panics: shape errors
+/// return Err (the caller ignores the whole message) and individual
+/// invalid segments are dropped while valid ones are kept.
+pub fn decode_strip_payload(payload: &serde_json::Value) -> Result<StripUpdate, String> {
+    let segs_v = payload
+        .get("segments")
+        .ok_or_else(|| "virtualdeck.strip without segments field".to_string())?;
+    let arr = segs_v
+        .as_array()
+        .ok_or_else(|| "virtualdeck.strip.segments is not an array".to_string())?;
+    let get_str = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(|s| s.to_string());
+    let mut segments = Vec::new();
+    for item in arr {
+        if let Some(s) = decode_one_segment(item) {
+            segments.push(s);
+        }
+    }
+    Ok(StripUpdate { page_id: get_str("pageId"), profile_id: get_str("profileId"), segments })
+}
+
+fn decode_one_segment(item: &serde_json::Value) -> Option<StripSegmentMsg> {
+    let index = item.get("index")?.as_u64()? as u32;
+    if index >= 64 {
+        return None;
+    }
+    let width = item.get("width")?.as_u64()? as u32;
+    let height = item.get("height")?.as_u64()? as u32;
+    let format = item.get("format")?.as_str()?;
+    if format != "rgb" {
+        return None; // only format emitted by the daemon
+    }
+    let data_b64 = item.get("data")?.as_str()?;
+    if width == 0 || height == 0 {
+        // Tombstone: clears the segment (no image).
+        return Some(StripSegmentMsg { index, width, height, encoder_id: String::new(), triggers: Vec::new(), data: Vec::new() });
+    }
+    if width > 1024 || height > 1024 {
+        return None;
+    }
+    let data = base64::engine::general_purpose::STANDARD.decode(data_b64).ok()?;
+    if data.len() != width as usize * height as usize * 3 {
+        return None; // geometry inconsistent with the buffer
+    }
+    let encoder_id = item.get("encoderId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let triggers = item
+        .get("triggers")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    Some(StripSegmentMsg { index, width, height, encoder_id, triggers, data })
+}
+
+// ---------------------------------------------------------------------------
+// Plus gesture conversions (pure, injected events; item 240).
+//
+// Wheel -> ticks convention (PRODUCT decision, owner-adjustable): only the
+// vertical component counts; positive = wheel forward/up = clockwise (+).
+// 1 line = 1 tick (on Windows GPUI delivers lines = notches x the system
+// lines-per-notch, default 3, so one notch is ~3 ticks at default).
+// Precision devices (Pixels, e.g. touchpads) accumulate at
+// PX_PER_TICK px per tick; the fractional remainder carries over between
+// events so nothing executes per sub-tick pixel.
+// ---------------------------------------------------------------------------
+
+/// Logical pixels of precision scroll that complete one tick.
+pub const PX_PER_TICK: f32 = 100.0;
+
+/// Per-dial wheel accumulator (fractional tick carry across events).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WheelTicks {
+    carry: f32,
+}
+
+impl WheelTicks {
+    pub fn new() -> Self {
+        Self { carry: 0.0 }
+    }
+
+    fn add_tick_units(&mut self, units: f32) -> i32 {
+        if !units.is_finite() {
+            return 0;
+        }
+        let total = self.carry + units;
+        let whole = total.trunc();
+        self.carry = total - whole;
+        whole as i32
+    }
+
+    /// Lines delta (vertical): 1 line = 1 tick.
+    pub fn add_lines(&mut self, y: f32) -> i32 {
+        self.add_tick_units(y)
+    }
+
+    /// Pixels delta (vertical): PX_PER_TICK px = 1 tick, remainder carries.
+    pub fn add_pixels(&mut self, y: f32) -> i32 {
+        self.add_tick_units(y / PX_PER_TICK)
+    }
+
+    pub fn reset(&mut self) {
+        self.carry = 0.0;
+    }
+}
+
+/// Degrees of circular drag around the dial centre that complete one tick.
+pub const DEGREES_PER_TICK: f64 = 30.0;
+
+/// Angle (degrees) of a point around a centre. Screen coordinates have y
+/// pointing down, so a clockwise drag yields increasing angles: positive
+/// accumulated degrees = clockwise = cw (+ ticks).
+pub fn dial_angle_deg(center: (f32, f32), pos: (f32, f32)) -> f64 {
+    (pos.1 as f64 - center.1 as f64).atan2(pos.0 as f64 - center.0 as f64).to_degrees()
+}
+
+/// Per-dial circular-drag accumulator (~30 accumulated degrees = 1 tick).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DialDragTracker {
+    last_angle_deg: Option<f64>,
+    accum_deg: f64,
+}
+
+impl DialDragTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn begin(&mut self, angle_deg: f64) {
+        self.last_angle_deg = Some(angle_deg);
+        self.accum_deg = 0.0;
+    }
+
+    /// Feeds a new pointer angle; returns the signed ticks completed by
+    /// this move (0 when the accumulated rotation has not reached a tick).
+    pub fn move_to(&mut self, angle_deg: f64) -> i32 {
+        let Some(last) = self.last_angle_deg else { return 0 };
+        if !angle_deg.is_finite() {
+            return 0;
+        }
+        // Shortest-path delta in (-180, 180].
+        let mut delta = angle_deg - last;
+        while delta > 180.0 {
+            delta -= 360.0;
+        }
+        while delta <= -180.0 {
+            delta += 360.0;
+        }
+        self.last_angle_deg = Some(angle_deg);
+        self.accum_deg += delta;
+        let whole = (self.accum_deg / DEGREES_PER_TICK).trunc();
+        self.accum_deg -= whole * DEGREES_PER_TICK;
+        whole as i32
+    }
+
+    pub fn end(&mut self) {
+        self.last_angle_deg = None;
+        self.accum_deg = 0.0;
+    }
+}
+
+/// Strip long-tap threshold: same 500 ms as the key/dial push tracker.
+pub const STRIP_LONG_MS: u64 = 500;
+/// Minimum horizontal model-px displacement that makes a drag a swipe.
+pub const STRIP_SWIPE_MIN_MODEL_PX: f32 = 40.0;
+
+/// Encoder index of a model-space strip x (segments of 200 px).
+pub fn strip_encoder_at(x: f32, num_segments: u32) -> Option<u32> {
+    if !x.is_finite() || x < 0.0 {
+        return None;
+    }
+    let idx = (x / STRIP_SEG_W).floor() as u32;
+    (idx < num_segments).then_some(idx)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StripAction {
+    Touch { encoder: u32, position: (f32, f32) },
+    LongTouch { encoder: u32, position: (f32, f32) },
+    Swipe { encoder: u32, from: (f32, f32), to: (f32, f32) },
+}
+
+fn strip_is_swipe(from: (f32, f32), to: (f32, f32)) -> bool {
+    (to.0 - from.0).abs() >= STRIP_SWIPE_MIN_MODEL_PX
+}
+
+#[derive(Clone, Copy)]
+struct StripActive {
+    from: (f32, f32),
+    cur: (f32, f32),
+    start_ms: u64,
+    long_fired: bool,
+}
+
+/// Strip gesture tracker (item 240): tap = touch on release, hold >= the
+/// long threshold = longTouch fired once by poll (release then silent),
+/// horizontal drag past the swipe minimum = swipe with from/to, resolved
+/// by the segment of `from` (mirrors the physical driver's lcdSwipe).
+/// One action per gesture, at most.
+#[derive(Clone)]
+pub struct StripGestureTracker {
+    long_ms: u64,
+    num_segments: u32,
+    active: Option<StripActive>,
+}
+
+impl StripGestureTracker {
+    pub fn new(long_ms: u64, num_segments: u32) -> Self {
+        Self { long_ms, num_segments, active: None }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.is_some()
+    }
+
+    pub fn down(&mut self, pos: (f32, f32), now: u64) {
+        if strip_encoder_at(pos.0, self.num_segments).is_none() {
+            self.active = None;
+            return;
+        }
+        self.active = Some(StripActive { from: pos, cur: pos, start_ms: now, long_fired: false });
+    }
+
+    pub fn move_to(&mut self, pos: (f32, f32)) {
+        if let Some(a) = self.active.as_mut() {
+            a.cur = pos;
+        }
+    }
+
+    fn is_swipe(&self, a: &StripActive, to: (f32, f32)) -> bool {
+        strip_is_swipe(a.from, to)
+    }
+
+    /// Expires the long tap at the injected time (called from the tick).
+    pub fn poll(&mut self, now: u64) -> Vec<StripAction> {
+        let mut out = Vec::new();
+        if let Some(a) = self.active.as_mut() {
+            if !a.long_fired && !strip_is_swipe(a.from, a.cur) && now >= a.start_ms + self.long_ms {
+                a.long_fired = true;
+                if let Some(enc) = strip_encoder_at(a.cur.0, self.num_segments) {
+                    out.push(StripAction::LongTouch { encoder: enc, position: a.cur });
+                }
+            }
+        }
+        out
+    }
+
+    /// Release: swipe if the drag crossed the horizontal minimum, else
+    /// tap — unless the long tap already fired (then silent, consumed).
+    pub fn up(&mut self, pos: (f32, f32), _now: u64) -> Vec<StripAction> {
+        let Some(a) = self.active.take() else { return Vec::new() };
+        if a.long_fired {
+            return Vec::new();
+        }
+        if self.is_swipe(&a, pos) {
+            return match strip_encoder_at(a.from.0, self.num_segments) {
+                Some(enc) => vec![StripAction::Swipe { encoder: enc, from: a.from, to: pos }],
+                None => Vec::new(),
+            };
+        }
+        match strip_encoder_at(pos.0, self.num_segments) {
+            Some(enc) => vec![StripAction::Touch { encoder: enc, position: pos }],
+            None => Vec::new(),
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        self.active = None;
+    }
+}
+
+/// Dial push triggers for the shared tracker, from the strip segment's
+/// additive `triggers` list (`push:double` / `push:triple` enable the
+/// deferred multi-tap resolution; absent = plain short/long).
+pub fn dial_triggers_from_list(list: &[String]) -> KeyTriggers {
+    KeyTriggers {
+        double: list.iter().any(|t| t == "push:double"),
+        triple: list.iter().any(|t| t == "push:triple"),
+        touch_start: false,
+        touch_end: false,
+    }
+}
+
 fn make_render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<std::sync::Arc<RenderImage>> {
     let buf = image::RgbaImage::from_raw(width, height, rgba)?;
     Some(std::sync::Arc::new(RenderImage::new(smallvec::smallvec![
@@ -643,6 +1198,26 @@ pub fn build_press_body(
     })
 }
 
+/// WS `hello` payload. Keys-only keeps the exact item-239 shape; Plus
+/// additionally declares `model`/`numEncoders`/`numLcdSegments` coherent
+/// with `DECK_MODELS.plus` (4x2 keys, 4 encoders, 1 LCD segment).
+pub fn build_hello_payload(cfg: &LocalConfig) -> serde_json::Value {
+    let (cols, rows) = effective_cols_rows(cfg.model.as_deref(), cfg.cols, cfg.rows);
+    let mut payload = serde_json::json!({
+        "deviceId": cfg.device_id,
+        "kind": "virtual-deck",
+        "name": "Virtual Deck",
+        "cols": cols,
+        "rows": rows,
+    });
+    if cfg.is_plus() {
+        payload["model"] = serde_json::json!("plus");
+        payload["numEncoders"] = serde_json::json!(PLUS_NUM_ENCODERS);
+        payload["numLcdSegments"] = serde_json::json!(PLUS_NUM_LCD_SEGMENTS);
+    }
+    payload
+}
+
 fn post_press(api: u16, body: serde_json::Value) {
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
@@ -655,6 +1230,74 @@ fn post_press(api: u16, body: serde_json::Value) {
     match agent.post(&url).send_json(body) {
         Ok(_) => {}
         Err(e) => log(&format!("press POST failed: {e}")),
+    }
+}
+
+/// Canonical `POST /api/v1/encoders/press` body (mirror of the HW
+/// driver's `postEncoderTrigger`: pageId+encoderIndex resolution, signed
+/// ticks, pressed, strip position/from/to, own source + deviceId).
+#[allow(clippy::too_many_arguments)]
+pub fn build_encoder_body(
+    page_id: &str,
+    profile_id: Option<&str>,
+    encoder_index: u32,
+    trigger: &str,
+    ticks: i32,
+    pressed: bool,
+    press_type: Option<PressType>,
+    position: Option<(f32, f32)>,
+    from: Option<(f32, f32)>,
+    to: Option<(f32, f32)>,
+    device_id: &str,
+) -> serde_json::Value {
+    let mut context = serde_json::json!({
+        "encoderIndex": encoder_index,
+        "pageId": page_id,
+        "ticks": ticks,
+        "pressed": pressed,
+        "trigger": trigger,
+        "source": PRESS_SOURCE,
+        "deviceId": device_id,
+    });
+    if let Some(p) = profile_id {
+        context["profileId"] = serde_json::json!(p);
+    }
+    if let Some(pt) = press_type {
+        context["pressType"] = serde_json::json!(pt.as_str());
+    }
+    if let Some((x, y)) = position {
+        context["position"] = serde_json::json!({ "x": x, "y": y });
+    }
+    if let Some((x, y)) = from {
+        context["from"] = serde_json::json!({ "x": x, "y": y });
+    }
+    if let Some((x, y)) = to {
+        context["to"] = serde_json::json!({ "x": x, "y": y });
+    }
+    let mut body = serde_json::json!({
+        "pageId": page_id,
+        "encoderIndex": encoder_index,
+        "trigger": trigger,
+        "context": context,
+    });
+    if let Some(pt) = press_type {
+        body["pressType"] = serde_json::json!(pt.as_str());
+    }
+    body
+}
+
+fn post_encoder_press(api: u16, body: serde_json::Value) {
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_millis(2000)))
+            .timeout_per_read(Some(Duration::from_millis(2000)))
+            .timeout_per_write(Some(Duration::from_millis(2000)))
+            .build(),
+    );
+    let url = format!("http://127.0.0.1:{api}/api/v1/encoders/press");
+    match agent.post(&url).send_json(body) {
+        Ok(_) => {}
+        Err(e) => log(&format!("encoder POST failed: {e}")),
     }
 }
 
@@ -802,13 +1445,7 @@ fn ws_session(tx: &Sender<WsEvent>, cfg: &LocalConfig) -> Result<(), String> {
     let (mut socket, _resp) = tungstenite::connect(&url).map_err(|e| format!("connect {url}: {e}"))?;
     let hello = serde_json::json!({
         "type": "hello",
-        "payload": {
-            "deviceId": cfg.device_id,
-            "kind": "virtual-deck",
-            "name": "Virtual Deck",
-            "cols": cfg.cols,
-            "rows": cfg.rows,
-        }
+        "payload": build_hello_payload(cfg),
     });
     socket.send(Message::Text(hello.to_string().into())).map_err(|e| format!("hello: {e}"))?;
     let subscribe = serde_json::json!({
@@ -924,6 +1561,12 @@ struct VirtualDeck {
     profile_id: Option<String>,
     page_id: Option<String>,
     keys: HashMap<u32, KeyState>,
+    strip_images: HashMap<u32, std::sync::Arc<RenderImage>>,
+    dial_wheels: [WheelTicks; PLUS_NUM_ENCODERS as usize],
+    dial_drag: Option<(u32, DialDragTracker)>,
+    dial_center_down: Option<u32>,
+    hovered_dial: Option<u32>,
+    strip_tracker: StripGestureTracker,
     tracker: PressTracker,
     pressed_key: Option<u32>,
     hovered: bool,
@@ -967,6 +1610,12 @@ impl VirtualDeck {
             profile_id: None,
             page_id: None,
             keys: HashMap::new(),
+            strip_images: HashMap::new(),
+            dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
+            dial_drag: None,
+            dial_center_down: None,
+            hovered_dial: None,
+            strip_tracker: StripGestureTracker::new(STRIP_LONG_MS, PLUS_NUM_ENCODERS),
             tracker: PressTracker::new(500, 350),
             pressed_key: None,
             hovered: false,
@@ -1075,6 +1724,9 @@ impl VirtualDeck {
                     }
                     self.connected = false;
                     self.pressed_key = None;
+                    self.dial_center_down = None;
+                    self.dial_drag = None;
+                    self.strip_tracker.cancel();
                 }
                 WsEvent::Message(v) => self.apply_ws_message(&v),
             }
@@ -1082,6 +1734,13 @@ impl VirtualDeck {
         let events = self.tracker.poll(self.now_ms());
         if !events.is_empty() {
             self.execute_events(events);
+            changed = true;
+        }
+        let strip_actions = self.strip_tracker.poll(self.now_ms());
+        if !strip_actions.is_empty() {
+            for a in strip_actions {
+                self.execute_strip_action(a);
+            }
             changed = true;
         }
         if changed {
@@ -1107,7 +1766,7 @@ impl VirtualDeck {
                 }
                 if let Some(p) = payload.get("pageId").and_then(|x| x.as_str()) {
                     if self.page_id.as_deref() != Some(p) {
-                        self.keys.clear();
+                        self.clear_page_surface();
                         self.page_id = Some(p.to_string());
                     }
                 }
@@ -1116,7 +1775,7 @@ impl VirtualDeck {
                 if self.targeted_for_me(payload) {
                     if let Some(p) = payload.get("pageId").and_then(|x| x.as_str()) {
                         if self.page_id.as_deref() != Some(p) {
-                            self.keys.clear();
+                            self.clear_page_surface();
                             self.page_id = Some(p.to_string());
                         }
                     }
@@ -1132,7 +1791,7 @@ impl VirtualDeck {
                     }
                     if let Some(p) = payload.get("pageId").and_then(|x| x.as_str()) {
                         if self.page_id.as_deref() != Some(p) {
-                            self.keys.clear();
+                            self.clear_page_surface();
                             self.page_id = Some(p.to_string());
                         }
                     }
@@ -1141,6 +1800,10 @@ impl VirtualDeck {
             "virtualdeck.keys" => match decode_keys_payload(payload) {
                 Ok(update) => self.apply_keys(update),
                 Err(e) => log(&format!("virtualdeck.keys ignored: {e}")),
+            },
+            "virtualdeck.strip" => match decode_strip_payload(payload) {
+                Ok(update) => self.apply_strip(update),
+                Err(e) => log(&format!("virtualdeck.strip ignored: {e}")),
             },
             "error" => {
                 if let Some(m) = payload.get("message").and_then(|x| x.as_str()) {
@@ -1153,7 +1816,7 @@ impl VirtualDeck {
 
     fn apply_keys(&mut self, update: KeysUpdate) {
         if update.replace_page(self.page_id.as_deref()) {
-            self.keys.clear();
+            self.clear_page_surface();
         }
         if let Some(p) = &update.page_id {
             self.page_id = Some(p.clone());
@@ -1176,9 +1839,205 @@ impl VirtualDeck {
         }
     }
 
+    /// Page surface reset (navigation / replace-page pushes): keys and
+    /// strip images of the old page go away and in-flight Plus gestures
+    /// are cancelled, so nothing stale can execute against the new page.
+    fn clear_page_surface(&mut self) {
+        self.keys.clear();
+        self.strip_images.clear();
+        self.strip_tracker.cancel();
+        self.dial_drag = None;
+        self.dial_center_down = None;
+        for idx in 0..PLUS_NUM_ENCODERS {
+            self.tracker.forget(DIAL_TRACKER_BASE + idx);
+        }
+    }
+
+    fn apply_strip(&mut self, update: StripUpdate) {
+        if update.replace_page(self.page_id.as_deref()) {
+            self.clear_page_surface();
+        }
+        if let Some(p) = &update.page_id {
+            self.page_id = Some(p.clone());
+        }
+        if let Some(p) = &update.profile_id {
+            self.profile_id = Some(p.clone());
+        }
+        for seg in update.segments {
+            if seg.width == 0 || seg.height == 0 {
+                self.strip_images.remove(&seg.index);
+                continue;
+            }
+            let image = rgb_to_rgba(&seg.data, seg.width, seg.height)
+                .and_then(|rgba| make_render_image(seg.width, seg.height, rgba));
+            let Some(image) = image else { continue };
+            if seg.index < PLUS_NUM_ENCODERS {
+                self.tracker.set_triggers(DIAL_TRACKER_BASE + seg.index, dial_triggers_from_list(&seg.triggers));
+            }
+            self.strip_images.insert(seg.index, image);
+        }
+    }
+
     fn execute_events(&mut self, events: Vec<(u32, PressType)>) {
         for (pos, press_type) in events {
-            self.execute_press(pos, press_type);
+            // Dial pushes share the key tracker in a disjoint namespace:
+            // identical short/long/double semantics, no tracker changes.
+            if let Some(idx) = pos.checked_sub(DIAL_TRACKER_BASE) {
+                self.execute_dial_push(idx, press_type);
+            } else {
+                self.execute_press(pos, press_type);
+            }
+        }
+    }
+
+    /// Dial centre push resolved by the shared tracker. `pressed` mirrors
+    /// the physical driver: true for a long fired while still held, false
+    /// for short/double/triple resolved after release (the caller clears
+    /// `dial_center_down` before tracker.up, as the driver does).
+    fn execute_dial_push(&mut self, encoder_index: u32, press_type: PressType) {
+        let pressed = self.dial_center_down == Some(encoder_index);
+        self.execute_encoder(encoder_index, "push", 0, pressed, Some(press_type), None, None, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_encoder(
+        &mut self,
+        encoder_index: u32,
+        trigger: &str,
+        ticks: i32,
+        pressed: bool,
+        press_type: Option<PressType>,
+        position: Option<(f32, f32)>,
+        from: Option<(f32, f32)>,
+        to: Option<(f32, f32)>,
+    ) {
+        if !self.connected {
+            return; // no daemon: discard, never queue stale gestures
+        }
+        let Some(page_id) = self.page_id.clone() else { return };
+        let body = build_encoder_body(
+            &page_id,
+            self.profile_id.as_deref(),
+            encoder_index,
+            trigger,
+            ticks,
+            pressed,
+            press_type,
+            position,
+            from,
+            to,
+            &self.cfg.device_id,
+        );
+        let api = self.api;
+        std::thread::spawn(move || post_encoder_press(api, body));
+    }
+
+    /// One execution per accumulated signed tick batch (wheel event,
+    /// drag crossing or step click), trigger by sign like the physical
+    /// rotate report.
+    fn execute_dial_ticks(&mut self, encoder_index: u32, ticks: i32) {
+        if ticks == 0 {
+            return;
+        }
+        let trigger = if ticks > 0 { "cw" } else { "ccw" };
+        let pressed = self.dial_center_down == Some(encoder_index);
+        self.execute_encoder(encoder_index, trigger, ticks, pressed, None, None, None, None);
+    }
+
+    fn execute_strip_action(&mut self, action: StripAction) {
+        match action {
+            StripAction::Touch { encoder, position } => {
+                self.execute_encoder(encoder, "touch", 0, false, None, Some(position), None, None)
+            }
+            StripAction::LongTouch { encoder, position } => {
+                self.execute_encoder(encoder, "longTouch", 0, false, None, Some(position), None, None)
+            }
+            StripAction::Swipe { encoder, from, to } => {
+                self.execute_encoder(encoder, "swipe", 0, false, None, Some(from), Some(from), Some(to))
+            }
+        }
+    }
+
+    fn on_dial_wheel(&mut self, encoder_index: u32, ev: &ScrollEvent) {
+        if !self.connected {
+            return;
+        }
+        let ticks = match ev.delta {
+            ScrollDelta::Lines(p) => self.dial_wheels[encoder_index as usize].add_lines(p.y),
+            ScrollDelta::Pixels(p) => self.dial_wheels[encoder_index as usize].add_pixels(p.y.as_f32()),
+        };
+        self.execute_dial_ticks(encoder_index, ticks);
+    }
+
+    fn on_dial_mouse_down(&mut self, x: f32, y: f32) {
+        if !self.connected {
+            return; // offline: gestures discarded like key presses
+        }
+        match dial_zone_at(x, y) {
+            Some(DialZone::StepMinus(idx)) => self.execute_dial_ticks(idx, -1),
+            Some(DialZone::StepPlus(idx)) => self.execute_dial_ticks(idx, 1),
+            Some(DialZone::Center(idx)) => {
+                self.dial_center_down = Some(idx);
+                let events = self.tracker.down(DIAL_TRACKER_BASE + idx, self.now_ms());
+                self.execute_events(events);
+            }
+            Some(DialZone::Ring(idx)) => {
+                let center = plus_dial_center(idx);
+                let mut t = DialDragTracker::new();
+                t.begin(dial_angle_deg(center, (x, y)));
+                self.dial_drag = Some((idx, t));
+            }
+            None => {}
+        }
+    }
+
+    fn on_strip_mouse_down(&mut self, x: f32, y: f32) {
+        if !self.connected {
+            return;
+        }
+        if let Some((_, pos)) = strip_segment_at_display(x, y) {
+            self.strip_tracker.down(pos, self.now_ms());
+        }
+    }
+
+    /// Pointer motion (root + strip/dial containers; container events
+    /// bubble to the root, so this may run twice per event — drag deltas
+    /// and positions are idempotent under duplicate delivery).
+    fn on_pointer_move(&mut self, x: f32, y: f32) {
+        if self.cfg.is_plus() {
+            self.hovered_dial = dial_index_at(x, y);
+        }
+        let mut pending: Option<(u32, i32)> = None;
+        if let Some((idx, tracker)) = self.dial_drag.as_mut() {
+            let center = plus_dial_center(*idx);
+            let ticks = tracker.move_to(dial_angle_deg(center, (x, y)));
+            if ticks != 0 {
+                pending = Some((*idx, ticks));
+            }
+        }
+        if let Some((idx, ticks)) = pending {
+            self.execute_dial_ticks(idx, ticks);
+        }
+        if self.strip_tracker.is_active() {
+            let pos = strip_model_pos_clamped(x, y);
+            self.strip_tracker.move_to(pos);
+        }
+    }
+
+    fn on_pointer_up(&mut self, x: f32, y: f32) {
+        if let Some(idx) = self.dial_center_down.take() {
+            let events = self.tracker.up(DIAL_TRACKER_BASE + idx, self.now_ms());
+            self.execute_events(events);
+        }
+        if let Some((_, mut tracker)) = self.dial_drag.take() {
+            tracker.end();
+        }
+        if self.strip_tracker.is_active() {
+            let pos = strip_model_pos_clamped(x, y);
+            let actions = self.strip_tracker.up(pos, self.now_ms());
+            for a in actions {
+                self.execute_strip_action(a);
+            }
         }
     }
 
@@ -1297,7 +2156,11 @@ impl Render for VirtualDeck {
             if want_region != self.region_applied {
                 self.region_applied = want_region;
                 if want_region {
-                    let cells = linux_input_cells(self.cfg.cols, self.cfg.rows, b.size.width.as_f32());
+                    let cells = if self.cfg.is_plus() {
+                        linux_input_cells_plus(b.size.width.as_f32())
+                    } else {
+                        linux_input_cells(self.cfg.cols, self.cfg.rows, b.size.width.as_f32())
+                    };
                     let region: Vec<Bounds<Pixels>> = cells
                         .iter()
                         .map(|(x, y, w, h)| Bounds {
@@ -1312,8 +2175,8 @@ impl Render for VirtualDeck {
             }
         }
 
-        let cols = self.cfg.cols.max(1);
-        let rows = self.cfg.rows.max(1);
+        let (cols, rows) = effective_cols_rows(self.cfg.model.as_deref(), self.cfg.cols.max(1), self.cfg.rows.max(1));
+        let key_px = if self.cfg.is_plus() { PLUS_KEY_PX } else { KEY_PX };
         let mut grid_rows: Vec<gpui::Div> = Vec::new();
         for r in 0..rows {
             let mut row = div().flex().flex_row().gap(px(GAP_PX));
@@ -1323,8 +2186,8 @@ impl Render for VirtualDeck {
                 let label: SharedString = format!("key {}", idx + 1).into();
                 let mut cell = div()
                     .id(("key", idx))
-                    .w(px(KEY_PX))
-                    .h(px(KEY_PX))
+                    .w(px(key_px))
+                    .h(px(key_px))
                     .flex_none()
                     .rounded_md()
                     .role(Role::Button)
@@ -1346,8 +2209,8 @@ impl Render for VirtualDeck {
                 cell = match state.and_then(|s| s.image.clone()) {
                     Some(image) => cell.child(
                         img(ImageSource::Render(image))
-                            .w(px(KEY_PX))
-                            .h(px(KEY_PX))
+                            .w(px(key_px))
+                            .h(px(key_px))
                             .flex_none(),
                     ),
                     None => cell.bg(rgb(0x2d3036)),
@@ -1357,8 +2220,138 @@ impl Render for VirtualDeck {
             grid_rows.push(row);
         }
 
+        // Plus sections (item 240): strip on top, dial row, key grid below.
+        let mut sections: Vec<gpui::AnyElement> = Vec::new();
+        if self.cfg.is_plus() {
+            let mut strip_row = div()
+                .id("strip")
+                .flex()
+                .flex_row()
+                .gap(px(GAP_PX))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, _w, _cx| {
+                        this.on_strip_mouse_down(ev.position.x.as_f32(), ev.position.y.as_f32());
+                    }),
+                )
+                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, _cx| {
+                    this.on_pointer_move(ev.position.x.as_f32(), ev.position.y.as_f32());
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseUpEvent, _w, cx| {
+                        this.on_pointer_up(ev.position.x.as_f32(), ev.position.y.as_f32());
+                        cx.notify();
+                    }),
+                );
+            for i in 0..PLUS_NUM_ENCODERS {
+                let mut seg = div()
+                    .w(px(PLUS_SEG_W_PX))
+                    .h(px(PLUS_SEG_H_PX))
+                    .flex_none()
+                    .rounded_md();
+                seg = match self.strip_images.get(&i) {
+                    Some(image) => seg.child(
+                        img(ImageSource::Render(image.clone()))
+                            .w(px(PLUS_SEG_W_PX))
+                            .h(px(PLUS_SEG_H_PX))
+                            .flex_none(),
+                    ),
+                    None => seg.bg(rgb(0x10131a)),
+                };
+                strip_row = strip_row.child(seg);
+            }
+            sections.push(strip_row.into_any_element());
+
+            let mut dial_row = div()
+                .id("dials")
+                .flex()
+                .flex_row()
+                .gap(px(GAP_PX))
+                .h(px(DIAL_ROW_H_PX))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
+                        this.on_dial_mouse_down(ev.position.x.as_f32(), ev.position.y.as_f32());
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, _cx| {
+                    this.on_pointer_move(ev.position.x.as_f32(), ev.position.y.as_f32());
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseUpEvent, _w, cx| {
+                        this.on_pointer_up(ev.position.x.as_f32(), ev.position.y.as_f32());
+                        cx.notify();
+                    }),
+                )
+                .on_scroll(cx.listener(|this, ev: &ScrollEvent, _w, cx| {
+                    if let Some(idx) = dial_index_at(ev.position.x.as_f32(), ev.position.y.as_f32()) {
+                        this.on_dial_wheel(idx, ev);
+                    }
+                    cx.notify();
+                }));
+            for idx in 0..PLUS_NUM_ENCODERS {
+                let pressed = self.dial_center_down == Some(idx);
+                let mut cell = div()
+                    .id(("dial", idx))
+                    .relative()
+                    .w(px(PLUS_KEY_PX))
+                    .h(px(DIAL_ROW_H_PX))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w(px(DIAL_CIRCLE_PX))
+                            .h(px(DIAL_CIRCLE_PX))
+                            .rounded_full()
+                            .bg(if pressed { rgb(0x454b54) } else { rgb(0x2d3036) })
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w(px(28.0))
+                                    .h(px(28.0))
+                                    .rounded_full()
+                                    .bg(rgb(0x1a1d22)),
+                            ),
+                    );
+                if self.hovered_dial == Some(idx) {
+                    let btn_top = (DIAL_ROW_H_PX - STEP_BTN_H_PX) / 2.0;
+                    let step = |left: f32, label: &'static str| {
+                        div()
+                            .absolute()
+                            .left(px(left))
+                            .top(px(btn_top))
+                            .w(px(STEP_BTN_W_PX))
+                            .h(px(STEP_BTN_H_PX))
+                            .rounded_md()
+                            .bg(rgb(0x3a3f47))
+                            .text_color(rgb(0xffffff))
+                            .text_xs()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(label)
+                    };
+                    cell = cell
+                        .child(step(2.0, "-"))
+                        .child(step(PLUS_KEY_PX - STEP_BTN_W_PX - 2.0, "+"));
+                }
+                dial_row = dial_row.child(cell);
+            }
+            sections.push(dial_row.into_any_element());
+        }
+        sections.push(div().flex().flex_col().gap(px(GAP_PX)).children(grid_rows).into_any_element());
+
         let status: SharedString = if self.connected {
-            "BunDeck Virtual Deck".into()
+            if self.cfg.is_plus() { "BunDeck Virtual Deck Plus".into() } else { "BunDeck Virtual Deck".into() }
+        } else if self.cfg.is_plus() {
+            "BunDeck Virtual Deck Plus — offline".into()
         } else {
             "BunDeck Virtual Deck — offline".into()
         };
@@ -1378,14 +2371,18 @@ impl Render for VirtualDeck {
             .on_hover(cx.listener(|this, hovered: &bool, _w, cx| {
                 this.set_hover(*hovered, cx);
             }))
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, _cx| {
+                this.on_pointer_move(ev.position.x.as_f32(), ev.position.y.as_f32());
+            }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseUpEvent, _w, cx| {
+                cx.listener(|this, ev: &MouseUpEvent, _w, cx| {
                     // Release outside the key: resolve the press in flight.
                     if let Some(pos) = this.pressed_key {
                         this.press_up(pos);
                         cx.notify();
                     }
+                    this.on_pointer_up(ev.position.x.as_f32(), ev.position.y.as_f32());
                 }),
             )
             .child(
@@ -1421,7 +2418,7 @@ impl Render for VirtualDeck {
                             .flex_col()
                             .gap(px(GAP_PX))
                             .p(px(PAD_PX))
-                            .children(grid_rows),
+                            .children(sections),
                     ),
             )
     }
@@ -1473,10 +2470,11 @@ fn main() {
     let cfg = load_config(&cfg_path);
     // Persist the generated deviceId right away (stable across restarts).
     save_config(&cfg_path, &cfg);
-    let (win_w, win_h) = window_size(cfg.cols, cfg.rows);
+    let (win_w, win_h) = window_size_for(cfg.model.as_deref(), cfg.cols, cfg.rows);
     log(&format!(
-        "startup deviceId={} cols={} rows={} kind={:?} escape_windows={} data_dir={}",
+        "startup deviceId={} model={} cols={} rows={} kind={:?} escape_windows={} data_dir={}",
         cfg.device_id,
+        cfg.model.as_deref().unwrap_or("keys-only"),
         cfg.cols,
         cfg.rows,
         window_kind(),
@@ -1760,5 +2758,230 @@ mod tests {
         assert_eq!(cells.len(), 1 + 15);
         assert_eq!(cells[0], (0.0, 0.0, 408.0, GRAB_H_PX));
         assert_eq!(cells[1].0, PAD_PX);
+    }
+
+    // ---- Item 240: Plus gestures (wheel/drag/step/strip), protocol ----
+
+    #[test]
+    fn wheel_lines_one_per_tick_with_fractional_carry() {
+        let mut w = WheelTicks::new();
+        assert_eq!(w.add_lines(3.0), 3, "one Windows notch (3 lines at default) = 3 ticks, one call");
+        assert_eq!(w.add_lines(0.6), 0);
+        assert_eq!(w.add_lines(0.6), 1, "fractional lines accumulate across events");
+        assert_eq!(w.add_lines(-1.0), 0, "carry 0.2 - 1.0 does not complete a tick");
+        assert_eq!(w.add_lines(-0.5), -1);
+        assert_eq!(w.add_lines(f32::NAN), 0);
+    }
+
+    #[test]
+    fn wheel_pixels_accumulate_at_threshold_and_carry() {
+        let mut w = WheelTicks::new();
+        assert_eq!(w.add_pixels(60.0), 0, "sub-tick pixels never execute");
+        assert_eq!(w.add_pixels(60.0), 1, "120 px total completes one tick");
+        assert_eq!(w.add_pixels(-250.0), -2, "signed accumulation (0.2 - 2.5)");
+        assert_eq!(w.add_pixels(0.0), 0);
+        // Lines and pixels share the same carry.
+        let mut m = WheelTicks::new();
+        assert_eq!(m.add_lines(0.5), 0);
+        assert_eq!(m.add_pixels(50.0), 1, "0.5 lines + 50 px = 1 tick");
+    }
+
+    #[test]
+    fn circular_drag_one_tick_per_30_degrees_with_carry_and_wrap() {
+        let mut d = DialDragTracker::new();
+        d.begin(0.0);
+        assert_eq!(d.move_to(15.0), 0);
+        assert_eq!(d.move_to(30.0), 1, "~30 accumulated degrees = 1 tick cw");
+        assert_eq!(d.move_to(75.0), 1, "+45 degrees: 1 tick, 15 carried");
+        assert_eq!(d.move_to(60.0), 0, "-15 degrees cancels the carry");
+        assert_eq!(d.move_to(20.0), -1, "-40 degrees = 1 tick ccw");
+        d.end();
+        assert_eq!(d.move_to(29.0), 0, "after end, moves are inert");
+        // Wrap-around at +/-180 takes the shortest path.
+        let mut w = DialDragTracker::new();
+        w.begin(170.0);
+        assert_eq!(w.move_to(-170.0), 0, "+20 degrees across the wrap");
+        assert_eq!(w.move_to(-140.0), 1, "another +30 = 1 tick");
+        // Screen-space angle: clockwise (downward on the right) is positive.
+        assert!((dial_angle_deg((100.0, 100.0), (150.0, 100.0))).abs() < 0.01);
+        assert!((dial_angle_deg((100.0, 100.0), (100.0, 150.0)) - 90.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn dial_zones_classify_centre_ring_and_step_sides() {
+        let (cx, cy) = plus_dial_center(0);
+        assert_eq!(dial_zone_at(cx, cy), Some(DialZone::Center(0)));
+        assert_eq!(dial_zone_at(cx, cy - 30.0), Some(DialZone::Ring(0)));
+        assert_eq!(dial_zone_at(PAD_PX + 2.0, cy), Some(DialZone::StepMinus(0)));
+        let (cx3, _) = plus_dial_center(3);
+        assert_eq!(dial_zone_at(cx3 + PLUS_KEY_PX / 2.0 - 2.0, cy), Some(DialZone::StepPlus(3)));
+        assert_eq!(dial_zone_at(cx, 10.0), None, "grab bar is not a dial zone");
+        assert_eq!(dial_zone_at(f32::NAN, cy), None);
+        assert_eq!(dial_index_at(cx, cy), Some(0));
+        assert_eq!(dial_index_at(cx3, cy), Some(3));
+    }
+
+    #[test]
+    fn strip_tap_longtap_and_swipe_fire_once_with_model_coords() {
+        let mut t = StripGestureTracker::new(500, 4);
+        // Tap.
+        t.down((50.0, 40.0), 0);
+        assert_eq!(t.up((50.0, 40.0), 100), vec![StripAction::Touch { encoder: 0, position: (50.0, 40.0) }]);
+        // Long tap: poll fires once at the threshold, release silent.
+        t.down((250.0, 40.0), 1000);
+        assert!(t.poll(1499).is_empty());
+        assert_eq!(t.poll(1500), vec![StripAction::LongTouch { encoder: 1, position: (250.0, 40.0) }]);
+        assert!(t.poll(3000).is_empty(), "long fires once only");
+        assert!(t.up((250.0, 40.0), 3100).is_empty());
+        // Horizontal swipe: encoder from `from`, carries from/to.
+        t.down((210.0, 40.0), 0);
+        t.move_to((390.0, 45.0));
+        assert_eq!(
+            t.up((390.0, 45.0), 200),
+            vec![StripAction::Swipe { encoder: 1, from: (210.0, 40.0), to: (390.0, 45.0) }]
+        );
+        // A swipe already in progress cancels the long tap.
+        t.down((10.0, 40.0), 0);
+        t.move_to((100.0, 40.0));
+        assert!(t.poll(600).is_empty());
+        assert_eq!(
+            t.up((100.0, 40.0), 700),
+            vec![StripAction::Swipe { encoder: 0, from: (10.0, 40.0), to: (100.0, 40.0) }]
+        );
+        // Vertical drag is not a swipe: resolves as tap at release.
+        t.down((50.0, 40.0), 0);
+        t.move_to((50.0, 95.0));
+        assert_eq!(t.up((50.0, 95.0), 100), vec![StripAction::Touch { encoder: 0, position: (50.0, 95.0) }]);
+        // Out-of-range down never activates.
+        t.down((850.0, 40.0), 0);
+        assert!(!t.is_active());
+        assert!(t.up((850.0, 40.0), 10).is_empty());
+    }
+
+    #[test]
+    fn strip_display_mapping_uses_model_coordinates() {
+        let (ox, oy) = plus_strip_origin();
+        let (seg, pos) = strip_segment_at_display(ox + PLUS_SEG_W_PX + GAP_PX + 60.0, oy + 30.0).unwrap();
+        assert_eq!(seg, 1);
+        assert!((pos.0 - 300.0).abs() < 0.01 && (pos.1 - 50.0).abs() < 0.01, "segment centre in model px: {pos:?}");
+        assert_eq!(strip_segment_at_display(ox + PLUS_SEG_W_PX + 2.0, oy + 30.0), None, "gap between segments");
+        assert_eq!(strip_encoder_at(799.0, 4), Some(3));
+        assert_eq!(strip_encoder_at(800.0, 4), None);
+        assert_eq!(strip_encoder_at(-1.0, 4), None);
+    }
+
+    #[test]
+    fn strip_decode_drops_corrupt_segments_without_panicking() {
+        let good = base64::engine::general_purpose::STANDARD.encode(vec![7u8; 200 * 100 * 3]);
+        let payload = serde_json::json!({
+            "deviceId": "virtual-deck-x", "pageId": "p1", "profileId": "pr1",
+            "segments": [
+                { "index": 0, "width": 200, "height": 100, "format": "rgb", "data": good, "encoderId": "e0", "triggers": ["cw", "push:double"] },
+                { "index": 1, "width": 200, "height": 100, "format": "rgb", "data": "!!!no-base64!!!" },
+                { "index": 2, "width": 100, "height": 100, "format": "rgb", "data": good },
+                { "index": 3, "width": 200, "height": 100, "format": "bgr", "data": good },
+                { "index": 9999, "width": 200, "height": 100, "format": "rgb", "data": good },
+                { "index": 4, "width": 0, "height": 0, "format": "rgb", "data": "" },
+                { "missing": "fields" }
+            ]
+        });
+        let update = decode_strip_payload(&payload).expect("decode ok");
+        assert_eq!(update.page_id.as_deref(), Some("p1"));
+        assert_eq!(update.segments.len(), 2, "only the valid segment and the tombstone survive");
+        assert_eq!(update.segments[0].encoder_id, "e0");
+        assert_eq!(update.segments[0].triggers, vec!["cw".to_string(), "push:double".to_string()]);
+        assert_eq!(update.segments[0].data.len(), 200 * 100 * 3);
+        assert_eq!(update.segments[1].index, 4);
+        assert!(update.replace_page(Some("otra")));
+        assert!(!update.replace_page(Some("p1")));
+        assert!(decode_strip_payload(&serde_json::json!({ "pageId": "p" })).is_err());
+        assert!(decode_strip_payload(&serde_json::json!({ "segments": 42 })).is_err());
+        assert!(decode_strip_payload(&serde_json::json!(null)).is_err());
+    }
+
+    #[test]
+    fn encoder_body_mirrors_physical_post_with_virtual_origin() {
+        let cw = build_encoder_body("pg", Some("pr"), 2, "cw", 3, true, None, None, None, None, "virtual-deck-x");
+        assert_eq!(cw["pageId"], "pg");
+        assert_eq!(cw["encoderIndex"], 2);
+        assert_eq!(cw["trigger"], "cw");
+        assert_eq!(cw["context"]["ticks"], 3);
+        assert_eq!(cw["context"]["pressed"], true);
+        assert_eq!(cw["context"]["source"], "bundeck-virtual-deck");
+        assert_eq!(cw["context"]["deviceId"], "virtual-deck-x");
+        assert_eq!(cw["context"]["profileId"], "pr");
+        assert!(cw["context"].get("pressType").is_none());
+
+        let swipe = build_encoder_body(
+            "pg", None, 1, "swipe", 0, false, None,
+            Some((10.0, 50.0)), Some((10.0, 50.0)), Some((190.0, 50.0)), "virtual-deck-x",
+        );
+        assert_eq!(swipe["context"]["from"]["x"], 10.0);
+        assert_eq!(swipe["context"]["to"]["x"], 190.0);
+        assert_eq!(swipe["context"]["position"]["y"], 50.0);
+
+        let push = build_encoder_body("pg", None, 0, "push", 0, false, Some(PressType::Double), None, None, None, "virtual-deck-x");
+        assert_eq!(push["pressType"], "double");
+        assert_eq!(push["context"]["pressType"], "double");
+    }
+
+    #[test]
+    fn hello_plus_declares_capabilities_keys_only_unchanged() {
+        let mut cfg = LocalConfig::default();
+        let keys = build_hello_payload(&cfg);
+        assert_eq!(keys["cols"], 5);
+        assert_eq!(keys["rows"], 3);
+        assert!(keys.get("model").is_none() && keys.get("numEncoders").is_none());
+        cfg.model = Some("plus".to_string());
+        cfg.cols = 9; // ignored under the Plus model
+        let plus = build_hello_payload(&cfg);
+        assert_eq!(plus["model"], "plus");
+        assert_eq!(plus["numEncoders"], 4);
+        assert_eq!(plus["numLcdSegments"], 1);
+        assert_eq!(plus["cols"], 4);
+        assert_eq!(plus["rows"], 2);
+    }
+
+    #[test]
+    fn config_model_roundtrips_and_unknown_models_degrade() {
+        let dir = std::env::temp_dir().join(format!("bundeck-vd-plus-test-{}", std::process::id()));
+        let path = dir.join("config.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut first = load_config(&path);
+        first.model = Some("plus".to_string());
+        first.cols = 9;
+        save_config(&path, &first);
+        let second = load_config(&path);
+        assert_eq!(second.model.as_deref(), Some("plus"));
+        assert!(second.is_plus());
+        assert_eq!(effective_cols_rows(second.model.as_deref(), second.cols, second.rows), (4, 2));
+        // Unknown model strings degrade to keys-only instead of breaking.
+        std::fs::write(&path, r#"{"deviceId":"virtual-deck-x","model":"studio","cols":5,"rows":3}"#).unwrap();
+        let degraded = load_config(&path);
+        assert_eq!(degraded.model, None);
+        assert!(window_size_for(degraded.model.as_deref(), degraded.cols, degraded.rows).0 < 1000.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn window_sizes_plus_and_keys_only() {
+        assert_eq!(window_size_for(None, 5, 3), (408.0, 278.0));
+        assert_eq!(window_size_for(Some("plus"), 9, 4), (520.0, 462.0));
+        let cells = linux_input_cells_plus(520.0);
+        assert_eq!(cells.len(), 1 + 4 + 4 + 8, "grab + strip + dials + keys");
+    }
+
+    #[test]
+    fn dial_push_reuses_shared_tracker_in_own_namespace() {
+        let mut t = PressTracker::new(500, 350);
+        let base = DIAL_TRACKER_BASE + 1;
+        t.set_triggers(base, dial_triggers_from_list(&["cw".to_string(), "push:double".to_string()]));
+        assert!(t.down(base, 0).is_empty());
+        assert!(t.up(base, 100).is_empty(), "short deferred awaiting a possible double");
+        assert!(t.down(base, 200).is_empty());
+        assert_eq!(t.up(base, 300), vec![(base, PressType::Double)]);
+        assert!(t.poll(1000).is_empty());
+        let off = dial_triggers_from_list(&["cw".to_string()]);
+        assert!(!off.double && !off.triple);
     }
 }

@@ -6,7 +6,6 @@ import type { PressType } from '../flow/types';
 import { PressTracker, type PressOutcome } from '../flow/press-tracker';
 import { buttonHasTrigger, encoderHasTrigger } from '../flow/migrate';
 import type { Env } from '../variables/expressions';
-import { renderTemplate, templateVarNames } from '../variables/templates';
 import { getVariableStore } from '../variables/store';
 import {
   DEFAULT_KEY_BG,
@@ -17,6 +16,15 @@ import {
   resolveKeyDisplay,
 } from './key-display';
 import { canvasToRGBBuffer as canvasToRGBBufferPure, generateButtonImage as generateButtonImagePure, getCanvas } from './key-image';
+import {
+  generateStripSegmentImage as generateStripSegmentImagePure,
+  renderStripSegmentCanvas as renderStripSegmentCanvasPure,
+  resolveStripSegmentContent as resolveStripSegmentContentPure,
+  stripEncoderRefsVar,
+  type StripGeometry,
+  type StripSegmentContent,
+} from './strip-image';
+export type { StripGeometry, StripSegmentContent } from './strip-image';
 import {
   DeviceIdleTracker,
   dimLevelFor,
@@ -177,26 +185,6 @@ async function getJpeg(): Promise<((w: number, h: number, bg: any, fg: any) => P
   }
 }
 
-
-/** Contenido resuelto de UN segmento de tira (item 233) para pintar. */
-export interface StripSegmentContent {
-  title: string;
-  valueText: string;
-  /** 0..1 si format==='percent'/'pct' y el valor es numérico; si no, null. */
-  percent: number | null;
-  sig: string;
-}
-
-/** Geometría de la tira táctil del modelo conectado (item 233). */
-export interface StripGeometry {
-  lcdIndex: number;
-  numEncoders: number;
-  windowWidth: number;
-  windowHeight: number;
-  segmentWidth: number;
-  segmentHeight: number;
-  drawRegions: boolean;
-}
 
 
 /**
@@ -1323,58 +1311,7 @@ export class StreamDeckDriver {
    * format percent/pct con valor 0..100). Puro: testeable sin canvas.
    */
   resolveStripSegmentContent(encoderData: any, encoderIndex: number, env: Env, geo?: StripGeometry): StripSegmentContent {
-    const effEnv: Env = env ?? getDaemonDisplayEnv();
-    const interp = (raw: unknown): string => {
-      const s = String(raw ?? '');
-      if (!s || !s.includes('{{')) return s;
-      try { return renderTemplate(s, (name) => (effEnv as any)[name], effEnv); } catch { return s; }
-    };
-    const data = encoderData && typeof encoderData === 'object' ? encoderData : {};
-    const feedback = data.feedback && typeof data.feedback === 'object' ? data.feedback : {};
-
-    let title = interp(feedback.titleTemplate ?? '').trim();
-    if (!title) title = interp(data.label ?? '').trim();
-    if (!title) {
-      const triggers: any = data.triggers && typeof data.triggers === 'object' ? data.triggers : {};
-      const lists: any[] = [
-        triggers.cw, triggers.ccw, triggers.touch, triggers.longTouch, triggers.swipe,
-        triggers.push?.short, triggers.push?.long, triggers.push?.double, triggers.push?.triple,
-      ];
-      for (const list of lists) {
-        if (!Array.isArray(list)) continue;
-        const first = list.find((a: any) => a && typeof a === 'object' && a.enabled !== false);
-        if (!first) continue;
-        const typeStr = String(first.type ?? '');
-        const head = typeStr.includes('.') ? typeStr.slice(typeStr.indexOf('.') + 1) : typeStr;
-        const word = (head || typeStr).replace(/[-_]+/g, ' ').trim();
-        if (word) { title = word.charAt(0).toUpperCase() + word.slice(1); break; }
-      }
-    }
-    if (!title) title = `Dial ${encoderIndex + 1}`;
-
-    const rawVarName = String(feedback.valueVar ?? '').trim().replace(/^vars\./, '');
-    let rawValue: any = undefined;
-    if (rawVarName) {
-      rawValue = (effEnv as any)[rawVarName] ?? (effEnv as any)?.vars?.[rawVarName];
-    }
-    const format = String(feedback.format ?? '').toLowerCase();
-    const isPercent = format === 'percent' || format === 'pct';
-    let percent: number | null = null;
-    if (isPercent) {
-      const n = Number(rawValue);
-      percent = Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : null;
-    }
-    const valueText =
-      rawValue === undefined || rawValue === null
-        ? ''
-        : typeof rawValue === 'boolean'
-          ? (rawValue ? 'sí' : 'no')
-          : String(rawValue);
-
-    const w = geo?.segmentWidth ?? 200;
-    const h = geo?.segmentHeight ?? 100;
-    const sig = JSON.stringify([title, valueText, percent === null ? null : Math.round(percent * 1000), w, h]);
-    return { title, valueText, percent, sig };
+    return resolveStripSegmentContentPure(encoderData, encoderIndex, env, geo);
   }
 
   /** Env de vars del daemon con nombres de perfil/página (como el pintado de teclas). */
@@ -1396,66 +1333,13 @@ export class StreamDeckDriver {
    * canvas (el llamador lo pasa a RGB top-down).
    */
   private renderStripSegmentCanvas(canvasLib: any, content: StripSegmentContent, width: number, height: number): any {
-    const canvas = canvasLib.createCanvas(width, height);
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#10131a';
-    ctx.fillRect(0, 0, width, height);
-    try {
-      ctx.fillStyle = '#1a1f2b';
-      ctx.fillRect(0, height - 2, width, 2);
-    } catch { /* noop */ }
-    const FONT_FAMILY = `Arial, "DejaVu Sans", "Liberation Sans", sans-serif`;
-    const ellipsis = (text: string, maxW: number): string => {
-      try {
-        if (ctx.measureText(text).width <= maxW) return text;
-        let t = text;
-        while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
-        return `${t}…`;
-      } catch { return text; }
-    };
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e8e9eb';
-    const maxW = width - 20;
-    try {
-      ctx.font = `bold ${Math.max(11, Math.round(height * 0.14))}px ${FONT_FAMILY}`;
-      if (content.title) ctx.fillText(ellipsis(content.title, maxW), 10, height * 0.28);
-    } catch { /* noop */ }
-    try {
-      ctx.font = `bold ${Math.max(16, Math.round(height * 0.26))}px ${FONT_FAMILY}`;
-      if (content.valueText) ctx.fillText(ellipsis(content.valueText, maxW), 10, height * 0.58);
-    } catch { /* noop */ }
-    if (content.percent !== null) {
-      try {
-        const bx = 10;
-        const bw = width - 20;
-        const bh = Math.max(4, Math.round(height * 0.06));
-        const by = height - bh - 8;
-        ctx.fillStyle = '#2d3036';
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, bw, bh, bh / 2);
-        else ctx.rect(bx, by, bw, bh);
-        ctx.fill();
-        const fw = Math.max(0, Math.min(bw, bw * content.percent));
-        if (fw > 0) {
-          ctx.fillStyle = '#86cba5';
-          ctx.beginPath();
-          if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, fw, bh, Math.min(bh / 2, fw / 2));
-          else ctx.rect(bx, by, fw, bh);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#e8e9eb';
-      } catch { /* noop */ }
-    }
-    return canvas;
+    return renderStripSegmentCanvasPure(canvasLib, content, width, height);
   }
+
 
   /** Buffer RGB top-down de UN segmento (lo que fillLcdRegion espera). */
   async generateStripSegmentImage(content: StripSegmentContent, width = 200, height = 100): Promise<Buffer> {
-    const canvasLib = await getCanvas();
-    if (!canvasLib) throw new Error('canvas no disponible: no se puede renderizar el segmento');
-    const canvas = this.renderStripSegmentCanvas(canvasLib, content, width, height);
-    return this.canvasToRGBBuffer(canvas);
+    return generateStripSegmentImagePure(content, width, height);
   }
 
   /**
@@ -1661,11 +1545,7 @@ export class StreamDeckDriver {
       const encoders = new DatabaseService().getEncodersByPage(pageId);
       for (const enc of encoders) {
         const data: any = enc.data ?? {};
-        const fb = data.feedback && typeof data.feedback === 'object' ? data.feedback : {};
-        const valueVar = String(fb.valueVar ?? '').trim().replace(/^vars\./, '');
-        const refsTitle = templateVarNames(String(fb.titleTemplate ?? '')).includes(name);
-        const refsLabel = templateVarNames(String(data.label ?? '')).includes(name);
-        if (valueVar === name || refsTitle || refsLabel) {
+        if (stripEncoderRefsVar(data, name)) {
           this.requestStripPaint(enc.encoder_index);
         }
       }
