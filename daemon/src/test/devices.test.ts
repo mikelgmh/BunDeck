@@ -95,8 +95,44 @@ describe('compatibilidad página ↔ dispositivo (pura)', () => {
     expect(guessDeckModel({ cols: 9, rows: 9 })).toBeNull();
     expect(guessDeckModel(null)).toBeNull();
   });
-  it('DECK_MODELS cubre los 4 tamaños del prototipo', () => {
-    expect(DECK_MODELS.map((m) => m.id).sort()).toEqual(['mini', 'mk2', 'neo', 'xl']);
+  it('DECK_MODELS cubre prototipo + familia plus/studio/galleon (lib 7.9)', () => {
+    expect(DECK_MODELS.map((m) => m.id).sort()).toEqual([
+      'galleon-k100', 'mini', 'mk2', 'neo', 'plus', 'plus-xl', 'studio', 'xl',
+    ]);
+    const byId = new Map(DECK_MODELS.map((m) => [m.id, m]));
+    expect(byId.get('plus')).toMatchObject({ cols: 4, rows: 2, encoders: 4, lcdSegments: 1, vid: 0x0fd9, pid: 0x0084 });
+    expect(byId.get('plus-xl')).toMatchObject({ cols: 9, rows: 4, encoders: 6, lcdSegments: 1, vid: 0x0fd9, pid: 0x00c6 });
+    expect(byId.get('studio')).toMatchObject({ cols: 16, rows: 2, encoders: 2, lcdSegments: 0 });
+    expect(byId.get('galleon-k100')).toMatchObject({ cols: 3, rows: 4, encoders: 2, lcdSegments: 1 });
+  });
+  it('deckModelIdFromLibModelId mapea DeviceModelId 7.9 a catálogo BunDeck', async () => {
+    const { deckModelIdFromLibModelId } = await import('../devices');
+    expect(deckModelIdFromLibModelId('plus')).toBe('plus');
+    expect(deckModelIdFromLibModelId('plus-xl')).toBe('plus-xl');
+    expect(deckModelIdFromLibModelId('original-mk2')).toBe('mk2');
+    expect(deckModelIdFromLibModelId('original')).toBe('mk2');
+    expect(deckModelIdFromLibModelId('mini')).toBe('mini');
+    expect(deckModelIdFromLibModelId('xl')).toBe('xl');
+    expect(deckModelIdFromLibModelId('neo')).toBe('neo');
+    expect(deckModelIdFromLibModelId('studio')).toBe('studio');
+    expect(deckModelIdFromLibModelId('galleon-k100')).toBe('galleon-k100');
+    expect(deckModelIdFromLibModelId('pedal')).toBeNull();
+    expect(deckModelIdFromLibModelId(null)).toBeNull();
+    expect(deckModelIdFromLibModelId('')).toBeNull();
+    expect(deckModelIdFromLibModelId(42)).toBeNull();
+  });
+  it('resolveLiveDeckModelId prefiere modelInfo; guess solo sin modelInfo', async () => {
+    const { resolveLiveDeckModelId } = await import('../devices');
+    // + 4×2 con modelInfo: plus, nunca neo.
+    expect(resolveLiveDeckModelId('plus', { cols: 4, rows: 2 })).toBe('plus');
+    expect(resolveLiveDeckModelId('plus-xl', { cols: 9, rows: 4 })).toBe('plus-xl');
+    expect(resolveLiveDeckModelId('original-mk2', { cols: 5, rows: 3 })).toBe('mk2');
+    // Sin modelInfo: fallback por rejilla (4×2 cae a neo, comportamiento histórico).
+    expect(resolveLiveDeckModelId(null, { cols: 4, rows: 2 })).toBe('neo');
+    expect(resolveLiveDeckModelId(undefined, { cols: 9, rows: 4 })).toBe('plus-xl');
+    expect(resolveLiveDeckModelId(null, null)).toBeNull();
+    // Con modelInfo sin preset: null (no adivinar por rejilla).
+    expect(resolveLiveDeckModelId('pedal', { cols: 3, rows: 1 })).toBeNull();
   });
 });
 
