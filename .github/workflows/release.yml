@@ -92,6 +92,9 @@ jobs:
     - name: Syntax sweep unit tests
       run: bun test scripts/check-syntax-sweep.test.ts
 
+    - name: Encoders persistence tests (isolated, real sqlite)
+      run: cd daemon && bun test src/test/encoders.test.ts
+
     - name: Run tests
       run: bun run test
 

@@ -149,14 +149,14 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'create_profile',
-    description: 'Crea un perfil nuevo. Devuelve el perfil con su id. gridCols/gridRows fijan el tamaño de grid por defecto (1..12).',
+    description: 'Crea un perfil nuevo. Devuelve el perfil con su id. gridCols/gridRows fijan el tamaño de grid por defecto (1..16).',
     scope: 'profiles.write',
     inputSchema: {
       type: 'object',
       properties: {
         name: S('string'), data: S('object', 'Metadatos/layout (opcional)'),
-        gridCols: S('number', 'Columnas por defecto del perfil (1..12, opcional)'),
-        gridRows: S('number', 'Filas por defecto del perfil (1..12, opcional)'),
+        gridCols: S('number', 'Columnas por defecto del perfil (1..16, opcional)'),
+        gridRows: S('number', 'Filas por defecto del perfil (1..16, opcional)'),
       },
       required: ['name'],
     },
@@ -169,8 +169,8 @@ const TOOL_DEFS: ToolDef[] = [
       type: 'object',
       properties: {
         id: S('string'), name: S('string'), data: S('object', 'Se fusiona con los datos actuales'),
-        gridCols: S('number', 'Columnas por defecto (1..12, opcional)'),
-        gridRows: S('number', 'Filas por defecto (1..12, opcional)'),
+        gridCols: S('number', 'Columnas por defecto (1..16, opcional)'),
+        gridRows: S('number', 'Filas por defecto (1..16, opcional)'),
       },
       required: ['id'],
     },
@@ -202,14 +202,14 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'create_page',
-    description: 'Crea una página en un perfil. grid_cols/grid_rows fijan su tamaño (1..12, hereda del perfil si se omite); layout_mode classic (cuadrícula) o gridstack (libre); parent_id mete la página en una carpeta.',
+    description: 'Crea una página en un perfil. grid_cols/grid_rows fijan su tamaño (1..16, hereda del perfil si se omite); layout_mode classic (cuadrícula) o gridstack (libre); parent_id mete la página en una carpeta.',
     scope: 'pages.write',
     inputSchema: {
       type: 'object',
       properties: {
         profile_id: S('string'), name: S('string'),
         order_idx: S('number', 'Orden (opcional)'), is_folder: S('number', '1 = carpeta (opcional)'),
-        grid_cols: S('number', 'Columnas (1..12, opcional)'), grid_rows: S('number', 'Filas (1..12, opcional)'),
+        grid_cols: S('number', 'Columnas (1..16, opcional)'), grid_rows: S('number', 'Filas (1..16, opcional)'),
         parent_id: S('string', 'Carpeta padre (opcional, null = raíz)'),
         layout_mode: S('string', "'classic' o 'gridstack' (opcional)"),
         data: S('object', 'Layout/grid extra (opcional, se fusiona layoutMode)'),
@@ -226,8 +226,8 @@ const TOOL_DEFS: ToolDef[] = [
       properties: {
         id: S('string'), name: S('string'), order_idx: S('number'),
         is_folder: S('number'), data: S('object', 'Se fusiona con los datos actuales'),
-        grid_cols: S('number', 'Columnas (1..12, null = heredar)'),
-        grid_rows: S('number', 'Filas (1..12, null = heredar)'),
+        grid_cols: S('number', 'Columnas (1..16, null = heredar)'),
+        grid_rows: S('number', 'Filas (1..16, null = heredar)'),
         parent_id: S('string', 'Carpeta padre (null = raíz)'),
         layout_mode: S('string', "'classic' o 'gridstack'"),
       },
@@ -246,28 +246,28 @@ const TOOL_DEFS: ToolDef[] = [
   },
   {
     name: 'set_page_grid',
-    description: 'Cambia el tamaño del grid de una página (columnas × filas, 1..12). null = heredar del perfil.',
+    description: 'Cambia el tamaño del grid de una página (columnas × filas, 1..16). null = heredar del perfil.',
     scope: 'pages.write',
     inputSchema: {
       type: 'object',
       properties: {
         id: S('string'),
-        grid_cols: S('number', 'Columnas 1..12 o null'),
-        grid_rows: S('number', 'Filas 1..12 o null'),
+        grid_cols: S('number', 'Columnas 1..16 o null'),
+        grid_rows: S('number', 'Filas 1..16 o null'),
       },
       required: ['id'],
     },
   },
   {
     name: 'set_profile_grid',
-    description: 'Cambia el grid por defecto de un perfil (gridCols × gridRows, 1..12). Lo heredan las páginas sin tamaño propio.',
+    description: 'Cambia el grid por defecto de un perfil (gridCols × gridRows, 1..16). Lo heredan las páginas sin tamaño propio.',
     scope: 'profiles.write',
     inputSchema: {
       type: 'object',
       properties: {
         id: S('string'),
-        gridCols: S('number', 'Columnas 1..12'),
-        gridRows: S('number', 'Filas 1..12'),
+        gridCols: S('number', 'Columnas 1..16'),
+        gridRows: S('number', 'Filas 1..16'),
       },
       required: ['id'],
     },
@@ -463,7 +463,7 @@ const TOOL_DEFS: ToolDef[] = [
         id: S('string', 'Id explícito (opcional)'), name: S('string'),
         kind: S('string', "'deck'|'phone'|'tablet'|'browser' (opcional)"),
         model: S('string', "Modelo deck: 'mini'|'mk2'|'neo'|'xl' (opcional)"),
-        cols: S('number', 'Columnas 1..12 (opcional)'), rows: S('number', 'Filas 1..12 (opcional)'),
+        cols: S('number', 'Columnas 1..16 (opcional)'), rows: S('number', 'Filas 1..16 (opcional)'),
         hw_path: S('string', 'Path HID del HW enlazado (opcional)'),
       },
       required: ['name'],
@@ -477,8 +477,8 @@ const TOOL_DEFS: ToolDef[] = [
       type: 'object',
       properties: {
         id: S('string'), name: S('string'), kind: S('string', "'deck'|'phone'|'tablet'|'browser'"),
-        model: S('string', 'Modelo deck o null'), cols: S('number', 'Columnas 1..12 o null'),
-        rows: S('number', 'Filas 1..12 o null'), hw_path: S('string', 'Path HID o null'),
+        model: S('string', 'Modelo deck o null'), cols: S('number', 'Columnas 1..16 o null'),
+        rows: S('number', 'Filas 1..16 o null'), hw_path: S('string', 'Path HID o null'),
       },
       required: ['id'],
     },

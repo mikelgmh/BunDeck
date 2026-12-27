@@ -364,6 +364,34 @@ describe('backup/restore con encoders', () => {
     expect(after.data.label).toBe('Restaurado');
   });
 
+  it.skipIf(!hasRealDb)('restore merge con id distinto en el mismo índice: una fila, datos del backup, id existente conservado', () => {
+    const idBefore = db.getEncoderByIndex('enc-page-a', 1)!.id;
+    const b: any = JSON.parse(JSON.stringify(buildBackup(db)));
+    const target = b.data.encoders.find((e: any) => e.page_id === 'enc-page-a' && e.encoder_index === 1);
+    target.id = 'enc-foreign-id';
+    target.data = { label: 'IdDistinto' };
+    const r = restoreBackup(db, b, { mode: 'merge', sections: ['encoders'] });
+    expect(r.success).toBe(true);
+    const rows = db.getEncodersByPage('enc-page-a').filter((e) => e.encoder_index === 1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(idBefore);
+    expect(rows[0].data.label).toBe('IdDistinto');
+    expect(db.getEncoder('enc-foreign-id')).toBeNull();
+  });
+
+  it.skipIf(!hasRealDb)('retrocompat: restore merge de un backup SIN sección encoders conserva los existentes', () => {
+    const before = db.getEncoderByIndex('enc-page-a', 1)!;
+    const old: any = JSON.parse(JSON.stringify(buildBackup(db)));
+    delete old.data.encoders;
+    expect(validateBackup(old).valid).toBe(true);
+    const r = restoreBackup(db, old, { mode: 'merge', sections: ['encoders'] });
+    expect(r.success).toBe(true);
+    expect(r.restored.encoders).toBeUndefined();
+    const after = db.getEncoderByIndex('enc-page-a', 1)!;
+    expect(after.id).toBe(before.id);
+    expect(after.data).toEqual(before.data);
+  });
+
   it.skipIf(!hasRealDb)('restore clean deja solo los encoders (y botones) del backup', () => {
     const partial: any = {
       format: BACKUP_FORMAT,
@@ -396,5 +424,37 @@ describe('backup/restore con encoders', () => {
     // Lo anterior (enc-page-a y su encoder) ya no existe tras el clean.
     expect(db.getPage('enc-page-a')).toBeNull();
     expect(db.getEncodersByPage('enc-page-a')).toEqual([]);
+  });
+
+  it.skipIf(!hasRealDb)('retrocompat: restore clean de un backup SIN sección encoders los elimina', () => {
+    // Tras el clean anterior queda bkp-clean-page con su encoder: el backup
+    // viejo (sin clave encoders) en modo clean debe dejar la tabla vacía.
+    expect(db.getEncodersByPage('bkp-clean-page')).toHaveLength(1);
+    const old: any = {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      appVersion: 'test',
+      createdAt: Date.now(),
+      data: {
+        profiles: [{ id: 'old-compat-prof', name: 'Viejo', created_at: 1, updated_at: 1, data: {} }],
+        pages: [{ id: 'old-compat-page', profile_id: 'old-compat-prof', name: 'Pre-encoders', order_idx: 0, is_folder: 0, data: {} }],
+        buttons: [{ id: 'old-compat-btn', page_id: 'old-compat-page', position: 0, data: { label: 'B' } }],
+        widgets: [],
+        flows: [],
+        automations: [],
+        variables: [],
+        assets: [],
+        plugins: [],
+        settings: {},
+      },
+    };
+    expect(old.data.encoders).toBeUndefined();
+    expect(validateBackup(old).valid).toBe(true);
+    const r = restoreBackup(db, old, { mode: 'clean' });
+    expect(r.success).toBe(true);
+    expect(db.getButtonsByPage('old-compat-page').map((b) => b.id)).toEqual(['old-compat-btn']);
+    expect(db.getEncodersByPage('old-compat-page')).toEqual([]);
+    expect(db.getPage('bkp-clean-page')).toBeNull();
+    expect(db.getEncodersByPage('bkp-clean-page')).toEqual([]);
   });
 });

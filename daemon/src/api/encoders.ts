@@ -19,7 +19,7 @@ function sendEncoderError(error: unknown, fallback409?: string): Response {
   }
   if (error instanceof Error) {
     if (/conflicto/i.test(error.message)) return jsonResponse({ error: error.message }, 409);
-    if (/no encontrado/i.test(error.message)) return jsonResponse({ error: error.message }, 404);
+    if (/no encontrad[ao]/i.test(error.message)) return jsonResponse({ error: error.message }, 404);
     // Payload inválido (encoder_index, data no objeto, page_id ausente…): 400, no 500.
     if (/inv[aá]lid|requerido|objeto/i.test(error.message)) {
       return jsonResponse({ error: error.message }, 400);
