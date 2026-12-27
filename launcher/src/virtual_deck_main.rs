@@ -157,7 +157,9 @@ pub fn wheel_texture_pixel(x: u32, width: u32, offset_px: i32) -> (u8, u8, u8) {
         WHEEL_RIDGE_COLORS[2]
     };
     let w = width.max(1) as f32;
-    let edge_dist = (x as f32).min((width.saturating_sub(1)) as f32);
+    // Distance to the NEAREST edge (both sides shade symmetrically;
+    // item 248: the right term must be width-1-x, not width-1).
+    let edge_dist = (x as f32).min((width.saturating_sub(1).saturating_sub(x)) as f32);
     let ramp = (edge_dist / (w * 0.28)).clamp(0.0, 1.0);
     let factor = 0.2 + 0.8 * ramp;
     let chan = |v: u32| -> u8 { ((v as f32 * factor).round().clamp(0.0, 255.0)) as u8 };
@@ -850,6 +852,28 @@ pub fn interactive_rects(
     out.push(close);
     out.push(minimize);
     out
+}
+
+/// Centre-press candidate while a dial press may still convert
+/// into a rotation drag (item 248).
+pub struct DialGrab {
+    pub idx: u32,
+    /// Unscaled window-local press position.
+    pub down_pos: (f32, f32),
+    /// Unscaled window-local angle at press time.
+    pub down_angle: f64,
+    /// True once the press converted into an active rotation drag.
+    pub rotating: bool,
+}
+
+/// Movement (unscaled px) from the press point that converts a
+/// centre press into a rotation drag (pure).
+pub const DIAL_GRAB_CONVERT_PX: f32 = 6.0;
+
+pub fn grab_should_rotate(down: (f32, f32), pos: (f32, f32)) -> bool {
+    let dx = pos.0 - down.0;
+    let dy = pos.1 - down.1;
+    (dx * dx + dy * dy).sqrt() > DIAL_GRAB_CONVERT_PX
 }
 
 /// Minimized-tile click vs drag discrimination (pure; item 245):
@@ -2033,6 +2057,12 @@ struct VirtualDeck {
     dial_turn: [f32; PLUS_NUM_ENCODERS as usize],
     /// Last drag pointer angle (deg) for continuous texture travel.
     dial_drag_last_angle: Option<f64>,
+    /// Centre-press candidate (item 248): a press started on the
+    /// dial centre arms the push tracker immediately (touch-start /
+    /// long press as before), but moving past the grab threshold
+    /// converts it into a rotation drag instead of a push — so
+    /// grabbing the dial anywhere, centre included, can rotate it.
+    dial_grab: Option<DialGrab>,
     /// Cached wheel textures per dial: (quantized offset, w, h, image).
     dial_wheel_tex: [Option<(i32, u32, u32, std::sync::Arc<RenderImage>)>; PLUS_NUM_ENCODERS as usize],
     dial_drag: Option<(u32, DialDragTracker)>,
@@ -2094,6 +2124,7 @@ impl VirtualDeck {
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
             dial_turn: [0.0; PLUS_NUM_ENCODERS as usize],
             dial_drag_last_angle: None,
+            dial_grab: None,
             dial_wheel_tex: std::array::from_fn(|_| None),
             dial_drag: None,
             dial_center_down: None,
@@ -2276,6 +2307,7 @@ impl VirtualDeck {
                     self.dial_center_down = None;
                     self.dial_drag = None;
         self.dial_drag_last_angle = None;
+        self.dial_grab = None;
                     self.strip_tracker.cancel();
                 }
                 WsEvent::Message(v) => self.apply_ws_message(&v),
@@ -2415,6 +2447,7 @@ impl VirtualDeck {
         self.strip_tracker.cancel();
         self.dial_drag = None;
         self.dial_drag_last_angle = None;
+        self.dial_grab = None;
         self.dial_center_down = None;
         for idx in 0..PLUS_NUM_ENCODERS {
             self.tracker.forget(DIAL_TRACKER_BASE + idx);
@@ -2561,6 +2594,16 @@ impl VirtualDeck {
                 self.dial_center_down = Some(idx);
                 let events = self.tracker.down(DIAL_TRACKER_BASE + idx, self.now_ms());
                 self.execute_events(events);
+                // Item 248: the press stays a push candidate, but
+                // dragging from here converts to rotation (below)
+                // instead of never rotating from the centre.
+                let center = plus_dial_center(idx);
+                self.dial_grab = Some(DialGrab {
+                    idx,
+                    down_pos: (x, y),
+                    down_angle: dial_angle_deg(center, (x, y)),
+                    rotating: false,
+                });
             }
             Some(DialZone::Ring(idx)) => {
                 let center = plus_dial_center(idx);
@@ -2589,6 +2632,37 @@ impl VirtualDeck {
     /// and positions are idempotent under duplicate delivery).
     fn on_pointer_move(&mut self, x: f32, y: f32) {
         let (x, y) = self.cfg.unscale(x, y);
+        // Item 248: a centre press dragged past the grab threshold
+        // converts into a rotation drag (discarding the push
+        // resolution; a deferred short is cancelled by forget).
+        if self.dial_drag.is_none() {
+            if let Some(grab) = self.dial_grab.as_ref() {
+                if !grab.rotating && grab_should_rotate(grab.down_pos, (x, y)) {
+                    let idx = grab.idx;
+                    let center = plus_dial_center(idx);
+                    let angle = dial_angle_deg(center, (x, y));
+                    // Travel includes the swing from the press point
+                    // to here (the texture follows the pointer from
+                    // the grab, not from the conversion instant).
+                    let press_delta = turn_delta_for_angle(angle_delta_deg(grab.down_angle, angle));
+                    if let Some(turn) = self.dial_turn.get_mut(idx as usize) {
+                        *turn += press_delta;
+                    }
+                    let _discarded = self.tracker.up(DIAL_TRACKER_BASE + idx, self.now_ms());
+                    self.tracker.forget(DIAL_TRACKER_BASE + idx);
+                    if self.dial_center_down == Some(idx) {
+                        self.dial_center_down = None;
+                    }
+                    let mut t = DialDragTracker::new();
+                    t.begin(angle);
+                    self.dial_drag_last_angle = Some(angle);
+                    self.dial_drag = Some((idx, t));
+                    if let Some(g) = self.dial_grab.as_mut() {
+                        g.rotating = true;
+                    }
+                }
+            }
+        }
         let mut pending: Option<(u32, i32)> = None;
         if let Some((idx, tracker)) = self.dial_drag.as_mut() {
             let center = plus_dial_center(*idx);
@@ -2621,10 +2695,14 @@ impl VirtualDeck {
         if let Some(idx) = self.dial_center_down.take() {
             let events = self.tracker.up(DIAL_TRACKER_BASE + idx, self.now_ms());
             self.execute_events(events);
+            if self.dial_grab.as_ref().map(|g| g.idx) == Some(idx) {
+                self.dial_grab = None;
+            }
         }
         if let Some((_, mut tracker)) = self.dial_drag.take() {
             tracker.end();
             self.dial_drag_last_angle = None;
+            self.dial_grab = None;
         }
         if self.strip_tracker.is_active() {
             let pos = strip_model_pos_clamped(x, y);
@@ -3857,6 +3935,47 @@ mod tests {
         assert_ne!(wheel_texture_pixel(10, 110, 3), wheel_texture_pixel(10, 110, 0), "offset shifts the pattern");
         assert!(build_wheel_texture(110, 32, 0).is_some());
         assert!(build_wheel_texture(0, 32, 0).is_none());
+    }
+
+    #[test]
+    fn wheel_texture_shading_is_symmetric_and_wraps_euclidean() {
+        // Item 248: the edge shading must darken BOTH edges equally
+        // (the missing `- x` term darkened only the left for the
+        // whole #109 build — measured on screen before the fix).
+        assert_eq!(
+            wheel_texture_pixel(0, 110, 0),
+            wheel_texture_pixel(109, 110, 0),
+            "both extreme edges: same ridge band (p=0 vs p=1, both light), same factor"
+        );
+        assert_eq!(wheel_texture_pixel(4, 110, 0), wheel_texture_pixel(105, 110, 0), "p=4 vs p=6: both dark band, equal edge distance");
+        // Edges are the darkest pixels of the well at any offset.
+        for off in [-8i32, -3, 0, 2, 7, 8, 13] {
+            let (er, _, _) = wheel_texture_pixel(0, 110, off);
+            let (cr, _, _) = wheel_texture_pixel(55, 110, off);
+            assert!(er < cr, "left edge darker than centre at offset {off}");
+            let (xr, _, _) = wheel_texture_pixel(109, 110, off);
+            assert!(xr < cr, "right edge darker than centre at offset {off}");
+        }
+        // Euclidean wrap for large signed totals and exact multiples.
+        assert_eq!(ridge_offset_px(-18.0), 0.0);
+        assert_eq!(ridge_offset_px(-19.0), 8.0);
+        assert_eq!(ridge_offset_px(-100.0), 8.0, "-100 mod 9 = -1 -> 8");
+        assert_eq!(ridge_offset_px(100.0), 1.0);
+        assert_eq!(ridge_offset_px(9.0 * 40.0), 0.0);
+        assert_eq!(ridge_offset_px(-9.0 * 40.0), 0.0);
+        for t in [-1000.0f32, -37.5, -9.0, -0.5, 0.0, 0.5, 9.0, 42.0, 1000.0] {
+            let o = ridge_offset_px(t);
+            assert!(o >= 0.0 && o < 9.0, "offset {o} out of [0,9) for turn {t}");
+        }
+    }
+
+    #[test]
+    fn centre_grab_converts_to_rotation_only_past_threshold() {
+        assert!(!grab_should_rotate((60.0, 357.0), (62.0, 357.0)), "2px wobble stays a push");
+        assert!(!grab_should_rotate((60.0, 357.0), (60.0, 363.0)), "exactly 6px: not past the threshold");
+        assert!(grab_should_rotate((60.0, 357.0), (67.0, 357.0)), "7px converts to rotation");
+        assert!(grab_should_rotate((60.0, 357.0), (65.0, 362.0)), "diagonal past threshold converts");
+        assert!(!grab_should_rotate((60.0, 357.0), (60.0, 353.0)), "4px back stays a push");
     }
 
     #[test]
