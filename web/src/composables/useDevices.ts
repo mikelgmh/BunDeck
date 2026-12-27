@@ -49,6 +49,10 @@ export interface DeckModel {
   label: string
   cols: number
   rows: number
+  /** Nº de encoders/diales físicos (ausente/0 = sin diales). */
+  encoders?: number
+  /** Nº de segmentos LCD/tiras táctiles físicas. */
+  lcdSegments?: number
 }
 
 export const DECK_MODELS: DeckModel[] = [
@@ -57,12 +61,31 @@ export const DECK_MODELS: DeckModel[] = [
   { id: 'neo', label: 'Stream Deck Neo', cols: 4, rows: 2 },
   { id: 'xl', label: 'Stream Deck XL', cols: 8, rows: 4 },
   // Espejo de daemon/src/devices.ts (lib 7.9.0 DEVICE_MODEL_INFO):
-  // + 4×2 con 4 diales, + XL 9×4 con 6, Studio bloque 16×2, Galleon 3×4.
-  { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2 },
-  { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4 },
-  { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2 },
-  { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4 },
+  // + 4×2 con 4 diales y tira, + XL 9×4 con 6 y tira, Studio bloque
+  // 16×2 con 2 diales sin tira, Galleon 3×4 con 2 diales.
+  { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2, encoders: 4, lcdSegments: 1 },
+  { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4, encoders: 6, lcdSegments: 1 },
+  { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2, encoders: 2, lcdSegments: 0 },
+  { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4, encoders: 2, lcdSegments: 1 },
 ]
+
+/** Modelo del catálogo por id (null si no existe). */
+export function deckModelById(id: string | null | undefined): DeckModel | null {
+  if (!id) return null
+  return DECK_MODELS.find((m) => m.id === id) ?? null
+}
+
+/** Nº de diales de un deck lógico (0 si su modelo no tiene). Espejo daemon. */
+export function resolveDeckEncoders(device: LogicalDevice | null | undefined): number {
+  if (!device || device.kind !== 'deck') return 0
+  return deckModelById(device.model)?.encoders ?? 0
+}
+
+/** Nº de segmentos de tira táctil de un deck lógico (0 si no tiene). */
+export function resolveDeckLcdSegments(device: LogicalDevice | null | undefined): number {
+  if (!device || device.kind !== 'deck') return 0
+  return deckModelById(device.model)?.lcdSegments ?? 0
+}
 
 export const DEFAULT_DECK_MODEL = 'mk2'
 

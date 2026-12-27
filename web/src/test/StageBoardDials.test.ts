@@ -1,0 +1,100 @@
+import { describe, it, expect, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import StageBoard from '../components/bundeck/StageBoard.vue'
+
+vi.mock('../composables/useI18n', () => ({
+  useI18nStore: () => ({
+    t: (key: string) => key,
+    currentLocale: { value: 'es' },
+    setLocale: () => {},
+    loadSavedLocale: () => {},
+  }),
+}))
+
+vi.mock('../composables/useKeyShare', () => ({
+  assetUrl: () => '',
+  isAssetRef: () => false,
+}))
+
+const gridPage = { id: 'g1', profile_id: 'p', name: 'Inicio', order_idx: 0, is_folder: 0, data: {}, grid_cols: 4, grid_rows: 2 }
+
+const baseProps = {
+  gridCols: 4,
+  gridRows: 2,
+  selectedButton: null,
+  executingButtons: [],
+  buttonConfig: {},
+  getButton: () => undefined,
+  allButtons: [],
+  getButtonData: () => null,
+  mode: 'edit',
+  labelMode: 'a',
+  currentPages: [gridPage],
+  currentPage: gridPage,
+  navTrail: [],
+  profileName: 'Principal',
+  busy: false,
+} as any
+
+describe('StageBoard diales (item 232): placa extendida solo con encoders', () => {
+  it('modelo con diales: tira visual + 4 diales; clic emite encoder-click con el índice', async () => {
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...baseProps,
+        layoutMode: 'classic',
+        encoderCount: 4,
+        hasTouchStrip: true,
+        selectedEncoder: null,
+        encoderLabels: { 0: 'Volumen' },
+      },
+    })
+    expect(wrapper.find('[data-cy="bd-dials"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-touch-strip"]').exists()).toBe(true)
+    for (let i = 0; i < 4; i++) {
+      expect(wrapper.find(`[data-cy="bd-dial-${i}"]`).exists()).toBe(true)
+    }
+    expect(wrapper.find('[data-cy="bd-dial-0"]').text()).toContain('Volumen')
+    await wrapper.find('[data-cy="bd-dial-2"]').trigger('click')
+    expect(wrapper.emitted('encoder-click')).toEqual([[2]])
+    wrapper.unmount()
+  })
+
+  it('deck de solo botones (encoderCount 0): la placa queda intacta, sin fila de diales', () => {
+    const wrapper = mount(StageBoard, {
+      props: { ...baseProps, layoutMode: 'classic' },
+    })
+    expect(wrapper.find('[data-cy="bd-dials"]').exists()).toBe(false)
+    expect(wrapper.find('[data-cy="bd-touch-strip"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('en modo uso el dial se ve pero el clic no selecciona (sin emisión)', async () => {
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...baseProps,
+        layoutMode: 'classic',
+        mode: 'use',
+        encoderCount: 4,
+        hasTouchStrip: true,
+      },
+    })
+    expect(wrapper.find('[data-cy="bd-dials"]').exists()).toBe(true)
+    await wrapper.find('[data-cy="bd-dial-1"]').trigger('click')
+    expect(wrapper.emitted('encoder-click')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('dial seleccionado lleva aria-pressed', () => {
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...baseProps,
+        layoutMode: 'classic',
+        encoderCount: 2,
+        selectedEncoder: 1,
+      },
+    })
+    expect(wrapper.find('[data-cy="bd-dial-1"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-cy="bd-dial-0"]').attributes('aria-pressed')).toBe('false')
+    wrapper.unmount()
+  })
+})
