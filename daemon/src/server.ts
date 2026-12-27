@@ -4,7 +4,8 @@ import { PluginLoader } from './plugin-loader';
 import { ActionRunner } from './action-runner';
 import { windowWatcher } from './window-watcher';
 import { DatabaseService } from './db';
-import { streamDeckDriver } from './hw-driver/streamdeck-driver';
+import { streamDeckDriver, syncAdditionalPhysicalDecks } from './hw-driver/streamdeck-driver';
+import { virtualDeckManager } from './hw-driver/virtual-deck-manager';
 import { API_PORT as PORT, WS_PORT, FRONTEND_PORT, DEV_MODE, BIND_HOST, effectiveBindHost } from './config';
 import { buildCorsHeaders, isPreflight, preflightResponse } from './http/cors';
 import { evaluateLanAccess, lanDeniedResponse, withLanCookie, getPeerIp } from './http/lan-guard';
@@ -510,6 +511,9 @@ class BunDeckDaemon {
     if (streamDeckDriver.isConnected()) {
       try {
         const stillOk = await streamDeckDriver.checkHwPresenceAndReconnect();
+        // Multi-deck (item 234): reponer conexiones secundarias cuyo path
+        // reaparezca (best-effort; con un solo deck es no-op si ya está).
+        try { await syncAdditionalPhysicalDecks(); } catch { /* noop */ }
         // Siguiente vuelta del watchdog (el contador de intentos solo cuenta
         // para el backoff sin HW: con HW se mantiene para no deformarlo).
         this.scheduleStreamDeckAttempt(stillOk ? attempt : attempt + 1);
@@ -534,6 +538,8 @@ class BunDeckDaemon {
             'devices',
           );
         } catch { /* best-effort: la UI refresca por polling de status */ }
+        // Segundo deck físico enumerado: su propia conexión (item 234).
+        try { void syncAdditionalPhysicalDecks(); } catch { /* noop */ }
         // Seguir vigilando (KVM): el watchdog pasa a intervalo corto.
         this.scheduleStreamDeckAttempt(attempt);
         return;
@@ -572,6 +578,17 @@ class BunDeckDaemon {
       // conectar, y watchdog cada `hwWatchMs()` (10 s) una vez conectado
       // (KVM: reabre el handle y repinta solo). No bloquea el arranque.
       this.scheduleStreamDeckAttempt(1);
+      // Virtual Deck SIMULADOR dev (item 234): SOLO con
+      // BUNDECK_VIRTUAL_DECK=1. Con flag conecta el modelo por defecto
+      // (coexiste con el físico); sin flag limpia restos de sesiones
+      // anteriores para que nunca aparezca en la home del usuario final.
+      try {
+        if (virtualDeckManager.isEnabled()) {
+          void virtualDeckManager.autoConnect();
+        } else {
+          virtualDeckManager.cleanupStaleWithoutFlag();
+        }
+      } catch { /* best-effort: jamás tumba el arranque */ }
     } catch (error) {
       console.error('❌ Failed to initialize StreamDeck driver:', error);
       this.scheduleStreamDeckAttempt(1);

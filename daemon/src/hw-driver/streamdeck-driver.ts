@@ -352,9 +352,73 @@ async function getMdiIconPath(iconName: string): Promise<string | null> {
   }
 }
 
+/**
+ * Opciones de CONEXIÓN (item 234, multi-deck): cada instancia del driver
+ * es UNA conexión (handle + sesión HW + estado de pintado propios).
+ * La instancia histórica (singleton `streamDeckDriver`) es la conexión
+ * física primaria con los valores por defecto de siempre
+ * (`streamdeck-local`); el registro del final del fichero resuelve qué
+ * instancia atiende a cada deviceId/path.
+ */
+export interface StreamDeckDriverOptions {
+  /** deviceId de la sesión HW propia (persistida en `device_sessions`). */
+  deviceId?: string;
+  /** `physical` (HID real) o `virtual` (VirtualStreamDeck dev). */
+  kind?: 'physical' | 'virtual';
+  /** Nombre con el que la sesión se persiste en `device_sessions`. */
+  sessionName?: string;
+  /** kind de sesión persistido (physical: 'hardware'; virtual: 'virtual'). */
+  sessionKind?: string;
+  /** `source` del contexto de ejecución (physical: 'streamdeck'). */
+  pressSource?: string;
+}
+
 export class StreamDeckDriver {
   private streamDeck: StreamDeck | null = null;
   private connectedDevice: string | null = null;
+
+  /** deviceId de ESTA conexión (sesión HW propia, nunca compartida). */
+  private readonly deviceId: string;
+  /** Clase de conexión: física (HID) o virtual (simulador dev). */
+  readonly deckKind: 'physical' | 'virtual';
+  private readonly sessionName: string;
+  private readonly sessionKind: string;
+  private readonly pressSource: string;
+
+  /**
+   * Tap opcional de eventos RESUELTOS (pressType/trigger ya decidido por
+   * el PressTracker o por el gesto): lo usa el simulador dev para su log
+   * en vivo. Nunca afecta a la ejecución (best-effort, sin throws).
+   */
+  onResolvedPress: ((evt: {
+    control: 'button' | 'encoder';
+    index: number;
+    trigger?: string;
+    pressType?: string;
+    ticks?: number;
+    deviceId: string;
+  }) => void) | null = null;
+
+  constructor(opts?: StreamDeckDriverOptions) {
+    this.deviceId = opts?.deviceId ?? 'streamdeck-local';
+    this.deckKind = opts?.kind ?? 'physical';
+    this.sessionName = opts?.sessionName ?? 'StreamDeck';
+    this.sessionKind = opts?.sessionKind ?? 'hardware';
+    this.pressSource = opts?.pressSource ?? 'streamdeck';
+  }
+
+  /** Tap seguro: un listener roto jamás tumba la pulsación. */
+  private notifyResolvedPress(evt: {
+    control: 'button' | 'encoder';
+    index: number;
+    trigger?: string;
+    pressType?: string;
+    ticks?: number;
+  }): void {
+    try {
+      this.onResolvedPress?.({ ...evt, deviceId: this.deviceId });
+    } catch { /* noop */ }
+  }
 
   /**
    * Brillo por dispositivo + dim + idle (devices.<id>.* en settings).
@@ -367,8 +431,9 @@ export class StreamDeckDriver {
   /**
    * Sesión propia del hardware (independiente de los browsers/relay).
    * Sobrevive a reinicios vía `device_sessions` (deviceId estable).
+   * El deviceId lo fija el constructor (multi-deck, item 234): la
+   * conexión primaria conserva 'streamdeck-local'.
    */
-  private readonly deviceId = 'streamdeck-local';
   private sessionProfileId: string | null = null;
   private sessionPageId: string | null = null;
 
@@ -429,8 +494,8 @@ export class StreamDeckDriver {
     }
     db.upsertDeviceSession({
       device_id: this.deviceId,
-      name: 'StreamDeck',
-      kind: 'hardware',
+      name: this.sessionName,
+      kind: this.sessionKind,
       profile_id: this.sessionProfileId,
       page_id: this.sessionPageId,
     });
@@ -540,6 +605,16 @@ export class StreamDeckDriver {
         }
         if (this.sessionProfileId) return;
       }
+      // Virtual (simulador dev): SIN migración desde la vista global del
+      // anfitrión — esa vista es del panel/HW primario. Sin sesión
+      // persistida propia queda vacía y `applyProfileAssignment` la
+      // rellena desde la ASIGNACIÓN de este deviceId (o la primera
+      // página del perfil), igual que cualquier dispositivo asignado.
+      if (this.deckKind === 'virtual') {
+        this.sessionProfileId = null;
+        this.sessionPageId = null;
+        return;
+      }
       // Migración inicial: heredar la vista global una sola vez
       const globalProfileId = db.getSetting('current.profile_id');
       const globalPageId = db.getSetting('current.page_id');
@@ -568,8 +643,8 @@ export class StreamDeckDriver {
       this.sessionPageId = pageId;
       db.upsertDeviceSession({
         device_id: this.deviceId,
-        name: 'StreamDeck',
-        kind: 'hardware',
+        name: this.sessionName,
+        kind: this.sessionKind,
         profile_id: profileId,
         page_id: pageId,
       });
@@ -707,6 +782,45 @@ export class StreamDeckDriver {
       this.connectedDevice = null;
       console.log('Disconnected from StreamDeck');
     }
+  }
+
+  /**
+   * Adjunta un handle NO-HID (VirtualStreamDeck del simulador dev,
+   * item 234) a ESTA conexión: mismo post-open de `connect()` (reset de
+   * firmas/cooldown, handlers, sesión/asignación, brillo+idle) pero sin
+   * enumerar USB ni inicializar teclas en rojo (la pantalla virtual
+   * arranca en blanco y el primer pintado es su página asignada). Solo
+   * válido en instancias `kind:'virtual'` creadas por el manager dev.
+   */
+  async attachVirtualDeck(deckHandle: unknown): Promise<void> {
+    if (this.deckKind !== 'virtual') {
+      throw new Error('attachVirtualDeck solo aplica a conexiones virtuales');
+    }
+    if (this.streamDeck) await this.disconnect();
+    this.streamDeck = deckHandle as StreamDeck;
+    this.connectedDevice = this.deviceId;
+    this.lastPaintedPageId = null;
+    this.paintedKeySigs.clear();
+    this.paintedStripSigs.clear();
+    this.lastStripPaintAt.clear();
+    this.clearStripPaintTimers();
+    this.ensureStripVarSubscription();
+    this.hidFailCount = 0;
+    this.hidCooldownUntil = 0;
+    this.queuedPageId = null;
+    this.setupEventHandlers();
+    this.loadSessionView();
+    let painted: string | null = null;
+    try {
+      painted = await this.applyProfileAssignment();
+    } catch {
+      painted = null;
+    }
+    if (!painted && this.sessionPageId) {
+      await this.updateFromPage(this.sessionPageId);
+    }
+    this.refreshDisplaySettings();
+    this.startIdleLoop();
   }
 
   /**
@@ -890,6 +1004,9 @@ export class StreamDeckDriver {
 
   /** Programa una comprobación de presencia + reconexión (1 s, con debounce). */
   scheduleHwReconnect(_reason = 'unknown'): void {
+    // El virtual no tiene USB que vigilar: su ciclo de vida lo manda el
+    // manager dev (connect/disconnect explícitos), nunca el watchdog HID.
+    if (this.deckKind === 'virtual') return;
     if (this.hwReconnectTimer) return;
     this.hwReconnectTimer = setTimeout(() => {
       this.hwReconnectTimer = null;
@@ -927,6 +1044,11 @@ export class StreamDeckDriver {
   async checkHwPresenceAndReconnect(): Promise<boolean> {
     try {
       if (!this.streamDeck) {
+        // Secundarias/virtual: sin handle no auto-conectan (la primaria
+        // manda en la enumeración; el registro repone el resto por path).
+        if (this.deckKind === 'virtual' || this.deviceId !== 'streamdeck-local') {
+          return this.isConnected();
+        }
         const ok = await this.tryReconnectIfNeeded();
         if (ok) this.broadcastHwPresence(true, { via: 'watchdog' });
         return ok;
@@ -949,6 +1071,16 @@ export class StreamDeckDriver {
       }
       const paths = new Set(devs.map((d: any) => d?.path).filter((p: any) => !!p));
       if (this.connectedDevice && !paths.has(this.connectedDevice)) {
+        // Secundaria multi-deck (item 234): si SU path desaparece, su
+        // deck se fue — jamás robar el primer path enumerado (podría ser
+        // la primaria u otro deck). Reconecta el manager al re-enumerar.
+        if (this.deviceId !== 'streamdeck-local') {
+          console.warn(`⚠️ StreamDeck secundario ${this.deviceId} ausente en el listado USB: cerrando handle…`);
+          const gonePath = this.connectedDevice;
+          try { await this.disconnect(); } catch { /* noop */ }
+          this.broadcastHwPresence(false, { via: 'watchdog-secondary-gone', gonePath });
+          return false;
+        }
         // El deck volvió pero con otro path USB: reabrir sobre el primero.
         console.log(`🔌 StreamDeck path ${this.connectedDevice} ya no existe; reconectando a ${devs[0]?.path ?? '(auto)'}…`);
         try {
@@ -1157,6 +1289,7 @@ export class StreamDeckDriver {
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, { push: pressType })) return;
+      this.notifyResolvedPress({ control: 'encoder', index: encoderIndex, trigger: 'push', pressType, ticks: 0 });
       await this.postEncoderTrigger(target, 'push', {
         ticks: 0,
         pressed: this.encoderPressed.has(encoderIndex),
@@ -1180,6 +1313,7 @@ export class StreamDeckDriver {
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, trigger)) return;
+      this.notifyResolvedPress({ control: 'encoder', index: encoderIndex, trigger, ticks });
       await this.postEncoderTrigger(target, trigger, {
         ticks,
         pressed: this.encoderPressed.has(encoderIndex),
@@ -1302,6 +1436,7 @@ export class StreamDeckDriver {
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, trigger)) return;
+      this.notifyResolvedPress({ control: 'encoder', index: encoderIndex, trigger });
       await this.postEncoderTrigger(target, trigger, { ticks: 0, pressed: false, position: pos });
     } catch (error) {
       console.error(`❌ Error handling StreamDeck strip ${trigger}:`, error);
@@ -1325,6 +1460,7 @@ export class StreamDeckDriver {
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, 'swipe')) return;
+      this.notifyResolvedPress({ control: 'encoder', index: encoderIndex, trigger: 'swipe' });
       await this.postEncoderTrigger(target, 'swipe', {
         ticks: 0, pressed: false, position: fromPos, from: fromPos, to: toPos,
       });
@@ -1712,8 +1848,8 @@ export class StreamDeckDriver {
         this.sessionProfileId = fallbackId;
         db.upsertDeviceSession({
           device_id: this.deviceId,
-          name: 'StreamDeck',
-          kind: 'hardware',
+          name: this.sessionName,
+          kind: this.sessionKind,
           profile_id: fallbackId,
           page_id: this.sessionPageId,
         });
@@ -1730,8 +1866,8 @@ export class StreamDeckDriver {
         this.sessionPageId = fallbackPage.id;
         db.upsertDeviceSession({
           device_id: this.deviceId,
-          name: 'StreamDeck',
-          kind: 'hardware',
+          name: this.sessionName,
+          kind: this.sessionKind,
           profile_id: currentProfile.id,
           page_id: fallbackPage.id,
         });
@@ -1786,7 +1922,7 @@ export class StreamDeckDriver {
             ...(extra.position ? { position: extra.position } : {}),
             ...(extra.from ? { from: extra.from } : {}),
             ...(extra.to ? { to: extra.to } : {}),
-            source: 'streamdeck',
+            source: this.pressSource,
             deviceId: this.deviceId,
           },
         }),
@@ -1911,7 +2047,7 @@ export class StreamDeckDriver {
 
   /** Id usado en las claves `devices.<id>.*`. Sin HW conectado, sesión local. */
   getDisplayDeviceId(): string {
-    return this.connectedDevice ?? 'streamdeck-local';
+    return this.connectedDevice ?? this.deviceId;
   }
 
   /** Ajustes de pantalla del dispositivo (ruta efectiva: virgen → dim/idle off). */
@@ -3449,8 +3585,8 @@ export class StreamDeckDriver {
         this.sessionProfileId = page.profile_id;
         dbSession.upsertDeviceSession({
           device_id: this.deviceId,
-          name: 'StreamDeck',
-          kind: 'hardware',
+          name: this.sessionName,
+          kind: this.sessionKind,
           profile_id: page.profile_id,
           page_id: pageId,
         });
@@ -3718,6 +3854,7 @@ export class StreamDeckDriver {
         return;
       }
 
+      this.notifyResolvedPress({ control: 'button', index: keyIndex, pressType });
       console.log(`🔘 Executing flow for button at position ${keyIndex} (pressType=${pressType})`);
       // Vía programática (sin `down` previo) también da feedback; en la vía
       // física el `down` ya lo pintó y aquí solo se extiende la ventana.
@@ -3753,8 +3890,8 @@ export class StreamDeckDriver {
         this.sessionProfileId = fallbackId;
         db.upsertDeviceSession({
           device_id: this.deviceId,
-          name: 'StreamDeck',
-          kind: 'hardware',
+          name: this.sessionName,
+          kind: this.sessionKind,
           profile_id: fallbackId,
           page_id: this.sessionPageId,
         });
@@ -3776,8 +3913,8 @@ export class StreamDeckDriver {
         this.sessionPageId = fallbackPage.id;
         db.upsertDeviceSession({
           device_id: this.deviceId,
-          name: 'StreamDeck',
-          kind: 'hardware',
+          name: this.sessionName,
+          kind: this.sessionKind,
           profile_id: currentProfile.id,
           page_id: fallbackPage.id,
         });
@@ -3821,7 +3958,7 @@ export class StreamDeckDriver {
             pageId: page.id,
             profileId: profile.id,
             position: keyIndex,
-            source: 'streamdeck',
+            source: this.pressSource,
             deviceId: this.deviceId
           }
         })
@@ -3866,7 +4003,7 @@ export class StreamDeckDriver {
               pageId: page.id,
               profileId: profile.id,
               position: keyIndex,
-              source: 'streamdeck',
+              source: this.pressSource,
               deviceId: this.deviceId
             }
           })
@@ -3886,5 +4023,128 @@ export class StreamDeckDriver {
   }
 }
 
-// Singleton instance
+// ---------------------------------------------------------------------------
+// Registro multi-deck (item 234)
+//
+// Cada conexión es una instancia `StreamDeckDriver` completa (handle,
+// sesión HW, PressTrackers, firmas de pintado, cooldowns HID e idle/display
+// propios: nada de estado de sesión queda en globales del módulo salvo la
+// caché de carga de librerías nativas, que es stateless respecto a
+// sesiones). El singleton `streamDeckDriver` sigue siendo la conexión
+// física primaria (`streamdeck-local`) para compatibilidad total con el
+// comportamiento de un solo deck; el registro resuelve deviceId/path →
+// instancia para navegación, asignaciones y pintado por dispositivo.
+// ---------------------------------------------------------------------------
+
+/** Conexiones vivas por deviceId de sesión HW (primaria siempre presente). */
+const deckConnections = new Map<string, StreamDeckDriver>();
+
+export function registerDeckConnection(driver: StreamDeckDriver): void {
+  deckConnections.set(driver.getDeviceId(), driver);
+}
+
+export function unregisterDeckConnection(driver: StreamDeckDriver): void {
+  const id = driver.getDeviceId();
+  if (deckConnections.get(id) === driver) deckConnections.delete(id);
+}
+
+/** Todas las conexiones registradas (primaria incluida, conectada o no). */
+export function listDeckConnections(): StreamDeckDriver[] {
+  return [...deckConnections.values()];
+}
+
+/** Conexión por deviceId EXACTO de sesión (p. ej. 'virtual-plus-1'). */
+export function getDeckConnection(deviceId: string): StreamDeckDriver | null {
+  return deckConnections.get(String(deviceId ?? '')) ?? null;
+}
+
+/**
+ * Conexión que atiende a un deviceId/path: primero por deviceId exacto;
+ * si no, por path USB conectado (una fila lógica HW puede referenciar el
+ * deck por su `hw_path`). Null si ninguna conexión registrada casa.
+ */
+export function getDeckDriverForDevice(deviceIdOrPath: string): StreamDeckDriver | null {
+  const key = String(deviceIdOrPath ?? '');
+  if (!key) return null;
+  const byId = deckConnections.get(key);
+  if (byId) return byId;
+  for (const drv of deckConnections.values()) {
+    try {
+      if (drv.getConnectedDevice?.() === key) return drv;
+    } catch { /* noop */ }
+  }
+  return null;
+}
+
+/** ¿Hay una conexión atendiendo ya este path USB? */
+export function findDeckConnectionByPath(path: string): StreamDeckDriver | null {
+  if (!path) return null;
+  for (const drv of deckConnections.values()) {
+    try {
+      if (drv.deckKind === 'physical' && drv.getConnectedDevice?.() === path) return drv;
+    } catch { /* noop */ }
+  }
+  return null;
+}
+
+/** deviceId estable para una conexión física secundaria desde su path. */
+export function secondaryDeckDeviceId(usbPath: string): string {
+  let h = 5381;
+  const s = String(usbPath ?? '');
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return `streamdeck-${h.toString(36)}`;
+}
+
+/**
+ * Conecta el deck físico de `usbPath` en SU conexión: la existente si el
+ * path ya está abierto; la primaria si está libre; o una instancia
+ * secundaria nueva (deviceId derivado del path) si la primaria ya atiende
+ * otro deck. Nunca cierra otra conexión para abrir esta (multi-deck).
+ * Devuelve la conexión o null si no se pudo abrir.
+ */
+export async function connectDeckAtPath(usbPath: string): Promise<StreamDeckDriver | null> {
+  const existing = findDeckConnectionByPath(usbPath);
+  if (existing) return existing;
+  if (!streamDeckDriver.isConnected()) {
+    const ok = await streamDeckDriver.connect(usbPath);
+    return ok ? streamDeckDriver : null;
+  }
+  const drv = new StreamDeckDriver({ deviceId: secondaryDeckDeviceId(usbPath), kind: 'physical' });
+  registerDeckConnection(drv);
+  try {
+    const ok = await drv.connect(usbPath);
+    if (!ok) {
+      unregisterDeckConnection(drv);
+      return null;
+    }
+    return drv;
+  } catch {
+    unregisterDeckConnection(drv);
+    return null;
+  }
+}
+
+/**
+ * Sincroniza conexiones físicas con la enumeración USB: abre una conexión
+ * por cada path enumerado aún sin atender (primaria primero). Best-effort
+ * por path: un fallo al abrir un deck no tumba los demás. Pensado para el
+ * watchdog de arranque (dos USB reales: verificado por tests con mocks;
+ * hardware real simultáneo queda pendiente de verificación física).
+ */
+export async function syncAdditionalPhysicalDecks(): Promise<StreamDeckDriver[]> {
+  const opened: StreamDeckDriver[] = [];
+  try {
+    const devices = await streamDeckDriver.listDevices();
+    for (const dev of devices ?? []) {
+      const p = String((dev as any)?.path ?? '');
+      if (!p || findDeckConnectionByPath(p)) continue;
+      const drv = await connectDeckAtPath(p).catch(() => null);
+      if (drv) opened.push(drv);
+    }
+  } catch { /* best-effort */ }
+  return opened;
+}
+
+// Singleton instance — conexión física primaria (compat histórica).
 export const streamDeckDriver = new StreamDeckDriver();
+registerDeckConnection(streamDeckDriver);

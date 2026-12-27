@@ -29,6 +29,7 @@ import { handleMcp } from './mcp';
 import { handleBackups } from './backups';
 import { handleGallery } from './gallery';
 import { handleStreamDeck } from './streamdeck';
+import { handleVirtualDeck } from './virtual-deck';
 import { handleSessions } from './sessions';
 import { handleShortcuts } from './shortcuts';
 import { handleHotkeyCapture } from './hotkey-capture';
@@ -62,6 +63,7 @@ const HANDLERS: ApiHandler[] = [
   handleBackups, // /api/v1/backups/* (export/validate/restore + progreso WS)
   handleGallery, // /api/v1/gallery/* (plantillas demo instalables en 1 clic)
   handleStreamDeck, // /api/v1/streamdeck/* (detect/validate/import + progreso WS)
+  handleVirtualDeck, // /api/v1/devices/virtual-deck/* (simulador dev, item 234: flag + solo-anfitrión)
   handleSessions, // /api/v1/sessions/* + /api/v1/navigate (vistas por dispositivo)
   handleShortcuts, // /api/v1/shortcuts/* (atajos globales: trigger + lista)
   handleHotkeyCapture, // /api/v1/hotkey-capture/* (grabación global vía launcher)

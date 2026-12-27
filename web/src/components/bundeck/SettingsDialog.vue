@@ -155,6 +155,11 @@
           :api-base="apiBase()"
           @notify="(msg) => emit('notify', msg)"
         />
+
+        <!-- Simulador Virtual Deck dev (item 234): solo visible con
+             BUNDECK_VIRTUAL_DECK=1 en el daemon (el propio panel se
+             oculta si la feature está apagada). -->
+        <VirtualDeckDevPane :api-base="apiBase()" />
       </template>
 
       <!-- Perfiles (cableado a datos reales) -->
@@ -1031,6 +1036,7 @@ const DiagnosticsPane = defineAsyncComponent(() => import('./DiagnosticsPane.vue
 const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog.vue'))
 const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
 const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
+const VirtualDeckDevPane = defineAsyncComponent(() => import('./VirtualDeckDevPane.vue'))
 const GalleryDialog = defineAsyncComponent(() => import('./GalleryDialog.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
