@@ -205,14 +205,29 @@
         </div>
       </div>
       <!-- Diales del modelo (item 232): solo en clásico y si el modelo
-           tiene encoders; la tira se dibuja como elemento visual del
-           modelo pero sin selección ni acciones (item 233). -->
+           tiene encoders. La tira (item 233) se dibuja por segmentos
+           clicables: cada segmento selecciona SU encoder (misma
+           selección/inspector que el dial, no un control fantasma). -->
       <div
         v-if="(layoutMode ?? 'classic') === 'classic' && encoderCount > 0"
         class="bd-dials"
         data-cy="bd-dials"
       >
-        <div v-if="hasTouchStrip" class="bd-touchstrip" data-cy="bd-touch-strip" aria-hidden="true"></div>
+        <div v-if="hasTouchStrip" class="bd-touchstrip" data-cy="bd-touch-strip">
+          <button
+            v-for="i in encoderCount"
+            :key="`strip-${i - 1}`"
+            type="button"
+            class="bd-strip-seg"
+            :class="{ 'bd-sel': selectedEncoder === i - 1 }"
+            :aria-pressed="selectedEncoder === i - 1"
+            :aria-label="`${t('bd.encoderStripSegment')} ${i}`"
+            :data-cy="`bd-strip-segment-${i - 1}`"
+            @click="onDialClick(i - 1)"
+          >
+            <span v-if="encoderLabel(i - 1)" class="bd-strip-label">{{ encoderLabel(i - 1) }}</span>
+          </button>
+        </div>
         <div class="bd-dials-row">
           <button
             v-for="i in encoderCount"

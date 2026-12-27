@@ -114,6 +114,92 @@ describe('EncoderInspector (item 232): subtabs de gesto', () => {
   })
 })
 
+describe('EncoderInspector tira táctil (item 233)', () => {
+  const stripData = {
+    label: 'Volumen',
+    triggers: {
+      cw: [{ ...cwA }],
+      ccw: [],
+      push: { short: [], long: [], double: [], triple: [] },
+      touch: [{ id: 't1', type: 'touch-act' }],
+      longTouch: [],
+      swipe: [{ id: 's1', type: 'swipe-act' }],
+    },
+    feedback: { titleTemplate: 'Vol {{vol}}', valueVar: 'vol', format: 'percent' },
+  }
+
+  it('con hasTouchStrip hay subtab de tira con Tocar/Pulsación larga/Barrido y preview', async () => {
+    const wrapper = mountInspector({ data: stripData, hasTouchStrip: true })
+    expect(wrapper.find('[data-cy="bd-encoder-tab-strip"]').exists()).toBe(true)
+    await wrapper.find('[data-cy="bd-encoder-tab-strip"]').trigger('click')
+    for (const k of ['touch', 'longTouch', 'swipe']) {
+      expect(wrapper.find(`[data-cy="bd-encoder-strip-kind-${k}"]`).exists()).toBe(true)
+    }
+    // touch por defecto: su acción visible + preview del segmento.
+    expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(1)
+    expect(wrapper.find('[data-cy="bd-encoder-strip-preview"]').text()).toContain('Vol {{vol}}')
+    expect(wrapper.find('[data-cy="bd-encoder-strip-preview"]').text()).toContain('{{vol}}')
+    await wrapper.find('[data-cy="bd-encoder-strip-kind-swipe"]').trigger('click')
+    expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(1)
+    await wrapper.find('[data-cy="bd-encoder-strip-kind-longTouch"]').trigger('click')
+    expect(wrapper.findAll('[data-cy="bd-encoder-action-row"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('sin hasTouchStrip no hay sección de tira (Fase 2 intacta)', () => {
+    const wrapper = mountInspector({ data: stripData })
+    expect(wrapper.find('[data-cy="bd-encoder-tab-strip"]').exists()).toBe(false)
+    expect(wrapper.find('[data-cy="bd-encoder-strip-preview"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('quitar en touch emite update con triggers.touch y conserva cw/push/feedback', async () => {
+    const wrapper = mountInspector({ data: stripData, hasTouchStrip: true })
+    await wrapper.find('[data-cy="bd-encoder-tab-strip"]').trigger('click')
+    await wrapper.find('[data-cy="stub-remove"]').trigger('click')
+    const emitted = wrapper.emitted('update') as any[][]
+    const data = emitted[emitted.length - 1][0]
+    expect(data.triggers.touch).toEqual([])
+    expect(data.triggers.swipe).toEqual([{ id: 's1', type: 'swipe-act' }])
+    expect(data.triggers.cw).toEqual([{ ...cwA }])
+    expect(data.feedback).toEqual({ titleTemplate: 'Vol {{vol}}', valueVar: 'vol', format: 'percent' })
+    wrapper.unmount()
+  })
+
+  it('añadir en la tira emite open-palette encoder:touch / encoder:swipe', async () => {
+    const wrapper = mountInspector({ data: stripData, hasTouchStrip: true })
+    await wrapper.find('[data-cy="bd-encoder-tab-strip"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-add-action"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-strip-kind-swipe"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-add-action"]').trigger('click')
+    expect(wrapper.emitted('open-palette')).toEqual([['encoder:touch'], ['encoder:swipe']])
+    wrapper.unmount()
+  })
+
+  it('feedback: valueVar/format emiten update con el payload esperado', async () => {
+    const wrapper = mountInspector({ data: stripData, hasTouchStrip: true })
+    await wrapper.find('[data-cy="bd-encoder-tab-strip"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-strip-value-var"]').setValue('brillo')
+    let emitted = wrapper.emitted('update') as any[][]
+    expect(emitted[emitted.length - 1][0].feedback.valueVar).toBe('brillo')
+    await wrapper.find('[data-cy="bd-encoder-strip-format"]').setValue('')
+    emitted = wrapper.emitted('update') as any[][]
+    expect(emitted[emitted.length - 1][0].feedback.format).toBe('')
+    // Los triggers no se tocan al editar el feedback.
+    expect(emitted[emitted.length - 1][0].triggers.touch).toEqual([{ id: 't1', type: 'touch-act' }])
+    wrapper.unmount()
+  })
+
+  it('Probar en swipe emite el gesto con su clave', async () => {
+    const wrapper = mountInspector({ data: stripData, hasTouchStrip: true })
+    await wrapper.find('[data-cy="bd-encoder-tab-strip"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-strip-kind-swipe"]').trigger('click')
+    await wrapper.find('[data-cy="bd-encoder-test"]').trigger('click')
+    expect(wrapper.emitted('test')).toEqual([['swipe']])
+    wrapper.unmount()
+  })
+})
+
 describe('useEncoders: helpers puros', () => {
   it('setEncoderList fija push:triple sin tocar cw ni touch', () => {
     const next = setEncoderList(baseData as any, 'push:triple', [{ id: 'x', type: 'a' }])
@@ -134,6 +220,23 @@ describe('useEncoders: helpers puros', () => {
     expect(parseEncoderPalettePath('encoder:push:long')).toBe('push:long')
     expect(parseEncoderPalettePath('press:triple')).toBeNull()
     expect(parseEncoderPalettePath('acts')).toBeNull()
+  })
+
+  it('helpers de tira: listas touch/longTouch/swipe, paleta y contexto Probar', () => {
+    const next = setEncoderList(baseData as any, 'longTouch', [{ id: 'lt', type: 'x' }])
+    expect(encoderListFor(next, 'longTouch')).toEqual([{ id: 'lt', type: 'x' }])
+    expect(encoderListFor(next, 'cw')).toEqual([{ ...cwA }])
+    expect(parseEncoderPalettePath('encoder:touch')).toBe('touch')
+    expect(parseEncoderPalettePath('encoder:longTouch')).toBe('longTouch')
+    expect(parseEncoderPalettePath('encoder:swipe')).toBe('swipe')
+    expect(encoderTestContext('touch')).toMatchObject({ trigger: 'touch', position: { x: 100, y: 50 } })
+    expect(encoderTestContext('longTouch')).toMatchObject({ trigger: 'longTouch' })
+    expect(encoderTestContext('swipe')).toMatchObject({
+      trigger: 'swipe', from: { x: 20, y: 50 }, to: { x: 180, y: 50 },
+    })
+    const normalized = normalizeEncoderData({ triggers: { touch: [{ type: 'a' }] } })
+    expect(normalized.triggers?.touch).toEqual([{ type: 'a' }])
+    expect(normalized.triggers?.swipe).toEqual([])
   })
 
   it('contexto de prueba: ticks ±1 en giro; pressed solo en push long', () => {
