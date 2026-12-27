@@ -1,38 +1,38 @@
-//! Nombres amigables y clasificación ratón-vs-teclado (puro, sin HW).
+//! Friendly names and mouse-vs-keyboard classification (pure, no HW).
 //!
-//! Contexto: en Windows un ratón gaming (p. ej. Logitech G203 LIGHTSYNC,
-//! `046d:c092`) expone una colección HID de clase *teclado* para sus botones
-//! macro, y el helper la enumeraba como «Teclado HID (046d:c092)». El
-//! auto-marcado «posible principal» elegía la primera de la lista: el ratón.
+//! Context: on Windows a gaming mouse (e.g. Logitech G203 LIGHTSYNC,
+//! `046d:c092`) exposes a *keyboard*-class HID collection for its macro
+//! buttons, and the helper enumerated it as «Teclado HID (046d:c092)». The
+//! "possible primary" auto-marking picked the first in the list: the mouse.
 //!
-//! Este módulo concentra la lógica testeable sin tocar Win32:
-//! - [`parse_mi`]: nº de interfaz `MI_xx` del path del dispositivo.
-//! - [`is_generic_keyboard_name`]: ¿es el nombre el genérico del SO?
-//! - [`effective_name`]: nombre real con fallback al formato anterior.
-//! - [`looks_like_mouse`]: ¿el texto huele a ratón?
-//! - [`is_mouse_keyboard_collection`]: heurística del icono (la misma que
-//!   `isMouseDevice` en `web/src/composables/useKeypads.ts`; mantener ambas
-//!   sincronizadas):
+//! This module holds the testable logic without touching Win32:
+//! - [`parse_mi`]: `MI_xx` interface number from the device path.
+//! - [`is_generic_keyboard_name`]: is the name the OS generic one?
+//! - [`effective_name`]: real name with fallback to the previous format.
+//! - [`looks_like_mouse`]: does the text smell like a mouse?
+//! - [`is_mouse_keyboard_collection`]: the icon heuristic (the same as
+//!   `isMouseDevice` in `web/src/composables/useKeypads.ts`; keep both
+//!   in sync):
 //!
-//!   > icono de RATÓN si `parentName`/`name` ~ /mouse|rat[óo]n|maus|souris/i
-//!   > O (`hasMouseSibling && (mi ?? 0) > 0`); teclado en otro caso.
-//!   > Sin excepciones: no hay concepto de "teclado principal".
+//!   > MOUSE icon if `parentName`/`name` ~ /mouse|rat[óo]n|maus|souris/i
+//!   > OR (`hasMouseSibling && (mi ?? 0) > 0`); keyboard otherwise.
+//!   > No exceptions: there is no "primary keyboard" concept.
 //!
-//!   Fundamento: los teclados reales suelen colgar la colección de teclado en
-//!   `MI_00`; los botones macro de un ratón cuelgan de `MI_01` o superior.
-//!   Gemelos idénticos sin serie se fusionan visualmente (ya aceptado).
+//!   Rationale: real keyboards usually hang the keyboard collection on
+//!   `MI_00`; a mouse's macro buttons hang on `MI_01` or above.
+//!   Identical twins without serials merge visually (already accepted).
 
-/// Extrae el nº de interfaz `MI_xx` de un path de dispositivo.
+/// Extracts the `MI_xx` interface number from a device path.
 ///
-/// Acepta `&MI_01`, `#MI_01`, `_MI01`, `MI_01`, con 1-2 dígitos hex,
-/// insensible a mayúsculas. `None` si no hay segmento MI.
+/// Accepts `&MI_01`, `#MI_01`, `_MI01`, `MI_01`, with 1-2 hex digits,
+/// case-insensitive. `None` when there is no MI segment.
 pub fn parse_mi(path: &str) -> Option<u32> {
     let up = path.to_ascii_uppercase();
     let bytes = up.as_bytes();
     let mut i = 0;
     while i + 2 < bytes.len() {
         if bytes[i] == b'M' && bytes[i + 1] == b'I' {
-            // El segmento MI puede venir como `MI_01`, `MI01`, `MI-01`.
+            // The MI segment may come as `MI_01`, `MI01`, `MI-01`.
             let mut j = i + 2;
             if j < bytes.len() && (bytes[j] == b'_' || bytes[j] == b'-') {
                 j += 1;
@@ -61,12 +61,12 @@ pub fn parse_mi(path: &str) -> Option<u32> {
     None
 }
 
-/// ¿Es `name` el nombre genérico que pone el SO a los HID de teclado?
+/// Is `name` the generic name the OS gives keyboard HIDs?
 ///
-/// Cubre el inglés (`HID Keyboard Device`), el español
-/// (`Dispositivo de teclado HID`), el francés/alemán básicos y el fallback
-/// histórico del helper `Teclado HID (vid:pid)` / `Teclado <cualquier cosa
-/// corta>`. Un nombre de producto real (Logitech, Razer, …) devuelve `false`.
+/// Covers English (`HID Keyboard Device`), Spanish
+/// (`Dispositivo de teclado HID`), basic French/German and the historical
+/// helper fallback `Teclado HID (vid:pid)` / `Teclado <anything
+/// short>`. A real product name (Logitech, Razer, …) returns `false`.
 pub fn is_generic_keyboard_name(name: &str) -> bool {
     let t = name.trim();
     if t.is_empty() {
@@ -86,22 +86,22 @@ pub fn is_generic_keyboard_name(name: &str) -> bool {
     if GENERIC.iter().any(|g| lower == *g || lower.starts_with(&format!("{g} "))) {
         return true;
     }
-    // Fallback histórico del helper: «Teclado HID (vid:pid)» o «Teclado <id>».
+    // Historical helper fallback: «Teclado HID (vid:pid)» or «Teclado <id>».
     if lower.starts_with("teclado ") || lower.starts_with("keyboard ") {
         return true;
     }
     false
 }
 
-/// ¿Es `name` un nombre genérico de clase (sin producto real)?
+/// Is `name` a generic class name (no real product)?
 ///
-/// Cubre los friendly que pone el SO a los HID de teclado/ratón y a los
-/// nodos USB (`Dispositivo compuesto USB`, `Dispositivo de entrada USB`),
-/// en inglés, español y lo básico de francés/alemán, más el fallback
-/// histórico del helper `Teclado HID (vid:pid)`. Un nombre de producto real
-/// (Logitech, Razer, …) devuelve `false`. Conservador a propósito: ante la
-/// duda dice "real" (un genérico no detectado solo deja el fallback, un
-/// producto marcado como genérico perdería su nombre).
+/// Covers the friendlies the OS gives keyboard/mouse HIDs and USB
+/// nodes (`Dispositivo compuesto USB`, `Dispositivo de entrada USB`),
+/// in English, Spanish and basic French/German, plus the historical
+/// helper fallback `Teclado HID (vid:pid)`. A real product name
+/// (Logitech, Razer, …) returns `false`. Conservative on purpose: when in
+/// doubt it says "real" (an undetected generic only keeps the fallback; a
+/// product marked generic would lose its name).
 pub fn is_generic_device_name(name: &str) -> bool {
     if is_generic_keyboard_name(name) {
         return true;
@@ -111,9 +111,9 @@ pub fn is_generic_device_name(name: &str) -> bool {
         return true;
     }
     let lower = t.to_lowercase();
-    // Cualquier cosa que empiece por "HID" es clase del driver, no producto
+    // Anything starting with "HID" is a driver class, not a product
     // ("HID Keyboard Device", "HID-compliant mouse", "HID-konforme Maus"…).
-    // Ningún producto real empieza por HID.
+    // No real product starts with HID.
     if lower.starts_with("hid") {
         return true;
     }
@@ -150,8 +150,8 @@ pub fn is_generic_device_name(name: &str) -> bool {
     false
 }
 
-/// Primer nombre real de la lista (producto HID → colección → padre →
-/// abuelo → hermano USB); fallback histórico si todo es genérico o falta.
+/// First real name in the list (HID product → collection → parent →
+/// grandparent → USB sibling); historical fallback if all generic or missing.
 pub fn pick_real_name(cands: &[Option<&str>], vid: u16, pid: u16) -> String {
     for c in cands.iter().flatten() {
         let t = c.trim();
@@ -162,12 +162,12 @@ pub fn pick_real_name(cands: &[Option<&str>], vid: u16, pid: u16) -> String {
     format!("Teclado HID ({vid:04x}:{pid:04x})")
 }
 
-/// Nombre efectivo a mostrar: el producto HID real primero (string
-/// iProduct del dispositivo, p. ej. "Razer BlackWidow"), después el
-/// friendly real de la colección, después el del compuesto padre; si todo
-/// es genérico o falta, fallback al formato histórico `Teclado HID (vid:pid)`.
-/// `name` pasa a ser el nombre real con fallback al actual.
-/// (Solo tests: el backend usa `pick_real_name` con la cadena completa.)
+/// Effective display name: the real HID product first (device iProduct
+/// string, e.g. "Razer BlackWidow"), then the real collection
+/// friendly, then the parent composite's; if everything
+/// is generic or missing, fall back to the historical `Teclado HID (vid:pid)` format.
+/// `name` becomes the real name with fallback to the current one.
+/// (Tests only: the backend uses `pick_real_name` with the full chain.)
 #[cfg(test)]
 pub fn effective_name_full(
     product: Option<&str>,
@@ -179,10 +179,10 @@ pub fn effective_name_full(
     pick_real_name(&[product, friendly, parent], vid, pid)
 }
 
-/// Nombre efectivo a mostrar: el friendly real salvo que sea genérico, en
-/// cuyo caso se sube al friendly del compuesto padre; si ambos son genéricos
-/// o faltan, fallback al formato histórico `Teclado HID (vid:pid)`.
-/// (Solo tests: el backend usa `effective_name_full` con producto HID.)
+/// Effective display name: the real friendly unless generic, in which
+/// case climb to the parent composite's friendly; if both are generic
+/// or missing, fall back to the historical `Teclado HID (vid:pid)` format.
+/// (Tests only: the backend uses `effective_name_full` with the HID product.)
 #[cfg(test)]
 pub fn effective_name(
     friendly: Option<&str>,
@@ -193,9 +193,9 @@ pub fn effective_name(
     effective_name_full(None, friendly, parent, vid, pid)
 }
 
-/// ¿El texto menciona un ratón? (`/mouse|rat[óo]n|maus|souris/i`).
-/// (Solo tests y referencia de la heurística compartida con la web:
-/// `isMouseDevice` en `web/src/composables/useKeypads.ts`.)
+/// Does the text mention a mouse? (`/mouse|rat[óo]n|maus|souris/i`).
+/// (Tests and reference for the heuristic shared with the web:
+/// `isMouseDevice` in `web/src/composables/useKeypads.ts`.)
 #[cfg(test)]
 pub fn looks_like_mouse(text: &str) -> bool {
     let lower = text.to_lowercase();
@@ -206,14 +206,14 @@ pub fn looks_like_mouse(text: &str) -> bool {
         || lower.contains("souris")
 }
 
-/// Heurística del icono para una colección HID de clase teclado.
+/// Icon heuristic for a keyboard-class HID collection.
 ///
-/// Icono de RATÓN si el texto (`name` o `parent_name`) menciona un ratón
-/// (`/mouse|rat[óo]n|maus|souris/i`) o si el mismo compuesto expone colección
-/// de ratón (`has_mouse_sibling`) y la interfaz no es la primera
+/// MOUSE icon if the text (`name` or `parent_name`) mentions a mouse
+/// (`/mouse|rat[óo]n|maus|souris/i`) or if the same composite exposes a mouse
+/// collection (`has_mouse_sibling`) and the interface is not the first
 /// (`mi.unwrap_or(0) > 0`).
-/// Ver la cabecera del módulo para el fundamento (MI_00 vs MI≥1).
-/// (Solo tests y referencia de la heurística compartida con la web.)
+/// See the module header for the rationale (MI_00 vs MI≥1).
+/// (Tests and reference for the heuristic shared with the web.)
 #[cfg(test)]
 pub fn is_mouse_keyboard_collection(
     name: &str,
@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(parse_mi("HID\\VID_046D&PID_C092&MI_1&Col02\\8&1"), Some(1));
         assert_eq!(parse_mi(r"\\?\HID#VID_046D&PID_C52B#7&abc#{guid}"), None);
         assert_eq!(parse_mi(""), None);
-        // No confundir «ADMIN» u otras «mi» minúsculas sin dígitos.
+        // Do not confuse «ADMIN» or other lowercase «mi» without digits.
         assert_eq!(parse_mi("ADMINISTRATOR"), None);
     }
 
@@ -266,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn effective_name_prefers_real_then_parent_then_fallback() {        // G203: el HID es genérico pero el padre compuesto es real.
+    fn effective_name_prefers_real_then_parent_then_fallback() {        // G203: the HID is generic but the composite parent is real.
         assert_eq!(
             effective_name(
                 Some("HID Keyboard Device"),
@@ -276,12 +276,12 @@ mod tests {
             ),
             "Logitech G203 LIGHTSYNC"
         );
-        // BlackWidow: friendly propio real.
+        // BlackWidow: its own real friendly.
         assert_eq!(
             effective_name(Some("Razer BlackWidow"), Some("Razer BlackWidow"), 0x1532, 0x024e),
             "Razer BlackWidow"
         );
-        // Todo genérico: fallback histórico (estable para la UI antigua).
+        // All generic: historical fallback (stable for the old UI).
         assert_eq!(
             effective_name(Some("HID Keyboard Device"), None, 0x046d, 0xc092),
             "Teclado HID (046d:c092)"
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn effective_name_full_prefers_hid_product_string() {
-        // G203: producto HID real manda sobre friendly genérico.
+        // G203: the real HID product wins over a generic friendly.
         assert_eq!(
             effective_name_full(
                 Some("G203 LIGHTSYNC Gaming Mouse"),
@@ -305,7 +305,7 @@ mod tests {
             ),
             "G203 LIGHTSYNC Gaming Mouse"
         );
-        // Producto genérico: se ignora y se sigue con friendly/padre.
+        // Generic product: ignored; move on to friendly/parent.
         assert_eq!(
             effective_name_full(
                 Some("HID Keyboard Device"),
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn usb_generic_names_detected() {
-        // Genéricos de clase USB/HID (los que pone el SO).
+        // USB/HID class generics (the ones the OS assigns).
         assert!(is_generic_device_name("Dispositivo compuesto USB"));
         assert!(is_generic_device_name("USB Composite Device"));
         assert!(is_generic_device_name("Dispositivo de entrada USB"));
@@ -338,11 +338,11 @@ mod tests {
         assert!(is_generic_device_name("Dispositivo de teclado HID"));
         assert!(is_generic_device_name("HID Keyboard Device"));
         assert!(is_generic_device_name("HID-compliant headset"));
-        // Todo lo que empieza por HID es clase del driver, no producto.
+        // Everything starting with HID is a driver class, not a product.
         assert!(is_generic_device_name("HIDfoo"));
         assert!(is_generic_device_name("hid-konforme Tastatur"));
         assert!(is_generic_device_name(""));
-        // Productos reales: jamás genéricos.
+        // Real products: never generic.
         assert!(!is_generic_device_name("G203 LIGHTSYNC"));
         assert!(!is_generic_device_name("Razer BlackWidow"));
         assert!(!is_generic_device_name("Logitech StreamCam"));
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn pick_real_name_walks_chain_then_sibling() {
-        // G203: abuelo compuesto con producto (padre genérico).
+        // G203: composite grandparent with the product (generic parent).
         assert_eq!(
             pick_real_name(
                 &[
@@ -366,7 +366,7 @@ mod tests {
             ),
             "G203 LIGHTSYNC"
         );
-        // Razer: cadena genérica, el hermano MI_02 trae el producto.
+        // Razer: generic chain, the MI_02 sibling carries the product.
         assert_eq!(
             pick_real_name(
                 &[None, Some("Dispositivo de entrada USB"), Some("Dispositivo de entrada USB"), Some("Dispositivo compuesto USB"), Some("Razer BlackWidow")],
@@ -375,7 +375,7 @@ mod tests {
             ),
             "Razer BlackWidow"
         );
-        // Todo genérico: fallback histórico estable.
+        // All generic: stable historical fallback.
         assert_eq!(
             pick_real_name(&[None, Some("Dispositivo compuesto USB"), None], 0x1532, 0x024e),
             "Teclado HID (1532:024e)"
@@ -384,49 +384,49 @@ mod tests {
 
     #[test]
     fn mouse_heuristic_g203_vs_blackwidow() {
-        // G203: colección de teclado en MI_01 de un VID:PID con ratón.
+        // G203: keyboard collection on MI_01 of a mouse VID:PID.
         assert!(is_mouse_keyboard_collection(
             "HID Keyboard Device",
             Some("Logitech G203 LIGHTSYNC"),
             Some(1),
             true,
         ));
-        // Aunque el padre ya resolviera el nombre real, sigue oliendo a ratón.
+        // Even though the parent already resolved the real name, it still smells like a mouse.
         assert!(is_mouse_keyboard_collection(
             "Logitech G203 LIGHTSYNC",
             None,
             Some(1),
             true,
         ));
-        // Solo por texto, sin sibling ni MI.
+        // Text only, no sibling or MI.
         assert!(is_mouse_keyboard_collection(
             "USB Mouse Keyboard",
             None,
             None,
             false,
         ));
-        // BlackWidow real en MI_00: teclado.
+        // Real BlackWidow on MI_00: keyboard.
         assert!(!is_mouse_keyboard_collection(
             "Razer BlackWidow",
             None,
             Some(0),
             false,
         ));
-        // Sin MI pero con sibling: teclado (MI_00 implícito, no MI≥1).
+        // No MI but with sibling: keyboard (implicit MI_00, not MI≥1).
         assert!(!is_mouse_keyboard_collection(
             "HID Keyboard Device",
             None,
             None,
             true,
         ));
-        // Ratón francés/alemán por texto del padre.
+        // French/German mouse via the parent's text.
         assert!(is_mouse_keyboard_collection(
             "HID Keyboard Device",
             Some("Souris Logitech"),
             None,
             false,
         ));
-        // Sin texto ni sibling: teclado.
+        // No text, no sibling: keyboard.
         assert!(!is_mouse_keyboard_collection(
             "HID Keyboard Device",
             None,

@@ -1,13 +1,13 @@
-//! bundeck-updater — ayudante de self-update del launcher.
+//! bundeck-updater — launcher self-update helper.
 //!
-//! Un proceso no puede reemplazarse a sí mismo en caliente (bloqueo de
-//! fichero en Windows). Flujo:
-//!   launcher descarga + verifica + stagea `versions/<ver>/`
-//!   launcher hace `handoff_self_update(ver)` y sale
-//!   helper espera al pid, copia `versions/<ver>/bundeck-launcher[.exe]`
-//!   sobre el exe objetivo, relanza el launcher y sale.
+//! A process cannot replace itself hot (file lock
+//! on Windows). Flow:
+//!   launcher downloads + verifies + stages `versions/<ver>/`
+//!   launcher calls `handoff_self_update(ver)` and exits
+//!   helper waits for the pid, copies `versions/<ver>/bundeck-launcher[.exe]`
+//!   over the target exe, relaunches the launcher and exits.
 //!
-//! Uso:
+//! Usage:
 //!   bundeck-updater --wait-pid <pid> --install-dir <dir>
 //!                     --version <ver> --target <exe-actual>
 
@@ -74,9 +74,9 @@ fn arg(name: &str) -> Option<String> {
 
 #[cfg(windows)]
 fn pid_alive(pid: u32) -> bool {
-    // Esperar por handle del proceso, no por texto de tasklist: el matching
-    // por subcadena daba falsos positivos/negativos y alargaba o acortaba mal
-    // la espera, relanzando el panel sobre el mutex aún ocupado.
+    // Wait on the process handle, not on tasklist text: substring
+    // matching gave false positives/negatives and mis-sized the wait,
+    // relaunching the panel while the mutex was still held.
     unsafe extern "system" {
         fn OpenProcess(desired_access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
         fn GetExitCodeProcess(process: *mut std::ffi::c_void, exit_code: *mut u32) -> i32;
@@ -95,8 +95,8 @@ fn pid_alive(pid: u32) -> bool {
             pid,
         );
         if handle.is_null() {
-            // Sin handle: o murió, o es de otro usuario (se considera vivo
-            // para no pisarlo).
+            // No handle: either dead or owned by another user (counts as alive
+            // so we never step on it).
             return tasklist_contains_pid(pid);
         }
         let mut code: u32 = 0;
@@ -108,8 +108,8 @@ fn pid_alive(pid: u32) -> bool {
 
 #[cfg(windows)]
 fn tasklist_contains_pid(pid: u32) -> bool {
-    // Fallback cuando OpenProcess falla por permisos: CSV evita el matching
-    // por subcadena ("123" dentro de "1123").
+    // Fallback when OpenProcess fails on permissions: CSV avoids substring
+    // matching ("123" inside "1123").
     let needle = format!("\"{pid}\"");
     tasklist_command(pid)
         .output()
@@ -117,12 +117,12 @@ fn tasklist_contains_pid(pid: u32) -> bool {
         .unwrap_or(true)
 }
 
-/// ¿Menciona la salida CSV de tasklist a este PID exacto (entre comillas)?
-/// Función pura para poder testearla sin spawnear procesos.
+/// Does the tasklist CSV output mention this exact PID (quoted)?
+/// Pure function so it can be tested without spawning processes.
 #[cfg(windows)]
 fn csv_contains_pid(output: &str, _pid: u32, needle: &str) -> bool {
     output.lines().any(|line| {
-        // Cada fila CSV cita los campos: "Image Name","PID",...
+        // Each CSV row quotes the fields: "Image Name","PID",...
         line.split("\",\"").any(|field| {
             let field = field.trim_matches('"');
             field == needle.trim_matches('"')
@@ -132,9 +132,9 @@ fn csv_contains_pid(output: &str, _pid: u32, needle: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// El matching ingenuo por subcadena confundía PID 123 con 1123 y
-    /// alargaba/acortaba la espera del helper, relanzando el panel sobre el
-    /// mutex aún ocupado ("ya hay instancia" tras actualizar).
+    /// The naive substring matching confused PID 123 with 1123 and
+    /// stretched/shrank the helper's wait, relaunching the panel while the
+    /// mutex was still held ("instance already exists" after updating).
     #[cfg(windows)]
     #[test]
     fn csv_matching_avoids_pid_substrings() {
@@ -173,7 +173,7 @@ mod tests {
 
 #[cfg(not(windows))]
 fn pid_alive(pid: u32) -> bool {
-    // kill -0: existe y tenemos permiso.
+    // kill -0: exists and we have permission.
     std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
         .output()
@@ -181,8 +181,8 @@ fn pid_alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Espera a que el mutex de instancia única quede libre antes de relanzar.
-/// Mismo nombre que en instance.rs: Local\BunDeck.Launcher.SingleInstance.
+/// Waits for the single-instance mutex to be free before relaunching.
+/// Same name as in instance.rs: Local\BunDeck.Launcher.SingleInstance.
 fn wait_for_single_instance_free() {
     #[cfg(windows)]
     {
@@ -209,7 +209,7 @@ fn wait_for_single_instance_free() {
                     return;
                 }
                 let owned = GetLastError() != ERROR_ALREADY_EXISTS;
-                // Si lo creamos nosotros, soltarlo al instante: solo sondeo.
+                // If we created it, release it at once: probing only.
                 if owned {
                     ReleaseMutex(handle);
                 }
@@ -244,8 +244,8 @@ fn main() {
     let dest = target.unwrap_or_else(|| root.join(format!("bundeck-launcher{exe_suffix}")));
     log(&root, &format!("Esperando al launcher PID {pid} para instalar {version}."));
 
-    // Refresca el lock para que un doble-clic durante la copia/relanzamiento
-    // siga viendo "actualización en curso" y no ofrezca matar al nuevo.
+    // Refreshes the lock so a double-click during copy/relaunch
+    // keeps showing "update in progress" and never offers to kill the new one.
     let _ = std::fs::write(
         root.join("self-update.lock"),
         serde_json::json!({
@@ -259,7 +259,7 @@ fn main() {
         .to_string(),
     );
 
-    // Espera a que el launcher salga (máx ~30s).
+    // Wait for the launcher to exit (max ~30s).
     for _ in 0..150 {
         if !pid_alive(pid) {
             break;
@@ -270,14 +270,14 @@ fn main() {
         log(&root, &format!("El launcher PID {pid} sigue activo; no se reemplazará."));
         return;
     }
-    // El mutex de instancia única se libera al morir el proceso, pero con un
-    // pequeño retardo. Sin esta espera, el panel relanzado veía el mutex
-    // ocupado y mostraba "ya hay instancia" sobre sí mismo.
+    // The single-instance mutex is released when the process dies, but with a
+    // small delay. Without this wait, the relaunched panel saw the mutex
+    // held and showed "instance already exists" about itself.
     wait_for_single_instance_free();
-    // Copia con reintentos (Windows libera el bloqueo con retardo).
+    // Copy with retries (Windows releases the lock with a delay).
     let mut last_err = String::new();
     for attempt in 0..20 {
-        // Backup del anterior una sola vez.
+        // Back the previous one up once.
         if attempt == 0 && dest.is_file() {
             let bak = dest.with_extension(format!("bak{exe_suffix}"));
             let _ = std::fs::remove_file(&bak);
@@ -286,8 +286,8 @@ fn main() {
         match std::fs::copy(&staged, &dest) {
             Ok(_) => {
                 log(&root, "Launcher actualizado; intentando relanzar el panel.");
-                // Relanza el launcher (no bloquea). Si el nuevo binario no se
-                // puede iniciar, restaura el anterior y lo vuelve a abrir.
+                // Relaunches the launcher (non-blocking). If the new binary fails
+                // to start, restore the previous one and open it again.
                 match relaunch_command(&dest).spawn() {
                     Ok(_) => return,
                     Err(error) => {

@@ -1,26 +1,26 @@
-//! Backend macOS: CGEventTap (captura+bloqueo) + IOKit (atribución).
+//! macOS backend: CGEventTap (capture+block) + IOKit (attribution).
 //!
-//! - **Captura**: `CGEventTap` con `kCGHIDEventTap` +
-//!   `kCGHeadInsertEventTap`: ve todas las teclas y devuelve `NULL` para
-//!   tragar las de dispositivos con grab+swallow.
-//! - **Bloqueo selectivo**: el tap decide el HID por `CGKeyCode`
-//!   (`keys::mac_to_canonical`, ampliada con numpad extra como `NumpadEquals`)
-//!   y solo traga si `swallow && hid ∈ allowlist`. Sin `usages` = legacy
-//!   (traga toda tecla mapeada); con `usages` (incluso vacío) = solo lo
-//!   listado; lo no listado (o no mapeado) pasa intacto. Los eventos `key`
-//!   se emiten SIEMPRE aunque pasen.
-//! - **Atribución**: el tap no dice de qué dispositivo vino el evento.
-//!   Best-effort con IOKit HID Manager (VID/PID/nombre/serial/transporte):
-//!   con un solo teclado con grab se atribuye a él; con varios, al primero
-//!   (se registra en stderr). Limitación documentada del SO.
-//! - **Permisos**: `AXIsProcessTrusted()` → `perm input-monitoring`
-//!   granted/denied sin crashear. Sin permiso (o sin tap) el helper sigue
-//!   vivo con lista vacía (fail-open).
-//! - **Teclas**: hasta F20 (`kVK_*` no define F21-F24: pasan siempre).
-//! - Sin dext, sin drivers: solo CGEventTap de usuario.
+//! - **Capture**: `CGEventTap` with `kCGHIDEventTap` +
+//!   `kCGHeadInsertEventTap`: sees every key and returns `NULL` to
+//!   swallow those of grab+swallow devices.
+//! - **Selective blocking**: the tap decides the HID by `CGKeyCode`
+//!   (`keys::mac_to_canonical`, extended with extra numpad keys like `NumpadEquals`)
+//!   and only swallows when `swallow && hid ∈ allowlist`. Without `usages` = legacy
+//!   (swallows every mapped key); with `usages` (even empty) = only the
+//!   listed ones; unlisted (or unmapped) keys pass intact. `key` events
+//!   are ALWAYS emitted even when they pass.
+//! - **Attribution**: the tap does not say which device the event came from.
+//!   Best-effort via the IOKit HID Manager (VID/PID/name/serial/transport):
+//!   with a single grabbed keyboard it attributes to it; with several, to the first
+//!   (logged to stderr). Documented OS limitation.
+//! - **Permissions**: `AXIsProcessTrusted()` → `perm input-monitoring`
+//!   granted/denied without crashing. Without permission (or tap) the helper stays
+//!   alive with an empty list (fail-open).
+//! - **Keys**: up to F20 (`kVK_*` defines no F21-F24: they always pass).
+//! - No dext, no drivers: user-space CGEventTap only.
 //!
-//! Todo el FFI es a mano (`#[link(kind="framework")]`) para no añadir
-//! dependencias. Este fichero solo compila en macOS (`cfg` en `mod.rs`).
+//! All FFI is hand-written (`#[link(kind="framework")]`) to avoid adding
+//! dependencies. This file only compiles on macOS (`cfg` in `mod.rs`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
@@ -104,8 +104,8 @@ struct Shared {
     tap_error: Option<String>,
 }
 
-/// Estado de grab por dispositivo (swallow + allowlist).
-/// `allowlist=None` = legacy (tragar todo); `Some(set)` = solo esos HIDs.
+/// Per-device grab state (swallow + allowlist).
+/// `allowlist=None` = legacy (swallow everything); `Some(set)` = only those HIDs.
 #[derive(Debug, Clone, Default)]
 struct GrabState {
     swallow: bool,
@@ -137,7 +137,7 @@ fn shared() -> Arc<Mutex<Shared>> {
         .clone()
 }
 
-/// Callback del tap: corre en el hilo del runloop del tap.
+/// Tap callback: runs on the tap runloop thread.
 unsafe extern "C" fn tap_callback(
     _proxy: CGEventTapProxy,
     etype: CGEventType,
@@ -148,10 +148,10 @@ unsafe extern "C" fn tap_callback(
         if etype == KCG_EVENT_TAP_DISABLED_BY_TIMEOUT
             || etype == KCG_EVENT_TAP_DISABLED_BY_USER_INPUT
         {
-            // El SO desactiva el tap si tardamos: reactivar y dejar pasar.
-            // (Necesitaríamos el port; lo reactiva el hilo del tap al ver
-            // este caso vía flag. Simplificación: se deja pasar y el hilo
-            // re-habilita periódicamente.)
+            // The OS disables the tap if we are slow: re-enable and let it pass.
+            // (We would need the port; the tap thread re-enables it on seeing
+            // this case via a flag. Simplification: let it pass and the thread
+            // re-enables periodically.)
             return event;
         }
         if etype != KCG_EVENT_KEY_DOWN && etype != KCG_EVENT_KEY_UP {
@@ -170,9 +170,9 @@ unsafe extern "C" fn tap_callback(
             return event;
         }
         let Some((code, hid)) = mac_to_canonical(keycode) else {
-            return event; // tecla fuera del contrato: pasa siempre
+            return event; // key outside the contract: always passes
         };
-        // Atribución best-effort: un solo grab → él; varios → el primero.
+        // Best-effort attribution: one grab → it; several → the first.
         let dev = match sh.grabbed.len() {
             1 => sh.grabbed.keys().next().cloned().unwrap(),
             _ => {
@@ -199,10 +199,10 @@ unsafe extern "C" fn tap_callback(
         });
         if wants_swallow {
             eprintln!("[bundeck-input] tragada {code} de {dev}");
-            std::ptr::null_mut() // tragar
+            std::ptr::null_mut() // swallow
         } else {
-            // Fuera de allowlist (o swallow=false): pasa intacto pero el
-            // evento ya quedó encolado para el daemon (monitor/learn).
+            // Outside the allowlist (or swallow=false): passes intact but the
+            // event was already queued for the daemon (monitor/learn).
             eprintln!("[bundeck-input] tap pasa {code} de {dev} (fuera de allowlist)");
             event
         }
@@ -246,7 +246,7 @@ impl MacosBackend {
             }
             return;
         }
-        // Máscara: solo key down/up (no necesitamos flags/mouse).
+        // Mask: key down/up only (no flags/mouse needed).
         let mask: u64 = (1u64 << KCG_EVENT_KEY_DOWN) | (1u64 << KCG_EVENT_KEY_UP);
         let port = unsafe {
             CGEventTapCreate(
@@ -266,8 +266,8 @@ impl MacosBackend {
             }
             return;
         }
-        // `CFMachPortRef` es un puntero crudo (no `Send`): cruza al hilo
-        // como dirección y se reconstruye dentro.
+        // `CFMachPortRef` is a raw pointer (not `Send`): it crosses to the thread
+        // as an address and is rebuilt inside.
         let port_addr = port as usize;
         std::thread::Builder::new()
             .name("bundeck-input-tap".into())
@@ -300,18 +300,18 @@ impl Default for MacosBackend {
     }
 }
 
-/// Enumeración best-effort vía IOKit. Si IOKit falla (o no hay teclados), se
-/// devuelve lista vacía y el helper sigue vivo.
+/// Best-effort enumeration via IOKit. If IOKit fails (or there are no keyboards),
+/// returns an empty list and the helper stays alive.
 fn enumerate_keyboards() -> Vec<DeviceInfo> {
     unsafe {
         let manager = IOHIDManagerCreate(std::ptr::null(), 0);
         if manager.is_null() {
             return Vec::new();
         }
-        // Sin filtro de matching: filtraremos por uso en Rust si es posible.
-        // (Leer usage page/usage requeriría CFNumber/CFString; para mantener
-        // el FFI mínimo, aceptamos todos los dispositivos HID y los
-        // anunciamos como teclados solo si… — ver nota abajo.)
+        // No matching filter: filter by usage in Rust when possible.
+        // (Reading usage page/usage would require CFNumber/CFString; to keep
+        // the FFI minimal, we accept all HID devices and
+        // announce them as keyboards only if… — see note below.)
         IOHIDManagerSetDeviceMatching(manager, std::ptr::null());
         if IOHIDManagerOpen(manager, 0) != 0 {
             IOHIDManagerClose(manager, 0);
@@ -319,14 +319,14 @@ fn enumerate_keyboards() -> Vec<DeviceInfo> {
         }
         let _devices = IOHIDManagerCopyDevices(manager);
         IOHIDManagerClose(manager, 0);
-        // Atribución fina por dispositivo requeriría leer decenas de
-        // propiedades IOKit (VendorID/ProductID/SerialNumber/Transport/usage).
-        // Para no inflar el FFI: anunciamos un teclado agregado best-effort si
-        // el manager abrió bien.
-        // NOTA HONESTA: la granularidad por dispositivo en macOS exige el
-        // mapa completo IOKit; esta primera versión expone un único teclado
-        // agregado (id estable `mac:hid:aggregate`). El protocolo ya soporta
-        // N dispositivos: ampliar `enumerate_keyboards` no cambia el contrato.
+        // Fine-grained per-device attribution would require reading dozens of
+        // IOKit properties (VendorID/ProductID/SerialNumber/Transport/usage).
+        // To avoid bloating the FFI: announce one aggregate keyboard best-effort if
+        // the manager opened fine.
+        // HONEST NOTE: per-device granularity on macOS requires the full
+        // IOKit map; this first version exposes a single aggregate
+        // keyboard (stable id `mac:hid:aggregate`). The protocol already supports
+        // N devices: extending `enumerate_keyboards` does not change the contract.
         vec![DeviceInfo {
             id: stable_id(0x05ac, 0x0001, Some("aggregate"), "mac-hid-aggregate"),
             vid: 0x05ac,
@@ -336,7 +336,7 @@ fn enumerate_keyboards() -> Vec<DeviceInfo> {
             path: "hid-aggregate".into(),
             transport: Transport::Unknown,
             usages: vec!["keyboard".into()],
-            // Sin marca de primario: el helper no auto-marca (siempre `false`).
+            // No primary mark: the helper never auto-marks (always `false`).
             is_primary: false,
             parent_name: None,
             mi: None,
@@ -367,8 +367,8 @@ impl Backend for MacosBackend {
                 },
             );
         }
-        // Incluso sin tap (sin permiso) el grab "existe": poll no emitirá,
-        // pero el daemon ve grab-result ok + perm denied y puede degradar.
+        // Even without a tap (no permission) the grab "exists": poll will emit nothing,
+        // but the daemon sees grab-result ok + perm denied and can degrade.
         true
     }
 
@@ -382,8 +382,8 @@ impl Backend for MacosBackend {
         if let Ok(mut s) = self.shared.lock() {
             s.grabbed.clear();
         }
-        // El tap se deja instalado (no molesta sin grabs); al morir el
-        // proceso el SO lo libera. Suelta efectiva de todos los grabs.
+        // The tap stays installed (harmless with no grabs); when the
+        // process dies the OS releases it. Effective release of all grabs.
     }
 
     fn poll(&mut self) -> Vec<KeyEvent> {
@@ -393,7 +393,7 @@ impl Backend for MacosBackend {
             .unwrap_or_default()
     }
 
-    /// Decisión de tragado selectiva (misma semántica que el tap).
+    /// Selective-swallow decision (same semantics as the tap).
     fn should_swallow(&self, dev: &str, hid: u32) -> bool {
         self.shared
             .lock()

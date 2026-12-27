@@ -1,5 +1,5 @@
-//! Reserva para SO no soportados: lista vacía, grabs fallidos, vivo siempre.
-//! En la práctica `create_backend` solo llega aquí fuera de
+//! Fallback for unsupported OSes: empty list, failed grabs, always alive.
+//! In practice `create_backend` only reaches here outside
 //! Linux/Windows/macOS.
 
 use super::{Backend, DeviceInfo, KeyEvent};

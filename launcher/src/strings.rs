@@ -1,10 +1,10 @@
-//! Textos visibles del launcher en inglés (por defecto) y español.
+//! Launcher-visible texts in English (default) and Spanish.
 //!
-//! Idioma efectivo: ① `ui.language` del daemon si la API responde →
-//! ② fichero local junto a `launcher-update.log` → ③ locale del SO.
-//! Los logs de `monitor`/`shortcuts` que se muestran en el panel y en
-//! stderr también usan estas claves (`log.*`): antes estaban fijos en
-//! español (issue #3).
+//! Effective language: ① `ui.language` from the daemon if the API answers →
+//! ② local file next to `launcher-update.log` → ③ OS locale.
+//! The `monitor`/`shortcuts` logs shown in the panel and on
+//! stderr also use these keys (`log.*`): they used to be hard-coded in
+//! Spanish (issue #3).
 
 use std::sync::OnceLock;
 
@@ -22,8 +22,8 @@ impl Lang {
         }
     }
 
-    /// Normaliza un tag (`es-ES`, `es_ES.UTF-8`, `EN`, …) al idioma
-    /// soportado, o `None` si no lo está (→ inglés por defecto).
+    /// Normalizes a tag (`es-ES`, `es_ES.UTF-8`, `EN`, …) to the
+    /// supported language, or `None` if unsupported (→ English by default).
     pub fn from_code(raw: &str) -> Option<Lang> {
         let no_encoding = raw.split('.').next().unwrap_or(raw);
         let base = no_encoding
@@ -40,10 +40,10 @@ impl Lang {
     }
 }
 
-/// Idiomas soportados por el launcher (inglés por defecto y fallback).
+/// Languages supported by the launcher (English is the default and fallback).
 pub const SUPPORTED: &[&str] = &["en", "es"];
 
-/// Locale del sistema operativo, con whitelist (no soportado → inglés).
+/// OS locale, whitelisted (unsupported → English).
 pub fn detect() -> Lang {
     #[cfg(windows)]
     if let Some(code) = os_locale_code_windows() {
@@ -81,7 +81,7 @@ fn api_port() -> u16 {
         .unwrap_or(3001)
 }
 
-/// `ui.language` guardado en el daemon (best-effort, timeout corto).
+/// `ui.language` saved in the daemon (best-effort, short timeout).
 fn daemon_language() -> Option<Lang> {
     let url = format!(
         "http://127.0.0.1:{}/api/v1/settings?key=ui.language",
@@ -99,8 +99,8 @@ fn daemon_language() -> Option<Lang> {
     Lang::from_code(v.get("value")?.as_str()?)
 }
 
-/// Directorio de datos (espejo mínimo de `updater::user_data_dir` para no
-/// acoplar este módulo, que también compila en `bundeck-updater`).
+/// Data directory (minimal mirror of `updater::user_data_dir` so this
+/// module, which also compiles into `bundeck-updater`, stays decoupled).
 fn data_dir() -> std::path::PathBuf {
     if let Ok(dir) = std::env::var("BUNDECK_DATA_DIR") {
         if !dir.trim().is_empty() {
@@ -142,17 +142,17 @@ fn persist_lang_file(lang: Lang) {
 
 static OVERRIDE: OnceLock<Lang> = OnceLock::new();
 static RESOLVED: OnceLock<Lang> = OnceLock::new();
-/// Idioma fijado en caliente desde la pestaña Ajustes (gana al resuelto
-/// pero no al `OVERRIDE` de tests). Se persiste en `launcher-lang`.
+/// Language set at runtime from the Settings tab (wins over the resolved
+/// one but not over the test `OVERRIDE`). Persisted in `launcher-lang`.
 static RUNTIME: std::sync::RwLock<Option<Lang>> = std::sync::RwLock::new(None);
 
-/// Fija el idioma a mano (tests). No toca disco ni red.
+/// Sets the language manually (tests). No disk or network access.
 pub fn set_override(lang: Lang) {
     let _ = OVERRIDE.set(lang);
 }
 
-/// Fija el idioma en caliente (pestaña Ajustes del launcher): se aplica al
-/// momento y se persiste para el próximo arranque.
+/// Sets the language at runtime (launcher Settings tab): applies
+/// immediately and persists for the next startup.
 pub fn set_runtime(lang: Lang) {
     if let Ok(mut slot) = RUNTIME.write() {
         *slot = Some(lang);
@@ -160,8 +160,8 @@ pub fn set_runtime(lang: Lang) {
     persist_lang_file(lang);
 }
 
-/// Idioma efectivo, resuelto una vez: override (tests) → runtime (ajustes)
-/// → daemon → fichero local → SO.
+/// Effective language, resolved once: override (tests) → runtime (settings)
+/// → daemon → local file → OS.
 pub fn effective() -> Lang {
     if let Some(lang) = OVERRIDE.get() {
         return *lang;
@@ -181,15 +181,15 @@ pub fn effective() -> Lang {
     })
 }
 
-/// Texto en el idioma efectivo (inglés si falta la clave).
+/// Text in the effective language (English when the key is missing).
 pub fn get(key: &str) -> &'static str {
     get_in(effective(), key)
 }
 
-/// Texto en un idioma explícito (sin E/S: apto para tests).
+/// Text in an explicit language (no I/O: suitable for tests).
 pub fn get_in(lang: Lang, key: &str) -> &'static str {
     match (lang, key) {
-        // Bandeja del sistema.
+        // System tray.
         (Lang::En, "tray.open_panel") => "Open panel",
         (Lang::Es, "tray.open_panel") => "Abrir panel",
         (Lang::En, "tray.open_web") => "Open in browser",
@@ -205,7 +205,7 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::En, "tray.quit") => "Quit",
         (Lang::Es, "tray.quit") => "Salir",
         (_, "tray.tip") => "BunDeck",
-        // Globos de actualización (tray → update_notify).
+        // Update balloons (tray → update_notify).
         (Lang::En, "tray.balloon_checking_title") => "Checking for updates",
         (Lang::Es, "tray.balloon_checking_title") => "Buscando actualizaciones",
         (Lang::En, "tray.balloon_checking") => "This takes a few seconds…",
@@ -226,7 +226,7 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "tray.balloon_download_failed_title") => "Descarga fallida (v{version})",
         (Lang::En, "tray.balloon_download_failed") => "It will be retried later (see launcher-update.log).",
         (Lang::Es, "tray.balloon_download_failed") => "Se reintentará más tarde (ver launcher-update.log).",
-        // Estado de servicios.
+        // Service states.
         (Lang::En, "state.ok") => "online",
         (Lang::Es, "state.ok") => "en línea",
         (Lang::En, "state.starting") => "starting…",
@@ -346,7 +346,7 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "spotify.notice") => {
             "Spotify necesita conexión: se abrió la ventana de login en este equipo; inicia sesión y el acceso se completará solo."
         }
-        // Diálogos de instancia única (Win32).
+        // Single-instance dialogs (Win32).
         (Lang::En, "dlg.check_fail") => "Could not check whether BunDeck is already open:\n\n{error}",
         (Lang::Es, "dlg.check_fail") => "No se pudo comprobar si BunDeck ya está abierto:\n\n{error}",
         (Lang::En, "dlg.already_open") => "BunDeck is already open",
@@ -394,7 +394,7 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "dlg.updating") => {
             "BunDeck está terminando una actualización y se reabrirá solo.\n\nEspera unos segundos en vez de abrir otra copia (cerrarlo ahora interrumpiría la actualización)."
         }
-        // Servidor ya activo (prepare_existing_server).
+        // Server already active (prepare_existing_server).
         (Lang::En, "dlg.server_active_port") => " on :{port}",
         (Lang::Es, "dlg.server_active_port") => " en :{port}",
         (Lang::En, "dlg.server_active") => {
@@ -438,8 +438,8 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
         (Lang::Es, "dlg.dev_no_close") => {
             "Se detuvo el daemon, pero no se pudo cerrar el servidor de desarrollo en :4321. El panel seguirá disponible y usará los servicios que respondan."
         }
-        // Logs de arranque/sondeo (panel + stderr). Issue #3: antes fijos
-        // en español; ahora siguen el idioma efectivo.
+        // Startup/poll logs (panel + stderr). Issue #3: previously hard-coded
+        // in Spanish; now they follow the effective language.
         (Lang::En, "log.zombie_mismatch") => {
             "Zombie detected: the API answers v{installed} but the active one is v{expected}; restarting the correct daemon."
         }
@@ -520,7 +520,7 @@ pub fn get_in(lang: Lang, key: &str) -> &'static str {
     }
 }
 
-/// Plantilla con `{nombre}` sustituidos por pares clave/valor.
+/// Template with `{name}` placeholders replaced by key/value pairs.
 pub fn format_in(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
     let mut out = get_in(lang, key).to_string();
     for (name, value) in args {
@@ -529,18 +529,18 @@ pub fn format_in(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
     out
 }
 
-/// `format_in` con el idioma efectivo.
+/// `format_in` with the effective language.
 pub fn format(key: &str, args: &[(&str, &str)]) -> String {
     format_in(effective(), key, args)
 }
 
-/// Texto localizado como UTF-16 nul-terminado para Win32 (sin `w!`).
+/// Localized text as NUL-terminated UTF-16 for Win32 (no `w!`).
 #[cfg(windows)]
 pub fn wide(key: &str) -> Vec<u16> {
     get(key).encode_utf16().chain([0]).collect()
 }
 
-/// Plantilla localizada como UTF-16 nul-terminado para Win32.
+/// Localized template as NUL-terminated UTF-16 for Win32.
 #[cfg(windows)]
 pub fn wide_format(key: &str, args: &[(&str, &str)]) -> Vec<u16> {
     format(key, args).encode_utf16().chain([0]).collect()
@@ -550,8 +550,8 @@ pub fn wide_format(key: &str, args: &[(&str, &str)]) -> Vec<u16> {
 mod tests {
     use super::*;
 
-    /// Paridad de claves: toda clave existe en ambos idiomas y sin
-    /// huecos de traducción (vacío = falta traducir).
+    /// Key parity: every key exists in both languages with no
+    /// untranslated gaps (empty = needs translating).
     #[test]
     fn key_parity_across_languages() {
         let keys = [
@@ -679,12 +679,12 @@ mod tests {
             assert!(!en.is_empty(), "missing EN for {key}");
             assert!(!es.is_empty(), "missing ES for {key}");
         }
-        // Clave desconocida → vacío en ambos (fallback inglés del llamador).
+        // Unknown key → empty in both (caller falls back to English).
         assert_eq!(get_in(Lang::En, "nope.missing"), "");
         assert_eq!(get_in(Lang::Es, "nope.missing"), "");
     }
 
-    /// Whitelist de detección: soportado se usa, el resto cae a inglés.
+    /// Detection whitelist: supported languages are used, the rest fall back to English.
     #[test]
     fn lang_from_code_whitelist() {
         assert_eq!(Lang::from_code("en"), Some(Lang::En));
@@ -695,7 +695,7 @@ mod tests {
         assert_eq!(Lang::from_code("fr"), None);
         assert_eq!(Lang::from_code("de-DE"), None);
         assert_eq!(Lang::from_code(""), None);
-        // detect() nunca devuelve un idioma fuera de la whitelist.
+        // detect() never returns a language outside the whitelist.
         assert!(SUPPORTED.contains(&detect().code()));
     }
 

@@ -1,11 +1,11 @@
 fn main() {
-    // Solo Windows tiene .rc que compilar; en el resto no hace nada.
+    // Only Windows has an .rc to compile; on other platforms it does nothing.
     #[cfg(windows)]
     {
         let _ = embed_resource::compile("app.rc", embed_resource::NONE);
     }
-    // Expone la versión canónica (root package.json o env) para la UI.
-    // CI/build.sh inyectan BUNDECK_VERSION; en dev se lee el JSON.
+    // Exposes the canonical version (root package.json or env) for the UI.
+    // CI/build.sh inject BUNDECK_VERSION; in dev the JSON is read.
     let ver = std::env::var("BUNDECK_VERSION").ok().or_else(|| {
         std::fs::read_to_string("../package.json")
             .ok()
@@ -18,8 +18,8 @@ fn main() {
     if let Some(v) = ver {
         println!("cargo:rustc-env=BUNDECK_VERSION={v}");
     }
-    // Pubkey ed25519 para verificar bundles: env gana, si no el fichero
-    // commiteado launcher/UPDATE_PUBKEY (ver scripts/gen-update-keys.mjs).
+    // Ed25519 pubkey to verify bundles: env wins, otherwise the committed
+    // launcher/UPDATE_PUBKEY file (see scripts/gen-update-keys.mjs).
     let pubkey = std::env::var("BUNDECK_UPDATE_PUBKEY").ok().or_else(|| {
         std::fs::read_to_string("UPDATE_PUBKEY")
             .ok()

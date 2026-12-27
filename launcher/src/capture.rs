@@ -1,26 +1,26 @@
-//! Captura global de atajos para la grabadora de la web.
+//! Global shortcut capture for the web recorder.
 //!
-//! El navegador no puede ver `Impr Pant`, `Win`, `Alt+Tab`… (el SO los
-//! intercepta antes). Este hilo abre un cliente WS contra el daemon y se
-//! suscribe al topic `hotkey`:
-//! - Al llegar `hotkey.capture-requested { session, timeoutMs }` instala el
-//!   hook de bajo nivel de la plataforma, que TRAGA las teclas mientras se
-//!   graba (suprime Recortes/Win/…; `Ctrl+Alt+Supr` es intragable por diseño
-//!   de Windows) y completa con la primera tecla no-modificadora (`Esc`
-//!   sola = cancelar; `Impr Pant` completa en el keydown porque no manda
-//!   keyup de forma fiable).
-//! - El resultado vuelve por REST (`POST /api/v1/hotkey-capture/result`,
-//!   mismo patrón que `post_trigger` en `shortcuts.rs`).
-//! - Sin soporte en la plataforma (Wayland/sin DISPLAY, hook denegado, sin
-//!   permiso de accesibilidad en macOS…): devuelve `{ unsupported: true }`
-//!   para que la web caiga a su grabador local del navegador.
+//! The browser cannot see `Print Screen`, `Win`, `Alt+Tab`… (the OS
+//! intercepts them first). This thread opens a WS client to the daemon and
+//! subscribes to the `hotkey` topic:
+//! - On `hotkey.capture-requested { session, timeoutMs }` it installs the
+//!   platform low-level hook, which SWALLOWS keys while
+//!   recording (suppresses Snipping/Win/…; `Ctrl+Alt+Del` cannot be swallowed by
+//!   Windows design) and completes with the first non-modifier key (`Esc`
+//!   alone = cancel; `Print Screen` completes on keydown because it does not
+//!   reliably send keyup).
+//! - The result goes back over REST (`POST /api/v1/hotkey-capture/result`,
+//!   same pattern as `post_trigger` in `shortcuts.rs`).
+//! - Without platform support (Wayland/no DISPLAY, denied hook, no
+//!   accessibility permission on macOS…): returns `{ unsupported: true }`
+//!   so the web app falls back to its local browser recorder.
 //!
-//! El hilo es detached y vive lo que el proceso (igual que `shortcuts.rs`).
-//! Una captura cada vez: el daemon rechaza sesiones concurrentes (409).
+//! The thread is detached and lives as long as the process (like `shortcuts.rs`).
+//! One capture at a time: the daemon rejects concurrent sessions (409).
 
 use std::time::Duration;
 
-/// Modificadores en vocabulario canónico (minúsculas, igual que daemon/web).
+/// Modifiers in canonical vocabulary (lowercase, same as daemon/web).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Mods {
     pub ctrl: bool,
@@ -35,8 +35,8 @@ impl Mods {
     }
 }
 
-/// "ctrl" + "printscreen" → "ctrl+printscreen". Se permite una sola tecla
-/// sin modificadores ("f5", "enter"), igual que el grabador de la web.
+/// "ctrl" + "printscreen" → "ctrl+printscreen". A single key
+/// without modifiers is allowed ("f5", "enter"), like the web recorder.
 pub fn combo_from_parts(m: Mods, key: &str) -> String {
     let mut parts: Vec<&str> = Vec::with_capacity(5);
     if m.ctrl {
@@ -55,8 +55,8 @@ pub fn combo_from_parts(m: Mods, key: &str) -> String {
     parts.join("+")
 }
 
-/// Normaliza un nombre de tecla al vocabulario del daemon (minúsculas).
-/// `None` = no expresable (se sigue esperando otra tecla).
+/// Normalizes a key name to the daemon vocabulary (lowercase).
+/// `None` = not expressible (keep waiting for another key).
 pub fn normalize_key_name(raw: &str) -> Option<String> {
     let k = raw.trim().to_lowercase();
     if k.is_empty() {
@@ -80,7 +80,7 @@ pub fn normalize_key_name(raw: &str) -> Option<String> {
     )
 }
 
-/// Resultado de una captura (hilo de plataforma → POST al daemon).
+/// Result of a capture (platform thread → POST to the daemon).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureResult {
     Combo(String),
@@ -89,7 +89,7 @@ pub enum CaptureResult {
     Unsupported,
 }
 
-/// Arranca el hilo de captura global (detached).
+/// Starts the global capture thread (detached).
 pub fn start_capture() {
     std::thread::spawn(|| {
         imp::run();
@@ -102,7 +102,7 @@ mod imp {
 
     const RECONNECT_WAIT: Duration = Duration::from_secs(5);
 
-    /// Puerto WS descubierto vía /config (fallback al canónico 3003).
+    /// WS port discovered via /config (fallback to canonical 3003).
     fn ws_port() -> u16 {
         let url = format!("http://127.0.0.1:{}/config", crate::monitor::api_port());
         let agent: ureq::Agent = ureq::Agent::new_with_config(
@@ -128,7 +128,7 @@ mod imp {
         format!("http://127.0.0.1:{}", crate::monitor::api_port())
     }
 
-    /// Devuelve el resultado al daemon (REST, como `post_trigger`).
+    /// Returns the result to the daemon (REST, like `post_trigger`).
     fn post_result(session: &str, result: &CaptureResult) -> bool {
         let body = match result {
             CaptureResult::Combo(combo) => serde_json::json!({ "session": session, "combo": combo }),
@@ -162,8 +162,8 @@ mod imp {
         }
     }
 
-    /// Una sesión WS: suscribe al topic `hotkey` y atiende peticiones hasta
-    /// que el socket caiga (el bucle exterior reconecta).
+    /// One WS session: subscribes to the `hotkey` topic and serves requests until
+    /// the socket drops (the outer loop reconnects).
     fn ws_session() -> Result<(), String> {
         use tungstenite::Message;
         let url = format!("ws://127.0.0.1:{}/", ws_port());
@@ -213,8 +213,8 @@ mod imp {
         }
     }
 
-    /// Extrae `(session, timeoutMs)` de un `hotkey.capture-requested`.
-    /// `None` para cualquier otro mensaje (tráfico del resto de topics).
+    /// Extracts `(session, timeoutMs)` from a `hotkey.capture-requested`.
+    /// `None` for any other message (other topics' traffic).
     fn parse_request(text: &str) -> Option<(String, u64)> {
         let v: serde_json::Value = serde_json::from_str(text).ok()?;
         if v.get("type")?.as_str()? != "hotkey.capture-requested" {
@@ -259,8 +259,8 @@ mod imp {
     }
 }
 
-/// Sin plataforma soportada: el hilo no hace nada (el daemon expira la
-/// sesión y la web cae a su grabador local).
+/// Unsupported platform: the thread does nothing (the daemon expires the
+/// session and the web app falls back to its local recorder).
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     pub(super) fn run() {
@@ -269,17 +269,17 @@ mod imp {
 }
 
 // ---------------------------------------------------------------------------
-// Plataforma: captura bloqueante con supresión de teclas.
+// Platform: blocking capture with key suppression.
 // ---------------------------------------------------------------------------
 
-/// Punto de entrada de la plataforma (hilo efímero por petición).
+/// Platform entry point (ephemeral thread per request).
 #[cfg(windows)]
 mod platform {
     use super::{combo_from_parts, normalize_key_name, CaptureResult, Mods};
     use std::time::{Duration, Instant};
 
-    /// VK → nombre canónico (minúsculas). Letras/dígitos/F1-F24 + especiales.
-    /// `None` = tecla no expresable con el vocabulario del daemon.
+    /// VK → canonical name (lowercase). Letters/digits/F1-F24 + specials.
+    /// `None` = key not expressible in the daemon vocabulary.
     pub fn key_name_from_vk(vk: u32) -> Option<String> {
         if (0x41..=0x5A).contains(&vk) {
             return Some(((vk as u8).to_ascii_lowercase() as char).to_string());
@@ -290,8 +290,8 @@ mod platform {
         if (0x70..=0x87).contains(&vk) {
             return Some(format!("f{}", vk - 0x6F));
         }
-        // Numpad: sin distinción en el vocabulario del daemon (siempre
-        // ejecutable); se colapsa al dígito.
+        // Numpad: no distinction in the daemon vocabulary (always
+        // executable); collapses to the digit.
         if (0x60..=0x69).contains(&vk) {
             return Some(((vk - 0x60 + 0x30) as u8 as char).to_string());
         }
@@ -322,8 +322,8 @@ mod platform {
         Some(name.to_string())
     }
 
-    /// OEM_* (ñ, ç, símbolos según layout): mejor esfuerzo vía ToUnicode con
-    /// el layout activo; un solo carácter alfanumérico/simbolo vale.
+    /// OEM_* (ñ, ç, layout-dependent symbols): best effort via ToUnicode with
+    /// the active layout; any single alphanumeric/symbol character counts.
     fn oem_char(vk: u32) -> Option<String> {
         use windows::Win32::UI::Input::KeyboardAndMouse::{
             GetKeyboardLayout, GetKeyboardState, MapVirtualKeyW, ToUnicodeEx, MAPVK_VK_TO_VSC_EX,
@@ -396,7 +396,7 @@ mod platform {
         let down = wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN;
         if let Ok(mut s) = STATE.lock() {
             if s.done.is_some() {
-                return LRESULT(1); // SUPRIMIR restos mientras se desinstala
+                return LRESULT(1); // SUPPRESS leftovers while uninstalling
             }
             match kb.vkCode {
                 0xA0 | 0xA1 | 0x10 => s.mods.shift = down,
@@ -406,18 +406,18 @@ mod platform {
                 _ => {}
             }
             if down {
-                // Esc solo = cancelar (con modificadores es un combo válido).
+                // Esc alone = cancel (with modifiers it is a valid combo).
                 if kb.vkCode == 0x1B && !s.mods.any() {
                     s.done = Some(CaptureResult::Cancelled);
                 } else if !is_modifier_vk(kb.vkCode) {
                     if let Some(name) = key_name_from_vk(kb.vkCode) {
                         s.done = Some(CaptureResult::Combo(combo_from_parts(s.mods, &name)));
                     }
-                    // Tecla no expresable: se sigue esperando (con timeout).
+                    // Unexpressible key: keep waiting (with timeout).
                 }
             }
         }
-        LRESULT(1) // SUPRIMIR: nada llega al sistema mientras se graba
+        LRESULT(1) // SUPPRESS: nothing reaches the system while recording
     }
 
     pub(super) fn capture_blocking(timeout: Duration) -> CaptureResult {
@@ -495,23 +495,23 @@ mod platform {
     }
 }
 
-/// Linux/X11: agarra el teclado (XGrabKeyboard = supresión) y traduce el
-/// primer KeyPress. Sin DISPLAY (Wayland puro…) → Unsupported.
+/// Linux/X11: grabs the keyboard (XGrabKeyboard = suppression) and translates
+/// the first KeyPress. Without DISPLAY (pure Wayland…) → Unsupported.
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{combo_from_parts, normalize_key_name, CaptureResult, Mods};
     use std::time::{Duration, Instant};
     use x11rb::protocol::xproto::KeyButMask;
 
-    // Máscaras de X.h (sin depender de la API exacta de ModMask de x11rb).
+    // X.h masks (without depending on x11rb's exact ModMask API).
     const SHIFT_MASK: u16 = 1 << 0;
     const CONTROL_MASK: u16 = 1 << 2;
     const ALT_MASK: u16 = 1 << 3; // Mod1
     const META_MASK: u16 = 1 << 6; // Mod4 (Win/Super)
 
-    /// Traduce el `state` de un KeyPress X11 a modificadores canónicos.
-    /// `KeyButMask` no se compara con enteros (`& mask != 0` no compila):
-    /// se usa su API `contains`, como el `CGEventFlags::contains` de macOS.
+    /// Translates an X11 KeyPress `state` to canonical modifiers.
+    /// `KeyButMask` is not compared with integers (`& mask != 0` does not compile):
+    /// its `contains` API is used, like macOS's `CGEventFlags::contains`.
     pub fn mods_from_state(state: KeyButMask) -> Mods {
         Mods {
             ctrl: state.contains(CONTROL_MASK),
@@ -521,9 +521,9 @@ mod platform {
         }
     }
 
-    /// Keysym X11 → nombre canónico. `None` = modificador o no expresable.
+    /// X11 keysym → canonical name. `None` = modifier or not expressible.
     pub fn keysym_name(keysym: u32) -> Option<String> {
-        // ASCII imprimible directo (las mayúsculas se minusculizan).
+        // Direct printable ASCII (uppercase is lowercased).
         if (0x20..=0x7e).contains(&keysym) {
             let c = keysym as u8 as char;
             return normalize_key_name(&c.to_lowercase().to_string());
@@ -574,8 +574,8 @@ mod platform {
             Some(s) => s.root,
             None => return CaptureResult::Unsupported,
         };
-        // Grab = supresión: mientras dura, las teclas solo nos llegan a
-        // nosotros (igual que el hook LL en Windows).
+        // Grab = suppression: while held, keys only reach
+        // us (same as the LL hook on Windows).
         let grabbed = conn
             .grab_keyboard(false, root, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)
             .ok()
@@ -610,12 +610,12 @@ mod platform {
                     } else {
                         keysyms.first().copied().unwrap_or(0)
                     };
-                    // Esc solo = cancelar.
+                    // Esc alone = cancel.
                     if ks == 0xff1b && !mods.any() {
                         break CaptureResult::Cancelled;
                     }
                     if let Some(name) = keysym_name(ks) {
-                        // Los modificadores puros no completan (se espera la tecla).
+                        // Bare modifiers do not complete (wait for the key).
                         break CaptureResult::Combo(combo_from_parts(mods, &name));
                     }
                 }
@@ -627,15 +627,15 @@ mod platform {
     }
 }
 
-/// macOS: CGEventTap a nivel de sesión (supresión neutralizando a Null).
-/// Sin permiso de accesibilidad la creación falla → Unsupported.
+/// macOS: session-level CGEventTap (suppression by neutralizing to Null).
+/// Without accessibility permission creation fails → Unsupported.
 #[cfg(target_os = "macos")]
 mod platform {
     use super::{combo_from_parts, CaptureResult, Mods};
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
 
-    /// Keycode macOS (HID) → nombre canónico. Espejo de la tabla del daemon.
+    /// macOS keycode (HID) → canonical name. Mirror of the daemon table.
     pub fn mac_key_name(code: u32) -> Option<String> {
         let name: &str = match code {
             0 => "a", 1 => "s", 2 => "d", 3 => "f", 4 => "h", 5 => "g", 6 => "z",
@@ -668,11 +668,11 @@ mod platform {
         OUTCOME.get_or_init(|| Mutex::new(None))
     }
 
-    /// Callback del tap (core-graphics 0.23): recibe `&CGEvent` y devuelve
-    /// `Option<CGEvent>`. 0.23 no permite devolver NULL para tragar la tecla,
-    /// así que la supresión se hace neutralizando el evento a `Null`
-    /// (el sistema ignora los eventos Null) y devolviendo `None`
-    /// (el wrapper reenvía el evento ya neutralizado).
+    /// Tap callback (core-graphics 0.23): takes `&CGEvent` and returns
+    /// `Option<CGEvent>`. 0.23 cannot return NULL to swallow the key,
+    /// so suppression neutralizes the event to `Null`
+    /// (the system ignores Null events) and returns `None`
+    /// (the wrapper forwards the already-neutralized event).
     fn tap_callback(
         _proxy: core_graphics::event::CGEventTapProxy,
         _etype: core_graphics::event::CGEventType,
@@ -696,7 +696,7 @@ mod platform {
                 core_foundation::runloop::CFRunLoop::get_current().stop();
             }
         }
-        // SUPRIMIR siempre durante la captura (también modificadores puros).
+        // ALWAYS SUPPRESS during capture (bare modifiers too).
         event.set_type(CGEventType::Null);
         None
     }
@@ -724,7 +724,7 @@ mod platform {
         };
         let rl = CFRunLoop::get_current();
         rl.add_source(&source, unsafe { kCFRunLoopCommonModes });
-        // Timeout: para el runloop desde otro hilo (CFRunLoopStop es seguro).
+        // Timeout: stop the runloop from another thread (CFRunLoopStop is safe).
         let rl_timeout = rl.clone();
         std::thread::spawn(move || {
             std::thread::sleep(timeout);
@@ -765,7 +765,7 @@ mod tests {
         assert_eq!(keysym_name(0xff61), Some("printscreen".to_string()));
         assert_eq!(keysym_name(0xffbe), Some("f1".to_string()));
         assert_eq!(keysym_name(0xff1b), Some("escape".to_string()));
-        // Modificadores puros no completan.
+        // Bare modifiers do not complete.
         assert_eq!(keysym_name(0xffe1), None);
         assert_eq!(keysym_name(0xffe3), None);
     }
@@ -780,7 +780,7 @@ mod tests {
             mods_from_state(KeyButMask::CONTROL),
             Mods { ctrl: true, ..Default::default() }
         );
-        // Mod1 = Alt, Mod4 = Win/Super (máscaras de X.h).
+        // Mod1 = Alt, Mod4 = Win/Super (X.h masks).
         assert_eq!(
             mods_from_state(KeyButMask::MOD1),
             Mods { alt: true, ..Default::default() }

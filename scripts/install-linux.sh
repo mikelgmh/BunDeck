@@ -1,8 +1,8 @@
 #!/bin/bash
-# install-linux.sh — instalación gestionada de BunDeck en Linux (por usuario).
-# Descarga el manifiesto, verifica el bundle y lo deja en:
+# install-linux.sh — managed per-user BunDeck installation on Linux.
+# Downloads the manifest, verifies the bundle and puts it in:
 #   ~/.local/share/bundeck/versions/<ver>/ + active.json
-# Crea shims en ~/.local/bin (bundeck-launcher, bundeck-cli).
+# Creates shims in ~/.local/bin (bundeck-launcher, bundeck-cli).
 set -e
 REPO="mikelgmh/BunDeck"
 ROOT="${BUNDECK_HOME:-$HOME/.local/share/bundeck}"
@@ -24,9 +24,9 @@ sleep 2
 pkill -x bundeck-daemon 2>/dev/null || true
 pkill -x libredeck-daemon 2>/dev/null || true
 pkill -x bundeck-launcher 2>/dev/null || true
-# Migración legacy: instalación plana (exes sueltos en $ROOT sin versions/)
-# → se archiva en versions/<vieja>/ antes del flip. Si no se puede
-# determinar la versión, se deja: el launcher/daemon migran solos al arrancar.
+# Legacy migration: flat install (loose exes in $ROOT without versions/)
+# → archived into versions/<old>/ before the flip. If the version
+# cannot be determined, leave it: launcher/daemon migrate on their own at startup.
 if [ ! -d "$ROOT/versions" ] && [ -f "$ROOT/bundeck-daemon" ]; then
   OLD_VER="$("$ROOT/bundeck-daemon" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
   if [ -n "$OLD_VER" ]; then
@@ -50,7 +50,7 @@ DEST="$ROOT/versions/$VER"
 mkdir -p "$DEST"
 echo "→ Extrayendo en $DEST..."
 python3 -c "import zipfile; zipfile.ZipFile('$TMP/bundle.zip').extractall('$DEST')"
-# Pela carpeta raíz única si la hay (bundeck-v.../).
+# Strips a single root folder if present (bundeck-v.../).
 if [ ! -f "$DEST/bundeck-daemon" ] && [ ! -f "$DEST/libredeck-daemon" ]; then
   SUB="$(find "$DEST" -maxdepth 1 -mindepth 1 -type d | head -1)"
   if [ -n "$SUB" ] && { [ -f "$SUB/bundeck-daemon" ] || [ -f "$SUB/libredeck-daemon" ]; }; then
@@ -59,19 +59,19 @@ if [ ! -f "$DEST/bundeck-daemon" ] && [ ! -f "$DEST/libredeck-daemon" ]; then
   fi
 fi
 chmod +x "$DEST"/bundeck-* "$DEST"/libredeck-* 2>/dev/null || true
-# Gate de versión en arranque (protección universal): el launcher compara
-# active.json con GET /api/v1/version al arrancar y apaga cualquier zombie
-# viejo ocupando 3001/3002/3003 antes de abrir el panel. Verificación manual:
+# Startup version gate (universal protection): the launcher compares
+# active.json with GET /api/v1/version at startup and kills any stale zombie
+# daemon occupying 3001/3002/3003 before opening the panel. Manual check:
 #   curl -s http://127.0.0.1:3001/api/v1/version
 #   ss -ltnp | grep -E '3001|3002|3003' || netstat -ltnp 2>/dev/null | grep -E '3001|3002|3003'
-# Flip ATÓMICO de active.json (tmp + rename): ningún lector ve un fichero a
-# medias si el proceso muere a mitad del flip.
+# ATOMIC flip of active.json (tmp + rename): no reader ever sees a half-
+# written file if the process dies mid-flip.
 echo "{\"version\":\"$VER\"}" > "$ROOT/active.json.tmp"
 mv -f "$ROOT/active.json.tmp" "$ROOT/active.json"
 
-# Verificación post-instalación (fail-loud): el daemon versionado debe
-# reportar EXACTAMENTE la versión instalada. Si no coincide, se aborta con
-# mensaje en vez de declarar éxito silencioso (clase "versión fantasma").
+# Post-install verification (fail-loud): the versioned daemon must
+# report EXACTLY the installed version. On mismatch, abort with an
+# error instead of silently declaring success ("phantom version" class).
 if ! "$DEST/bundeck-daemon" --version 2>/dev/null | grep -qF "$VER"; then
   echo "❌ ERROR: $DEST/bundeck-daemon no reporta la versión $VER" >&2
   echo "   Salida: $("$DEST/bundeck-daemon" --version 2>&1 | head -1)" >&2
@@ -82,7 +82,7 @@ fi
 mkdir -p "$BIN"
 for b in bundeck-launcher bundeck-cli bundeck-updater; do
   ln -sf "$DEST/$b" "$BIN/$b"
-  # compat: shims antiguos
+  # compat: old shims
   case "$b" in
     bundeck-*) ln -sf "$DEST/$b" "$BIN/${b/bundeck-/libredeck-}" ;;
   esac

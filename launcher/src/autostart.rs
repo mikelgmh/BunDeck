@@ -1,38 +1,38 @@
-//! Autostart real del sistema, gobernado por los settings del daemon.
+//! Real system autostart, driven by the daemon's settings.
 //!
-//! FLUJO (ver `daemon/src/system-autostart.ts`):
-//! la web guarda `system.autostart` ('true'/'false') y
-//! `system.start_minimized` ('true'/'false', default ON) vía POST
-//! `/api/v1/settings`; este launcher los lee en su sondeo (cada 2s, mismo
-//! ritmo que `snapshot()`) y aplica el mecanismo del SO:
-//! - Windows: valor `BunDeck` en `HKCU\...\Run` (el tray es de este
-//!   launcher — `tray.rs` — y siempre está activo, sin toggle).
+//! FLOW (see `daemon/src/system-autostart.ts`):
+//! the web app stores `system.autostart` ('true'/'false') and
+//! `system.start_minimized` ('true'/'false', default ON) via POST
+//! `/api/v1/settings`; this launcher reads them on each poll (every 2s, same
+//! cadence as `snapshot()`) and applies the OS mechanism:
+//! - Windows: `BunDeck` value under `HKCU\...\Run` (the tray belongs to this
+//!   launcher — `tray.rs` — and is always on, with no toggle).
 //! - Linux: `~/.config/autostart/bundeck.desktop`.
 //! - macOS: `~/Library/LaunchAgents/com.bundeck.launcher.plist`.
 //!
-//! Cuando `start_minimized` es true, el ejecutable se registra con el flag
-//! `--minimized`: el arranque automático no roba la ventana (solo ancla +
-//! tray). Se mantiene Run (y NO Task Scheduler): Run respeta el flag y no
-//! pide elevación; el Scheduler exigiría tarea logon + salvedades UAC.
+//! When `start_minimized` is true, the executable registers with the
+//! `--minimized` flag: autostart does not steal the window (anchor + tray
+//! only). Run is kept (and NOT Task Scheduler): Run honours the flag and
+//! needs no elevation; the Scheduler would require a logon task + UAC caveats.
 //!
-//! En dev (`DEV_MODE=true`) NO se toca el sistema: solo se registra lo que
-//! se haría. Funciona igual en dev e instalado porque el objetivo es el
-//! propio ejecutable (`std::env::current_exe()`).
+//! In dev (`DEV_MODE=true`) the system is NOT touched: it only logs what
+//! would be done. Works the same in dev and installed because the target is
+//! the executable itself (`std::env::current_exe()`).
 
 use std::time::Duration;
 
-/// Clave canónica en la tabla `settings` del daemon.
+/// Canonical key in the daemon's `settings` table.
 pub const AUTOSTART_KEY: &str = "system.autostart";
-/// Iniciar minimizado (solo tray) cuando arranca por autostart.
+/// Start minimized (tray only) when autostarting.
 pub const START_MINIMIZED_KEY: &str = "system.start_minimized";
-/// Nombre del valor/fichero en el SO.
+/// Name of the OS value/file.
 pub const APP_NAME: &str = "BunDeck";
-/// Flag que el launcher entiende al arrancar (ver `main.rs`).
+/// Flag the launcher understands at startup (see `main.rs`).
 pub const MINIMIZED_FLAG: &str = "--minimized";
-/// Caché local de las preferencias (fallback cuando la API no responde).
+/// Local cache of the preferences (fallback when the API does not answer).
 pub const STARTUP_CACHE_FILE: &str = "launcher-startup.json";
 
-/// Preferencias de arranque leídas del daemon (o de la caché local).
+/// Startup preferences read from the daemon (or from the local cache).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StartupPrefs {
     pub autostart: bool,
@@ -48,20 +48,20 @@ impl StartupPrefs {
     }
 }
 
-/// Último valor aplicado en esta sesión: evita reescribir el registro / los
-/// ficheros en cada sondeo (el sondeo corre cada 2s).
+/// Last value applied this session: avoids rewriting the registry /
+/// files on every poll (the poll runs every 2s).
 static LAST_APPLIED: std::sync::Mutex<Option<StartupPrefs>> = std::sync::Mutex::new(None);
 
-/// En dev no se toca el autostart del sistema (solo log).
+/// In dev the system autostart is not touched (log only).
 pub fn dev_mode() -> bool {
     std::env::var("DEV_MODE").as_deref() == Ok("true")
 }
 
-/// Parseo tolerante: la web guarda `JSON.stringify(bool)` ("true"/"false");
-/// semillas antiguas o ediciones a mano pueden usar "1"/"0".
+/// Tolerant parsing: the web app stores `JSON.stringify(bool)` ("true"/"false");
+/// old seeds or hand edits may use "1"/"0".
 pub fn parse_setting(raw: &str) -> bool {
     let v = raw.trim().to_lowercase();
-    // Aceptar JSON primero ("true", "1", "false", "0").
+    // Accept JSON first ("true", "1", "false", "0").
     if let Ok(b) = v.parse::<bool>() {
         return b;
     }
@@ -71,9 +71,9 @@ pub fn parse_setting(raw: &str) -> bool {
     matches!(v.as_str(), "1" | "on" | "yes" | "enabled")
 }
 
-/// Parseo fail-open para `system.start_minimized`: ausente o ilegible →
-/// true (el arranque automático no debe robar la ventana). Solo las formas
-/// explícitas de apagado dan false.
+/// Fail-open parsing for `system.start_minimized`: absent or unreadable →
+/// true (autostart must not steal the window). Only explicit
+/// off forms yield false.
 pub fn parse_start_minimized(raw: &str) -> bool {
     let v = raw.trim().to_lowercase();
     if v.is_empty() {
@@ -106,24 +106,24 @@ fn read_raw_setting(key: &str) -> Option<String> {
     Some(raw.to_string())
 }
 
-/// Lee `system.autostart` del daemon. `None` = daemon caído o sin setting
-/// (en ese caso no se toca nada del SO).
+/// Reads `system.autostart` from the daemon. `None` = daemon down or no setting
+/// (in that case the OS is left untouched).
 pub fn read_setting() -> Option<bool> {
     read_raw_setting(AUTOSTART_KEY).map(|raw| parse_setting(&raw))
 }
 
-/// Lee `system.start_minimized` del daemon (`None` si no responde).
-/// Fail-open: ausente o ilegible en el daemon → true.
+/// Reads `system.start_minimized` from the daemon (`None` if it does not answer).
+/// Fail-open: absent or unreadable in the daemon → true.
 pub fn read_start_minimized() -> Option<bool> {
     read_raw_setting(START_MINIMIZED_KEY).map(|raw| parse_start_minimized(&raw))
 }
 
-/// Ruta de la caché local de preferencias (junto a `launcher-update.log`).
+/// Path of the local preferences cache (next to `launcher-update.log`).
 pub fn startup_cache_path() -> std::path::PathBuf {
     super::updater::user_data_dir().join(STARTUP_CACHE_FILE)
 }
 
-/// Lee la caché local (`None` si no existe o es ilegible).
+/// Reads the local cache (`None` if missing or unreadable).
 pub fn load_cached_startup() -> Option<StartupPrefs> {
     load_cached_startup_at(&startup_cache_path())
 }
@@ -137,7 +137,7 @@ fn load_cached_startup_at(path: &std::path::Path) -> Option<StartupPrefs> {
         Some(serde_json::Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
         _ => return None,
     };
-    // `start_minimized` ausente en cachés viejas → default ON.
+    // `start_minimized` absent in old caches → default ON.
     let start_minimized = match v.get("start_minimized") {
         None => true,
         Some(serde_json::Value::Bool(b)) => *b,
@@ -148,7 +148,7 @@ fn load_cached_startup_at(path: &std::path::Path) -> Option<StartupPrefs> {
     Some(StartupPrefs::new(autostart, start_minimized))
 }
 
-/// Persiste las preferencias en la caché local (best-effort).
+/// Persists the preferences in the local cache (best-effort).
 pub fn save_cached_startup(prefs: StartupPrefs) {
     save_cached_startup_at(&startup_cache_path(), prefs);
 }
@@ -164,8 +164,8 @@ fn save_cached_startup_at(path: &std::path::Path, prefs: StartupPrefs) {
     let _ = std::fs::write(path, body.to_string());
 }
 
-/// Lee las preferencias: API del daemon y, si no responde, la caché local.
-/// Cuando la API responde, la caché se actualiza. `None` = ni API ni caché.
+/// Reads the preferences: daemon API and, if it does not answer, the local cache.
+/// When the API answers, the cache is refreshed. `None` = neither API nor cache.
 pub fn read_startup() -> Option<StartupPrefs> {
     match (read_setting(), read_start_minimized()) {
         (Some(autostart), Some(start_minimized)) => {
@@ -174,8 +174,8 @@ pub fn read_startup() -> Option<StartupPrefs> {
             Some(prefs)
         }
         (Some(autostart), None) => {
-            // `start_minimized` ausente en el daemon (DB anterior a la
-            // semilla): default ON sin machacar nada.
+            // `start_minimized` absent in the daemon (DB predating the
+            // seed): default ON without overwriting anything.
             let cached_minimized = load_cached_startup().map(|p| p.start_minimized).unwrap_or(true);
             let prefs = StartupPrefs::new(autostart, cached_minimized);
             save_cached_startup(prefs);
@@ -185,7 +185,7 @@ pub fn read_startup() -> Option<StartupPrefs> {
     }
 }
 
-/// ¿El autostart está registrado en el SO? (lectura real, sin efectos).
+/// Is autostart registered in the OS? (real read, no side effects).
 pub fn is_enabled() -> bool {
     #[cfg(windows)]
     {
@@ -205,8 +205,8 @@ pub fn is_enabled() -> bool {
     }
 }
 
-/// Punto de entrada del sondeo: lee los settings y, solo si cambiaron desde
-/// la última aplicación, los lleva al SO. Nunca lanza pánico.
+/// Poll entry point: reads the settings and, only if they changed since
+/// the last application, applies them to the OS. Never panics.
 pub fn sync_from_daemon() {
     let Some(prefs) = read_startup() else {
         return;
@@ -236,16 +236,16 @@ pub fn sync_from_daemon() {
             "[autostart] no se pudo aplicar autostart={} start_minimized={}: {e}",
             prefs.autostart, prefs.start_minimized
         );
-        // Reintentar en el próximo sondeo.
+        // Retry on the next poll.
         if let Ok(mut last) = LAST_APPLIED.lock() {
             *last = None;
         }
     }
 }
 
-/// Aplica el autostart del SO. El ejecutable registrado es este launcher
-/// (que a su vez spawnea/gestiona el daemon); con `start_minimized` se
-/// añade el flag `--minimized` para que el arranque no robe la ventana.
+/// Applies the OS autostart. The registered executable is this launcher
+/// (which in turn spawns/manages the daemon); with `start_minimized` the
+/// `--minimized` flag is added so startup does not steal the window.
 pub fn apply(enabled: bool, start_minimized: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     #[cfg(windows)]
@@ -268,9 +268,9 @@ pub fn apply(enabled: bool, start_minimized: bool) -> Result<(), String> {
 }
 
 // ---- Windows: HKCU\Software\Microsoft\Windows\CurrentVersion\Run ----
-// (Subclave Run por usuario: no pide admin. Se mantiene Run frente a Task
-// Scheduler: Run respeta el flag `--minimized` y no exige tarea logon ni
-// salvedades UAC.)
+// (Per-user Run subkey: needs no admin. Run is kept over Task
+// Scheduler: Run honours the `--minimized` flag and needs no logon task nor
+// UAC caveats.)
 
 /// Keep `reg` spawns invisible: the launcher is a GUI-subsystem process, so a
 /// console child without CREATE_NO_WINDOW gets its own visible conhost window.
@@ -293,7 +293,7 @@ fn hidden_reg_command(prog: String, args: Vec<String>) -> std::process::Command 
     cmd
 }
 
-/// Comando `reg` para aplicar el autostart (puro: apto para tests).
+/// `reg` command to apply autostart (pure: test-friendly).
 #[cfg(windows)]
 fn windows_reg_command(
     enabled: bool,
@@ -355,7 +355,7 @@ fn apply_windows(
     exe: &std::path::Path,
     start_minimized: bool,
 ) -> Result<(), String> {
-    // `reg.exe` evita una dependencia nueva (winreg) para dos operaciones.
+    // `reg.exe` avoids a new dependency (winreg) for two operations.
     let (prog, args) = windows_reg_command(enabled, exe, start_minimized);
     let st = hidden_reg_command(prog, args)
         .output()
@@ -367,7 +367,7 @@ fn apply_windows(
             Err(format!("reg add salió con {}", st.status))
         }
     } else if st.status.success() || st.status.code() == Some(1) {
-        // Borrar lo inexistente (código 1) también vale como "apagado".
+        // Deleting a nonexistent value (code 1) also counts as "off".
         Ok(())
     } else {
         Err(format!("reg delete salió con {}", st.status))
@@ -376,7 +376,7 @@ fn apply_windows(
 
 // ---- Linux: XDG autostart ----
 
-/// Contenido del `.desktop` XDG para arrancar este launcher al entrar.
+/// XDG `.desktop` content that starts this launcher on login.
 pub fn linux_desktop_contents(exe: &std::path::Path, start_minimized: bool) -> String {
     let exec = if start_minimized {
         format!("\"{}\" {MINIMIZED_FLAG}", exe.to_string_lossy())
@@ -431,7 +431,7 @@ fn write_linux_desktop(
 
 // ---- macOS: LaunchAgents ----
 
-/// Contenido del plist de LaunchAgents (arranca al login del usuario).
+/// LaunchAgents plist content (starts at user login).
 pub fn macos_plist_contents(exe: &std::path::Path, start_minimized: bool) -> String {
     let extra = if start_minimized {
         format!("\n\t\t<string>{MINIMIZED_FLAG}</string>")
@@ -504,13 +504,13 @@ mod tests {
 
     #[test]
     fn parse_start_minimized_es_fail_open() {
-        // Ausente o ilegible → true (el arranque no roba la ventana).
+        // Absent or unreadable → true (startup must not steal the window).
         assert!(parse_start_minimized(""));
         assert!(parse_start_minimized("basura"));
         assert!(parse_start_minimized("true"));
         assert!(parse_start_minimized("1"));
         assert!(parse_start_minimized("  TRUE "));
-        // Solo el veto explícito apaga.
+        // Only an explicit veto turns it off.
         assert!(!parse_start_minimized("false"));
         assert!(!parse_start_minimized("0"));
         assert!(!parse_start_minimized("off"));
@@ -551,7 +551,7 @@ mod tests {
 
     #[test]
     fn dev_mode_respeta_la_env() {
-        // Guardar/restaurar para no contaminar otros tests (mismo proceso).
+        // Save/restore so other tests (same process) are not polluted.
         let prev = std::env::var("DEV_MODE").ok();
         std::env::set_var("DEV_MODE", "true");
         assert!(dev_mode());
@@ -583,13 +583,13 @@ mod tests {
             load_cached_startup_at(&path),
             Some(StartupPrefs::new(false, false))
         );
-        // Caché vieja sin `start_minimized` → default ON.
+        // Old cache without `start_minimized` → default ON.
         std::fs::write(&path, r#"{"autostart":true}"#).unwrap();
         assert_eq!(
             load_cached_startup_at(&path),
             Some(StartupPrefs::new(true, true))
         );
-        // Caché corrupta → None (no se toca el SO).
+        // Corrupt cache → None (OS untouched).
         std::fs::write(&path, "no-json").unwrap();
         assert_eq!(load_cached_startup_at(&path), None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -656,7 +656,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn is_enabled_no_lanza_panico() {
-        // Lectura real del registro (solo query): no debe fallar nunca.
+        // Real registry read (query only): must never fail.
         let _ = is_enabled();
     }
 

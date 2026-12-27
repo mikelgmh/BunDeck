@@ -1,41 +1,41 @@
-//! Avisos del tray sobre actualizaciones: qué globo mostrar y cuándo.
+//! Tray notices about updates: which balloon to show and when.
 //!
-//! El chequeo del tray era totalmente silencioso (solo `update-status.json`
-//! para el front): sin navegador abierto, "Buscar actualizaciones" no mostraba
-//! nada. Estos avisos son transitorios y sin interacción; el progreso
-//! detallado sigue viviendo en el panel web (`SystemUpdateDialog`).
+//! The tray check used to be completely silent (only `update-status.json`
+//! for the front): with no browser open, "Buscar actualizaciones" showed
+//! nothing. These notices are transient and non-interactive; detailed
+//! progress still lives in the web panel (`SystemUpdateDialog`).
 //!
-//! Política anti-spam:
-//! - Chequeo manual (clic en el tray): siempre hay respuesta (buscando…,
-//!   al día, lista, o el error).
-//! - Chequeo automático (cada 6h): solo lo accionable (versión lista para
-//!   reiniciar o fallo de descarga). Ni "buscando" ni "al día": serían dos
-//!   globos al día sin novedad.
+//! Anti-spam policy:
+//! - Manual check (tray click): there is always a response (checking…,
+//!   up to date, ready, or the error).
+//! - Automatic check (every 6h): only actionable items (version ready to
+//!   restart on, or download failure). Neither "checking" nor "up to date":
+//!   balloons a day with nothing new.
 
 use crate::strings;
 
-/// Resultado del chequeo/descarga relevante para avisar.
+/// Result of the check/download worth notifying about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateNotice {
-    /// El chequeo manual arranca (tarda segundos en responder por red).
+    /// The manual check starts (takes seconds to answer over the network).
     CheckStarted,
-    /// Sin nada nuevo.
+    /// Nothing new.
     UpToDate { current: String },
-    /// Versión descargada y staged: se aplica al reiniciar o desde el panel.
+    /// Version downloaded and staged: applied on restart or from the panel.
     StagedReady { version: String },
-    /// No se pudo comprobar el manifiesto (típico: sin red).
+    /// The manifest could not be checked (typical: no network).
     CheckFailed,
-    /// La descarga falló a mitad.
+    /// The download failed midway.
     DownloadFailed { version: String },
 }
 
-/// `(título, cuerpo)` del globo, o `None` si este evento no avisa.
-/// `manual` = el usuario lo pidió desde el tray (vs. chequeo automático).
+/// Balloon `(title, body)`, or `None` when this event does not notify.
+/// `manual` = the user asked from the tray (vs. automatic check).
 pub fn balloon_for(manual: bool, ev: &UpdateNotice) -> Option<(String, String)> {
     balloon_for_in(strings::effective(), manual, ev)
 }
 
-/// Variante con idioma explícito (tests deterministas, sin global).
+/// Variant with explicit language (deterministic tests, no global).
 pub fn balloon_for_in(
     lang: strings::Lang,
     manual: bool,

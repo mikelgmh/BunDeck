@@ -1,10 +1,10 @@
 #!/bin/bash
-# make-macos-app.sh — empaqueta dist/ en BunDeck.app + .dmg (instalación por doble clic).
-# Uso: ./scripts/make-macos-app.sh <version> [target]
-#   target: darwin-arm64 (defecto en ARM) | darwin-x64 (Intel)
-# Requiere dist/ con: bundeck-daemon, bundeck-cli, bundeck-launcher,
-# bundeck-updater (+ opcionales spotify-auth/input) y web-dist/.
-# En Linux genera solo el .app (sin hdiutil); el .dmg necesita macOS.
+# make-macos-app.sh — packs dist/ into BunDeck.app + .dmg (double-click installation).
+# Usage: ./scripts/make-macos-app.sh <version> [target]
+#   target: darwin-arm64 (default on ARM) | darwin-x64 (Intel)
+# Requires dist/ with: bundeck-daemon, bundeck-cli, bundeck-launcher,
+# bundeck-updater (+ optional spotify-auth/input) and web-dist/.
+# On Linux it only produces the .app (no hdiutil); the .dmg needs macOS.
 set -e
 VER="${1:?falta version (p.ej. 1.6.0)}"
 TARGET="${2:-darwin-arm64}"
@@ -48,8 +48,8 @@ else
 fi
 echo "{\"version\":\"$VER\"}" > "$APP/Contents/MacOS/active.json"
 
-# Icono: genera icon.icns desde assets/bundeck-512.png si hay herramientas macOS.
-# Sin sips/iconutil se sigue sin icono (el .app funciona igual).
+# Icon: generates icon.icns from assets/bundeck-512.png when macOS tools exist.
+# Without sips/iconutil it continues icon-less (the .app works the same).
 ICON_SRC=""
 for c in assets/bundeck-512.png assets/bundeck-256.png assets/icon.ico; do
   if [ -f "$c" ]; then ICON_SRC="$c"; break; fi
@@ -70,7 +70,7 @@ else
   echo "  (sin sips/iconutil o sin png: .app sin icono personalizado)"
 fi
 
-# Info.plist mínimo para que Finder lo trate como app de verdad.
+# Minimal Info.plist so Finder treats it as a real app.
 ARCH_LABEL="Apple Silicon"
 if [ "$TARGET" = "darwin-x64" ]; then ARCH_LABEL="Intel"; fi
 cat > "$APP/Contents/Info.plist" <<EOF
@@ -97,7 +97,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 if [ -f "$APP/Contents/Resources/icon.icns" ]; then
-  # Añade la clave del icono solo si se generó (evita warning en Finder).
+  # Adds the icon key only if generated (avoids a Finder warning).
   python3 - "$APP/Contents/Info.plist" <<'PY'
 import plistlib, sys
 p = sys.argv[1]
@@ -107,18 +107,18 @@ with open(p, 'wb') as f: plistlib.dump(d, f)
 PY
 fi
 
-# Firma ad-hoc (sin cuenta Apple): deja el bundle consistente para que
-# Gatekeeper lo reporte como "no firmado" en vez de "dañado" (misma
-# estrategia que soundcloud-dl). La notarización real ($99/año) queda pendiente.
+# Ad-hoc signing (no Apple account): leaves the bundle consistent so
+# Gatekeeper reports it as "not signed" instead of "damaged" (same
+# strategy as soundcloud-dl). Real notarization ($99/year) is still pending.
 if command -v codesign >/dev/null 2>&1; then
   echo "→ Firma ad-hoc..."
   codesign --force --deep --sign - "$APP" 2>/dev/null || echo "  (codesign falló: sigo sin firma)"
-  # Quita cuarentena heredada del build local.
+  # Removes quarantine inherited from the local build.
   xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 fi
 
-# .dmg solo en macOS (hdiutil). Receta reutilizada de soundcloud-dl:
-# staging con la app + enlace a /Applications.
+# .dmg only on macOS (hdiutil). Recipe reused from soundcloud-dl:
+# staging with the app + symlink to /Applications.
 if command -v hdiutil >/dev/null 2>&1; then
   echo "→ Creando $DMG..."
   rm -rf dmg-staging

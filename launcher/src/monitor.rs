@@ -1,18 +1,18 @@
-//! Sondeo del daemon: misma fuente de verdad que el front y el host.
+//! Daemon probing: same source of truth as the front and the host.
 //! - API:    GET http://localhost:<API_PORT>/health  (daemon/src/server.ts)
 //! - Config: GET http://localhost:<API_PORT>/config  -> { wsPort, apiPort, frontendPort }
 //! - WS:     TCP connect a 127.0.0.1:<WS_PORT> (Bun.serve en daemon/src/ws.ts)
 //! - Front:  HEAD http://localhost:<FRONT_PORT>/  (o :4321 en dev con Astro)
 //!
-//! Puertos por defecto (daemon/src/config.ts): API 3001, WS 3003, Frontend 3002.
+//! Default ports (daemon/src/config.ts): API 3001, WS 3003, Frontend 3002.
 
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-/// Mientras el apply del update está activo, el hilo monitor no debe spawnear
-/// daemons por su cuenta: competiría con el cambio de `active.json`
-/// (carrera viejo/nuevo). Lo activa `finish_apply`, lo libera el propio apply.
+/// While an update apply is active, the monitor thread must not spawn
+/// daemons on its own: it would race the `active.json` flip
+/// (old/new race). `finish_apply` sets it, the apply itself clears it.
 pub static UPDATE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +47,8 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Estado inmediato sin I/O para pintar la ventana mientras se sondea
-    /// el daemon en segundo plano.
+    /// Immediate no-I/O state to paint the window while the daemon is
+    /// probed in the background.
     pub fn initial() -> Self {
         let checking = crate::strings::get("state.checking").to_string();
         Self {
@@ -107,8 +107,8 @@ fn check_api(port: u16) -> ServiceSnapshot {
 
 fn check_api_with_agent(port: u16, url: &str, agent: &ureq::Agent) -> ServiceSnapshot {
     match http_ok_with_agent(agent, url) {
-        // El título ya no lleva el puerto; aquí tampoco: solo ":puerto".
-        // (La versión se muestra en la sección ACTUALIZACIÓN.)
+        // The title no longer carries the port; neither here: only ":port".
+        // (The version is shown in the UPDATE section.)
         Some(_) => ServiceSnapshot {
             state: State::Ok,
             detail: format!(":{port}"),
@@ -134,13 +134,13 @@ fn check_ws(port: u16) -> ServiceSnapshot {
     }
 }
 
-/// Comprueba el frontend. Devuelve el estado y si sirve Astro en :4321
-/// (para que el panel apunte ahí en vez de al puerto embebido).
+/// Checks the frontend. Returns the state and whether Astro serves :4321
+/// (so the panel points there instead of at the embedded port).
 fn check_frontend(port: u16) -> (ServiceSnapshot, bool) {
-    // Astro sirve :4321 en dev; en prod el daemon sirve :FRONTEND_PORT.
-    // Se prueban ambos siempre (auto-detección): el launcher abierto vía
-    // `bun run dev` puede no heredar DEV_MODE=true y si no, ignoraría
-    // a Astro aunque esté en línea.
+    // Astro serves :4321 in dev; in prod the daemon serves :FRONTEND_PORT.
+    // Both are always probed (auto-detection): a launcher opened via
+    // `bun run dev` may not inherit DEV_MODE=true and would otherwise ignore
+    // Astro even when it is up.
     let mut candidates = vec![port];
     if port != 4321 {
         candidates.insert(0, 4321);
@@ -173,20 +173,20 @@ fn check_frontend(port: u16) -> (ServiceSnapshot, bool) {
     )
 }
 
-/// Un sondeo completo. Barato (<3s peor caso) para llamar cada 2s desde la UI.
+/// One full probe. Cheap (<3s worst case) to call every 2s from the UI.
 ///
-/// `expect_running` distingue "arrancando" de "detenido": solo cuando la UI
-/// espera el daemon en marcha (tras Iniciar/Reiniciar o un arranque recién
-/// spawneado) los servicios caídos se muestran como `Starting`. Tras una
-/// parada voluntaria (`expect_running = false`) todo lo caído es `Down`.
+/// `expect_running` tells "starting" apart from "down": only when the UI
+/// expects the daemon up (after Start/Restart or a just-spawned startup)
+/// do down services show as `Starting`. After a voluntary stop
+/// (`expect_running = false`) everything down is `Down`.
 pub fn snapshot(expect_running: bool) -> Snapshot {
     let api = api_port();
     let ws = ws_port();
     let front = frontend_port();
 
     let mut api_snap = check_api(api);
-    // Sin expectativa de arranque, lo caído es caído (no "arrancando").
-    // Con ella, el boot a medias (~10s) se muestra en ámbar, no en rojo.
+    // Without a startup expectation, down is down (not "starting").
+    // With it, a half-finished boot (~10s) shows amber, not red.
     if expect_running && api_snap.state == State::Down {
         api_snap.state = State::Starting;
     }
@@ -215,14 +215,14 @@ pub fn snapshot(expect_running: bool) -> Snapshot {
     }
 }
 
-/// No se usa: el estado "arrancando" lo decide la UI (`expect_running` en
-/// `snapshot`), no una heurística de proceso. Se eliminó el stub
-/// `daemon_process_alive()` (siempre-true) que pintaba "arrancando" también
-/// tras una parada voluntaria.
+/// Unused: the "starting" state is decided by the UI (`expect_running` in
+/// `snapshot`), not by a process heuristic. The stub
+/// `daemon_process_alive()` (always-true) that painted "starting" even
+/// after a voluntary stop was removed.
 
-/// Sin consola en Windows salvo en dev: con `CREATE_NO_WINDOW` el hijo
-/// (bun o el daemon compilado) no abre ninguna terminal. En dev
-/// (`DEV_MODE=true`) se conserva para ver los logs.
+/// No console on Windows except in dev: with `CREATE_NO_WINDOW` the child
+/// (bun or the compiled daemon) opens no terminal. In dev
+/// (`DEV_MODE=true`) it is kept to see the logs.
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
@@ -234,33 +234,33 @@ fn hide_console(cmd: &mut std::process::Command) {
     }
 }
 
-/// Intenta arrancar el daemon.
-/// DUEÑO DEL CICLO DE VIDA: en instalado/producción este launcher es el
-/// único que spawnea el daemon (el host Electrobun no spawnea en prod: ver
-/// shouldHostManageDaemon en `src/bun/index.ts`). Marca al hijo con
-/// BUNDECK_MANAGED=1 para que nadie lo duplique (el icono de bandeja
-/// lo pone este launcher: `tray.rs`; el daemon no tiene tray propio).
-/// Orden: 1) dev (`bun run daemon/src/server.ts`, espejo de `spawnDaemon()`
-/// en `src/bun/index.ts`; SOLO con DEV_MODE=true o exe de dev bajo
-/// `<repo>/launcher/target`: en producción un cwd heredado del repo no
-/// debe colar el daemon de desarrollo); 2) instalado (`bundeck-daemon(.exe)` junto al
-/// launcher, como lo deja installer.iss en {app}).
-/// No bloquea: devuelve inmediatamente tras lanzar el hijo detached.
-/// Devuelve líneas de registro para la UI y si se intentó un arranque
-/// (para que la UI marque "arrancando" en vez de "detenido" durante el boot).
-/// Versión que DEBERÍA estar en línea según `active.json` (con recovery ante
-/// fichero corrupto). None = instalación legacy sin layout gestionado: no se
-/// puede juzgar mismatch (cualquier daemon vale).
+/// Tries to start the daemon.
+/// LIFECYCLE OWNER: in installed/production this launcher is the only
+/// one that spawns the daemon (the Electrobun host does not spawn in prod: see
+/// shouldHostManageDaemon in `src/bun/index.ts`). Marks the child with
+/// BUNDECK_MANAGED=1 so nobody duplicates it (the tray icon is owned by
+/// this launcher: `tray.rs`; the daemon has no tray of its own).
+/// Order: 1) dev (`bun run daemon/src/server.ts`, mirror of `spawnDaemon()`
+/// in `src/bun/index.ts`; ONLY with DEV_MODE=true or a dev exe under
+/// `<repo>/launcher/target`: in production an inherited repo cwd must not
+/// sneak in the development daemon); 2) installed (`bundeck-daemon(.exe)` next to the
+/// launcher, as installer.iss leaves it in {app}).
+/// Non-blocking: returns right after launching the detached child.
+/// Returns log lines for the UI and whether a start was attempted
+/// (so the UI marks "starting" instead of "down" during boot).
+/// Version that SHOULD be up per `active.json` (with recovery from a
+/// corrupt file). None = legacy install without the managed layout: no
+/// mismatch can be judged (any daemon will do).
 pub fn expected_daemon_version() -> Option<String> {
     let root = super::updater::install_root();
     super::updater::active_version_or_recover(&root)
         .or_else(|| super::updater::active_version(&root))
 }
 
-/// Decisión pura (testeable): ¿hay que reiniciar el daemon porque la API
-/// responde una versión distinta de la esperada (zombie viejo/ajeno ocupando
-/// los puertos)? `installed=None` = API caída o sin versión: no es mismatch,
-/// es arranque normal.
+/// Pure decision (testable): must the daemon be restarted because the API
+/// answers a different version than expected (a stale/foreign zombie
+/// holding the ports)? `installed=None` = API down or versionless: not a mismatch,
+/// it is a normal startup.
 pub fn daemon_needs_respawn_for_mismatch(
     expected: Option<&str>,
     installed: Option<&str>,
@@ -271,21 +271,21 @@ pub fn daemon_needs_respawn_for_mismatch(
     }
 }
 
-/// Tope de respawns silenciosos ante un mismatch que NO se resuelve (el exe
-/// en disco no es el de `active.json`: p. ej. el instalador no pudo
-/// reemplazarlo). Sin tope, el watchdog respawnea el MISMO exe viejo en bucle
-/// cada 5s sin decir nada (el "1.33 instalada muestra 1.30" eterno).
+/// Cap on silent respawns facing an UNRESOLVED mismatch (the exe on
+/// disk is not the one from `active.json`: e.g. the installer could not
+/// replace it). Without a cap, the watchdog respawns the SAME stale exe in a loop
+/// every 5s without saying a word (the eternal "1.33 installed shows 1.30").
 pub const MAX_MISMATCH_RESPAWNS: u32 = 3;
 
-/// Decisión pura (testeable): ¿se permite otro respawn con esta racha?
-/// `streak` = respawns ya intentados sin que el mismatch se resolviera.
+/// Pure decision (testable): is another respawn allowed with this streak?
+/// `streak` = respawns already tried without resolving the mismatch.
 pub fn mismatch_respawn_allowed(streak: u32) -> bool {
     streak < MAX_MISMATCH_RESPAWNS
 }
 
-/// Mensaje al agotar los respawns (va a `launcher-update.log`): literal
-/// de diagnóstico más current/active. Localizado (issue #3); los tests
-/// solo exigen las versiones, no el idioma.
+/// Message when respawns run out (goes to `launcher-update.log`): a
+/// diagnostic literal with current/active. Localized (issue #3); tests
+/// only require the versions, not the language.
 pub fn stale_binary_message(expected: &str, installed: &str) -> String {
     crate::strings::format(
         "log.stale_binary",
@@ -293,33 +293,33 @@ pub fn stale_binary_message(expected: &str, installed: &str) -> String {
     )
 }
 
-/// Fail-loud: ¿sigue el gate de mismatch activo con esta racha?
-/// Tras `MAX_MISMATCH_RESPAWNS` sin converger, respawnear más es inútil
-/// (el exe en disco no es el de `active.json`): el launcher debe negarse
-/// a servir la API rancia en vez de insistir en silencio.
+/// Fail-loud: is the mismatch gate still active with this streak?
+/// After `MAX_MISMATCH_RESPAWNS` without converging, respawning more is useless
+/// (the exe on disk is not the one from `active.json`): the launcher must refuse
+/// to serve the stale API instead of insisting silently.
 pub fn stale_gate_active(streak: u32) -> bool {
     !mismatch_respawn_allowed(streak)
 }
 
-/// Fail-loud puro: ¿se puede abrir el panel con estas versiones?
-/// Solo con API convergente (o sin activa que juzgar en legacy): NUNCA se
-/// muestra UI "conectada" contra un daemon viejo. El llamador registra el
-/// motivo en `launcher-update.log` y lo expone en `update-status.json`.
+/// Pure fail-loud: can the panel open with these versions?
+/// Only with a converging API (or no active version to judge in legacy): NEVER
+/// show a "connected" UI against a stale daemon. The caller logs the
+/// reason in `launcher-update.log` and exposes it in `update-status.json`.
 pub fn dashboard_open_allowed(expected: Option<&str>, installed: Option<&str>) -> bool {
     !daemon_needs_respawn_for_mismatch(expected, installed)
 }
 
-/// Error para `update-status.json` cuando el gate fail-loud está activo:
-/// el front (`/api/v1/update/status` → `download.error`) lo muestra en vez
-/// de declarar éxito silencioso contra un daemon viejo. Localizado.
+/// Error for `update-status.json` when the fail-loud gate is active:
+/// the front (`/api/v1/update/status` → `download.error`) shows it instead
+/// of declaring silent success against a stale daemon. Localized.
 pub fn stale_status_error(expected: &str, installed: &str) -> String {
     let msg = stale_binary_message(expected, installed);
     crate::strings::format("log.stale_status", &[("msg", &msg)])
 }
 
-/// Espera a que API + frontend embebido respondan Ok (para no abrir el
-/// navegador a ciegas contra un zombie o un daemon a medio arrancar).
-/// Devuelve true si quedó listo antes del timeout.
+/// Waits until API + embedded frontend answer Ok (never open the
+/// browser blind against a zombie or a half-started daemon).
+/// Returns true if ready before the timeout.
 pub fn wait_for_dashboard_ready(timeout_secs: u64) -> bool {
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     while Instant::now() < deadline {
@@ -334,8 +334,8 @@ pub fn wait_for_dashboard_ready(timeout_secs: u64) -> bool {
         && check_managed_frontend(frontend_port()).state == State::Ok
 }
 
-/// Decisión pura (testeable): ¿se puede abrir el panel ya?
-/// Solo con API Ok (+ frontend embebido Ok, salvo dev donde vale Astro).
+/// Pure decision (testable): can the panel open yet?
+/// Only with API Ok (+ embedded frontend Ok, except dev where Astro counts).
 pub fn dashboard_ready_to_open(api_ok: bool, frontend_ok: bool, dev_mode: bool) -> bool {
     if dev_mode {
         api_ok && frontend_ok
@@ -347,11 +347,11 @@ pub fn dashboard_ready_to_open(api_ok: bool, frontend_ok: bool, dev_mode: bool) 
 pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
     let mut log = Vec::new();
     if check_api(api_port()).state == State::Ok {
-        // Anti-zombie: la API responde, pero ¿es la versión correcta? Un daemon
-        // viejo (tras desinstalar 1.30 e instalar 1.31) o ajeno (dev en los
-        // mismos puertos) responde /health igual. Si la versión no coincide
-        // con active.json, se apaga y se respawnea el correcto AQUÍ (sin
-        // esperar al update-check diferido ni a tener red).
+        // Anti-zombie: the API answers, but is it the right version? A stale
+        // daemon (after uninstalling 1.30 and installing 1.31) or a foreign one
+        // (dev on the same ports) answers /health all the same. When the version
+        // does not match active.json, shut it down and respawn the right one HERE
+        // (without waiting for the deferred update-check or the network).
         let expected = expected_daemon_version();
         let installed = installed_version();
         if daemon_needs_respawn_for_mismatch(expected.as_deref(), installed.as_deref()) {
@@ -369,14 +369,14 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
             return (log, false);
         }
     }
-    // OJO: el launcher instalado/gestionado NUNCA spawnea `bun run
-    // server.ts`. Un cwd heredado del repo (terminal, helper del updater
-    // que hereda cwd) hacía arrancar el daemon de desarrollo, que reporta
-    // la versión del repo en vez de la instalada y metía al updater en un
-    // bucle aplicar -> reiniciar -> aplicar (el panel se abría y se cerraba
-    // solo sin quedarse en el tray). La vía dev exige DEV_MODE=true o un
-    // exe de dev (bajo <repo>/launcher/target/...); en producción solo
-    // vale el daemon instalado de `versions/<activa>/`.
+    // CAREFUL: the installed/managed launcher NEVER spawns `bun run
+    // server.ts`. An inherited repo cwd (terminal, the updater helper,
+    // which inherits cwd) used to start the dev daemon, which reports
+    // the repo version instead of the installed one and put the updater in an
+    // apply -> restart -> apply loop (the panel opened and closed by
+    // itself without ever landing in the tray). The dev path requires DEV_MODE=true or a
+    // dev exe (under <repo>/launcher/target/...); in production only
+    // the installed daemon from `versions/<active>/` counts.
     if let Some(root) = find_dev_root() {
         let entry = root.join("daemon").join("src").join("server.ts");
         if entry.exists() {
@@ -394,15 +394,15 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
                 .arg(&entry)
                 .current_dir(&root)
                 .env("DEV_MODE", std::env::var("DEV_MODE").unwrap_or("false".into()))
-                // Gestionado por el launcher: sin supervisión ajena.
+                // Managed by the launcher: no outside supervision.
                 .env("BUNDECK_MANAGED", "1")
-                // El panel lo abre el launcher ("Panel web"); el daemon no
-                // debe abrir pestañas solo (y menos una por cada apply).
+                // The launcher opens the panel ("Web panel"); the daemon must not
+                // open tabs on its own (least of all one per apply).
                 .env("BUNDECK_NO_AUTO_OPEN", "1")
-                // Sin BUNDECK_BIND_LAN forzado: se hereda el env (dev.sh pone 1
-                // en dev para QR/LAN) y en instalado manda el setting
-                // `network.lan_enabled` que lee el daemon (loopback por defecto
-                // para no disparar el firewall sin necesidad).
+                // No forced BUNDECK_BIND_LAN: the env is inherited (dev.sh sets 1
+                // in dev for QR/LAN) and in installed mode the daemon's own
+                // `network.lan_enabled` setting rules (loopback by default,
+                // so the firewall is not triggered needlessly).
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
@@ -428,10 +428,10 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         }
     }
     if let Some(exe) = {
-        // Auto-repara el shim estable `{app}\bundeck-daemon(.exe)` para que el
-        // firewall vea siempre la misma ruta (la regla sobrevive a updates).
-        // En este punto el stack está caído (o nunca levantó), así que la
-        // copia no colisiona con un exe bloqueado.
+        // Self-repairs the stable `{app}\bundeck-daemon(.exe)` shim so the
+        // firewall always sees the same path (the rule survives updates).
+        // At this point the stack is down (or never came up), so the
+        // copy cannot collide with a locked exe.
         let root = super::updater::install_root();
         let _ = super::updater::ensure_stable_daemon_synced(&root);
         find_installed_daemon()
@@ -444,18 +444,18 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            // Gestionado por el launcher: sin supervisión ajena.
+            // Managed by the launcher: no outside supervision.
             .env("BUNDECK_MANAGED", "1")
-            // Sin auto-open del daemon (lo abre el launcher a petición).
+            // No daemon auto-open (the launcher opens it on request).
             .env("BUNDECK_NO_AUTO_OPEN", "1");
-        // Sin BUNDECK_BIND_LAN forzado: loopback por defecto (no dispara el
-        // firewall). Si el usuario activó "Red local" (`network.lan_enabled=1`
-        // en la DB), el daemon bindea 0.0.0.0 él solo; un BUNDECK_BIND_LAN=1
-        // explícito en el env (dev.sh / override manual) sigue mandando por
-        // herencia.
-        // Antes de spawnear, auto-repara el shim estable
-        // `{app}\bundeck-daemon(.exe)` para que el firewall vea siempre la
-        // misma ruta (la regla sobrevive a los updates).
+        // No forced BUNDECK_BIND_LAN: loopback by default (does not trigger
+        // the firewall). If the user enabled "Red local" (`network.lan_enabled=1`
+        // in the DB), the daemon binds 0.0.0.0 by itself; an explicit
+        // BUNDECK_BIND_LAN=1 in the env (dev.sh / manual override) still wins
+        // by inheritance.
+        // Before spawning, self-repair the stable shim
+        // `{app}\bundeck-daemon(.exe)` so the firewall always sees the
+        // same path (the rule survives updates).
         #[cfg(windows)]
         hide_console(&mut cmd);
         match cmd.spawn()
@@ -480,10 +480,10 @@ pub fn ensure_daemon_spawned() -> (Vec<String>, bool) {
     (log, false)
 }
 
-/// Arranca el frontend dev (Astro en :4321).
-/// Solo con dev-root (DEV_MODE=true o exe bajo target): en instalado sin
-/// dev-root solo se explica que el embebido vuelve con el daemon.
-/// No bloquea: devuelve inmediatamente tras lanzar el hijo detached.
+/// Starts the dev frontend (Astro on :4321).
+/// Only with a dev-root (DEV_MODE=true or an exe under target): in installed
+/// mode without a dev-root it only says the embedded one returns with the daemon.
+/// Non-blocking: returns right after launching the detached child.
 pub fn ensure_frontend_dev_spawned() -> (Vec<String>, bool) {
     let mut log = Vec::new();
     let (snap, is_astro) = check_frontend(frontend_port());
@@ -535,7 +535,7 @@ pub fn ensure_frontend_dev_spawned() -> (Vec<String>, bool) {
     }
 }
 
-/// Pide un checkpoint WAL antes de hacer el backup. Best-effort.
+/// Requests a WAL checkpoint before the backup. Best-effort.
 pub fn prepare_update() -> bool {
     let url = format!(
         "http://127.0.0.1:{}/api/v1/admin/prepare-update",
@@ -551,8 +551,8 @@ pub fn prepare_update() -> bool {
     post_ok_with_agent(&agent, &url)
 }
 
-/// Pide al daemon que se apague (POST /api/v1/admin/shutdown: responde al
-/// instante y el proceso muere en ~2s). true si el daemon aceptó la orden.
+/// Asks the daemon to shut down (POST /api/v1/admin/shutdown: answers
+/// at once and the process dies in ~2s). True when the daemon accepted the order.
 pub fn shutdown_daemon() -> bool {
     let url = format!("http://127.0.0.1:{}/api/v1/admin/shutdown", api_port());
     let agent: ureq::Agent = ureq::Agent::new_with_config(
@@ -569,9 +569,9 @@ fn post_ok_with_agent(agent: &ureq::Agent, url: &str) -> bool {
     agent.post(url).send_empty().is_ok()
 }
 
-/// Espera a que termine el daemon tras aceptar el apagado.
-/// Timeout amplio (20s): el apagado del daemon es diferido 2s y con
-/// keep-alives del frontend embebido el cierre puede tardar.
+/// Waits for the daemon to die after accepting shutdown.
+/// Generous timeout (20s): daemon shutdown is deferred 2s and with
+/// embedded-frontend keep-alives the exit can take a while.
 pub fn wait_for_api_down() {
     wait_for_api_down_secs(20);
 }
@@ -594,8 +594,8 @@ fn wait_for_api_down_secs(secs: u64) {
     }
 }
 
-/// ¿Sigue algo del stack levantado (API, WS o frontend embebido/Astro)?
-/// Un solo snapshot (no tres): las tres sondas ya van dentro.
+/// Is anything of the stack still up (API, WS or embedded/Astro frontend)?
+/// A single snapshot (not three): all three probes are inside it.
 pub fn stack_down() -> bool {
     let snap = snapshot(false);
     snap.api.state == State::Down
@@ -603,9 +603,9 @@ pub fn stack_down() -> bool {
         && snap.frontend.state == State::Down
 }
 
-/// Sonda SOLO del frontend embebido gestionado (`:FRONTEND_PORT`).
-/// A diferencia de `check_frontend`, jamás mira `:4321`: un Astro de
-/// desarrollo es otro proceso y no debe bloquear un apply gestionado.
+/// Probe of ONLY the managed embedded frontend (`:FRONTEND_PORT`).
+/// Unlike `check_frontend`, it never looks at `:4321`: a dev Astro is
+/// another process and must not block a managed apply.
 fn check_managed_frontend(port: u16) -> ServiceSnapshot {
     let agent: ureq::Agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
@@ -628,21 +628,21 @@ fn check_managed_frontend(port: u16) -> ServiceSnapshot {
     }
 }
 
-/// ¿Cayó todo lo que sirve el proceso daemon (API + WS + frontend embebido)?
-/// El daemon es UN solo proceso con tres listeners (`server.ts`: API
-/// + embebido, `ws.ts` en el mismo proceso), así que exigir los tres caídos
-/// garantiza que el proceso murió y no habrá conflicto de puertos al
-/// arrancar el nuevo. `:4321` (Astro dev, otro proceso) se ignora a
-/// propósito: antes bloqueaba el apply para siempre.
+/// Did everything the daemon process serves die (API + WS + embedded frontend)?
+/// The daemon is ONE single process with three listeners (`server.ts`: API
+/// + embedded, `ws.ts` in the same process), so requiring all three down
+/// guarantees the process died and no port conflict will arise when
+/// starting the new one. `:4321` (dev Astro, another process) is ignored
+/// on purpose: it used to block the apply forever.
 pub fn daemon_stack_down() -> bool {
     check_api(api_port()).state == State::Down
         && check_ws(ws_port()).state == State::Down
         && check_managed_frontend(frontend_port()).state == State::Down
 }
 
-/// Espera a que caiga el daemon (API + WS + embebido). Acotado por deadline
-/// (~25 s), no por iteraciones: con timeouts de sonda el bucle por conteo
-/// podía tardar minutos.
+/// Waits for the daemon to die (API + WS + embedded). Bounded by deadline
+/// (~25 s), not by iterations: with probe timeouts a count-based loop
+/// could take minutes.
 pub fn wait_for_daemon_stack_down() {
     let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline {
@@ -653,8 +653,8 @@ pub fn wait_for_daemon_stack_down() {
     }
 }
 
-/// Espera a que TODO el stack caiga (no solo /health): el apply no debe
-/// cambiar `active.json` con el frontend embebido aún sirviendo.
+/// Waits until the WHOLE stack is down (not just /health): the apply must
+/// not flip `active.json` while the embedded frontend still serves.
 pub fn wait_for_stack_down() {
     for _ in 0..200 {
         if stack_down() {
@@ -664,7 +664,7 @@ pub fn wait_for_stack_down() {
     }
 }
 
-/// Versión instalada según el daemon (GET /api/v1/version -> {version}).
+/// Installed version per the daemon (GET /api/v1/version -> {version}).
 pub fn installed_version() -> Option<String> {
     let url = format!("http://127.0.0.1:{}/api/v1/version", api_port());
     let agent: ureq::Agent = ureq::Agent::new_with_config(
@@ -683,24 +683,24 @@ fn installed_version_with_agent(agent: &ureq::Agent, url: &str) -> Option<String
     v.get("version")?.as_str().map(|s| s.to_string())
 }
 
-/// Resultado de exigir el frontend embebido tras un update.
+/// Result of requiring the embedded frontend after an update.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrontendIndex {
-    /// El embebido sirve `/index.html` con HTML de la app.
+    /// The embedded server serves `/index.html` with app HTML.
     Served,
-    /// No hay embebido que verificar en este entorno (DEV_MODE: el daemon
-    /// no levanta el servidor de frontend): el caller degrada a solo-API.
+    /// No embedded server to verify in this environment (DEV_MODE: the daemon
+    /// does not start the frontend server): the caller degrades to API-only.
     SkippedDev,
 }
 
-/// Tras la API OK, exige que el frontend embebido sirva `/index.html` con
-/// HTML de la app (regresión v1.44.2: la API respondía pero `web-dist` no
-/// era resoluble y el embebido contestaba 200 con su página de
-/// diagnóstico, así que "API OK" se declaraba éxito).
-/// Reintenta unos segundos: el frontend bindea justo después de la API y
-/// un solo intento podría pillar la ventana de arranque.
-/// En DEV_MODE no hay servidor embebido que sondear: devuelve `SkippedDev`
-/// para degradar a solo-API en vez de brickar el dev-loop.
+/// After API OK, require the embedded frontend to serve `/index.html` with
+/// app HTML (v1.44.2 regression: the API answered but `web-dist` was not
+/// resolvable and the embedded server replied 200 with its diagnostic
+/// page, so "API OK" was declared success).
+/// Retries for a few seconds: the frontend binds right after the API and
+/// a single attempt could hit the startup window.
+/// In DEV_MODE there is no embedded server to probe: returns `SkippedDev`
+/// to degrade to API-only instead of bricking the dev loop.
 pub fn verify_managed_frontend_index() -> Result<FrontendIndex, String> {
     verify_managed_frontend_index_at(
         std::env::var("DEV_MODE").as_deref() == Ok("true"),
@@ -734,10 +734,10 @@ fn verify_managed_frontend_index_at(dev_mode: bool, url: &str) -> Result<Fronten
     Err(last_err)
 }
 
-/// Un solo intento de GET /index.html exigiendo HTML de la app.
-/// `Ok` solo con HTTP 200 y cuerpo con `<html` (la página de diagnóstico
-/// del embebido —"BunDeck Frontend Server … Checked paths:"— también viaja
-/// con 200 pero sin etiqueta html, y un 404/500 es web rota igualmente).
+/// A single GET /index.html attempt requiring app HTML.
+/// `Ok` only with HTTP 200 and a body containing `<html` (the embedded
+/// server's diagnostic page —"BunDeck Frontend Server … Checked paths:"— also ships
+/// with 200 but no html tag, and a 404/500 is a broken web all the same).
 fn managed_frontend_index_with_agent(agent: &ureq::Agent, url: &str) -> Result<(), String> {
     let mut res = agent.get(url).call().map_err(|e| match e {
         ureq::Error::StatusCode(code) => format!("HTTP {code} en /index.html"),
@@ -759,12 +759,12 @@ fn managed_frontend_index_with_agent(agent: &ureq::Agent, url: &str) -> Result<(
     }
 }
 
-/// Última release publicada en GitHub. Requiere internet; timeout corto.
+/// Latest GitHub release. Needs internet; short timeout.
 #[derive(Debug, Clone, Default)]
 pub struct LatestRelease {
-    /// Tag tal cual lo publica GitHub ("v1.6.0").
+    /// Tag exactly as GitHub publishes it ("v1.6.0").
     pub tag: String,
-    /// URL de la página de la release para descarga manual.
+    /// Release page URL for manual download.
     pub url: String,
 }
 
@@ -776,7 +776,7 @@ pub fn latest_release() -> Option<LatestRelease> {
             .timeout_per_write(Some(Duration::from_millis(3500)))
             .build(),
     );
-    // La API de GitHub exige User-Agent.
+    // The GitHub API requires a User-Agent.
     let mut res = agent
         .get("https://api.github.com/repos/mikelgmh/BunDeck/releases/latest")
         .header("User-Agent", "bundeck-launcher")
@@ -794,7 +794,7 @@ pub fn latest_release() -> Option<LatestRelease> {
     })
 }
 
-/// Compara "1.5.0" con "v1.6.0": true si el tag es más nuevo.
+/// Compares "1.5.0" with "v1.6.0": true when the tag is newer.
 pub fn is_newer(installed: &str, latest_tag: &str) -> bool {
     fn parts(s: &str) -> Vec<u64> {
         s.trim()
@@ -816,11 +816,11 @@ pub fn is_newer(installed: &str, latest_tag: &str) -> bool {
     a < b
 }
 
-/// Logo a todo color para la cabecera del panel (PNG de bundeck).
-/// Gestionado: `versions/<activa>/web-dist`; instalado plano: `<exe>/web-dist`;
-/// dev: `<root>/web/public` o `<root>/web/dist`.
-/// Se prefiere el grande (`apple-touch-icon.png`) para que no se vea
-/// borroso en pantallas HiDPI. None si no se encuentra.
+/// Full-color logo for the panel header (bundeck PNG).
+/// Managed: `versions/<active>/web-dist`; flat installed: `<exe>/web-dist`;
+/// dev: `<root>/web/public` or `<root>/web/dist`.
+/// The large one (`apple-touch-icon.png`) is preferred so it does not
+/// look blurry on HiDPI screens. None when not found.
 pub fn logo_path() -> Option<std::path::PathBuf> {
     let mut dirs = Vec::new();
     if let Some(managed) = super::updater::resolve_web_dist() {
@@ -845,8 +845,8 @@ pub fn logo_path() -> Option<std::path::PathBuf> {
     }
     None
 }
-/// Puerto del servidorcito de control del host Electrobun
-/// (rutas __launcher/* en `src/bun/launcher-server.ts`). 127.0.0.1 solo.
+/// Port of the little Electrobun host control server
+/// (__launcher/* routes in `src/bun/launcher-server.ts`). 127.0.0.1 only.
 pub fn host_port() -> u16 {
     env_port("HOST_PORT", 3031)
 }
@@ -855,9 +855,9 @@ fn host_url(path: &str) -> String {
     format!("http://127.0.0.1:{}/__launcher/{path}", host_port())
 }
 
-/// ¿Hay host Electrobun escuchando? (GET /__launcher/ping, sin efectos).
-/// Solo se usa para NO duplicar su flujo dev de Spotify: con host vivo el
-/// host abre su propia ventana y el launcher no abre el navegador.
+/// Is an Electrobun host listening? (GET /__launcher/ping, no side effects).
+/// Only used to NOT duplicate its dev Spotify flow: with a live host the
+/// host opens its own window and the launcher does not open the browser.
 pub fn host_alive() -> bool {
     let agent: ureq::Agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
@@ -876,10 +876,10 @@ pub fn host_alive() -> bool {
         .unwrap_or(false)
 }
 
-/// login-request de Spotify pendiente (apertura bajo demanda desde cualquier
-/// dispositivo, incluido remoto por túnel): GET
-/// /api/v1/plugins/spotify/login-request. Devuelve el `requestedAt` si hay
-/// petición pendiente. Best-effort: None ante cualquier fallo.
+/// Pending Spotify login-request (on-demand opening from any device,
+/// remote via tunnel included): GET
+/// /api/v1/plugins/spotify/login-request. Returns `requestedAt` when a
+/// request is pending. Best-effort: None on any failure.
 pub fn spotify_login_pending() -> Option<String> {
     let url = format!(
         "http://127.0.0.1:{}/api/v1/plugins/spotify/login-request",
@@ -905,8 +905,8 @@ pub fn spotify_login_pending() -> Option<String> {
     }
 }
 
-/// Descarta el login-request de Spotify (DELETE .../login-request).
-/// Best-effort para el botón Descartar del aviso del panel.
+/// Discards the Spotify login-request (DELETE .../login-request).
+/// Best-effort for the panel notice's Dismiss button.
 pub fn spotify_dismiss_login() -> bool {
     let url = format!(
         "http://127.0.0.1:{}/api/v1/plugins/spotify/login-request",
@@ -922,13 +922,13 @@ pub fn spotify_dismiss_login() -> bool {
     agent.delete(&url).call().is_ok()
 }
 
-/// Ventana de login de Spotify controlada por la app.
+/// App-controlled Spotify login window.
 ///
-/// Lanza el helper `bundeck-spotify-auth[.exe]` (webview con sniffer que
-/// publica en `token-capture` y se cierra solo) junto al launcher/instalado.
-/// Devuelve true si se pudo lanzar. Si el helper no existe (instalación
-/// antigua sin él), recurre al navegador del sistema como último recurso
-/// (sin captura automática: el usuario pega el token a mano).
+/// Launches the `bundeck-spotify-auth[.exe]` helper (webview with sniffer
+/// publishing to `token-capture` and closing itself) next to the launcher/installed.
+/// Returns true when launched. If the helper does not exist (old
+/// install without it), falls back to the system browser as a last resort
+/// (no automatic capture: the user pastes the token by hand).
 pub fn open_spotify_auth_window() -> bool {
     if spawn_spotify_auth_helper() {
         return true;
@@ -936,8 +936,8 @@ pub fn open_spotify_auth_window() -> bool {
     open::that("https://open.spotify.com").is_ok()
 }
 
-/// Localiza el helper de login de Spotify: junto al exe actual (instalado o
-/// `target/{release,debug}` en dev). None si no está (instalación antigua).
+/// Locates the Spotify login helper: next to the current exe (installed or
+/// `target/{release,debug}` in dev). None when absent (old install).
 fn find_spotify_auth_helper() -> Option<std::path::PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     for name in ["bundeck-spotify-auth.exe", "bundeck-spotify-auth"] {
@@ -963,7 +963,7 @@ fn spotify_auth_command(helper: &std::path::Path, port: &str) -> std::process::C
     cmd
 }
 
-/// Lanza el helper detached (no bloquea el sondeo). True si se lanzó.
+/// Launches the helper detached (never blocks the probe). True when launched.
 fn spawn_spotify_auth_helper() -> bool {
     let helper = match find_spotify_auth_helper() {
         Some(h) => h,
@@ -976,8 +976,8 @@ fn spawn_spotify_auth_helper() -> bool {
     }
 }
 
-/// Daemon compilado: `versions/<activa>/` (gestionado) o plano junto al
-/// launcher (legacy, layout de installer.iss: todo en {app}).
+/// Compiled daemon: `versions/<active>/` (managed) or flat next to the
+/// launcher (legacy, installer.iss layout: everything in {app}).
 fn find_installed_daemon() -> Option<std::path::PathBuf> {
     if let Some(exe) = super::updater::resolve_daemon_exe() {
         return Some(exe);
@@ -1014,9 +1014,9 @@ fn find_project_root() -> Option<std::path::PathBuf> {
     find_project_root_by_exe().or_else(find_project_root_by_cwd)
 }
 
-/// Repo por ruta del exe (dev: el exe vive en
-/// `<repo>/launcher/target/...`). Vale en prod y en dev: un launcher
-/// instalado nunca está bajo un checkout, así que no hay falso positivo.
+/// Repo from the exe path (dev: the exe lives in
+/// `<repo>/launcher/target/...`). Works in prod and dev: an installed
+/// launcher is never under a checkout, so no false positives.
 fn find_project_root_by_exe() -> Option<std::path::PathBuf> {
     let mut dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     for _ in 0..6 {
@@ -1032,14 +1032,14 @@ fn find_project_root_by_exe() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Repo por cwd. SOLO dev (DEV_MODE=true): el cwd se hereda (terminal,
-/// helper del updater, etc.) y en producción apuntaría al repo del
-/// desarrollador aunque el launcher sea el instalado.
+/// Repo from cwd. DEV ONLY (DEV_MODE=true): cwd is inherited (terminal,
+/// updater helper, etc.) and in production would point at the developer's repo
+/// even when the launcher is the installed one.
 fn find_project_root_by_cwd() -> Option<std::path::PathBuf> {
     if std::env::var("DEV_MODE").as_deref() != Ok("true") {
         return None;
     }
-    // Fallback dev: cwd
+    // Dev fallback: cwd
     let cwd = std::env::current_dir().ok()?;
     if cwd.join("daemon").join("src").join("server.ts").exists() {
         return Some(cwd);
@@ -1047,9 +1047,9 @@ fn find_project_root_by_cwd() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Raíz dev utilizable para spawnear `bun run daemon/src/server.ts`:
-/// exige DEV_MODE=true o exe de dev. En producción devuelve None aunque
-/// el cwd caiga dentro del repo (ver nota en `ensure_daemon_spawned`).
+/// Usable dev root for spawning `bun run daemon/src/server.ts`:
+/// requires DEV_MODE=true or a dev exe. In production returns None even when
+/// the cwd falls inside the repo (see note in `ensure_daemon_spawned`).
 fn find_dev_root() -> Option<std::path::PathBuf> {
     if std::env::var("DEV_MODE").as_deref() == Ok("true") {
         return find_project_root();
@@ -1172,8 +1172,8 @@ mod tests {
         malformed_worker.join().expect("fake daemon completed");
     }
 
-    /// Sirve UNA petición HTTP con el estado/cuerpo dados (para la sonda de
-    /// `/index.html`: se prueba el intento único, sin los reintentos).
+    /// Serves ONE HTTP request with the given status/body (for the
+    /// `/index.html` probe: tests the single attempt, without retries).
     fn serve_frontend_once(
         status: &str,
         content_type: &str,
@@ -1197,7 +1197,7 @@ mod tests {
     #[test]
     fn embebido_sirve_index_exige_html_de_app() {
         let agent = test_agent(Duration::from_secs(2));
-        // App real (Astro): 200 + etiqueta html → Ok (también en mayúsculas).
+        // Real app (Astro): 200 + html tag → Ok (uppercase too).
         for body in [
             "<!DOCTYPE html><html lang=\"es\"><head></head><body>hola</body></html>",
             "<HTML><BODY>mayúsculas</BODY></HTML>",
@@ -1209,8 +1209,8 @@ mod tests {
             );
             worker.join().expect("fake frontend completed");
         }
-        // Regresión v1.44.2: web-dist irresoluble → el embebido responde 200
-        // con su página de diagnóstico (ver daemon/src/server.ts), no la app.
+        // v1.44.2 regression: unresolvable web-dist → the embedded server replies 200
+        // with its diagnostic page (see daemon/src/server.ts), not the app.
         let (url, worker) = serve_frontend_once(
             "200 OK",
             "text/html",
@@ -1219,13 +1219,13 @@ mod tests {
         let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
         assert!(err.contains("diagnóstico"), "mensaje útil: {err}");
         worker.join().expect("fake frontend completed");
-        // 200 con contenido no-HTML (p. ej. JSON) también es web rota.
+        // 200 with non-HTML content (e.g. JSON) is a broken web too.
         let (url, worker) =
             serve_frontend_once("200 OK", "application/json", r#"{"ok":true}"#);
         let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
         assert!(err.contains("sin HTML"), "mensaje útil: {err}");
         worker.join().expect("fake frontend completed");
-        // 404/500 del embebido: roto, con el código en el mensaje.
+        // Embedded 404/500: broken, with the code in the message.
         for status in ["404 Not Found", "500 Internal Server Error"] {
             let (url, worker) = serve_frontend_once(status, "text/html", "nope");
             let err = managed_frontend_index_with_agent(&agent, &url).unwrap_err();
@@ -1236,14 +1236,14 @@ mod tests {
 
     #[test]
     fn verificacion_degrada_en_dev_y_falla_sin_frontend() {
-        // DEV_MODE: sin tocar red, degradación inmediata a solo-API.
+        // DEV_MODE: no network touched, immediate degrade to API-only.
         assert_eq!(
             verify_managed_frontend_index_at(true, "http://127.0.0.1:9/index.html"),
             Ok(FrontendIndex::SkippedDev)
         );
-        // Puerto cerrado (nada bindeado): tras los reintentos es error. En
-        // prod el mismo proceso sirve API y embebido, así que "API OK +
-        // embebido caído" es web rota, no "no verificable".
+        // Closed port (nothing bound): after the retries it is an error. In
+        // prod the same process serves API and embedded, so "API OK +
+        // embedded down" is a broken web, not "unverifiable".
         let err = verify_managed_frontend_index_at(
             false,
             &format!("http://127.0.0.1:{}/index.html", pick_free_port()),
@@ -1257,13 +1257,13 @@ mod tests {
         let _lock = lock_port_env();
         let front = pick_free_port();
         let _env = PortEnvGuard::set(pick_free_port(), pick_free_port(), front);
-        // Sin DEV_MODE hay embebido que verificar: la sonda real lee
-        // FRONTEND_PORT del entorno (patrón save/remove/restore como en
+        // Without DEV_MODE there is an embedded server to verify: the real probe reads
+        // FRONTEND_PORT from the environment (save/remove/restore pattern as in
         // `dev_fallback_por_cwd_no_activo_sin_dev_mode`).
         let prev_dev = std::env::var("DEV_MODE").ok();
         std::env::remove_var("DEV_MODE");
-        // El falso embebido sirve UNA petición: bindeado antes de sondear,
-        // el primer intento ya conecta (sin reintentos).
+        // The fake embedded server serves ONE request: bound before probing,
+        // so the first attempt connects already (no retries).
         let listener =
             std::net::TcpListener::bind(("127.0.0.1", front)).expect("bind fake frontend");
         let worker = std::thread::spawn(move || {
@@ -1297,8 +1297,8 @@ mod tests {
         worker.join().expect("fake daemon completed");
     }
 
-    /// El flag del apply nace apagado: el monitor solo pausa spawns mientras
-    /// un apply real lo levanta (ver finish_apply en main.rs).
+    /// The apply flag starts off: the monitor only pauses spawns while
+    /// a real apply raises it (see finish_apply in main.rs).
     #[test]
     fn update_flag_is_off_by_default() {
         use std::sync::atomic::Ordering;
@@ -1306,17 +1306,17 @@ mod tests {
     }
 
     #[test]
-    fn mismatch_solo_con_versiones_distintas_conocidas() {        // Zombie viejo/ajeno: respawn.
+    fn mismatch_solo_con_versiones_distintas_conocidas() {        // Stale/foreign zombie: respawn.
         assert!(daemon_needs_respawn_for_mismatch(
             Some("1.31.0"),
             Some("1.30.0")
         ));
-        // Al día: no tocar.
+        // Up to date: hands off.
         assert!(!daemon_needs_respawn_for_mismatch(
             Some("1.31.0"),
             Some("1.31.0")
         ));
-        // API caída o instalación legacy sin activa: arranque normal, no mismatch.
+        // API down or legacy install with no active version: normal startup, no mismatch.
         assert!(!daemon_needs_respawn_for_mismatch(
             Some("1.31.0"),
             None
@@ -1327,16 +1327,16 @@ mod tests {
 
     #[test]
     fn gate_frena_respawns_tras_n_rachas_y_pide_reinstalar() {
-        // Racha 0..MAX: se permite respawnear (el zombie puede ser
-        // transitorio: apply a medias, shutdown diferido…).
+        // Streak 0..MAX: respawn allowed (the zombie may be
+        // transient: a half-done apply, a deferred shutdown…).
         assert!(mismatch_respawn_allowed(0));
         assert!(mismatch_respawn_allowed(1));
         assert!(mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS - 1));
-        // Al llegar al tope: basta de respawnear en silencio.
+        // At the cap: stop respawning silently.
         assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS));
         assert!(!mismatch_respawn_allowed(MAX_MISMATCH_RESPAWNS + 10));
-        // El mensaje es localizado (issue #3): solo se exige que lleve
-        // current/active más la frase del idioma efectivo o de ambos.
+        // The message is localized (issue #3): it only must carry
+        // current/active plus the effective-language (or both) wording.
         let msg = stale_binary_message("1.33.0", "1.30.0");
         assert!(msg.contains("1.33.0"), "activa: {msg}");
         assert!(msg.contains("1.30.0"), "en uso: {msg}");
@@ -1344,7 +1344,7 @@ mod tests {
             msg.contains("active.json"),
             "menciona active.json: {msg}"
         );
-        // Paridad EN/ES de la plantilla.
+        // EN/ES parity of the template.
         let en = crate::strings::get_in(crate::strings::Lang::En, "log.stale_binary");
         let es = crate::strings::get_in(crate::strings::Lang::Es, "log.stale_binary");
         assert!(en.contains("active.json") && es.contains("active.json"));
@@ -1352,23 +1352,23 @@ mod tests {
 
     #[test]
     fn fail_loud_gate_y_apertura_del_panel() {
-        // Sin mismatch el gate nunca está activo y el panel puede abrirse
-        // (incluido legacy sin activa que juzgar).
+        // Without a mismatch the gate is never active and the panel may open
+        // (including legacy with no active version to judge).
         assert!(!stale_gate_active(0));
         assert!(!stale_gate_active(MAX_MISMATCH_RESPAWNS - 1));
         assert!(stale_gate_active(MAX_MISMATCH_RESPAWNS));
         assert!(stale_gate_active(MAX_MISMATCH_RESPAWNS + 10));
 
-        // Panel: solo con versiones convergentes.
+        // Panel: only with converging versions.
         assert!(dashboard_open_allowed(Some("1.33.0"), Some("1.33.0")));
         assert!(dashboard_open_allowed(None, Some("1.30.0")));
         assert!(dashboard_open_allowed(Some("1.33.0"), None));
         assert!(dashboard_open_allowed(None, None));
-        // Mismatch = API rancia: no abrir ni servir como conectada.
+        // Mismatch = stale API: neither open nor serve as connected.
         assert!(!dashboard_open_allowed(Some("1.33.0"), Some("1.30.0")));
 
-        // El error de estado es localizado (issue #3): lleva el contexto
-        // del gate más las versiones.
+        // The status error is localized (issue #3): it carries the gate
+        // context plus the versions.
         let err = stale_status_error("1.33.0", "1.30.0");
         assert!(err.contains("1.33.0"), "activa: {err}");
         assert!(err.contains("1.30.0"), "en uso: {err}");
@@ -1376,8 +1376,8 @@ mod tests {
 
     #[test]
     fn dashboard_solo_se_abre_con_api_y_frontend_ok() {
-        // Anti-zombie: sin API Ok no se abre el navegador (nada de URL ciega
-        // a localhost:3002 que deje "navegador abierto pero desconectado").
+        // Anti-zombie: without API Ok the browser never opens (no blind URL
+        // to localhost:3002 leaving a "browser open but disconnected" state).
         assert!(!dashboard_ready_to_open(false, false, false));
         assert!(!dashboard_ready_to_open(true, false, false));
         assert!(!dashboard_ready_to_open(false, true, false));
@@ -1385,9 +1385,9 @@ mod tests {
         assert!(dashboard_ready_to_open(true, true, true));
     }
 
-    /// El fallback por cwd nunca debe colar el repo del desarrollador en
-    /// producción: con DEV_MODE desactivado devuelve None siempre, y el
-    /// cwd del runner (launcher/) tampoco es un checkout con daemon.
+    /// The cwd fallback must never sneak the developer's repo into
+    /// production: with DEV_MODE off it always returns None, and the
+    /// runner's cwd (launcher/) is not a daemon checkout either.
     #[test]
     fn dev_fallback_por_cwd_no_activo_sin_dev_mode() {
         let prev = std::env::var("DEV_MODE").ok();
@@ -1429,9 +1429,9 @@ mod tests {
         saved: Vec<(&'static str, Option<String>)>,
     }
 
-    /// Los tests que tocan PORT/WS_PORT/FRONTEND_PORT comparten el env del
-    /// proceso y corren en hilos paralelos: sin este candado se pisan los
-    /// puertos y `stack_down` ve el stack del otro test (caído).
+    /// Tests touching PORT/WS_PORT/FRONTEND_PORT share the process env
+    /// and run on parallel threads: without this lock they stomp each
+    /// other's ports and `stack_down` sees the other test's stack (down).
     static PORT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn lock_port_env() -> std::sync::MutexGuard<'static, ()> {
@@ -1446,8 +1446,8 @@ mod tests {
                 .iter()
                 .map(|k| (*k, std::env::var(k).ok()))
                 .collect();
-            // Estos tests son los únicos que tocan estos envs y restauran
-            // al salir (aun con panic, vía Drop).
+            // These tests are the only ones touching these envs and they restore
+            // them on exit (even on panic, via Drop).
             std::env::set_var("PORT", api.to_string());
             std::env::set_var("WS_PORT", ws.to_string());
             std::env::set_var("FRONTEND_PORT", front.to_string());
@@ -1466,18 +1466,18 @@ mod tests {
         }
     }
 
-    /// La sonda de frontend siempre prueba :4321 primero (Astro dev). Si hay
-    /// un dev-stack levantado, estos tests se saltan: no pueden aislarse.
+    /// The frontend probe always tries :4321 first (dev Astro). When a
+    /// dev-stack is up, these tests are skipped: they cannot be isolated.
     fn dev_frontend_busy() -> bool {
         let addr: SocketAddr = "127.0.0.1:4321".parse().expect("loopback 4321");
         TcpStream::connect_timeout(&addr, Duration::from_millis(100)).is_ok()
     }
 
-    /// Espera a que los 3 puertos acepten conexiones (los hilos del stack
-    /// falso bindean de forma asíncrona: sin esto el primer snapshot puede
-    /// sondear antes del bind y ver "caído" — flake visto en Windows CI).
-    /// Manda un GET mínimo para no atascar al servidor falso en su
-    /// read-timeout de 500ms.
+    /// Waits until all 3 ports accept connections (the fake-stack threads
+    /// bind asynchronously: without this the first snapshot may probe
+    /// before the bind and see "down" — flake seen on Windows CI).
+    /// Sends a minimal GET so the fake server does not hang in its
+    /// 500ms read timeout.
     fn wait_for_ports(api: u16, ws: u16, front: u16) {
         use std::io::{Read, Write};
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -1499,9 +1499,9 @@ mod tests {
         }
     }
 
-    /// Sirve "stack levantado" en los 3 puertos durante `serve_for`: HTTP 200
-    /// mínimo en API y frontend, TCP abierto en WS. Al expirar, los hilos
-    /// sueltan los listeners y el stack cae solo (sin señalización).
+    /// Serves "stack up" on all 3 ports for `serve_for`: minimal HTTP 200
+    /// on API and frontend, open TCP on WS. On expiry the threads drop
+    /// the listeners and the stack falls by itself (no signalling).
     fn serve_fake_stack(
         api: u16,
         ws: u16,
@@ -1523,9 +1523,9 @@ mod tests {
                             if http {
                                 use std::io::{Read, Write};
                                 let mut stream = stream;
-                                // Leer hasta fin de cabeceras: responder tras
-                                // una sola lectura corta la petición a medias
-                                // y el cliente ve RST (fallo visto en Windows).
+                                // Read to the end of the headers: replying after
+                                // a single short read cuts the request in half
+                                // and the client sees RST (failure seen on Windows).
                                 let _ = stream.set_read_timeout(Some(
                                     Duration::from_millis(1500),
                                 ));
@@ -1549,7 +1549,7 @@ mod tests {
                                     b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
                                 );
                             }
-                            // WS: basta con aceptar; el connect ya es Ok.
+                            // WS: accepting is enough; the connect is already Ok.
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                             std::thread::sleep(Duration::from_millis(20));
@@ -1557,7 +1557,7 @@ mod tests {
                         Err(_) => break,
                     }
                 }
-                // Al salir se suelta el listener: el puerto queda caído.
+                // On exit the listener is dropped: the port goes down.
             })
         }
         vec![
@@ -1588,13 +1588,13 @@ mod tests {
         let (api, ws, front) = (pick_free_port(), pick_free_port(), pick_free_port());
         let _env = PortEnvGuard::set(api, ws, front);
         let workers = serve_fake_stack(api, ws, front, Duration::from_secs(3));
-        // Los hilos bindean de forma asíncrona: esperar a que acepten antes
-        // de afirmar que el stack está levantado (flake en Windows CI).
+        // Threads bind asynchronously: wait until they accept before
+        // asserting the stack is up (flake on Windows CI).
         wait_for_ports(api, ws, front);
-        // El stack falso responde: no está caído.
+        // The fake stack answers: it is not down.
         assert!(!stack_down());
-        // Al expirar el serveo los puertos caen: wait_for_stack_down vuelve
-        // solo (y rápido tras la caída, no tras 20s de timeout).
+        // When serving expires the ports fall: wait_for_stack_down returns
+        // by itself (and fast after the fall, not after a 20s timeout).
         let start = std::time::Instant::now();
         wait_for_stack_down();
         assert!(start.elapsed() < Duration::from_secs(20));
@@ -1604,25 +1604,25 @@ mod tests {
         }
     }
 
-    /// El gate del apply solo mira puertos gestionados (API + WS + embebido)
-    /// y nunca `:4321`: un Astro dev ajeno no debe bloquear la actualización.
-    /// A diferencia de `stack_down`, este test no necesita saltarse cuando
-    /// hay dev-stack en :4321 (no se sondea ese puerto).
+    /// The apply gate only looks at managed ports (API + WS + embedded)
+    /// and never `:4321`: a foreign dev Astro must not block the update.
+    /// Unlike `stack_down`, this test needs no skip when a dev-stack is
+    /// up on :4321 (that port is never probed).
     #[test]
     fn daemon_stack_down_tracks_managed_ports_only() {
         let _lock = lock_port_env();
         let (api, ws, front) = (pick_free_port(), pick_free_port(), pick_free_port());
         let _env = PortEnvGuard::set(api, ws, front);
-        // Nada escuchando en los puertos gestionados: caído.
+        // Nothing listening on the managed ports: down.
         assert!(daemon_stack_down());
         let workers = serve_fake_stack(api, ws, front, Duration::from_secs(3));
         wait_for_ports(api, ws, front);
-        // Los tres puertos gestionados responden: levantado.
+        // All three managed ports answer: up.
         assert!(!daemon_stack_down());
         for w in workers {
             w.join().expect("fake stack thread finished");
         }
-        // Al expirar el serveo caen: de nuevo caído.
+        // When serving expires they fall: down again.
         assert!(daemon_stack_down());
     }
 }

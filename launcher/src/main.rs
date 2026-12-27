@@ -1,19 +1,19 @@
-//! BunDeck launcher — tray ligero headless (sin ventana GPUI).
+//! BunDeck launcher — lightweight headless tray (no GPUI window).
 //!
-//! Responsabilidades del proceso:
-//! - Asegurar que el daemon gestionado está corriendo (spawn si hace falta).
-//! - Icono de bandeja en Windows (`tray.rs`): abrir el panel web en el
-//!   navegador, iniciar/detener/reiniciar el daemon, buscar actualizaciones
-//!   y salir. Sin ventana propia: el panel visual vive en la web.
-//! - Autostart del SO según los settings del daemon (`autostart.rs`).
-//!   La web (`SettingsDialog` → `system.autostart` / `system.start_minimized`)
-//!   es el interruptor; aquí solo se aplica al SO. Sin esa sincronización el
-//!   "iniciar con el sistema" del front no haría nada.
-//! - Hotkeys globales (`shortcuts.rs`), login de Spotify bajo demanda y
-//!   auto-update gestionado (`updater.rs` + `bundeck-updater`).
+//! Process responsibilities:
+//! - Ensure the managed daemon is running (spawn when needed).
+//! - Tray icon on Windows (`tray.rs`): open the web panel in the
+//!   browser, start/stop/restart the daemon, check for updates
+//!   and quit. No window of its own: the visual panel lives on the web.
+//! - OS autostart per the daemon settings (`autostart.rs`).
+//!   The web app (`SettingsDialog` → `system.autostart` / `system.start_minimized`)
+//!   is the switch; here it is only applied to the OS. Without that sync the
+//!   front's "start with the system" would do nothing.
+//! - Global hotkeys (`shortcuts.rs`), on-demand Spotify login and
+//!   managed auto-update (`updater.rs` + `bundeck-updater`).
 //!
-//! Sin rastro de terminal en release (`windows_subsystem = "windows"`;
-//! en dev se conserva la consola para los logs).
+//! No terminal trace in release (`windows_subsystem = "windows"`;
+//! in dev the console is kept for the logs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
@@ -32,21 +32,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Petición de actualización del front (la escribe el daemon).
-/// El tray la consume y la borra: `{"action":"check"|"download"|"apply","version":"1.2.3"}`.
+/// Update request from the front (written by the daemon).
+/// The tray consumes and deletes it: `{"action":"check"|"download"|"apply","version":"1.2.3"}`.
 const UPDATE_REQUEST_FILE: &str = "update-request.json";
-/// Estado de actualización para el front (lo escribe el tray, lo lee el daemon).
+/// Update status for the front (written by the tray, read by the daemon).
 const UPDATE_STATUS_FILE: &str = "update-status.json";
 
-/// El front pidió un chequeo de updates (tray o `update-request.json`).
+/// The front asked for an update check (tray or `update-request.json`).
 static CHECK_REQUESTED: AtomicBool = AtomicBool::new(false);
-/// El daemon debe seguir en marcha (false tras "Detener" del tray).
+/// The daemon must stay up (false after the tray's "Detener").
 static EXPECT_RUNNING: AtomicBool = AtomicBool::new(true);
-/// Notificador de globos del tray para el hilo de fondo (se fija al arrancar
-/// el tray; sin HWND los globos son no-op).
+/// Tray-balloon notifier for the background thread (set at tray startup;
+/// without an HWND balloons are no-ops).
 static NOTIFIER: OnceLock<tray::TrayNotifier> = OnceLock::new();
 
-/// Globo del tray si hay notificador (best-effort, nunca falla el bucle).
+/// Tray balloon when a notifier exists (best-effort, never fails the loop).
 fn notify_balloon(manual: bool, ev: &update_notify::UpdateNotice) {
     let Some((title, body)) = update_notify::balloon_for(manual, ev) else {
         return;
@@ -66,14 +66,14 @@ fn launcher_version() -> Option<String> {
         .map(str::to_string)
 }
 
-/// ¿Pide el usuario la versión y salir? (`--version` / `-V`).
-/// Lo usa el gate fail-fast de CI igual que `bundeck-daemon --version`:
-/// un binario que mienta sobre su versión no debe publicarse.
+/// Is the user asking for the version and exit? (`--version` / `-V`).
+/// The CI fail-fast gate uses it just like `bundeck-daemon --version`:
+/// a binary lying about its version must not be published.
 pub fn is_version_flag(args: &[String]) -> bool {
     args.iter().skip(1).any(|a| a == "--version" || a == "-V")
 }
 
-/// Línea `--version`: versión horneada (build.rs) o "dev".
+/// `--version` line: baked-in version (build.rs) or "dev".
 pub fn launcher_version_line() -> String {
     match launcher_version() {
         Some(v) => format!("bundeck-launcher {v}"),
@@ -81,8 +81,8 @@ pub fn launcher_version_line() -> String {
     }
 }
 
-/// Log persistente: en release no hay consola y el log en memoria se pierde
-/// cuando el launcher es reemplazado por el self-update.
+/// Persistent log: in release there is no console and the in-memory log is lost
+/// when the launcher is replaced by the self-update.
 fn persist_update_log(message: &str) {
     let path = updater::user_data_dir().join("launcher-update.log");
     if let Some(parent) = path.parent() {
@@ -97,17 +97,17 @@ fn persist_update_log(message: &str) {
     }
 }
 
-/// ¿Hay que descargar/aplicar `latest` teniendo `active.json` en `active`?
-/// Falso si ya es la activa aunque el daemon responda con otra versión: en
-/// ese caso el daemon es viejo o ajeno (p. ej. de desarrollo ocupando los
-/// puertos) y hay que re-spawnearlo, no re-aplicar (evita el bucle
-/// aplicar -> salir -> aplicar donde el panel se abría y se cerraba solo).
+/// Must `latest` be downloaded/applied when `active.json` already holds `active`?
+/// False when it already is the active one, even if the daemon answers another version: then
+/// the daemon is stale or foreign (e.g. a dev one holding the
+/// ports) and it must be respawned, not re-applied (avoids the
+/// apply -> exit -> apply loop where the panel opened and closed by itself).
 fn update_apply_needed(active: Option<&str>, latest: &str) -> bool {
     active != Some(latest)
 }
 
-/// ¿Hay que reiniciar el daemon gestionado porque no coincide con la
-/// versión ya activa?
+/// Must the managed daemon restart because it does not match the
+/// already-active version?
 fn daemon_restart_needed(
     active: Option<&str>,
     latest: &str,
@@ -125,8 +125,8 @@ fn oldest_component_version(daemon: &str) -> String {
     }
 }
 
-/// Estado resumido para el front (vía daemon `GET /api/v1/update/status`).
-/// Best-effort: nunca debe fallar el bucle principal por esto.
+/// Summarized status for the front (via daemon `GET /api/v1/update/status`).
+/// Best-effort: must never fail the main loop over this.
 fn write_update_status(status: &serde_json::Value) {
     let root = updater::install_root();
     let tmp = root.join(format!("{UPDATE_STATUS_FILE}.tmp"));
@@ -139,7 +139,7 @@ fn write_update_status(status: &serde_json::Value) {
     }
 }
 
-/// Petición del front escrita por el daemon. Se consume (borra) al leerla.
+/// Front request written by the daemon. Consumed (deleted) when read.
 fn take_update_request() -> Option<serde_json::Value> {
     let path = updater::install_root().join(UPDATE_REQUEST_FILE);
     let raw = std::fs::read_to_string(&path).ok()?;
@@ -147,16 +147,16 @@ fn take_update_request() -> Option<serde_json::Value> {
     serde_json::from_str(&raw).ok()
 }
 
-/// Actualización íntegra descargada, pendiente de instalar al reiniciar.
+/// Whole update downloaded, pending install on restart.
 fn pending_complete_version() -> Option<String> {
     let pending = updater::pending_update_version()?;
     let root = updater::install_root();
     updater::staged_update_is_complete(&root, &pending).then_some(pending)
 }
 
-/// ¿Hay un update a medias o un self-update en curso?
-/// Mientras sea true, una segunda instancia debe salir en silencio en vez de
-/// ofrecer "cerrar y arrancar" (mataría al recién relanzado por el helper).
+/// Is an update half-done or a self-update under way?
+/// While true, a second instance must exit silently instead of
+/// offering "close and start" (it would kill the one just relaunched by the helper).
 fn update_in_progress_suspected() -> bool {
     let root = updater::install_root();
     if updater::self_update_in_progress(&root) {
@@ -165,8 +165,8 @@ fn update_in_progress_suspected() -> bool {
     pending_complete_version().is_some()
 }
 
-/// ¿El PID parece el launcher (no un PID reutilizado)? Comprueba la línea de
-/// comandos: debe mencionar bundeck-launcher.
+/// Does the PID look like the launcher (not a reused PID)? Checks the
+/// command line: it must mention bundeck-launcher.
 #[cfg(windows)]
 fn is_launcher_process(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
@@ -186,8 +186,8 @@ fn is_launcher_process(pid: u32) -> bool {
 #[cfg(windows)]
 fn terminate_process(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
-    // Sin /T a propósito: /T mataría también al daemon recién actualizado
-    // (el flujo Restart del update lo quiere conservar).
+    // No /T on purpose: /T would also kill the just-updated daemon
+    // (the update flow's Restart wants to keep it).
     std::process::Command::new("taskkill")
         .args(["/PID".to_string(), pid.to_string(), "/F".to_string()])
         .creation_flags(0x08000000)
@@ -196,10 +196,10 @@ fn terminate_process(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Reemplazo explícito (`--replace`): cierra la instancia anterior y sigue.
-/// Es la única vía que mata a otra instancia, y nunca la usa el arranque
-/// normal (ver `acquire_single_instance_headless`): así desaparece el bucle
-/// "ya ejecutándose → Sí → vuelve a salir".
+/// Explicit replacement (`--replace`): closes the previous instance and continues.
+/// The only path that kills another instance, and normal startup never uses it
+/// (see `acquire_single_instance_headless`): that kills the
+/// "already running → Yes → exits again" loop.
 #[cfg(windows)]
 fn explicit_replace_previous() {
     match instance::InstanceLock::acquire() {
@@ -231,15 +231,15 @@ fn explicit_replace_previous() {
     }
 }
 
-/// Adquiere la instancia única SIN diálogos y SIN matar a nadie.
+/// Acquires the single instance WITHOUT dialogs and WITHOUT killing anyone.
 ///
-/// - Lock libre → `Some` (somos los dueños).
-/// - Lock ocupado + update en curso → `None` (salir en silencio: el helper
-///   del self-update acaba de relanzar y matarlo rompería la actualización).
-/// - Lock ocupado + dueño vivo → `None` (la anterior sigue mandando; el
-///   llamador abre el navegador si fue arranque manual y sale).
-/// - Metadata stale (PID muerto) → espera breve y reintenta; si se libera,
-///   `Some`, si no, `None` (nunca taskkill a ciegas).
+/// - Free lock → `Some` (we own it).
+/// - Held lock + update under way → `None` (exit silently: the self-update
+///   helper just relaunched and killing it would break the update).
+/// - Held lock + live owner → `None` (the previous one still rules; the
+///   caller opens the browser on manual startup and exits).
+/// - Stale metadata (dead PID) → brief wait and retry; when freed,
+///   `Some`, otherwise `None` (never blind taskkill).
 fn acquire_single_instance_headless() -> Option<instance::InstanceLock> {
     match instance::InstanceLock::acquire() {
         Ok(lock) if lock.is_owner() => Some(lock),
@@ -251,8 +251,8 @@ fn acquire_single_instance_headless() -> Option<instance::InstanceLock> {
             }
             if let Some(existing) = lock.existing_instance() {
                 if !instance::is_process_alive(existing.pid) {
-                    // Stale: el dueño murió sin liberar. Espera a que el SO
-                    // libere el mutex y reintenta, sin matar nada.
+                    // Stale: the owner died without releasing. Wait for the OS to
+                    // free the mutex and retry, killing nothing.
                     drop(lock);
                     for _ in 0..30 {
                         std::thread::sleep(Duration::from_millis(200));
@@ -281,20 +281,20 @@ fn acquire_single_instance_headless() -> Option<instance::InstanceLock> {
     }
 }
 
-/// Decisión pura (testeable): ¿debe la segunda instancia abrir el navegador?
-/// Nunca: abrir una URL huérfana contra un daemon que no es el nuestro deja
-/// el "navegador abierto pero desconectado". La instancia dueña ya gestiona
-/// el panel; la segunda sale en silencio (enfocar la existente sería ideal,
-/// pero abrir URL ciega está prohibido).
+/// Pure decision (testable): should the second instance open the browser?
+/// Never: opening an orphan URL against a daemon that is not ours leaves
+/// a "browser open but disconnected" state. The owning instance already manages
+/// the panel; the second exits silently (focusing the existing one would be ideal,
+/// but opening a blind URL is forbidden).
 pub fn second_instance_should_open_browser(_minimized: bool) -> bool {
     false
 }
 
-/// Abre el panel web (best-effort), pero NUNCA a ciegas y NUNCA contra una
-/// API rancia: si la versión en uso difiere de `active.json` (zombie o exe
-/// sin reemplazar), no se abre el navegador; se registra el motivo en
-/// `launcher-update.log` y se expone en `update-status.json` (el front lo
-/// enseña vía `/api/v1/update/status` en vez de declararse "conectado").
+/// Opens the web panel (best-effort), but NEVER blind and NEVER against a
+/// stale API: when the running version differs from `active.json` (zombie or
+/// unreplaced exe), the browser does not open; the reason is logged to
+/// `launcher-update.log` and exposed in `update-status.json` (the front shows
+/// it via `/api/v1/update/status` instead of declaring itself "connected").
 fn open_dashboard() {
     let expected = monitor::expected_daemon_version();
     let installed = monitor::installed_version();
@@ -333,11 +333,11 @@ fn open_dashboard() {
     }
 }
 
-/// URL del panel a abrir. En producción es SIEMPRE el embebido del daemon
-/// gestionado: un Astro de desarrollo en :4321 no debe secuestrar la
-/// apertura (al usuario le mostraba la UI dev apuntando a un daemon ajeno).
-/// Solo en DEV_MODE se prefiere :4321; si el embebido está caído pero hay
-/// Astro vivo, se abre este como fallback.
+/// Panel URL to open. In production it is ALWAYS the managed daemon's
+/// embedded one: a dev Astro on :4321 must not hijack the opening
+/// (it showed the user the dev UI pointing at a foreign daemon).
+/// Only in DEV_MODE is :4321 preferred; if the embedded server is down but
+/// Astro is up, open it as fallback.
 fn dashboard_url_for_open() -> String {
     let snap = monitor::snapshot(false);
     if autostart::dev_mode() {
@@ -354,18 +354,18 @@ fn dashboard_url_for_open() -> String {
     embedded
 }
 
-/// Resultado del chequeo, para avisar por el tray (lo decide `update_notify`).
+/// Check result, for notifying via the tray (decided by `update_notify`).
 enum CheckOutcome {
-    /// Hay algo nuevo que descargar (o ya staged pendiente de aplicar).
+    /// Something new to download (or already staged pending apply).
     Available(updater::UpdateCheck),
-    /// Sin nada nuevo (incluido "ya activa pero el daemon era otro").
+    /// Nothing new (including "already active but the daemon was another one").
     UpToDate { current: String },
-    /// No se pudo comprobar (típico: sin red o daemon sin versión).
+    /// Could not check (typical: no network or a versionless daemon).
     Failed,
 }
 
-/// Chequeo de updates contra el manifiesto oficial. Devuelve el chequeo si
-/// hay algo nuevo que descargar (o ya staged pendiente de aplicar).
+/// Update check against the official manifest. Returns the check when
+/// there is something new to download (or already staged pending apply).
 fn run_update_check() -> CheckOutcome {
     if !auto_updates_enabled() {
         return CheckOutcome::Failed;
@@ -387,8 +387,8 @@ fn run_update_check() -> CheckOutcome {
             let root = updater::install_root();
             let active = updater::active_version(&root);
             if !update_apply_needed(active.as_deref(), check.latest.as_str()) {
-                // Ya activa: si el daemon responde otra versión, es viejo o
-                // ajeno → re-spawnear el gestionado, no re-aplicar.
+                // Already active: when the daemon answers another version it is stale or
+                // foreign → respawn the managed one, do not re-apply.
                 if daemon_restart_needed(
                     active.as_deref(),
                     check.latest.as_str(),
@@ -418,12 +418,12 @@ fn run_update_check() -> CheckOutcome {
     }
 }
 
-/// Descarga + verifica + deja staged. Actualiza `update-status.json` para el front.
-/// Devuelve true si la versión quedó staged y completa.
+/// Downloads + verifies + stages. Updates `update-status.json` for the front.
+/// Returns true when the version ended up staged and complete.
 fn run_update_download(check: &updater::UpdateCheck) -> bool {
     use std::sync::{Arc, Mutex};
     let progress = Arc::new(Mutex::new(updater::UpdateProgress::default()));
-    // Bomba de progreso para el front: vuelca el estado a disco cada 500ms.
+    // Progress pump for the front: dumps the status to disk every 500ms.
     let pump = progress.clone();
     let latest = check.latest.clone();
     let pump_handle = std::thread::spawn(move || loop {
@@ -469,9 +469,9 @@ fn run_update_download(check: &updater::UpdateCheck) -> bool {
     }
 }
 
-/// Aplica una versión staged: backup, shutdown, activar, health-check,
-/// rollback si falla. Si el launcher cambió, hace handoff al helper y sale
-/// del proceso (el helper relanza ya actualizado).
+/// Applies a staged version: backup, shutdown, activate, health-check,
+/// rollback on failure. When the launcher changed, hand off to the helper and exit
+/// the process (the helper relaunches already updated).
 fn run_update_apply(version: &str) {
     monitor::UPDATE_IN_PROGRESS.store(true, Ordering::SeqCst);
     let mut lines: Vec<String> = Vec::new();
@@ -494,7 +494,7 @@ fn run_update_apply(version: &str) {
             }));
             updater::clear_pending_update(&root, version);
             if updater::staged_has_launcher(&root, version) {
-                // Self-update: el helper reemplaza el exe tras salir.
+                // Self-update: the helper replaces the exe after we exit.
                 match updater::handoff_self_update(version) {
                     Ok(()) => {
                         persist_update_log("Reiniciando launcher para self-update.");
@@ -520,9 +520,9 @@ fn run_update_apply(version: &str) {
     }
 }
 
-/// Aplica el stage pendiente al arrancar (si el proceso se cerró antes de
-/// completar la activación). Devuelve true si hizo handoff de self-update
-/// (el llamador debe salir: el helper relanza).
+/// Applies the pending stage at startup (when the process closed before
+/// completing activation). Returns true on a self-update handoff
+/// (the caller must exit: the helper relaunches).
 fn apply_pending_at_startup() -> bool {
     let Some(version) = pending_complete_version() else {
         return false;
@@ -536,8 +536,8 @@ fn apply_pending_at_startup() -> bool {
         updater::clear_pending_update(&root, &version);
         return false;
     }
-    // Si se publicó algo más nuevo mientras estábamos cerrados, no aplicar
-    // el stage viejo: el chequeo automático bajará el último.
+    // When something newer was published while we were closed, do not apply
+    // the old stage: the auto-check will fetch the latest.
     if let Ok(Some(latest)) = updater::check_for_update(&current) {
         if latest.latest != version {
             updater::clear_pending_update(&root, &version);
@@ -552,11 +552,11 @@ fn apply_pending_at_startup() -> bool {
     false
 }
 
-/// Gate de versión en ARRANQUE (sin esperar al update-check diferido ni a red):
-/// si la API responde Ok pero con una versión distinta de la activa
-/// (`active.json`), es un zombie viejo/ajeno ocupando los puertos → shutdown
-/// + respawn inmediato del daemon correcto. Sin esto, desinstalar 1.30 e
-/// instalar 1.31 dejaba la app en "navegador abierto pero desconectado".
+/// Version gate at STARTUP (no waiting for the deferred update-check or network):
+/// when the API answers Ok but with a version other than the active one
+/// (`active.json`), it is a stale/foreign zombie holding the ports → shutdown
+/// + immediate respawn of the right daemon. Without this, uninstalling 1.30 and
+/// installing 1.31 left the app in "browser open but disconnected".
 fn reconcile_daemon_version_at_startup() {
     let expected = monitor::expected_daemon_version();
     let installed = monitor::installed_version();
@@ -577,9 +577,9 @@ fn reconcile_daemon_version_at_startup() {
         }
     }
 }
-/// ¿Arranque minimizado? El autostart del SO registra el exe con `--minimized`
-/// cuando `system.start_minimized` está activo: en ese modo no se abre el
-/// navegador ni se pregunta nada (salida silenciosa si hay otra instancia).
+/// Minimized startup? OS autostart registers the exe with `--minimized`
+/// when `system.start_minimized` is on: in that mode the browser never opens
+/// and nothing is asked (silent exit when another instance exists).
 pub fn boot_minimized(args: &[String]) -> bool {
     args.iter().skip(1).any(|a| a == autostart::MINIMIZED_FLAG)
 }
@@ -613,41 +613,41 @@ fn handle_tray_event(ev: tray::TrayEvent) {
         }
         tray::TrayEvent::CheckUpdates => {
             CHECK_REQUESTED.store(true, Ordering::SeqCst);
-            // El chequeo corre en segundo plano; abrir el panel muestra el
-            // progreso en el diálogo del sistema (el tray solo pone globos).
+            // The check runs in the background; opening the panel shows the
+            // progress in the system dialog (the tray only shows balloons).
             open_dashboard();
         }
         tray::TrayEvent::Quit => {
             if monitor::shutdown_daemon() {
                 persist_update_log("Apagado solicitado desde Salir.");
             }
-            // El icono lo limpia quien gestiona el tray (main); aquí basta salir.
+            // The icon is cleaned by whoever manages the tray (main); here exiting suffices.
             std::process::exit(0);
         }
     }
 }
 
-/// Bucle de fondo: autostart del SO, vigilancia del daemon, Spotify bajo
-/// demanda, peticiones del front y chequeo periódico de updates.
+/// Background loop: OS autostart, daemon watch, on-demand Spotify,
+/// front requests and periodic update checks.
 fn background_loop() {
     let mut last_autostart = Instant::now() - Duration::from_secs(3600);
     let mut last_update_check = Instant::now();
     let mut first_update_check_done = false;
     let mut spotify_served: Option<String> = None;
-    // Racha de respawns por mismatch sin resolver + si ya se avisó del gate.
-    // Si el exe en disco no es el de active.json, respawnear no sirve de
-    // nada: tras MAX_MISMATCH_RESPAWNS se deja de insistir en silencio y se
-    // pide reinstalar (ver stale_binary_message).
+    // Unresolved-mismatch respawn streak + whether the gate was already announced.
+    // When the exe on disk is not the active.json one, respawning is useless:
+    // after MAX_MISMATCH_RESPAWNS stop insisting silently and ask for
+    // a reinstall (see stale_binary_message).
     let mut mismatch_streak: u32 = 0;
     let mut mismatch_gate_logged = false;
 
-    // Asegura el daemon al arrancar (salvo que el tray pidiera detenerlo).
+    // Ensures the daemon at startup (unless the tray asked to stop it).
     if EXPECT_RUNNING.load(Ordering::SeqCst) {
         let (lines, spawned) = monitor::ensure_daemon_spawned();
         for line in lines {
             eprintln!("[launcher] {line}");
-            // Solo se persiste lo relevante (un spawn): el sondeo cada 5s
-            // no debe inundar el log cuando el daemon está caído.
+            // Only the relevant part is persisted (a spawn): the 5s poll must
+            // not flood the log while the daemon is down.
             if spawned {
                 persist_update_log(&line);
             }
@@ -655,17 +655,17 @@ fn background_loop() {
     }
 
     loop {
-        // 1) Autostart del SO según `system.autostart` (solo actúa si cambió;
-        //    en DEV_MODE solo registra). Ritmo ~10s: antes era cada 2s.
+        // 1) OS autostart per `system.autostart` (acts only on change;
+        //    in DEV_MODE it only logs). ~10s cadence: it used to be every 2s.
         if last_autostart.elapsed() >= Duration::from_secs(10) {
             last_autostart = Instant::now();
             autostart::sync_from_daemon();
         }
 
-        // 2) Vigilancia del daemon: si debe correr y cayó (y no hay apply en
-        //    curso que explique la caída), re-spawnear. Si la API responde
-        //    pero con versión distinta de la activa (zombie), ensure_daemon_
-        //    spawned ya lo detecta y respawnea el correcto.
+        // 2) Daemon watch: when it must run and fell (and no apply is under
+        //    way explaining the fall), respawn. When the API answers but with a
+        //    different version than the active one (zombie), ensure_daemon_
+        //    spawned already detects it and respawns the right one.
         let updating = monitor::UPDATE_IN_PROGRESS.load(Ordering::SeqCst);
         if EXPECT_RUNNING.load(Ordering::SeqCst) && !updating {
             let snap = monitor::snapshot(true);
@@ -678,8 +678,8 @@ fn background_loop() {
                     }
                 }
             } else {
-                // API Ok: gate de versión en cada vuelta (barato: 1 GET local).
-                // Cubre el caso zombie que apareció DESPUÉS del arranque.
+                // API Ok: version gate on every lap (cheap: 1 local GET).
+                // Covers a zombie that appeared AFTER startup.
                 let expected = monitor::expected_daemon_version();
                 let installed = monitor::installed_version();
                 if monitor::daemon_needs_respawn_for_mismatch(
@@ -687,11 +687,11 @@ fn background_loop() {
                     installed.as_deref(),
                 ) {
                     if !monitor::mismatch_respawn_allowed(mismatch_streak) {
-                        // Gate: el exe en disco no cambia por más que se
-                        // respawnee (instalador sin reemplazar). Un aviso en
-                        // launcher-update.log + error en update-status.json
-                        // (visible en /api/v1/update/status) y silencio hasta
-                        // que converja: NUNCA servir UI contra el daemon viejo.
+                        // Gate: the exe on disk never changes no matter how much
+                        // it is respawned (installer never replaced it). A notice in
+                        // launcher-update.log + error in update-status.json
+                        // (visible at /api/v1/update/status) and silence until
+                        // convergence: NEVER serve UI against the stale daemon.
                         if !mismatch_gate_logged {
                             mismatch_gate_logged = true;
                             let msg = monitor::stale_binary_message(
@@ -729,13 +729,13 @@ fn background_loop() {
                         }
                     }
                 } else {
-                    // Converge (o instalación legacy sin activa que juzgar):
-                    // la racha se resetea y el gate se rearma.
+                    // Converges (or a legacy install with no active version to judge):
+                    // the streak resets and the gate re-arms.
                     mismatch_streak = 0;
                     mismatch_gate_logged = false;
                 }
             }
-            // 3) Spotify bajo demanda (solo con API en línea y sin host vivo).
+            // 3) On-demand Spotify (only with the API up and no live host).
             if snap.api.state == monitor::State::Ok && !monitor::host_alive() {
                 match monitor::spotify_login_pending() {
                     Some(requested_at) if spotify_served.as_deref() != Some(&requested_at) => {
@@ -752,7 +752,7 @@ fn background_loop() {
             }
         }
 
-        // 4) Peticiones del front (las escribe el daemon en disco).
+        // 4) Front requests (the daemon writes them to disk).
         if let Some(req) = take_update_request() {
             let action = req.get("action").and_then(|v| v.as_str()).unwrap_or("");
             let version = req.get("version").and_then(|v| v.as_str()).map(str::to_string);
@@ -776,8 +776,8 @@ fn background_loop() {
             }
         }
 
-        // 5) Chequeo periódico: al arrancar (30s de cortesía para que suba el
-        //    daemon) y luego cada 6h, o cuando lo pida el tray/front.
+        // 5) Periodic check: at startup (30s courtesy so the daemon comes up)
+        //    and then every 6h, or whenever the tray/front asks.
         let manual = CHECK_REQUESTED.swap(false, Ordering::SeqCst);
         let due = !first_update_check_done && last_update_check.elapsed() >= Duration::from_secs(30)
             || first_update_check_done && last_update_check.elapsed() >= Duration::from_secs(6 * 60 * 60)
@@ -785,10 +785,10 @@ fn background_loop() {
         if due && auto_updates_enabled() {
             last_update_check = Instant::now();
             first_update_check_done = true;
-            // Política de actualizaciones: NUNCA auto-aplicar. Se comprueba y
-            // descarga en segundo plano y se deja staged: se aplica al
-            // próximo arranque del launcher (`apply_pending_at_startup`) o
-            // cuando el usuario lo fuerza (web → `update-request.json`).
+            // Update policy: NEVER auto-apply. Check and download in the
+            // background and leave staged: applied at the next launcher
+            // startup (`apply_pending_at_startup`) or when the user forces it
+            // (web → `update-request.json`).
             if manual {
                 notify_balloon(true, &update_notify::UpdateNotice::CheckStarted);
             }
@@ -847,8 +847,8 @@ fn background_loop() {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    // `--version` / `-V`: imprime la versión horneada y sale sin tocar
-    // mutex, daemon ni red (gate fail-fast de CI).
+    // `--version` / `-V`: prints the baked-in version and exits without touching
+    // mutex, daemon or network (CI fail-fast gate).
     if is_version_flag(&args) {
         println!("{}", launcher_version_line());
         return;
@@ -862,10 +862,10 @@ fn main() {
         explicit_replace_previous();
     }
 
-    // El mutex vive durante todo el proceso. Sin diálogos y sin matar a otra
-    // instancia: si hay dueño, esta copia sale EN SILENCIO sin abrir el
-    // navegador (abrir URL huérfana = "navegador abierto pero desconectado").
-    // Ni siquiera en arranque manual: la dueña ya gestiona el panel.
+    // The mutex lives for the whole process. No dialogs, no killing another
+    // instance: with an owner, this copy exits SILENTLY without opening
+    // the browser (an orphan URL = "browser open but disconnected").
+    // Not even on manual startup: the owner already manages the panel.
     let Some(_instance_lock) = acquire_single_instance_headless() else {
         if second_instance_should_open_browser(minimized) {
             open_dashboard();
@@ -876,9 +876,9 @@ fn main() {
         return;
     };
 
-    // Repara un `active.json` corrupto (kill durante el update) antes de
-    // resolver el daemon: sin esto el arranque se queda sin daemon ("se abre
-    // y se cierra solo" de forma permanente).
+    // Repairs a corrupt `active.json` (kill during the update) before
+    // resolving the daemon: without this startup ends daemon-less ("opens
+    // and closes by itself" forever).
     {
         let root = updater::install_root();
         if updater::active_version(&root).is_none() {
@@ -886,9 +886,9 @@ fn main() {
                 persist_update_log(&format!("active.json reparado al arranque: v{fixed}"));
             }
         }
-        // El self-update terminó (somos el dueño del mutex): el daemon aún
-        // puede estar arrancando, así que se limpia el lock en fondo cuando la
-        // API confirme la versión activa, con tope de 90s.
+        // The self-update finished (we own the mutex): the daemon may still
+        // be starting, so the lock is cleared in the background once the
+        // API confirms the active version, capped at 90s.
         std::thread::spawn(move || {
             for _ in 0..90 {
                 let expected =
@@ -906,10 +906,10 @@ fn main() {
         });
     }
 
-    // Instalación fresca/plana sin versions/: se archiva en
-    // `versions/<current>/` con flip atómico de active.json (la misma
-    // migración que hacen installer.iss y los scripts). A partir de aquí
-    // el launcher arranca SIEMPRE el daemon de active.version.
+    // Fresh/flat install without versions/: archived into
+    // `versions/<current>/` with an atomic active.json flip (the same
+    // migration installer.iss and the scripts perform). From here on
+    // the launcher ALWAYS starts the active.version daemon.
     {
         let root = updater::install_root();
         if let Some(migrated) = updater::ensure_versioned_layout(&root) {
@@ -917,45 +917,45 @@ fn main() {
         }
     }
 
-    // Aplica el stage pendiente de una sesión anterior antes de arrancar.
+    // Applies the previous session's pending stage before starting.
     if auto_updates_enabled() && apply_pending_at_startup() {
         return;
     }
 
-    // Gate anti-zombie INMEDIATO (sin esperar al update-check de 30s ni a red):
-    // si quedó un daemon viejo ocupando los puertos (p. ej. desinstalar 1.30
-    // con el proceso vivo e instalar 1.31), se apaga y se respawnea el de
-    // versions/<activa>/ antes de abrir nada.
+    // IMMEDIATE anti-zombie gate (no waiting for the 30s update-check or network):
+    // when a stale daemon holds the ports (e.g. uninstalling 1.30 with the
+    // process alive and installing 1.31), shut it down and respawn
+    // versions/<active>/'s before opening anything.
     reconcile_daemon_version_at_startup();
 
-    // Atajos globales (hilo dedicado; no bloquea el arranque).
+    // Global shortcuts (dedicated thread; never blocks startup).
     shortcuts::start_shortcuts();
 
-    // Captura global de atajos para la grabadora de la web (hilo dedicado;
-    // empuje por WS desde el daemon, sin sondeo).
+    // Global shortcut capture for the web recorder (dedicated thread;
+    // pushed over WS by the daemon, no polling).
     capture::start_capture();
 
-    // Hilo de fondo: autostart, vigilancia, Spotify, updates, peticiones.
+    // Background thread: autostart, watch, Spotify, updates, requests.
     std::thread::spawn(background_loop);
 
     #[cfg(windows)]
     {
         let (rx, tray_ctl) = tray::start_tray();
-        // El hilo de fondo avisa por globos: fija el notificador ya (los
-        // globos usan el HWND del tray; sin icono son no-op).
+        // The background thread notifies by balloons: set the notifier now (balloons
+        // use the tray HWND; without an icon they are no-ops).
         let _ = NOTIFIER.set(tray_ctl.notifier());
         let mut tray_ctl = Some(tray_ctl);
         if minimized {
             eprintln!("[launcher] arranque minimizado: solo tray.");
         } else {
-            // Arranque manual: abre el panel web directamente (ya no hay
-            // ventana GPUI que mostrar).
+            // Manual startup: open the web panel directly (there is no GPUI
+            // window to show anymore).
             open_dashboard();
         }
-        // Bucle de eventos del tray (bloqueante): sin ventana, el coste en
-        // reposo es un hilo en GetMessageW + el fondo cada 5s.
+        // Tray event loop (blocking): with no window, the idle cost is
+        // one thread in GetMessageW + the background every 5s.
         for ev in &rx {
-            // Salir limpia el icono antes de terminar el proceso.
+            // Quitting cleans the icon before ending the process.
             if matches!(ev, tray::TrayEvent::Quit) {
                 if let Some(ctl) = tray_ctl.take() {
                     ctl.shutdown();
@@ -971,24 +971,24 @@ fn main() {
         use tao::event::{Event, StartCause};
         use tao::event_loop::{ControlFlow, EventLoop};
 
-        // tao bombea el runloop de Cocoa en el hilo principal: sin esto los
-        // clics del icono de la barra de menús no se entregan. El icono se
-        // crea también aquí (tray-icon lo exige en el hilo principal).
+        // tao pumps the Cocoa runloop on the main thread: without this, menu-bar
+        // icon clicks are never delivered. The icon is also created here
+        // (tray-icon requires it on the main thread).
         let event_loop = EventLoop::new();
         let (rx, tray_ctl) = tray::start_tray();
-        // Los globos del hilo de fondo son no-op fuera de Windows; el menú
-        // ya es la vía de aviso en macOS.
+        // Background-thread balloons are no-ops off Windows; the menu is
+        // already the notice path on macOS.
         let _ = NOTIFIER.set(tray_ctl.notifier());
         let mut tray_ctl = Some(tray_ctl);
         if minimized {
             eprintln!("[launcher] arranque minimizado: solo barra de menús.");
         } else {
-            // Arranque manual: abre el panel web directamente (igual que en
-            // Windows; en macOS antes arrancaba mudo).
+            // Manual startup: open the web panel directly (same as on
+            // Windows; on macOS it used to start mute).
             open_dashboard();
         }
-        // Sondeo del canal del tray a 4 Hz (mismo patrón que el helper de
-        // Spotify): el puente de tray.rs reenvía aquí clics y menú.
+        // Tray-channel polling at 4 Hz (same pattern as the Spotify
+        // helper): the tray.rs bridge forwards clicks and menu here.
         event_loop.run(move |event, _, control_flow| {
             *control_flow =
                 ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(250));
@@ -997,14 +997,14 @@ fn main() {
                 Event::NewEvents(StartCause::ResumeTimeReached { .. })
             ) {
                 for ev in rx.try_iter() {
-                    // Salir limpia el icono antes de terminar el proceso.
+                    // Quitting cleans the icon before ending the process.
                     if matches!(ev, tray::TrayEvent::Quit) {
                         if let Some(ctl) = tray_ctl.take() {
                             ctl.shutdown();
                         }
                     }
-                    // `Quit` apaga el daemon y sale del proceso dentro de
-                    // `handle_tray_event`; el resto sigue el bucle.
+                    // `Quit` stops the daemon and exits the process inside
+                    // `handle_tray_event`; the rest keeps looping.
                     handle_tray_event(ev);
                 }
             }
@@ -1012,9 +1012,9 @@ fn main() {
     }
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
-        // Sin tray fuera de Windows/macOS: el fondo ya corre en su hilo; aquí se
-        // aparca el principal vigilando que el daemon siga (el fondo ya lo
-        // hace; este park solo evita salir).
+        // No tray off Windows/macOS: the background already runs on its thread; here
+        // the main thread just parks watching the daemon stay up (the background
+        // already does; this park only avoids exiting).
         loop {
             std::thread::sleep(Duration::from_secs(60));
         }
@@ -1027,27 +1027,27 @@ mod tests {
 
     #[test]
     fn version_ya_activa_no_se_reaplica_solo_se_reinicia_daemon() {
-        // Sin activa o con otra activa: hay que aplicar.
+        // No active version, or a different active one: must apply.
         assert!(update_apply_needed(None, "1.29.1"));
         assert!(update_apply_needed(Some("1.29.0"), "1.29.1"));
-        // Ya activa: no aplicar aunque el daemon diga otra versión (el
-        // daemon es viejo/ajeno; re-aplicar reiniciaría el launcher en
-        // bucle y el panel se cerraría solo).
+        // Already active: never apply even when the daemon says another version (the
+        // daemon is stale/foreign; re-applying would restart the launcher in a
+        // loop and the panel would close by itself).
         assert!(!update_apply_needed(Some("1.29.1"), "1.29.1"));
-        // Daemon al día: tampoco reiniciar.
+        // Daemon up to date: do not restart either.
         assert!(!daemon_restart_needed(
             Some("1.29.1"),
             "1.29.1",
             Some("1.29.1")
         ));
-        // Daemon viejo/ausente con activa ya en latest: reiniciar daemon.
+        // Stale/absent daemon with active already at latest: restart the daemon.
         assert!(daemon_restart_needed(
             Some("1.29.1"),
             "1.29.1",
             Some("1.29.0")
         ));
         assert!(daemon_restart_needed(Some("1.29.1"), "1.29.1", None));
-        // Activa distinta de latest: toca aplicar, no reiniciar daemon.
+        // Active differs from latest: apply, do not restart the daemon.
         assert!(!daemon_restart_needed(
             Some("1.29.0"),
             "1.29.1",
@@ -1064,15 +1064,15 @@ mod tests {
             bin.clone(),
             autostart::MINIMIZED_FLAG.to_string()
         ]));
-        // Prefijos o asignaciones no valen: el SO registra el flag exacto.
+        // Prefixes or assignments do not count: the OS registers the exact flag.
         assert!(!boot_minimized(&[bin.clone(), "--minimized=yes".to_string()]));
         assert!(!boot_minimized(&[bin, "--Minimized".to_string()]));
     }
 
     #[test]
     fn segunda_instancia_nunca_abre_navegador() {
-        // Anti-zombie: la segunda instancia sale en silencio SIEMPRE (ni en
-        // arranque manual abre URL huérfana contra un daemon que no es suyo).
+        // Anti-zombie: the second instance ALWAYS exits silently (not even on
+        // manual startup does it open an orphan URL against a foreign daemon).
         assert!(!second_instance_should_open_browser(false));
         assert!(!second_instance_should_open_browser(true));
     }
@@ -1083,15 +1083,15 @@ mod tests {
         assert!(!is_version_flag(&[bin.clone()]));
         assert!(is_version_flag(&[bin.clone(), "--version".to_string()]));
         assert!(is_version_flag(&[bin.clone(), "-V".to_string()]));
-        // Prefijos o asignaciones no valen.
+        // Prefixes or assignments do not count.
         assert!(!is_version_flag(&[bin.clone(), "--version=1.2.3".to_string()]));
         assert!(!is_version_flag(&[bin, "--minimized".to_string()]));
     }
 
     #[test]
     fn version_line_lleva_nombre_y_version() {
-        // Con BUNDECK_VERSION horneada (CI) la línea la contiene; en dev
-        // dice "dev" en vez de mentir con una versión vieja.
+        // With a baked-in BUNDECK_VERSION (CI) the line contains it; in dev it
+        // says "dev" instead of lying with a stale version.
         let line = launcher_version_line();
         assert!(line.starts_with("bundeck-launcher "));
         assert!(line.len() > "bundeck-launcher ".len());
@@ -1099,16 +1099,16 @@ mod tests {
 
     #[test]
     fn fail_loud_no_abre_panel_ni_respawnea_tras_agotar_rachas() {
-        // Decisión cableada en open_dashboard() y en el watchdog: con
-        // mismatch la API es rancia y no se sirve UI "conectada" contra ella.
+        // Decision wired into open_dashboard() and the watchdog: on
+        // mismatch the API is stale and no "connected" UI is served against it.
         assert!(monitor::dashboard_open_allowed(Some("1.33.0"), Some("1.33.0")));
         assert!(monitor::dashboard_open_allowed(None, Some("1.30.0")));
         assert!(!monitor::dashboard_open_allowed(
             Some("1.33.0"),
             Some("1.30.0")
         ));
-        // Tras MAX_MISMATCH_RESPAWNS el gate queda activo: log + status con
-        // error, sin más respawns silenciosos.
+        // After MAX_MISMATCH_RESPAWNS the gate stays active: log + status with
+        // error, no more silent respawns.
         for streak in 0..monitor::MAX_MISMATCH_RESPAWNS {
             assert!(monitor::mismatch_respawn_allowed(streak));
             assert!(!monitor::stale_gate_active(streak));

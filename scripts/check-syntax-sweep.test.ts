@@ -1,8 +1,8 @@
 /**
- * check-syntax-sweep.test.ts — el barrido detecta errores de sintaxis
- * también en código muerto (regresión: ActionsLibrary.vue llegó a master
- * con una comilla sin cerrar sin que build ni tests lo vieran, porque
- * ningún fichero lo importa).
+ * check-syntax-sweep.test.ts — the sweep detects syntax errors
+ * in dead code too (regression: ActionsLibrary.vue reached master
+ * with an unclosed quote that neither build nor tests saw, because
+ * no file imports it).
  */
 import { describe, expect, it } from 'bun:test';
 import { parsesChunk, extractVueScripts, extractAstroFrontmatter } from './check-syntax-sweep';

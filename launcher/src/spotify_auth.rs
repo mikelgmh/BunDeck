@@ -1,90 +1,90 @@
-//! Login de Spotify en una ventana controlada por la app.
+//! Spotify login in an app-controlled window.
 //!
-//! Helper `bundeck-spotify-auth` (ver `spotify_auth_bin.rs`): abre el Web
-//! Player oficial de Spotify en una webview propia (WebView2 en Windows,
-//! WKWebView en macOS, WebKitGTK en Linux), inyecta el sniffer que extrae el
-//! token de sesión (`token-capture` del daemon) y se cierra solo al conseguirlo.
-//! Si ya hay sesión, el player carga directo y el token se extrae igual.
+//! `bundeck-spotify-auth` helper (see `spotify_auth_bin.rs`): opens the
+//! official Spotify Web Player in its own webview (WebView2 on Windows,
+//! WKWebView on macOS, WebKitGTK on Linux), injects the sniffer that extracts the
+//! session token (`token-capture` of the daemon) and closes itself once it gets it.
+//! If a session already exists, the player loads straight in and the token is extracted anyway.
 //!
-//! Por qué multi-estrategia y no un solo endpoint: Spotify cambia a menudo
-//! dónde vive el token (endpoint `get_access_token`, `localStorage`, cabecera
-//! `Authorization` de sus llamadas internas) y la cookie de sesión suele ser
-//! httpOnly (invisible para JS pero usable vía `fetch credentials:include`).
-//! Ninguna vía es fiable sola; el sniffer prueba todas en paralelo y publica
-//! por IPC la primera que dé un token con buena pinta.
+//! Why multi-strategy instead of a single endpoint: Spotify often changes
+//! where the token lives (the `get_access_token` endpoint, `localStorage`, the
+//! `Authorization` header of its internal calls) and the session cookie is usually
+//! httpOnly (invisible to JS but usable via `fetch credentials:include`).
+//! No single path is reliable alone; the sniffer tries them all in parallel and publishes
+//! over IPC the first one that yields a plausible-looking token.
 //!
-//! Solo funciones puras + POST al daemon (testeables sin ventana); el bucle
-//! tao/wry vive en el binario.
+//! Pure functions + POST to the daemon only (testable without a window); the
+//! tao/wry loop lives in the binary.
 
-/// Web Player oficial de Spotify.
+/// Official Spotify Web Player.
 pub const SPOTIFY_WEB_PLAYER_URL: &str = "https://open.spotify.com";
-/// Endpoint del propio Web Player que reacuña el access token con las cookies.
+/// Endpoint of the Web Player itself that re-mints the access token from cookies.
 pub const SPOTIFY_TOKEN_PATH: &str = "/get_access_token?reason=transport&productType=web_player";
 
-/// Prefijo de todos los `console.log` del sniffer (el usuario puede ver la
-/// consola/devtools de la ventana del helper y pegar lo que vea).
+/// Prefix of every sniffer `console.log` (the user may see the
+/// helper window's console/devtools and paste whatever they see).
 pub const SNIFFER_LOG_TAG: &str = "[bundeck-spotify-auth]";
 
-/// Códigos de salida del helper (ver `spotify_auth_bin.rs`).
+/// Helper exit codes (see `spotify_auth_bin.rs`).
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_USER_CLOSED: i32 = 1;
 pub const EXIT_TIMEOUT: i32 = 2;
 pub const EXIT_SETUP_FAILED: i32 = 3;
 
-/// Base del daemon en loopback (inyectable en tests vía los *_url).
+/// Daemon base on loopback (injectable in tests via the *_url params).
 pub fn daemon_base(api_port: u16) -> String {
     format!("http://127.0.0.1:{api_port}")
 }
 
-/// URL de captura de tokens del daemon.
+/// Daemon token-capture URL.
 pub fn capture_url(api_port: u16) -> String {
     format!("{}/api/v1/plugins/spotify/token-capture", daemon_base(api_port))
 }
 
-/// Token extraído del Web Player (vía `window.ipc.postMessage`).
+/// Token extracted from the Web Player (via `window.ipc.postMessage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpotifyToken {
     pub access_token: String,
     pub expires_in: u64,
     pub token_type: String,
-    /// Estrategia que lo encontró (`mint`, `fetch-req:…`, `storage:…`, …).
-    /// Solo diagnóstico: NO se envía al daemon.
+    /// Strategy that found it (`mint`, `fetch-req:…`, `storage:…`, …).
+    /// Diagnostics only: NEVER sent to the daemon.
     pub source: Option<String>,
 }
 
-/// Sniffer multi-estrategia inyectado como `initialization_script`.
+/// Multi-strategy sniffer injected as `initialization_script`.
 ///
-/// wry lo registra como script de documento-inicial: corre ANTES de que
-/// carguen los scripts de la página (WebView2 `AddScriptToExecuteOnDocumentCreated`,
-/// equivalente en WebKit/WKWebView), así los hooks de `fetch`/`XHR` se
-/// instalan antes de que la app de Spotify haga su primera llamada. En cada
-/// navegación de documento se re-ejecuta (guard anti-duplicados + re-hook
-/// periódico por si una navegación SPA reemplaza `window.fetch`).
+/// wry registers it as a document-start script: it runs BEFORE
+/// the page scripts load (WebView2 `AddScriptToExecuteOnDocumentCreated`,
+/// equivalent in WebKit/WKWebView), so the `fetch`/`XHR` hooks install
+/// before the Spotify app makes its first call. On every
+/// document navigation it re-runs (anti-duplicate guard + periodic
+/// re-hook in case an SPA navigation replaces `window.fetch`).
 ///
-/// Estrategias, en paralelo:
-/// - (a) `fetch`/`XMLHttpRequest` interceptados: husmean `Authorization:
-///   Bearer …` en peticiones a `*.spotify.com` y escanean cuerpos JSON de
-///   respuesta en busca de `accessToken`.
-/// - (b) Barrido de `localStorage`/`sessionStorage`: claves con pinta de
-///   token (`accessToken`, `*.accessToken`, JWT) y valores largos.
-/// - (c) `get_access_token` del propio player con `credentials:include`
-///   (usa las cookies httpOnly de sesión, invisibles para JS).
-/// - (d) Presencia de cookies legibles: solo diagnóstico (log), nunca token.
+/// Strategies, in parallel:
+/// - (a) intercepted `fetch`/`XMLHttpRequest`: sniff `Authorization:
+///   Bearer …` on requests to `*.spotify.com` and scan JSON response
+///   bodies for `accessToken`.
+/// - (b) `localStorage`/`sessionStorage` sweep: token-looking keys
+///   (`accessToken`, `*.accessToken`, JWT) and long values.
+/// - (c) the player's own `get_access_token` with `credentials:include`
+///   (uses the httpOnly session cookies, invisible to JS).
+/// - (d) readable-cookie presence: diagnostics (log) only, never a token.
 ///
-/// Diagnóstico visible: `console.log` con el prefijo `[bundeck-spotify-auth]`
-/// (estrategia instalada, nº de peticiones/Bearers vistos, storage con
-/// sesión, errores) + overlay discreto en la ventana ("Esperando login…" →
-/// "Token detectado, cerrando…") + mensajes `__log` por IPC que el binario
-/// vuelca al fichero de log. NUNCA se registra el valor del token: solo
-/// prefijo/longitud enmascarados.
+/// Visible diagnostics: `console.log` with the `[bundeck-spotify-auth]` prefix
+/// (installed strategy, request/Bearer count seen, storage with
+/// session, errors) + discreet window overlay ("Esperando login…" →
+/// "Token detectado, cerrando…") + `__log` IPC messages the binary
+/// dumps to the log file. The token value is NEVER logged: only a
+/// masked prefix/length.
 pub fn build_sniffer_js() -> String {
-    // NOTA: el POST al daemon lo hace el binario Rust por IPC (evita CORS y
-    // permite cerrar la ventana al éxito). Sin `format!`: el JS viaja tal cual.
+    // NOTE: the Rust binary POSTs to the daemon over IPC (avoids CORS and
+    // lets the window close on success). No `format!`: the JS travels as-is.
     r#"(function(){var TAG="[bundeck-spotify-auth]";function log(){try{var a=[TAG];for(var i=0;i<arguments.length;i++){a.push(arguments[i]);}console.log.apply(console,a);}catch(e){}}function logIpc(kind,detail){try{if(window.ipc&&window.ipc.postMessage){window.ipc.postMessage(JSON.stringify({__log:kind,detail:String(detail==null?"":detail).slice(0,200)}));}}catch(e){}}if(window.__ldSpotifySniffV2){log("sniffer ya instalado (re-navegacion)");return;}window.__ldSpotifySniffV2=true;if(!/(^|\.)spotify\.com$/.test(location.hostname)){if(location.hostname){log("host no-spotify ("+location.hostname+"): sniffer inactivo");}return;}log("init: instalando estrategias fetch/XHR/storage/mint en",location.hostname);var last="";var seenReq=0,seenBearer=0,mints=0,heartbeats=0;var inHook=false;function mask(t){t=String(t||"");return t.length>8?t.slice(0,4)+"...("+t.length+")":"(corto:"+t.length+")";}function overlay(msg){try{var el=document.getElementById("__ld-spotify-status");if(!el){el=document.createElement("div");el.id="__ld-spotify-status";el.setAttribute("style","position:fixed;left:12px;bottom:12px;z-index:2147483647;background:rgba(20,20,20,.88);color:#ffd75e;font:12px/1.4 system-ui,sans-serif;padding:8px 12px;border-radius:8px;pointer-events:none;max-width:70vw;");var root=document.documentElement||document.body;if(root){root.appendChild(el);}}el.textContent="BunDeck Spotify: "+msg;}catch(e){}}function shortHost(u){try{var m=String(u||"").match(/^https?:\/\/([^\/]+)/);return m?m[1]:"?";}catch(e){return "?";}}function scanTextForToken(s){try{s=String(s||"");var m=s.match(/"accessToken"\s*:\s*"([^"]{20,4000})"/)||s.match(/"access_token"\s*:\s*"([^"]{20,4000})"/);if(m){return m[1];}var j=s.match(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/);if(j){return j[0];}}catch(e){}return null;}function report(token,source){try{if(typeof token!=="string"){return;}token=token.trim();if(token.length<20||token===last){return;}last=token;log("token visto via "+source+": "+mask(token));overlay("Token detectado ("+source+"), cerrando...");logIpc("token-found",source+" len="+token.length);try{window.ipc.postMessage(JSON.stringify({accessToken:token,source:String(source||"")}));log("ipc token enviado ("+source+", len="+token.length+")");}catch(e){log("ipc postMessage fallo: "+e);}}catch(e){}}function headerVal(headers,name){try{if(!headers){return null;}if(typeof headers.get==="function"){return headers.get(name);}if(typeof headers==="object"){for(var k in headers){if(k&&k.toLowerCase()===name&&headers[k]){return headers[k];}}}if(typeof headers==="string"&&headers.toLowerCase().indexOf(name+":")>=0){return headers;}}catch(e){}return null;}var origFetch=window.fetch;function isOwnUrl(u){return String(u||"").indexOf("get_access_token")>=0;}function hookedFetch(input,init){var url="";try{url=typeof input==="string"?input:((input&&input.url)||"");}catch(e){}if(inHook||isOwnUrl(url)){return origFetch.apply(this,arguments);}inHook=true;var p;try{p=origFetch.apply(this,arguments);}catch(e){inHook=false;log("fetch original lanzo: "+(e&&e.message||e));throw e;}inHook=false;seenReq++;try{var h=(init&&init.headers)||(input&&input.headers);var auth=headerVal(h,"authorization");if(auth&&/^bearer\s+/i.test(String(auth))){var tok=String(auth).replace(/^bearer\s+/i,"").trim();if(tok&&tok!==last&&tok.length>=20){seenBearer++;log("fetch Bearer NUEVO hacia "+shortHost(url)+" ("+mask(tok)+")");report(tok,"fetch-req:"+shortHost(url));}}}catch(e){}if(seenReq%200===1){log("fetch req="+seenReq+" bearers-nuevos="+seenBearer);}try{return p.then(function(res){try{var ru=(res&&res.url)||url||"";if(/spotify\.com/i.test(ru)&&res&&typeof res.clone==="function"){res.clone().text().then(function(t){var tok=scanTextForToken(t);if(tok){report(tok,"fetch-res:"+shortHost(ru));}}).catch(function(){});}}catch(e){}return res;});}catch(e){return p;}}function ensureFetchHook(){try{if(window.fetch!==hookedFetch){log("re-instalando hook fetch (la app lo reemplazo; se conserva fetch nativo)");window.fetch=hookedFetch;}}catch(e){log("ensureFetchHook fallo: "+e);}}try{window.fetch=hookedFetch;log("hook fetch instalado");}catch(e){log("hook fetch NO instalado: "+e);}try{var OrigXHR=window.XMLHttpRequest;if(OrigXHR){var origOpen=OrigXHR.prototype.open;var origSend=OrigXHR.prototype.send;OrigXHR.prototype.open=function(method,url){try{this.__ldUrl=String(url||"");}catch(e){}return origOpen.apply(this,arguments);};OrigXHR.prototype.send=function(body){var xhr=this;try{xhr.addEventListener("load",function(){try{var ru=xhr.__ldUrl||xhr.responseURL||"";var t=String(xhr.responseText||"");if(/spotify\.com/i.test(ru)&&ru.indexOf("get_access_token")<0&&t){var tok=scanTextForToken(t);if(tok){report(tok,"xhr-res:"+shortHost(ru));}}}catch(e){}});}catch(e){}return origSend.apply(this,arguments);};log("hook XHR instalado");}else{log("sin XMLHttpRequest en esta pagina");}}catch(e){log("hook XHR NO instalado: "+e);}function scanStorage(store,name){var total=0,cand=[];try{total=store.length;for(var i=0;i<store.length;i++){var k=null;try{k=store.key(i);}catch(e){continue;}if(k&&/access.?token|bearer|sp_?dc|auth/i.test(k)){cand.push(k);}}}catch(e){log("storage "+name+" ilegible: "+e);logIpc("storage-scan",name+" error="+e);return;}log("storage "+name+": "+total+" claves, "+cand.length+" candidatas ["+cand.slice(0,8).join(",")+"]");logIpc("storage-scan",name+" total="+total+" candidatas="+cand.length);for(var j=0;j<cand.length;j++){var v=null;try{v=store.getItem(cand[j]);}catch(e){continue;}if(!v){continue;}var tok=null;try{var o=JSON.parse(v);tok=(o&&(o.accessToken||o.access_token||o.token))||scanTextForToken(v);}catch(e){if(/access.?token|bearer/i.test(cand[j])&&v.length>=20&&v.length<5000){tok=v.trim();}else{tok=scanTextForToken(v);}}if(tok){report(tok,"storage:"+name+":"+cand[j]);}}}function diagCookies(){try{var ck="";try{ck=document.cookie||"";}catch(e){log("document.cookie ilegible: "+e);}var n=ck?ck.split(";").length:0;var hasDc=/(?:^|;\s*)sp_dc=/.test(ck);log("cookies legibles: "+n+" (sp_dc visible: "+(hasDc?"si":"no")+")");logIpc("cookies","count="+n+" sp_dc="+(hasDc?"si":"no"));}catch(e){log("diagCookies fallo: "+e);}}function mint(){try{if(location.hostname!=="open.spotify.com"){return;}mints++;fetch("/get_access_token?reason=transport&productType=web_player",{credentials:"include"}).then(function(r){if(!r.ok){if(mints%6===1){log("mint intento "+mints+": HTTP "+r.status);}return null;}return r.json().catch(function(){return null;});}).then(function(t){if(t&&t.accessToken){report(t.accessToken,"mint");}else if(mints%6===1){log("mint intento "+mints+": sin accessToken en respuesta");logIpc("mint-empty","intento="+mints);}}).catch(function(e){if(mints%6===1){log("mint intento "+mints+" fallo red: "+e);}});}catch(e){log("mint fallo: "+e);}}overlay("Esperando login...");diagCookies();mint();setInterval(function(){try{ensureFetchHook();var onPlayer=location.hostname==="open.spotify.com";if(onPlayer){try{scanStorage(window.localStorage,"local");}catch(e){log("localStorage fallo: "+e);}try{scanStorage(window.sessionStorage,"session");}catch(e){log("sessionStorage fallo: "+e);}mint();}heartbeats++;if(heartbeats%15===0){log("latido: req="+seenReq+" bearers="+seenBearer+" mints="+mints+" host="+location.hostname);logIpc("heartbeat","req="+seenReq+" bearers="+seenBearer+" mints="+mints+" host="+location.hostname);}}catch(e){log("tick fallo: "+e);}},4000);log("init ok: overlay + tick 4s armados");})();"#
     .to_string()
 }
 
-/// Mensaje IPC de diagnóstico (`{__log, detail}`). `None` si es un token.
+/// Diagnostic IPC message (`{__log, detail}`). `None` when it is a token.
 pub fn parse_ipc_log(body: &str) -> Option<(String, String)> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let kind = v.get("__log")?.as_str()?;
@@ -96,9 +96,9 @@ pub fn parse_ipc_log(body: &str) -> Option<(String, String)> {
     Some((kind.to_string(), detail))
 }
 
-/// Parsea el mensaje IPC del sniffer. Acepta `accessToken` o `token` (JWT u
-/// opaco ≥20 chars), `expiresIn`/`expires_in` y `tokenType`/`token_type`;
-/// ignora el campo extra `source`. `None` si no trae token válido.
+/// Parses the sniffer IPC message. Accepts `accessToken` or `token` (JWT or
+/// opaque ≥20 chars), `expiresIn`/`expires_in` and `tokenType`/`token_type`;
+/// ignores the extra `source` field. `None` when it carries no valid token.
 pub fn parse_ipc_token(body: &str) -> Option<SpotifyToken> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     if v.get("__log").is_some() {
@@ -139,18 +139,18 @@ pub fn parse_ipc_token(body: &str) -> Option<SpotifyToken> {
     })
 }
 
-/// Publica el token en el daemon (`token-capture` lo valida, guarda y limpia
-/// el `login-request` pendiente). Ok con el cuerpo del daemon. `source` solo
-/// va al log local, nunca al daemon.
+/// Publishes the token to the daemon (`token-capture` validates, saves and
+/// clears the pending `login-request`). Ok with the daemon body. `source` only
+/// goes to the local log, never to the daemon.
 ///
-/// Con timeouts explícitos: el `ureq::post` global no tiene ninguno y un
-/// daemon colgado dejaría el handler IPC bloqueado para siempre (ventana que
-/// no se cierra sin rastro). Aquí fallar es ruidoso: `Err` con el motivo.
+/// With explicit timeouts: the global `ureq::post` has none and a hung
+/// daemon would leave the IPC handler blocked forever (a window that
+/// never closes without a trace). Failing loudly here: `Err` with the reason.
 pub fn post_token_capture(api_port: u16, token: &SpotifyToken) -> Result<String, String> {
     post_token_capture_to(&capture_url(api_port), token)
 }
 
-/// Variante inyectable (tests): POST a cualquier URL con timeouts.
+/// Injectable variant (tests): POST to any URL with timeouts.
 pub fn post_token_capture_to(url: &str, token: &SpotifyToken) -> Result<String, String> {
     let body = serde_json::json!({
         "accessToken": token.access_token,
@@ -173,8 +173,8 @@ pub fn post_token_capture_to(url: &str, token: &SpotifyToken) -> Result<String, 
         .body_mut()
         .read_to_string()
         .map_err(|e| format!("leer respuesta: {e}"))?;
-    // Éxito robusto: JSON con `success:true`, no substring (el daemon puede
-    // reordenar claves o añadir envoltorios).
+    // Robust success: JSON with `success:true`, not substring (the daemon may
+    // reorder keys or add wrappers).
     let ok = serde_json::from_str::<serde_json::Value>(&text)
         .ok()
         .and_then(|v| v.get("success").and_then(|s| s.as_bool()))
@@ -185,7 +185,7 @@ pub fn post_token_capture_to(url: &str, token: &SpotifyToken) -> Result<String, 
     Ok(text)
 }
 
-/// Recorta un texto para logs (nunca tokens: solo se usa con errores).
+/// Trims a text for logs (never tokens: only used with errors).
 fn clip(s: &str, max: usize) -> String {
     let mut out: String = s.chars().take(max).collect();
     if s.chars().count() > max {
@@ -194,7 +194,7 @@ fn clip(s: &str, max: usize) -> String {
     out
 }
 
-/// Claves de primer nivel de un IPC (diagnóstico sin valores: nunca el token).
+/// Top-level keys of an IPC message (diagnostics without values: never the token).
 pub fn ipc_keys(body: &str) -> Vec<String> {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
@@ -202,9 +202,9 @@ pub fn ipc_keys(body: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Fichero de diagnóstico del helper: `<user-data>/logs/spotify-auth.log`
+/// Helper diagnostics file: `<user-data>/logs/spotify-auth.log`
 /// (Windows `%APPDATA%/BunDeck/data`, macOS `~/Library/Application
-/// Support/BunDeck/data`, resto `~/.local/share/bundeck/data`).
+/// Support/BunDeck/data`, otherwise `~/.local/share/bundeck/data`).
 pub fn auth_log_path() -> Option<std::path::PathBuf> {
     #[cfg(target_os = "windows")]
     {
@@ -242,8 +242,8 @@ pub fn auth_log_path() -> Option<std::path::PathBuf> {
     }
 }
 
-/// Añade una línea al log de diagnóstico (best-effort). El llamante NO debe
-/// pasar nunca el valor del token: solo `source` y longitud.
+/// Appends a line to the diagnostics log (best-effort). The caller must NEVER
+/// pass the token value: only `source` and length.
 pub fn append_auth_log(line: &str) -> bool {
     let path = match auth_log_path() {
         Some(p) => p,
@@ -266,7 +266,7 @@ pub fn append_auth_log(line: &str) -> bool {
     }
 }
 
-/// Timestamp simple sin dependencias (`chrono` no está en el crate).
+/// Simple timestamp with no dependencies (`chrono` is not in the crate).
 fn chrono_stamp() -> String {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => format!("{}", d.as_secs()),
@@ -274,7 +274,7 @@ fn chrono_stamp() -> String {
     }
 }
 
-/// Milisegundos desde epoch (para el throttle de POST).
+/// Milliseconds since epoch (for the POST throttle).
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -282,10 +282,10 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Freno de reintentos del POST: el MISMO token se intenta como mucho una
-/// vez cada 10 s (el sniffer solo reporta cambios, pero recargas/rehydrates
-/// pueden reenviarlo); un token DISTINTO siempre se intenta de inmediato.
-/// Evita martillear al daemon si `token-capture` falla.
+/// POST retry brake: the SAME token is attempted at most
+/// once every 10 s (the sniffer only reports changes, but reloads/rehydrates
+/// may resend it); a DIFFERENT token is always tried immediately.
+/// Avoids hammering the daemon when `token-capture` fails.
 #[derive(Debug, Clone)]
 pub struct PostThrottle {
     last_token: String,
@@ -317,7 +317,7 @@ impl Default for PostThrottle {
     }
 }
 
-/// Puerto del daemon: `--api-port N`, si no `PORT`, si no 3001.
+/// Daemon port: `--api-port N`, else `PORT`, else 3001.
 pub fn resolve_api_port(args: &[String]) -> u16 {
     if let Some(i) = args.iter().position(|a| a == "--api-port") {
         if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u16>().ok()) {
@@ -330,7 +330,7 @@ pub fn resolve_api_port(args: &[String]) -> u16 {
         .unwrap_or(3001)
 }
 
-/// Timeout de la ventana: `--timeout-secs N` (forzado a 30–3600), si no 600 s.
+/// Window timeout: `--timeout-secs N` (clamped to 30–3600), else 600 s.
 pub fn resolve_timeout_secs(args: &[String]) -> u64 {
     if let Some(i) = args.iter().position(|a| a == "--timeout-secs") {
         if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u64>().ok()) {
@@ -344,14 +344,14 @@ pub fn resolve_timeout_secs(args: &[String]) -> u64 {
 mod tests {
     use super::*;
 
-    /// Fin de cabeceras HTTP: índice del primer byte tras `\r\n\r\n`.
+    /// End of HTTP headers: index of the first byte after `\r\n\r\n`.
     fn find_headers_end(buf: &[u8]) -> Option<usize> {
         buf.windows(4)
             .position(|w| w == b"\r\n\r\n")
             .map(|pos| pos + 4)
     }
 
-    /// Content-Length de las cabeceras (0 si ausente/ilegible).
+    /// Content-Length from the headers (0 when absent/unreadable).
     fn content_length(headers: &[u8]) -> usize {
         let text = String::from_utf8_lossy(headers).to_lowercase();
         text.lines()
@@ -372,65 +372,65 @@ mod tests {
     #[test]
     fn sniffer_trae_todas_las_estrategias_y_diagnostico() {
         let js = build_sniffer_js();
-        // Guardia + init-script temprano (hooks antes de la app).
+        // Guard + early init script (hooks before the app).
         assert!(js.contains("__ldSpotifySniffV2"));
-        // (a) Interceptores fetch + XHR con Authorization Bearer.
+        // (a) fetch + XHR interceptors with Authorization Bearer.
         assert!(js.contains("window.fetch=hookedFetch"));
         assert!(js.contains("XMLHttpRequest"));
         assert!(js.contains("authorization"));
         assert!(js.contains("bearer"));
-        // (b) Barrido de storage.
+        // (b) Storage sweep.
         assert!(js.contains("localStorage"));
         assert!(js.contains("sessionStorage"));
         assert!(js.contains("scanStorage"));
-        // (c) Mint del player con cookies.
+        // (c) Player mint with cookies.
         assert!(js.contains("get_access_token"));
         assert!(js.contains("credentials"));
-        // Diagnóstico: consola prefijada + overlay + latido por IPC.
+        // Diagnostics: prefixed console + overlay + IPC heartbeat.
         assert!(js.contains(SNIFFER_LOG_TAG));
         assert!(js.contains("console.log"));
         assert!(js.contains("__ld-spotify-status"));
         assert!(js.contains("Esperando login"));
         assert!(js.contains("heartbeat"));
-        // Guardia de reentrancia: no intercepta sus propias peticiones
-        // (`get_access_token` del mint) y no re-envuelve el fetch de la app.
+        // Re-entrancy guard: never intercepts its own requests
+        // (`get_access_token` from the mint) and never re-wraps the app's fetch.
         assert!(js.contains("inHook"));
         assert!(js.contains("isOwnUrl"));
         assert!(js.contains("no-spotify"));
-        // Re-hook tras navegaciones SPA (conservando el fetch nativo).
+        // Re-hook after SPA navigations (keeping the native fetch).
         assert!(js.contains("ensureFetchHook"));
         assert!(js.contains("fetch nativo"));
-        // Muestreo + Bearer→candidate (solo tokens nuevos, sin inundar).
+        // Sampling + Bearer→candidate (new tokens only, no flooding).
         assert!(js.contains("Bearer NUEVO"));
         assert!(js.contains("fetch-req:"));
         assert!(js.contains("bearers-nuevos="));
-        // Confirmación post-postMessage + silencio en iframes vacíos.
+        // Post-postMessage confirmation + silence in empty iframes.
         assert!(js.contains("ipc token enviado"));
         assert!(js.contains("if(location.hostname)"));
-        // IPC + sin URLs del daemon (el POST lo hace Rust).
+        // IPC + no daemon URLs (Rust does the POST).
         assert!(js.contains("window.ipc.postMessage"));
         assert!(!js.contains("http://127.0.0.1"));
-        // Sin fugas obvias: el token solo viaja enmascarado a consola.
+        // No obvious leaks: the token only reaches the console masked.
         assert!(js.contains("...("));
     }
 
     #[test]
     fn parse_ipc_token_multi_formato() {
-        // Clásico del mint.
+        // Classic mint response.
         let t = parse_ipc_token(r#"{"accessToken":"tok-1234567890abcdef","expiresIn":3600,"tokenType":"Bearer"}"#).unwrap();
         assert_eq!((t.expires_in, t.token_type.as_str()), (3600, "Bearer"));
         assert!(t.source.is_none());
-        // snake_case + source de diagnóstico.
+        // snake_case + diagnostic source.
         let t = parse_ipc_token(r#"{"access_token":"tok-1234567890abcdef","expires_in":1800,"token_type":"Bearer","source":"storage:local:x"}"#).unwrap();
         assert_eq!((t.expires_in, t.source.as_deref()), (1800, Some("storage:local:x")));
-        // JWT en campo `token`.
+        // JWT in the `token` field.
         let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dummy-signature-1234567890";
         let t = parse_ipc_token(&format!(r#"{{"token":"{jwt}"}}"#)).unwrap();
         assert_eq!(t.access_token, jwt);
         assert_eq!((t.expires_in, t.token_type.as_str()), (3600, "Bearer"));
-        // Mensajes de log NO son tokens.
+        // Log messages are NOT tokens.
         assert!(parse_ipc_token(r#"{"__log":"heartbeat","detail":"req=3"}"#).is_none());
-        // Rechazos: corto / vacío / no-json. Umbral: 19 chars fuera, 20 dentro.
+        // Rejections: short / empty / not-json. Threshold: 19 chars out, 20 in.
         assert!(parse_ipc_token(r#"{"accessToken":"corto123"}"#).is_none());
         assert!(parse_ipc_token(r#"{"accessToken":"1234567890123456789"}"#).is_none());
         assert!(parse_ipc_token(r#"{"accessToken":"12345678901234567890"}"#).is_some());
@@ -455,7 +455,7 @@ mod tests {
         // Clamp 30–3600.
         assert_eq!(resolve_timeout_secs(&["--timeout-secs".into(), "5".into()]), 30);
         assert_eq!(resolve_timeout_secs(&["--timeout-secs".into(), "99999".into()]), 3600);
-        // Códigos distintos y estables.
+        // Distinct, stable codes.
         assert_eq!((EXIT_OK, EXIT_USER_CLOSED, EXIT_TIMEOUT, EXIT_SETUP_FAILED), (0, 1, 2, 3));
     }
 
@@ -466,8 +466,8 @@ mod tests {
         assert!(ipc_keys("no-json").is_empty());
     }
 
-    /// Camino completo fetch-res→IPC→parse→POST-OK con un cuerpo como el real
-    /// de open.spotify.com (JSON con accessToken entre más campos).
+    /// Full fetch-res→IPC→parse→POST-OK path with a body like the real one
+    /// from open.spotify.com (JSON with accessToken among more fields).
     #[test]
     fn camino_fetch_res_a_post_ok_con_daemon_mock() {
         use std::io::{Read, Write};
@@ -481,8 +481,8 @@ mod tests {
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(10)))
                 .unwrap();
-            // Lee hasta tener cabeceras + cuerpo completo (el POST puede
-            // llegar en varios segmentos).
+            // Read until headers + full body (the POST may
+            // arrive in several chunks).
             let mut raw = Vec::new();
             let mut buf = vec![0u8; 4096];
             loop {
@@ -517,7 +517,7 @@ mod tests {
             );
             stream.write_all(resp.as_bytes()).unwrap();
         });
-        // Cuerpo realista: accessToken anidado entre otros campos + source.
+        // Realistic body: nested accessToken among other fields + source.
         let token_value = "BQDp".to_string() + &"x".repeat(384);
         let ipc = format!(
             r#"{{"accessToken":"{token_value}","source":"fetch-res:open.spotify.com"}}"#
@@ -528,7 +528,7 @@ mod tests {
         let url = format!("http://127.0.0.1:{port}/api/v1/plugins/spotify/token-capture");
         let out = post_token_capture_to(&url, &token).expect("POST-OK contra el mock");
         assert!(out.contains("\"success\":true"));
-        // El daemon recibió el POST con los 3 campos conocidos (sin source).
+        // The daemon received the POST with the 3 known fields (no source).
         let raw = String::from_utf8_lossy(&seen.lock().unwrap()).to_string();
         assert!(raw.starts_with("POST "));
         assert!(raw.contains(&token_value));
@@ -548,9 +548,9 @@ mod tests {
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(10)))
                 .unwrap();
-            // Leer petición completa (cabeceras + body según Content-Length):
-            // una sola lectura puede traer solo las cabeceras y responder
-            // antes de tiempo cortaría el body (RST en Windows loopback).
+            // Read the full request (headers + body per Content-Length):
+            // a single read may bring only the headers and replying
+            // early would cut the body (RST on Windows loopback).
             let mut buf = vec![0u8; 8192];
             let mut got = 0;
             let mut body_len = 0usize;
@@ -600,12 +600,12 @@ mod tests {
     fn post_throttle_frena_reintentos_del_mismo_token() {
         let mut th = PostThrottle::new();
         assert!(th.should_try("tok-abc", 0));
-        // Mismo token al instante: no.
+        // Same token immediately: no.
         assert!(!th.should_try("tok-abc", 1_000));
         assert!(!th.should_try("tok-abc", 9_999));
-        // Mismo token tras 10 s: sí (backoff).
+        // Same token after 10 s: yes (backoff).
         assert!(th.should_try("tok-abc", 10_000));
-        // Token distinto: siempre sí, y resetea el freno.
+        // Different token: always yes, and resets the brake.
         assert!(th.should_try("tok-xyz", 10_001));
         assert!(!th.should_try("tok-xyz", 11_000));
     }

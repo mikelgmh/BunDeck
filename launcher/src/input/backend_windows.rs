@@ -1,27 +1,27 @@
-//! Backend Windows: Raw Input (atribución) + hook `WH_KEYBOARD_LL` (tragar).
+//! Windows backend: Raw Input (attribution) + `WH_KEYBOARD_LL` hook (swallow).
 //!
-//! - **Atribución**: Raw Input con `RIDEV_INPUTSINK` (funciona en segundo
-//!   plano). Cada `WM_INPUT` de teclado trae `hDevice` → id de dispositivo.
-//! - **Bloqueo**: el hook global `WH_KEYBOARD_LL` traga la tecla. Como el hook
-//!   no dice de qué dispositivo vino, se correlaciona con el flujo Raw
-//!   (vk, ±50 ms, down/up, flag extendido) en [`crate::input::correlate`].
-//!   Ante ambigüedad se deja pasar y se registra en stderr: **jamás se traga
-//!   a ciegas**.
-//! - **Tragado selectivo**: el hook decide el HID por scancode set-1
-//!   (`scanCode` + extendido, fallback a VK) vía `keys::hook_hid` y solo
-//!   traga si `swallow && hid ∈ allowlist` del dispositivo. Sin `usages` en
-//!   el comando = legacy (traga toda tecla mapeada). Con `usages` (incluso
-//!   vacío) = solo lo listado (vacío = nada). Los eventos `key` se emiten
-//!   SIEMPRE aunque pasen (el daemon los necesita para monitor/learn).
-//! - `swallow=false` emite eventos atribuidos sin instalar el hook.
-//! - Además deja preparado el modo F13-F24 vía `RegisterHotKey` sin hook
-//!   (`CaptureMode::Hotkey`, sin cablear al protocolo todavía).
+//! - **Attribution**: Raw Input with `RIDEV_INPUTSINK` (works in the
+//!   background). Each keyboard `WM_INPUT` carries `hDevice` → device id.
+//! - **Blocking**: the global `WH_KEYBOARD_LL` hook swallows the key. Since the hook
+//!   does not say which device it came from, it is correlated with the Raw stream
+//!   (vk, ±50 ms, down/up, extended flag) in [`crate::input::correlate`].
+//!   On ambiguity it passes and logs to stderr: **never swallow
+//!   blindly**.
+//! - **Selective swallowing**: the hook decides the HID by set-1 scancode
+//!   (`scanCode` + extended, VK fallback) via `keys::hook_hid` and only
+//!   swallows when `swallow && hid ∈ allowlist` of the device. Without `usages` in
+//!   the command = legacy (swallows every mapped key). With `usages` (even
+//!   empty) = only the listed ones (empty = nothing). `key` events are emitted
+//!   ALWAYS even when they pass (the daemon needs them for monitor/learn).
+//! - `swallow=false` emits attributed events without installing the hook.
+//! - It also prepares the F13-F24 mode via `RegisterHotKey` with no hook
+//!   (`CaptureMode::Hotkey`, not wired to the protocol yet).
 //!
-//! Sin permiso/fallo del hook: se emite `perm area:"hook"` y el helper sigue
-//! vivo solo atribuyendo (fail-open: jamás deja teclas muertas).
+//! Without permission/hook failure: emits `perm area:"hook"` and the helper stays
+//! alive attributing only (fail-open: never leaves dead keys).
 //!
-//! PROHIBIDO y no usado: drivers kernel, Interception, admin/instaladores con
-//! firma especial. Todo es Win32 de usuario.
+//! FORBIDDEN and unused: kernel drivers, Interception, admin/installers with
+//! special signatures. Everything is user-mode Win32.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -32,7 +32,7 @@ use super::naming::parse_mi;
 use super::{Backend, DeviceInfo, KeyEvent, PermInfo, Transport, normalize_usages, now_ms, selective_swallow, stable_id};
 
 // ---------------------------------------------------------------------------
-// FFI Win32 mínima (a mano para no depender de features del crate `windows`)
+// Minimal Win32 FFI (hand-written, no `windows` crate features)
 // ---------------------------------------------------------------------------
 
 type HWND = isize;
@@ -167,7 +167,7 @@ unsafe extern "system" {
 }
 
 // ---------------------------------------------------------------------------
-// FFI cfgmgr32 mínima (nombres friendly reales del árbol PnP, sin dependencias)
+// Minimal cfgmgr32 FFI (real friendly names from the PnP tree, no dependencies)
 // ---------------------------------------------------------------------------
 
 #[repr(C)]
@@ -191,8 +191,8 @@ const DEVPKEY_FRIENDLY_NAME: DevPropKey = DevPropKey {
 };
 
 /// DEVPKEY_Device_DeviceDesc {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 2:
-/// descripción del driver ("Razer BlackWidow"). Muchos nodos USB/MI no
-/// tienen FriendlyName pero sí DeviceDesc con el producto real.
+/// driver description ("Razer BlackWidow"). Many USB/MI nodes have
+/// no FriendlyName but a DeviceDesc with the real product.
 const DEVPKEY_DEVICE_DESC: DevPropKey = DevPropKey {
     fmtid: Guid {
         data1: 0xA45C254E,
@@ -215,11 +215,11 @@ type DevInst = u32;
 type ConfigRet = u32;
 
 // ---------------------------------------------------------------------------
-// Enumeración USB por SetupDi: solo se usa para el compuesto
-// (`USB\VID_vvvv&PID_pppp\…`, sin `&MI_`), cuando la cadena de padres no
-// llega a un nombre específico. Los nodos `MI_xx` no exponen interfaz de
-// clase USB (solo el compuesto), así que los hermanos MI se buscan por
-// árbol (`usb_sibling_name`), no aquí.
+// USB enumeration via SetupDi: only used for the composite
+// (`USB\VID_vvvv&PID_pppp\…`, without `&MI_`), when the parent chain does not
+// reach a specific name. `MI_xx` nodes expose no USB
+// class interface (only the composite does), so MI siblings are looked up
+// by tree (`usb_sibling_name`), not here.
 // ---------------------------------------------------------------------------
 
 const DIGCF_PRESENT: u32 = 0x00000002;
@@ -287,11 +287,11 @@ unsafe extern "system" {
 }
 
 // ---------------------------------------------------------------------------
-// Producto HID real (hid.dll): el string iProduct del dispositivo
-// ("Razer BlackWidow", "G203 LIGHTSYNC Gaming Mouse"). Los friendly de
-// SetupDi suelen ser genéricos ("Dispositivo de entrada USB") y el padre
-// compuesto a menudo también; el producto HID es la fuente más fiel.
-// Todo best-effort: `None` ante cualquier fallo (se usa el fallback).
+// Real HID product (hid.dll): the device iProduct string
+// ("Razer BlackWidow", "G203 LIGHTSYNC Gaming Mouse"). The
+// SetupDi friendlies are usually generic ("Dispositivo de entrada USB") and the composite
+// parent often is too; the HID product is the most faithful source.
+// All best-effort: `None` on any failure (the fallback is used).
 // ---------------------------------------------------------------------------
 
 type HANDLE = isize;
@@ -320,7 +320,7 @@ unsafe extern "system" {
     fn HidD_GetProductString(dev: HANDLE, buf: *mut u16, buf_bytes: u32) -> BOOL;
 }
 
-/// String iProduct del HID (`None` si no se puede abrir/leer).
+/// HID iProduct string (`None` if it cannot be opened/read).
 fn hid_product_string(device_path: &str) -> Option<String> {
     unsafe {
         let w = wide(device_path);
@@ -356,9 +356,9 @@ fn u16buf_to_string(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..len])
 }
 
-/// Resuelve referencias INF (`@oem5.inf,%clave%;Nombre Real` → `Nombre
-/// Real`): Windows guarda a veces el DeviceDesc sin localizar y la parte
-/// visible va tras el último `;`. Si no hay `;` o queda vacío, original.
+/// Resolves INF references (`@oem5.inf,%clave%;Nombre Real` → `Nombre
+/// Real`): Windows sometimes stores the DeviceDesc unlocalized and the
+/// visible part sits after the last `;`. Without `;` or if empty, the original.
 fn resolve_inf_string(s: &str) -> String {
     match s.rfind(';') {
         Some(i) => {
@@ -373,11 +373,11 @@ fn resolve_inf_string(s: &str) -> String {
     }
 }
 fn devinst_friendly_name(dn: DevInst) -> Option<String> {
-    // Nombre a mostrar del devnode: FriendlyName y, si falta, DeviceDesc
-    // (muchos nodos USB/MI exponen el producto solo ahí: "Razer BlackWidow").
-    // Ambas pueden venir como referencia INF sin localizar
-    // (`@oem5.inf,…;Nombre`): se resuelve a la parte visible.
-    // `None` ante cualquier fallo o si ambas están vacías.
+    // Devnode display name: FriendlyName and, if missing, DeviceDesc
+    // (many USB/MI nodes expose the product only there: "Razer BlackWidow").
+    // Both may arrive as unlocalized INF references
+    // (`@oem5.inf,…;Nombre`): resolve to the visible part.
+    // `None` on any failure or when both are empty.
     unsafe {
         for key in [&DEVPKEY_FRIENDLY_NAME, &DEVPKEY_DEVICE_DESC] {
             let mut buf = vec![0u16; 512];
@@ -404,10 +404,10 @@ fn devinst_friendly_name(dn: DevInst) -> Option<String> {
     }
 }
 
-/// Instance ID PnP (`HID\VID_…\…`) a partir de un path Raw Input
-/// (`\\?\HID#VID_…#…#{guid}`). Sin comparar rutas: localizamos el devnode
-/// directamente por instancia (la comparación SetupDi↔Raw Input fallaba en
-/// la práctica y dejaba todos los nombres en fallback genérico).
+/// PnP Instance ID (`HID\VID_…\…`) from a Raw Input path
+/// (`\\?\HID#VID_…#…#{guid}`). No path comparison: locate the devnode
+/// directly by instance (the SetupDi↔Raw Input comparison failed in
+/// practice and left every name on the generic fallback).
 fn device_instance_id(raw_path: &str) -> Option<String> {
     let p = raw_path
         .strip_prefix(r"\\?\")
@@ -421,7 +421,7 @@ fn device_instance_id(raw_path: &str) -> Option<String> {
     }
 }
 
-/// Localiza un devnode por instance ID. `None` ante cualquier fallo.
+/// Locates a devnode by instance ID. `None` on any failure.
 fn locate_devnode(instance: &str) -> Option<DevInst> {
     unsafe {
         let w = wide_null(instance);
@@ -434,7 +434,7 @@ fn locate_devnode(instance: &str) -> Option<DevInst> {
     }
 }
 
-/// Devnode padre (`None` en la raíz o ante cualquier fallo).
+/// Parent devnode (`None` at the root or on any failure).
 fn parent_devnode(dn: DevInst) -> Option<DevInst> {
     unsafe {
         let mut parent: DevInst = 0;
@@ -446,11 +446,11 @@ fn parent_devnode(dn: DevInst) -> Option<DevInst> {
     }
 }
 
-/// Devnodes colección HID y sus dos ancestros (padre y abuelo):
-/// la colección suele ser genérica ("Dispositivo de teclado HID"), el padre
-/// es la interfaz USB (`USB\VID_…&MI_xx`, a menudo genérica) y el abuelo el
-/// compuesto (`USB\VID_…`, que sí trae producto: "G203 LIGHTSYNC").
-/// Todo best-effort: cada nivel es `None` ante cualquier fallo.
+/// HID-collection devnode and its two ancestors (parent and grandparent):
+/// the collection is usually generic ("Dispositivo de teclado HID"), the parent
+/// is the USB interface (`USB\VID_…&MI_xx`, often generic) and the grandparent the
+/// composite (`USB\VID_…`, which does carry a product: "G203 LIGHTSYNC").
+/// All best-effort: each level is `None` on any failure.
 fn ancestor_dns(raw_path: &str) -> (Option<DevInst>, Option<DevInst>, Option<DevInst>) {
     let none = (None, None, None);
     let instance = match device_instance_id(raw_path) {
@@ -466,7 +466,7 @@ fn ancestor_dns(raw_path: &str) -> (Option<DevInst>, Option<DevInst>, Option<Dev
     (Some(dn), p1, p2)
 }
 
-/// Instance ID del devnode (`USB\VID_…\…`). `None` ante cualquier fallo.
+/// Devnode instance ID (`USB\VID_…\…`). `None` on any failure.
 fn devnode_instance(dn: DevInst) -> Option<String> {
     unsafe {
         let mut buf = vec![0u16; 256];
@@ -483,7 +483,7 @@ fn devnode_instance(dn: DevInst) -> Option<String> {
     }
 }
 
-/// Hijos directos del devnode (hasta 64, anti-ciclos). `vec![]` si falla.
+/// Direct children of the devnode (up to 64, anti-cycle). `vec![]` on failure.
 fn devnode_children(parent: DevInst) -> Vec<DevInst> {
     unsafe {
         let mut out: Vec<DevInst> = Vec::new();
@@ -510,10 +510,10 @@ fn devnode_children(parent: DevInst) -> Vec<DevInst> {
     }
 }
 
-/// Extrae el path de `SP_DEVICE_INTERFACE_DETAIL_DATA_W` sin asumir el
-/// offset del header (4 u 8 bytes según el SO/SDK): busca el prefijo
-/// `\\?\` en el buffer y corta en el primer NUL. El offset fijo fallaba
-/// en la práctica (perdía el primer `\` y ningún path matcheaba).
+/// Extracts the path from `SP_DEVICE_INTERFACE_DETAIL_DATA_W` without assuming
+/// the header offset (4 or 8 bytes per OS/SDK): find the
+/// `\\?\` prefix in the buffer and cut at the first NUL. The fixed offset failed
+/// in practice (it lost the first `\` and no path matched).
 fn detail_path(detail: &[u8]) -> Option<String> {
     if detail.len() < 8 {
         return None;
@@ -541,7 +541,7 @@ fn detail_path(detail: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&u16s[s..end]))
 }
 
-/// Todos los paths de interfaz de clase USB presentes (`\\?\USB#…`).
+/// All present USB-class interface paths (`\\?\USB#…`).
 fn enum_usb_interface_paths() -> Vec<String> {
     unsafe {
         let mut out = Vec::new();
@@ -608,15 +608,15 @@ fn enum_usb_interface_paths() -> Vec<String> {
     }
 }
 
-/// Nombre del compuesto `USB\VID_vvvv&PID_pppp` (nodo sin `&MI_`).
-/// Red de seguridad cuando la cadena de padres no llega a un nombre
-/// específico (p. ej. topologías donde el padre no se resuelve igual):
-/// si el compuesto trae producto ("G203 LIGHTSYNC"), se usa. Best-effort.
+/// Name of the `USB\VID_vvvv&PID_pppp` composite (node without `&MI_`).
+/// Safety net when the parent chain does not reach a specific name
+/// (e.g. topologies where the parent does not resolve the same way):
+/// when the composite carries a product ("G203 LIGHTSYNC"), use it. Best-effort.
 fn usb_composite_name(vid: u16, pid: u16) -> Option<String> {
     use super::naming::is_generic_device_name;
     let prefix = format!("\\\\?\\USB#VID_{:04X}&PID_{:04X}#", vid, pid).to_ascii_uppercase();
     for dev_path in enum_usb_interface_paths() {
-        // Solo el compuesto: el segmento tras `#VID_…&PID_…#` no es `MI_xx…`.
+        // Composite only: the segment after `#VID_…&PID_…#` is not `MI_xx…`.
         let up = dev_path.to_ascii_uppercase();
         if !up.starts_with(&prefix) {
             continue;
@@ -643,21 +643,21 @@ fn usb_composite_name(vid: u16, pid: u16) -> Option<String> {
     None
 }
 
-/// Primer friendly real entre las interfaces hermanas `USB\VID_vvvv&
-/// PID_pppp&MI_xx` del mismo compuesto. Cubre el caso del teclado cuya
-/// única interfaz con nombre es otra MI (p. ej. "Razer BlackWidow" vive en
-/// MI_02 mientras el grab cuelga de MI_00/MI_01): se buscan los hijos del
-/// abuelo compuesto en vez de enumerar interfaces USB (los nodos MI_xx no
-/// exponen interfaz de clase USB). Mismo VID:PID = mismo producto; gemelos
-/// idénticos comparten nombre de todos modos. Best-effort.
+/// First real friendly among the sibling interfaces `USB\VID_vvvv&
+/// PID_pppp&MI_xx` of the same composite. Covers the keyboard whose
+/// only named interface is another MI (e.g. "Razer BlackWidow" lives on
+/// MI_02 while the grab hangs on MI_00/MI_01): look at the children of
+/// the composite grandparent instead of enumerating USB interfaces (MI_xx nodes
+/// expose no USB class interface). Same VID:PID = same product; identical
+/// twins share the name anyway. Best-effort.
 fn usb_sibling_name(vid: u16, pid: u16, parent_dn: Option<DevInst>, grandparent_dn: Option<DevInst>) -> Option<String> {
     use super::naming::is_generic_device_name;
     let (p1, p2) = match (parent_dn, grandparent_dn) {
         (Some(a), Some(b)) => (a, b),
         _ => return None,
     };
-    // El padre debe ser una interfaz MI del producto y el abuelo su
-    // compuesto (sin `&MI_`): así no se mezclan niveles de otros buses.
+    // The parent must be an MI interface of the product and the grandparent its
+    // composite (without `&MI_`): so levels from other buses never mix.
     let mi_prefix = format!("USB\\VID_{:04X}&PID_{:04X}&MI_", vid, pid);
     let comp_prefix = format!("USB\\VID_{:04X}&PID_{:04X}\\", vid, pid);
     let p1_inst = devnode_instance(p1).unwrap_or_default();
@@ -678,19 +678,19 @@ fn usb_sibling_name(vid: u16, pid: u16, parent_dn: Option<DevInst>, grandparent_
 }
 
 // ---------------------------------------------------------------------------
-// Estado compartido hilos Raw / hook / principal
+// Shared state: Raw / hook / main threads
 // ---------------------------------------------------------------------------
 
-/// Modo de captura futuro (preparado, sin cablear al protocolo todavía):
-/// registrar F13-F24 con `RegisterHotKey` evita el hook global para numpads
-/// que solo usan esas teclas.
+/// Future capture mode (prepared, not wired to the protocol yet):
+/// registering F13-F24 with `RegisterHotKey` avoids the global hook for numpads
+/// that only use those keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(dead_code)]
 pub enum CaptureMode {
-    /// Raw Input + hook LL (actual).
+    /// Raw Input + LL hook (current).
     #[default]
     Raw,
-    /// Solo F13-F24 vía RegisterHotKey, sin hook (futuro).
+    /// F13-F24 only via RegisterHotKey, no hook (future).
     Hotkey,
 }
 
@@ -700,11 +700,11 @@ struct Shared {
     id_vidpid: HashMap<String, (u16, u16)>,
     grabbed: HashMap<String, GrabState>, // id -> swallow + allowlist
     ring: RawRing,
-    /// Hooks sin Raw coincidente (hook procesado antes que el WM_INPUT):
-    /// se re-evalúan al llegar Raw nuevo y caducan en `PENDING_RETRY_MS`.
-    /// Sin esto, un tap rápido (down+up en <10 ms, más rápido que el
-    /// `pump_messages` del hilo main cada ~10 ms) se perdía en Pass mudo:
-    /// con swallow=true el Raw no emite y el hook era la única vía.
+    /// Hooks with no matching Raw (hook processed before the WM_INPUT):
+    /// re-evaluated when new Raw arrives and expire at `PENDING_RETRY_MS`.
+    /// Without this, a quick tap (down+up in <10 ms, faster than the
+    /// main thread's `pump_messages` every ~10 ms) was silently lost as Pass:
+    /// with swallow=true the Raw emits nothing and the hook was the only path.
     pending: PendingQueue,
     queue: VecDeque<KeyEvent>,
     hook: Option<HHOOK>,
@@ -714,8 +714,8 @@ struct Shared {
     capture_mode: CaptureMode,
 }
 
-/// Estado de grab por dispositivo: `swallow` + allowlist selectiva.
-/// `allowlist=None` = legacy (tragar todo); `Some(set)` = solo esos HIDs.
+/// Per-device grab state: `swallow` + selective allowlist.
+/// `allowlist=None` = legacy (swallow everything); `Some(set)` = only those HIDs.
 #[derive(Debug, Clone, Default)]
 struct GrabState {
     swallow: bool,
@@ -745,10 +745,10 @@ impl Shared {
         }
     }
 
-    /// Re-evalúa los hooks pendientes contra el anillo actual (ver
-    /// `PendingQueue::resolve`). Método en `Shared` (y no llamada directa a
-    /// `pending.resolve(&ring)`) para que los préstamos disjuntos de campos
-    /// pasen el borrow checker a través del `MutexGuard`.
+    /// Re-evaluates pending hooks against the current ring (see
+    /// `PendingQueue::resolve`). A `Shared` method (not a direct call to
+    /// `pending.resolve(&ring)`) so the disjoint field borrows pass
+    /// the borrow checker through the `MutexGuard`.
     fn resolve_pending(&mut self, now: u64) -> Vec<(HookKey, String)> {
         self.pending.resolve(&self.ring, now)
     }
@@ -769,16 +769,16 @@ impl WindowsBackend {
         }
     }
 
-    /// Arranca los hilos Raw/hook (perezoso: solo al primer `grab`, nunca en
-    /// `list` ni en tests). Infalible: si algo falla queda registrado y el
-    /// helper sigue vivo.
+    /// Starts the Raw/hook threads (lazy: only on the first `grab`, never in
+    /// `list` or tests). Infallible: failures are recorded and the
+    /// helper stays alive.
     fn ensure_running(&mut self) {
         if self.threads {
             return;
         }
         self.threads = true;
-        // Disponible para el hilo raw y para el hook (siempre el mismo Arc;
-        // se fija antes del spawn, así que el hilo raw lo ve seguro).
+        // Available to the raw thread and the hook (always the same Arc;
+        // set before the spawn, so the raw thread sees it safely).
         HOOK_SHARED.get_or_init(|| Arc::clone(&self.shared));
         let shared = Arc::clone(&self.shared);
         std::thread::Builder::new()
@@ -787,10 +787,10 @@ impl WindowsBackend {
             .ok();
     }
 
-    /// Instala el hook LL si hay algún grab con `swallow=true`; lo desinstala
-    /// cuando ya no queda ninguno. (Con allowlist vacía tampoco se traga
-    /// nada, pero el hook sigue instalado para EMITIR: el flujo raw se
-    /// suprime con swallow=true y el hook es quien emite.)
+    /// Installs the LL hook when some grab has `swallow=true`; uninstalls it
+    /// when none is left. (With an empty allowlist nothing is swallowed either,
+    /// but the hook stays installed to EMIT: the raw stream is
+    /// suppressed with swallow=true and the hook is the one emitting.)
     fn sync_hook(&mut self) {
         let want = self
             .shared
@@ -821,9 +821,9 @@ impl WindowsBackend {
                 eprintln!("[bundeck-input] hook LL instalado");
             }
             s.hook = if hook == 0 { None } else { Some(hook) };
-            // El hook LL lo despacha el sistema en el hilo que lo instaló;
-            // necesita que ese hilo bombee mensajes: el hilo raw ya tiene su
-            // GetMessage en marcha (se arrancó en `ensure_running`).
+            // The system dispatches the LL hook on the thread that installed it;
+            // that thread must pump messages: the raw thread already has its
+            // GetMessage running (started in `ensure_running`).
         } else if !want {
             if let Some(h) = s.hook.take() {
                 unsafe {
@@ -837,7 +837,7 @@ impl WindowsBackend {
     fn refresh_devices(&mut self) {
         let (mut devs, err) = enumerate_keyboards();
         devs.sort_by(|a, b| a.id.cmp(&b.id));
-        // Sin marca de primario: el helper no auto-marca (siempre `false`).
+        // No primary mark: the helper never auto-marks (always `false`).
         let mut handle_to_id = HashMap::new();
         let mut id_vidpid = HashMap::new();
         for d in &devs {
@@ -916,10 +916,10 @@ impl Backend for WindowsBackend {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
-        // Seguridad + caducidad: si el Raw tardío llegó por `handle_wm_input`
-        // ya resolvió allí; aquí solo caducan los pendientes sin Raw (tap de
-        // un teclado sin grab o con vk sin mapear) y se rescata cualquier
-        // pendiente que entretanto correlacione.
+        // Safety + expiry: when the late Raw arrived via `handle_wm_input` it
+        // already resolved there; here only Raw-less pendings expire (a tap from
+        // a keyboard with no grab or an unmapped vk) and any pending that now
+        // correlates is rescued.
         let now = now_tick();
         for (hook, pdev) in s.resolve_pending(now) {
             let Some((code, hid)) = hook_hid(hook.scancode, hook.extended, hook.vk) else {
@@ -947,9 +947,9 @@ impl Backend for WindowsBackend {
             .unwrap_or(false)
     }
 
-    /// El hook LL se ejecuta en este hilo (lo instaló `sync_hook`): hay que
-    /// bombear mensajes o la entrada del sistema se cuelga. Lo llama el bucle
-    /// principal en cada iteración; `PeekMessageW` no bloquea.
+    /// The LL hook runs on this thread (installed by `sync_hook`): messages
+    /// must be pumped or system input hangs. Called by the main loop on
+    /// every iteration; `PeekMessageW` never blocks.
     fn pump_messages(&mut self) {
         unsafe {
             let mut msg = std::mem::zeroed::<Msg>();
@@ -997,10 +997,10 @@ impl Drop for WindowsBackend {
 }
 
 // ---------------------------------------------------------------------------
-// Enumeración Raw Input
+// Raw Input enumeration
 // ---------------------------------------------------------------------------
 
-/// Extrae `(vid, pid)` de un path `\\?\HID#VID_1234&PID_5678#…`.
+/// Extracts `(vid, pid)` from a `\\?\HID#VID_1234&PID_5678#…` path.
 pub fn parse_vid_pid(path: &str) -> Option<(u16, u16)> {
     let up = path.to_ascii_uppercase();
     let vid = up.split("VID_").nth(1)?.get(..4)?;
@@ -1019,17 +1019,17 @@ pub fn transport_from_path(path: &str) -> Transport {
     }
 }
 
-/// hDevice numérico embebido en `DeviceInfo.path` (`#handle:<n>`).
+/// Numeric hDevice embedded in `DeviceInfo.path` (`#handle:<n>`).
 fn handle_from_path(path: &str) -> Option<usize> {
     path.rsplit("#handle:").next()?.parse().ok()
 }
 
-/// Resuelve `(nombre, parent_name)` para un teclado. Regla general:
-/// si el friendly de la colección es genérico, SIEMPRE se sube (padre →
-/// abuelo compuesto → hermanos MI → compuesto USB) y se usa el primer
-/// nombre específico; producto HID real primero; fallback
-/// `Teclado HID (vid:pid)` SOLO como último recurso.
-/// Lógica de "qué es genérico" en `naming` (pura y testeada).
+/// Resolves `(name, parent_name)` for a keyboard. General rule:
+/// when the collection friendly is generic, ALWAYS climb (parent →
+/// composite grandparent → MI siblings → USB composite) and use the first
+/// specific name; real HID product first; fallback
+/// `Teclado HID (vid:pid)` ONLY as a last resort.
+/// "What counts as generic" logic lives in `naming` (pure and tested).
 fn resolve_names(path: &str, vid: u16, pid: u16) -> (String, Option<String>) {
     use super::naming::{is_generic_device_name, pick_real_name};
     let product = hid_product_string(path);
@@ -1046,10 +1046,10 @@ fn resolve_names(path: &str, vid: u16, pid: u16) -> (String, Option<String>) {
             Some(s) => s.trim().is_empty() || is_generic_device_name(s),
         });
     if needs_climb {
-        // Hermanos MI del mismo compuesto (p. ej. MI_02 "Razer BlackWidow").
+        // MI siblings of the same composite (e.g. MI_02 "Razer BlackWidow").
         sibling = usb_sibling_name(vid, pid, d1, d2);
-        // Red de seguridad: el compuesto USB en sí, por si la cadena de
-        // padres no se resuelve igual en alguna topología.
+        // Safety net: the USB composite itself, in case the parent
+        // chain resolves differently on some topology.
         if sibling.is_none() {
             composite = usb_composite_name(vid, pid);
         }
@@ -1069,7 +1069,7 @@ fn resolve_names(path: &str, vid: u16, pid: u16) -> (String, Option<String>) {
     (name, parent)
 }
 
-/// Paths Raw Input (`handle`, `path`) de un tipo (`RIM_TYPEKEYBOARD`/`MOUSE`).
+/// Raw Input paths (`handle`, `path`) of a type (`RIM_TYPEKEYBOARD`/`MOUSE`).
 fn raw_input_paths(dtype: u32) -> Vec<(isize, String)> {
     unsafe {
         let mut count: u32 = 0;
@@ -1131,7 +1131,7 @@ fn raw_input_paths(dtype: u32) -> Vec<(isize, String)> {
     }
 }
 
-/// Conjunto `vid:pid` con colección de ratón (para `has_mouse_sibling`).
+/// Set of `vid:pid` with a mouse collection (for `has_mouse_sibling`).
 fn mouse_vidpids(paths: &[(isize, String)]) -> std::collections::HashSet<(u16, u16)> {
     paths
         .iter()
@@ -1139,32 +1139,32 @@ fn mouse_vidpids(paths: &[(isize, String)]) -> std::collections::HashSet<(u16, u
         .collect()
 }
 
-/// Id del dispositivo: hash del path BASE sin el sufijo volátil `#handle:`.
+/// Device id: hash of the BASE path without the volatile `#handle:` suffix.
 ///
-/// El handle de Raw Input cambia entre arranques/reconexiones; si entrara en
-/// el hash, el id rotaría y daemon/web perderían la pista del aparato
-/// (grabs a ids muertos, listas rancias). El `path` completo (con handle)
-/// se conserva en `DeviceInfo.path` para la atribución en caliente.
+/// The Raw Input handle changes across restarts/reconnects; if it entered
+/// the hash, the id would rotate and daemon/web would lose track of the device
+/// (grabs to dead ids, stale lists). The full `path` (with handle)
+/// is kept in `DeviceInfo.path` for hot attribution.
 fn device_id_for_path(vid: u16, pid: u16, path: &str) -> String {
     let base = path.split("#handle:").next().unwrap_or(path);
     stable_id(vid, pid, None, base)
 }
 
 fn enumerate_keyboards() -> (Vec<DeviceInfo>, Option<String>) {
-    // Ratones primero: un ratón con botones programables (p. ej. G203)
-    // expone colección de TECLADO para esos botones; el sibling de ratón
-    // del mismo compuesto permite iconizarlo como ratón en la web.
-    // Solo se ENUMERA RIM_TYPEKEYBOARD (el Stream Deck Elgato, p. ej., no
-    // sale aquí); los ratones solo aportan el conjunto vid:pid.
+    // Mice first: a mouse with programmable buttons (e.g. G203)
+    // exposes a KEYBOARD collection for those buttons; the mouse sibling
+    // of the same composite lets the web iconize it as a mouse.
+    // Only RIM_TYPEKEYBOARD is ENUMERATED (the Elgato Stream Deck, e.g., does
+    // not show up here); mice only contribute the vid:pid set.
     let mouse_set = mouse_vidpids(&raw_input_paths(RIM_TYPEMOUSE));
     let kb_paths = raw_input_paths(RIM_TYPEKEYBOARD);
     let mut out = Vec::new();
     for (handle, path) in kb_paths {
         let (vid, pid) = parse_vid_pid(&path).unwrap_or((0, 0));
-        // El handle identifica la instancia viva (dos teclados idénticos sin
-        // serial solo se distinguen por puerto: el path base ya incluye el
-        // sufijo de instancia). El id hashea el path base SIN el handle
-        // (ver `device_id_for_path`): estable entre arranques.
+        // The handle identifies the live instance (two identical keyboards with no
+        // serial are told apart only by port: the base path already includes the
+        // instance suffix). The id hashes the base path WITHOUT the handle
+        // (see `device_id_for_path`): stable across restarts.
         let tagged = format!("{}#handle:{}", path, handle as usize);
         let (name, parent_name) = resolve_names(&path, vid, pid);
         out.push(DeviceInfo {
@@ -1183,12 +1183,12 @@ fn enumerate_keyboards() -> (Vec<DeviceInfo>, Option<String>) {
         });
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
-    // Sin marca de primario: el helper no auto-marca (siempre `false`).
+    // No primary mark: the helper never auto-marks (always `false`).
     (out, None)
 }
 
 // ---------------------------------------------------------------------------
-// Hilo Raw Input
+// Raw Input thread
 // ---------------------------------------------------------------------------
 
 unsafe extern "system" fn raw_wnd_proc(hwnd: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
@@ -1199,7 +1199,7 @@ unsafe extern "system" fn raw_wnd_proc(hwnd: HWND, msg: u32, wparam: usize, lpar
                 0
             }
             WM_INPUT_DEVICE_CHANGE => {
-                // La re-enumeración la hace el bucle principal cada 2 s.
+                // The main loop re-enumerates every 2 s.
                 eprintln!("[bundeck-input] cambio de dispositivo; re-enumerando en el próximo ciclo");
                 0
             }
@@ -1233,7 +1233,7 @@ fn raw_thread(shared: Arc<Mutex<Shared>>) {
             class_name: class.as_ptr(),
         };
         if RegisterClassW(&wc) == 0 {
-            // Clase ya registrada por otra instancia del helper: no pasa nada.
+            // Class already registered by another helper instance: harmless.
         }
         let hwnd = CreateWindowExW(
             0,
@@ -1270,8 +1270,8 @@ fn raw_thread(shared: Arc<Mutex<Shared>>) {
             DestroyWindow(hwnd);
             return;
         }
-        // Modo hotkey futuro: F13-F24 sin hook (ver CaptureMode). Dormido por
-        // defecto: registrarlos robaría foco de depuración sin aportar nada.
+        // Future hotkey mode: F13-F24 with no hook (see CaptureMode). Dormant by
+        // default: registering them would steal debug focus for nothing.
         let hotkey_mode = shared
             .lock()
             .map(|s| s.capture_mode == CaptureMode::Hotkey)
@@ -1287,13 +1287,13 @@ fn raw_thread(shared: Arc<Mutex<Shared>>) {
     }
 }
 
-/// Registra F13-F24 con `RegisterHotKey` (camino preparado para
-/// `CaptureMode::Hotkey`). Hoy se registra pero el bucle principal no lo usa.
+/// Registers F13-F24 with `RegisterHotKey` (prepared path for
+/// `CaptureMode::Hotkey`). Registered today but unused by the main loop.
 #[allow(dead_code)]
 fn register_f13_hotkeys(hwnd: HWND) {
     unsafe {
         for (i, vk) in (0x7Cu32..=0x87).enumerate() {
-            // 100+i evita colisionar con otros ids del proceso.
+            // 100+i avoids colliding with other process ids.
             RegisterHotKey(hwnd, 100 + i as i32, 0, vk);
         }
     }
@@ -1309,10 +1309,10 @@ fn unregister_f13_hotkeys(hwnd: HWND) {
 }
 
 fn handle_wm_hotkey(id: usize) {
-    // WM_HOTKEY id 100+i <-> F13+i. Solo en modo Hotkey (futuro); en modo Raw
-    // el flujo normal ya emite estos eventos y esto duplicaría.
-    // Sin atribución por dispositivo: se atribuye al primer teclado con grab
-    // (best-effort documentado).
+    // WM_HOTKEY id 100+i <-> F13+i. Hotkey mode only (future); in Raw mode
+    // the normal flow already emits these events and this would duplicate them.
+    // No per-device attribution: attributes to the first grabbed keyboard
+    // (documented best-effort).
     if !(100..112).contains(&id) {
         return;
     }
@@ -1346,9 +1346,9 @@ fn handle_wm_hotkey(id: usize) {
             down: true,
             ts: now_ms(),
         });
-        // El up llegará igual por hotkey (cada pulsación = down+up del SO);
-        // RegisterHotKey no da ups: emitimos down y el daemon lo trata como
-        // tap. Limitación documentada del modo futuro.
+        // The up arrives anyway via hotkey (each press = OS down+up);
+        // RegisterHotKey yields no ups: emit down and the daemon treats it as a
+        // tap. Documented limitation of the future mode.
     }
 }
 
@@ -1387,7 +1387,7 @@ unsafe fn handle_wm_input(lparam: isize) {
             return;
         }
         let hdevice = ((base.add(8)) as *const usize).read_unaligned();
-        // RAWKEYBOARD tras RAWINPUTHEADER (24 bytes en 64 bits):
+        // RAWKEYBOARD after RAWINPUTHEADER (24 bytes on 64-bit):
         // MakeCode u16 @24, Flags u16 @26, VKey u16 @30.
         let make = ((base.add(24)) as *const u16).read_unaligned();
         let flags = ((base.add(26)) as *const u16).read_unaligned();
@@ -1408,7 +1408,7 @@ unsafe fn handle_wm_input(lparam: isize) {
         if !sh.grabbed.contains_key(&dev) {
             return;
         }
-        // Anillo de correlación siempre (el hook lo necesita).
+        // Correlation ring always (the hook needs it).
         sh.ring.push(RawKey {
             vk: vkey,
             scancode: (make & 0xFF) as u8,
@@ -1417,11 +1417,11 @@ unsafe fn handle_wm_input(lparam: isize) {
             tick,
             dev: dev.clone(),
         });
-        // Reintento diferido: si el hook se procesó antes que este WM_INPUT
-        // (tap rápido), el Pass quedó en `pending`; ahora el Raw tardío lo
-        // rescata emitiendo el evento atribuido (tragar ya es imposible: el
-        // hook devolvió Pass y la tecla llegó al sistema, pero el wizard
-        // sí puede bindear con el evento tardío).
+        // Deferred retry: when the hook was processed before this WM_INPUT
+        // (fast tap), the Pass landed in `pending`; now the late Raw
+        // rescues it emitting the attributed event (swallowing is already impossible:
+        // the hook returned Pass and the key reached the system, but the wizard
+        // can still bind with the late event).
         for (hook, pdev) in sh.resolve_pending(tick) {
             let Some((code, hid)) = hook_hid(hook.scancode, hook.extended, hook.vk) else {
                 continue;
@@ -1440,7 +1440,7 @@ unsafe fn handle_wm_input(lparam: isize) {
         }
         let swallow = sh.grabbed.get(&dev).is_some_and(|g| g.swallow);
         if swallow {
-            return; // el hook emitirá (trague o pase) para no duplicar.
+            return; // the hook will emit (swallow or pass) to avoid duplicates.
         }
         let Some((code, hid)) = hook_hid((make & 0xFF) as u8, extended, vkey) else {
             return;
@@ -1458,8 +1458,8 @@ unsafe fn handle_wm_input(lparam: isize) {
     }
 }
 
-/// El hilo raw arranca después de fijar `HOOK_SHARED`, así que lo usa
-/// directamente (también para la cola de eventos, no solo el hook).
+/// The raw thread starts after `HOOK_SHARED` is set, so it uses it
+/// directly (also for the event queue, not just the hook).
 
 // ---------------------------------------------------------------------------
 // Hook LL
@@ -1486,10 +1486,10 @@ unsafe extern "system" fn hook_proc(ncode: i32, wparam: usize, lparam: isize) ->
             Some(s) => s,
             None => return CallNextHookEx(0, ncode, wparam, lparam),
         };
-        // Veredicto con el lock cogido solo para correlacionar; la decisión
-        // de tragar exige además que el dispositivo siga en grab+swallow.
-        // Se captura el tamaño del anillo para el diagnóstico ("sin raw"
-        // con ring=0 = el Raw no llega; con ring>0 = desajuste vk/flags).
+        // Verdict with the lock held only to correlate; the swallow decision
+        // additionally requires the device to still be grab+swallow.
+        // Ring size is captured for diagnostics ("sin raw"
+        // with ring=0 = the Raw never arrives; ring>0 = vk/flags mismatch).
         let (verdict, ring_len) = {
             let sh = match shared.lock() {
                 Ok(sh) => sh,
@@ -1504,9 +1504,9 @@ unsafe extern "system" fn hook_proc(ncode: i32, wparam: usize, lparam: isize) ->
                     Ok(sh) => sh,
                     Err(_) => return CallNextHookEx(0, ncode, wparam, lparam),
                 };
-                // HID por scancode (fallback VK) + allowlist del dispositivo.
+                // HID by scancode (VK fallback) + device allowlist.
                 let Some((code, hid)) = hook_hid(make, extended, vk) else {
-                    // No mapeada: pasa siempre (ni se traga ni se emite).
+                    // Unmapped: always passes (neither swallowed nor emitted).
                     return CallNextHookEx(0, ncode, wparam, lparam);
                 };
                 let wants_swallow = sh.grabbed.get(&dev).is_some_and(|g| g.wants(hid));
@@ -1524,18 +1524,18 @@ unsafe extern "system" fn hook_proc(ncode: i32, wparam: usize, lparam: isize) ->
                 }
                 if wants_swallow {
                     eprintln!("[bundeck-input] tragada {code} de {dev}");
-                    return 1; // tragar
+                    return 1; // swallow
                 }
                 eprintln!("[bundeck-input] hook pasa {code} de {dev} (fuera de allowlist)");
                 CallNextHookEx(0, ncode, wparam, lparam)
             }
             Verdict::Pass { reason } => {
-                // Sin Raw coincidente = el hook corrió antes que el WM_INPUT
-                // (tap más rápido que el pump del hilo main): no se descarta,
-                // se re-evalúa al llegar Raw nuevo (ver `pending` en
-                // `handle_wm_input` + `poll`). La tecla ya pasó al sistema
-                // (tragar tardío es imposible), pero el evento tardío sí
-                // permite bindear en el wizard. La ambigüedad no se reintenta.
+                // No matching Raw = the hook ran before the WM_INPUT
+                // (tap faster than the main-thread pump): do not discard it,
+                // re-evaluate it when new Raw arrives (see `pending` in
+                // `handle_wm_input` + `poll`). The key already reached the system
+                // (late swallowing is impossible), but the late event can
+                // still bind in the wizard. Ambiguity is never retried.
                 if reason == "sin raw coincidente" {
                     if let Ok(mut sh) = shared.lock() {
                         let now = now_tick();
@@ -1591,7 +1591,7 @@ mod tests {
 
     #[test]
     fn device_instance_id_from_raw_path() {
-        // Paths reales de la máquina (Razer MI_00/MI_01 + G203 MI_01).
+        // Real paths from this machine (Razer MI_00/MI_01 + G203 MI_01).
         assert_eq!(
             device_instance_id(
                 r"\\?\HID#VID_1532&PID_024E&MI_00#8&16efb873&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}"
@@ -1621,14 +1621,14 @@ mod tests {
     fn detail_path_parses_with_either_header_size() {
         let path = r"\\?\USB#VID_1532&PID_024E&MI_02#7&29762436&0&0002#{a5dcbf10-6530-11d2-901f-00c04fb951ed}";
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-        // Header de 8 bytes (x64): el path empieza en el byte 8.
+        // 8-byte header (x64): the path starts at byte 8.
         let mut buf8 = vec![0u8; 8 + wide.len() * 2];
         buf8[0..4].copy_from_slice(&8u32.to_le_bytes());
         for (i, w) in wide.iter().enumerate() {
             buf8[8 + i * 2..8 + i * 2 + 2].copy_from_slice(&w.to_le_bytes());
         }
         assert_eq!(detail_path(&buf8).as_deref(), Some(path));
-        // Header de 4 bytes: el path empieza en el byte 4.
+        // 4-byte header: the path starts at byte 4.
         let mut buf4 = vec![0u8; 4 + wide.len() * 2];
         buf4[0..4].copy_from_slice(&4u32.to_le_bytes());
         for (i, w) in wide.iter().enumerate() {
@@ -1648,7 +1648,7 @@ mod tests {
 
     #[test]
     fn device_id_stable_across_handles() {
-        // Mismo aparato, handle distinto (reconexión/arranque): mismo id.
+        // Same device, different handle (reconnect/restart): same id.
         let a = device_id_for_path(
             0x1532,
             0x024e,
@@ -1661,7 +1661,7 @@ mod tests {
             device_id_for_path(0x1532, 0x024e, &tagged_b)
         );
         assert_eq!(device_id_for_path(0x1532, 0x024e, &tagged_a), a);
-        // MI distinta = aparato distinto (aunque el handle coincida).
+        // Different MI = different device (even when the handle matches).
         let mi01 = device_id_for_path(
             0x1532,
             0x024e,
@@ -1672,7 +1672,7 @@ mod tests {
 
     #[test]
     fn mouse_sibling_set_matches_same_composite() {
-        // Construido desde paths de RIM_TYPEMOUSE (fixture, sin HW).
+        // Built from RIM_TYPEMOUSE paths (fixture, no HW).
         let set = mouse_vidpids(&[
             (1, r"\\?\HID#VID_046D&PID_C092&MI_02#x".to_string()),
             (2, r"\\?\HID#VID_1532&PID_024E&MI_02#y".to_string()),
@@ -1680,19 +1680,19 @@ mod tests {
         assert!(set.contains(&(0x046d, 0xc092)));
         assert!(set.contains(&(0x1532, 0x024e)));
         assert!(!set.contains(&(0x1234, 0x5678)));
-        // Paths sin VID:PID no aportan.
+        // Paths without VID:PID add nothing.
         assert!(mouse_vidpids(&[(3, r"\\?\ACPI#PNP0303#0".to_string())]).is_empty());
     }
 
-    /// Decisión de tragado sintética: correlación + HID por scancode +
-    /// allowlist. No toca Win32: pura lógica testeable en CI.
+    /// Synthetic swallow decision: correlation + HID by scancode +
+    /// allowlist. No Win32 involved: pure logic testable in CI.
     #[test]
     fn selective_swallow_needs_correlation_and_allowlist() {
         use crate::input::correlate::{HookKey, RawKey, correlate};
         use crate::input::keys::hook_hid;
         use std::collections::{HashSet, VecDeque};
 
-        // Raw: Numpad1 (vk 0x61, scancode set-1 0x4F, no extendido).
+        // Raw: Numpad1 (vk 0x61, set-1 scancode 0x4F, not extended).
         let ring: VecDeque<RawKey> = vec![RawKey {
             vk: 0x61,
             scancode: 0x4F,
@@ -1710,24 +1710,24 @@ mod tests {
             down: true,
             tick: 1020,
         };
-        // 1. Atribución: correlaciona.
+        // 1. Attribution: correlates.
         let dev = match correlate(&ring, &hook) {
             Verdict::Swallow { dev } => dev,
             Verdict::Pass { .. } => panic!("debió correlacionar"),
         };
         assert_eq!(dev, "devA");
-        // 2. HID por scancode.
+        // 2. HID by scancode.
         let (code, hid) = hook_hid(hook.scancode, hook.extended, hook.vk).unwrap();
         assert_eq!((code, hid), ("Numpad1", 0x59));
 
-        // 3. Allowlist [89]: Numpad1 se traga, Numpad2 (0x5A) pasa.
+        // 3. Allowlist [89]: Numpad1 is swallowed, Numpad2 (0x5A) passes.
         let allow: HashSet<u32> = [0x59u32].into_iter().collect();
         assert!(selective_swallow(true, Some(&allow), hid));
         assert!(!selective_swallow(true, Some(&allow), 0x5A));
-        // Legacy (None) traga todo; vacía no traga nada.
+        // Legacy (None) swallows everything; empty swallows nothing.
         assert!(selective_swallow(true, None, hid));
         assert!(!selective_swallow(true, Some(&HashSet::new()), hid));
-        // Enter vs NumpadEnter: mismo vk, distinto extendido/scancode.
+        // Enter vs NumpadEnter: same vk, different extended/scancode.
         let (_, hid_enter) = hook_hid(0x1C, false, 0x0D).unwrap();
         let (_, hid_kpenter) = hook_hid(0x1C, true, 0x0D).unwrap();
         assert_eq!((hid_enter, hid_kpenter), (0x28, 0x58));

@@ -276,8 +276,8 @@ mod win32 {
 
     pub const ERROR_ALREADY_EXISTS: u32 = 183;
     pub const STILL_ACTIVE: u32 = 259;
-    // SYNCHRONIZE (para esperar) + PROCESS_QUERY_LIMITED_INFORMATION (para
-    // consultar la salida sin necesitar permisos de depuración).
+    // SYNCHRONIZE (for waiting) + PROCESS_QUERY_LIMITED_INFORMATION (for
+    // querying the exit status without needing debug permissions).
     pub const SYNCHRONIZE: u32 = 0x0010_0000;
     pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
@@ -295,10 +295,10 @@ mod win32 {
     }
 }
 
-/// ¿Sigue vivo el proceso `pid`? En Windows abre el proceso sin privilegios
-/// especiales: si no se puede abrir por PID inexistente está muerto; si se
-/// abre pero su exit code ya no es STILL_ACTIVE, también. Un fallo de acceso
-/// (proceso de otro usuario) se considera vivo para no matar PIDs ajenos.
+/// Is process `pid` still alive? On Windows it opens the process without
+/// special privileges: if it cannot be opened because the PID does not exist it is dead; if it
+/// opens but its exit code is no longer STILL_ACTIVE, so is it. An access
+/// failure (another user's process) counts as alive, to avoid killing foreign PIDs.
 #[cfg(windows)]
 pub fn is_process_alive(pid: u32) -> bool {
     if pid == 0 {
@@ -315,15 +315,15 @@ pub fn is_process_alive(pid: u32) -> bool {
         }
         let mut code: u32 = 0;
         let ok = win32::GetExitCodeProcess(handle, &mut code as *mut u32);
-        // NOLINT: CloseHandle ya está importado donde se usa; aquí solo lectura.
+        // NOLINT: CloseHandle is already imported where used; read-only here.
         windows::Win32::Foundation::CloseHandle(handle).ok();
         ok != 0 && code == win32::STILL_ACTIVE
     }
 }
 
-/// ¿Sigue vivo el proceso `pid`? (Unix: kill(pid, 0)).
-/// OJO: pid 0 no es "el proceso 0" sino el grupo de procesos: kill(0,0)
-/// tiene éxito siempre y diría "vivo". Se trata como muerto.
+/// Is process `pid` still alive? (Unix: kill(pid, 0)).
+/// CAREFUL: pid 0 is not "process 0" but the process group: kill(0,0)
+/// always succeeds and would say "alive". Treat it as dead.
 #[cfg(unix)]
 pub fn is_process_alive(pid: u32) -> bool {
     if pid == 0 {
@@ -482,9 +482,9 @@ fn read_file_metadata_with_retry(path: &std::path::Path) -> Option<InstanceMetad
 fn read_metadata_with_retry(path: &std::path::Path) -> Option<InstanceMetadata> {
     for _ in 0..50 {
         if let Some(metadata) = read_metadata(path) {
-            // Sin chequeo de vida, un fichero stale de un crash mostraba un
-            // diálogo "ya hay instancia (PID muerto)" y el taskkill posterior
-            // podía alcanzar a un PID reutilizado por otro programa.
+            // Without the liveness check, stale metadata from a crash showed an
+            // "instance already exists (dead PID)" dialog, and the later taskkill
+            // could hit a PID reused by another program.
             if is_process_alive(metadata.pid) {
                 return Some(metadata);
             }
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn process_liveness_basics() {
-        // El proceso propio vive; el PID 0 y el máximo no.
+        // Our own process lives; PID 0 and the maximum do not.
         assert!(super::is_process_alive(std::process::id()));
         assert!(!super::is_process_alive(0));
         assert!(!super::is_process_alive(u32::MAX));
@@ -548,8 +548,8 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("instance-stale.txt");
-        // PID casi seguro muerto: antes se mostraba el diálogo "ya hay
-        // instancia" y el taskkill podía alcanzar un PID reutilizado.
+        // PID almost certainly dead: previously the "instance already exists"
+        // dialog was shown and taskkill could hit a reused PID.
         std::fs::write(&path, "4294967295\nproduction\n").unwrap();
         assert!(!super::is_process_alive(u32::MAX));
         assert!(super::read_metadata_with_retry(&path).is_none());

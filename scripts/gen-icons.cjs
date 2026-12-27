@@ -1,5 +1,5 @@
-// Genera todos los iconos de la app desde assets/bundeck.svg (asset canonico).
-// Uso: cd web && node ../scripts/gen-icons.cjs   (sharp vive en web/node_modules)
+// Generates all app icons from assets/bundeck.svg (canonical asset).
+// Usage: cd web && node ../scripts/gen-icons.cjs   (sharp lives in web/node_modules)
 const fs = require('fs');
 const path = require('path');
 
@@ -17,10 +17,10 @@ const path = require('path');
       .toBuffer();
     fs.writeFileSync(path.join(root, `assets/bundeck-${s}.png`), pngs[s]);
   }
-  // Tray (electrobun + web): 32px con fondo transparente
+  // Tray (electrobun + web): 32px with transparent background
   fs.writeFileSync(path.join(root, 'assets/tray.png'), pngs[32]);
 
-  // Web: Astro sirve web/public/* en la raiz
+  // Web: Astro serves web/public/* at the root
   const pub = path.join(root, 'web', 'public');
   fs.mkdirSync(pub, { recursive: true });
   fs.copyFileSync(path.join(root, 'assets/bundeck.svg'), path.join(pub, 'favicon.svg'));
@@ -29,9 +29,9 @@ const path = require('path');
   fs.writeFileSync(path.join(pub, 'apple-touch-icon.png'), pngs[180]);
   fs.writeFileSync(path.join(pub, 'favicon-32.png'), pngs[32]);
 
-  // ICO multi-tamano para Windows (taskbar electrobun + instalador).
-  // Solo 16/32/48: el entry de 256 se guarda como BMP sin comprimir (~260KB)
-  // y no aporta nada en taskbar/tray/instalador.
+  // Multi-size ICO for Windows (electrobun taskbar + installer).
+  // Only 16/32/48: the 256 entry is stored as an uncompressed BMP (~260KB)
+  // and adds nothing to taskbar/tray/installer.
   const ico = await pngToIco([pngs[16], pngs[32], pngs[48]]);
   fs.writeFileSync(path.join(root, 'icon.ico'), ico);
   fs.writeFileSync(path.join(root, 'assets/icon.ico'), ico);
