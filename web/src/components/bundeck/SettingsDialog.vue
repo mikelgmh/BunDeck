@@ -156,6 +156,13 @@
           @notify="(msg) => emit('notify', msg)"
         />
 
+        <!-- User Virtual Decks (item 241): definitions + per-device
+             settings; the launcher supervises the window. -->
+        <VirtualDecksPane
+          :api-base="apiBase()"
+          @notify="(msg) => emit('notify', msg)"
+        />
+
         <!-- Virtual Deck dev simulator (item 234): only visible with
              BUNDECK_VIRTUAL_DECK=1 on the daemon (the panel hides itself
              if the feature is off). -->
@@ -1037,6 +1044,7 @@ const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog
 const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
 const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
 const VirtualDeckDevPane = defineAsyncComponent(() => import('./VirtualDeckDevPane.vue'))
+const VirtualDecksPane = defineAsyncComponent(() => import('./VirtualDecksPane.vue'))
 const GalleryDialog = defineAsyncComponent(() => import('./GalleryDialog.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
