@@ -58,6 +58,7 @@ Source: "dist\bundeck-launcher.exe"; DestDir: "{app}\versions\{#AppVersion}"; Fl
 Source: "dist\bundeck-updater.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete
 Source: "dist\bundeck-spotify-auth.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
 Source: "dist\bundeck-input.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
+Source: "dist\bundeck-virtual-deck.exe"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion restartreplace uninsrestartdelete skipifsourcedoesntexist
 Source: "icon.ico"; DestDir: "{app}\versions\{#AppVersion}"; Flags: ignoreversion
 Source: "dist\web-dist\*"; DestDir: "{app}\versions\{#AppVersion}\web-dist"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Runtime HID nativo (node-hid + prebuilds + JS Elgato con requires
@@ -121,6 +122,7 @@ begin
   Exec('taskkill.exe', '/F /IM bundeck-updater.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM bundeck-spotify-auth.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM bundeck-input.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM bundeck-virtual-deck.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // Nombres pre-rebrand, por si quedó algo antiguo ocupando los puertos.
   Exec('taskkill.exe', '/F /IM libredeck-daemon.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM libredeck-launcher.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
@@ -209,6 +211,7 @@ begin
   RenameFile(App + '\bundeck-updater.exe', DestDir + '\bundeck-updater.exe');
   RenameFile(App + '\bundeck-spotify-auth.exe', DestDir + '\bundeck-spotify-auth.exe');
   RenameFile(App + '\bundeck-input.exe', DestDir + '\bundeck-input.exe');
+  RenameFile(App + '\bundeck-virtual-deck.exe', DestDir + '\bundeck-virtual-deck.exe');
 end;
 
 // Flip atómico de active.json (tmp + rename, como queueRequest en el daemon

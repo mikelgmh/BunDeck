@@ -30,6 +30,7 @@ sleep 2
 pkill -x bundeck-daemon 2>/dev/null || true
 pkill -x libredeck-daemon 2>/dev/null || true
 pkill -x bundeck-launcher 2>/dev/null || true
+pkill -x bundeck-virtual-deck 2>/dev/null || true
 # Legacy migration: flat install (loose exes in $ROOT without versions/)
 # → archived into versions/<old>/ before the flip. If the version
 # cannot be determined, leave it: launcher/daemon migrate on their own at startup.
@@ -38,7 +39,7 @@ if [ ! -d "$ROOT/versions" ] && [ -f "$ROOT/bundeck-daemon" ]; then
   if [ -n "$OLD_VER" ]; then
     echo "→ Migrando instalación plana a versions/$OLD_VER..."
     mkdir -p "$ROOT/versions/$OLD_VER"
-    for f in bundeck-daemon bundeck-cli bundeck-updater bundeck-spotify-auth bundeck-input libredeck-daemon; do
+    for f in bundeck-daemon bundeck-cli bundeck-updater bundeck-spotify-auth bundeck-input bundeck-virtual-deck libredeck-daemon; do
       [ -f "$ROOT/$f" ] && mv -f "$ROOT/$f" "$ROOT/versions/$OLD_VER/$f" || true
     done
     [ -d "$ROOT/web-dist" ] && [ ! -e "$ROOT/versions/$OLD_VER/web-dist" ] && mv -f "$ROOT/web-dist" "$ROOT/versions/$OLD_VER/web-dist" || true
