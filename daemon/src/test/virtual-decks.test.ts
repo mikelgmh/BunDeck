@@ -200,6 +200,50 @@ describe('virtual-decks: list, rename, settings persistence', () => {
   });
 });
 
+describe('virtual-decks: windowShown latch (item 245)', () => {
+  it('defaults to null (never reported), PUT persists false/true, hello reports true', async () => {
+    const { body: def } = await call('POST', '/api/v1/virtual-decks', { name: 'ShownVD' });
+    expect(def.windowShown).toBeNull();
+    const off = await call('PUT', `/api/v1/virtual-decks/${def.id}`, { windowShown: false });
+    expect(off.body.windowShown).toBe(false);
+    expect(db.getSetting(virtualDeckSettingsKey(def.id))).toContain('"windowShown":false');
+    const bad = await call('PUT', `/api/v1/virtual-decks/${def.id}`, { windowShown: 'yes' });
+    expect(bad.status).toBe(400);
+
+    // A virtual-deck hello proves the window is up (same harness as
+    // the consumption-ack test below).
+    const mgr = Object.create(WebSocketManager.prototype) as WebSocketManager;
+    (mgr as any).clients = new Map();
+    (mgr as any).db = db;
+    (mgr as any).server = null;
+    (mgr as any).lastBroadcast = new Map();
+    (mgr as any).virtualDeckKeyDelayMs = 0;
+    const inbox: any[] = [];
+    (mgr as any).clients.set('c-shown', {
+      id: 'c-shown',
+      ws: { readyState: 1, send: (t: string) => inbox.push(JSON.parse(String(t))), close: () => {} },
+      subscriptions: new Set<string>(),
+      deviceId: 'pending-hello',
+      kind: 'unknown',
+      name: null,
+      profileId: null,
+      pageId: null,
+      connectedAt: Date.now(),
+      lastSeen: Date.now(),
+      source: 'ws',
+      ip: '127.0.0.1',
+      lanAuthed: true,
+    });
+    (mgr as any).handleHello('c-shown', { deviceId: def.id, kind: 'virtual-deck', name: def.name, cols: 5, rows: 3 });
+    expect(inbox.some((m) => m.type === 'session.state')).toBe(true);
+    const got = await call('GET', `/api/v1/virtual-decks/${def.id}`);
+    expect(got.body.windowShown).toBe(true);
+    // Settings survive the hello write (enabled/opacity untouched).
+    expect(got.body.enabled).toBe(true);
+    expect(got.body.opacityRest).toBe(40);
+  });
+});
+
 describe('virtual-decks: test (Probar)', () => {
   it('paused → 409; offline → pending request recorded; online → targeted flash', async () => {
     const { body: def } = await call('POST', '/api/v1/virtual-decks', { name: 'TestVD' });

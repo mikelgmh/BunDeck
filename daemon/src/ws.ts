@@ -14,7 +14,7 @@ import { bindDeviceToToken } from './remote/device-bindings';
 import { parseLayoutMode, resolvePageSize, isHardwareDeviceId, resolveAssignedPageForDevice, DECK_MODELS } from './devices';
 import { getEventBus, BUS_WS_FORWARD, busWsTopic, type EventBus } from './events/bus';
 import { resolveNavTargets, normalizeDeviceKind, type NavTargets } from './sessions';
-import { virtualDeckResetKey, virtualDeckTestKey } from './virtual-deck-definitions';
+import { parseVirtualDeckSettings, virtualDeckResetKey, virtualDeckSettingsKey, virtualDeckTestKey } from './virtual-deck-definitions';
 import { generateButtonImage as generateButtonImagePure } from './hw-driver/key-image';
 import {
   generateStripSegmentImage as generateStripSegmentImagePure,
@@ -700,6 +700,22 @@ export class WebSocketManager {
       // restart (the supervisor also keeps its RAM served-set).
       try { this.db.deleteSetting(virtualDeckTestKey(deviceId)); } catch { /* noop */ }
       try { this.db.deleteSetting(virtualDeckResetKey(deviceId)); } catch { /* noop */ }
+      // Item 245: a live hello proves the window is shown; record it
+      // so the supervisor's poll keeps the deck wanted (and a later
+      // in-window Close, which reports windowShown=false, sticks).
+      try {
+        const cur = parseVirtualDeckSettings(this.db.getSetting(virtualDeckSettingsKey(deviceId)));
+        if (cur.windowShown !== true) {
+          this.db.setSetting(virtualDeckSettingsKey(deviceId), JSON.stringify({
+            enabled: cur.enabled,
+            opacityRest: cur.opacityRest,
+            alwaysOnTop: cur.alwaysOnTop,
+            scale: cur.scale,
+            autostart: cur.autostart,
+            windowShown: true,
+          }));
+        }
+      } catch { /* best-effort */ }
       this.scheduleVirtualDeckKeys(deviceId);
     }
     // Initial open: if the HW is already connected with a stale session,

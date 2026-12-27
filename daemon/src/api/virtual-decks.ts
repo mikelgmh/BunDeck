@@ -64,6 +64,7 @@ function writeSettings(db: any, deviceId: string, settings: VirtualDeckSettings)
     alwaysOnTop: settings.alwaysOnTop,
     scale: settings.scale,
     autostart: settings.autostart,
+    windowShown: settings.windowShown ?? null,
   }));
 }
 

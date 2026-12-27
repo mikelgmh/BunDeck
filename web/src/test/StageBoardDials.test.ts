@@ -53,7 +53,10 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     for (let i = 0; i < 4; i++) {
       expect(wrapper.find(`[data-cy="bd-dial-${i}"]`).exists()).toBe(true)
     }
-    expect(wrapper.find('[data-cy="bd-dial-0"]').text()).toContain('Volumen')
+    // Dial card is the knurled wheel (owner example); the encoder
+    // name lives on the aria-label (and on the strip segment).
+    expect(wrapper.find('[data-cy="bd-dial-0"]').find('.bd-wheel').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-dial-0"]').attributes('aria-label')).toContain('Volumen')
     await wrapper.find('[data-cy="bd-dial-2"]').trigger('click')
     expect(wrapper.emitted('encoder-click')).toEqual([[2]])
     wrapper.unmount()

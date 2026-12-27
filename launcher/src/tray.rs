@@ -742,6 +742,7 @@ mod tests {
             scale_factor: 1.0,
             test_requested_at: None,
             reset_requested_at: None,
+            window_shown: None,
         }
     }
 

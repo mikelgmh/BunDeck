@@ -67,6 +67,11 @@ pub struct VirtualDeckDefinition {
     /// Pending "reset position" request (item 241 F6; consumed once,
     /// cleared by the daemon on the deck's next hello).
     pub reset_requested_at: Option<String>,
+    /// Last reported window visibility (item 245): `Some(true)` after
+    /// the binary's hello / tray Show, `Some(false)` after the
+    /// in-window Close button / tray Hide, `None` when the daemon has
+    /// never seen a report (older daemon or never spawned).
+    pub window_shown: Option<bool>,
 }
 
 impl VirtualDeckDefinition {
@@ -181,18 +186,47 @@ pub fn parse_definitions(text: &str) -> Vec<VirtualDeckDefinition> {
                 .and_then(|x| x.as_str())
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string()),
+            window_shown: match item.get("windowShown") {
+                Some(serde_json::Value::Bool(b)) => Some(*b),
+                _ => None,
+            },
         });
     }
     out
 }
 
 /// Should this deck be running right now? (pure decision)
+///
+/// Autostart ensures the deck up — unless it was explicitly closed
+/// (`window_shown == Some(false)` from the in-window Close button or
+/// tray Hide, item 245): an explicit close sticks and is not
+/// respawned on the next poll. `None` (never reported) keeps the
+/// autostart behaviour for definitions from older daemons.
 pub fn desired_running(
     def: &VirtualDeckDefinition,
     manually_shown: bool,
     test_request_new: bool,
 ) -> bool {
-    def.enabled && (def.autostart || manually_shown || test_request_new)
+    def.enabled
+        && (manually_shown
+            || test_request_new
+            || (def.autostart && def.window_shown != Some(false)))
+}
+
+/// Syncs the RAM manual-show set from a definition's reported
+/// visibility (pure; item 245): shown decks stay wanted, explicitly
+/// closed decks are forgotten so the poll cannot resurrect them.
+/// `None` (never reported) leaves the set untouched.
+pub fn apply_window_shown(manual_show: &mut std::collections::HashSet<String>, def: &VirtualDeckDefinition) {
+    match def.window_shown {
+        Some(true) => {
+            manual_show.insert(def.id.clone());
+        }
+        Some(false) => {
+            manual_show.remove(&def.id);
+        }
+        None => {}
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -776,6 +810,10 @@ pub fn poll_from_daemon() {
             .as_ref()
             .map(|at| st.served_tests.get(&def.id).map(|s| s != at).unwrap_or(true))
             .unwrap_or(false);
+        // Item 245: adopt the daemon-reported visibility first, so a
+        // window closed via its in-window Close button (which PUTs
+        // windowShown=false before quitting) is not respawned here.
+        apply_window_shown(&mut st.manual_show, def);
         let manual = st.manual_show.contains(&def.id);
         let want = desired_running(def, manual, test_new);
         let backoff_blocked = !retry_due(now, st.next_retry_at.get(&def.id).copied());
@@ -876,6 +914,11 @@ pub fn tray_snapshot() -> Vec<(VirtualDeckDefinition, bool)> {
 /// "Mostrar" (spawn now, keep shown across polls) / "Ocultar" (stop).
 /// Hide == stop by design (see module docs): no hidden process.
 pub fn set_shown(device_id: &str, show: bool) {
+    // Persist the same latch the in-window Close button reports
+    // (item 245), so tray Show/Hide and a resumed binary agree.
+    if !patch_definition(device_id, serde_json::json!({ "windowShown": show })) {
+        eprintln!("[virtual-deck] could not persist windowShown={show} for {device_id}");
+    }
     let mut st = lock_state();
     if show {
         st.manual_show.insert(device_id.to_string());
@@ -1157,6 +1200,46 @@ mod tests {
         assert!(desired_running(&d, false, false));
         d.enabled = false;
         assert!(!desired_running(&d, true, true), "paused never runs");
+    }
+
+    #[test]
+    fn window_shown_latch_parses_and_gates_autostart() {
+        // Tri-state parse: absent -> None, explicit false/true kept.
+        let base = parse_definitions(&format!("[{}]", def(&[]))).remove(0);
+        assert_eq!(base.window_shown, None);
+        let closed = parse_definitions(&format!(
+            "[{}]",
+            def(&[("windowShown", serde_json::json!(false)), ("autostart", serde_json::json!(true))])
+        ))
+        .remove(0);
+        assert_eq!(closed.window_shown, Some(false));
+        let shown = parse_definitions(&format!(
+            "[{}]",
+            def(&[("windowShown", serde_json::json!(true))])
+        ))
+        .remove(0);
+        assert_eq!(shown.window_shown, Some(true));
+
+        // Explicit close sticks: autostart does NOT respawn (item 245).
+        assert!(!desired_running(&closed, false, false), "closed autostart deck stays closed");
+        assert!(desired_running(&closed, false, true), "a fresh web test still spawns it");
+        assert!(!desired_running(&shown, false, false), "shown alone does not spawn until the poll syncs it into manual_show");
+
+        // Poll sync: Some(true) inserts, Some(false) removes, None keeps.
+        let mut manual: HashSet<String> = HashSet::new();
+        apply_window_shown(&mut manual, &shown);
+        assert!(manual.contains(&shown.id));
+        apply_window_shown(&mut manual, &base);
+        assert!(manual.contains(&shown.id), "never-reported leaves the set untouched");
+        apply_window_shown(&mut manual, &closed);
+        // closed has a different id: insert it shown first, then close.
+        let mut closed_shown = closed.clone();
+        closed_shown.window_shown = Some(true);
+        apply_window_shown(&mut manual, &closed_shown);
+        assert!(manual.contains(&closed.id));
+        apply_window_shown(&mut manual, &closed);
+        assert!(!manual.contains(&closed.id), "explicit close forgets the manual show: poll will not respawn");
+        assert!(!desired_running(&closed, manual.contains(&closed.id), false));
     }
 
     #[test]

@@ -47,6 +47,12 @@
 //! dial cards + grid for Plus). Moving it uses a 3 px perimeter drag
 //! border; closing/hiding is the tray/supervisor or Esc.
 
+// No console window on Windows in release builds (same pattern as
+// the launcher's main.rs): without this the console-subsystem
+// binary leaves a visible cmd window open (item 245). Debug builds
+// keep the console for stderr diagnostics.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -83,13 +89,10 @@ pub const DRAG_BORDER_PX: f32 = 3.0;
 /// plate gradient `--bd-p1 -> --bd-p2`, key face `--bd-k1 -> --bd-k2`.
 const PLATE_TOP: u32 = 0x212328;
 const PLATE_BOTTOM: u32 = 0x17181b;
-const KEY_FACE_TOP: u32 = 0x2d3036;
-const KEY_FACE_BOTTOM: u32 = 0x202226;
 /// Empty key border: white at 14% (`.bd-key.bd-empty` dashed border).
 const EMPTY_BORDER: u32 = 0xffffff24;
-/// Dial label color (`--bd-kt`) and strip segment standby background
-/// (the daemon strip composition's own background, `strip-image.ts`).
-const DIAL_TEXT: u32 = 0xc5c8cc;
+/// Strip segment standby background (the daemon strip composition's
+/// own background, `strip-image.ts`).
 const STRIP_EMPTY_BG: u32 = 0x10131a;
 /// Plus model (item 240): fixed geometry matching `DECK_MODELS.plus`
 /// (4x2 keys of 120 px, 4 dials, 800x100 strip in 200x100 segments).
@@ -103,11 +106,33 @@ const PLUS_KEY_PX: f32 = 120.0;
 /// strip aligns with the 4 key columns (same total width).
 const PLUS_SEG_W_PX: f32 = 120.0;
 const PLUS_SEG_H_PX: f32 = 60.0;
-/// Dial card height (display px): the web plate dial card
-/// (`.bd-dial { padding: 8px 10px; border-radius: 12px }` with an 11 px
-/// label) rendered at this window's scale. No drawn wheel: the card
-/// itself is the dial (push = press, wheel/drag = rotation).
-const DIAL_CARD_H_PX: f32 = 40.0;
+/// Dial card height (display px): 42 px from the owner's dial
+/// example (`deck-con-dials.html`: `.bd-dial { height: 42px }`),
+/// rendered at this window's scale. The card is a dark well holding
+/// a knurled wheel (see `WHEEL_RIDGE_*`): push = press on the card
+/// centre, wheel/drag = rotation, and the ridge texture shifts by
+/// 6 px per tick so rotation is visible.
+const DIAL_CARD_H_PX: f32 = 42.0;
+/// Wheel tokens from the example: card background `#08080b`, ridge
+/// repeating gradient `#4a4a58 0-4px, #1d1d25 4-7px, #30303b 7-9px`.
+const DIAL_CARD_BG: u32 = 0x08080b;
+const WHEEL_RIDGE_COLORS: [u32; 3] = [0x4a4a58, 0x1d1d25, 0x30303b];
+const WHEEL_RIDGE_WIDTHS: [f32; 3] = [4.0, 3.0, 2.0];
+/// Ridge texture period (sum of the ridge widths; pure helpers below).
+pub const WHEEL_RIDGE_PERIOD_PX: f32 = 9.0;
+/// Texture travel per encoder tick (example: `set(..., n*6)` / default
+/// `sign*6` on wheel and keys).
+pub const WHEEL_TURN_PER_TICK_PX: f32 = 6.0;
+
+/// Ridge-row offset (0..period) for an accumulated turn in px:
+/// the texture shifts left as the wheel turns (pure).
+pub fn ridge_offset_px(turn_px: f32) -> f32 {
+    if !turn_px.is_finite() {
+        return 0.0;
+    }
+    let m = turn_px % WHEEL_RIDGE_PERIOD_PX;
+    if m < 0.0 { m + WHEEL_RIDGE_PERIOD_PX } else { m }
+}
 /// Push centre radius: inside it a press is the dial push, not a drag.
 const DIAL_CENTER_R_PX: f32 = 19.0;
 /// Model-space strip segment size (what the daemon paints and what the
@@ -708,6 +733,93 @@ pub enum DragEdge {
     Bottom,
     Left,
     Right,
+}
+
+/// Minimized square edge (logical px, unscaled): a small always-
+/// visible tile; clicking it restores the full deck (item 245).
+pub const MINI_PX: f32 = 56.0;
+/// Close/minimize button target size and inset from the window's
+/// top-right corner (logical px, unscaled; item 245).
+pub const CHROME_BTN_PX: f32 = 28.0;
+pub const CHROME_BTN_INSET_PX: f32 = 6.0;
+pub const CHROME_BTN_GAP_PX: f32 = 6.0;
+
+/// Minimized tile edge at a UI scale factor (pure).
+pub fn mini_size_scaled(factor: f32) -> f32 {
+    let f = if factor.is_finite() && factor > 0.01 { factor } else { 1.0 };
+    MINI_PX * f
+}
+
+/// (close, minimize) button rects (x, y, w, h) in unscaled logical
+/// px for a window of width `win_w`: top-right corner, close at the
+/// extreme corner (pure).
+pub fn chrome_button_rects(win_w: f32) -> ((f32, f32, f32, f32), (f32, f32, f32, f32)) {
+    let y = CHROME_BTN_INSET_PX;
+    let close_x = win_w - CHROME_BTN_INSET_PX - CHROME_BTN_PX;
+    let min_x = close_x - CHROME_BTN_GAP_PX - CHROME_BTN_PX;
+    (
+        (close_x, y, CHROME_BTN_PX, CHROME_BTN_PX),
+        (min_x, y, CHROME_BTN_PX, CHROME_BTN_PX),
+    )
+}
+
+fn point_in_rect(x: f32, y: f32, r: (f32, f32, f32, f32)) -> bool {
+    x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3
+}
+
+/// Interactive rects (keys/strip/dial cards + chrome buttons) in
+/// unscaled logical px: points inside these never start a window
+/// drag (pure; the render layers mirror this hit classification).
+pub fn interactive_rects(
+    model: Option<&str>,
+    cols: u32,
+    rows: u32,
+    win_w: f32,
+) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = if model == Some("plus") {
+        linux_input_cells_plus()
+    } else {
+        linux_input_cells(cols, rows)
+    };
+    let (close, minimize) = chrome_button_rects(win_w);
+    out.push(close);
+    out.push(minimize);
+    out
+}
+
+/// Minimized-tile click vs drag discrimination (pure; item 245):
+/// a press released within 4 scaled px of where it started counts
+/// as a click (restore); anything further was a window drag.
+pub fn mini_click_is_restore(down: (f32, f32), up: (f32, f32), factor: f32) -> bool {
+    let f = if factor.is_finite() && factor > 0.01 { factor } else { 1.0 };
+    let dx = up.0 - down.0;
+    let dy = up.1 - down.1;
+    (dx * dx + dy * dy).sqrt() <= 4.0 * f
+}
+
+/// Is a window-local point (unscaled logical px) a drag-from-background
+/// point: inside the window but outside every interactive rect
+/// (gaps between cells/zones)? A simple click there is a no-op (the
+/// OS move session ends without displacement); dragging moves the
+/// window. Perimeter-edge dragging is `drag_edge_at` (pure).
+pub fn is_drag_point(
+    x: f32,
+    y: f32,
+    model: Option<&str>,
+    cols: u32,
+    rows: u32,
+    win_w: f32,
+    win_h: f32,
+) -> bool {
+    if !x.is_finite() || !y.is_finite() || win_w <= 0.0 || win_h <= 0.0 {
+        return false;
+    }
+    if x < 0.0 || y < 0.0 || x >= win_w || y >= win_h {
+        return false;
+    }
+    !interactive_rects(model, cols, rows, win_w)
+        .iter()
+        .any(|r| point_in_rect(x, y, *r))
 }
 
 pub fn drag_edge_at(x: f32, y: f32, win_w: f32, win_h: f32) -> Option<DragEdge> {
@@ -1425,6 +1537,28 @@ pub fn build_hello_payload(cfg: &LocalConfig) -> serde_json::Value {
     payload
 }
 
+/// Reports window visibility to the daemon definition (`PUT
+/// {windowShown}`; item 245). The Close button reports `false`
+/// before quitting so the launcher supervisor does not respawn the
+/// deck on its next poll; the daemon sets `true` again on hello.
+pub fn put_window_shown(api: u16, device_id: &str, shown: bool) -> bool {
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_millis(2000)))
+            .timeout_per_read(Some(Duration::from_millis(2000)))
+            .timeout_per_write(Some(Duration::from_millis(2000)))
+            .build(),
+    );
+    let url = format!(
+        "http://127.0.0.1:{api}/api/v1/virtual-decks/{}",
+        device_id
+    );
+    agent
+        .put(&url)
+        .send_json(serde_json::json!({ "windowShown": shown }))
+        .is_ok()
+}
+
 fn post_press(api: u16, body: serde_json::Value) {
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
@@ -1784,11 +1918,20 @@ struct VirtualDeck {
     keys: HashMap<u32, KeyState>,
     strip_images: HashMap<u32, std::sync::Arc<RenderImage>>,
     dial_wheels: [WheelTicks; PLUS_NUM_ENCODERS as usize],
+    /// Accumulated wheel texture travel per dial (px, item 245):
+    /// every rotation tick shifts the ridge texture so turning is
+    /// visible, like the example's `backgroundPosition` animation.
+    dial_turn: [f32; PLUS_NUM_ENCODERS as usize],
     dial_drag: Option<(u32, DialDragTracker)>,
     dial_center_down: Option<u32>,
     strip_tracker: StripGestureTracker,
     tracker: PressTracker,
     pressed_key: Option<u32>,
+    /// Minimized to the small square tile (item 245): process stays
+    /// alive and linked; a click on the tile restores the full deck.
+    minimized: bool,
+    /// Window-local press position while minimized (click vs drag).
+    mini_down_pos: Option<(f32, f32)>,
     hovered: bool,
     opacity: f32,
     target_opacity: f32,
@@ -1836,11 +1979,14 @@ impl VirtualDeck {
             keys: HashMap::new(),
             strip_images: HashMap::new(),
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
+            dial_turn: [0.0; PLUS_NUM_ENCODERS as usize],
             dial_drag: None,
             dial_center_down: None,
             strip_tracker: StripGestureTracker::new(STRIP_LONG_MS, PLUS_NUM_ENCODERS),
             tracker: PressTracker::new(500, 350),
             pressed_key: None,
+            minimized: false,
+            mini_down_pos: None,
             hovered: false,
             opacity: rest_opacity,
             target_opacity: rest_opacity,
@@ -1927,6 +2073,55 @@ impl VirtualDeck {
             self.set_hover(false, cx);
         }
         escape_poll_delay_ms(near)
+    }
+
+    fn scale_factor(&self) -> f32 {
+        if self.cfg.scale_factor.is_finite() && self.cfg.scale_factor > 0.01 {
+            self.cfg.scale_factor
+        } else {
+            1.0
+        }
+    }
+
+    /// In-window Close (item 245): report `windowShown=false` first
+    /// (supervisor must not respawn this deck), then quit. Shared by
+    /// the Close button and Esc. Best-effort daemon write: with no
+    /// daemon there is no supervisor to respawn from anyway.
+    fn request_close(&mut self, cx: &mut Context<Self>) {
+        let api = self.api;
+        let id = self.cfg.device_id.clone();
+        if !put_window_shown(api, &id, false) {
+            log("close: windowShown=false report failed (daemon unreachable)");
+        }
+        log("close pressed -> quit");
+        cx.quit();
+    }
+
+    /// Minimize to / restore from the small square tile (item 245).
+    /// The process stays alive and linked; only the window size
+    /// changes. Restore returns to the exact declared full size
+    /// (position is untouched by `resize`, so the previous origin
+    /// and the persisted bounds are preserved).
+    fn set_minimized(&mut self, window: &mut Window, minimized: bool, cx: &mut Context<Self>) {
+        if self.minimized == minimized {
+            return;
+        }
+        self.minimized = minimized;
+        self.mini_down_pos = None;
+        let s = self.scale_factor();
+        let (w, h) = if minimized {
+            let m = mini_size_scaled(s);
+            (m, m)
+        } else {
+            window_size_for_scaled(
+                self.cfg.model.as_deref(),
+                self.cfg.cols.max(1),
+                self.cfg.rows.max(1),
+                s,
+            )
+        };
+        window.resize(size(px(w), px(h)));
+        cx.notify();
     }
 
     fn set_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
@@ -2195,6 +2390,9 @@ impl VirtualDeck {
         if ticks == 0 {
             return;
         }
+        if let Some(turn) = self.dial_turn.get_mut(encoder_index as usize) {
+            *turn += WHEEL_TURN_PER_TICK_PX * ticks as f32;
+        }
         let trigger = if ticks > 0 { "cw" } else { "ccw" };
         let pressed = self.dial_center_down == Some(encoder_index);
         self.execute_encoder(encoder_index, trigger, ticks, pressed, None, None, None, None);
@@ -2377,7 +2575,9 @@ impl Render for VirtualDeck {
                 || (lb.size.width - b.size.width).abs() > px(0.5)
                 || (lb.size.height - b.size.height).abs() > px(0.5)
         }) == Some(true);
-        if moved && self.last_save_at.elapsed() > Duration::from_millis(500) {
+        // While minimized the saved full-size bounds must survive
+        // (item 245): never persist the tile size as the deck bounds.
+        if moved && !self.minimized && self.last_save_at.elapsed() > Duration::from_millis(500) {
             self.last_save_at = Instant::now();
             self.cfg.bounds = Some((
                 b.origin.x.as_f32(),
@@ -2409,6 +2609,22 @@ impl Render for VirtualDeck {
             1.0
         };
         let gap_px = GAP_PX * s;
+        // Perimeter drag edges (3 px, item 244): a thin border on top
+        // of the content that starts a window move. Gap dragging is
+        // the background layer in the full tree below (item 245).
+        let drag_px = DRAG_BORDER_PX * s;
+        let drag_edge = |id: &'static str| {
+            div()
+                .id(id)
+                .cursor_grab()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_this, _ev: &MouseDownEvent, window, cx| {
+                        window.start_window_move();
+                        cx.notify();
+                    }),
+                )
+        };
 
         // Linux/X11 (UNVERIFIED without hardware): input region set to the
         // cells when not hovered; full region on entry. Wayland: the API
@@ -2441,6 +2657,119 @@ impl Render for VirtualDeck {
 
         let (cols, rows) = effective_cols_rows(self.cfg.model.as_deref(), self.cfg.cols.max(1), self.cfg.rows.max(1));
         let key_px = (if self.cfg.is_plus() { PLUS_KEY_PX } else { KEY_PX }) * s;
+
+        // Minimized tile (item 245): small always-visible square with
+        // a grip of four dots. The process stays alive and linked;
+        // a click (not a drag) on the tile restores the full deck.
+        if self.minimized {
+            let eff_opacity = (self.opacity * if self.connected { 1.0 } else { 0.55 }).clamp(0.0, 1.0);
+            let dot = |id: &'static str| {
+                div()
+                    .id(id)
+                    .w(px(8.0 * s))
+                    .h(px(8.0 * s))
+                    .rounded_full()
+                    .bg(rgb(0x8c9096))
+                    .flex_none()
+            };
+            return div()
+                .id("root-mini")
+                .track_focus(&self.focus_handle)
+                .relative()
+                .size_full()
+                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+                    if ev.keystroke.key == "escape" {
+                        this.request_close(cx);
+                    }
+                }))
+                .on_hover(cx.listener(|this, hovered: &bool, _w, cx| {
+                    this.set_hover(*hovered, cx);
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, _w, _cx| {
+                        this.mini_down_pos = Some((ev.position.x.as_f32(), ev.position.y.as_f32()));
+                    }),
+                )
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseUpEvent, window, cx| {
+                        let up = (ev.position.x.as_f32(), ev.position.y.as_f32());
+                        let is_click = this
+                            .mini_down_pos
+                            .map(|down| mini_click_is_restore(down, up, this.scale_factor()))
+                            .unwrap_or(false);
+                        this.mini_down_pos = None;
+                        if is_click {
+                            this.set_minimized(window, false, cx);
+                        }
+                    }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.0 * s))
+                        .opacity(eff_opacity)
+                        .bg(linear_gradient(
+                            180.0,
+                            linear_color_stop(rgb(PLATE_TOP), 0.0),
+                            linear_color_stop(rgb(PLATE_BOTTOM), 1.0),
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap(px(4.0 * s))
+                                .child(dot("grip-1"))
+                                .child(dot("grip-2")),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap(px(4.0 * s))
+                                .child(dot("grip-3"))
+                                .child(dot("grip-4")),
+                        )
+                        .child(
+                            drag_edge("drag-top-mini")
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
+                                .right(px(0.0))
+                                .h(px(drag_px)),
+                        )
+                        .child(
+                            drag_edge("drag-bottom-mini")
+                                .absolute()
+                                .bottom(px(0.0))
+                                .left(px(0.0))
+                                .right(px(0.0))
+                                .h(px(drag_px)),
+                        )
+                        .child(
+                            drag_edge("drag-left-mini")
+                                .absolute()
+                                .left(px(0.0))
+                                .top(px(0.0))
+                                .bottom(px(0.0))
+                                .w(px(drag_px)),
+                        )
+                        .child(
+                            drag_edge("drag-right-mini")
+                                .absolute()
+                                .right(px(0.0))
+                                .top(px(0.0))
+                                .bottom(px(0.0))
+                                .w(px(drag_px)),
+                        ),
+                )
+                .into_any_element();
+        }
         // "Probar" flash index (item 241): cycles every 300 ms.
         let test_idx: Option<u32> = self.test_started_at.map(|started| {
             ((started.elapsed().as_millis() / 300) as u32) % (cols * rows).max(1)
@@ -2556,6 +2885,7 @@ impl Render for VirtualDeck {
                 .flex_row()
                 .gap(px(gap_px))
                 .h(px(DIAL_CARD_H_PX * s))
+                .cursor_ew_resize()
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
@@ -2581,35 +2911,79 @@ impl Render for VirtualDeck {
                     cx.notify();
                 }));
             for idx in 0..PLUS_NUM_ENCODERS {
-                // Web plate dial card (`.bd-dial`): key-face gradient,
-                // 12 px radius (`rounded_xl`), centred label. The label
-                // is the encoder number — the plate's own fallback when
-                // the encoder has no label (the strip protocol carries
-                // no label text, the segment buffer does the talking).
-                // Rotation is wheel / circular drag on the card; push
-                // is a press on the card centre (see `dial_zone_at`).
+                // Dial per the owner's example (`deck-con-dials.html`):
+                // a dark well card (`#08080b`, 10 px radius, 42 px tall,
+                // 5 px padding) holding a knurled wheel — repeating
+                // ridges shaded dark at both edges like the example's
+                // horizontal gradient. Every tick shifts the ridge
+                // texture (`dial_turn`), so rotation is visible. A
+                // centre press dims the wheel (the example's pressed
+                // brightness). No label on the wheel: names/values
+                // live on the strip segments above (daemon buffers).
                 let pressed = self.dial_center_down == Some(idx);
-                let face = linear_gradient(
-                    180.0,
-                    linear_color_stop(rgb(KEY_FACE_TOP), 0.0),
-                    linear_color_stop(rgb(KEY_FACE_BOTTOM), 1.0),
-                );
-                let mut cell = div()
+                let wheel_w = key_px - 10.0 * s;
+                let wheel_h = (DIAL_CARD_H_PX - 10.0) * s;
+                let turn = self.dial_turn.get(idx as usize).copied().unwrap_or(0.0);
+                let mut ridges = div()
+                    .flex()
+                    .flex_row()
+                    .relative()
+                    .left(px(-ridge_offset_px(turn) * s));
+                let mut covered = 0.0f32;
+                while covered < wheel_w + WHEEL_RIDGE_PERIOD_PX * s {
+                    for (w, c) in WHEEL_RIDGE_WIDTHS.iter().zip(WHEEL_RIDGE_COLORS.iter()) {
+                        ridges = ridges.child(
+                            div()
+                                .w(px(w * s))
+                                .h(px(wheel_h))
+                                .flex_none()
+                                .bg(rgb(*c)),
+                        );
+                        covered += w * s;
+                    }
+                }
+                let edge_shade = |angle: f32| {
+                    linear_gradient(
+                        angle,
+                        linear_color_stop(rgba(0x000000cc), 0.0),
+                        linear_color_stop(rgba(0x00000000), 0.5),
+                    )
+                };
+                let wheel = div()
+                    .relative()
+                    .w(px(wheel_w))
+                    .h(px(wheel_h))
+                    .rounded_md()
+                    .overflow_hidden()
+                    .opacity(if pressed { 0.55 } else { 1.0 })
+                    .child(ridges)
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bottom(px(0.0))
+                            .bg(edge_shade(90.0)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bottom(px(0.0))
+                            .bg(edge_shade(270.0)),
+                    );
+                let cell = div()
                     .id(("dial", idx))
                     .w(px(key_px))
                     .h(px(DIAL_CARD_H_PX * s))
                     .flex_none()
-                    .rounded_xl()
-                    .bg(face)
-                    .text_color(rgb(DIAL_TEXT))
-                    .text_xs()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(SharedString::from(format!("{}", idx + 1)));
-                if pressed {
-                    cell = cell.relative().top(px(2.0 * s));
-                }
+                    .rounded_lg()
+                    .bg(rgb(DIAL_CARD_BG))
+                    .p(px(5.0 * s))
+                    .child(wheel);
                 dial_row = dial_row.child(cell);
             }
             sections.push(dial_row.into_any_element());
@@ -2618,33 +2992,21 @@ impl Render for VirtualDeck {
 
         // Without a daemon: last images dimmed (and clicks discarded).
         let eff_opacity = (self.opacity * if self.connected { 1.0 } else { 0.55 }).clamp(0.0, 1.0);
-        // Window-move drag edges: a 3 px perimeter border (scaled) on
-        // top of the content. Dragging starts only there, so no band
-        // steals clicks from keys/dials/strip. The pure hit-test twin
-        // is `drag_edge_at` (same extents, unscaled space).
-        let drag_px = DRAG_BORDER_PX * s;
-        let drag_edge = |id: &'static str| {
-            div()
-                .id(id)
-                .cursor_grab()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|_this, _ev: &MouseDownEvent, window, cx| {
-                        window.start_window_move();
-                        cx.notify();
-                    }),
-                )
-        };
+        // Drag layers (items 244/245): `drag_edge_at` is the pure
+        // hit-test twin of the perimeter edges defined above. The
+        // background drag layer and the chrome buttons join the full
+        // tree below.
 
         div()
             .id("root")
             .track_focus(&self.focus_handle)
             .relative()
             .size_full()
-            .on_key_down(cx.listener(|_this, ev: &KeyDownEvent, _w, cx| {
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
                 if ev.keystroke.key == "escape" {
-                    log("escape pressed -> quit");
-                    cx.quit();
+                    // Esc closes like the Close button (item 245):
+                    // report windowShown=false so no respawn follows.
+                    this.request_close(cx);
                 }
             }))
             .on_hover(cx.listener(|this, hovered: &bool, _w, cx| {
@@ -2679,6 +3041,28 @@ impl Render for VirtualDeck {
                         linear_color_stop(rgb(PLATE_TOP), 0.0),
                         linear_color_stop(rgb(PLATE_BOTTOM), 1.0),
                     ))
+                    // Background drag layer (item 245): below the
+                    // sections, so key/dial/strip handlers win on
+                    // their rects and only gaps start a window move.
+                    // A plain click in a gap is a no-op (move session
+                    // ends undelplaced); interactive-rect exclusion
+                    // is the pure twin `is_drag_point`.
+                    .child(
+                        div()
+                            .id("drag-bg")
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bottom(px(0.0))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|_this, _ev: &MouseDownEvent, window, cx| {
+                                    window.start_window_move();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
                     .child(
                         div()
                             .flex()
@@ -2718,8 +3102,66 @@ impl Render for VirtualDeck {
                             .top(px(0.0))
                             .bottom(px(0.0))
                             .w(px(drag_px)),
+                    )
+                    // In-window chrome (item 245): minimize + close
+                    // targets in the top-right corner, inside the
+                    // deck area (no title band). Rendered last (on
+                    // top), so neither drag layer can steal their
+                    // clicks; root hover keeps the window opaque
+                    // and capturing while the cursor is over them.
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(CHROME_BTN_INSET_PX * s))
+                            .right(px(CHROME_BTN_INSET_PX * s))
+                            .flex()
+                            .flex_row()
+                            .gap(px(CHROME_BTN_GAP_PX * s))
+                            .child(
+                                div()
+                                    .id("chrome-minimize")
+                                    .w(px(CHROME_BTN_PX * s))
+                                    .h(px(CHROME_BTN_PX * s))
+                                    .rounded_lg()
+                                    .bg(rgba(0x17181bcc))
+                                    .text_color(rgb(0xe8e9eb))
+                                    .text_sm()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev: &MouseDownEvent, window, cx| {
+                                            this.set_minimized(window, true, cx);
+                                        }),
+                                    )
+                                    .child(SharedString::from("–")),
+                            )
+                            .child(
+                                div()
+                                    .id("chrome-close")
+                                    .w(px(CHROME_BTN_PX * s))
+                                    .h(px(CHROME_BTN_PX * s))
+                                    .rounded_lg()
+                                    .bg(rgba(0x17181bcc))
+                                    .text_color(rgb(0xe8e9eb))
+                                    .text_sm()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
+                                            this.request_close(cx);
+                                        }),
+                                    )
+                                    .child(SharedString::from("×")),
+                            ),
                     ),
             )
+            .into_any_element()
     }
 }
 
@@ -2838,15 +3280,30 @@ fn main() {
     let cfg_app = cfg.clone();
     let cfg_path_app = cfg_path.clone();
     application().run(move |cx: &mut App| {
-        // Present displays (for clamp + displayId): primary first.
+        // Present displays (for clamp + displayId). GPUI's `displays()`
+        // order is enumeration order (secondary monitors can come
+        // first), while `clamp_origin` treats entry 0 as the primary
+        // fallback and the platform validates the requested bounds
+        // against the PRIMARY display when no display_id is given.
+        // Ordering primary-first (and passing its id below) keeps the
+        // two in agreement on multi-monitor setups; otherwise GPUI
+        // rejects the bounds and falls back to its 1536x1095 default
+        // window (measured on a 2x2560x1440 desktop, item 245).
         let displays = cx.displays();
-        let rects: Vec<Rect> = displays
-            .iter()
-            .map(|d| {
-                let b = d.bounds();
-                Rect { x: b.origin.x.as_f32(), y: b.origin.y.as_f32(), w: b.size.width.as_f32(), h: b.size.height.as_f32() }
-            })
-            .collect();
+        let to_rect = |d: &dyn gpui::PlatformDisplay| -> Rect {
+            let b = d.bounds();
+            Rect { x: b.origin.x.as_f32(), y: b.origin.y.as_f32(), w: b.size.width.as_f32(), h: b.size.height.as_f32() }
+        };
+        let mut rects: Vec<Rect> = Vec::new();
+        if let Some(primary) = cx.primary_display() {
+            rects.push(to_rect(primary.as_ref()));
+        }
+        for d in &displays {
+            let r = to_rect(d.as_ref());
+            if !rects.contains(&r) {
+                rects.push(r);
+            }
+        }
         let saved_origin = cfg_app.bounds.map(|(x, y, _, _)| (x, y));
         let (ox, oy) = clamp_origin(saved_origin, win_w, win_h, &rects);
         // If saved bounds carry a size, keep that logical size only when it
@@ -2859,9 +3316,16 @@ fn main() {
             origin: point(px(ox), px(oy)),
             size: size(px(init_w), px(init_h)),
         };
-        let display_id = cfg_app.display_uuid.as_ref().and_then(|want| {
-            displays.iter().find(|d| d.uuid().ok().map(|u| u.to_string()) == Some(want.clone())).map(|d| d.id())
-        });
+        let display_id = cfg_app
+            .display_uuid
+            .as_ref()
+            .and_then(|want| {
+                displays.iter().find(|d| d.uuid().ok().map(|u| u.to_string()) == Some(want.clone())).map(|d| d.id())
+            })
+            // No saved display (or it vanished): pin the platform to
+            // the primary display our clamped origin was computed
+            // against, so its bounds check cannot reject our size.
+            .or_else(|| cx.primary_display().map(|d| d.id()));
         let kind = window_kind_for(cfg_app.always_on_top);
         let cfg_move = cfg_app.clone();
         let path_move = cfg_path_app.clone();
@@ -3176,6 +3640,20 @@ mod tests {
     }
 
     #[test]
+    fn wheel_ridge_offset_wraps_within_the_period() {
+        assert_eq!(ridge_offset_px(0.0), 0.0);
+        assert_eq!(ridge_offset_px(6.0), 6.0, "one tick travels 6 px");
+        assert_eq!(ridge_offset_px(9.0), 0.0, "full period wraps");
+        assert_eq!(ridge_offset_px(15.0), 6.0);
+        assert_eq!(ridge_offset_px(-3.0), 6.0, "counter-clockwise wraps positively");
+        assert_eq!(ridge_offset_px(-9.0), 0.0);
+        assert_eq!(ridge_offset_px(f32::NAN), 0.0, "invalid turn degrades to rest");
+        assert_eq!(ridge_offset_px(f32::INFINITY), 0.0);
+        // Ridge widths sum to the period (example tokens).
+        assert_eq!(WHEEL_RIDGE_WIDTHS.iter().sum::<f32>(), WHEEL_RIDGE_PERIOD_PX);
+    }
+
+    #[test]
     fn dial_zones_classify_centre_and_card_ring() {
         let (cx, cy) = plus_dial_center(0);
         assert_eq!(dial_zone_at(cx, cy), Some(DialZone::Center(0)));
@@ -3337,11 +3815,59 @@ mod tests {
         // Exact grid: 5x3 cells of 72 px with the 12 px plate gap.
         assert_eq!(window_size_for(None, 5, 3), (408.0, 240.0));
         assert_eq!(window_size(1, 1), (KEY_PX, KEY_PX), "single cell: no gap, no padding");
-        // Plus: strip 60 + gap 12 + dial card 40 + gap 12 + keys 252.
-        assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 376.0));
+        // Plus: strip 60 + gap 12 + dial card 42 + gap 12 + keys 252.
+        assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 378.0));
         let cells = linux_input_cells_plus();
         assert_eq!(cells.len(), 4 + 4 + 8, "strip + dials + keys (no grab band)");
         assert_eq!(cells[0], (0.0, 0.0, PLUS_SEG_W_PX, PLUS_SEG_H_PX), "strip starts at the origin");
+    }
+
+    #[test]
+    fn drag_point_only_in_gaps_never_on_controls_or_buttons() {
+        // Keys 5x3 at M (408x240): a gap between cells drags...
+        assert!(is_drag_point(KEY_PX + GAP_PX / 2.0, KEY_PX / 2.0, None, 5, 3, 408.0, 240.0));
+        assert!(is_drag_point(KEY_PX / 2.0, KEY_PX + GAP_PX / 2.0, None, 5, 3, 408.0, 240.0));
+        // ...key centres never do...
+        assert!(!is_drag_point(KEY_PX / 2.0, KEY_PX / 2.0, None, 5, 3, 408.0, 240.0));
+        assert!(!is_drag_point(408.0 - KEY_PX / 2.0, 240.0 - KEY_PX / 2.0, None, 5, 3, 408.0, 240.0));
+        // ...and neither do the chrome buttons (top-right corner).
+        let (close, minimize) = chrome_button_rects(408.0);
+        assert_eq!(close, (408.0 - CHROME_BTN_INSET_PX - CHROME_BTN_PX, CHROME_BTN_INSET_PX, CHROME_BTN_PX, CHROME_BTN_PX));
+        assert!(minimize.0 < close.0, "minimize sits left of close");
+        for r in [close, minimize] {
+            let cx = r.0 + r.2 / 2.0;
+            let cy = r.1 + r.3 / 2.0;
+            assert!(!is_drag_point(cx, cy, None, 5, 3, 408.0, 240.0), "button centre ({cx}, {cy}) must not drag");
+        }
+        // Plus: strip centre and dial centre are content, the 12 px
+        // zone gap between strip and dial row drags.
+        let (pw, ph) = window_size_for(Some("plus"), 4, 2);
+        assert!(!is_drag_point(PLUS_KEY_PX / 2.0, PLUS_SEG_H_PX / 2.0, Some("plus"), 4, 2, pw, ph), "strip segment");
+        let (dcx, dcy) = plus_dial_center(1);
+        assert!(!is_drag_point(dcx, dcy, Some("plus"), 4, 2, pw, ph), "dial card");
+        let zone_gap_y = PLUS_SEG_H_PX + GAP_PX / 2.0;
+        assert!(is_drag_point(dcx, zone_gap_y, Some("plus"), 4, 2, pw, ph), "inter-zone gap drags");
+        // Outside the window never drags.
+        assert!(!is_drag_point(-1.0, 10.0, None, 5, 3, 408.0, 240.0));
+        assert!(!is_drag_point(408.0, 10.0, None, 5, 3, 408.0, 240.0));
+        assert!(!is_drag_point(f32::NAN, 10.0, None, 5, 3, 408.0, 240.0));
+        // Interactive rect counts: keys 15 + 2 buttons; plus 16 + 2.
+        assert_eq!(interactive_rects(None, 5, 3, 408.0).len(), 17);
+        assert_eq!(interactive_rects(Some("plus"), 4, 2, pw).len(), 18);
+    }
+
+    #[test]
+    fn mini_tile_geometry_and_click_discrimination() {
+        assert_eq!(mini_size_scaled(1.0), 56.0);
+        assert_eq!(mini_size_scaled(0.75), 42.0);
+        assert_eq!(mini_size_scaled(1.25), 70.0);
+        assert_eq!(mini_size_scaled(f32::NAN), 56.0, "invalid factor degrades to M");
+        assert!(mini_size_scaled(1.0) < window_size(1, 1).0, "tile smaller than one key cell");
+        // Click (<=4 scaled px of travel) restores; a drag does not.
+        assert!(mini_click_is_restore((10.0, 10.0), (12.0, 11.0), 1.0));
+        assert!(!mini_click_is_restore((10.0, 10.0), (30.0, 10.0), 1.0));
+        assert!(mini_click_is_restore((10.0, 10.0), (13.0, 13.0), 1.25), "threshold scales with the UI scale");
+        assert!(!mini_click_is_restore((10.0, 10.0), (18.0, 18.0), 1.25));
     }
 
     #[test]
@@ -3427,7 +3953,7 @@ mod tests {
         let (w, h) = window_size_for_scaled(None, 5, 3, 1.25);
         assert!((w - 510.0).abs() < 0.01 && (h - 300.0).abs() < 0.01);
         let (pw, ph) = window_size_for_scaled(Some("plus"), 4, 2, 0.75);
-        assert!((pw - 387.0).abs() < 0.01 && (ph - 282.0).abs() < 0.01);
+        assert!((pw - 387.0).abs() < 0.01 && (ph - 283.5).abs() < 0.01);
     }
 
     #[test]
