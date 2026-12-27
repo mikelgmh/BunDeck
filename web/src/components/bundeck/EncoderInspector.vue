@@ -17,8 +17,8 @@
       </div>
     </div>
 
-    <!-- Subtabs del gesto: giro antihorario / pulsar / giro horario.
-         Pulsar se despliega en sus subtipos como en las teclas. -->
+    <!-- Gesture subtabs: counterclockwise turn / press / clockwise turn.
+             Press unfolds into its subtypes as with keys. -->
     <div class="bd-itabs" role="tablist" :aria-label="t('bd.encoderDial')">
       <button
         role="tab"
@@ -44,7 +44,7 @@
       >
         {{ t('bd.encoderCw') }} <span class="bd-cnt">{{ encoderListFor(data, 'cw').length }}</span>
       </button>
-      <!-- Tira táctil (item 233): solo modelos con tira (+ / + XL). -->
+      <!-- Touch strip (item 233): strip models only (+ / + XL). -->
       <button
         v-if="hasTouchStrip"
         role="tab"
@@ -71,7 +71,7 @@
       </button>
     </div>
 
-    <!-- Feedback del segmento (item 233): título + valor con preview. -->
+    <!-- Segment feedback (item 233): title + value with preview. -->
     <div v-if="hasTouchStrip && gesture === 'strip'" data-cy="bd-encoder-strip-feedback">
       <div class="bd-strip-preview" data-cy="bd-encoder-strip-preview" aria-hidden="true">
         <span class="bd-strip-preview-title">{{ stripPreviewTitle }}</span>
@@ -197,19 +197,19 @@ interface Props {
   plugins: any[]
   availablePages: Array<{ id: string; name: string }>
   apiBase?: string
-  /** El modelo trae tira táctil: subtabs de tira + feedback (item 233). */
+  /** The model has a touch strip: strip subtabs + feedback (item 233). */
   hasTouchStrip?: boolean
-  /** Resultado del último "Probar" (lo ejecuta el padre por el camino del driver). */
+  /** Result of the last "Probar" (the parent runs it via the driver path). */
   testResult?: { key: string; ok: boolean; text: string } | null
 }
 
 interface Emits {
-  /** Data completa nueva (el padre persiste vía POST /api/v1/encoders). */
+  /** New full data (the parent persists via POST /api/v1/encoders). */
   (e: 'update', data: EncoderDataShape): void
   (e: 'open-palette', path: string): void
-  /** Probar el gesto activo una vez (clave de subtab). */
+  /** Test the active gesture once (subtab key). */
   (e: 'test', key: EncoderTabKey): void
-  /** Probar una sola fila de la lista activa. */
+  /** Test a single row of the active list. */
   (e: 'test-action', key: EncoderTabKey, index: number): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
@@ -278,7 +278,7 @@ const stripPreviewValue = computed(() => {
   const v = String(props.data?.feedback?.valueVar ?? '').trim().replace(/^vars\./, '')
   return v ? `{{${v}}}` : ''
 })
-/** Mini-barra del preview: solo con formato percent (valor 50% de muestra). */
+/** Preview mini-bar: percent format only (50% sample value). */
 const stripPreviewPercent = computed(() => {
   const f = String(props.data?.feedback?.format ?? '').toLowerCase()
   return f === 'percent' || f === 'pct' ? 50 : 0

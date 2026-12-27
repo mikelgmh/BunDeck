@@ -17,7 +17,7 @@
         <GripVertical :size="16" class="text-base-content/50" />
       </button>
 
-      <!-- Cabecera plegable: icono + nombre + estado -->
+      <!-- Collapsible header: icon + name + state -->
       <button
         class="flex items-center gap-2 min-w-0 flex-1 text-left"
         data-swapy-no-drag
@@ -32,7 +32,7 @@
         <ChevronDown :size="14" class="text-base-content/40 shrink-0 transition-transform" :class="{ '-rotate-90': collapsed }" aria-hidden="true" />
       </button>
 
-      <!-- On/off por acción (lo honra el daemon al ejecutar; ver informe) -->
+      <!-- On/off per action (honored by the daemon when running; see report) -->
       <button
         role="switch"
         :aria-checked="enabled"
@@ -69,7 +69,7 @@
       </button>
     </div>
 
-    <!-- Cuerpo plegable (plegado por defecto: 5+ acciones rompen Swapy a la vista) -->
+    <!-- Collapsible body (collapsed by default: 5+ actions break Swapy visually) -->
     <div v-show="!collapsed" data-cy="bd-action-body">
       <p v-if="testResult" class="text-xs mb-2" data-cy="bd-action-test-result" aria-live="polite" :class="testResult.ok ? 'text-success' : 'text-error'">
         {{ testResult.message }}
@@ -142,11 +142,11 @@ interface Props {
   index: number
   plugins: any[]
   availablePages?: Array<{ id: string; name: string }>
-  /** Plegado por defecto: con 5+ acciones la lista deja de ser operable. */
+  /** Collapsed by default: with 5+ actions the list stops being usable */
   collapsed?: boolean
-  /** Estado on/off (lo honra el daemon al ejecutar; ver informe). */
+  /** On/off state (honored by the daemon when running; see report). */
   enabled?: boolean
-  /** Base de la API del daemon (puerto 3001). Vacío = mismo origen. */
+  /** Daemon API base (port 3001). Empty = same origin. */
   apiBase?: string
 }
 
@@ -161,14 +161,14 @@ interface Emits {
 const props = withDefaults(defineProps<Props>(), { collapsed: true, enabled: true, apiBase: '' })
 const emit = defineEmits<Emits>()
 
-/** Clic en probar: avisa al padre (cadena test-action, si existe) y además
- *  ejecuta la acción tal cual contra el daemon con resultado inline. */
+/** Test click: notifies the parent (test-action chain, if any) and also
+ *  runs the action as-is against the daemon with an inline result. */
 const onTestClick = () => {
   emit('test')
   void testAction()
 }
 
-/** Disparo de prueba: ejecuta la acción tal cual contra el daemon, sin tecla física. */
+/** Test run: runs the action as-is against the daemon, with no physical key. */
 const testing = ref(false)
 const testResult = ref<{ ok: boolean; message: string } | null>(null)
 
@@ -221,7 +221,7 @@ const actionSchema = computed(() => {
   return null
 })
 
-// Plugin/acción que se edita + declaración optionsFrom (listas remotas).
+// Plugin/action being edited + optionsFrom declaration (remote lists).
 const actionMeta = computed(() => {
   let pluginId: string | null = null
   let actionId: string | null = null
@@ -249,7 +249,7 @@ const actionMeta = computed(() => {
   return { pluginId, actionId, dynamicOptions }
 })
 
-/** Icono de la cabecera: locales directos, plugins por nombre diferido. */
+/** Header icon: direct locals, plugins by deferred name. */
 const localIcons: Record<string, any> = {
   'local.set-var': Variable,
   'local.toggle-var': ToggleLeft,
@@ -317,9 +317,9 @@ const getActionDisplayName = (type: string): string => {
 }
 
 /**
- * Parámetros con debounce (250 ms): SchemaForm emite el objeto completo por
- * tecla; sin esto cada tecla dispara un update-parameter (y su guardado).
- * Se fusiona lo pendiente y se emite por clave al expirar el temporizador.
+ * Parameters with debounce (250 ms): SchemaForm emits the full object per
+ * keystroke; without this each keystroke fires an update-parameter (and its save).
+ * Pending changes merge and are emitted per key when the timer expires.
  */
 let pendingParams: Record<string, any> | null = null
 let paramTimer: ReturnType<typeof setTimeout> | null = null

@@ -1,52 +1,52 @@
 /**
- * Etiqueta e icono automáticos al añadir la primera acción de una tecla.
+ * Automatic label and icon when adding a key's first action.
  *
- * Cuando una tecla vacía (sin texto ni visual propios) recibe su ÚNICA
- * acción directa, hereda de esa acción:
- * - `label`: nombre localizado del manifiesto (misma fuente que la
- *   biblioteca: `localizeActionField`, es/en con fallback en).
- * - `icon`: icono declarado por la acción, reutilizado tal cual.
+ * When an empty key (no own text or visual) receives its ONLY
+ * direct action, it inherits from that action:
+ * - `label`: localized manifest name (same source as the
+ *   library: `localizeActionField`, es/en with en fallback).
+ * - `icon`: icon declared by the action, reused as-is.
  *
- * Criterio de mapeo icono→acción (genérico, sin switch por acción):
- * - Acciones de plugin: `adata.icon` del manifiesto tal cual. La UI ya lo
- *   resuelve por nombre dinámico (`useDynamicIcon`: Lucide PascalCase como
- *   `Gamepad2`, marca `si:<slug>` de `useSimpleIcons` o Material
- *   `mdi:<kebab>` de `useMdiIcons`); si el manifiesto
- *   no declara icono o trae un formato no válido para la UI, no se toca el
- *   icono de la tecla (el creador aplica después el Zap por defecto).
- * - Acciones locales (`local.*`): mismo icono estático que la biblioteca y
- *   las tarjetas (`ActionCard`/`ActionsPanel`: `Variable`, `ToggleLeft`,
- *   `MessageSquare`); el texto sale de `t('bd.varSet' | 'bd.varToggle' |
- *   'bd.varToast')`, sin strings hardcodeadas.
+ * Icon->action mapping criterion (generic, no per-action switch):
+ * - Plugin actions: `adata.icon` from the manifest as-is. The UI already
+ *   resolves it by dynamic name (`useDynamicIcon`: Lucide PascalCase like
+ *   `Gamepad2`, `si:<slug>` brand from `useSimpleIcons` or Material
+ *   `mdi:<kebab>` from `useMdiIcons`); if the manifest
+ *   declares no icon or an invalid format for the UI, the key icon is left
+ *   untouched (the creator later applies the Zap default).
+ * - Local actions (`local.*`): same static icon as the library and the
+ *   cards (`ActionCard`/`ActionsPanel`: `Variable`, `ToggleLeft`,
+ *   `MessageSquare`); the text comes from `t('bd.varSet' | 'bd.varToggle' |
+ *   'bd.varToast')`, with no hardcoded strings.
  *
- * Garantías:
- * - Solo actúa cuando la tecla queda con UNA única acción directa
- *   (click+double+triple+long, vía `normalizePressActions`). Con 0 o 2+ no
- *   toca nada: el contenido previo del usuario jamás se sobrescribe.
- * - Con 1 acción, solo rellena los campos vacíos: `label`/`textTop`/
- *   `textBottom` con texto se conservan (no se pisa la etiqueta), e
- *   `icon`/`iconImage`/`emoji` con valor se conservan (la imagen propia o
- *   el icono elegido mandan, aunque el nombre no sea un Lucide válido).
- * - Las acciones en reglas (`then`/`else`) no cuentan: son condicionales,
- *   no la acción directa de la tecla.
- * - Solo acciones `plain` (ejecución): las de superficie viva (`control`
- *   con widget propio, `data` con valor dinámico) pintan su propio
- *   contenido — una pegatina estática taparía el título del widget o
- *   metería ruido bajo la métrica (p. ej. `pc-vitals.monitor`).
+ * Guarantees:
+ * - Only acts when the key ends up with ONE single direct action
+ *   (click+double+triple+long, via `normalizePressActions`). With 0 or 2+ it
+ *   touches nothing: the user's previous content is never overwritten.
+ * - With 1 action, only empty fields fill: `label`/`textTop`/
+ *   `textBottom` with text are kept (the label is not clobbered), and
+ *   `icon`/`iconImage`/`emoji` with a value are kept (own image or chosen
+ *   icon wins, even if the name is not a valid Lucide).
+ * - Actions in rules (`then`/`else`) do not count: they are conditional,
+ *   not the key's direct action.
+ * - `plain` (run) actions only: live-surface ones (`control`
+ *   with own widget, `data` with a dynamic value) paint their own
+ *   content - a static sticker would cover the widget title or
+ *   add noise under the metric (e.g. `pc-vitals.monitor`).
  */
 
 import { findActionAdata, actionTypeSurfaceKind } from './useActionPresentation'
 import { localizeActionField } from './usePluginLocale'
 import { normalizePressActions } from './usePressActions'
 
-/** Icono estático de cada acción local (igual que ActionCard/ActionsPanel). */
+/** Static icon of each local action (same as ActionCard/ActionsPanel). */
 export const LOCAL_ACTION_ICONS: Record<string, string> = {
   'local.set-var': 'Variable',
   'local.toggle-var': 'ToggleLeft',
   'local.toast': 'MessageSquare',
 }
 
-/** Clave i18n del nombre de cada acción local (es/en en es.json/en.json). */
+/** i18n key of each local action's name (es/en in es.json/en.json). */
 export const LOCAL_ACTION_NAME_KEYS: Record<string, string> = {
   'local.set-var': 'bd.varSet',
   'local.toggle-var': 'bd.varToggle',
@@ -54,10 +54,10 @@ export const LOCAL_ACTION_NAME_KEYS: Record<string, string> = {
 }
 
 /**
- * ¿Nombre de icono utilizable por la UI? Lucide PascalCase (`Gamepad2`),
- * marca Simple Icons (`si:steam`) o Material (`mdi:home-assistant`). El render
- * (`dynamicIcon`) cae a `Settings` con otro formato, así que esos valores no
- * se heredan.
+ * Is this icon name usable by the UI? Lucide PascalCase (`Gamepad2`),
+ * Simple Icons brand (`si:steam`) or Material (`mdi:home-assistant`). The render
+ * (`dynamicIcon`) falls back to `Settings` with another format, so those values are not
+ * inherited.
  */
 export function isValidButtonIconName(name: unknown): boolean {
   if (typeof name !== 'string' || !name) return false
@@ -69,24 +69,24 @@ export function isValidButtonIconName(name: unknown): boolean {
 }
 
 export interface ActionDefaultContext {
-  /** Tipo completo de la acción añadida (`steam.launch-game`, `local.toast`…). */
+  /** Full type of the added action (`steam.launch-game`, `local.toast`...). */
   type: string
-  /** Lista `plugins` del store (parejas `[pid, pdata]`). */
+  /** Store `plugins` list (`[pid, pdata]` pairs). */
   plugins: any[] | undefined
-  /** Idioma efectivo (`currentLocale.value`, `es` o `en`). */
+  /** Effective language (`currentLocale.value`, `es` or `en`). */
   locale: string
-  /** Traductor `t` de la app (solo para `local.*`; sin él esas etiquetas quedan vacías). */
+  /** App translator `t` (for `local.*` only; without it those labels stay empty). */
   t?: (key: string) => string
 }
 
-/** Icono por defecto aportado por la acción (o null si no declara uno válido). */
+/** Default icon provided by the action (or null if it declares none valid). */
 export function resolveActionDefaultIcon(type: string, plugins: any[] | undefined): string | null {
   if (typeof type === 'string' && LOCAL_ACTION_ICONS[type]) return LOCAL_ACTION_ICONS[type]
   const icon = findActionAdata(plugins, type)?.icon
   return isValidButtonIconName(icon) ? (icon as string) : null
 }
 
-/** Etiqueta por defecto aportada por la acción (o '' si no hay nombre). */
+/** Default label provided by the action (or '' if no name). */
 export function resolveActionDefaultLabel(ctx: ActionDefaultContext): string {
   const { type, plugins, locale, t } = ctx
   if (typeof type === 'string' && LOCAL_ACTION_NAME_KEYS[type]) {
@@ -104,19 +104,19 @@ export function resolveActionDefaultLabel(ctx: ActionDefaultContext): string {
 
 const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim().length === 0
 
-/** ¿La tecla ya tiene texto propio (etiqueta o líneas superior/inferior)? */
+/** Does the key already have own text (label or top/bottom lines)? */
 export function hasCustomLabel(data: any): boolean {
   if (!data || typeof data !== 'object') return false
   return !blank(data.label) || !blank(data.textTop) || !blank(data.textBottom)
 }
 
-/** ¿La tecla ya tiene visual propio (icono, imagen o emoji)? */
+/** Does the key already have its own visual (icon, image or emoji)? */
 export function hasCustomVisual(data: any): boolean {
   if (!data || typeof data !== 'object') return false
   return !blank(data.icon) || !blank(data.iconImage) || !blank(data.emoji)
 }
 
-/** Nº de acciones directas (click+double+triple+long, sin reglas). */
+/** Number of direct actions (click+double+triple+long, no rules). */
 export function countDirectActions(data: any): number {
   if (!data || typeof data !== 'object') return 0
   try {
@@ -131,10 +131,10 @@ export function countDirectActions(data: any): number {
 }
 
 /**
- * Hereda etiqueta e icono de la acción si la tecla queda con esa como ÚNICA
- * acción directa y no tenía texto/visual propios. Devuelve el mismo objeto
- * cuando no hay nada que heredar (sin copiar), o una copia con los campos
- * rellenos. Nunca borra ni pisa valores existentes.
+ * Inherits label and icon from the action if the key ends up with it as the ONLY
+ * direct action and had no own text/visual. Returns the same object
+ * when there is nothing to inherit (no copy), or a copy with the fields
+ * filled. Never deletes or clobbers existing values.
  */
 export function applySingleActionDefaults<T extends Record<string, any>>(
   data: T,
@@ -142,8 +142,8 @@ export function applySingleActionDefaults<T extends Record<string, any>>(
 ): T {
   if (!data || typeof data !== 'object') return data
   if (countDirectActions(data) !== 1) return data
-  // Superficie viva (widget `control` o valor dinámico `data`): el contenido
-  // lo pinta la propia acción; no se hereda etiqueta ni icono estáticos.
+  // Live surface (widget `control` or dynamic `data` value): the content
+  // is painted by the action itself; no static label or icon is inherited.
   if (actionTypeSurfaceKind(ctx.plugins, ctx.type) !== 'plain') return data
   const needLabel = !hasCustomLabel(data)
   const needIcon = !hasCustomVisual(data)

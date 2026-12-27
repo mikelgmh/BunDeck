@@ -23,15 +23,15 @@ const closeModal = () => {
   isClosing.value = true
   dialog.value?.classList.add('closing')
   
-  // Esperar a que termine la animación antes de cerrar realmente
+  // Wait for the animation to finish before really closing
   setTimeout(() => {
     dialog.value?.close()
     dialog.value?.classList.remove('closing')
     isClosing.value = false
-  }, 500) // 500ms es la duración de la transición
+  }, 500) // 500ms is the transition duration
 }
 
-// Cerrar modal al hacer clic en el backdrop
+// Close the modal on backdrop click
 onMounted(() => {
   dialog.value?.addEventListener('click', (e) => {
     const rect = dialog.value!.getBoundingClientRect()

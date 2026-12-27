@@ -1,11 +1,11 @@
 import { createPinia } from 'pinia'
 import { markRaw } from 'vue'
 
-// Crear instancia de Pinia
+// Create the Pinia instance
 const pinia = createPinia()
 
-// Log de mutaciones solo bajo demanda: localStorage `bundeck:debug = 1`.
-// Antes se logueaba cada mutación en DEV, spameando la consola en cada tick.
+// Mutation log only on demand: localStorage `bundeck:debug = 1`.
+// Before, every mutation was logged in DEV, spamming the console on each tick.
 if (import.meta.env.DEV) {
   let debug = false
   try {

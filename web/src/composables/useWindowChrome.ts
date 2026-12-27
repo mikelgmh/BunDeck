@@ -15,7 +15,7 @@ async function req(path: string, init?: RequestInit, ms = 1200): Promise<any | n
   }
 }
 
-// Singleton: una sola barra en la app; se reintenta mientras no se detecte host.
+// Singleton: a single bar in the app; retried while no host is detected.
 const isElectrobun = ref(false)
 const maximized = ref(false)
 

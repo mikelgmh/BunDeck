@@ -51,7 +51,7 @@
 
     <template v-else-if="mode === 'meetings'">
       <div class="context-chip"><Video :size="14" aria-hidden="true" /><span class="chip-label">{{ appLabel }}</span></div>
-      <!-- XS: 2 comandos por página con carrusel; M+: parrilla completa. -->
+      <!-- XS: 2 commands per page with carousel; M+: full grid. -->
       <div class="xs-pages" data-cy="voice-xs-pages">
         <AutoCarousel :count="meetingPages.length" :interval-ms="carouselMs" :show-dots="false" v-slot="{ index }">
           <div class="control-grid meeting-controls xs-grid">
@@ -147,7 +147,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface) para NeedsConfig. */
+  /** Key position (forwarded by ControlSurface) for NeedsConfig. */
   position?: number | null
 }
 const props = withDefaults(defineProps<Props>(), { label: '', readonly: false, position: null })
@@ -202,8 +202,8 @@ const mode = computed(() => {
   if (props.action.type.startsWith('voicemod.')) return 'voicemod'
   return actionId.value === 'bus-mute' ? 'voicemeeter-bus' : 'voicemeeter-strip'
 })
-/** meetings.control exige app+command; bus-mute exige hotkey (schema).
- *  El resto resuelve por ajustes/RPC y funciona sin parámetros. */
+/** meetings.control requires app+command; bus-mute requires hotkey (schema).
+ *  The rest resolves via settings/RPC and works with no parameters. */
 const isConfigured = computed(() => {
   if (mode.value === 'meetings') return !!params.value.app && !!params.value.command
   if (mode.value === 'voicemeeter-bus') return !!params.value.hotkey
@@ -212,9 +212,9 @@ const isConfigured = computed(() => {
 const carouselMs = computed(() => resolveCarouselMs(params.value))
 
 /**
- * Parrilla de reuniones sin scroll: cuando no caben, páginas que rotan con
- * `carouselMs`; cuando caben, parrilla entera (ver useFitPager). En alturas
- * bajas con anchura M+ se usa el carrusel de iconos (ver container queries).
+ * Meetings grid with no scroll: when they do not fit, pages rotating with
+ * `carouselMs`; when they fit, a full grid (see useFitPager). At low
+ * heights with M+ width the icon carousel is used (see container queries).
  */
 const meetGridEl = ref<HTMLElement | null>(null)
 const meetPager = useFitPager(meetGridEl, { intervalMs: carouselMs })
@@ -264,7 +264,7 @@ const meetingControls = computed(() => [
   { command: 'leave', label: copy.value.leave, icon: PhoneOff },
   { command: 'record', label: copy.value.record, icon: CircleDot },
 ])
-/** Páginas de 2 para el carrusel XS (8 botones → 4 páginas). */
+/** Pages of 2 for the XS carousel (8 buttons -> 4 pages). */
 const meetingPages = computed(() => {
   const pages: typeof meetingControls.value[] = []
   for (let i = 0; i < meetingControls.value.length; i += 2) pages.push(meetingControls.value.slice(i, i + 2))
@@ -420,8 +420,8 @@ onUnmounted(() => {
   border-radius: 12px;
   background: color-mix(in srgb, #111 76%, transparent);
 }
-/* El layout vive en el hijo: la raíz es el contenedor y no puede
-   auto-aplicarse sus propias container queries. */
+/* The layout lives in the child: the root is the container and cannot
+   auto-apply its own container queries. */
 .voice-main {
   flex: 1;
   min-width: 0;
@@ -466,7 +466,7 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
 .connection-line[data-status="hotkey"] .status-dot { background: #d8ae69; }
 .context-chip { align-self: flex-start; padding: 4px 7px; border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); }
 .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-/* Páginas XS de reuniones: ocultas fuera de XS. */
+/* XS meeting pages: hidden outside XS. */
 .xs-pages { display: none; min-width: 0; }
 .xs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .xs-grid .voice-control { min-height: 44px; }
@@ -484,14 +484,14 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
 .single-control { width: 100%; min-height: 42px; }
 .sr-only, .sr-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* Parrilla paginada sin scroll (ver useFitPager): acotada y con dots. */
+/* Paginated grid with no scroll (see useFitPager): bounded and with dots. */
 .meeting-controls.m-grid { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
 .voice-pager { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; padding-top: 2px; }
 .voice-pager small { font-size: 10px; opacity: .6; font-variant-numeric: tabular-nums; }
 .pager-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: currentcolor; opacity: .3; cursor: pointer; }
 .pager-dot.is-active { width: 16px; opacity: .9; }
 
-/* XS (<200px): 1–2 controles esenciales, sin refresh ni notas largas. */
+/* XS (<200px): 1-2 essential controls, no refresh or long notes. */
 @container voice-panel (max-width: 199px) {
   .voice-main { gap: 6px; }
   .voice-head strong { font-size: clamp(11px, 9cqi, 13px); }
@@ -512,19 +512,19 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .context-chip .chip-label { display: none; }
   .single-control span { display: inline; font-size: 10px; }
 }
-/* M+: parrilla completa, sin páginas XS. */
+/* M+: full grid, no XS pages. */
 @container voice-panel (min-width: 200px) {
   .xs-pages { display: none; }
 }
-/* Baja altura con anchura M+ (p. ej. filas 2×1/3×1): reuniones con carrusel
-   de 2 por página, sin parrilla recortada ni scroll. */
+/* Low height with M+ width (e.g. 2x1/3x1 rows): meetings with a
+   2-per-page carousel, no clipped grid or scroll. */
 @container voice-panel (min-width: 200px) and (max-height: 150px) {
   .m-grid { display: none; }
   .xs-pages { display: block; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin cromo (cabecera, chip, notas, paginador); en Discord sin PTT
-   (vuelve a 1×2); solo iconos esenciales a 38–40px. Nada a medias. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no chrome (header, chip, notes, pager); in Discord with no PTT
+   (back to 1x2); essential icons only at 38-40px. Nothing half-done. */
 @container voice-panel (max-width: 199px) and (max-height: 150px) {
   .voice-main { gap: 4px; padding: 6px; justify-content: center; }
   .voice-head, .connection-line, .context-chip, .voice-pager { display: none; }
@@ -534,7 +534,7 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .xs-pages .voice-control { min-height: 40px; }
   .single-control { min-height: 38px; }
 }
-/* Ancha: cabecera + controles en fila. */
+/* Wide: header + controls in a row. */
 @container voice-panel (min-aspect-ratio: 13/10) {
   .voice-main { display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr auto; align-items: center; gap: 8px 14px; }
   .voice-head { grid-column: 1; grid-row: 1; }
@@ -543,10 +543,10 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .xs-pages { grid-column: 2; grid-row: 1 / span 2; }
   .neutral-note, .widget-error { grid-column: 1 / -1; }
   .discord-controls .ptt-control { grid-column: auto; }
-  /* Reuniones: columnas que garantizan etiqueta legible (sin recorte mudo). */
+  /* Meetings: columns guaranteeing a readable label (no silent clipping). */
   .meeting-controls { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 }
-/* Alta: columna compacta. */
+/* Tall: compact column. */
 @container voice-panel (max-aspect-ratio: 77/100) {
   .voice-main { gap: 6px; }
   .control-grid { gap: 5px; }
@@ -554,16 +554,16 @@ button:focus-visible { outline: 2px solid #dda95c; outline-offset: 2px; }
   .discord-controls .ptt-control { min-height: 36px; }
   .neutral-note { font-size: 8px; }
 }
-/* Filas bajas con anchura M+ (p. ej. 2×1/3×1): Discord/Voicemod compactos
-   (iconos + PTT con etiqueta, sin cromo). En último lugar para imponerse a la
-   distribución apaisada. */
+/* Low rows with M+ width (e.g. 2x1/3x1): compact Discord/Voicemod
+   (icons + labelled PTT, no chrome). Last, to prevail over the landscape
+   distribution. */
 @container voice-panel (min-width: 200px) and (max-height: 150px) and (min-aspect-ratio: 13/10) {
   .voice-head, .connection-line, .context-chip, .neutral-note, .widget-error, .voice-pager { display: none; }
   .voice-main { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
   .voice-control span { display: none; }
   .voice-control { min-height: 40px; padding: 4px; }
-  /* Una sola fila de 3 iconos (mute/sordera/PTT): a 72px de alto dos filas
-     recortarían la segunda a medias. */
+  /* A single row of 3 icons (mute/deafen/PTT): at 72px tall two rows
+     would half-clip the second. */
   .discord-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .discord-controls .ptt-control { grid-column: auto; min-height: 40px; }
   .xs-pages .voice-control { min-height: 40px; }

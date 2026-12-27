@@ -227,7 +227,7 @@ const ruleIndex = (id?: string) => {
 
 const onPersist = async () => {
   cfg.value.defaultProfileId = defaultSel.value === KEEP ? null : defaultSel.value
-  // Descarta reglas que apunten a perfiles que ya no existen
+  // Discards rules pointing to profiles that no longer exist
   cfg.value.rules = cfg.value.rules.filter((r) => validProfile(r.profileId))
   await persist()
   emit('config-changed')
@@ -298,7 +298,7 @@ const testNow = () => {
 const show = async (focusProfileId?: string) => {
   await loadConfiguration()
   await refreshWindows()
-  // Foco desde la pestaña Perfiles: si ese perfil no tiene regla, crea una vacía
+  // Focus from the Profiles tab: if that profile has no rule, create an empty one
   if (focusProfileId && validProfile(focusProfileId) && !cfg.value.rules.some((r) => r.profileId === focusProfileId)) {
     const rule = newAutoRule(focusProfileId)
     cfg.value.rules.push(rule)

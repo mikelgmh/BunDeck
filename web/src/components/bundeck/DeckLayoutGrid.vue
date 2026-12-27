@@ -24,7 +24,7 @@
       data-cy="bd-deck-plate"
       @keydown="onKeyNav"
     >
-      <!-- Widgets como hijos directos del grid para que w/h hagan span real. -->
+      <!-- Widgets as direct grid children so w/h really span. -->
       <DeckWidgetView
         v-for="w in layout.widgets"
         :key="w.id"
@@ -37,7 +37,7 @@
         @action-press="(ww) => $emit('widget-press', ww)"
         @click="onWidgetClick(w)"
       />
-      <!-- Celdas libres como objetivos de drop (solo lectura visual del hueco). -->
+      <!-- Free cells as drop targets (visual read of the slot only). -->
       <div
         v-for="cell in freeCells"
         :key="`free-${cell}`"
@@ -78,7 +78,7 @@ interface Props {
   layout: DeckLayout
   selectedWidgetId?: string | null
   readonly?: boolean
-  /** Ids de widgets con ejecución en curso (spinner + bloqueo). */
+  /** Ids of widgets currently running (spinner + lock). */
   executingIds?: string[]
 }
 
@@ -155,8 +155,8 @@ const onDrop = (e: DragEvent, cell: number) => {
 
 const onKeyNav = (e: KeyboardEvent) => {
   if (props.readonly) return
-  // Supr (eliminar), Ctrl+D (duplicar), Esc (deseleccionar). preventDefault
-  // en duplicar: Ctrl+D es el marcador del navegador.
+  // Del (delete), Ctrl+D (duplicate), Esc (deselect). preventDefault
+  // around duplicating: Ctrl+D is the browser bookmark.
   const action = interpretGridKey(e.key, e, {
     hasSelection: !!props.selectedWidgetId,
     readonly: props.readonly,
@@ -186,10 +186,10 @@ const onKeyNav = (e: KeyboardEvent) => {
   emit('widget-move', w.id, w.x + d[0], w.y + d[1])
 }
 
-// Swapy desactivado en layouts: los widgets hacen span real (grid-column/row)
-// y el HTML5 drop + teclado + botones ±W/±H ya cubren mover/redimensionar
-// sin duplicar widgets en cada celda. Se conserva el import por si se
-// reactiva con soporte de spanning.
+// Swapy disabled in layouts: widgets really span (grid-column/row)
+// and HTML5 drop + keyboard + +/-W/H buttons already cover moving/resizing
+// without duplicating widgets in every cell. The import is kept in case spanning
+// is re-enabled with support.
 const initSwapy = () => {
   return
 }

@@ -12,11 +12,11 @@ export interface PageData {
     name: string
     order_idx: number
     is_folder: number // 1 = folder, 0 = page
-    /** Carpeta padre (NULL = raíz). */
+    /** Parent folder (NULL = root). */
     parent_id?: string | null
-    /** Tamaño propio de la página (NULL = hereda del perfil). */
+    /** Page's own size (NULL = inherits from the profile). */
     grid_cols?: number | null
-    /** Tamaño propio de la página (NULL = hereda del perfil). */
+    /** Page's own size (NULL = inherits from the profile). */
     grid_rows?: number | null
     data: any
 }
@@ -26,7 +26,7 @@ export interface ButtonEntity {
     page_id: string
     position: number
     data: ButtonData
-    /** Geometría GridStack (Fase 1 daemon). NULL/undefined = legacy por position. */
+    /** GridStack geometry (daemon Phase 1). NULL/undefined = legacy by position. */
     x?: number | null
     y?: number | null
     w?: number | null
@@ -42,17 +42,17 @@ export interface ButtonData {
     fontSize?: number
     emoji: string
     icon?: string
-    /** Imagen personalizada de la tecla (URL `/assets/…`, normalizada por el daemon). */
+    /** Custom key image (URL `/assets/...`, normalized by the daemon). */
     iconImage?: string
     backgroundColor: string
-    /** Color de fuente e icono (`#rrggbb`). */
+    /** Font and icon color (`#rrggbb`). */
     textColor: string
-    /** Relieve/sombra en los textos de la tecla. */
+    /** Emboss/shadow on key texts. */
     textRelief?: boolean
-    /** Velocidad del marquee (segundos por vuelta, 2–30). Ausente = defecto (8 s). */
+    /** Marquee speed (seconds per lap, 2-30). Absent = default (8 s). */
     marqueeSpeed?: number
     actions: ActionConfig[]
-    /** Listas por tipo de pulsación (Fase B). `actions[]` legacy = click. */
+    /** Lists by press type (Phase B). Legacy `actions[]` = click. */
     pressActions?: {
       click?: ActionConfig[]
       double?: ActionConfig[]
@@ -64,7 +64,7 @@ export interface ButtonData {
     mode?: 'seq' | 'par' | 'alt'
     rules?: KeyRule[]
     looks?: KeyLook[]
-    /** Variable numérica que gobierna los N estados (`variable == i`). */
+    /** Numeric variable governing the N states (`variable == i`). */
     stateVar?: string
 }
 
@@ -75,7 +75,7 @@ export interface ActionConfig {
     parameters: Record<string, any>
 }
 
-/** Regla de tecla: disparador + condición + ramas entonces/si-no. */
+/** Key rule: trigger + condition + then/else branches. */
 export interface KeyRule {
     id: string
     on: boolean
@@ -87,24 +87,24 @@ export interface KeyRule {
     else: ActionConfig[]
 }
 
-/** Apariencia condicional: la primera condición que se cumple manda. */
+/** Conditional appearance: the first fulfilled condition rules. */
 export interface KeyLook {
     cond: string
     t?: string
-    /** Texto superior alternativo (string = override, ausente = hereda base). */
+    /** Alternative top text (string = override, absent = inherits base). */
     tt?: string
-    /** Texto inferior alternativo (string = override, ausente = hereda base). */
+    /** Alternative bottom text (string = override, absent = inherits base). */
     tb?: string
     i?: string
     c?: number | string | null
     bg?: number | string
-    /** Tamaño de fuente alternativo (número = override, null/ausente = hereda). */
+    /** Alternative font size (number = override, null/absent = inherits). */
     fs?: number | null
-    /** Relieve alternativo (boolean = override, null/ausente = hereda). */
+    /** Alternative emboss (boolean = override, null/absent = inherits). */
     sh?: boolean | null
 }
 
-/** Variable global usable en condiciones y textos {{nombre}}. */
+/** Global variable usable in conditions and {{name}} texts. */
 export interface VarDef {
     n: string
     t: 'num' | 'txt' | 'bool'

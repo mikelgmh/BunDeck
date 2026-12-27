@@ -12,7 +12,7 @@
 
     <p v-if="error" class="creative-error" role="alert" :title="error">{{ error }}</p>
 
-    <!-- XS (<200px): 4 botones esenciales, sin listas ni scroll. -->
+    <!-- XS (<200px): 4 essential buttons, no lists or scroll. -->
     <div class="xs-essentials" role="group" :aria-label="tr('Acciones esenciales', 'Essential actions')">
       <template v-if="editor === 'premiere'">
         <button class="tool-btn tool-btn--main" type="button" :disabled="readonly || busy" :aria-label="tr('Reproducir o pausar', 'Play or pause')" :title="tr('Reproducir o pausar', 'Play or pause')" @click="run('transport', { operation: 'play-pause' })"><Play :size="19" aria-hidden="true" /></button>
@@ -40,7 +40,7 @@
       </template>
     </div>
 
-    <!-- M+ (≥200px): grupos completos paginados sin scroll. L (≥340px): listas largas e inputs. -->
+    <!-- M+ (>=200px): full paginated groups with no scroll. L (>=340px): long lists and inputs. -->
     <div ref="groupsEl" class="full-groups">
       <template v-if="editor === 'premiere'">
         <div class="control-group page" data-page-item>
@@ -210,7 +210,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface; reservada para NeedsConfig). */
+  /** Key position (forwarded by ControlSurface; reserved for NeedsConfig). */
   position?: number | null
 }
 
@@ -304,8 +304,8 @@ const blenderViews = computed(() => [
 ])
 
 /**
- * Listas largas sin scroll: páginas de 5 que rotan con `carouselMs`
- * (ausente=4000, <=0=off). Con 1 sola página se pinta entera.
+ * Long lists with no scroll: pages of 5 rotating with `carouselMs`
+ * (absent=4000, <=0=off). With a single page it paints whole.
  */
 const carouselMs = computed(() => resolveCarouselMs(params.value))
 const LIST_PAGE = 5
@@ -318,18 +318,18 @@ const toolPages = computed(() => chunk(photoshopTools.value, LIST_PAGE))
 const viewPages = computed(() => chunk(blenderViews.value, LIST_PAGE))
 
 /**
- * Grupos sin scroll: cuando no caben se muestran por páginas que rotan con
- * `carouselMs`; cuando caben, todos a la vez (ver useFitPager).
+ * Groups with no scroll: when they do not fit they show in pages rotating with
+ * `carouselMs`; when they fit, all at once (see useFitPager).
  */
 const groupsEl = ref<HTMLElement | null>(null)
 const groupsPager = useFitPager(groupsEl, { intervalMs: carouselMs, gap: 8 })
 watch(editor, () => void nextTick().then(() => groupsPager.measure()))
 
 /**
- * Sin configurar: no aplica. Los cuatro editores funcionan con los presets de
- * atajos integrados del daemon (p. ej. `PREMIERE_TRANSPORT`); la superficie no
- * exige ningún parámetro identificador, así que `NeedsConfig` no se pinta.
- * Se declara `position` igualmente por el contrato de ControlSurface.
+ * Not configured: n/a. The four editors work with the daemon's built-in
+ * shortcut presets (e.g. `PREMIERE_TRANSPORT`); the surface requires
+ * no identifying parameter, so `NeedsConfig` never paints.
+ * `position` is still declared per the ControlSurface contract.
  */
 
 async function run(actionId: string, overrides: Record<string, unknown> = {}) {
@@ -379,10 +379,10 @@ async function run(actionId: string, overrides: Record<string, unknown> = {}) {
 .creative-heading span { overflow: hidden; color: var(--bd-mu, #a3a5a8); font-size: .78em; text-overflow: ellipsis; white-space: nowrap; }
 .current-chip { max-width: 36%; overflow: hidden; padding: 4px 7px; flex: none; color: var(--creative-accent); background: color-mix(in srgb, var(--creative-accent) 10%, transparent); border-radius: 7px; text-overflow: ellipsis; white-space: nowrap; font: 500 .82em var(--bd-mono, ui-monospace, monospace); }
 .busy-chip { display: inline-flex; align-items: center; gap: 5px; }
-/* XS: fila de 4 esenciales que rellena la tecla (altura acotada en teclas altas). */
+/* XS: row of 4 essentials filling the key (bounded height on tall keys). */
 .xs-essentials { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1; min-height: 0; align-content: start; }
 .xs-essentials > .tool-btn { min-height: 44px; height: 100%; max-height: 64px; }
-/* M+: grupos completos (los largos e inputs solo en L). */
+/* M+: full groups (long ones and inputs only in L). */
 .full-groups { display: none; }
 .control-group { display: grid; gap: 6px; min-width: 0; }
 .group-title { color: var(--bd-mu, #a3a5a8); font-size: .72em; letter-spacing: .07em; }
@@ -412,12 +412,12 @@ async function run(actionId: string, overrides: Record<string, unknown> = {}) {
 .tool-choice kbd { margin-left: auto; padding: 1px 4px; border: 1px solid var(--bd-ln, #3b3d40); border-radius: 4px; color: var(--bd-mu, #a3a5a8); font: 500 .8em var(--bd-mono, ui-monospace, monospace); }
 .render-hotkey { display: grid; flex: 1; min-width: 100px; gap: 3px; color: var(--bd-mu, #a3a5a8); font-size: .76em; }
 .render-hotkey input { width: 100%; min-width: 0; box-sizing: border-box; height: 30px; padding: 0 7px; border: 1px solid var(--bd-ln, #3b3d40); border-radius: 7px; color: var(--bd-ink, #ece9e2); background: var(--bd-bg, #242629); font: inherit; }
-/* En XS el error largo se recorta a una línea (texto completo en `title`). */
+/* In XS the long error trims to one line (full text in `title`). */
 .creative-error { margin: 0; flex: none; padding: 7px 9px; border-left: 2px solid var(--bd-danger, #e5484d); color: var(--bd-danger, #ff8b84); background: color-mix(in srgb, var(--bd-danger, #e5484d) 9%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86em; }
 .only-l { display: none !important; }
 .control-footer.only-l { display: none !important; }
 .page-row.only-l { display: none !important; }
-/* En XS se ocultan subtítulo y chip (quedan icono + nombre). */
+/* In XS subtitle and chip hide (icon + name remain). */
 .creative-heading .m-plus, .current-chip.m-plus { display: none; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -431,36 +431,36 @@ async function run(actionId: string, overrides: Record<string, unknown> = {}) {
   .full-groups { display: flex; flex: 1 1 auto; flex-direction: column; gap: clamp(8px, 1.9cqi, 13px); min-height: 0; overflow: hidden; }
   .creative-error { white-space: normal; overflow-wrap: anywhere; }
 }
-/* Páginas de grupos (ver useFitPager): la visible manda; el resto, ocultas. */
-/* El slot del carrusel interno rellena la vista (las parrillas auto-fit
-   colapsarían como flex-item sin ancho mínimo). */
+/* Group pages (see useFitPager): the visible one rules; the rest hidden. */
+/* The inner carousel slot fills the view (auto-fit grids
+   would collapse as flex items with no minimum width). */
 .full-groups :deep(.bd-carousel-view) > * { flex: 1 1 auto; min-width: 0; }
 .full-groups > .page { display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; }
 .group-pager { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; padding-top: 2px; }
 .pager-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: currentcolor; opacity: .3; cursor: pointer; }
 .pager-dot.is-active { width: 16px; opacity: .9; }
 .group-pager small { color: var(--bd-mu, #a3a5a8); font-size: 10px; font-variant-numeric: tabular-nums; }
-/* Tiras bajas (≤150px, cualquier ancho): sin cabecera; los esenciales
-   mandan (a 1×1 solo los 2 primeros, ver banda ultra). Nada a medias. */
+/* Low strips (<=150px, any width): no header; the essentials
+   rule (at 1x1 only the first 2, see the ultra band). Nothing half-done. */
 @container creative-tools (max-height: 150px) {
   .creative-head { display: none; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   2 esenciales icono (los demás vuelven a 1×2); sin error largo
-   (texto completo en `title`). */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   2 essential icons (the rest return at 1x2); no long error
+   (full text in `title`). */
 @container creative-tools (max-width: 199px) and (max-height: 150px) {
   .xs-essentials { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 6px; }
   .xs-essentials > .tool-btn { min-height: 40px; height: auto; max-height: none; }
   .xs-essentials > .tool-btn:nth-child(n + 3) { display: none; }
   .creative-error { display: none; }
 }
-/* Baja altura con anchura M/L (p. ej. filas 3×1 anchas): 4 esenciales
-   sin scroll en lugar de grupos recortados. */
+/* Low height with M/L width (e.g. wide 3x1 rows): 4 essentials
+   with no scroll instead of clipped groups. */
 @container creative-tools (min-width: 200px) and (max-height: 189px) {
   .xs-essentials { display: grid !important; }
   .full-groups { display: none !important; }
 }
-/* Blindaje: ningún descendiente puede abrir scrollbar (sin scroll). */
+/* Shielding: no descendant may open a scrollbar (no scroll). */
 .creative-control *, .creative-control *::before, .creative-control *::after {
   scrollbar-width: none !important;
 }

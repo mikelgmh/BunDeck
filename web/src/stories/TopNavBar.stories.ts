@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import TopNavBar from './helpers/TopNavBar.vue'
 
 /**
- * Barra superior del index con el badge de actualización en contexto:
- * brand, estado de conexión, tabs de perfil y botones plugins, devices,
- * updates y ajustes. Réplica visual de `header.bd-top` de
+ * Index top bar with the update badge in context:
+ * brand, connection state, profile tabs and plugins, devices,
+ * updates and settings buttons. Visual replica of `header.bd-top` in
  * src/components/bundeck/BunDeckApp.vue.
  */
 const meta: Meta<typeof TopNavBar> = {

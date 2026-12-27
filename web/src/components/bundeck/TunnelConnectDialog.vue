@@ -40,7 +40,7 @@ defineEmits<{
 
 const { t } = useI18nStore()
 
-/** Título según el estado REAL: idle = aún sin intento; signaling = probando P2P. */
+/** Title per the REAL state: idle = no attempt yet; signaling = testing P2P. */
 const label = computed(() => {
   if (props.status === 'signaling') return t('bd.tunnelTransportProbing')
   if (props.status === 'connected') return t('bd.tunnelTransportP2p')
@@ -63,7 +63,7 @@ interface KStep {
   note?: string
 }
 
-/** Pasos según el estado REAL de la prop `status` (sin temporizadores). */
+/** Steps per the REAL `status` prop state (no timers). */
 const steps = computed<KStep[]>(() => {
   const discover = t('bd.tunnelConnectStepDiscover')
   const p2p = t('bd.tunnelTransportP2p')
@@ -97,8 +97,8 @@ const symbol = (s: StepState) => (s === 'done' ? '✓' : s === 'fail' ? '!' : s 
 
 const dlg = ref<HTMLDialogElement | null>(null)
 
-/** Modal real (top layer) donde hay showModal; si no, `open` como
- *  alternativa para que el diálogo siga visible (CSS fixed + z-index). */
+/** Real modal (top layer) where showModal exists; otherwise `open` as
+ *  fallback so the dialog stays visible (fixed CSS + z-index). */
 onMounted(() => {
   const el = dlg.value
   if (!el) return
@@ -109,7 +109,7 @@ onMounted(() => {
     try {
       el.setAttribute('open', '')
     } catch {
-      /* sin dialog: el v-if ya lo desmonta al resolver */
+      /* no dialog: v-if already unmounts it on resolve */
     }
   }
 })
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
   try {
     dlg.value?.close()
   } catch {
-    /* ya cerrado */
+    /* already closed */
   }
 })
 </script>

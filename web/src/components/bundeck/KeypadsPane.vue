@@ -4,7 +4,7 @@
     aria-labelledby="bd-keypads-title"
     data-cy="keypad-section"
   >
-    <!-- Héroe: título + insignia + descripción + llamada a la acción -->
+    <!-- Hero: title + badge + description + call to action -->
     <div class="bd-kp-hero">
       <div class="bd-kp-hero__txt">
         <div class="bd-kp-hero__title">
@@ -18,7 +18,7 @@
       </button>
     </div>
 
-    <!-- Pastillas de permiso del SO + instrucciones de arreglo -->
+    <!-- OS permission pills + fix instructions -->
     <div v-if="permEntries.length" class="bd-keypad-perms" data-cy="keypad-perms">
       <span
         v-for="p in permEntries"
@@ -37,8 +37,8 @@
       {{ t('keypad.helperOff') }}
     </p>
 
-    <!-- LISTA UNIFICADA: Stream Decks + keypads vinculados + teclados detectados.
-         Un solo sistema de tarjetas/filas para toda la sección. -->
+    <!-- UNIFIED LIST: Stream Decks + linked keypads + detected keyboards.
+         A single cards/rows system for the whole section. -->
     <div class="bd-kp-detected" data-setting="keypads">
       <div class="bd-kp-detected__hd">
         <span class="bd-kp-live-dot" aria-hidden="true"></span>
@@ -64,7 +64,7 @@
           class="bd-kp-row"
           :data-cy="`bd-device-row-${row.key}`"
         >
-          <!-- Fila vinculada (deck o keypad): informativa + rueda de ajustes -->
+          <!-- Linked row (deck or keypad): informational + settings gear -->
           <template v-if="row.kind === 'deck' || row.kind === 'keypad'">
             <div class="bd-kp-row__info">
               <div class="bd-kp-row__namerow">
@@ -98,8 +98,8 @@
               </button>
             </div>
           </template>
-          <!-- Fila detectada sin vincular: informativa; al pulsar abre el
-               wizard en el paso 1 con ese dispositivo preseleccionado. -->
+          <!-- Detected unlinked row: informational; pressing opens the
+               wizard at step 1 with that device preselected. -->
           <template v-else>
             <div class="bd-kp-row__detected">
               <button
@@ -133,7 +133,7 @@
       </ul>
     </div>
 
-    <!-- Toast configurable "tecla sin asignar → asignar ahora" -->
+    <!-- Configurable toast "unassigned key -> assign now" -->
     <div class="bd-kp-toast">
       <div class="bd-kp-toast__txt">
         <b>{{ t('keypad.unassignedToast') }}</b>
@@ -238,12 +238,12 @@ const req: ReqFn = async (path, init) => {
 const keyboards = ref<InputKeyboard[]>([])
 const helper = ref<InputHelper | null>(null)
 const permissions = ref<Record<string, PermStatus>>({})
-/** Filas lógicas propias (el diálogo de ajustes no comparte el devStore). */
+/** Own logical rows (the settings dialog does not share devStore). */
 const logical = ref<LogicalDevice[]>([])
 const loadingKb = ref(false)
 const kbError = ref('')
 const unassignedToast = ref(loadUnassignedToastPref())
-/** Stream Decks físicos + cuál está conectado. */
+/** Physical Stream Decks + which one is connected. */
 const streamdecks = ref<any[]>([])
 const connectedSdPath = ref('')
 
@@ -264,9 +264,9 @@ const keypads = computed(() => {
   return [...seen.values()]
 })
 const permEntries = computed(() =>
-  // El estado interno del hook WH_KEYBOARD_LL del helper no se muestra:
-  // es ruido en Ajustes > Hardware (solo importan los permisos del SO).
-  // El chip input-monitoring tampoco se muestra (pedido del owner).
+  // The helper's internal WH_KEYBOARD_LL hook state is not shown:
+  // it is noise in Settings > Hardware (only OS permissions matter).
+  // The input-monitoring chip is not shown either (owner request).
   Object.entries(permissions.value ?? {})
     .filter(([area]) => {
       const a = String(area ?? '').toLowerCase()
@@ -310,9 +310,9 @@ const kpTotal = (kp: LogicalDevice): number =>
   Math.max(1, (kp.cols ?? 4) * (kp.rows ?? 5))
 const mappedKeys = (kp: LogicalDevice): number => Object.keys(layoutMapOf(kp)).length
 
-/** Base del path HID sin sufijo volátil (`#handle:…` o `#<hex>` final).
- *  Los paths del helper rotan el handle en cada reconexión; la fila
- *  huérfana conserva la base (MI_00) y así enlaza con el grupo vivo. */
+/** HID path base without the volatile suffix (`#handle:...` or trailing `#<hex>`).
+ *  Helper paths rotate the handle on each reconnection; the orphan
+ *  row keeps the base (MI_00) and thus links to the live group. */
 const baseHwPath = (p: unknown): string | null => {
   if (typeof p !== 'string' || !p.trim()) return null
   const s = p.trim()
@@ -328,17 +328,17 @@ const baseHwPath = (p: unknown): string | null => {
   return s
 }
 
-/** Solo las filas con enlace HW cuentan como vinculadas. Una fila huérfana
- *  tras unlink (hw_* nulos) no enlaza con ningún grupo: si se mostrase como
- *  Linked, el grupo físico saldría a la vez como libre → fila duplicada. */
+/** Only rows with an HW link count as linked. An orphan row
+ *  after unlink (null hw_*) links to no group: if shown as
+ *  Linked, the physical group would also come out free -> duplicated row. */
 const boundKeypads = computed(() => keypads.value.filter((d) => hasHwBinding(d as any)))
 
-/** ¿Alguna interfaz del grupo ya está enlazada a un keypad?
- *  Primero por serie; si no hay serie, por VID:PID (el daemon matchea
- *  igual al grabar); si la fila es huérfana (sin vid/pid) pero conserva
- *  `hw_path`, por base del path (sin `#handle:`). LIMITACIÓN: gemelos
- *  idénticos sin serie comparten fila visual (no se distinguen);
- *  se acepta y se documenta. */
+/** Is any interface in the group already linked to a keypad?
+ *  First by serial; with no serial, by VID:PID (the daemon matches
+ *  the same way when recording); if the row is orphan (no vid/pid) but keeps
+ *  `hw_path`, by path base (no `#handle:`). LIMITATION: identical
+ *  twins with no serial share a visual row (indistinguishable);
+ *  accepted and documented. */
 const linkedKeypadIdFor = (members: InputKeyboard[]): string | null => {
   for (const kb of members) {
     const found = boundKeypads.value.find((d) => {
@@ -358,17 +358,17 @@ const linkedKeypadIdFor = (members: InputKeyboard[]): string | null => {
   return null
 }
 
-/** Compat: una sola interfaz (toast "asignar ahora" trae el id del helper). */
+/** Compat: a single interface (the "assign now" toast carries the helper id). */
 const linkedKeypadId = (kb: InputKeyboard): string | null => linkedKeypadIdFor([kb])
 
-/* ---------- Filas unificadas ---------- */
+/* ---------- Unified rows ---------- */
 interface UnifiedRow {
   key: string
   kind: 'deck' | 'keypad' | 'detected'
   name: string
-  /** Segunda línea corta: modelo/tamaño o pill mapeadas. */
+  /** Short second line: model/size or mapped pills. */
   sub: string
-  /** Tercera línea: estado / transporte. */
+  /** Third line: state / transport. */
   detail: string
   connected: boolean
   deckPath?: string
@@ -376,13 +376,13 @@ interface UnifiedRow {
   deckCols?: number | null
   deckRows?: number | null
   kp?: LogicalDevice
-  /** Representante del grupo (nombre/id para mostrar y adoptar). */
+  /** Group representative (name/id to show and adopt). */
   kb?: InputKeyboard
-  /** Grupo físico (detectados): todas sus interfaces para adoptar/grabar. */
+  /** Physical group (detected): all its interfaces for adopting/recording. */
   group?: KeyboardGroup
 }
 
-/** Detectados agrupados por aparato físico (un Razer con MI_00/MI_01 = 1 fila). */
+/** Detected grouped by physical device (one Razer with MI_00/MI_01 = 1 row). */
 const kbGroups = computed<KeyboardGroup[]>(() => groupKeyboards(keyboards.value))
 
 const deckRows = computed<UnifiedRow[]>(() => {
@@ -450,7 +450,7 @@ const deckRows = computed<UnifiedRow[]>(() => {
         sub: cols && rowsN
           ? t('bd.deviceDeckSize', { model, cols, rows: rowsN })
           : model,
-        // El estado ya lo dice la pill de la fila (evita "Connected" duplicado).
+        // The pill on the row already says the state (avoids a duplicated "Connected").
         detail: '',
         connected,
         deckPath: path,
@@ -459,8 +459,8 @@ const deckRows = computed<UnifiedRow[]>(() => {
         deckRows: rowsN,
       })
     })
-    // Decks lógicos sin presencia física: se muestran desconectados,
-    // salvo los nunca conectados (sin evidencia persistida).
+    // Logical decks with no physical presence: shown disconnected,
+    // except never-connected ones (no persisted evidence).
     for (const d of logicalDecks) {
       if (matchedIds.has(d.id)) continue
       const hwPath = String((d as any).hw_path ?? '')
@@ -506,9 +506,9 @@ const deckRows = computed<UnifiedRow[]>(() => {
 
 const unifiedRows = computed<UnifiedRow[]>(() => {
   const rows: UnifiedRow[] = [...deckRows.value]
-  // Presencia con el MISMO criterio que linkedKeypadIdFor: una fila
-  // vinculada cuyo aparato está desenchufado sale como Desconectada
-  // (antes salía siempre Conectada).
+  // Presence with the SAME criterion as linkedKeypadIdFor: a linked
+  // row whose device is unplugged shows as Disconnected
+  // (before it always showed Connected).
   const presentIds = new Set<string>()
   for (const g of kbGroups.value) {
     const id = linkedKeypadIdFor(g.members)
@@ -518,8 +518,8 @@ const unifiedRows = computed<UnifiedRow[]>(() => {
     rows.push({
       key: kp.id,
       kind: 'keypad',
-      // Si se adoptó con nombre fallback y el vivo ya trae producto,
-      // se muestra el vivo (el guardado no se toca).
+      // If adopted with a fallback name and the live one already brings product,
+      // the live one is shown (the saved one is untouched).
       name: liveNameForKeypad(kp as any, keyboards.value),
       sub: `${kpSize(kp)} · ${t('keypad.mappedCount', { n: mappedKeys(kp), total: kpTotal(kp) })}`,
       detail: t('bd.deviceLinked'),
@@ -556,7 +556,7 @@ const refresh = async (opts?: { reconnect?: boolean }): Promise<void> => {
     const [kb, st, devs, sdList, sdStatus] = await Promise.all([
       fetchKeyboards(req).catch(() => null),
       fetchInputStatus(req).catch(() => null),
-      // Filas lógicas (para las tarjetas de keypad ya creados).
+      // Logical rows (for the already-created keypad cards).
       req('/devices').catch(() => []),
       req('/devices/streamdeck').catch(() => []),
       req('/devices/streamdeck/status').catch(() => null),
@@ -583,10 +583,10 @@ const refresh = async (opts?: { reconnect?: boolean }): Promise<void> => {
     keyboards.value = kb.keyboards
     helper.value = kb.helper
     permissions.value = kb.permissions ?? {}
-    // Refresco manual (botón Re-escanear): si ya no hay app oficial que
-    // bloquee pero el deck sigue desconectado (HID ocupado / USB aún no
-    // listo), reintentar POST /connect una vez y releer el status. Solo
-    // manual (opts.reconnect): los refrescos de fondo/WS no reconectan.
+    // Manual refresh (Re-scan button): if there is no longer an official app
+    // blocking but the deck is still disconnected (busy HID / USB not yet
+    // ready), retry POST /connect once and re-read the status. Manual
+    // only (opts.reconnect): background/WS refreshes do not reconnect.
     if (opts?.reconnect && sdStatus && typeof sdStatus === 'object') {
       try {
         const kind = conflictKind(sdStatus as any)
@@ -602,7 +602,7 @@ const refresh = async (opts?: { reconnect?: boolean }): Promise<void> => {
             notifyDevicesChanged()
           }
         }
-      } catch { /* el siguiente refresco lo reintenta */ }
+      } catch { /* the next refresh retries it */ }
     }
   } catch (e) {
     kbError.value = e instanceof Error ? e.message : String(e)
@@ -611,8 +611,8 @@ const refresh = async (opts?: { reconnect?: boolean }): Promise<void> => {
   }
 }
 
-/** Icono de la fila detectada: ratón o teclado según la heurística
- *  compartida con el helper (sin hardcodear: usa `isMouseDevice`). */
+/** Icon of the detected row: mouse or keyboard per the heuristic
+ *  shared with the helper (no hardcoding: uses `isMouseDevice`). */
 const rowIsMouse = (row: UnifiedRow): boolean =>
   isMouseDevice({
     name: row.kb?.name,
@@ -621,9 +621,9 @@ const rowIsMouse = (row: UnifiedRow): boolean =>
     hasMouseSibling: row.kb?.hasMouseSibling,
   })
 
-/** ÚNICA vía de adopción: el wizard "Añadir y aprender" (paso 1 con
- *  el dispositivo preseleccionado; el usuario pulsa una tecla o elige
- *  de la lista manual y sigue a nombre+diseño+grabación). */
+/** ONLY adoption path: the "Añadir y aprender" wizard (step 1 with
+ *  the device preselected; the user presses a key or picks
+ *  from the manual list and continues to name+design+recording). */
 const adoptViaWizard = (kb: InputKeyboard): void => {
   wizardDevice.value = null
   wizardMap.value = {}
@@ -635,7 +635,7 @@ const adoptViaWizard = (kb: InputKeyboard): void => {
   })
 }
 
-/** Paso 1 del asistente: detectar pulsando una tecla (o elegir manual). */
+/** Wizard step 1: detect by pressing a key (or pick manually). */
 const startWizard = (): void => {
   wizardDevice.value = null
   wizardMap.value = {}
@@ -645,7 +645,7 @@ const startWizard = (): void => {
   })
 }
 
-/** Rueda de ajustes: abre el diálogo por dispositivo (deck o keypad). */
+/** Settings gear: opens the per-device dialog (deck or keypad). */
 const openDeviceSettings = (row: UnifiedRow): void => {
   if (row.kind === 'deck') {
     deviceDialog.value?.show({
@@ -664,7 +664,7 @@ const openDeviceSettings = (row: UnifiedRow): void => {
   }
 }
 
-/** "Editar / re-grabar teclas" desde el diálogo: paso 3 directo. */
+/** "Editar / re-grabar teclas" from the dialog: direct step 3. */
 const retrainById = (id: string): void => {
   const kp = keypads.value.find((d) => d.id === id)
   if (!kp) return
@@ -672,9 +672,9 @@ const retrainById = (id: string): void => {
 }
 
 const retrain = (kp: LogicalDevice): void => {
-  // Sin enlace hardware la grabación es un callejón sin salida (el daemon
-  // no puede hacer grab de ningún aparato y el radar nunca detecta): se
-  // avisa y se dirige a re-adoptar desde la lista de detectados.
+  // With no hardware link recording is a dead end (the daemon
+  // cannot grab any device and the radar never detects): warn
+  // and point to re-adopting from the detected list.
   if (!hasHwBinding(kp as any)) {
     emit('notify', t('keypad.noBinding', { name: kp.name }))
     return
@@ -698,28 +698,28 @@ const onDeviceChanged = async (): Promise<void> => {
   try {
     const devs = await req('/devices').catch(() => [])
     if (Array.isArray(devs)) logical.value = devs as LogicalDevice[]
-  } catch { /* la lista se refresca con el siguiente evento */ }
+  } catch { /* the list refreshes with the next event */ }
   notifyDevicesChanged()
 }
 
-/** El paso 3 ya persistió el mapa (PUT inline en el wizard): aquí solo refrescar. */
+/** Step 3 already persisted the map (inline PUT in the wizard): just refresh here. */
 const onWizardSaved = async (m: Record<string, number>, deviceId: string): Promise<void> => {
   const id = deviceId || wizardDevice.value?.id
   if (!id) return
   try {
     const devs = await req('/devices').catch(() => [])
     if (Array.isArray(devs)) logical.value = devs as LogicalDevice[]
-  } catch { /* la lista se refresca con el siguiente evento */ }
+  } catch { /* the list refreshes with the next event */ }
   notifyDevicesChanged()
   emit('notify', t('keypad.mapSaved', { n: Object.keys(m).length }))
 }
 
-/** El paso 2 adoptó (creó/actualizó) la fila: refresca y avisa. */
+/** Step 2 adopted (created/updated) the row: refresh and notify. */
 const onWizardAdopted = async (device: { id: string; name: string }): Promise<void> => {
   try {
     const devs = await req('/devices').catch(() => [])
     if (Array.isArray(devs)) logical.value = devs as LogicalDevice[]
-  } catch { /* la lista se refresca con el siguiente evento */ }
+  } catch { /* the list refreshes with the next event */ }
   notifyDevicesChanged()
   emit('notify', t('keypad.created', { name: device.name }))
 }
@@ -729,10 +729,10 @@ const setUnassignedToast = (on: boolean) => {
   saveUnassignedToastPref(on)
 }
 
-/** Apertura externa (toast "asignar ahora"): por id o primer keypad. */
+/** External open (the "assign now" toast): by id or first keypad. */
 const openById = (deviceId?: string | null, usage?: number | null) => {
-  // `deviceId` puede ser el id lógico o el id del helper (`input.key` trae
-  // el del helper): se resuelve al keypad enlazado antes de caer al primero.
+  // `deviceId` can be the logical id or the helper id (`input.key` carries
+  // the helper's): resolve to the linked keypad before falling back to the first.
   let target = (deviceId && keypads.value.find((d) => d.id === deviceId)) ?? null
   if (!target && deviceId) {
     const kb = keyboards.value.find((k) => k.id === deviceId)
@@ -768,7 +768,7 @@ const retrainWithPreselect = (kp: LogicalDevice, pre: number | null) => {
   })
 }
 
-/** WS `input.devices` / `input.perm` → refresca lista y permisos. */
+/** WS `input.devices` / `input.perm` -> refreshes the list and permissions. */
 const onInputDevices = () => {
   void refresh()
 }
@@ -784,7 +784,7 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('bundeck:input-devices', onInputDevices as EventListener)
     window.addEventListener('bundeck:input-perm', onInputPerm as EventListener)
-    // Recarga filas cuando otro cliente crea/desvincula keypads.
+    // Reloads rows when another client creates/unlinks keypads.
     window.addEventListener('bundeck:devices-changed', onInputDevices as EventListener)
   }
 })
@@ -801,9 +801,9 @@ defineExpose({ refresh, openById })
 </script>
 
 <style scoped>
-/* KeypadsPane (lista unificada): fidelidad al mockup (tipografía xs/sm,
-   hints 11px, cards rounded-2xl, paddings 12-24px). Acento índigo solo en
-   no-botones; los .bd-btn.bd-pri siguen blancos vía tema. */
+/* KeypadsPane (unified list): fidelity to the mockup (xs/sm typography,
+   11px hints, rounded-2xl cards, 12-24px paddings). Indigo accent only on
+   non-buttons; .bd-btn.bd-pri stay white via the theme. */
 .bd-kp-hero {
   display: flex;
   align-items: center;
@@ -845,8 +845,8 @@ defineExpose({ refresh, openById })
   flex-wrap: wrap;
   margin-top: 12px;
 }
-/* Lista unificada: una sola card con cabecera, banner y filas (mismo
-   sistema para decks, keypads vinculados y detectados). */
+/* Unified list: a single card with header, banner and rows (same
+   system for decks, linked keypads and detected ones). */
 .bd-kp-detected {
   border: 1px solid var(--bd-ln);
   border-radius: 16px;
@@ -960,7 +960,7 @@ defineExpose({ refresh, openById })
 }
 .bd-kp-row__sub { margin: 2px 0 0; font-size: 11px; opacity: 0.6; }
 .bd-kp-row__ctl { flex: none; }
-/* Fila detectada: el bloque de adopción ocupa todo el ancho. */
+/* Detected row: the adoption block spans the full width. */
 .bd-kp-row__detected {
   display: flex;
   flex-direction: column;
@@ -983,7 +983,7 @@ defineExpose({ refresh, openById })
   cursor: pointer;
 }
 .bd-keylearn-manual__go { color: var(--bd-kb-ac, #6366f1); font-weight: 700; }
-/* Rueda de ajustes de la fila vinculada. */
+/* Settings gear of the linked row. */
 .bd-device-gear {
   width: 32px;
   height: 32px;
@@ -993,7 +993,7 @@ defineExpose({ refresh, openById })
 }
 .bd-device-gear svg { width: 17px; height: 17px; }
 .bd-device-gear:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-/* Toast "tecla sin asignar": card sutil con switch. */
+/* "unassigned key" toast: subtle card with switch. */
 .bd-kp-toast {
   display: flex;
   align-items: center;

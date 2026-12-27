@@ -7,7 +7,7 @@
     role="group"
     :aria-label="ariaLabel"
   >
-    <!-- 1×1 (cuadrado): arco con % en el centro -->
+    <!-- 1x1 (square): arc with % in the center -->
     <div class="vol-arc" data-cy="vol-arc">
       <svg
         ref="arcSvg"
@@ -54,7 +54,7 @@
       <span v-if="muted" class="vol-muted-tag" data-cy="vol-muted"><VolumeX :size="12" stroke-width="2" aria-hidden="true" /></span>
     </div>
 
-    <!-- Ancha (w > h): slider horizontal -->
+    <!-- Wide (w > h): horizontal slider -->
     <div class="vol-h" data-cy="vol-h">
       <VolumeX
         :size="18"
@@ -97,7 +97,7 @@
       </button>
     </div>
 
-    <!-- Alta (h > w): slider vertical -->
+    <!-- Tall (h > w): vertical slider -->
     <div class="vol-v" data-cy="vol-v">
       <output class="vol-pct bd-data-swap" :key="shown" data-cy="vol-pct">{{ shown }}%</output>
       <input
@@ -140,15 +140,15 @@ import { getVar, onVarChange } from '../../composables/useVars'
 const { t } = useI18nStore()
 
 interface Props {
-  /** Base de la API (origen o con /api/v1, como API_BASE). */
+  /** API base (origin or with /api/v1, like API_BASE). */
   apiBase?: string
-  /** App objetivo (ej. spotify.exe). Vacío = volumen maestro. */
+  /** Target app (e.g. spotify.exe). Empty = master volume. */
   app?: string | null
-  /** Destino (master | locked | focused-now | custom). Vacío = maestro/legacy. */
+  /** Destination (master | locked | focused-now | custom). Empty = master/legacy. */
   target?: string | null
-  /** Solo lectura: muestra el nivel sin permitir cambios. */
+  /** Read-only: shows the level without allowing changes. */
   readonly?: boolean
-  /** Etiqueta accesible. */
+  /** Accessible label. */
   label?: string
 }
 
@@ -183,7 +183,7 @@ const shown = computed(() => {
 })
 const ariaLabel = computed(() => props.label || 'Volumen')
 
-// --- Arco 270° (de 135° a 405°): 1×1 con % en el centro ---
+// --- 270 degree arc (from 135 to 405): 1x1 with % in the center ---
 const R = 48
 const circ = 2 * Math.PI * R
 const arcLen = (circ * 270) / 360
@@ -259,11 +259,11 @@ const flush = async () => {
   applying = true
   try {
     await applyVolume(v)
-    // Solo se consolida si el sistema lo aplicó: si falla, refresh revierte.
+    // Only consolidated if the system applied it: on failure, refresh reverts.
     volume.value = v
     muted.value = false
   } catch {
-    /* se reintentará en el siguiente poll */
+    /* will retry on the next poll */
   } finally {
     applying = false
     void refresh()
@@ -282,7 +282,7 @@ const toggleMute = async () => {
   }
 }
 
-// Arco interactivo: el ángulo del puntero (barrido 270°) fija el nivel.
+// Interactive arc: the pointer angle (270 sweep) sets the level.
 const arcValueFromEvent = (e: PointerEvent): number | null => {
   const svg = arcSvg.value
   if (!svg) return null
@@ -292,11 +292,11 @@ const arcValueFromEvent = (e: PointerEvent): number | null => {
   const dx = e.clientX - cx
   const dy = e.clientY - cy
   if (Math.hypot(dx, dy) < 8) return null
-  let deg = (Math.atan2(dy, dx) * 180) / Math.PI // -180..180, 0 = este
+  let deg = (Math.atan2(dy, dx) * 180) / Math.PI // -180..180, 0 = this one
   deg = (deg + 360) % 360 // 0..360
-  // Barrido de 135° a 405° (=45°): 135°→0%, 45°→100%.
+  // Sweep 135 to 405 (=45): 135->0%, 45->100%.
   const rel = (deg - 135 + 360) % 360
-  if (rel > 270) return null // zona muerta inferior
+  if (rel > 270) return null // lower dead zone
   return Math.round((rel / 270) * 100)
 }
 
@@ -412,8 +412,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* Contenedor con nombre: las variantes hijas se conmutan por aspecto.
-   `container-type: size` exige tamaño propio: ocupa el 100% de la tecla. */
+/* Named container: child variants switch by aspect.
+   `container-type: size` requires own size: it takes 100% of the key. */
 .vol-cq {
   container-type: size;
   container-name: vol;
@@ -427,7 +427,7 @@ onUnmounted(() => {
   color: inherit;
 }
 
-/* Por defecto (cuadrado 1×1): arco. */
+/* By default (square 1x1): arc. */
 .vol-arc {
   display: grid;
   place-items: center;
@@ -445,7 +445,7 @@ onUnmounted(() => {
   min-height: 0;
 }
 
-/* Ancha (paisaje): slider horizontal. */
+/* Wide (landscape): horizontal slider. */
 @container vol (min-aspect-ratio: 13/10) {
   .vol-arc {
     display: none;
@@ -458,7 +458,7 @@ onUnmounted(() => {
   }
 }
 
-/* Alta (retrato): slider vertical. */
+/* Tall (portrait): vertical slider. */
 @container vol (max-aspect-ratio: 77/100) {
   .vol-arc {
     display: none;

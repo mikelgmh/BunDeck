@@ -1,22 +1,22 @@
 /**
- * tunnelRetry — decisión pura del auto-reintento de la tarjeta `tunnel-gone`.
+ * tunnelRetry - pure decision for the `tunnel-gone` card auto-retry.
  *
- * El relay distingue (ver relay/src/relay.ts):
- * - `502 daemon-offline` → REINTENTABLE: sesión conocida pero daemon
- *   reconectando, o token desconocido en ventana de gracia post-redespliegue
- *   (el daemon aún no re-anunció con `ui-rebind`). Poll con backoff a
- *   `/config` por el túnel y recarga sola al volver 200.
- * - `401 expired` / `401 invalid-token` → DEFINITIVO: pedir QR nuevo, no
- *   reintentar (la sesión no va a resucitar).
+ * The relay distinguishes (see relay/src/relay.ts):
+ * - `502 daemon-offline` -> RETRYABLE: known session but daemon
+ *   reconnecting, or unknown token in the post-redeploy grace window
+ *   (the daemon has not re-announced with `ui-rebind` yet). Backoff poll to
+ *   `/config` through the tunnel and self-reload on 200.
+ * - `401 expired` / `401 invalid-token` -> DEFINITIVE: ask for a new QR, do not
+ *   retry (the session will not resurrect).
  */
 
-/** Backoff del poll (ms): 2s, 3s, 5s, 8s, 13s, 20s (techo). */
+/** Poll backoff (ms): 2s, 3s, 5s, 8s, 13s, 20s (cap). */
 export const TUNNEL_RETRY_DELAYS = [2000, 3000, 5000, 8000, 13000, 20000] as const
 
-/** Nº máximo de intentos (~4 min de ventana: cubre backoff del daemon 1s→30s). */
+/** Max attempts (~4 min window: covers the daemon backoff 1s->30s). */
 export const TUNNEL_RETRY_MAX = 20
 
-/** Retardo antes del intento `attempt` (1-based; techo en el último tramo). */
+/** Delay before attempt `attempt` (1-based; cap in the last stretch). */
 export function tunnelRetryDelayMs(attempt: number): number {
   const i = Math.max(0, Math.min(attempt - 1, TUNNEL_RETRY_DELAYS.length - 1))
   return TUNNEL_RETRY_DELAYS[i]
@@ -24,12 +24,12 @@ export function tunnelRetryDelayMs(attempt: number): number {
 
 export type TunnelGoneReason = 'invalid-token' | 'expired' | 'daemon-offline'
 
-/** Qué hacer ante un error del túnel: reintentar, pedir QR nuevo o ignorar. */
+/** What to do on a tunnel error: retry, ask for a new QR, or ignore. */
 export type TunnelErrorAction = 'retry' | 'qr-new' | 'ignore'
 
 /**
- * Clasifica un error HTTP del túnel por status + `error` del cuerpo.
- * Solo `502 daemon-offline` reintenta; `401 expired/invalid-token` piden QR.
+ * Classifies a tunnel HTTP error by status + body `error`.
+ * Only `502 daemon-offline` retries; `401 expired/invalid-token` ask for a QR.
  */
 export function classifyTunnelError(status: number, error: string): TunnelErrorAction {
   if (status === 502 && error === 'daemon-offline') return 'retry'
@@ -37,7 +37,7 @@ export function classifyTunnelError(status: number, error: string): TunnelErrorA
   return 'ignore'
 }
 
-/** ¿La tarjeta de sesión muerta debe auto-reintentar? Solo daemon-offline. */
+/** Should the dead-session card auto-retry? daemon-offline only. */
 export function shouldAutoRetryTunnelGone(reason: TunnelGoneReason | null): boolean {
   return reason === 'daemon-offline'
 }

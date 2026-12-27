@@ -1,19 +1,19 @@
 /**
- * useAutostart — interruptor real de "Iniciar con el sistema".
+ * useAutostart - real switch for "Iniciar con el sistema".
  *
- * FLUJO (ver daemon/src/system-autostart.ts):
- * este composable solo lee/escribe el setting `system.autostart` del daemon
- * (GET/POST /api/v1/settings, con broadcast WS `settings.changed`).
- * Quien lo lleva al SO es el launcher Rust (launcher/src/autostart.rs):
- * Windows HKCU…\Run, Linux ~/.config/autostart, macOS LaunchAgents.
- * El tray del launcher siempre está activo y los updates los gestiona el
- * launcher/updater: por eso aquí no hay toggles para eso (se eliminaron
- * los mocks `mock.tray`, `mock.updates`, `mock.undo`).
+ * FLOW (see daemon/src/system-autostart.ts):
+ * this composable only reads/writes the daemon `system.autostart` setting
+ * (GET/POST /api/v1/settings, with WS `settings.changed` broadcast).
+ * The Rust launcher (launcher/src/autostart.rs) takes it to the OS:
+ * Windows HKCU...\Run, Linux ~/.config/autostart, macOS LaunchAgents.
+ * The launcher tray is always active and updates are managed by the
+ * launcher/updater: that is why there are no toggles for that here (the
+ * mocks `mock.tray`, `mock.updates`, `mock.undo` were removed).
  */
 
 export const AUTOSTART_KEY = 'system.autostart'
 
-/** Normaliza lo que devuelva el daemon a booleano (nunca arrancar por defecto). */
+/** Normalizes whatever the daemon returns to boolean (never start by default). */
 export function parseAutostartSetting(raw: unknown): boolean {
   if (typeof raw === 'boolean') return raw
   if (typeof raw === 'number') return raw !== 0
@@ -24,14 +24,14 @@ export function parseAutostartSetting(raw: unknown): boolean {
       if (typeof parsed === 'boolean') return parsed
       if (typeof parsed === 'number') return (parsed as number) !== 0
     } catch {
-      // No era JSON: comparación textual.
+      // It was not JSON: textual comparison.
     }
     return v === '1' || v === 'true' || v === 'on' || v === 'yes' || v === 'enabled'
   }
   return false
 }
 
-/** Serialización canónica para el POST (siempre string 'true'/'false'). */
+/** Canonical serialization for the POST (always the string 'true'/'false'). */
 export function formatAutostartSetting(enabled: boolean): string {
   return enabled ? 'true' : 'false'
 }

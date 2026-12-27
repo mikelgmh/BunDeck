@@ -1,16 +1,16 @@
 /**
- * wsIncremental — aplica los payloads de los broadcasts en vez de refetchear.
+ * wsIncremental - applies broadcast payloads instead of refetching.
  *
- * Por el túnel relay todo (HTTP bulk + eventos + señalización) viaja por un
- * único WS ordenado, así que cada `GET /buttons` completo tras pulsar una
- * tecla o cambiar de página se suma a la cola del túnel (trompicones). Los
- * broadcasts YA traen el objeto (`button.updated` incluye `button` completo,
- * `page.updated` la página, `buttons.reordered` la lista), así que la UI
- * los aplica en local y solo refetchea cuando el payload no alcanza.
+ * Through the relay tunnel everything (bulk HTTP + events + signaling) travels over
+ * a single ordered WS, so each full `GET /buttons` after pressing a
+ * key or switching page adds to the tunnel queue (stutters). Broadcasts
+ * ALREADY carry the object (`button.updated` includes the full `button`,
+ * `page.updated` the page, `buttons.reordered` the list), so the UI
+ * applies them locally and only refetches when the payload falls short.
  *
- * Funciones puras (testeables sin Vue/DOM) + constantes de ritmo en túnel:
- * - debounce de recargas: 200 ms local → ~1 s en túnel.
- * - intervalo dinámico: ×4 en túnel.
+ * Pure functions (testable with no Vue/DOM) + tunnel pace constants:
+ * - reload debounce: 200 ms local -> ~1 s in tunnel.
+ * - dynamic interval: x4 in tunnel.
  */
 import type { ButtonEntity, PageData } from '../types/streamdeck'
 
@@ -18,17 +18,17 @@ export const LOCAL_RELOAD_DEBOUNCE_MS = 200
 export const TUNNEL_RELOAD_DEBOUNCE_MS = 1000
 export const TUNNEL_DYNAMIC_INTERVAL_SCALE = 4
 
-/** Debounce de recargas WS según modo (túnel ~1 s, local 200 ms). */
+/** WS reload debounce per mode (tunnel ~1 s, local 200 ms). */
 export function reloadDebounceMs(isTunnel: boolean): number {
   return isTunnel ? TUNNEL_RELOAD_DEBOUNCE_MS : LOCAL_RELOAD_DEBOUNCE_MS
 }
 
-/** Factor del intervalo de sondeo dinámico (×4 en túnel). */
+/** Dynamic polling interval factor (x4 in tunnel). */
 export function dynamicIntervalScale(isTunnel: boolean): number {
   return isTunnel ? TUNNEL_DYNAMIC_INTERVAL_SCALE : 1
 }
 
-/** ¿Debe sonar este botón dinámico ahora? (intervalo individual × escala). */
+/** Should this dynamic button poll now? (individual interval x scale). */
 export function isDynamicDue(
   now: number,
   lastRun: number,
@@ -49,9 +49,9 @@ const pageOfPayload = (payload: any, button?: any): string | null =>
   (button ? pageOfButton(button) : null)
 
 /**
- * Inserta o sustituye un botón por id (copia nueva, sin mutar la entrada).
- * Siempre "maneja" el evento si el botón trae id: el llamador decide si la
- * página coincide antes de llamar (ver `applyButtonPayload`).
+ * Inserts or replaces a button by id (fresh copy, no input mutation).
+ * Always "handles" the event if the button carries an id: the caller decides whether the
+ * page matches before calling (see `applyButtonPayload`).
  */
 export function upsertButton(list: ButtonEntity[], button: any): ButtonEntity[] {
   if (!button || typeof button.id !== 'string') return list
@@ -62,7 +62,7 @@ export function upsertButton(list: ButtonEntity[], button: any): ButtonEntity[] 
   return next
 }
 
-/** Quita un botón por id. Devuelve la lista (nueva solo si cambió) y si estaba. */
+/** Removes a button by id. Returns the list (new only if changed) and whether it was present. */
 export function removeButton(
   list: ButtonEntity[],
   buttonId: string,
@@ -75,19 +75,19 @@ export function removeButton(
 }
 
 export interface ApplyResult<T> {
-  /** Nuevo estado (el mismo array si no cambió nada). */
+  /** New state (the same array if nothing changed). */
   list: T
   /**
-   * ¿Quedó manejado SIN refetch? true = el llamador NO debe pedir
-   * `GET /buttons` (el payload alcanzó o era de otra página).
+   * Was it handled WITHOUT refetch? true = the caller must NOT request
+   * `GET /buttons` (the payload sufficed or it was another page's).
    */
   handled: boolean
 }
 
 /**
- * Aplica `button.created` / `button.updated` con el objeto del evento.
- * - Otra página → handled (nada que refetchear: no es nuestra vista).
- * - Sin `button` en el payload → no manejado (fallback a recarga).
+ * Applies `button.created` / `button.updated` with the event object.
+ * - Another page -> handled (nothing to refetch: not our view).
+ * - No `button` in the payload -> unhandled (reload fallback).
  */
 export function applyButtonPayload(
   list: ButtonEntity[],
@@ -102,7 +102,7 @@ export function applyButtonPayload(
   return { list: upsertButton(list, button), handled: true }
 }
 
-/** Aplica `button.deleted` con el id del evento (sin `GET /buttons`). */
+/** Applies `button.deleted` with the event id (no `GET /buttons`). */
 export function applyButtonDeleted(
   list: ButtonEntity[],
   currentPageId: string | null,
@@ -120,11 +120,11 @@ export function applyButtonDeleted(
 }
 
 /**
- * Aplica `buttons.reordered` fusionando por id: si el payload cubre toda la
- * vista se adopta tal cual (orden del daemon manda); si es parcial (solo los
- * movidos) se actualiza posición/datos de esos sin tocar el resto.
- * Un payload vacío o sin ids útiles jamás encoge la parrilla: se devuelve
- * no-manejado para forzar la recarga completa (`GET /buttons`).
+ * Applies `buttons.reordered` merging by id: if the payload covers the whole
+ * view it is adopted as-is (daemon order rules); if partial (only the
+ * moved ones) it updates position/data of those with no touch to the rest.
+ * An empty payload or with no useful ids never shrinks the grid: returned
+ * unhandled to force the full reload (`GET /buttons`).
  */
 export function applyButtonsReordered(
   list: ButtonEntity[],
@@ -133,7 +133,7 @@ export function applyButtonsReordered(
 ): ApplyResult<ButtonEntity[]> {
   const pageId = typeof payload?.pageId === 'string' ? payload.pageId : null
   if (!currentPageId || !pageId || pageId !== currentPageId) {
-    // Otra página (o sin página): no es nuestra vista, nada que refetchear.
+    // Another page (or no page): not our view, nothing to refetch.
     return { list, handled: pageId !== currentPageId }
   }
   if (!Array.isArray(payload?.buttons)) return { list, handled: false }
@@ -146,9 +146,9 @@ export function applyButtonsReordered(
   const coversAll = current.every(
     (b) => b && typeof (b as any).id === 'string' && byId.has((b as any).id),
   )
-  // Página completa: reemplazo total (también recoge altas).
+  // Full page: total replacement (also picks up additions).
   if (coversAll) return { list: incoming.slice(), handled: true }
-  // Parcial: fusiona movidos, conserva el resto.
+  // Partial: merge moved ones, keep the rest.
   const next = current.map((b) =>
     b && typeof (b as any).id === 'string' && byId.has((b as any).id)
       ? byId.get((b as any).id)!
@@ -160,7 +160,7 @@ export function applyButtonsReordered(
   return { list: next, handled: true }
 }
 
-/** Inserta o sustituye una página por id (eventos `page.created/updated`). */
+/** Inserts or replaces a page by id (`page.created/updated` events). */
 export function upsertPage(list: PageData[], page: any): PageData[] {
   if (!page || typeof page.id !== 'string') return list
   const idx = list.findIndex((p) => p.id === page.id)
@@ -171,8 +171,8 @@ export function upsertPage(list: PageData[], page: any): PageData[] {
 }
 
 /**
- * Aplica `page.created` / `page.updated` con el objeto del evento.
- * Sin `page` en el payload → no manejado (fallback a recarga).
+ * Applies `page.created` / `page.updated` with the event object.
+ * No `page` in the payload -> unhandled (reload fallback).
  */
 export function applyPagePayload(
   list: PageData[],
@@ -180,9 +180,9 @@ export function applyPagePayload(
 ): ApplyResult<PageData[]> {
   const page = payload?.page
   if (!page || typeof page.id !== 'string') {
-    // Algunos emisores mandan solo el id: si ya la tenemos, basta con
-    // marcar manejado (el renombrado viaja en el siguiente `page.updated`
-    // completo); si no, recarga.
+    // Some emitters send only the id: if we already have it, marking handled suffices
+    // (the rename travels in the next full `page.updated`
+    // complete); otherwise, reload.
     const onlyId = typeof payload?.pageId === 'string' ? payload.pageId : null
     if (onlyId && list.some((p) => p.id === onlyId)) return { list, handled: true }
     return { list, handled: false }
@@ -190,7 +190,7 @@ export function applyPagePayload(
   return { list: upsertPage(list, page), handled: true }
 }
 
-/** Quita una página por id (`page.deleted`). */
+/** Removes a page by id (`page.deleted`). */
 export function applyPageDeleted(
   list: PageData[],
   pageId: string | null | undefined,
@@ -209,15 +209,15 @@ export interface BatchItem {
 }
 
 /**
- * Cuerpo del batch de ejecución/sondeo (`POST /actions/execute-many`):
- * un solo round-trip por botón (pulsación) o por tick de página (sondeo)
- * en vez de N `POST /actions/execute` en serie/ráfaga.
+ * Execution/polling batch body (`POST /actions/execute-many`):
+ * a single round-trip per button (press) or per page tick (polling)
+ * instead of N serial/burst `POST /actions/execute` calls.
  */
 export function buildExecuteManyBody(items: BatchItem[]): { items: BatchItem[] } {
   return { items: items.map(({ action, context }) => ({ action, context })) }
 }
 
-/** ¿El error es "endpoint desconocido" (daemon viejo sin batch)? → fallback serie. */
+/** Is the error "endpoint not found" (old batch-less daemon)? -> serial fallback. */
 export function isBatchUnsupported(error: unknown): boolean {
   const msg = String((error as any)?.message ?? error ?? '')
   return /404|endpoint not found|not found/i.test(msg)

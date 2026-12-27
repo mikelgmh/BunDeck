@@ -58,7 +58,7 @@ withDefaults(
     entries: ConnEntry[]
     transportLabel: string
     wsOk: boolean
-    /** Tono del pilotito de cabecera (el mismo `kioskTransport` de la barra). */
+    /** Header LED tone (the same `kioskTransport` as the bar). */
     tone?: string
   }>(),
   { tone: 'connecting' },
@@ -70,13 +70,13 @@ defineEmits<{
 
 const { t } = useI18nStore()
 
-/** Título del diálogo (solo display: qué se ha intentado en esta sesión). */
+/** Dialog title (display only: what was tried in this session). */
 const title = computed(() => t('bd.kioskConnLogTitle'))
 
 const toneOf = (kind: string): string => connLogTone(kind)
 const symbolOf = (kind: string): string => connLogSymbol(kind)
 
-/** Hora corta de cada intento; si el ts es raro, se muestra tal cual. */
+/** Short time of each attempt; if the ts is odd, shown as-is. */
 const fmtTime = (ts: number): string => {
   try {
     return new Date(ts).toLocaleTimeString()
@@ -87,8 +87,8 @@ const fmtTime = (ts: number): string => {
 
 const dlg = ref<HTMLDialogElement | null>(null)
 
-/** Modal real (top layer) donde hay showModal; si no, `open` como
- *  alternativa para que el diálogo siga visible (CSS fixed + z-index). */
+/** Real modal (top layer) where showModal exists; otherwise `open` as
+ *  fallback so the dialog stays visible (fixed CSS + z-index). */
 onMounted(() => {
   const el = dlg.value
   if (!el) return
@@ -99,7 +99,7 @@ onMounted(() => {
     try {
       el.setAttribute('open', '')
     } catch {
-      /* sin dialog: el v-if ya lo desmonta al resolver */
+      /* no dialog: v-if already unmounts it on resolve */
     }
   }
 })
@@ -108,21 +108,21 @@ onBeforeUnmount(() => {
   try {
     dlg.value?.close()
   } catch {
-    /* ya cerrado */
+    /* already closed */
   }
 })
 </script>
 
 <style scoped>
 .bd-kiosk-conn {
-  /* Tamaño en el global (bundeck.css): el genérico .bd-dlg fija 640px de alto
-     y gana por especificidad al scoping. */
+  /* Size lives in the global styles (bundeck.css): generic .bd-dlg fixes 640px tall
+     and wins by specificity over scoping. */
   overflow-y: auto;
 }
 .bd-kiosk-conn[open] {
   display: block;
 }
-/* Pilotito de cabecera: mismo código de color que la barra del kiosco. */
+/* Header LED: same color code as the kiosk bar. */
 .kconn-dot {
   flex: none;
   display: inline-grid;
@@ -156,7 +156,7 @@ onBeforeUnmount(() => {
   background: var(--bd-ac, currentColor);
   animation: bd-kiosk-pulse 1.2s ease-in-out infinite;
 }
-/* Caja de la línea de tiempo (mismo lenguaje que los detalles de aprobación). */
+/* Timeline box (same language as the approval details). */
 .klog {
   list-style: none;
   margin: 0;

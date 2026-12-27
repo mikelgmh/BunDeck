@@ -3,11 +3,11 @@ import { vars, getVar } from './useVars'
 import { fmt } from './useExpressions'
 
 /**
- * Catálogo web espejo del contrato daemon (`variables/exposed.ts`):
- * qué variable expone cada acción. La fuente de verdad del VALOR es el
- * daemon (las escrituras llegan por WS `variable.changed` y se funden en
- * `vars` vía `upsertRemoteVar`); aquí solo se declara el mapeo para listar
- * "variables disponibles" en la pestaña Aspecto.
+ * Web catalog mirroring the daemon contract (`variables/exposed.ts`):
+ * which variable each action exposes. The source of truth for the VALUE is the
+ * daemon (writes arrive over WS `variable.changed` and merge into
+ * `vars` via `upsertRemoteVar`); here only the mapping is declared to list
+ * "available variables" in the Appearance tab.
  */
 export interface ExposedVarDecl {
   name: string
@@ -100,16 +100,16 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
 export interface AvailableVar {
   name: string
   type: string
-  /** 'action' = la expone una acción de esta tecla; 'global' = Ajustes → Variables. */
+  /** 'action' = exposed by an action of this key; 'global' = Settings -> Variables. */
   origin: 'action' | 'global'
   fromAction?: string
   live: string
 }
 
 /**
- * Pareja de apariencias predefinidas para una variable de estado (on/off).
- * `color`/`bg` son índices de paleta (como los looks: SWATCHES/LOOK_BGS);
- * `titleKey` es clave i18n resuelta al añadir (respeta el idioma actual).
+ * Preset appearance pair for a state variable (on/off).
+ * `color`/`bg` are palette indexes (like looks: SWATCHES/LOOK_BGS);
+ * `titleKey` is an i18n key resolved on add (respects the current language).
  */
 export interface VarStatePreset {
   varName: string
@@ -126,7 +126,7 @@ export interface VarStatePresetGroup {
   off: VarStatePreset
 }
 
-/** Curaduría por variable expuesta: qué par on/off se ofrece. */
+/** Curation per exposed variable: which on/off pair is offered. */
 const VAR_STATE_PRESET_DEFS: Record<
   string,
   { action: string; iconOn: string; iconOff: string; titleOnKey: string; titleOffKey: string; colorOn: number | null; bgOn: number }
@@ -150,12 +150,12 @@ const VAR_STATE_PRESET_DEFS: Record<
   netVpnOn: { action: 'net.vpn', iconOn: 'ShieldCheck', iconOff: 'ShieldOff', titleOnKey: 'bd.presetVpnOn', titleOffKey: 'bd.presetVpnOff', colorOn: 2, bgOn: 0 },
 }
 
-/** Dominio HA (`light` de `light.salon`): decide los iconos del preset. */
+/** HA domain (`light` of `light.salon`): decides the preset icons. */
 export function haDomainOf(entityId: unknown): string {
   return String(entityId ?? '').split('.')[0]?.trim().toLowerCase() ?? ''
 }
 
-/** FNV-1a 32 bits (idéntico al del daemon: nombres iguales a igualdad de entidad). */
+/** FNV-1a 32 bit (identical to the daemon's: equal names on entity equality). */
 function fnv1a32(s: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) {
@@ -166,11 +166,11 @@ function fnv1a32(s: string): number {
 }
 
 /**
- * Variable por entidad para Home Assistant (`ha_light_salon`,
- * `ha_switch_cafetera`…). Regla idéntica a la del daemon
- * (`variables/exposed.ts::haVarNameFor`): minúsculas, todo lo que no sea
- * `[a-z0-9]` → `_`, tope 40; si recorta, sufijo hash para no colisionar.
- * Sin entityId válido → null (se usa la legada `homeassistantOn`).
+ * Per-entity variable for Home Assistant (`ha_light_salon`,
+ * `ha_switch_cafetera`...). Rule identical to the daemon's
+ * (`variables/exposed.ts::haVarNameFor`): lowercase, anything not `[a-z0-9]`
+ * -> `_`, cap 40; if trimmed, hash suffix so as not to collide.
+ * With no valid entityId -> null (the legacy `homeassistantOn` is used).
  */
 export function haVarNameFor(entityId: unknown): string | null {
   const s = String(entityId ?? '')
@@ -185,7 +185,7 @@ export function haVarNameFor(entityId: unknown): string | null {
   return `ha_${s.slice(0, 40 - 3 - 1 - 6)}_${hex}`
 }
 
-/** Variable de estado que usa el preset HA: por entidad si se conoce, legada si no. */
+/** State variable the HA preset uses: per-entity if known, legacy otherwise. */
 export function haStateVarFor(entityId: unknown): string {
   return haVarNameFor(entityId) ?? 'homeassistantOn'
 }
@@ -248,10 +248,10 @@ interface HaPresetDef {
 }
 
 /**
- * Iconos por dominio para `homeassistantOn` (una sola variable global por
- * compatibilidad: los looks existentes con `Lightbulb` siguen valiendo).
- * Dominios ausentes = sin semántica on/off (escena, script, automatización,
- * sensor numérico…): no se ofrece preset.
+ * Icons by domain for `homeassistantOn` (a single global variable for
+ * compat: existing looks with `Lightbulb` stay valid).
+ * Missing domains = no on/off semantics (scene, script, automation,
+ * numeric sensor...): no preset offered.
  */
 const HA_PRESET_BY_DOMAIN: Record<string, HaPresetDef> = {
   light: { iconOn: 'Lightbulb', iconOff: 'LightbulbOff', titleOnKey: 'bd.presetLightOn', titleOffKey: 'bd.presetLightOff', colorOn: 2, bgOn: 0 },
@@ -265,11 +265,11 @@ const HA_PRESET_BY_DOMAIN: Record<string, HaPresetDef> = {
 }
 
 /**
- * Preset HA para una entidad: sin entidad aún (recién añadida) NO se ofrece
- * ninguno (antes se ofrecía el genérico de bombilla con la variable global
- * `homeassistantOn`, que luego quedaba clavada aunque se eligiera un botón
- * u otra entidad sin on/off). Con entidad se usa su dominio y su variable
- * por entidad; con dominio sin on/off, ninguno.
+ * HA preset for an entity: with no entity yet (just added) NONE is offered
+ * (before, the generic light-bulb one was offered with the global variable
+ * `homeassistantOn`, which then stayed pinned even if a button was chosen
+ * or another entity with no on/off). With an entity its domain and per-entity
+ * variable are used; with a domain with no on/off, none.
  */
 export function haPresetDefFor(entityId: unknown): HaPresetDef | null {
   const domain = haDomainOf(entityId)
@@ -352,8 +352,8 @@ export function multimediaPresetKind(actionParam: unknown): 'muted' | 'playing' 
 }
 
 /**
- * Pares on/off predefinidos para las variables de estado DE ESTA TECLA.
- * Un clic añade el look correspondiente (se omite si la cond ya existe).
+ * Preset on/off pairs for THIS KEY's state variables.
+ * One click adds the matching look (skipped if the cond already exists).
  */
 export function presetsFor(buttonConfig: any): VarStatePresetGroup[] {
   const seen = new Set<string>()
@@ -389,9 +389,9 @@ export function presetsForAction(type: string, params?: Record<string, any> | nu
       if (d.name === 'multimediaMuted' && mmKind !== 'muted') continue
       if (d.name === 'multimediaPlaying' && mmKind !== 'playing') continue
     }
-    // Home Assistant: iconos según el dominio de la entidad elegida y
-    // variable POR ENTIDAD (cada botón sigue a la suya; la legada global
-    // `homeassistantOn` la comparten todos y mostraba estados cruzados).
+    // Home Assistant: icons by the chosen entity's domain and
+    // per-entity variable (each button follows its own; the global legacy one
+    // `homeassistantOn` is shared by all and showed crossed states).
     if (d.name === 'homeassistantOn') {
       const ha = haPresetDefFor(params?.entityId)
       if (!ha) continue
@@ -445,17 +445,17 @@ export function presetsForAction(type: string, params?: Record<string, any> | nu
 
 export type PresetMergeMode = 'ignore' | 'add' | 'replace'
 
-/** Looks válidos de una lista posiblemente corrupta. */
+/** Valid looks of a possibly-corrupt list. */
 export function cleanLooksList(v: unknown): any[] {
   return (Array.isArray(v) ? v : []).filter((l) => l && typeof l === 'object')
 }
 
 /**
- * Decisión al añadir una acción con estados: null = no hay nada que
- * proponer (sin presets para la acción, o todo ya aplicado). Si la tecla
- * aún no tiene condiciones, `missing` trae el par completo (el llamador
- * decide entre añadir en silencio o preguntar). `params` afina el preset
- * (p. ej. el dominio de `entityId` en Home Assistant).
+ * Decision when adding a stateful action: null = nothing to
+ * propose (no presets for the action, or everything already applied). If the key
+ * still has no conditions, `missing` carries the full pair (the caller
+ * decides between adding silently or asking). `params` tunes the preset
+ * (e.g. the `entityId` domain in Home Assistant).
  */
 export function presetOfferFor(
   currentLooks: unknown,
@@ -472,8 +472,8 @@ export function presetOfferFor(
 }
 
 /**
- * ¿Los looks son exactamente el par genérico auto-añadido (bombilla con la
- * variable global, sin personalizar)? Sirve para migrarlo… o retirarlo.
+ * Are the looks exactly the auto-added generic pair (light bulb with the
+ * global variable, uncustomized)? Serves to migrate it... or remove it.
  */
 function isUnmodifiedGenericPair(
   current: Array<{ cond?: unknown; t?: unknown; i?: unknown }>,
@@ -493,18 +493,18 @@ function isUnmodifiedGenericPair(
 }
 
 /**
- * Mejora de iconos al elegir entidad HA: si los looks son exactamente el par
- * genérico auto-añadido (bombilla, sin personalizar) y la entidad ya tiene
- * dominio con preset propio (switch, cover, clima…), devuelve los looks con
- * los iconos/títulos del dominio; si no, null (no tocar: el usuario ya los
- * personalizó o no hay nada que mejorar). Solo se llama al editar parámetros
- * (la entidad aún está vacía al añadir la acción).
- * Además migra la condición a la variable por entidad: el par genérico usa
- * la legada global `homeassistantOn` (compartida por todas las entidades y
- * origen de estados cruzados entre botones); al concretar la entidad, cada
- * botón pasa a seguir solo a la suya (`ha_<dominio>_<nombre>`).
- * Dominios SIN semántica on/off (botón, escena, sensor…): el par genérico
- * no significa nada ahí; si está intacto se RETIRA ([]) en vez de migrar.
+ * Icon improvement when choosing an HA entity: if the looks are exactly the
+ * auto-added generic pair (light bulb, uncustomized) and the entity already has
+ * a domain with its own preset (switch, cover, weather...), it returns the looks with
+ * the domain icons/titles; otherwise null (do not touch: the user already
+ * customized them or there is nothing to improve). Only called when editing parameters
+ * (the entity is still empty when adding the action).
+ * It also migrates the condition to the per-entity variable: the generic pair uses
+ * the legacy global `homeassistantOn` (shared by all entities and the
+ * origin of crossed states between buttons); on concretizing the entity, each
+ * button follows only its own (`ha_<domain>_<name>`).
+ * Domains with NO on/off semantics (button, scene, sensor...): the generic pair
+ * means nothing there; if intact it is REMOVED ([]) instead of migrated.
  */
 export function upgradeHaLooksForEntity(
   currentLooks: unknown,
@@ -540,7 +540,7 @@ export function upgradeHaLooksForEntity(
   ]
 }
 
-/** Apariencia base para decidir si el usuario la personalizó. */
+/** Base appearance to decide whether the user customized it. */
 export interface PresetBase {
   icon?: string
   textColor?: string
@@ -548,8 +548,8 @@ export interface PresetBase {
   iconImage?: string
 }
 
-/** Icono 'Zap'/vacío + colores de fábrica + sin imagen = aspecto de fábrica.
- *  Ojo: el borrador trae textColor '#e8e9eb' de serie (equivale a vacío). */
+/** 'Zap' icon/empty + factory colors + no image = factory aspect.
+ *  Note: the draft carries textColor '#e8e9eb' by default (equals empty). */
 export function isDefaultAppearance(base: PresetBase | null | undefined): boolean {
   if (!base || typeof base !== 'object') return true
   if (String(base.iconImage ?? '') !== '') return false
@@ -562,10 +562,10 @@ export function isDefaultAppearance(base: PresetBase | null | undefined): boolea
 }
 
 /**
- * Resuelve un preset a look definitivo: si el usuario ya personalizó la
- * tecla, la condición del estado por defecto (off) hereda SU icono para
- * que el estado normal siga pareciendo su botón; si todo es de fábrica,
- * se usan los iconos de la acción.
+ * Resolves a preset to a definitive look: if the user already customized the
+ * key, the default-state (off) condition inherits THEIR icon so the
+ * normal state keeps looking like their button; if everything is factory,
+ * the action icons are used.
  */
 export function resolvePresetLook(
   p: VarStatePreset,
@@ -626,7 +626,7 @@ function asList(v: unknown): any[] {
   return Array.isArray(v) ? v : []
 }
 
-/** Acciones en todas las listas de la tecla (click/double/triple/long + reglas). */
+/** Actions in all of the key's lists (click/double/triple/long + rules). */
 export function keyActionsOf(buttonConfig: any): any[] {
   const out: any[] = []
   out.push(...asList(buttonConfig?.actions))
@@ -641,8 +641,8 @@ export function keyActionsOf(buttonConfig: any): any[] {
 }
 
 /**
- * Variables disponibles en Aspecto: primero las que exponen las acciones
- * DE ESTA TECLA (con su valor actual en vivo), luego el resto de globales.
+ * Variables available in Appearance: first those exposed by THIS KEY's actions
+ * (with their live current value), then the rest of the globals.
  */
 export function availableVarsOf(buttonConfig: any): AvailableVar[] {
   const seen = new Set<string>()
@@ -673,9 +673,9 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
         live: v ? fmt(v.v) : '',
       })
     }
-    // Home Assistant: además de la legada global (compartida por todas las
-    // entidades), la variable POR ENTIDAD de esta acción, que es la que de
-    // verdad sigue su icono.
+    // Home Assistant: besides the legacy global one (shared by all
+    // entities), this action's per-entity variable, which is the one that truly
+    // follows its icon.
     if (t === 'homeassistant.entity' || t === 'homeassistant.light' || t === 'homeassistant.switch') {
       const perEntity = haVarNameFor((a as any)?.parameters?.entityId)
       if (perEntity && !seen.has(perEntity)) {
@@ -726,8 +726,8 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
     seen.add(v.n)
     out.push({ name: v.n, type: v.t, origin: 'global', live: fmt(v.v) })
   }
-  // Variable de estados (sección Estados): se gobierna desde la tecla y sus
-  // condiciones la leen; si aún no existe en Ajustes se muestra sin valor.
+  // State variable (States section): governed from the key and its
+  // conditions read it; if it does not exist in Settings yet it shows valueless.
   const sv = String(buttonConfig?.stateVar ?? '').trim()
   if (sv && !seen.has(sv)) {
     const v = getVar(sv)
@@ -736,7 +736,7 @@ export function availableVarsOf(buttonConfig: any): AvailableVar[] {
   return out
 }
 
-/** Versión reactiva para la pestaña Aspecto. */
+/** Reactive version for the Appearance tab. */
 export function useAvailableVars(buttonConfig: () => any) {
   return computed(() => availableVarsOf(buttonConfig()))
 }

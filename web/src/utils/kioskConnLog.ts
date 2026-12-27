@@ -1,14 +1,14 @@
 /**
- * kioskConnLog — historial de intentos de conexión para el diálogo del kiosco.
+ * kioskConnLog - connection-attempt history for the kiosk dialog.
  *
- * Helpers puros: el pilotito de la barra abre un diálogo de solo lectura con
- * estas entradas (LAN primero: ocurrió antes que el P2P). El `detail` guarda
- * los parámetros de interpolación como JSON (`{"ip","ms","n","phase"}`) o el
- * motivo en texto plano (fallback); `connLogParams` lo convierte a objeto
- * para `t(clave, params)`.
+ * Pure helpers: the bar LED opens a read-only dialog with
+ * these entries (LAN first: it happened before P2P). `detail` stores the
+ * interpolation parameters as JSON (`{"ip","ms","n","phase"}`) or the
+ * reason as plain text (fallback); `connLogParams` converts it to an object
+ * for `t(key, params)`.
  */
 
-/** Clave fija que escribe la waiting del relay en `sessionStorage`. */
+/** Fixed key the relay waiting room writes in `sessionStorage`. */
 export const LAN_PROBE_KEY = 'bundeck:lanProbe'
 
 export type ConnKind =
@@ -28,7 +28,7 @@ export interface ConnEntry {
   detail?: string
 }
 
-/** Tono visual de cada entrada (punto/símbolo de la línea de tiempo). */
+/** Visual tone of each entry (timeline dot/symbol). */
 export function connLogTone(kind: string): 'ok' | 'warn' | 'info' {
   switch (kind) {
     case 'lan-ok':
@@ -47,7 +47,7 @@ export function connLogTone(kind: string): 'ok' | 'warn' | 'info' {
   }
 }
 
-/** Símbolo textual del tono (mismo lenguaje que la modal de conexión). */
+/** Text symbol of the tone (same language as the connection modal). */
 export function connLogSymbol(kind: string): string {
   const tone = connLogTone(kind)
   if (tone === 'ok') return '✓'
@@ -55,7 +55,7 @@ export function connLogSymbol(kind: string): string {
   return '●'
 }
 
-/** Clave i18n del texto de cada entrada (el componente aplica `t()`). */
+/** i18n key of each entry's text (the component applies `t()`). */
 export function connLogKey(kind: string): string {
   switch (kind) {
     case 'lan-ok':
@@ -80,7 +80,7 @@ export function connLogKey(kind: string): string {
   }
 }
 
-/** Parámetros de interpolación desde el `detail` (JSON o texto plano). */
+/** Interpolation parameters from `detail` (JSON or plain text). */
 export function connLogParams(e: ConnEntry): Record<string, string | number> {
   const d = e.detail
   if (d === undefined || d === '') return {}
@@ -90,7 +90,7 @@ export function connLogParams(e: ConnEntry): Record<string, string | number> {
       return o as Record<string, string | number>
     }
   } catch {
-    /* no es JSON: cae al detail plano */
+    /* not JSON: fall back to the plain detail */
   }
   return { detail: d }
 }
@@ -105,9 +105,9 @@ interface LanProbe {
 }
 
 /**
- * Lee la sonda LAN (`bundeck:lanProbe`) y la convierte en 0-1 entradas:
- * `lan-ok` (ip/ms) o `lan-miss` (n/ms). Nunca lanza; sin storage o con
- * JSON roto devuelve lista vacía.
+ * Reads the LAN probe (`bundeck:lanProbe`) and turns it into 0-1 entries:
+ * `lan-ok` (ip/ms) or `lan-miss` (n/ms). Never throws; with no storage or
+ * broken JSON it returns an empty list.
  */
 export function readLanProbe(
   storage?: Pick<Storage, 'getItem'> | null,
@@ -126,8 +126,8 @@ export function readLanProbe(
     }
     const n = Array.isArray(p.ips) ? p.ips.length : 0
     const list = Array.isArray(p.ips) ? p.ips.filter((s) => typeof s === 'string' && s) : []
-    // Las IPs probadas sí se muestran (son RFC1918 del propio host, sin
-    // secretos): es el dato que faltaba en el diálogo ("¿qué IP probó?").
+    // Tried IPs do show (they are the host's own RFC1918, with no
+    // secrets): the datum the dialog was missing ("which IP did it try?").
     const ips = list.length > 0 ? list.join(', ') : `${n} IP`
     return [{ ts, kind: 'lan-miss', detail: JSON.stringify({ n, ms: msSafe, ips }) }]
   } catch {

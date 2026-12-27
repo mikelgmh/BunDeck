@@ -1,6 +1,6 @@
 /**
- * Exportar / importar teclas como datos (nunca código).
- * El JSON se recorta y valida en el borde; eso no sustituye revisar el origen.
+ * Export / import keys as data (never code).
+ * JSON is trimmed and validated at the edge; that does not replace reviewing the origin.
  */
 
 import { IDRE, RES } from './useExpressions'
@@ -10,7 +10,7 @@ export interface SharedAction {
   type: string
   pluginId?: string | null
   parameters?: Record<string, any>
-  /** Fila apagada desde el inspector: el motor la omite (`enabled: false`). */
+  /** Row off from the inspector: the engine skips it (`enabled: false`). */
   enabled?: boolean
 }
 
@@ -32,18 +32,18 @@ export interface SharedRule {
 export interface SharedLook {
   cond?: string
   t?: string
-  /** Texto superior alternativo (override, ausente = hereda). */
+  /** Alternative top text (override, absent = inherits). */
   tt?: string
-  /** Texto inferior alternativo (override, ausente = hereda). */
+  /** Alternative bottom text (override, absent = inherits). */
   tb?: string
   i?: string
-  /** Índice de paleta (0-5) o color libre `#rrggbb`. */
+  /** Palette index (0-5) or free color `#rrggbb`. */
   c?: number | string | null
-  /** Índice de fondo (0 = base) o color libre `#rrggbb`. */
+  /** Background index (0 = base) or free color `#rrggbb`. */
   bg?: number | string
-  /** Tamaño de fuente alternativo (override, null/ausente = hereda). */
+  /** Alternative font size (override, null/absent = inherits). */
   fs?: number | null
-  /** Relieve alternativo (override, null/ausente = hereda). */
+  /** Alternative emboss (override, null/absent = inherits). */
   sh?: boolean | null
 }
 
@@ -68,7 +68,7 @@ export interface SharedButtonData {
   showTitle?: boolean
   mode?: string
   actions: SharedAction[]
-  /** Listas por tipo de pulsación (Fase B). `actions` = click (legacy). */
+  /** Lists by press type (Phase B). `actions` = click (legacy). */
   pressActions?: {
     click?: SharedAction[]
     double?: SharedAction[]
@@ -79,7 +79,7 @@ export interface SharedButtonData {
   }
   rules?: SharedRule[]
   looks?: SharedLook[]
-  /** Variable numérica de N estados (`variable == i`). */
+  /** Numeric variable of N states (`variable == i`). */
   stateVar?: string
   [k: string]: any
 }
@@ -119,16 +119,16 @@ export interface SharedDoc {
 
 const str = (v: any, n: number) => String(v ?? '').slice(0, n)
 /**
- * Normaliza la base de la API: acepta tanto el origen (`http://host:3001`)
- * como la base con prefijo (`http://host:3001/api/v1`, la forma de `API_BASE`
- * en BunDeckApp). Sin esto la subida concatenaba `/api/v1/api/v1/assets`
- * y el daemon respondía 404 `API endpoint not found`.
+ * Normalizes the API base: accepts both the origin (`http://host:3001`)
+ * and the prefixed base (`http://host:3001/api/v1`, the `API_BASE` form
+ * in BunDeckApp). Without this the upload concatenated `/api/v1/api/v1/assets`
+ * and the daemon answered 404 `API endpoint not found`.
  */
 export function normalizeApiBase(apiBase: unknown): string {
   const base = typeof apiBase === 'string' ? apiBase.replace(/\/+$/, '') : ''
   return base.replace(/\/api\/v1$/, '')
 }
-/** URL absoluta de un asset `/assets/…` contra la base de la API (puerto 3001). */
+/** Absolute URL of an `/assets/...` asset against the API base (port 3001). */
 export function assetUrl(apiBase: unknown, rel: unknown): string {
   if (typeof rel !== 'string' || !rel) return ''
   if (/^https?:\/\//i.test(rel) || rel.startsWith('data:')) return rel
@@ -136,7 +136,7 @@ export function assetUrl(apiBase: unknown, rel: unknown): string {
   const base = normalizeApiBase(apiBase)
   return `${base}${rel}`
 }
-/** file → `/assets/…` validado (un segmento, extensión de imagen). */
+/** file -> validated `/assets/...` (one segment, image extension). */
 export function isAssetRef(v: unknown): v is string {
   if (typeof v !== 'string' || !v.startsWith('/assets/')) return false
   const base = v.split('?')[0].slice('/assets/'.length)
@@ -152,13 +152,13 @@ const MODES = ['seq', 'par', 'alt']
 const WHEN = ['press', 'double', 'triple', 'long', 'touch-start', 'touch-end', 'load', 'timer', 'var']
 const RULE_OPS = ['if', 'wait-until', 'loop', 'try-catch']
 const VARTYPES = ['num', 'txt', 'bool']
-/** Color libre `#rrggbb`: se conserva tal cual en exportar/importar. */
+/** Free color `#rrggbb`: kept as-is on export/import. */
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
 
 export function cleanAction(a: any): SharedAction {
   const type = str(a?.type, 96)
   const params = a?.parameters && typeof a.parameters === 'object' ? { ...a.parameters } : {}
-  // Recorta parámetros textuales largos (datos, nunca código ejecutable).
+  // Trims long textual parameters (data, never executable code).
   for (const k of Object.keys(params)) {
     if (typeof params[k] === 'string') params[k] = params[k].slice(0, 500)
   }
@@ -167,8 +167,8 @@ export function cleanAction(a: any): SharedAction {
     type,
     pluginId: a?.pluginId == null ? null : str(a.pluginId, 64),
     parameters: params,
-    // On/off por fila (ver KeyInspector): se conserva en exportar/importar
-    // para no re-encender filas apagadas en el round-trip.
+    // Per-row on/off (see KeyInspector): kept on export/import
+    // so as not to re-light off rows on the round-trip.
     ...(typeof a?.enabled === 'boolean' ? { enabled: a.enabled } : {}),
   }
 }
@@ -235,7 +235,7 @@ export function cleanKey(k: any): SharedButtonData {
     release: cleanActions(rawPa.release),
   }
   const actions = cleanActions(k?.actions)
-  // Espejo click legacy: el que tenga contenido manda; si no, vacío.
+  // Legacy click mirror: whichever has content rules; otherwise, empty.
   const click = cleanPa.click.length ? cleanPa.click : actions
   const mqRaw = Number(k?.marqueeSpeed)
   const marqueeSpeed = Number.isFinite(mqRaw) ? Math.min(30, Math.max(2, Math.round(mqRaw))) : undefined
@@ -326,7 +326,7 @@ export function parseSharedDoc(text: string): { doc?: SharedDoc; error?: string 
   return { doc: { bundeck: 1, type: 'key', app: str(d.app || 'BunDeck', 60), key: cleanKey(d.key), pages, plugins, vars } }
 }
 
-/** Posición del primer hueco libre, o null si no hay. */
+/** Position of the first free slot, or null if none. */
 export function firstFreePosition(total: number, taken: Set<number>): number | null {
   for (let i = 0; i < total; i++) if (!taken.has(i)) return i
   return null

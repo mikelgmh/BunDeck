@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import AboutVersionsBlock from './helpers/AboutVersionsBlock.vue'
 
 /**
- * Bloque de versiones de la pestaña "Acerca de". Réplica del
- * div[data-setting="about-versions"] de src/components/bundeck/SettingsDialog.vue
- * con su misma lógica (etiquetas, mismatch en-uso≠instalada, aviso unmanaged
- * y error stale del launcher) y mismos data-cy.
+ * Version block of the "Acerca de" tab. Replica of the
+ * div[data-setting="about-versions"] in src/components/bundeck/SettingsDialog.vue
+ * with its same logic (labels, running!=installed mismatch, unmanaged warning
+ * and stale launcher error) and same data-cy.
  */
 const meta: Meta<typeof AboutVersionsBlock> = {
   title: 'BunDeck/AboutVersionsBlock',

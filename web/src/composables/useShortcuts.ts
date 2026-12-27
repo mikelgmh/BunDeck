@@ -1,18 +1,18 @@
 /**
- * useShortcuts — atajos de teclado de BunDeck (Fase 1: in-app).
+ * useShortcuts - BunDeck keyboard shortcuts (Phase 1: in-app).
  *
- * - IDs estables + combos por defecto (mostrar/ocultar panel, perfil
- *   siguiente/anterior, silenciar todo, entrar/salir de kiosco).
- * - Parser/matcher puros (testeables sin DOM), detección de conflictos,
- *   persistencia (localStorage + sincronización best-effort con el daemon
- *   vía `settings` clave `shortcuts.config`).
- * - Listener global keydown: ignora focos de edición y el modo recaptura.
+ * - Stable IDs + default combos (show/hide panel, next/previous profile,
+ *   mute all, enter/leave kiosk).
+ * - Pure parser/matcher (testable with no DOM), conflict detection,
+ *   persistence (localStorage + best-effort sync with the daemon
+ *   via the `shortcuts.config` settings key).
+ * - Global keydown listener: ignores edit foci and recapture mode.
  *
- * Fase 2 (globales con la ventana sin foco): el launcher Rust lee
- * `shortcuts.config` del daemon y reenvía con POST
- * `/api/v1/shortcuts/trigger`. Regla anti-doble-ejecución: el primero que
- * captura gana (ventana de 800 ms por id en el daemon + `executionId`
- * para ignorar ecos propios del broadcast `shortcut.triggered`).
+ * Phase 2 (globals with an unfocused window): the Rust launcher reads
+ * `shortcuts.config` from the daemon and forwards with POST
+ * `/api/v1/shortcuts/trigger`. Anti-double-run rule: first to capture
+ * wins (800 ms window per id on the daemon + `executionId`
+ * to ignore own echoes of the `shortcut.triggered` broadcast).
  */
 
 export type ShortcutId =
@@ -53,11 +53,11 @@ export interface ParsedCombo {
   alt: boolean
   shift: boolean
   meta: boolean
-  /** Tecla normalizada (mayúsculas para letras, nombre para especiales). */
+  /** Normalized key (uppercase for letters, name for special keys). */
   key: string
 }
 
-/** Normaliza el nombre de una tecla (`KeyboardEvent.key`) o token de combo. */
+/** Normalizes a key name (`KeyboardEvent.key`) or combo token. */
 export function normalizeKey(raw: string): string {
   const k = String(raw ?? '').trim()
   if (!k) return ''
@@ -81,11 +81,11 @@ export function normalizeKey(raw: string): string {
     apps: 'ContextMenu',
   }
   if (aliases[lower]) return aliases[lower]
-  // F1..F24, Enter, Tab, Escape, Space, etc.: capitaliza la primera letra.
+  // F1..F24, Enter, Tab, Escape, Space, etc.: capitalize the first letter.
   return k.charAt(0).toUpperCase() + k.slice(1)
 }
 
-/** Parsea "Ctrl+Alt+Shift+P" → { ctrl, alt, shift, meta, key }. Null si inválido. */
+/** Parses "Ctrl+Alt+Shift+P" -> { ctrl, alt, shift, meta, key }. Null if invalid. */
 export function parseShortcut(raw: string): ParsedCombo | null {
   const parts = String(raw ?? '')
     .split('+')
@@ -108,11 +108,11 @@ export function parseShortcut(raw: string): ParsedCombo | null {
   if (keys.length !== 1) return null
   const key = normalizeKey(keys[0])
   if (!key) return null
-  if (!ctrl && !alt && !shift && !meta) return null // exige al menos un modificador
+  if (!ctrl && !alt && !shift && !meta) return null // requires at least one modifier
   return { ctrl, alt, shift, meta, key }
 }
 
-/** Formato canónico "Ctrl+Alt+P" (orden fijo de modificadores). */
+/** Canonical format "Ctrl+Alt+P" (fixed modifier order). */
 export function formatShortcut(c: ParsedCombo): string {
   const out: string[] = []
   if (c.ctrl) out.push('Ctrl')
@@ -131,7 +131,7 @@ export interface KeyEventLike {
   metaKey: boolean
 }
 
-/** ¿Dispara este evento el combo? Compara modificadores exactos + tecla. */
+/** Does this event trigger the combo? Exact modifiers + key comparison. */
 export function matchesShortcutEvent(ev: KeyEventLike, combo: string): boolean {
   const p = parseShortcut(combo)
   if (!p) return false
@@ -144,7 +144,7 @@ export function matchesShortcutEvent(ev: KeyEventLike, combo: string): boolean {
   )
 }
 
-/** Id del atajo que dispara el evento (null si ninguno). Respeta `enabled`. */
+/** Id of the shortcut the event triggers (null if none). Respects `enabled`. */
 export function matchShortcutsEvent(
   ev: KeyEventLike,
   map: ShortcutMap,
@@ -157,7 +157,7 @@ export function matchShortcutsEvent(
   return null
 }
 
-/** Ids que comparten el mismo combo normalizado (conflictos, solo habilitados). */
+/** Ids sharing the same normalized combo (conflicts, enabled only). */
 export function findShortcutConflicts(map: ShortcutMap): ShortcutId[][] {
   const byCombo = new Map<string, ShortcutId[]>()
   for (const id of SHORTCUT_IDS) {
@@ -177,10 +177,10 @@ export function isValidShortcutCombo(combo: string): boolean {
   return parseShortcut(combo) !== null
 }
 
-/** Construye un combo desde un KeyboardEvent (para la UI de recaptura). Null si no sirve. */
+/** Builds a combo from a KeyboardEvent (for the recapture UI). Null if useless. */
 export function comboFromEvent(ev: KeyEventLike): string | null {
   const key = normalizeKey(ev.key)
-  // Teclas puramente modificadoras no son asignables.
+  // Purely-modifier keys are not assignable.
   if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return null
   if (!ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey) return null
   return formatShortcut({
@@ -192,7 +192,7 @@ export function comboFromEvent(ev: KeyEventLike): string | null {
   })
 }
 
-// ---- Persistencia (storage inyectable para tests) ----
+// ---- Persistence (injectable storage for tests) ----
 
 export interface MinimalStorage {
   getItem(k: string): string | null
@@ -211,7 +211,7 @@ function defaultStorage(): MinimalStorage {
   try {
     if (typeof localStorage !== 'undefined') return localStorage
   } catch {
-    /* SSR/jsdom sin localStorage */
+    /* SSR/jsdom with no localStorage */
   }
   return memStorage()
 }
@@ -249,7 +249,7 @@ export function saveShortcutsState(
   }
 }
 
-/** Parsea el valor de `shortcuts.config` del daemon (string JSON o objeto). */
+/** Parses the daemon `shortcuts.config` value (JSON string or object). */
 export function parseDaemonShortcutsConfig(value: unknown): ShortcutMap | null {
   try {
     const obj = typeof value === 'string' ? JSON.parse(value) : value
@@ -265,23 +265,23 @@ export function serializeDaemonShortcutsConfig(map: ShortcutMap): string {
   return JSON.stringify({ version: 1, shortcuts: map })
 }
 
-// ---- Listener global + ejecución in-app ----
+// ---- Global listener + in-app run ----
 
 export interface ShortcutRuntime {
-  /** Perfiles en orden de navegación. */
+  /** Profiles in navigation order. */
   getProfileIds: () => string[]
   getActiveProfileId: () => string | null
   onActivateProfile: (id: string) => void
-  /** Muestra/oculta paneles laterales. */
+  /** Shows/hides side panels. */
   onTogglePanels: () => void
-  /** Entra/sale de kiosco. */
+  /** Enters/leaves kiosk. */
   onToggleKiosk: () => void
-  /** Silencia todo (maestro). */
+  /** Mutes everything (master). */
   onMuteAll: () => void
   notify?: (msg: string) => void
 }
 
-/** ¿El foco está en un campo editable? (los atajos no disparan al escribir). */
+/** Is focus in an editable field? (shortcuts do not fire while typing). */
 export function isEditableFocus(target: unknown): boolean {
   try {
     const el = target as HTMLElement | null
@@ -295,7 +295,7 @@ export function isEditableFocus(target: unknown): boolean {
   return false
 }
 
-/** Siguiente/anterior con wrap sobre la lista de perfiles. */
+/** Next/previous with wrap over the profile list. */
 export function stepProfile(ids: string[], activeId: string | null, dir: 1 | -1): string | null {
   if (ids.length === 0) return null
   if (ids.length === 1) return ids[0]
@@ -328,19 +328,19 @@ export function executeShortcutAction(id: ShortcutId, rt: ShortcutRuntime): void
 
 export interface InstallOptions {
   getMap: () => ShortcutMap
-  /** Opcional: solo se usa con `executeShortcutAction` manual; el listener
-   *  delega en `onTrigger` y no necesita runtime. */
+  /** Optional: only used with manual `executeShortcutAction`; the listener
+   *  delegates to `onTrigger` and needs no runtime. */
   runtime?: ShortcutRuntime
-  /** Cuando la UI de recaptura está capturando: no disparar. */
+  /** While the recapture UI is capturing: do not fire. */
   isCapturing?: () => boolean
-  /** Ids de ejecuciones ya vistas (ecos del broadcast): no repetir. */
+  /** Ids of already-seen executions (broadcast echoes): do not repeat. */
   seenExecutions?: Set<string>
 }
 
 /**
- * Instala el listener keydown global. Devuelve la función de desinstalación.
- * Llama a `onTrigger(id, executionId)` con un id único por pulsación para
- * que el daemon pueda aplicar la regla "el primero que captura gana".
+ * Installs the global keydown listener. Returns the uninstall function.
+ * Calls `onTrigger(id, executionId)` with a unique id per press so
+ * the daemon can apply the "first to capture wins" rule.
  */
 export function installGlobalShortcuts(
   onTrigger: (id: ShortcutId, executionId: string) => void,
@@ -351,8 +351,8 @@ export function installGlobalShortcuts(
       if (opts.isCapturing?.()) return
       if ((ev as KeyboardEvent).isComposing) return
       if (isEditableFocus(ev.target)) return
-      // No robar atajos del navegador/debug (F5, F12, Ctrl+R/W/T…): solo
-      // disparar si el combo incluye Alt o es nuestro formato Ctrl+Alt+*.
+      // Do not steal browser/debug shortcuts (F5, F12, Ctrl+R/W/T...): only
+      // fire if the combo includes Alt or is our Ctrl+Alt+* format.
       const id = matchShortcutsEvent(ev as unknown as KeyEventLike, opts.getMap())
       if (!id) return
       ev.preventDefault()
@@ -362,7 +362,7 @@ export function installGlobalShortcuts(
           : `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
       onTrigger(id, executionId)
     } catch {
-      /* nunca romper el teclado de la app por un atajo */
+      /* never break the app keyboard over a shortcut */
     }
   }
   window.addEventListener('keydown', handler)

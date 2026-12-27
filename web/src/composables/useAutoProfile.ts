@@ -96,7 +96,7 @@ function looksLikeRegex(s: string): boolean {
   return /[.*+?^${}()|[\]\\]/.test(s)
 }
 
-/** Migra reglas legacy {executablePath,processName,windowTitleFilter} al formato nuevo. */
+/** Migrates legacy rules {executablePath,processName,windowTitleFilter} to the new format. */
 export function migrateLegacyRules(raw: any[]): AutoRule[] {
   return (raw ?? []).map((r: any, i: number) => {
     if (r && (r.target || r.value !== undefined)) {
@@ -197,7 +197,7 @@ export function useAutoProfile() {
     } catch (e) {
       console.error('Failed to save auto-profile configuration:', e)
     }
-    // Sincroniza el watcher del daemon (arrancar / actualizar / parar)
+    // Syncs the daemon watcher (start / update / stop)
     try {
       if (config.value.enabled) {
         const st = await fetch(`${apiBase()}/windows/watcher`)
@@ -211,9 +211,9 @@ export function useAutoProfile() {
             defaultProfileId: config.value.defaultProfileId
           })
         })
-        // Si estaba parado y hay reglas, el daemon necesita 'start'; si ya estaba
-        // activo basta 'update'. Hacemos start si update no lo activó: el endpoint
-        // start es idempotente salvo por el listener (ya protegido en el daemon).
+        // If stopped and there are rules, the daemon needs 'start'; if already
+        // active 'update' suffices. We do start if update did not activate it: the endpoint
+        // start is idempotent except for the listener (already guarded on the daemon).
         if (!isActive && config.value.rules.length > 0) {
           await fetch(`${apiBase()}/windows/watcher`, {
             method: 'POST',
@@ -240,11 +240,11 @@ export function useAutoProfile() {
         fetch(`${apiBase()}/windows/active`).then((r) => (r.ok ? r.json() : null))
       ])
       const list = listRes.status === 'fulfilled' && Array.isArray(listRes.value) && listRes.value.length ? listRes.value.map(normalizeWin) : [...FALLBACK_WINS]
-      // La lista real trae processName/title/executablePath; name = processName
+      // The real list carries processName/title/executablePath; name = processName
       windows.value = list.map((w) => ({ ...w, name: w.name || w.processName }))
       const act = activeRes.status === 'fulfilled' && activeRes.value && !activeRes.value.error ? normalizeWin(activeRes.value) : null
       activeWindow.value = act
-      // Si la ventana activa real no está en la lista, la anteponemos
+      // If the real active window is not in the list, prepend it
       if (act && !windows.value.some((w) => w.hwnd === act.hwnd && act.hwnd)) {
         windows.value = [{ ...act, name: act.name || act.processName }, ...windows.value]
       }

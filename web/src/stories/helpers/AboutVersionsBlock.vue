@@ -1,10 +1,10 @@
 <template>
   <!--
-    Réplica del bloque de versiones de la pestaña "Acerca de".
-    Fuente: src/components/bundeck/SettingsDialog.vue
-    (div.bd-srow[data-setting="about-versions"]). Misma lógica de etiquetas
-    (running/active/pending), mismatch current≠active y error stale del
-    launcher, con los mismos data-cy para Cypress.
+    Replica of the "Acerca de" tab version block.
+    Source: src/components/bundeck/SettingsDialog.vue
+    (div.bd-srow[data-setting="about-versions"]). Same label logic
+    (running/active/pending), current!=active mismatch and stale launcher
+    error, with the same data-cy for Cypress.
   -->
   <div class="bd-srow" data-setting="about-versions">
     <div><b>{{ t('bd.aboutVersionsTitle') }}</b><p>{{ t('bd.aboutVersionsHint') }}</p></div>
@@ -40,7 +40,7 @@ const props = withDefaults(
 
 const { t } = useI18nStore()
 
-// Misma normalización que SettingsDialog.vue (plainVersion).
+// Same normalization as SettingsDialog.vue (plainVersion).
 const plainVersion = (v: unknown): string | null => {
   const s = String(v ?? '').trim()
   return s ? s.replace(/^[vV]+/, '') : null

@@ -16,7 +16,7 @@
           {{ pill.label }}
         </span>
       </div>
-      <!-- Paso S1: importar perfiles de Stream Deck (Elgato). -->
+      <!-- Step S1: import Stream Deck (Elgato) profiles. -->
       <div v-if="steps[step].importStep" class="bd-wlc-import">
         <p class="bd-sub">{{ t('bd.sdImportHint') }}</p>
         <p v-if="sdLoading" class="bd-hint" data-cy="bd-welcome-import-status">{{ t('bd.sdDetecting') }}</p>
@@ -62,7 +62,7 @@
           </button>
         </div>
       </div>
-      <!-- Paso checklist: 1 crea perfil · 2 añade botón · 3 prueba desde móvil · 4 instala plugin. -->
+      <!-- Checklist step: 1 create profile - 2 add button - 3 test from phone - 4 install plugin. -->
       <div v-else-if="steps[step].checklistStep" class="bd-wlc-check" data-cy="bd-onboarding-checklist">
         <p class="bd-hint" data-cy="bd-onboarding-progress" aria-live="polite">
           {{ t('bd.welcomeCheckProgress', { done: onboarding.doneCount.value, total: onboarding.total }) }}
@@ -86,8 +86,8 @@
       </div>
     </div>
     <div class="bd-wlc-foot">
-      <!-- En el paso de importación no hay Saltar: solo Siguiente/Continuar
-        habilitan el avance y solo Siguiente o el final marcan la guía. -->
+      <!-- In the import step there is no Skip: only Next/Continue
+        enable advancing and only Next or the end marks the guide. -->
       <button v-if="step !== IMPORT_STEP" class="bd-btn" data-cy="bd-welcome-skip" @click="close">
         {{ isLast ? t('bd.close') : t('bd.welcomeSkip') }}
       </button>
@@ -138,7 +138,7 @@ const { t } = useI18nStore()
 
 const emit = defineEmits<{ (e: 'imported'): void }>()
 
-/** Checklist de incorporación (último paso): marcas manuales persistidas. */
+/** Onboarding checklist (last step): persisted manual ticks. */
 const onboarding = useOnboardingChecklist()
 const ONBOARDING_ITEMS: Array<{ id: OnboardingId; titleKey: string; descKey: string }> = [
   { id: 'profile', titleKey: 'bd.welcomeCheckProfile', descKey: 'bd.welcomeCheckProfileDesc' },
@@ -150,7 +150,7 @@ const ONBOARDING_ITEMS: Array<{ id: OnboardingId; titleKey: string; descKey: str
 const WELCOME_KEY = 'bundeck:welcome-seen'
 const WELCOME_STEP = 'bundeck:welcome-step'
 
-/** Paso S1: importar perfiles de Stream Deck tras la bienvenida. */
+/** Step S1: import Stream Deck profiles after the welcome. */
 const IMPORT_STEP = 1
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -305,7 +305,7 @@ const steps = computed(() => [
 
 const isLast = computed(() => step.value === steps.value.length - 1)
 
-// --- Importación Stream Deck (paso S1) ------------------------------------
+// --- Stream Deck import (step S1) ------------------------------------
 
 const apiPort = ref(3001)
 const apiBase = () => {
@@ -321,7 +321,7 @@ const sdProfiles = ref<DetectedSDProfile[]>([])
 const sdChecked = ref<string[]>([])
 const sdError = ref('')
 const sdImportedNames = ref<string[]>([])
-/** Solo Importar o Continuar sin importar habilitan Siguiente. */
+/** Only Import or Continue without importing enable Next. */
 const importResolved = ref(false)
 
 async function syncApiPort() {
@@ -334,7 +334,7 @@ async function syncApiPort() {
       const cfg = await res.json()
       if (cfg.apiPort) apiPort.value = cfg.apiPort
     }
-  } catch { /* puerto por defecto */ }
+  } catch { /* default port */ }
 }
 
 async function detectProfiles() {
@@ -376,7 +376,7 @@ async function importSelected() {
 }
 
 function continueWithout() {
-  // Continuar sin importar: habilita Siguiente pero NO marca la guía.
+  // Continue without importing: enables Next but does NOT mark the guide.
   importResolved.value = true
 }
 
@@ -387,9 +387,9 @@ watch(step, (s) => {
 })
 
 function onCancel(e: Event) {
-  // En el paso de importación Esc no cierra: obliga a decidir
-  // (Importar o Continuar sin importar). Fuera de él, Esc cierra sin
-  // marcar nada, como antes.
+  // In the import step Esc does not close: it forces a choice
+  // (Import or Continue without importing). Outside it, Esc closes without
+  // marking anything, as before.
   if (step.value === IMPORT_STEP) e.preventDefault()
 }
 
@@ -410,8 +410,8 @@ function readStoredStep(max: number): number {
 }
 
 function persistStep() {
-  // Solo guarda el progreso mientras la guía siga pendiente: recargar a
-  // mitad reabre el diálogo en el mismo paso en vez de darlo por visto.
+  // Only saves progress while the guide is still pending: reloading
+  // midway reopens the dialog on the same step instead of marking it seen.
   if (isSeen()) return
   try {
     localStorage.setItem(WELCOME_STEP, String(step.value))
@@ -435,22 +435,22 @@ function show(at?: number) {
 }
 
 function close() {
-  // Salida explícita (Saltar/Cerrar): única vía junto con llegar al final
-  // para dar la guía por vista. Esc o recargar no marcan nada.
+  // Explicit exit (Skip/Close): the only way, together with reaching the end,
+  // to mark the guide as seen. Esc or reload mark nothing.
   markSeen()
   dialog.value?.close()
 }
 
 function go(i: number) {
-  // En el paso de importación los dots están ocultos; por si acaso, no se
-  // permite saltar hacia delante sin resolver (Importar/Continuar).
+  // In the import step the dots are hidden; just in case, forward jumping
+  // is not allowed without resolving (Import/Continue).
   if (step.value === IMPORT_STEP && !importResolved.value && i > IMPORT_STEP) return
   step.value = Math.min(Math.max(0, i), steps.value.length - 1)
   persistStep()
 }
 
 function prev() {
-  // Anterior nunca cierra: retrocede al paso anterior.
+  // Previous never closes: goes back to the previous step.
   step.value = Math.max(0, step.value - 1)
   persistStep()
 }

@@ -97,9 +97,9 @@ import { useI18nStore } from '../../composables/useI18n'
 const { t } = useI18nStore()
 
 interface Props {
-  /** Base de la API, ej. `http://host:3001/api/v1` (mismo patrón que PluginSettingsDialog). */
+  /** API base, e.g. `http://host:3001/api/v1` (same pattern as PluginSettingsDialog). */
   apiBase: string
-  /** Detalle de plugins instalados (contrato de PluginsPane) para badges instalado/activo. */
+  /** Installed-plugin detail (PluginsPane contract) for installed/active badges. */
   detailed?: any[]
   busyId?: string | null
 }

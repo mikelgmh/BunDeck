@@ -90,7 +90,7 @@
             @input="$emit('update-widget', selected.id, { buttonPosition: ($event.target as HTMLInputElement).value === '' ? null : +($event.target as HTMLInputElement).value })"
           />
         </div>
-        <!-- Aspecto de la tecla (misma pintura que uso/móvil: DeckWidgetView). -->
+        <!-- Key appearance (same painting as use/mobile: DeckWidgetView). -->
         <div v-if="selected.kind === 'action'" class="bd-fld">
           <label class="bd-lb" for="bd-dw-fontsize">{{ t('buttonEditor.fontSize') }}</label>
           <input

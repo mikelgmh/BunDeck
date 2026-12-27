@@ -1,12 +1,12 @@
 /**
- * Feedback de pulsación web: sonido de clic (Web Audio, oscilador corto sin
- * assets externos, sin MIDI) y vibración (navigator.vibrate con guard, sobre
- * todo móvil). Respeta los toggles `bdClickSound` / `bdHaptic` de
- * `useBunDeckUi` (persistidos en `bundeck:ui` y sincronizados host ↔ remotos).
+ * Web press feedback: click sound (Web Audio, short oscillator with no
+ * external assets, no MIDI) and vibration (navigator.vibrate guarded, mobile
+ * above all). Respects the `bdClickSound` / `bdHaptic` toggles of
+ * `useBunDeckUi` (persisted in `bundeck:ui` and synced host <-> remotes).
  *
- * El HW (Stream Deck físico) no tiene altavoz ni vibración: este feedback es
- * solo web/remotos y se dispara desde StageBoard y MobileDeck en cada
- * pulsación (short/long/double/triple).
+ * HW (physical Stream Deck) has no speaker or vibration: this feedback is
+ * web/remotes only and fires from StageBoard and MobileDeck on each
+ * press (short/long/double/triple).
  */
 
 import { bdClickSound, bdHaptic } from './useBunDeckUi'
@@ -15,7 +15,7 @@ export type FeedbackKind = 'click' | 'double' | 'triple' | 'long'
 
 let ctx: AudioContext | null = null
 
-/** Solo tests: suelta el AudioContext cacheado entre casos. */
+/** Tests only: releases the cached AudioContext between cases. */
 export function __resetFeedbackAudio(): void {
   ctx = null
 }
@@ -35,7 +35,7 @@ function ensureCtx(): AudioContext | null {
   }
 }
 
-/** Clic suave: solo suena si el toggle de sonido está activado. */
+/** Soft click: only sounds if the sound toggle is on. */
 export function playClick(): void {
   if (!bdClickSound.value) return
   try {
@@ -54,13 +54,13 @@ export function playClick(): void {
     osc.start(t)
     osc.stop(t + 0.09)
   } catch {
-    /* best-effort: el feedback nunca rompe la pulsación */
+    /* best-effort: feedback never breaks the press */
   }
 }
 
 /**
- * Vibración: solo si el toggle háptico está activado Y el navegador la
- * soporta (`'vibrate' in navigator`). Devuelve lo que devuelva el navegador.
+ * Vibration: only if the haptic toggle is on AND the browser
+ * supports it (`'vibrate' in navigator`). Returns whatever the browser returns.
  */
 export function vibrate(pattern: number | number[] = 12): boolean {
   if (!bdHaptic.value) return false
@@ -77,7 +77,7 @@ const LONG_PATTERN = [25, 40, 60]
 const DOUBLE_PATTERN = [15, 30, 25]
 const TRIPLE_PATTERN = [15, 25, 15, 25, 30]
 
-/** Feedback completo de una pulsación ya resuelta (short/long/double/triple). */
+/** Full feedback of an already-resolved press (short/long/double/triple). */
 export function pressFeedback(kind: FeedbackKind = 'click'): void {
   playClick()
   if (kind === 'long') vibrate(LONG_PATTERN)
@@ -86,7 +86,7 @@ export function pressFeedback(kind: FeedbackKind = 'click'): void {
   else vibrate(12)
 }
 
-/** Azúcar para componentes (misma instancia singleton, sin estado propio). */
+/** Sugar for components (same singleton instance, no own state). */
 export function useFeedback() {
   return { playClick, vibrate, pressFeedback }
 }

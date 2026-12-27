@@ -1,29 +1,29 @@
 import { ref } from 'vue'
 
 /**
- * useDeviceDisplay — Brillo HW por dispositivo + dim + idle.
+ * useDeviceDisplay - per-device HW brightness + dim + idle.
  *
- * Espejo web de `daemon/src/hw-driver/device-display.ts`: los ajustes viven
- * en el daemon (`devices.<id>.*`, por dispositivo) y aquí solo se leen
- * (GET) y guardan (POST). El brillo de la interfaz (`bdBrightness`, CSS
- * `--bd-br`) NO se toca: es local de cada pantalla.
+ * Web mirror of `daemon/src/hw-driver/device-display.ts`: settings live
+ * on the daemon (`devices.<id>.*`, per device) and here they are only read
+ * (GET) and saved (POST). Interface brightness (`bdBrightness`, CSS
+ * `--bd-br`) is NOT touched: it is per-screen local.
  *
- * Además expone el velo de inactividad para web/remotos: overlay fullscreen
- * cuya opacidad crece con la inactividad y se resetea con
- * pointerdown/keydown (`createWebIdleVeil`, probado con timers fake).
+ * It also exposes the idle veil for web/remotes: a fullscreen overlay
+ * whose opacity grows with inactivity and resets with
+ * pointerdown/keydown (`createWebIdleVeil`, tested with fake timers).
  */
 
 export type DeviceIdleAction = 'off' | 'dim' | 'clock'
 export const DEVICE_IDLE_ACTIONS: DeviceIdleAction[] = ['off', 'dim', 'clock']
 
 export interface DeviceDisplay {
-  /** 0-100. Brillo HW base del dispositivo. */
+  /** 0-100. Base device HW brightness. */
   brightness: number
-  /** Segundos sin pulsar antes de atenuar. 0 = nunca. */
+  /** Seconds without pressing before dimming. 0 = never. */
   dimAfterSec: number
-  /** Minutos sin pulsar antes de la acción de reposo. 0 = nunca. */
+  /** Minutes without pressing before the idle action. 0 = never. */
   idleMinutes: number
-  /** Qué hace el HW en reposo. */
+  /** What the HW does at rest. */
   idleAction: DeviceIdleAction
 }
 
@@ -40,17 +40,17 @@ const clampInt = (v: unknown, min: number, max: number, fb: number): number => {
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
-/** Brillo 0-100 para el slider HW. */
+/** Brightness 0-100 for the HW slider. */
 export function clampHwBrightness(v: unknown): number {
   return clampInt(v, 0, 100, DEVICE_DISPLAY_DEFAULTS.brightness)
 }
 
-/** Minutos de idle del input numérico (0 = nunca, tope 24 h). */
+/** Idle minutes of the numeric input (0 = never, 24h cap). */
 export function clampIdleMinutes(v: unknown): number {
   return clampInt(v, 0, 1440, DEVICE_DISPLAY_DEFAULTS.idleMinutes)
 }
 
-/** Normaliza lo que venga del daemon (GET) a un DeviceDisplay válido. */
+/** Normalizes whatever comes from the daemon (GET) into a valid DeviceDisplay. */
 export function normalizeDeviceDisplay(raw: any): DeviceDisplay {
   const r = raw && typeof raw === 'object' ? raw : {}
   const action = String(r.idleAction ?? '').toLowerCase()
@@ -72,7 +72,7 @@ async function readJson(res: Response): Promise<any> {
   }
 }
 
-/** GET /devices/streamdeck/display?device=… (lanza si el daemon responde error). */
+/** GET /devices/streamdeck/display?device=... (throws if the daemon errors). */
 export async function fetchDeviceDisplay(apiBase: string, device: string): Promise<DeviceDisplay> {
   const res = await fetch(
     `${apiBase}/devices/streamdeck/display?device=${encodeURIComponent(device)}`,
@@ -84,7 +84,7 @@ export async function fetchDeviceDisplay(apiBase: string, device: string): Promi
   return normalizeDeviceDisplay(await readJson(res))
 }
 
-/** POST /devices/streamdeck/display (lanza si valida mal → el caller toastea). */
+/** POST /devices/streamdeck/display (throws if it validates badly -> the caller toasts). */
 export async function saveDeviceDisplay(
   apiBase: string,
   device: string,
@@ -102,22 +102,22 @@ export async function saveDeviceDisplay(
   return normalizeDeviceDisplay(await readJson(res))
 }
 
-// ---- Velo de inactividad (web/remotos) ----
+// ---- Idle veil (web/remote) ----
 
 /**
- * Minutos de idle que sigue el velo de ESTA pantalla. Lo sincroniza el
- * diálogo de ajustes al cargar/guardar la pantalla del dispositivo; por
- * defecto 0 (desactivado, igual que el daemon).
+ * Idle minutes this screen's veil follows. Synced by the
+ * settings dialog on device-screen load/save; default 0
+ * (disabled, same as the daemon).
  */
 export const webIdleMinutes = ref<number>(DEVICE_DISPLAY_DEFAULTS.idleMinutes)
 
-/** Opacidad máxima del velo una vez cumplido el tiempo de reposo. */
+/** Maximum veil opacity once idle time is met. */
 export const VEIL_MAX_OPACITY = 0.85
 
 /**
- * Opacidad del velo según inactividad: 0 hasta la mitad del tiempo, rampa
- * lineal hasta el máximo al cumplirse, máximo a partir de ahí. 0 minutos =
- * velo desactivado (siempre 0).
+ * Veil opacity by inactivity: 0 until halfway, linear ramp
+ * to the maximum when met, maximum from there on. 0 minutes =
+ * veil disabled (always 0).
  */
 export function veilOpacityFor(elapsedMs: number, idleMinutes: number): number {
   if (!Number.isFinite(idleMinutes) || idleMinutes <= 0) return 0
@@ -140,10 +140,10 @@ export interface WebIdleVeil {
 }
 
 /**
- * Estado del velo sin depender del ciclo de vida de Vue (el componente
- * llama a start/stop en onMounted/onUnmounted; los tests llaman a
- * poke/tick con reloj manual). `getIdleMinutes` se lee en cada tick para
- * seguir cambios de ajustes sin recrear nada.
+ * Veil state without depending on the Vue lifecycle (the component
+ * calls start/stop in onMounted/onUnmounted; tests call
+ * poke/tick with a manual clock). `getIdleMinutes` is read on each tick to
+ * follow setting changes without recreating anything.
  */
 export function createWebIdleVeil(getIdleMinutes: () => number = () => webIdleMinutes.value): WebIdleVeil {
   const opacity = ref(0)

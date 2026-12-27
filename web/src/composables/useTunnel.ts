@@ -1,20 +1,20 @@
 /**
- * useTunnel — helpers puros para detectar el modo túnel del relay.
+ * useTunnel - pure helpers to detect the relay tunnel mode.
  *
- * Cuando el móvil abre `/t/<sessionToken>/` (legacy) o `/s/<sid>/`
- * (split-token: sid público en URL + secreto en cookie HttpOnly), el
- * frontend corre bajo el proxy del relay y NO puede usar `host:3001/api`
- * ni `host:3003/ws` (puertos de LAN inalcanzables desde fuera). En ese modo
- * la API y el WS van por el mismo origen bajo el prefijo correspondiente.
+ * When the phone opens `/t/<sessionToken>/` (legacy) or `/s/<sid>/`
+ * (split-token: public sid in URL + secret in HttpOnly cookie), the
+ * frontend runs under the relay proxy and CANNOT use `host:3001/api`
+ * nor `host:3003/ws` (LAN ports unreachable from outside). In that mode
+ * the API and WS go over the same origin under the matching prefix.
  */
 
-/** Prefijo del túnel: `/t/<token>` (legacy, secreto en URL) o `/s/<sid>` (nuevo, cookie). */
+/** Tunnel prefix: `/t/<token>` (legacy, secret in URL) or `/s/<sid>` (new, cookie). */
 export interface TunnelPrefix {
   kind: 't' | 's';
   id: string;
 }
 
-/** Detecta el prefijo del túnel desde el pathname. */
+/** Detects the tunnel prefix from the pathname. */
 export function getTunnelPrefix(pathname?: string): TunnelPrefix | null {
   const path =
     pathname ??
@@ -38,20 +38,20 @@ export function getTunnelPrefix(pathname?: string): TunnelPrefix | null {
   return null
 }
 
-/** Token de sesión del túnel.
+/** Relay tunnel session token.
  *
- * Cubre la ruta del daemon (`/t/<sessionToken>/…`, 64-hex) y el nuevo
- * (`/s/<sid>/…`), y, en modo best-effort, la URL real del relay:
- * - `/ui/<urlCode>` (página que sirve el relay antes/después de aprobar),
- * - query `?token=|?sessionToken=|?session=|?t=` (enlaces relay con token),
- * - hash `#token=…` (algunos relays lo propagan en el fragmento).
+ * Covers the daemon route (`/t/<sessionToken>/...`, 64-hex) and the new
+ * (`/s/<sid>/...`) one, and, best-effort, the real relay URL:
+ * - `/ui/<urlCode>` (page served by the relay before/after approval),
+ * - query `?token=|?sessionToken=|?session=|?t=` (relay links with token),
+ * - hash `#token=...` (some relays propagate it in the fragment).
  *
- * Para `/ui/<code>` se devuelve el `urlCode`: el intento P2P/signaling lo
- * usará como token y, si el relay no lo mapea, cae a `fallback` (relay)
- * en vez de quedarse en `idle` para siempre sin mostrar nada.
+ * For `/ui/<code>` the `urlCode` is returned: the P2P/signaling attempt will
+ * use it as token and, if the relay does not map it, fall back to `fallback` (relay)
+ * instead of staying in `idle` forever showing nothing.
  *
- * En `/s/<sid>/` devuelve el `sid` (público): el secreto viaja en cookie
- * HttpOnly y el JS nunca lo ve.
+ * On `/s/<sid>/` the public `sid` is returned: the secret travels in an HttpOnly cookie
+ * and JS never sees it.
  */
 export function getTunnelToken(pathname?: string, search?: string): string | null {
   const prefix = getTunnelPrefix(pathname)
@@ -77,24 +77,24 @@ export function getTunnelToken(pathname?: string, search?: string): string | nul
       }
     }
   } catch {
-    /* sin URLSearchParams: no hay token en query */
+    /* no URLSearchParams: no query token */
   }
   try {
     const h = typeof window !== 'undefined' ? window.location.hash : ''
     const hm = /[#&?](?:token|sessionToken|session|t)=([^&#]+)/.exec(h)
     if (hm?.[1]) return decodeURIComponent(hm[1])
   } catch {
-    /* sin hash válido */
+    /* no valid hash */
   }
   return null
 }
 
-/** ¿Corre el frontend dentro del túnel del relay? */
+/** Does the frontend run inside the relay tunnel? */
 export function isTunnelMode(pathname?: string): boolean {
   return getTunnelToken(pathname) !== null
 }
 
-/** Base de la API cuando estamos en el túnel (detecta `/t/` o `/s/` por el pathname actual). */
+/** API base when in the tunnel (detects `/t/` or `/s/` from the current pathname). */
 export function tunnelApiBase(token: string, origin?: string, pathname?: string): string {
   const o =
     origin ?? (typeof window !== 'undefined' ? window.location.origin : '')
@@ -103,7 +103,7 @@ export function tunnelApiBase(token: string, origin?: string, pathname?: string)
   return `${o}/t/${encodeURIComponent(token)}/api/v1`
 }
 
-/** URL del WS tuneleado (detecta `/t/` o `/s/`; la cookie se envía sola en el handshake). */
+/** Tunneled WS URL (detects `/t/` or `/s/`; the cookie is sent by itself in the handshake). */
 export function tunnelWsUrl(token: string, location?: { protocol: string; host: string; pathname?: string }): string {
   const loc =
     location ??
@@ -116,7 +116,7 @@ export function tunnelWsUrl(token: string, location?: { protocol: string; host: 
   return `${wsProtocol}//${loc.host}/t/${encodeURIComponent(token)}/ws`
 }
 
-/** URL de `/config` a través del túnel (detecta `/t/` o `/s/`). */
+/** `/config` URL through the tunnel (detects `/t/` or `/s/`). */
 export function tunnelConfigUrl(token: string, origin?: string, pathname?: string): string {
   const o =
     origin ?? (typeof window !== 'undefined' ? window.location.origin : '')

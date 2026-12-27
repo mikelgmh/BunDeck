@@ -27,7 +27,7 @@
         </div>
         <div class="side">
           <p v-if="error" class="error note" role="alert" :title="error"><span class="err-short">{{ copy.failedShort }}</span><span class="err-full">{{ error }}</span></p>
-          <!-- XS: un solo botón (iniciar / detener). M+: foco + descanso + detener. -->
+          <!-- XS: a single button (start / stop). M+: focus + break + stop. -->
           <div class="controls">
             <button type="button" class="start btn-focus" :disabled="busy || fetching || readonly || status === 'running'" @click="start('work')">
               <Play :size="15" aria-hidden="true" /> {{ copy.focus }}
@@ -58,7 +58,7 @@ const props = withDefaults(defineProps<{
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface; reservada para NeedsConfig). */
+  /** Key position (forwarded by ControlSurface; reserved for NeedsConfig). */
   position?: number | null
 }>(), { label: '', readonly: false, position: null })
 const { currentLocale } = useI18nStore()
@@ -91,9 +91,9 @@ const modeLabel = computed(() => mode.value === 'break' ? copy.value.break : mod
 const statusLabel = computed(() => status.value === 'running' ? copy.value.running : status.value === 'paused' ? copy.value.paused : status.value === 'finished' ? copy.value.complete : copy.value.ready)
 
 /**
- * Sin configurar: no aplica. `timer.status` no exige parámetros (los minutos
- * viven en los ajustes del plugin o en la acción `start`), así que
- * `NeedsConfig` no se pinta. Se declara `position` por el contrato común.
+ * Not configured: n/a. `timer.status` requires no parameters (minutes
+ * live in the plugin settings or in the `start` action), so
+ * `NeedsConfig` never paints. `position` declared per the common contract.
  */
 
 function actionType(name: string) {
@@ -166,11 +166,11 @@ header { display: flex; align-items: center; justify-content: space-between; wid
 .eyebrow { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--bd-ac, #e4b85e); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-overflow: ellipsis; white-space: nowrap; }
 .mode { flex: none; color: var(--bd-mu, #999da5); font-size: 11px; }
 .body { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; min-height: 0; }
-/* El dial nunca desborda: tamaño acotado por ancho y alto disponibles. */
+/* The dial never overflows: size bounded by available width and height. */
 .dial { position: relative; display: grid; flex: 0 0 auto; place-items: center; width: 100%; min-height: 0; }
-/* Solo el anillo del dial: los iconos Lucide del resto del widget no se tocan. */
+/* Dial ring only: the rest of the widget's Lucide icons are untouched. */
 .dial > svg { position: absolute; width: 100%; height: 100%; transform: rotate(-90deg); display: none; }
-/* XS: sin anillo (tiempo + 1 botón, según spec); el anillo vuelve en M+. */
+/* XS: no ring (time + 1 button, per spec); the ring returns in M+. */
 circle { fill: none; stroke-width: 4; }
 .track { stroke: var(--bd-ln, #34363b); }
 .progress { stroke: var(--bd-ac, #e4b85e); stroke-linecap: round; stroke-dasharray: 320.44; transition: stroke-dashoffset .4s ease; }
@@ -189,7 +189,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .state { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-height: 0; color: var(--bd-mu, #999da5); font-size: 13px; }
 .error { color: var(--bd-danger, #e56b6f); }
 .note { flex: 0 0 auto; margin: 0; overflow: hidden; max-width: 100%; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-/* XS: solo tiempo + 1 botón (sin descanso, sin textos largos). */
+/* XS: time + 1 button only (no break, no long texts). */
 .m-plus, .err-full { display: none; }
 .mode { display: none; }
 .controls .break { display: none; }
@@ -208,7 +208,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .err-full { display: inline; }
   .note { white-space: normal; }
 }
-/* Apaisada (ancha y baja): dial a la izquierda limitado por altura, controles a la derecha. */
+/* Landscape (wide and low): dial left, height-limited; controls right. */
 @container pomodoro (min-aspect-ratio: 13/10) {
   .body { flex-direction: row; justify-content: center; align-items: center; }
   .dial { flex: 0 1 auto; height: 100%; width: auto; max-width: 52%; }
@@ -216,13 +216,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .controls { flex-wrap: wrap; }
   .time strong { font-size: clamp(18px, 7cqi, 30px); }
 }
-/* Tiras bajas (≤150px, cualquier ancho): sin cabecera; el cuerpo manda. */
+/* Low strips (<=150px, any width): no header; the body rules. */
 @container pomodoro (max-height: 150px) {
   .pomodoro > header { display: none; }
   .controls button { min-height: 32px; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin etiquetas; tiempo + 1 botón a 28–32px. Nada a medias. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no labels; time + 1 button at 28-32px. Nothing half-done. */
 @container pomodoro (max-width: 199px) and (max-height: 150px) {
   .body { gap: 2px; justify-content: center; }
   .time strong { font-size: 20px; }

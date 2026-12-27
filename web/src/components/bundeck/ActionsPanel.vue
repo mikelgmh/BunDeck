@@ -153,16 +153,16 @@ const query = ref('')
 const debouncedQuery = ref('')
 let queryTimer: ReturnType<typeof setTimeout> | null = null
 const onQueryInput = () => {
-  // La lista se reconstruye (plugins × acciones) por tecla: sin debounce el
-  // filtrado corre en cada keystroke y el hover/listado va con lag.
+  // The list is rebuilt (plugins x actions) per keystroke: without debounce the
+  // filtering runs on each keystroke and hover/listing lags.
   if (queryTimer) clearTimeout(queryTimer)
   queryTimer = setTimeout(() => { debouncedQuery.value = query.value }, 150)
 }
 const searchInput = ref<HTMLInputElement | null>(null)
 const openMenuFor = ref<string | null>(null)
 
-/** Iconos locales: imports nombrados (tree-shaken). Los de plugins llegan
- *  por nombre dinámico y se resuelven diferidos (ver useDynamicIcon). */
+/** Local icons: named imports (tree-shaken). Plugin icons arrive
+ *  by dynamic name and resolve deferred (see useDynamicIcon). */
 const localIcons: Record<string, any> = { Variable, ToggleLeft, MessageSquare }
 const resolveIcon = (name: unknown, fallback: any = Settings) =>
   (typeof name === 'string' && localIcons[name]) || dynamicIcon(name) || fallback
@@ -183,26 +183,26 @@ const pluginHasInstructions = (pid: string) => {
 }
 
 /**
- * Gating genérico (a prueba de futuro): un grupo está "sin configurar"
- * cuando el detalle del daemon dice requiresConfiguration && !configured.
- * Sin entrada en detailed (versiones viejas del daemon) no se bloquea.
+ * Generic gating (future-proof): a group is "not configured"
+ * when the daemon detail says requiresConfiguration && !configured.
+ * With no entry in detailed (old daemon versions) it is not blocked.
  */
 const detailOf = (pid: string) => (props.detailed ?? []).find((p: any) => p.id === pid)
 const isUnconfigured = (pid: string) => {
   const d = detailOf(pid)
   if (!d) return false
   if (typeof d.configured === 'boolean') return d.requiresConfiguration === true && d.configured === false
-  // Fallback para daemons sin `configured`: required vs values si vinieran.
+  // Fallback for daemons without `configured`: required vs values if provided.
   const required: string[] = d.missing ?? d.manifest?.settingsSchema?.required ?? []
   return required.length > 0 && (d.missing ?? []).length > 0
 }
 
 /**
- * Plugin desactivado: el daemon ya no lo carga (no registra acciones),
- * pero `/plugins/actions` lo incluye con `enabled:false` para
- * descubribilidad (el usuario que nunca abre Plugins también ve que
- * existe Discord/Voicemod/etc.). Fallback: si el daemon es viejo y no
- * lo incluye, se deduce de `detailed[].enabled === false`.
+ * Disabled plugin: the daemon no longer loads it (registers no actions),
+ * but `/plugins/actions` includes it with `enabled:false` for
+ * discoverability (users who never open Plugins also see that
+ * Discord/Voicemod/etc. exists). Fallback: if the daemon is old and does not
+ * include it, infer it from `detailed[].enabled === false`.
  */
 const isDisabled = (pid: string) => {
   if (pid === 'local') return false
@@ -226,7 +226,7 @@ const all = computed(() => {
     const group = localizeManifestField(pdata?.manifest, 'name', currentLocale.value, pdata?.manifest?.name ?? pid)
     const disabled = isDisabled(pid)
     for (const [aid, adata] of pdata?.actions ?? []) {
-      // Las acciones ocultas (alias heredados) siguen funcionando pero no se listan
+      // Hidden actions (legacy aliases) keep working but are not listed
       if ((adata as any)?.hidden === true) continue
       list.push({
         type: `${pid}.${aid}`,
@@ -234,15 +234,15 @@ const all = computed(() => {
         group,
         pid,
         icon: resolveIcon(adata?.icon),
-        // Clase de presentación: ejecución | dato dinámico | control.
+        // Presentation class: run | dynamic data | control.
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
         disabled
       })
     }
   }
-  // Fallback para daemons viejos cuyo `/plugins/actions` solo trae cargados:
-  // construye las filas de deshabilitados desde `detailed[].manifest.actions`.
+  // Fallback for old daemons whose `/plugins/actions` only returns loaded ones:
+  // builds the disabled rows from `detailed[].manifest.actions`.
   for (const d of props.detailed ?? []) {
     const pid = (d as any)?.id
     if (!pid || pid === 'local' || seen.has(pid)) continue
@@ -273,14 +273,14 @@ const all = computed(() => {
 const flat = computed(() => {
   const q = debouncedQuery.value.trim().toLowerCase()
   if (!q) return all.value
-  // Intención ES/EN ("quiero mutear") además del texto literal.
+  // ES/EN intent ("quiero mutear") on top of the literal text.
   return all.value.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
 })
 
 /**
- * Rescatadas por intención: el tipo está sugerido para la consulta pero el
- * nombre/grupo no matchea el texto. Van en un grupo "Sugeridas" primero,
- * sin duplicarse en su grupo de plugin.
+ * Rescued by intent: the type is suggested for the query but the
+ * name/group does not match the text. They go in a leading "Sugeridas" group,
+ * without duplicating them in their plugin group.
  */
 const intentOnly = computed(() => {
   const q = debouncedQuery.value.trim().toLowerCase()
@@ -305,9 +305,9 @@ const groups = computed(() => {
 })
 
 /**
- * Render progresivo: la biblioteca (plugins × acciones) supera las 50 filas
- * fácil; el grid clásico no (máx 8×6 = 48 celdas), así que la ventana vive
- * aquí. Las rescatadas por intención siempre entran en la primera ventana.
+ * Progressive render: the library (plugins x actions) easily exceeds 50 rows;
+ * the classic grid does not (max 8x6 = 48 cells), so the window lives
+ * here. Intent-rescued ones always enter in the first window.
  */
 const VISIBLE_PAGE = 50
 const visibleLimit = ref(VISIBLE_PAGE)
@@ -332,13 +332,13 @@ const onDragStart = (event: DragEvent, action: { type: string; name: string; pid
 }
 
 const onPick = (action: { type: string; pid: string; disabled?: boolean }) => {
-  // Plugin desactivado: 1 clic lo activa (el usuario lo descubre aquí sin
-  // pasar por Ajustes → Plugins). El 2º clic ya añade la acción.
+  // Disabled plugin: 1 click enables it (the user discovers it here without
+  // going through Settings -> Plugins). The 2nd click adds the action.
   if ((action as any).disabled || isDisabled(action.pid)) {
     emit('enable-plugin', action.pid)
     return
   }
-  // Las acciones sin configurar no se pueden añadir: abren la modal de configuración.
+  // Unconfigured actions cannot be added: they open the configuration modal.
   if (isUnconfigured(action.pid)) {
     emit('open-plugin-settings', action.pid)
     return
@@ -350,8 +350,8 @@ const focusSearch = () => {
   searchInput.value?.focus()
 }
 
-// Menú contextual sobre filas de acción: «Ver registros» emite el tipo
-// de acción (sin buttonId: el diálogo muestra la columna botón).
+// Context menu on action rows: «Ver registros» emits the action
+// type (no buttonId: the dialog shows the button column).
 const menu = ref({ show: false, x: 0, y: 0, actionType: '' })
 const menuItems = computed(() => [
   { id: 'action-logs', label: t('bd.viewLogs'), icon: ScrollText, danger: false },
@@ -365,7 +365,7 @@ const onMenuItem = () => {
   menu.value.show = false
 }
 
-// Cierra el menú ⋯ al pulsar fuera
+// Closes the ... menu when clicking outside
 const onDocClick = (e: MouseEvent) => {
   if (!(e.target as HTMLElement).closest?.('.bd-menuwrap')) openMenuFor.value = null
 }

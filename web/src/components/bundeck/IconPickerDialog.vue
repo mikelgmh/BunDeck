@@ -196,11 +196,11 @@ const { t } = useI18nStore()
 
 interface Props {
   current: string
-  /** Imagen actual de la tecla (`/assets/…` o ''). */
+  /** Current key image (`/assets/...` or ''). */
   currentImage?: string
-  /** Base de la API (puerto 3001): la subida y los assets cuelgan de ahí. */
+  /** API base (port 3001): uploads and assets hang from there. */
   apiBase?: string
-  /** Tipo de la primera acción de la tecla (`pid.aid`): auto-sugiere iconos. */
+  /** Type of the key's first action (`pid.aid`): auto-suggests icons. */
   actionType?: string | null
 }
 
@@ -232,12 +232,12 @@ const currentImageUrl = computed(() => {
 
 const all = ref<Record<string, any>>({})
 let lucideLoading: Promise<void> | null = null
-/** Marcas eliminadas de Lucide que viven en Simple Icons: se ocultan de la
- *  pestaña «Iconos» para no duplicarlas con la pestaña «Marcas». */
+/** Lucide brands removed that live in Simple Icons: hidden from the
+ *  «Iconos» tab so as not to duplicate them with the «Marcas» tab. */
 const BRAND_LUCIDE_DUPES = new Set(['youtube', 'twitch', 'github'])
-/** Catálogo completo bajo demanda: evita traer todo lucide al chunk inicial
- *  (y al chunk del diálogo hasta que se abre). Comparte el chunk diferido
- *  de `lucide-vue-next` con useDynamicIcon. */
+/** Full catalog on demand: avoids pulling all of lucide into the initial chunk
+ *  (and into the dialog chunk until opened). Shares the deferred chunk
+ *  of `lucide-vue-next` with useDynamicIcon. */
 const ensureLucide = () => {
   if (Object.keys(all.value).length || lucideLoading) return lucideLoading ?? Promise.resolve()
   lucideLoading = import('lucide-vue-next').then((mod) => {
@@ -246,7 +246,7 @@ const ensureLucide = () => {
       if (key === 'default' || key === 'icons' || key === 'Icon' || key === 'Lucide') continue
       if (!/^[A-Z]/.test(key)) continue
       if (/Icon$/.test(key)) continue
-      // Alias `Lucide*`: duplicados del canónico que el HW no dibuja.
+      // `Lucide*` aliases: duplicates of the canonical that HW does not draw.
       if (!isHwSafeLucideName(key)) continue
       if (BRAND_LUCIDE_DUPES.has(key.toLowerCase())) continue
       if (typeof value !== 'object' && typeof value !== 'function') continue
@@ -259,27 +259,27 @@ const ensureLucide = () => {
   return lucideLoading
 }
 
-/** Componentes de la pestaña «Marcas» (Simple Icons, estáticos). */
+/** Components of the «Marcas» tab (Simple Icons, static). */
 const brandComps: Record<string, any> = {}
 for (const mark of SIMPLE_ICON_LIST) {
   const c = simpleIcon(mark.name)
   if (c) brandComps[mark.name] = c
 }
 
-/** Componentes de la pestaña «Material» (MDI, estáticos). */
+/** Components of the «Material» tab (MDI, static). */
 const mdiComps: Record<string, any> = {}
 for (const mark of MDI_ICON_LIST) {
   const c = mdiIcon(mark.name)
   if (c) mdiComps[mark.name] = c
 }
-/** Catálogo MDI completo (chunk diferido; curado hasta que carga). */
+/** Full MDI catalog (deferred chunk; curated until it loads). */
 const { fullCatalog, ensureFullMdiCatalog } = useFullMdiCatalog()
 const mdiSource = computed(() => fullCatalog.value ?? MDI_ICON_LIST)
 const mdiComp = (name: string): any => mdiComps[name] ?? mdiIcon(name) ?? undefined
 
 const kebab = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase()
 
-/** Sugeridos por la acción que se configura (solo cuando hay catálogo). */
+/** Suggested by the action being configured (only with a catalog). */
 const suggested = computed(() => {
   const names = suggestIconsForAction(props.actionType)
   if (!names.length) return []
@@ -288,7 +288,7 @@ const suggested = computed(() => {
   return names.filter((n) => loaded[n])
 })
 
-/** Recientes de este equipo (sin buscar: atajo directo). */
+/** Recents from this machine (no search: direct shortcut). */
 const recents = ref<string[]>([])
 const visibleRecents = computed(() => {
   if (query.value.trim()) return []
@@ -336,13 +336,13 @@ const pick = (name: string) => {
 const MAX_IMG_BYTES = 8 * 1024 * 1024
 
 /**
- * Recorte centrado a cuadrado (512 px): las teclas son cuadradas y la
- * subida tal cual deformaba o dejaba bandas. GIF/SVG se suben intactos
- * (animación/vector se romperían al rasterizar).
+ * Centered crop to square (512 px): keys are square and uploading
+ * as-is deformed or left bands. GIF/SVG upload intact
+ * (animation/vector would break when rasterized).
  */
 const RASTER_IMG = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/avif'])
-/** ¿Puede recortar este entorno? (jsdom no carga Image ni da canvas 2d:
- *  ahí se sube el original y el recorte solo actúa en navegadores reales.) */
+/** Can this environment crop? (jsdom loads no Image and gives no 2d canvas:
+ *  there the original uploads and cropping only acts in real browsers.) */
 const canCropImage = (): boolean => {
   try {
     if (typeof Image === 'undefined' || typeof document === 'undefined') return false

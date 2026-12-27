@@ -204,10 +204,10 @@
           </div>
         </div>
       </div>
-      <!-- Diales del modelo (item 232): solo en clásico y si el modelo
-           tiene encoders. La tira (item 233) se dibuja por segmentos
-           clicables: cada segmento selecciona SU encoder (misma
-           selección/inspector que el dial, no un control fantasma). -->
+      <!-- Model dials (item 232): classic mode only and only if the model
+           has encoders. The strip (item 233) draws as clickable
+           segments: each segment selects ITS encoder (same
+           selection/inspector as the dial, not a ghost control). -->
       <div
         v-if="(layoutMode ?? 'classic') === 'classic' && encoderCount > 0"
         class="bd-dials"
@@ -434,9 +434,9 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import type { Swapy } from 'swapy'
 import 'gridstack/dist/gridstack.min.css'
-// GridStack y Swapy se importan en dinámico (initGs/initializeSwapy): los
-// imports estáticos engordan el chunk inicial y gridstack rompe el SSR
-// de Astro (gridstack-engine sin extensión).
+// GridStack and Swapy import dynamically (initGs/initializeSwapy): static
+// imports fatten the initial chunk and gridstack breaks Astro SSR
+// (gridstack-engine with no extension).
 import {
   Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus, Disc3
 } from 'lucide-vue-next'
@@ -468,21 +468,21 @@ const { t } = useI18nStore()
 interface Props {
   gridCols: number
   gridRows: number
-  /** Tamaño real de tecla; en modo libre una celda mide keySize + 12px. */
+  /** Real key size; in free mode one cell measures keySize + 12px. */
   keySize?: number
-  /** 'classic' = rejilla fija por position; 'gridstack' = redimensionable por x/y/w/h. */
+  /** 'classic' = fixed grid by position; 'gridstack' = resizable by x/y/w/h. */
   layoutMode?: 'classic' | 'gridstack'
   selectedButton: number | null
   executingButtons: number[]
   buttonConfig: any
   getButton: (position: number) => ButtonEntity | undefined
-  /** Todos los botones de la página (para modo gridstack). */
+  /** All page buttons (for gridstack mode). */
   allButtons?: ButtonEntity[]
   getButtonData: (position: number) => any
-  /** Datos con apariencia condicional ya aplicada (opcional). */
+  /** Data with conditional appearance already applied (optional). */
   displayData?: (position: number) => any
   mode: 'edit' | 'use'
-  /** Modo kiosco: solo grid, sin toolbar ni navegación de páginas ni menús. */
+  /** Kiosk mode: grid only, no toolbar, no page navigation, no menus. */
   kiosk?: boolean
   labelMode: 'a' | 'h' | 'n'
   currentPages: PageData[]
@@ -490,28 +490,28 @@ interface Props {
   navTrail: string[]
   profileName: string
   busy: boolean
-  /** Base de la API (puerto 3001): las imágenes `/assets/…` cuelgan de ahí. */
+  /** API base (port 3001): `/assets/...` images hang from there. */
   apiBase?: string
-  /** Dispositivos lógicos + qué pantalla muestra cada uno en este perfil. */
+  /** Logical devices + which screen each shows in this profile. */
   devices?: LogicalDevice[]
   assignments?: Record<string, string>
-  /** HW físico detectado (GET /devices/streamdeck/status → isConnected).
-   *  Se pasa desde BunDeckApp junto a `devices`: cubre el caso en que el
-   *  HW está conectado pero su fila lógica aún no existe en la lista. */
+  /** Detected physical HW (GET /devices/streamdeck/status -> isConnected).
+   *  Passed from BunDeckApp alongside `devices`: covers the case where the
+   *  HW is connected but its logical row does not exist yet in the list. */
   hwConnected?: boolean
-  /** Dispositivo simulado en modo uso ("Probar en"). */
+  /** Simulated device in use mode ("Probar en"). */
   previewDeviceId?: string | null
-  /** `profiles.data` del perfil actual (herencia del tamaño de página). */
+  /** `profiles.data` of the current profile (page-size inheritance). */
   profileData?: any
-  /** Umbral de hold en ms (por defecto el ajuste `bdLongPressMs`). */
+  /** Hold threshold in ms (adjustment `bdLongPressMs` by default). */
   longPressMs?: number | null
-  /** Nº de diales del modelo mostrado (0 = placa de solo teclas, intacta). */
+  /** Number of dials of the shown model (0 = keys-only board, intact). */
   encoderCount?: number
-  /** Dial seleccionado en el inspector (null = ninguna/tecla). */
+  /** Dial selected in the inspector (null = none/key). */
   selectedEncoder?: number | null
-  /** El modelo trae tira táctil: se dibuja como elemento visual (item 233). */
+  /** The model has a touch strip: drawn as a visual element (item 233). */
   hasTouchStrip?: boolean
-  /** Etiquetas de dial por índice (data.label persistido). */
+  /** Dial labels by index (persisted data.label). */
   encoderLabels?: Record<number, string>
 }
 
@@ -519,11 +519,11 @@ interface Emits {
   (e: 'button-click', position: number): void
   (e: 'button-execute', position: number): void
   (e: 'button-long-press', position: number): void
-  /** Toque corto en modo uso (el engine decide click/double/triple). */
+  /** Short tap in use mode (the engine decides click/double/triple). */
   (e: 'button-tap', position: number): void
-  /** Pulsar físico en modo uso (hold-to-mute): el engine ejecuta la lista `press` + reglas touch-start. */
+  /** Physical press in use mode (hold-to-mute): the engine runs the `press` list + touch-start rules. */
   (e: 'button-press', position: number): void
-  /** Soltar físico en modo uso (hold-to-mute): el engine ejecuta la lista `release` + reglas touch-end. */
+  /** Physical release in use mode (hold-to-mute): the engine runs the `release` list + touch-end rules. */
   (e: 'button-release', position: number): void
   (e: 'button-delete', position: number): void
   (e: 'button-duplicate', position: number): void
@@ -535,11 +535,11 @@ interface Emits {
   (e: 'mode-change', mode: 'edit' | 'use'): void
   (e: 'kiosk-enter'): void
   (e: 'layout-mode-change', mode: 'classic' | 'gridstack'): void
-  /** GridStack: widgets movidos/redimensionados [{id,x,y,w,h}]. */
+  /** GridStack: moved/resized widgets [{id,x,y,w,h}]. */
   (e: 'layout-change', items: Array<{ id: string; x: number; y: number; w: number; h: number }>): void
-  /** GridStack: pedir una tecla nueva 1×1 en la primera celda libre. */
+  /** GridStack: ask for a new 1x1 key in the first free cell. */
   (e: 'gs-add'): void
-  /** GridStack: soltar una acción en una celda vacía crea allí una tecla. */
+  /** GridStack: dropping an action on an empty cell creates a key there. */
   (e: 'action-drop-empty', x: number, y: number, actionType: string): void
   (e: 'page-select', pageId: string): void
   (e: 'page-create'): void
@@ -548,13 +548,13 @@ interface Emits {
   (e: 'nav-back'): void
   (e: 'action-drop', position: number, actionType: string): void
   (e: 'device-assign', deviceId: string, pageId: string | null): void
-  /** Crear una pantalla nueva para un dispositivo sin asignar ("add screen"). */
+  /** Create a new screen for an unassigned device ("add screen"). */
   (e: 'device-add-screen', deviceId: string): void
-  /** Crear OTRA página para un device ya asignado (mismo tamaño) y asignarla. */
+  /** Create ANOTHER page for an already-assigned device (same size) and assign it. */
   (e: 'device-add-page', deviceId: string): void
   (e: 'preview-device-change', deviceId: string | null): void
   (e: 'manage-devices'): void
-  /** Seleccionar un dial en modo edición (el inspector pasa a modo dial). */
+  /** Select a dial in edit mode (the inspector switches to dial mode). */
   (e: 'encoder-click', index: number): void
 }
 
@@ -573,9 +573,9 @@ const props = withDefaults(defineProps<Props>(), {
 })
 const emit = defineEmits<Emits>()
 
-/** El <select> de modo (viewport estrecho) reutiliza los mismos eventos que
- *  las tabs: 'mode-change' para edit/use y 'kiosk-enter' para kiosco (los
- *  guards y la confirmación de salida viven en el padre, sin duplicar). */
+/** The mode <select> (narrow viewport) reuses the same events as
+ *  the tabs: 'mode-change' for edit/use and 'kiosk-enter' for kiosk (the
+ *  guards and exit confirmation live in the parent, no duplication). */
 const onModeSelect = (value: string) => {
   if (value === 'kiosk') emit('kiosk-enter')
   else emit('mode-change', value === 'use' ? 'use' : 'edit')
@@ -586,27 +586,27 @@ const swapy = ref<Swapy | null>(null)
 const gsContainer = ref<HTMLElement | null>(null)
 let gs: any = null
 const gsReady = ref(false)
-// GridStack se importa en dinámico: hasta que posiciona los widgets, los
-// nodos se apilan sin estilo (flash de "botones enormes" al cambiar a Libre).
-// La placa se mantiene oculta (pero con su sitio reservado) hasta que
-// GridStack la adopta; si la init falla del todo se muestra igual para no
-// dejar la página vacía.
+// GridStack imports dynamically: until it positions the widgets, the
+// nodes stack unstyled (flash of "huge buttons" when switching to Free).
+// The board stays hidden (but with its slot reserved) until
+// GridStack adopts it; if init fails outright it shows anyway so as not to
+// leave the page empty.
 const gsFailed = ref(false)
 
-/** Items GridStack: misma tecla/drawers, geometría x/y/w/h del daemon. */
+/** GridStack items: same keys/drawers, daemon x/y/w/h geometry. */
 const gsItems = computed(() => {
   const list = (props.allButtons ?? []).slice()
   const cols = Math.max(1, props.gridCols)
   const rows = Math.max(1, props.gridRows)
   return list.map((b) => {
-    // El ancho clásico puede cambiar después de guardar una geometría libre.
-    // GridStack no pinta widgets que empiezan fuera de las columnas actuales.
+    // The classic width can change after saving free geometry.
+    // GridStack does not paint widgets starting outside the current columns.
     const w = Math.min(cols, Math.max(1, Math.round(Number(b.w) || 1)))
     const h = Math.max(1, Math.round(Number(b.h) || 1))
-    // Sin geometría (tecla clásica con x/y NULL): deriva de position, pero
-    // ENVUELTA a las filas configuradas. Antes una position más allá del grid
-    // (p. ej. 99 en 5×3 → y=19) estiraba el modo libre a decenas de filas
-    // con el stepper marcando 3 ("tropecientas filas").
+    // No geometry (classic key with NULL x/y): derive from position, but
+    // WRAPPED to the configured rows. Before, a position beyond the grid
+    // (e.g. 99 on 5x3 -> y=19) stretched free mode to dozens of rows
+    // with the stepper showing 3 ("a ton of rows").
     const pos = Number.isInteger(b.position) ? (b.position as number) : 0
     const rawX = Number.isFinite(b.x) ? Number(b.x) : pos % cols
     const rawY = Number.isFinite(b.y) ? Number(b.y) : Math.floor(pos / cols) % rows
@@ -622,10 +622,10 @@ const gsTotalRows = computed(() =>
 
 const isGsMode = computed(() => (props.layoutMode ?? 'classic') === 'gridstack')
 
-/** Aviso "modo libre": solo si hay un Stream Deck detectado. Criterio OR:
- *  - algún dispositivo lógico con kind === 'deck' (HW con fila lógica), O
- *  - `hwConnected` (HW conectado según GET /devices/streamdeck/status,
- *    aunque su fila lógica aún no exista). Sin deck no se muestra. */
+/** "free mode" notice: only with a detected Stream Deck. OR criterion:
+ *  - some logical device with kind === 'deck' (HW with a logical row), OR
+ *  - `hwConnected` (HW connected per GET /devices/streamdeck/status,
+ *    even if its logical row does not exist yet). No deck, no notice. */
 const hasDeckDetected = computed(
   () => (props.devices ?? []).some((d) => d?.kind === 'deck') || !!props.hwConnected
 )
@@ -633,9 +633,9 @@ const showFreeNote = computed(
   () => isGsMode.value && props.mode === 'edit' && hasDeckDetected.value
 )
 
-/** Página libre bloqueada por hardware ("add screen" en un keypad): el
- *  layout lo manda el diseño de sus ajustes, sin drag ni resize (solo
- *  asignar acciones). `lockedByDevice` vive en `page.data`. */
+/** Hardware-locked free page ("add screen" on a keypad): the
+ *  layout is dictated by its settings design, no drag or resize (actions
+ *  only). `lockedByDevice` lives in `page.data`. */
 const lockedDeviceId = computed(() =>
   pageLockedBy((props.currentPage as any)?.data)
 )
@@ -644,15 +644,15 @@ const lockedDeviceName = computed(() => {
   const d = deviceList.value.find((x) => x.id === lockedDeviceId.value)
   return d ? displayName(d) : (lockedDeviceId.value ?? '')
 })
-/** Aviso visible en el propio panel (también en modo uso). */
+/** Warning visible in the panel itself (also in use mode). */
 const showLockedNote = computed(() => !props.kiosk && isLayoutLocked.value)
 
-// ---- Dispositivos y pantallas por perfil ----
+// ---- Devices and screens per profile ----
 const devOpen = ref(false)
 const deviceList = computed(() => props.devices ?? [])
-/** Teclados vivos del helper (GET /input/keyboards): solo para mostrar el
- *  nombre real en keypads adoptados con fallback (`Teclado HID (vid:pid)`).
- *  Reutiliza `liveNameForKeypad`, igual que Ajustes > Hardware. */
+/** Live helper keyboards (GET /input/keyboards): only to show the
+ *  real name on keypads adopted with fallback (`Teclado HID (vid:pid)`).
+ *  Reuses `liveNameForKeypad`, same as Settings > Hardware. */
 const liveKeyboards = ref<InputKeyboard[]>([])
 const loadLiveKeyboards = async (): Promise<void> => {
   try {
@@ -664,7 +664,7 @@ const loadLiveKeyboards = async (): Promise<void> => {
     const body = await res.json().catch(() => null)
     const list = Array.isArray(body?.keyboards) ? body.keyboards : []
     liveKeyboards.value = list as InputKeyboard[]
-  } catch { /* sin helper: se muestra el nombre guardado */ }
+  } catch { /* no helper: show the saved name */ }
 }
 const onLiveKeyboards = (): void => {
   void loadLiveKeyboards()
@@ -672,9 +672,9 @@ const onLiveKeyboards = (): void => {
 watch(() => props.apiBase, () => {
   void loadLiveKeyboards()
 })
-/** Nº de interfaces HID del grupo físico (para el subtítulo). Mismo criterio
- *  que `linkedKeypadIdFor` de Ajustes > Hardware: serie, VID:PID y —para
- *  filas vinculadas solo por path— base del `hw_path` (sin `#handle:`). */
+/** Number of HID interfaces in the physical group (for the subtitle). Same criterion
+ *  as `linkedKeypadIdFor` in Settings > Hardware: serial, VID:PID and -for
+ *  rows linked only by path- the `hw_path` base (no `#handle:`). */
 const ifaceCountOf = (d: LogicalDevice): number => {
   if (d.kind !== 'keypad' || !liveKeyboards.value.length) return 0
   const hw = d as LogicalDevice & { hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown; hw_path?: unknown }
@@ -693,16 +693,16 @@ const ifaceCountOf = (d: LogicalDevice): number => {
   }
   return 0
 }
-/** Nombre a mostrar: keypads con fallback usan el producto vivo. */
+/** Name to show: fallback keypads use the live product. */
 const displayName = (d: LogicalDevice): string =>
   d.kind === 'keypad' ? liveNameForKeypad(d as any, liveKeyboards.value) : d.name
-/** Keypads con enlace HW (mismo criterio que Ajustes > Hardware: una fila
- *  huérfana tras unlink no cuenta como vinculada). */
+/** Keypads with an HW link (same criterion as Settings > Hardware: an orphan
+ *  row after unlink does not count as linked). */
 const boundKeypads = computed(() =>
   deviceList.value.filter((d) => d.kind === 'keypad' && hasHwBinding(d as any))
 )
-/** ¿Alguna interfaz del grupo ya está enlazada? Serie → VID:PID → base del
- *  path. Idéntico a `linkedKeypadIdFor` de KeypadsPane. */
+/** Is any group interface already linked? Serial -> VID:PID -> path
+ *  base. Identical to `linkedKeypadIdFor` in KeypadsPane. */
 const linkedKeypadIdForGroups = (members: InputKeyboard[]): string | null => {
   for (const kb of members) {
     const found = boundKeypads.value.find((d) => {
@@ -721,17 +721,17 @@ const linkedKeypadIdForGroups = (members: InputKeyboard[]): string | null => {
   }
   return null
 }
-/** Grupos físicos detectados sin keypad vinculado ("Not linked" en
- *  Ajustes > Hardware). Sin helper o sin libres → vacío (sin sección). */
+/** Detected physical groups with no linked keypad ("Not linked" in
+ *  Settings > Hardware). No helper or none free -> empty (no section). */
 const externalGroups = computed(() => {
   if (!liveKeyboards.value.length) return []
   try {
     return groupKeyboards(liveKeyboards.value).filter((g) => !linkedKeypadIdForGroups(g.members))
   } catch { return [] }
 })
-/** El desplegable solo gestiona pantallas: únicamente lo que está en línea.
- *  Los desconectados (otro origen, invitados idos, hardware apagado) se
- *  gestionan en Acceso remoto y no ensucian la asignación. */
+/** The dropdown only manages screens: online things only.
+ *  Disconnected ones (other origin, gone guests, powered-off hardware) are
+ *  managed in Remote access and do not dirty assignment. */
 const visibleDevices = computed(() => deviceList.value.filter((d) => !!d.online))
 const previewDevice = computed(() =>
   props.previewDeviceId ? (deviceList.value.find((d) => d.id === props.previewDeviceId) ?? null) : null
@@ -770,7 +770,7 @@ const deviceSub = (d: LogicalDevice) => {
   const extra = ifaces > 1 ? ` · ${t('keypad.ifacesN', { n: ifaces })}` : ''
   return `${base}${extra} · ${d.online ? t('bd.deviceOnline') : t('bd.deviceOffline')}`
 }
-/** Motivo legible de incompatibilidad (o null si es compatible). */
+/** Readable incompatibility reason (or null if compatible). */
 const reasonText = (p: PageData, d: LogicalDevice): string | null => {
   const c = compatOf(p, d)
   if (c.ok) return null
@@ -792,7 +792,7 @@ const pageOptionLabel = (p: PageData, d: LogicalDevice): string => {
   const reason = reasonText(p, d)
   return reason ? `${base} (${reason})` : base
 }
-/** En modo uso, el dispositivo simulado no puede abrir páginas incompatibles. */
+/** In use mode, the simulated device cannot open incompatible pages. */
 const pageBlocked = (p: PageData): boolean => {
   if (props.mode !== 'use' || !previewDevice.value) return false
   return !compatOf(p, previewDevice.value).ok
@@ -807,8 +807,8 @@ const pageTitle = (p: PageData): string | undefined => {
   }
   return parts.length ? parts.join(' — ') : undefined
 }
-/** Botón "+" por fila: solo keypad/deck online (el popover ya solo lista
- *  online). En modo uso no se muestra (el padre filtra por mode). */
+/** Per-row "+" button: online keypad/deck only (the popover lists online
+ *  only). Not shown in use mode (the parent filters by mode). */
 const canAddPage = (d: LogicalDevice): boolean =>
   (d.kind === 'keypad' || d.kind === 'deck') && !!d.online
 const noCompatibleTitle = (d: LogicalDevice): string | undefined => {
@@ -817,10 +817,10 @@ const noCompatibleTitle = (d: LogicalDevice): string | undefined => {
   return anyOk ? undefined : t('bd.deviceNoCompatible', { size: deckSizeOf(d) })
 }
 
-/** Igual que el ejemplo: unidad = tecla + 12px; margen 6px por lado deja
- *  el contenido de cada celda cuadrado y del mismo tamaño que la tecla fija.
- *  En kiosco + libre la unidad la impone el fit (kioskFit): celdas cuadradas
- *  que encajan en el viewport; GridStack recibe ese valor vía cellHeight. */
+/** Same as the example: unit = key + 12px; 6px margin per side leaves
+ *  each cell's content square and the same size as the fixed key.
+ *  In kiosk + free the unit is dictated by the fit (kioskFit): square cells
+ *  fitting the viewport; GridStack receives that value via cellHeight. */
 const GS_GUTTER = 12
 const GS_MARGIN = 6
 const gsCellSize = computed(() => {
@@ -830,7 +830,7 @@ const gsCellSize = computed(() => {
   return Math.max(1, Math.round(props.keySize)) + GS_GUTTER
 })
 let gsChangeTimer: ReturnType<typeof setTimeout> | null = null
-/** Nodos pendientes de persistir (por id): solo gestos del usuario. */
+/** Nodes pending persistence (by id): user gestures only. */
 const pendingGs = new Map<string, { id: string; x: number; y: number; w: number; h: number }>()
 
 const destroyGs = () => {
@@ -873,48 +873,48 @@ const initGs = async (retries = 2) => {
         column: Math.max(1, props.gridCols),
         cellHeight: gsCellSize.value,
         margin: GS_MARGIN,
-        // float:true = posicionamiento libre: los widgets se quedan donde se
-        // sueltan aunque queden huecos (p. ej. uno en cada esquina). Con
-        // float:false GridStack aplica "gravedad" y los junta.
+        // float:true = free positioning: widgets stay where dropped
+        // even leaving gaps (e.g. one in each corner). With
+        // float:false GridStack applies "gravity" and pulls them together.
         float: true,
         disableOneColumnMode: true,
         minRow: Math.max(1, props.gridRows),
-        // El arrastre no extiende la placa más allá del contenido existente:
-        // sin maxRow, soltar abajo crecía las filas con el stepper sin tocar.
-        // (column ya acota el ancho; las columnas heredadas fuera de rango
-        // las reubica el propio GridStack al adoptar.)
+        // Dragging does not extend the board beyond existing content:
+        // without maxRow, dropping below grew the rows with the stepper untouched.
+        // (column already bounds the width; out-of-range inherited columns
+        // are relocated by GridStack itself on adoption.)
         maxRow: gsMaxRow.value,
         staticGrid: props.mode !== 'edit' || isLayoutLocked.value,
         resizable: { handles: 'se' },
-        // El agarre es la propia tecla (.bd-key): GridStack omite el mousedown
-        // en <button>, salvo cuando el botón ES el handle (el handle forma
-        // parte de dragEls, ver DDDraggable #2703). Así todo el botón arrastra
-        // en edición y el clic sin mover sigue seleccionando/ejecutando.
+        // The grip is the key itself (.bd-key): GridStack skips mousedown
+        // on <button>, unless the button IS the handle (the handle is part
+        // of dragEls, see DDDraggable #2703). So the whole button drags
+        // in editing and a click without moving still selects/runs.
         draggable: { handle: '.bd-key' },
       } as any,
       gsContainer.value
     )
     if (!instance) throw new Error('GridStack no pudo inicializar la cuadrícula')
     gs = instance
-    // Algunas versiones no adoptan los hijos que Vue ya había renderizado.
-    // Registrarlos explícitamente evita que el modo Libre quede visualmente vacío
-    // o con widgets a ancho completo ("botón enorme").
-    // OJO: no llamar a gs.compact(): compacta con gravedad y junta los
-    // widgets aunque el usuario los haya separado.
+    // Some versions do not adopt children Vue already rendered.
+    // Registering them explicitly prevents Free mode from looking visually empty
+    // or with full-width widgets ("huge button").
+    // NOTE: do not call gs.compact(): it compacts with gravity and pulls the
+    // widgets together even if the user separated them.
     if (typeof gs.makeWidget === 'function') {
       for (const item of gsContainer.value.querySelectorAll<HTMLElement>(':scope > .grid-stack-item')) {
         if (!(item as any).gridstackNode) gs.makeWidget(item)
       }
     }
     gsReady.value = true
-    // Persistir SOLO al terminar un gesto del usuario (dragstop/resizestop).
-    // El evento 'change' también lo emite GridStack al adoptar/montar los
-    // widgets que Vue ya renderizó (init, makeWidget, column(),
-    // updateOptions...) y al resolver colisiones heredadas: persistirlo
-    // reescribía la geometría guardada en cada visita a la página (widgets
-    // históricos fuera de rango teletransportados por el clamp, solapes
-    // "resueltos" por GridStack, nodos fantasma duplicados con sufijo `_1`
-    // cuyos PUTs devolvían 500 "Botón no encontrado").
+    // Persist ONLY at the end of a user gesture (dragstop/resizestop).
+    // The 'change' event is also emitted by GridStack on adopting/mounting the
+    // widgets Vue already rendered (init, makeWidget, column(),
+    // updateOptions...) and on resolving inherited collisions: persisting it
+    // rewrote the saved geometry on every page visit (historical widgets
+    // out of range teleported by the clamp, overlaps
+    // "resolved" by GridStack, duplicated ghost nodes with `_1` suffix
+    // whose PUTs returned 500 "Botón no encontrado").
     const queueGsNode = (el: any) => {
       try {
         const node = (el as any)?.gridstackNode
@@ -959,9 +959,9 @@ const initGs = async (retries = 2) => {
   }
 }
 
-/** Adoptar en GridStack los widgets que Vue acaba de renderizar
- *  (p. ej. tecla recién creada 1×1) sin destruir la instancia.
- *  Sin compact(): debe respetar la posición libre del usuario. */
+/** Adopt in GridStack the widgets Vue just rendered
+ *  (e.g. a just-created 1x1 key) without destroying the instance.
+ *  No compact(): it must respect the user's free position. */
 const adoptGsWidgets = () => {
   if (!gs || !gsContainer.value || !isGsMode.value) return
   try {
@@ -974,14 +974,14 @@ const adoptGsWidgets = () => {
   } catch { /* noop */ }
 }
 
-/** Re-atar los handles de arrastre tras un patch de Vue.
- *  GridStack resuelve `draggable.handle` ('.bd-key') UNA vez al crear cada
- *  draggable; cuando Vue sustituye ese nodo (p. ej. al soltar la acción HA
- *  "entidad" la tecla pasa de <button> a <div class="vol-key"> de superficie
- *  de control, o al revés al vaciarla) el listener `mousedown` queda atado al
- *  nodo destruido y el widget deja de moverse hasta recargar la página.
- *  `refreshDragHandles` es la API pública de GridStack para contenido
- *  renderizado por frameworks (mismo caso que portales de React). */
+/** Rebind drag handles after a Vue patch.
+ *  GridStack resolves `draggable.handle` ('.bd-key') ONCE when creating each
+ *  draggable; when Vue replaces that node (e.g. dropping the HA "entity" action
+ *  turns the key from <button> into a control-surface <div class="vol-key">,
+ *  or the other way round when emptying it) the `mousedown` listener stays bound to the
+ *  destroyed node and the widget stops moving until the page reloads.
+ *  `refreshDragHandles` is GridStack's public API for framework-rendered content
+ *  (same case as React portals). */
 const refreshGsHandles = () => {
   if (!gs || !gsContainer.value || !isGsMode.value) return
   try {
@@ -995,16 +995,16 @@ const refreshGsHandles = () => {
 watch([() => props.layoutMode, () => props.mode], () => {
   if (!isGsMode.value) {
     destroyGs()
-    // La instancia de Swapy quedó atada al DOM clásico anterior (o a nada
-    // tras pasar por Libre): hay que re-vincularla a la placa recién montada
-    // o el drag & drop clásico queda muerto tras volver de Libre.
+    // The Swapy instance stayed bound to the previous classic DOM (or to nothing
+    // after passing through Free): it must rebind to the just-mounted board
+    // or classic drag & drop dies after returning from Free.
     try { swapy.value?.destroy() } catch { /* noop */ }
     swapy.value = null
     if (props.mode === 'edit') void nextTick().then(() => initializeSwapy())
     return
   }
-  // Al entrar en Libre el DOM clásico se desmonta: soltar Swapy para no
-  // dejar una instancia atada a nodos muertos.
+  // Entering Free unmounts the classic DOM: release Swapy so as not to
+  // leave an instance bound to dead nodes.
   try { swapy.value?.destroy() } catch { /* noop */ }
   swapy.value = null
   if (gs) {
@@ -1013,8 +1013,8 @@ watch([() => props.layoutMode, () => props.mode], () => {
   }
   void nextTick().then(initGs)
 })
-/** Al bloquear/desbloquear la página, GridStack congela o libera el
- *  drag/resize sin re-crearse (el clic sigue seleccionando la tecla). */
+/** On page lock/unlock, GridStack freezes or frees the
+ *  drag/resize without recreating itself (the click still selects the key). */
 watch(isLayoutLocked, (locked) => {
   if (!isGsMode.value || !gs) return
   try { gs.setStatic(props.mode !== 'edit' || locked) } catch { /* noop */ }
@@ -1038,31 +1038,31 @@ watch(() => props.gridRows, () => {
 })
 watch(() => props.keySize, () => {
   if (!isGsMode.value || !gs) return
-  // En kiosco + libre la unidad la manda kioskFit (ver watcher junto a
-  // startKioskFit); aquí solo el caso escritorio para no pisarla.
+  // In kiosk + free the unit is dictated by kioskFit (see watcher near
+  // startKioskFit); here only the desktop case, so as not to clobber it.
   if (props.kiosk && kioskFit.value != null) return
   try {
     if (typeof gs.cellHeight === 'function') gs.cellHeight(gsCellSize.value)
     else void nextTick().then(initGs)
   } catch { /* noop */ }
 })
-// Los items los renderiza Vue; GridStack solo adopta nodos nuevos.
-// No re-crear la instancia aquí: eso era lo que dejaba el primer widget
-// a ancho completo y tapaba los "+" de abajo.
+// Items are rendered by Vue; GridStack only adopts new nodes.
+// Do not recreate the instance here: that left the first widget
+// full-width covering the "+" buttons below.
 watch(gsItems, () => {
   if (!isGsMode.value || !gs) return
-  // El tope de arrastre sigue al contenido (ver gsMaxRow): sin esto, tras
-  // mover un widget el límite vivo quedaba obsoleto.
+  // The drag cap follows the content (see gsMaxRow): without this, after
+  // moving a widget the live limit went stale.
   try {
     if (typeof gs.updateOptions === 'function') gs.updateOptions({ maxRow: gsMaxRow.value } as any)
   } catch { /* noop */ }
   void nextTick().then(adoptGsWidgets)
 })
-// Swapy mueve nodos DOM imperativamente y el patch de Vue sobre esos nodos
-// movidos restaura el orden viejo (probado: ni con :key por item se evita).
-// Por eso al terminar un drag se destruye Swapy, se remonta el plate desde
-// el estado optimista (Vue reconstruye el DOM correcto) y se crea una
-// instancia nueva sobre el DOM ya reconciliado.
+// Swapy moves DOM nodes imperatively and the Vue patch over those nodes
+// moved restores the old order (tested: not even per-item :key avoids it).
+// So on drag end Swapy is destroyed, the plate remounts from the
+// optimistic state (Vue rebuilds the correct DOM) and a new instance is
+// created over the already-reconciled DOM.
 const domVersion = ref(0)
 const renamingPageId = ref<string | null>(null)
 const menuPageId = ref<string | null>(null)
@@ -1072,7 +1072,7 @@ const openRename = (pageId: string) => {
   renamingPageId.value = pageId
 }
 
-// Cerrar el menú de página y el popover de dispositivos al pulsar fuera o con Escape
+// Close the page menu and the devices popover on outside click or Escape
 const onDocClick = (e: MouseEvent) => {
   if (!(e.target as HTMLElement).closest?.('.bd-page')) menuPageId.value = null
   if (!(e.target as HTMLElement).closest?.('.bd-dvwrap')) devOpen.value = false
@@ -1104,8 +1104,8 @@ const countUsed = computed(() => {
 
 const getLucideIcon = (iconName: string) => dynamicIcon(iconName)
 
-/** ¿Cabe el contenido actual en cols×rows? (clásico: por position; libre:
- *  por geometría x/y/w/h, derivando de position si falta, como el render). */
+/** Does the current content fit in colsxrows? (classic: by position; free:
+ *  by x/y/w/h geometry, deriving from position if missing, as the render does). */
 const contentFits = (cols: number, rows: number): boolean => {
   const positions: number[] = []
   if ((props.layoutMode ?? 'classic') === 'classic') {
@@ -1123,32 +1123,32 @@ const contentFits = (cols: number, rows: number): boolean => {
   )
 }
 
-/** Reducir filas/columnas no puede dejar teclas fuera del grid: en libre el
- *  stepper antes no hacía nada visible (GridStack manda sobre los botones)
- *  y la config quedaba inconsistente con la placa. */
+/** Shrinking rows/columns cannot leave keys outside the grid: in free mode the
+ *  stepper before did nothing visible (GridStack rules over the buttons)
+ *  and the config stayed inconsistent with the board. */
 const canDecRow = computed(() => props.gridRows > GRID_ROWS_MIN && contentFits(props.gridCols, props.gridRows - 1))
 const canDecCol = computed(() => props.gridCols > GRID_COLS_MIN && contentFits(props.gridCols - 1, props.gridRows))
-/** Motivo del bloqueo (para el tooltip): mínimo alcanzado vs contenido. */
+/** Lock reason (for the tooltip): minimum reached vs content. */
 const decRowBlocked = computed(() => props.gridRows > GRID_ROWS_MIN && !canDecRow.value)
 const decColBlocked = computed(() => props.gridCols > GRID_COLS_MIN && !canDecCol.value)
 
-/** Tope de filas para GridStack: arrastrar no puede extender la placa más
- *  allá de lo configurado… salvo el desbordamiento ya existente (no se
- *  recoloca nada a la fuerza; el usuario lo recoge creciendo el grid o
- *  subiendo widgets, y ya no puede encoger debajo del contenido). */
+/** Row cap for GridStack: dragging cannot extend the board beyond
+ *  what is configured... except pre-existing overflow (nothing is
+ *  relocated by force; the user reclaims it by growing the grid or
+ *  moving widgets up, and can no longer shrink below the content). */
 const gsMaxRow = computed(() => {
   let bottom = Math.max(1, props.gridRows)
   for (const item of gsItems.value) bottom = Math.max(bottom, item.y + item.h)
   return bottom
 })
 
-// ---- Kiosco: encajar el grid a lo ancho Y a lo alto sin deformar ----
-// La tecla es cuadrada (aspect-ratio 1/1 en CSS): el tamaño que encaja es
-//   S = min((anchoDisp - gaps - pads) / cols, (altoDisp - gaps - pads) / rows)
-// Se mide contra el viewport (visualViewport en móvil: la barra URL cambia
-// el alto) menos los paddings reales del floor/plate, más la altura de los
-// hermanos del plate (caption, breadcrumb). El plate se centra con width:auto,
-// así que si el alto manda, el grid no llega al borde ancho (letterbox).
+// ---- Kiosk: fit the grid to width AND height without distorting ----
+// The key is square (aspect-ratio 1/1 in CSS): the fitting size is
+//   S = min((availW - gaps - pads) / cols, (availH - gaps - pads) / rows)
+// Measured against the viewport (visualViewport on mobile: the URL bar changes
+// the height) minus the floor/plate real paddings, plus the height of the
+// plate's siblings (caption, breadcrumb). The plate centers with width:auto,
+// so if height rules, the grid does not reach the wide edge (letterbox).
 const floorRef = ref<HTMLElement | null>(null)
 const kioskFit = ref<number | null>(null)
 
@@ -1193,7 +1193,7 @@ function updateKioskFit() {
   const rowGap = parseFloat(pcs.rowGap || (pcs as any).gap) || 0
   const cols = Math.max(1, props.gridCols)
   const rows = Math.max(1, props.gridRows)
-  // Hermanos del plate dentro del stack (caption, breadcrumb…): restan alto.
+  // Plate siblings inside the stack (caption, breadcrumb...): they subtract height.
   let extraH = 0
   const stack = plate.parentElement
   if (stack) {
@@ -1216,18 +1216,18 @@ function updateKioskFit() {
   const sH = (availH - rowGap * (rows - 1)) / rows
   let s = Math.floor(Math.min(sW, sH))
   if (!Number.isFinite(s)) return
-  // Cota inferior de seguridad: con los máximos (8×6) nunca se baja de ~25px
-  // en un móvil pequeño; evita teclas de 0px si algo se mide a 0 en un tick.
+  // Safety floor: at the maximums (8x6) it never drops below ~25px
+  // on a small phone; prevents 0px keys if something measures 0 on a tick.
   s = Math.max(12, s)
   if (kioskFit.value !== s) kioskFit.value = s
 }
 
-/** Kiosco + página libre (GridStack): la unidad --bd-gs-unit debe encajar en
- *  el viewport a lo ancho Y a lo alto para que las celdas sigan cuadradas.
+/** Kiosk + free page (GridStack): the --bd-gs-unit unit must fit the
+ *  viewport in width AND height so cells stay square.
  *  unit = min((availW - wrapPadX) / cols, (availH - wrapPadY - extraH) / total)
- *  con total = gsMaxRow (filas configuradas o fondo real de widgets, lo que
- *  ya limita el arrastre). extraH incluye los hermanos del viewport en el
- *  stack más la kiosk-bar fija (overlay que no reserva espacio). */
+ *  with total = gsMaxRow (configured rows or real widget bottom, whichever
+ *  already bounds dragging). extraH includes the viewport siblings in the
+ *  stack plus the fixed kiosk-bar (an overlay reserving no space). */
 function updateKioskGsFit() {
   if (typeof window === 'undefined') return
   const floor = floorRef.value
@@ -1238,7 +1238,7 @@ function updateKioskGsFit() {
   const fcs = getComputedStyle(floor)
   const fPadX = (parseFloat(fcs.paddingLeft) || 0) + (parseFloat(fcs.paddingRight) || 0)
   const fPadY = (parseFloat(fcs.paddingTop) || 0) + (parseFloat(fcs.paddingBottom) || 0)
-  // Paddings reales del wrap libre; fallback 48 (24+24 de escritorio).
+  // Real free-wrap paddings; fallback 48 (24+24 desktop).
   let padX = 48
   let padY = 48
   try {
@@ -1250,7 +1250,7 @@ function updateKioskGsFit() {
       padY = (parseFloat(wcs.paddingTop) || 0) + (parseFloat(wcs.paddingBottom) || 0) || 48
     }
   } catch { /* fallback 48 */ }
-  // Hermanos del viewport dentro del stack (breadcrumb, free-note…).
+  // Viewport siblings inside the stack (breadcrumb, free-note...).
   let extraH = 0
   try {
     const viewport = (gsContainer.value?.closest?.('.bd-gs-viewport') as HTMLElement | null)
@@ -1270,10 +1270,10 @@ function updateKioskGsFit() {
       }
       if (n > 0) extraH += stackGap * n
     }
-    // Las kiosk-bar son overlay (fixed en desktop, absolute en móvil):
-    // el floor ya reserva aire por CSS, pero el fit debe restarlas del
-    // alto disponible o la última fila queda detrás y parece "cortada".
-    // Hay dos (navegación arriba + estado abajo): se suman las visibles.
+    // The kiosk bars are overlays (fixed on desktop, absolute on mobile):
+    // the floor already reserves air by CSS, but the fit must subtract them from
+    // the available height or the last row hides behind and looks "cut off".
+    // There are two (navigation up + state down): the visible ones are summed.
     const bars = document.querySelectorAll?.('.kiosk-bar:not(.is-collapsed)') ?? []
     if (bars.length) {
       let barsH = 0
@@ -1283,7 +1283,7 @@ function updateKioskGsFit() {
       if (barsH > 0) extraH += barsH + 24 * bars.length
       else extraH += 76 * bars.length
     }
-  } catch { /* sin extra medible */ }
+  } catch { /* no measurable extra */ }
   const cols = Math.max(1, props.gridCols)
   const total = Math.max(1, gsMaxRow.value, props.gridRows)
   const availW = vpW - fPadX - padX
@@ -1298,8 +1298,8 @@ function startKioskFit() {
   stopKioskFit()
   void nextTick().then(() => {
     updateKioskFit()
-    // El wrap/contenedor libre se montan en el patch siguiente al cambio de
-    // layoutMode: observarlos aquí o el RO nunca los vería en kiosco+libre.
+    // The free wrap/container mount in the patch after the layoutMode change:
+    // observe them here or the RO would never see them in kiosk+free.
     try {
       if (kioskRO) {
         if (gsContainer.value) kioskRO.observe(gsContainer.value)
@@ -1316,12 +1316,12 @@ function startKioskFit() {
     if (gsContainer.value) kioskRO.observe(gsContainer.value)
     const wrapEl = gsContainer.value?.closest?.('.bd-gs-wrap') as HTMLElement | null
     if (wrapEl) kioskRO.observe(wrapEl)
-  } catch { /* sin ResizeObserver: tiran los listeners de ventana */ }
+  } catch { /* no ResizeObserver: window listeners take over */ }
   window.addEventListener('resize', updateKioskFit)
   window.addEventListener('orientationchange', updateKioskFit)
   try {
     window.visualViewport?.addEventListener('resize', updateKioskFit)
-  } catch { /* Safari antiguo */ }
+  } catch { /* old Safari */ }
 }
 
 function stopKioskFit() {
@@ -1349,10 +1349,10 @@ watch(
   }
 )
 
-// Kiosco + libre: cuando el fit recalcula la unidad, propagarla a la
-// instancia viva de GridStack sin re-crearla (re-crear dejaba el primer
-// widget a ancho completo). Misma llamada que el watcher de keySize.
-// (Aquí abajo porque kioskFit/gsMaxRow se declaran justo encima.)
+// Kiosk + free: when the fit recomputes the unit, propagate it to the
+// live GridStack instance without recreating it (recreating left the first
+// widget full-width). Same call as the keySize watcher.
+// (Down here because kioskFit/gsMaxRow are declared just above.)
 watch(kioskFit, (unit) => {
   if (!props.kiosk || !isGsMode.value || !gs || unit == null) return
   try {
@@ -1360,19 +1360,19 @@ watch(kioskFit, (unit) => {
     else void nextTick().then(initGs)
   } catch { /* noop */ }
 })
-// El fondo real (gsMaxRow) cambia con los widgets: el fit de kiosco debe
-// reencajar la unidad o una tecla 2×2 nueva quedaría cortada.
+// The real bottom (gsMaxRow) changes with the widgets: the kiosk fit must
+// refit the unit or a new 2x2 key would end up cut off.
 watch(gsMaxRow, () => {
   if (props.kiosk && isGsMode.value) updateKioskFit()
 })
 
 /**
- * Resolver la apariencia es relativamente caro (entorno + expresiones + texto).
- * El template consulta varias propiedades por tecla; cachear por posición evita
- * reevaluar las mismas reglas repetidamente en un único render. La computed
- * conserva la reactividad de displayData/getButtonData (incluido displayTick).
- * Garantía: displayData se llama como máximo 1 vez por posición ocupada por
- * evaluación del computed; los helpers (disp/bdata) solo leen los Maps.
+ * Resolving appearance is relatively expensive (environment + expressions + text).
+ * The template queries several properties per key; caching by position avoids
+ * re-evaluating the same rules repeatedly in a single render. The computed
+ * keeps displayData/getButtonData reactivity (including displayTick).
+ * Guarantee: displayData is called at most once per occupied position per
+ * computed evaluation; the helpers (disp/bdata) only read the Maps.
  */
 const displayDataByPosition = computed(() => {
   const positions = new Set<number>()
@@ -1394,15 +1394,15 @@ const displayDataByPosition = computed(() => {
   return result
 })
 const disp = (position: number) => {
-  // Solo lectura del Map: displayData se evalúa una vez por posición en el
-  // computed de arriba. Nunca llamar a props.displayData aquí (cada helper
-  // del template pasaría por displayData -> getEnv + ev/intp de nuevo).
+  // Map read only: displayData is evaluated once per position in the
+  // computed above. Never call props.displayData here (each template helper
+  // would go through displayData -> getEnv + ev/intp again).
   const hit = displayDataByPosition.value.get(position)
   if (hit !== undefined) return hit
   return buttonDataByPosition.value.get(position) ?? props.getButtonData(position) ?? undefined
 }
 
-/** getButtonData también se lee ~3 veces por tecla: cachearlo por posición. */
+/** getButtonData is also read ~3 times per key: cache it by position. */
 const buttonDataByPosition = computed(() => {
   const positions = new Set<number>()
   const total = Math.max(0, props.gridCols * props.gridRows)
@@ -1426,7 +1426,7 @@ const keyIcon = (position: number) => {
   const icon = disp(position)?.icon
   return typeof icon === 'string' && icon ? getLucideIcon(icon) : null
 }
-/** Imagen personalizada (`/assets/…` → absoluta contra la API). Los GIF animan solos en <img>. */
+/** Custom image (`/assets/...` -> absolute against the API). GIFs animate on their own in <img>. */
 const keyImage = (position: number) => {
   const rel = disp(position)?.iconImage
   return isAssetRef(rel) ? assetUrl(props.apiBase ?? '', rel) : ''
@@ -1435,7 +1435,7 @@ const keyEmoji = (position: number) => disp(position)?.emoji ?? ''
 const keyTop = (position: number) => disp(position)?.textTop ?? ''
 const keyBottom = (position: number) => disp(position)?.textBottom ?? ''
 const keyDyn = (position: number) => disp(position)?.dynamicValue ?? bdata(position)?.dynamicValue ?? ''
-/** Contador/insignia de modo fijo (aspecto → `badge`): sobre el icono, sin reemplazarlo. */
+/** Fixed-mode counter/badge (appearance -> `badge`): over the icon, without replacing it. */
 const keyBadge = (position: number) => {
   const b = disp(position)?.badge ?? bdata(position)?.badge ?? ''
   const s = String(b ?? '').trim()
@@ -1444,12 +1444,12 @@ const keyBadge = (position: number) => {
 const keyFont = (position: number) => {
   return keyTextStyle(position)
 }
-/** Valores de fábrica: con ellos se respeta el CSS clásico
- *  (superior 12px, inferior y título 11px en color de tema). Solo se
- *  inyecta estilo inline cuando el usuario personaliza. */
+/** Factory values: with them the classic CSS is respected
+ *  (12px top, 11px bottom and title in theme color). Inline style is only
+ *  injected when the user customizes. */
 const FACTORY_FONT_SIZE = 14
 const FACTORY_FONT_COLOR = '#e8e9eb'
-/** Estilo de texto de la tecla: tamaño + color de fuente + relieve opcional. */
+/** Key text style: font size + color + optional emboss. */
 const keyTextStyle = (position: number) => {
   const d = disp(position) as any
   const style: Record<string, string> = {}
@@ -1462,11 +1462,11 @@ const keyTextStyle = (position: number) => {
   if (d?.textRelief === true) style.textShadow = '0 1px 0 rgba(0,0,0,0.65), 0 -1px 1px rgba(255,255,255,0.18)'
   return Object.keys(style).length ? style : undefined
 }
-/** Velocidad del marquee de la tecla (segundos por vuelta). Sin valor = defecto. */
+/** Key marquee speed (seconds per lap). No value = default. */
 const marqueeSpeedOf = (position: number): number => {
   const d = disp(position) as any
   const raw = d?.marqueeSpeed ?? (bdata(position) as any)?.marqueeSpeed
-  // `marqueeSpeedFrom` ya sanea 2–30 y cae al defecto (8 s).
+  // `marqueeSpeedFrom` already sanitizes 2-30 and falls back to the default (8 s).
   return marqueeSpeedFrom({ marqueeSpeed: raw })
 }
 const showTitleOf = (position: number) => disp(position)?.showTitle !== false
@@ -1479,7 +1479,7 @@ const keyColorVar = (position: number) => {
   if (!btn) return undefined
   const d = disp(position)
   const style: any = { '--bd-g': d?.textColor || '#e8e9eb' }
-  // Color de fondo propio del botón (como en la UI clásica)
+  // Button's own background color (as in the classic UI)
   if (d?.backgroundColor) style.background = d.backgroundColor
   return style
 }
@@ -1493,7 +1493,7 @@ const keyAriaLabel = (position: number) => {
   return keyLabel(position) || 'Tecla'
 }
 
-/** Clic en un dial: solo selecciona en edición (en uso el dial es visual). */
+/** Click on a dial: select only in edit mode (in use the dial is visual). */
 const onDialClick = (index: number) => {
   if (props.mode !== 'edit' || props.kiosk) return
   emit('encoder-click', index)
@@ -1505,16 +1505,16 @@ const onKeyClick = (event: MouseEvent | KeyboardEvent, position: number) => {
     emit('button-click', position)
     return
   }
-  // (El suppress del long se consume siempre, incluso bloqueado, para no
-  // dejar estado rancio.)
+  // (The long suppress is always consumed, even locked, so as not to
+  // leave stale state.)
   if (suppressClickPos === position) {
     suppressClickPos = null
     return
   }
-  // Tecla bloqueada (ejecución en curso): se ignora la re-pulsación.
+  // Locked key (run in progress): re-pressing is ignored.
   if (props.executingButtons.includes(position)) return
-  // Modo uso: el tap táctil/ratón ya salió por pointerup; el clic posterior
-  // se ignora. Solo el teclado (Enter/Espacio, sin pointer previo) llega aquí.
+  // Use mode: the touch/mouse tap already went out via pointerup; the later click
+  // is ignored. Only the keyboard (Enter/Space, no prior pointer) gets here.
   if (lastPointer.pos === position && Date.now() - lastPointer.t < 700) return
   if (isControlSurface(position) || !props.getButton(position)) return
   const el = event.currentTarget as HTMLElement | null
@@ -1523,13 +1523,13 @@ const onKeyClick = (event: MouseEvent | KeyboardEvent, position: number) => {
   emit('button-tap', position)
 }
 
-// Pulsación: FX + hold configurable + multi-tap (Fase A+B).
-// - pointerdown arma el hold solo si la tecla tiene contenido `long`
-//   (lista o regla); al cumplirse emite button-long-press y el clic/tap
-//   posterior se consume (suppressClickPos + holdFired).
-// - pointerup cuenta el tap (ventana 340 ms, máx 3, por tecla) para el FX
-//   inmediato y emite button-tap; el ENGINE decide click/double/triple.
-// - Sin contenido long no hay timer: tap directo, como antes.
+// Press: FX + configurable hold + multi-tap (Phase A+B).
+// - pointerdown arms the hold only if the key has `long` content
+//   (list or rule); when fulfilled it emits button-long-press and the click/tap
+//   afterwards is consumed (suppressClickPos + holdFired).
+// - pointerup counts the tap (340 ms window, max 3, per key) for immediate FX
+//   and emits button-tap; the ENGINE decides click/double/triple.
+// - With no long content there is no timer: direct tap, as before.
 const fx = createPressFx()
 const animOn = () => bdAnimations.value !== false
 const effLongMs = () =>
@@ -1549,18 +1549,18 @@ const clearHoldTimer = () => {
   }
 }
 const onPressStart = (event: PointerEvent, position: number) => {
-  // Solo botón principal: se ignoran medio/secundario (button > 0). El
-  // táctil/lápiz puede reportar button 0 o -1 según navegador; ambos valen.
+  // Primary button only: middle/secondary ignored (button > 0). Touch/stylus
+  // can report button 0 or -1 per browser; both count.
   if (props.mode !== 'use' || (event.button !== undefined && event.button > 0)) return
-  // Tecla bloqueada (ejecución en curso): se ignora la re-pulsación.
+  // Locked key (run in progress): re-pressing is ignored.
   if (props.executingButtons.includes(position)) return
   lastPointer.pos = position
   lastPointer.t = Date.now()
   if (suppressClickPos !== null && suppressClickPos !== position) suppressClickPos = null
   if (isControlSurface(position) || !props.getButton(position)) return
   downPos = position
-  // Gesto físico press (hold-to-mute): se emite siempre en modo uso; el
-  // engine lo ignora si la tecla no tiene contenido press/touch-start.
+  // Physical press gesture (hold-to-mute): always emitted in use mode; the
+  // engine ignores it if the key has no press/touch-start content.
   emit('button-press', position)
   if (!hasLongContent(bdata(position))) return
   const el = event.currentTarget as HTMLElement | null
@@ -1589,26 +1589,26 @@ const onPressUp = (event: PointerEvent, position: number) => {
     downPos = -1
     return
   }
-  // Sin guarda de bloqueo aquí a propósito: el pointerdown ya filtró las
-  // re-pulsaciones (downPos queda en -1 y cae en el chequeo de abajo). Si el
-  // bloqueo lo puso ESTA pulsación (el long acaba de arrancar el engine), el
-  // up debe completar su limpieza (holdFired) con normalidad.
+  // No lock guard here on purpose: pointerdown already filtered the
+  // re-presses (downPos stays -1 and falls into the check below). If the
+  // lock was set by THIS press (long just started the engine), the
+  // up must complete its cleanup (holdFired) normally.
   if (downPos !== position) {
-    // Se soltó fuera de la tecla (ya pasó por pointerleave/cancel).
+    // Released outside the key (already went through pointerleave/cancel).
     holdFired = false
     return
   }
   downPos = -1
   if (holdFired && holdPos === position) {
     holdFired = false
-    return // el long consume el tap posterior
+    return // the long press consumes the following tap
   }
   holdFired = false
   if (isControlSurface(position) || !props.getButton(position)) return
-  // Gesto físico release (hold-to-mute): el engine lo ignora si la tecla
-  // no tiene contenido release/touch-end.
+  // Physical release gesture (hold-to-mute): the engine ignores it if the key
+  // has no release/touch-end content.
   emit('button-release', position)
-  // Solo cuenta si hubo pointerdown previo (evita doble tap con el click).
+  // Only counts with a prior pointerdown (avoids a double tap with the click).
   lastPointer.pos = position
   lastPointer.t = Date.now()
   const kind = fx.onPressUp(position)
@@ -1638,9 +1638,9 @@ const actionCount = (position: number) => {
   return (d?.actions?.length ?? 0) + extra + (d?.rules?.length ?? 0)
 }
 
-/** Control interactivo de la tecla. La presencia de una acción de superficie
- *  decide el render, no un tipo de botón aparte. Se conserva el legado
- *  `widget_type: 'volume'` (sin acción) por compatibilidad. */
+/** Interactive control of the key. A surface action's presence
+ *  decides the render, not a separate button type. The legacy
+ *  `widget_type: 'volume'` (no action) is kept for compat. */
 const controlActionOf = (position: number): any | undefined => {
   const btn = props.getButton(position) as any
   if (!btn) return undefined
@@ -1650,10 +1650,10 @@ const controlActionOf = (position: number): any | undefined => {
   return undefined
 }
 const isControlSurface = (position: number) => isGsMode.value && !!controlActionOf(position)
-/** Firma plain↔control por widget: cambiar la superficie sustituye el NODO
- *  handle '.bd-key' (<button> ↔ <div>), así que hay que re-atar el drag de
- *  GridStack aunque la geometría (gsItems) no cambie (p. ej. el borrador ya
- *  muestra la superficie antes de resolverse el guardado). */
+/** Plain<->control signature per widget: changing the surface replaces the handle NODE
+ *  '.bd-key' (<button> <-> <div>), so GridStack drag must rebind
+ *  even if the geometry (gsItems) does not change (e.g. the draft already
+ *  shows the surface before the save resolves). */
 const gsSurfaceSig = computed(() =>
   gsItems.value.map((b) => `${b.id}:${isControlSurface(b.position) ? 1 : 0}`).join('|')
 )
@@ -1661,7 +1661,7 @@ watch(gsSurfaceSig, () => {
   if (!isGsMode.value || !gs) return
   void nextTick().then(adoptGsWidgets)
 })
-/** App objetivo del control de volumen (vacío = maestro). */
+/** Target app of the volume control (empty = master). */
 const volumeAppOf = (position: number): string | null => {
   const params = controlActionOf(position)?.parameters as any
   const app = params?.app
@@ -1671,7 +1671,7 @@ const volumeAppOf = (position: number): string | null => {
   return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : null
 }
 
-// Arrastrar acción de la biblioteca sobre una tecla
+// Dragging a library action over a key
 const onDragOver = (event: DragEvent, position: number) => {
   if (!event.dataTransfer?.types.includes('application/json')) return
   if (props.mode !== 'edit') return
@@ -1702,7 +1702,7 @@ const onGsDragOver = (event: DragEvent) => {
 
 const onGsDrop = (event: DragEvent) => {
   if (props.mode !== 'edit') return
-  // Los drops sobre teclas existentes los procesa onDrop; no crear una segunda.
+  // Drops over existing keys are handled by onDrop; do not create a second one.
   if ((event.target as HTMLElement).closest?.('.grid-stack-item')) return
   try {
     const raw = event.dataTransfer?.getData('application/json')
@@ -1710,8 +1710,8 @@ const onGsDrop = (event: DragEvent) => {
     const data = JSON.parse(raw)
     if (!data?.type) return
 
-    // GridStack convierte el punto del puntero a coordenadas de celda,
-    // incluyendo márgenes y scroll del área.
+    // GridStack converts the pointer point to cell coordinates,
+    // including margins and area scroll.
     const cell = gs?.getCellFromPixel?.(
       { left: event.clientX, top: event.clientY },
       true
@@ -1738,7 +1738,7 @@ const onGsDrop = (event: DragEvent) => {
   }
 }
 
-// Navegación con flechas entre teclas
+// Arrow-key navigation between keys
 const onKeyNav = (event: KeyboardEvent) => {
   const map: Record<string, [number, number]> = {
     ArrowRight: [0, 1],
@@ -1757,8 +1757,8 @@ const onKeyNav = (event: KeyboardEvent) => {
   }
 }
 
-// Menú contextual (clic derecho) — también en modo Usar: exportar/importar.
-// En kiosco no hay menú: solo ejecución directa.
+// Context menu (right click) - also in Use mode: export/import.
+// In kiosk there is no menu: direct run only.
 const contextMenu = ref({ show: false, x: 0, y: 0, position: -1 })
 const contextMenuItems = computed(() => {
   if (props.kiosk) {
@@ -1768,8 +1768,8 @@ const contextMenuItems = computed(() => {
       : []
   }
   const button = props.getButton(contextMenu.value.position)
-  // t('bd.*') no se puede usar fuera del setup traducido aquí, pero el
-  // componente ya importa `t` de useI18nStore: lo usamos para etiquetas.
+  // t('bd.*') cannot be used outside the translated setup here, but the
+  // component already imports `t` from useI18nStore: use it for labels.
   if (button) {
     const items = [
       { id: 'execute', label: t('bd.pressKey'), icon: Play, danger: false },
@@ -1790,7 +1790,7 @@ const contextMenuItems = computed(() => {
 })
 const showContextMenu = (event: MouseEvent, position: number) => {
   event.preventDefault()
-  // En kiosco no hay menús: el clic derecho no hace nada.
+  // In kiosk there are no menus: right click does nothing.
   if (props.kiosk) return
   contextMenu.value = { show: true, x: event.clientX, y: event.clientY, position }
 }
@@ -1808,15 +1808,15 @@ const handleContextMenuItem = (item: any) => {
   hideContextMenu()
 }
 
-// Swapy — solo rejilla clásica; GridStack gestiona el modo redimensionable.
-// Import dinámico: fuera del chunk inicial; el mock `vi.mock('swapy')`
-// de los tests sigue interceptando este import.
+// Swapy - classic grid only; GridStack manages the resizable mode.
+// Dynamic import: out of the initial chunk; the `vi.mock('swapy')` mock
+// of the tests still intercepts this import.
 const initializeSwapy = async () => {
   if ((props.layoutMode ?? 'classic') !== 'classic') return
   if (container.value && !swapy.value && props.mode === 'edit') {
     try {
       const { createSwapy } = await import('swapy')
-      // El modo o el contenedor pueden haber cambiado mientras se cargaba.
+      // The mode or container may have changed while loading.
       if (!container.value || swapy.value || props.mode !== 'edit') return
       if ((props.layoutMode ?? 'classic') !== 'classic') return
       swapy.value = createSwapy(container.value, { animation: 'dynamic' })
@@ -1828,18 +1828,18 @@ const initializeSwapy = async () => {
   }
 }
 
-// Tras un swap (estado ya sincronizado + re-render), re-vincular Swapy al DOM
+// After a swap (state already synced + re-render), rebind Swapy to the DOM
 const resyncSwapy = () => {
   if (props.mode !== 'edit') return
   swapy.value?.destroy()
   swapy.value = null
-  // Remontar el plate: el DOM que dejó Swapy (nodos movidos a mano) se
-  // descarta y Vue lo reconstruye desde el estado optimista.
+  // Remount the plate: the DOM Swapy left (hand-moved nodes) is
+  // discarded and Vue rebuilds it from the optimistic state.
   domVersion.value += 1
-  // El ref apunta al nodo nuevo solo tras el patch: si aún no está,
-  // reintentar en el siguiente tick en vez de dejar el grid sin Swapy.
-  // (initializeSwapy es async por el import dinámico: se espera antes
-  // de decidir si reintentar.)
+  // The ref points at the new node only after the patch: if not there yet,
+  // retry on the next tick instead of leaving the grid without Swapy.
+  // (initializeSwapy is async due to the dynamic import: await it before
+  // deciding whether to retry.)
   const bind = async (retries: number) => {
     await initializeSwapy()
     if (!swapy.value && retries > 0 && props.mode === 'edit') {
@@ -1861,12 +1861,12 @@ watch(
   }
 )
 
-// Firma del contenido del grid: Swapy se crea con el grid vacío (los botones
-// llegan por API después del mount) y su mapa interno quedaría con todo
-// `empty` para siempre: el primer drag operaría sobre ese mapa rancio y la
-// tecla "volvería" a su sitio. Al cambiar botones/tamaño se re-vincula Swapy
-// al DOM reconciliado. Es el único resync automático: handleSwap ya no
-// fuerza ninguno en la ruta feliz (lo dispararía dos veces).
+// Grid content signature: Swapy is created with the grid empty (buttons
+// arrive via API after mount) and its internal map would stay all
+// `empty` forever: the first drag would operate on that stale map and the
+// key would "snap back" to its place. On button/size change, rebind Swapy
+// to the reconciled DOM. It is the only automatic resync: handleSwap no longer
+// forces any on the happy path (it would fire twice).
 const gridSignature = computed(() => {
   const parts: string[] = [`${props.gridCols}x${props.gridRows}`]
   const total = props.gridCols * props.gridRows

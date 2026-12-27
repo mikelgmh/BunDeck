@@ -1,29 +1,29 @@
 /**
- * useKiosk — modo KIOSCO / PRESENTACIÓN de BunDeck.
+ * useKiosk - BunDeck KIOSK / PRESENTATION mode.
  *
- * Fuente de verdad: la URL.
- * - Entrada: `?kiosk=1` (también `?kiosk=true|yes|on`, `?mode=kiosk` o `#kiosk`).
- *   Los QR y enlaces de conexión (QrDialog local, RemotePane/túnel `/ui/…`)
- *   propagan el parámetro para que el escaneo aterrice ya en kiosco.
- * - Salida: botón Salir de la barra inferior `data-cy="bd-kiosk-exit"`
- *   (+ confirmación), triple-tap en la esquina superior derecha o tecla
- *   Escape. Al salir se limpia el parámetro de la URL con
- *   `history.replaceState` (sin recargar).
+ * Source of truth: the URL.
+ * - Entry: `?kiosk=1` (also `?kiosk=true|yes|on`, `?mode=kiosk` or `#kiosk`).
+ *   Connection QR codes and links (local QrDialog, RemotePane/tunnel `/ui/...`)
+ *   propagate the parameter so the scan lands in kiosk right away.
+ * - Exit: bottom-bar Exit button `data-cy="bd-kiosk-exit"`
+ *   (+ confirmation), triple-tap on the top-right corner or the
+ *   Escape key. On exit the URL parameter is cleared with
+ *   `history.replaceState` (no reload).
  *
- * Mientras dura el kiosco el modo `edit` queda bloqueado: `guardModeChange`
- * veta el paso a `'edit'` y `BunDeckApp` no renderiza header/drawers/toolbars.
+ * While kiosk lasts, `edit` mode stays blocked: `guardModeChange`
+ * vetoes switching to `'edit'` and `BunDeckApp` renders no header/drawers/toolbars.
  */
 
 export type KioskExitReason = 'button' | 'corner' | 'escape'
 
-/** Valores truthy aceptados para `?kiosk=`. */
+/** Truthy values accepted for `?kiosk=`. */
 const TRUTHY = new Set(['1', 'true', 'yes', 'on'])
 
 /**
- * ¿Pide la URL entrar en kiosco?
- * Acepta `URLSearchParams`-like en `search` (`?kiosk=1`, `?mode=kiosk`, …)
- * y el fragmento en `hash` (`#kiosk`, `#…kiosk=1`, `#mode=kiosk`).
- * Nunca lanza (jsdom/SSR sin location).
+ * Does the URL ask to enter kiosk?
+ * Accepts `URLSearchParams`-like in `search` (`?kiosk=1`, `?mode=kiosk`, ...)
+ * and the fragment in `hash` (`#kiosk`, `#...kiosk=1`, `#mode=kiosk`).
+ * Never throws (jsdom/SSR with no location).
  */
 export function parseKioskMode(search?: string | null, hash?: string | null): boolean {
   try {
@@ -43,7 +43,7 @@ export function parseKioskMode(search?: string | null, hash?: string | null): bo
         if (hk !== null && TRUTHY.has(hk.trim().toLowerCase())) return true
         if ((hp.get('mode') ?? '').trim().toLowerCase() === 'kiosk') return true
       } catch {
-        /* hash no parseable como query: ya cubierto por la regex */
+        /* unparseable hash as query: already covered by the regex */
       }
     }
     return false
@@ -52,7 +52,7 @@ export function parseKioskMode(search?: string | null, hash?: string | null): bo
   }
 }
 
-/** Lee `window.location` (inyectable para tests). */
+/** Reads `window.location` (injectable for tests). */
 export function parseKioskFromLocation(
   loc?: { search?: string | null; hash?: string | null } | null,
 ): boolean {
@@ -70,15 +70,15 @@ export function parseKioskFromLocation(
 }
 
 /**
- * Devuelve la URL con `kiosk=1` añadido (query, preservando hash).
- * Idempotente: si ya pide kiosco, la devuelve tal cual.
+ * Returns the URL with `kiosk=1` added (query, preserving hash).
+ * Idempotent: if it already asks for kiosk, returns it as-is.
  */
 export function withKioskParam(rawUrl: string): string {
   try {
     const u = new URL(String(rawUrl ?? ''), 'http://localhost')
     if (parseKioskMode(u.search, u.hash)) return String(rawUrl)
     u.searchParams.set('kiosk', '1')
-    // URL absoluta → string completo; relativa → solo path+query+hash.
+    // Absolute URL -> full string; relative -> path+query+hash only.
     if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(String(rawUrl))) return u.toString()
     return `${u.pathname}${u.search}${u.hash}`
   } catch {
@@ -86,7 +86,7 @@ export function withKioskParam(rawUrl: string): string {
   }
 }
 
-/** Quita `kiosk`/`mode=kiosk` de la URL (para la salida del kiosco). */
+/** Removes `kiosk`/`mode=kiosk` from the URL (for kiosk exit). */
 export function withoutKioskParam(rawUrl: string): string {
   try {
     const absolute = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(String(rawUrl))
@@ -115,8 +115,8 @@ export function withoutKioskParam(rawUrl: string): string {
 }
 
 /**
- * ¿Son estos taps un triple-tap? `times` = marcas (ms) de los últimos taps.
- * Ventana por defecto 600 ms.
+ * Are these taps a triple-tap? `times` = timestamps (ms) of the last taps.
+ * Default window 600 ms.
  */
 export function isTripleTap(times: number[], now: number, windowMs = 600): boolean {
   if (!Array.isArray(times) || times.length < 3) return false
@@ -125,8 +125,8 @@ export function isTripleTap(times: number[], now: number, windowMs = 600): boole
 }
 
 /**
- * Intenta pantalla completa. Nunca lanza ni rechaza: devuelve `true` si se
- * logró, `false` si el navegador lo bloqueó (el kiosco sigue funcionando).
+ * Tries fullscreen. Never throws or rejects: returns `true` if
+ * achieved, `false` if the browser blocked it (kiosk keeps working).
  */
 export async function requestFullscreen(): Promise<boolean> {
   try {
@@ -149,18 +149,18 @@ export async function requestFullscreen(): Promise<boolean> {
   }
 }
 
-/** Veta el modo `edit` mientras dure el kiosco. */
+/** Vetoes `edit` mode while kiosk lasts. */
 export function guardModeChange(kiosk: boolean, next: 'edit' | 'use'): 'edit' | 'use' {
   if (kiosk && next === 'edit') return 'use'
   return next
 }
 
 /**
- * ¿Debe animarse el marquee de la barra? Solo con overflow REAL del texto
- * (`textWidth` = ancho del `span` del texto, `boxWidth` = ancho visible).
- * Se mide el `span`, NO el grupo: su `padding-right` de separación entre
- * copias inflaría `scrollWidth` y activaría el marquee aun con espacio de
- * sobra. +1px de tolerancia anti-subpíxel.
+ * Should the bar marquee animate? Only with REAL text overflow
+ * (`textWidth` = width of the text `span`, `boxWidth` = visible width).
+ * The `span` is measured, NOT the group: its `padding-right` separator between
+ * copies would inflate `scrollWidth` and trigger the marquee even with room to
+ * spare. +1px anti-subpixel tolerance.
  */
 export function marqueeOverflows(textWidth: number, boxWidth: number): boolean {
   if (!Number.isFinite(textWidth) || !Number.isFinite(boxWidth)) return false

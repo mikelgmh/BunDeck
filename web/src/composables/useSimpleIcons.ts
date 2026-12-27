@@ -37,21 +37,21 @@ import {
 } from 'simple-icons'
 
 /**
- * Marcas de Simple Icons (simpleicons.org, CC0) para la pestaña «Marcas»
- * del selector de iconos. El valor guardado es `si:<slug>` (p. ej.
- * `si:youtube`), que resuelven tanto la web (este módulo + useDynamicIcon)
- * como el Stream Deck físico (daemon/src/hw-driver/streamdeck-driver.ts).
+ * Simple Icons brands (simpleicons.org, CC0) for the selector's «Marcas»
+ * tab. The stored value is `si:<slug>` (e.g.
+ * `si:youtube`), resolved both by the web (this module + useDynamicIcon)
+ * and by the physical Stream Deck (daemon/src/hw-driver/streamdeck-driver.ts).
  *
- * Lucide trae los genéricos por defecto; las marcas eliminadas de Lucide
- * (YouTube/Twitch/GitHub…) viven aquí con su logo real.
+ * Lucide brings the generics by default; Lucide-removed brands
+ * (YouTube/Twitch/GitHub...) live here with their real logo.
  */
 
 export interface SimpleIconMark {
-  /** Valor guardado en `button.data.icon` (`si:<slug>`). */
+  /** Stored value in `button.data.icon` (`si:<slug>`). */
   name: string
-  /** Nombre legible para buscar en el diálogo. */
+  /** Readable name to search in the dialog. */
   title: string
-  /** Ruta SVG (glifo sólido 24×24). */
+  /** SVG path (24x24 solid glyph). */
   path: string
 }
 
@@ -92,21 +92,21 @@ const MARKS: SimpleIconMark[] = [
   { name: 'si:winamp', title: 'Winamp', path: siWinamp.path },
 ].sort((a, b) => a.title.localeCompare(b.title, 'es'))
 
-/** Catálogo ordenado para la pestaña «Marcas» del diálogo. */
+/** Ordered catalog for the dialog's «Marcas» tab. */
 export const SIMPLE_ICON_LIST: SimpleIconMark[] = MARKS
 
 const byName = new Map<string, SimpleIconMark>(MARKS.map((m) => [m.name, m]))
 const compCache = new Map<string, Component>()
 
-/** `true` si el nombre es una marca (`si:<slug>`) del catálogo. */
+/** `true` if the name is a catalog brand (`si:<slug>`). */
 export function isSimpleIconName(name: unknown): name is string {
   return typeof name === 'string' && /^si:[a-z0-9]+$/.test(name) && byName.has(name)
 }
 
 /**
- * Componente Vue del glifo (tintado con `currentColor`, como Lucide vía
- * `textColor`). Acepta `size` como los iconos Lucide; el resto de attrs
- * (`stroke-width`, `aria-hidden`…) caen al `<svg>` y no molestan.
+ * Vue glyph component (tinted with `currentColor`, like Lucide via
+ * `textColor`). Accepts `size` like Lucide icons; the rest of the attrs
+ * (`stroke-width`, `aria-hidden`...) fall to the `<svg>` and do not bother.
  */
 export function simpleIcon(name: unknown): Component | null {
   if (!isSimpleIconName(name)) return null

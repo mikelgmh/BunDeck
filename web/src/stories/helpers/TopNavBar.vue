@@ -1,9 +1,9 @@
 <template>
   <!--
-    Réplica visual de la barra superior del index (header.bd-top).
-    Fuente: src/components/bundeck/BunDeckApp.vue (brand, estado de
-    conexión, tabs de perfil y botones plugins/devices/badge/ajustes).
-    Sirve para ver el badge de actualización EN CONTEXTO.
+    Visual replica of the index top bar (header.bd-top).
+    Source: src/components/bundeck/BunDeckApp.vue (brand, connection
+    state, profile tabs and plugins/devices/badge/settings buttons).
+    Used to see the update badge IN CONTEXT.
   -->
   <header class="bd-top" data-cy="sb-topnav">
     <div class="bd-brand">

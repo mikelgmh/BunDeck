@@ -12,8 +12,8 @@
       '--bd-rw': bdShowRight ? '400px' : '52px'
     }"
   >
-    <!-- Sin permiso (LAN directa sin invitación): tapa la app para no
-      mostrar ni operar nada; el anfitrión en localhost nunca la ve. -->
+    <!-- Sin permiso (direct LAN without invitation): covers the app so nothing
+      is shown or operated; the host on localhost never sees it. -->
     <div v-if="lanApprovalPending" class="bd-noperm" role="alert" data-cy="lan-approval-pending">
       <div class="bd-noperm__card">
         <h1>⏳ {{ t('bd.lanApprovalPendingTitle') }}</h1>
@@ -31,9 +31,9 @@
         <h1>🔒 {{ t('bd.lanDeniedTitle') }}</h1>
         <p>{{ t('bd.lanDeniedMsg') }}</p>
         <p class="bd-hint">{{ t('bd.lanDeniedHint') }}</p>
-        <!-- Escape al relay (fast-path LAN con invitación caducada/usada):
-          solo MUESTRA el código + copiar; nunca redirige solo (anti-bucle).
-          Sin dominio inventado: la LAN no conoce el dominio del relay. -->
+        <!-- Escape to the relay (LAN fast-path with expired/used invitation):
+          only SHOWS the code + copy; never redirects on its own (anti-loop).
+          No invented domain: the LAN does not know the relay domain. -->
         <div v-if="lanRelayFallback" class="bd-noperm__fallback" data-cy="lan-relay-fallback">
           <p class="bd-hint">{{ t('bd.lanDeniedRelayFallback', { code: lanRelayFallback }) }}</p>
           <p class="bd-lan-link-row">
@@ -43,9 +43,9 @@
         </div>
       </div>
     </div>
-    <!-- Túnel del relay con sesión muerta (reinicio, caducidad 24 h o daemon
-      caído): tapa la app en vez de dejar un grid vacío; recargar reintenta
-      (la sesión se restaura sola al reconectar el daemon). -->
+    <!-- Relay tunnel with a dead session (restart, 24h expiry or daemon
+      down): covers the app instead of leaving an empty grid; reloading retries
+      (the session restores itself when the daemon reconnects). -->
     <div v-else-if="isTunnelRoute && tunnelSessionInvalid" class="bd-noperm" role="alert" data-cy="tunnel-gone">
       <div class="bd-noperm__card">
         <h1>{{ tunnelSessionInvalid === 'daemon-offline' ? '📡' : '🔒' }} {{ t('bd.tunnelGoneTitle') }}</h1>
@@ -120,9 +120,9 @@
           <Plus :size="16" stroke-width="1.75" aria-hidden="true" />
         </button>
       </div>
-      <!-- El menú vive en el header, FUERA de .bd-tabs (overflow-x:auto):
-        dentro, el absolute quedaba recortado y el clic parecía no hacer
-        nada. Al seguir bajo .bundeck hereda las variables del tema. -->
+      <!-- The menu lives in the header, OUTSIDE .bd-tabs (overflow-x:auto):
+        inside, the absolute positioning was clipped and the click seemed to do
+        nothing. By staying under .bundeck it inherits the theme variables. -->
       <div
         v-if="profileMenuOpen && profileMenuProfile && profileMenuPos"
         class="bd-menu bd-profile-menu-portal"
@@ -433,10 +433,10 @@
       </aside>
     </main>
 
-    <!-- Modo kiosco: solo grid + barra inferior (sustituye al caption y a
-      los controles superiores). Salida discreta (botones de la barra +
-      triple-tap en la esquina superior derecha + Escape), con
-      confirmación. El pilotito de conexión es único (kconn/kled). -->
+    <!-- Kiosk mode: grid + bottom bar only (replaces the caption and the
+      top controls). Discreet exit (bar buttons +
+      triple-tap on the top-right corner + Escape), with
+      confirmation. The connection LED is single (kconn/kled). -->
     <template v-if="kiosk">
       <div
         class="bd-kiosk-corner"
@@ -729,7 +729,7 @@
         <p>{{ t('bd.sdDropHint') }}</p>
       </div>
     </div>
-    <!-- Velo de inactividad (web/remotos): opacidad según minutos de reposo. -->
+    <!-- Idle veil (web/remote): opacity based on idle minutes. -->
     <BdIdleVeil />
     </template>
   </div>
@@ -813,8 +813,8 @@ import KeyInspector from './KeyInspector.vue'
 import ActionsPanel from './ActionsPanel.vue'
 import IosWarningDialog from './IosWarningDialog.vue'
 import StreamDeckConflictDialog from './StreamDeckConflictDialog.vue'
-// Diálogos pesados: chunks diferidos (solo cliente; BunDeckApp es
-// client:load, así que no hay SSR que romper). Se cargan al abrirse.
+// Heavy dialogs: deferred chunks (client only; BunDeckApp is
+// client:load, so there is no SSR to break). Loaded when opened.
 const ActionCommandPalette = defineAsyncComponent(() => import('./ActionCommandPalette.vue'))
 const KeyIoDialog = defineAsyncComponent(() => import('./KeyIoDialog.vue'))
 const PluginSettingsDialog = defineAsyncComponent(() => import('./PluginSettingsDialog.vue'))
@@ -833,12 +833,12 @@ loadSavedLocale()
 const switchLanguage = (newLocale: string) => setLocale(newLocale, API_BASE.value)
 
 const mode = ref<'edit' | 'use'>('edit')
-// Modo kiosco: entra por URL (?kiosk=1 / ?mode=kiosk / #kiosk). Mientras dura,
-// el modo `edit` queda bloqueado y no se renderizan header/drawers/toolbars.
+// Kiosk mode: entered via URL (?kiosk=1 / ?mode=kiosk / #kiosk). While it lasts,
+// `edit` mode stays blocked and header/drawers/toolbars are not rendered.
 const kiosk = ref(false)
 let kioskCornerTaps: number[] = []
-// Pantalla siempre encendida en kiosco: Wake Lock + fallback de vídeo
-// para iPads antiguos / HTTP local. Solo actúa con kiosco activo.
+// Always-on screen in kiosk: Wake Lock + video fallback
+// for old iPads / local HTTP. Only acts with kiosk active.
 const { wakeStatus, ensureKioskWake, releaseKioskWake } = useKioskWakeLock(kiosk)
 const wakeTitle = computed(() =>
   wakeStatus.value === 'wake-lock'
@@ -852,8 +852,8 @@ const setMode = (m: 'edit' | 'use') => {
   selectedButton.value = null
 }
 
-/** Entrada manual al kiosco (botón Kiosco en Editar/Usar): sin recargar,
- *  propaga ?kiosk=1 a la URL para que recargar/enlazar conserve el modo. */
+/** Manual kiosk entry (Kiosk button in Edit/Use): no reload,
+ *  propagates ?kiosk=1 to the URL so reloading/linking keeps the mode. */
 const enterKiosk = () => {
   if (kiosk.value) return
   kiosk.value = true
@@ -863,13 +863,13 @@ const enterKiosk = () => {
   try {
     window.history.replaceState(null, '', withKioskParam(window.location.href))
   } catch {
-    /* sin history: el estado interno ya entró en kiosco */
+    /* no history: internal state already entered kiosk */
   }
-  // Dentro del gesto del clic: en iOS el fallback de vídeo lo exige.
+  // Inside the click gesture: on iOS the video fallback requires it.
   void ensureKioskWake()
 }
 
-/** Pide salir del kiosco (con confirmación) y limpia el param de la URL. */
+/** Asks to leave kiosk (with confirmation) and clears the URL param. */
 const exitKiosk = () => {
   releaseKioskWake()
   kiosk.value = false
@@ -878,15 +878,15 @@ const exitKiosk = () => {
     const clean = withoutKioskParam(window.location.href)
     window.history.replaceState(null, '', clean)
   } catch {
-    /* sin history: el estado interno ya salió del kiosco */
+    /* no history: internal state already left kiosk */
   }
   if (mode.value !== 'use') mode.value = 'use'
-  // Al volver a la UI completa, llevar el foco al primer tab de perfil.
+  // Back to the full UI, move focus to the first profile tab.
   nextTick(() => {
     try {
       ;(document.querySelector('header.bd-top .bd-tab') as HTMLElement | null)?.focus()
     } catch {
-      /* sin header visible: nada que enfocar */
+      /* no visible header: nothing to focus */
     }
   })
 }
@@ -895,7 +895,7 @@ const requestKioskExit = async (_reason: KioskExitReason) => {
   const ok = await askConfirm(t('bd.kioskExitTitle'), t('bd.kioskExitMsg'), t('bd.kioskExit'))
   if (ok) exitKiosk()
 }
-/** Triple-tap en la esquina superior derecha = pedir salida del kiosco. */
+/** Triple-tap on the top-right corner = ask to leave kiosk. */
 const onKioskCornerTap = () => {
   const now = Date.now()
   kioskCornerTaps = [...kioskCornerTaps, now].slice(-5)
@@ -904,16 +904,16 @@ const onKioskCornerTap = () => {
     void requestKioskExit('corner')
   }
 }
-// Atajos globales (Ajustes → Atajos, o broadcast `shortcut.triggered` del
-// daemon cuando el launcher captura la hotkey): salida directa sin
-// confirmación, la pulsación ya es un gesto explícito del usuario.
+// Global shortcuts (Settings -> Shortcuts, or `shortcut.triggered` broadcast from the
+// daemon when the launcher captures the hotkey): direct exit with no
+// confirmation, the press itself is an explicit user gesture.
 if (typeof window !== 'undefined') {
   window.addEventListener('bundeck:toggle-kiosk', () => {
     if (kiosk.value) exitKiosk()
     else enterKiosk()
   })
 }
-/** Pantalla completa bajo demanda (gesto del usuario; si falla, se sigue sin ella). */
+/** Fullscreen on demand (user gesture; if it fails, continue without it). */
 const onKioskFullscreen = () => {
   void requestFullscreen()
 }
@@ -961,16 +961,16 @@ const {
   remoteBusyPositions, isRemoteBusy
 } = useStreamDeck()
 
-// WebRTC P2P en modo túnel: badge + autoconexión en background (fallback intacto).
+// WebRTC P2P in tunnel mode: badge + background auto-connect (fallback intact).
 const rtc = getRtcSingleton()
 const rtcStatus = rtc.status
 const rtcDetail = rtc.detail
 const isTunnelRoute = computed(() => getTunnelToken() !== null)
-// Banner de transporte al entrar por túnel: visible hasta que el usuario lo
-// cierre o pasen 8 s desde un estado terminal (connected/fallback).
+// Transport banner when entering via tunnel: visible until the user
+// closes it or 8 s pass from a terminal state (connected/fallback).
 const showTransportBanner = ref(false)
-// Modal centrada de conexión: una vez por intento (se resetea al iniciar una
-// conexión; el cierre manual no reabre hasta el próximo intento).
+// Centered connection modal: once per attempt (reset when starting a
+// connection; manual close does not reopen until the next attempt).
 const transportModalDismissed = ref(false)
 const showTransportModal = computed(() =>
   isTunnelRoute.value &&
@@ -979,8 +979,8 @@ const showTransportModal = computed(() =>
 )
 let transportBannerTimer: ReturnType<typeof setTimeout> | null = null
 let transportConnectTimer: ReturnType<typeof setTimeout> | null = null
-// Re-sync de apariencia al recuperar foco/visibilidad/red (ver onMounted):
-// a nivel de setup para que onUnmounted pueda retirar los listeners.
+// Appearance re-sync on regaining focus/visibility/network (see onMounted):
+// at setup level so onUnmounted can remove the listeners.
 const resyncAppearance = () => {
   refreshAppearanceFromServer().catch(() => {})
 }
@@ -1014,7 +1014,7 @@ const headerMenuOpen = ref(false)
 let ruleTimer: ReturnType<typeof setInterval> | null = null
 let unsubVar: (() => void) | null = null
 
-// ---- Dispositivos lógicos + pantallas por perfil ----
+// ---- Logical devices + per-profile screens ----
 const devStore = useDevices(() => API_BASE.value)
 const previewDeviceId = ref<string | null>(null)
 const previewDevice = computed(() =>
@@ -1023,12 +1023,12 @@ const previewDevice = computed(() =>
     : null
 )
 
-// ---- Diales/encoders por página (item 232, Fase 2) ----
-// Selección separada de la de teclas: con un dial seleccionado el
-// inspector muestra EncoderInspector en vez de KeyInspector. El data
-// se carga de GET /encoders?pageId= y se guarda con POST /encoders
-// (upsert por page+index de la Fase 4); Probar usa POST
-// /api/v1/encoders/press, el mismo camino que el driver HW.
+// ---- Dials/encoders per page (item 232, Phase 2) ----
+// Selection separate from keys: with a dial selected the
+// inspector shows EncoderInspector instead of KeyInspector. The data
+// loads from GET /encoders?pageId= and saves with POST /encoders
+// (upsert by page+index from Phase 4); Test uses POST
+// /api/v1/encoders/press, the same path as the HW driver.
 const selectedEncoder = ref<number | null>(null)
 const encoderData = ref<EncoderDataShape>(emptyEncoderData())
 const encodersByPage = ref<any[]>([])
@@ -1043,7 +1043,7 @@ const encoderLabels = computed(() => {
   }
   return m
 })
-/** Deck lógico cuyo modelo manda en la placa: preview > asignado a la página. */
+/** Logical deck whose model rules the board: preview > assigned to the page. */
 const encoderDevice = computed<LogicalDevice | null>(() =>
   previewDevice.value
   ?? devStore.devices.value.find(
@@ -1057,14 +1057,14 @@ const encoderCount = computed(() => {
   return resolveDeckEncoders(encoderDevice.value)
 })
 const hasTouchStrip = computed(() => {
-  // Item 233: tira segmento-por-encoder solo en + / + XL (la pantalla
-  // del Galleon o el infobar del Neo no cuentan como tira).
+  // Item 233: strip segment-per-encoder only on + / + XL (the Galleon screen
+  // or the Neo infobar do not count as a strip).
   const hw = devStore.hwStatus.value
   if (hw.connected) {
     if (typeof hw.modelId === 'string' && hw.modelId) return hw.modelId === 'plus' || hw.modelId === 'plus-xl'
     if (typeof hw.modelGuess === 'string' && hw.modelGuess) return hw.modelGuess === 'plus' || hw.modelGuess === 'plus-xl'
-    // Sin identidad de modelo: conserva la lectura anterior solo si
-    // hay encoders Y segmentos (el + cumple ambas; Studio, no).
+    // No model identity: keep the previous reading only if
+    // there are encoders AND segments (the + meets both; Studio does not).
     return (hw.numEncoders ?? 0) > 0 && (hw.numLcdSegments ?? 0) > 0
   }
   return resolveDeckTouchStrip(encoderDevice.value)
@@ -1091,19 +1091,19 @@ const loadEncodersForPage = async (pageId: string | null) => {
 }
 watch(() => currentPage.value?.id, (id) => {
   encoderTestResult.value = null
-  // Sin esto, un guardado pendiente de la página anterior aterrizaría
-  // en la nueva (mismo índice de dial, datos de otra página).
+  // Without this, a pending save from the previous page would land
+  // on the new one (same dial index, data from another page).
   if (encoderSaveTimer) {
     clearTimeout(encoderSaveTimer)
     encoderSaveTimer = null
   }
   void loadEncodersForPage(id ?? null)
 })
-/** Seleccionar una tecla cierra el modo dial (y viceversa en selectEncoder). */
+/** Selecting a key closes dial mode (and vice versa in selectEncoder). */
 watch(selectedButton, (v) => {
   if (v !== null) selectedEncoder.value = null
 })
-/** En modo uso/kiosco no hay inspector de dial. */
+/** In use/kiosk mode there is no dial inspector. */
 watch(mode, (m) => {
   if (m !== 'edit') selectedEncoder.value = null
 })
@@ -1141,7 +1141,7 @@ const onEncoderUpdate = (data: EncoderDataShape) => {
     void saveEncoderData().catch((e) => bdShowToast(String((e as Error)?.message ?? e)))
   }, 400)
 }
-/** Probar un gesto de dial UNA vez, por el camino del driver (tras guardar). */
+/** Test a dial gesture ONCE, via the driver path (after saving). */
 const onTestEncoder = async (key: EncoderTabKey) => {
   if (selectedEncoder.value === null || !currentPage.value) return
   const ctx = encoderTestContext(key)
@@ -1177,7 +1177,7 @@ const onTestEncoder = async (key: EncoderTabKey) => {
     encoderTestResult.value = { key, ok: false, text: `${t('bd.pressKey')}: ${String((e as Error)?.message ?? e)}` }
   }
 }
-/** Probar una sola fila del dial (como onTestAction en teclas). */
+/** Test a single dial row (like onTestAction for keys). */
 const onTestEncoderAction = async (key: EncoderTabKey, index: number) => {
   if (selectedEncoder.value === null) return
   const action = encoderListFor(encoderData.value, key)[index] ?? null
@@ -1203,7 +1203,7 @@ const onTestEncoderAction = async (key: EncoderTabKey, index: number) => {
   }
 }
 
-// Confirmación con promesa (guardas destructivas: libre / resize en decks).
+// Promise-based confirmation (destructive guards: free / resize on decks).
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const confirmTitle = ref('')
 const confirmMsg = ref('')
@@ -1223,9 +1223,9 @@ const resolveConfirm = (v: boolean) => {
   confirmResolve = null
 }
 
-// Diálogo de presets al añadir una acción con estados: si es la única
-// acción de la tecla y no hay condiciones, se añaden solas; si ya había
-// acciones o condiciones, se pregunta ignorar / añadir / reemplazar.
+// Preset dialog when adding an action with states: if it is the only
+// action on the key and there are no conditions, they add themselves; if there were already
+// actions or conditions, ask ignore / add / replace.
 const presetDialog = ref<HTMLDialogElement | null>(null)
 const presetDlgMsg = ref('')
 const presetDlgHasLooks = ref(false)
@@ -1243,13 +1243,13 @@ const resolvePreset = (v: 'ignore' | 'add' | 'replace') => {
   presetResolve = null
 }
 const onPresetDialogClosed = () => {
-  // Cerrar con Escape/X equivale a ignorar (no se toca nada).
+  // Closing with Escape/X equals ignore (nothing is touched).
   if (presetResolve) {
     presetResolve('ignore')
     presetResolve = null
   }
 }
-/** Nº de acciones directas en todos los tipos de pulsación (sin reglas). */
+/** Number of direct actions across all press types (no rules). */
 const countPressActions = (cfg: any): number => {
   let n = 0
   for (const k of ['click', 'double', 'triple', 'long'] as const) n += getActionsForKind(cfg, k).length
@@ -1284,7 +1284,7 @@ const afterActionAdded = async (type: string, priorActions: number, params?: Rec
   await saveButtonConfig()
 }
 
-/** Vista mínima de página para la regla de compatibilidad. */
+/** Minimal page view for the compatibility rule. */
 const compatPageOf = (p: any) => ({
   id: p.id,
   name: p.name,
@@ -1297,13 +1297,13 @@ const compatPageOf = (p: any) => ({
 const profileDataOf = computed(() => (currentProfile.value as any)?.data)
 const compatOf = (p: any, d: LogicalDevice) =>
   checkPageCompatibility(compatPageOf(p), d, profileDataOf.value, devStore.hwStatus.value.grid)
-/** Nombre del hardware que bloquea una página (para el aviso visible). */
+/** Hardware name blocking a page (for the visible warning). */
 const lockedDeviceNameOf = (page: any): string => {
   const id = pageLockedBy((page as any)?.data)
   if (!id) return ''
   return devStore.devices.value.find((d) => d.id === id)?.name ?? id
 }
-/** Decks que muestran la página actual (o sus carpetas padre). */
+/** Decks showing the current page (or its parent folders). */
 const decksOfCurrentChain = computed(() => {
   const chain = new Set<string>()
   let cur: any = currentPage.value
@@ -1316,7 +1316,7 @@ const decksOfCurrentChain = computed(() => {
     (d) => (d.kind === 'deck' || d.kind === 'keypad') && chain.has(devStore.assignments.value[d.id])
   )
 })
-/** Páginas que ningún deck de la cadena actual puede mostrar (selector de carpeta). */
+/** Pages no deck in the current chain can show (folder selector). */
 const folderBlockedReasons = computed(() => {
   const decks = decksOfCurrentChain.value
   const out = new Map<string, string>()
@@ -1346,15 +1346,15 @@ const canExportSelected = computed(() => {
 })
 
 const openPalette = (path = 'acts') => {
-  // En kiosco no hay paleta ni edición: se ignora en silencio.
+  // In kiosk there is no palette or editing: silently ignore.
   if (kiosk.value) return
   if (mode.value === 'use') {
     bdShowToast(t('bd.switchToEdit'))
     return
   }
-  // En modo libre la paleta puede abrirse sin selección: al elegir acción
-  // se crea una tecla nueva (ver ensureFreeKeyForAction). Con un dial
-  // seleccionado (o path de dial) tampoco hace falta tecla.
+  // In free mode the palette can open with no selection: on choosing an action
+  // a new key is created (see ensureFreeKeyForAction). With a dial
+  // selected (or dial path) no key is needed either.
   const wantsEncoder = typeof path === 'string' && path.startsWith('encoder:')
   if (selectedButton.value === null && selectedEncoder.value === null && !wantsEncoder && pageLayoutMode.value !== 'gridstack') {
     bdShowToast(t('bd.selectKeyFirst'))
@@ -1365,9 +1365,9 @@ const openPalette = (path = 'acts') => {
 }
 
 const onPalettePick = async (type: string) => {
-  // Paleta desde el inspector de dial (item 232): la acción va a la
-  // lista del gesto (cw/ccw/push:*) del dial seleccionado y se guarda
-  // por el CRUD de encoders. Antes de cualquier lógica de teclas.
+  // Palette from the dial inspector (item 232): the action goes to the
+  // selected dial's gesture list (cw/ccw/push:*) and saves
+  // via the encoders CRUD. Before any key logic.
   const encKey = parseEncoderPalettePath(palettePath.value)
   if (encKey) {
     if (selectedEncoder.value === null || !currentPage.value) {
@@ -1384,8 +1384,8 @@ const onPalettePick = async (type: string) => {
     }
     return
   }
-  // Paleta sobre el clic principal en libre sin selección = tecla nueva.
-  // (double/triple/long y ramas de reglas necesitan una tecla destino.)
+  // Palette on the main click in free mode with no selection = new key.
+  // (double/triple/long and rule branches need a target key.)
   const path = palettePath.value
   const mPress = /^(?:press:)?(click|double|triple|long)$/.exec(path)
   const isPlainClick = (mPress?.[1] ?? (!path || path === 'acts' ? 'click' : '')) === 'click'
@@ -1421,7 +1421,7 @@ const openIconPicker = () => {
   lookIconTarget.value = null
   iconPickerDialog.value?.show()
 }
-/** Tipo de la primera acción de la tecla: el diálogo sugiere iconos. */
+/** Type of the key's first action: the dialog suggests icons. */
 const iconSuggestActionType = computed(() => {
   const acts = (buttonConfig.value as any)?.actions
   const first = Array.isArray(acts) ? acts[0] : null
@@ -1445,10 +1445,10 @@ const onIconPick = async (name: string) => {
         return
       }
     }
-    // El icono Lucide sustituye a la imagen personalizada (la imagen manda
-    // en el pintado, así que convivir confundiría). Mutación única + bump +
-    // guardado inmediato: sin esto el icono dependía del autoguardado
-    // (800 ms) y re-clicar la tecla/cambiar antes perdía el icono (stale).
+    // The Lucide icon replaces the custom image (the image wins
+    // when painting, so coexisting would confuse). Single mutation + bump +
+    // immediate save: without this the icon depended on autosave
+    // (800 ms) and re-clicking the key/changing it first lost the icon (stale).
     buttonConfig.value = {
       ...buttonConfig.value,
       ...(buttonConfig.value.iconImage ? { iconImage: '' } : {}),
@@ -1460,7 +1460,7 @@ const onIconPick = async (name: string) => {
     bdShowToast(String((e as Error)?.message ?? e))
   }
 }
-/** Imagen subida desde el diálogo: guardado inmediato (como las acciones). */
+/** Image uploaded from the dialog: immediate save (like actions). */
 const onPickImage = async (url: string) => {
   try {
     if (!url) return
@@ -1470,7 +1470,7 @@ const onPickImage = async (url: string) => {
     bdShowToast(String((e as Error)?.message ?? e))
   }
 }
-/** Quitar la imagen personalizada (borra el fichero en el daemon, best-effort). */
+/** Remove the custom image (deletes the file on the daemon, best-effort). */
 const onClearImage = async () => {
   try {
     const cur = typeof buttonConfig.value.iconImage === 'string' ? buttonConfig.value.iconImage : ''
@@ -1525,8 +1525,8 @@ const onDocClickHeader = (e: MouseEvent) => {
 const onDocKeyProfile = (e: KeyboardEvent) => {
   if (e.key === 'Escape' && profileMenuOpen.value) closeProfileMenu()
 }
-// El menú ya no recalcula su posición al hacer scroll/resize: se cierra para
-// no quedar descolgado del botón ··· que lo abrió.
+// The menu no longer recomputes its position on scroll/resize: it closes so as not to
+// hang detached from the ... button that opened it.
 const onViewportChangeCloseProfile = () => {
   if (profileMenuOpen.value) closeProfileMenu()
 }
@@ -1545,10 +1545,10 @@ const availablePages = computed(() =>
     })
 )
 
-// Rastro de navegación para el breadcrumb: solo carpetas (is_folder === 1)
-// apilan niveles; las páginas normales (is_folder === 0) resetean a [página].
-// Esto cubre también los cambios remotos por websocket (tablet), que entran
-// vía selectPage() sin pasar por onPageSelect.
+// Navigation trail for the breadcrumb: only folders (is_folder === 1)
+// stack levels; normal pages (is_folder === 0) reset to [page].
+// This also covers remote websocket changes (tablet), which enter
+// via selectPage() without going through onPageSelect.
 const navTrail = ref<string[]>([])
 const syncNavTrail = (page: { name?: string; is_folder?: number } | null | undefined) => {
   if (!page?.name) {
@@ -1583,7 +1583,7 @@ const onNavBack = async () => {
   }
 }
 
-// Pantalla completa (oculta en iPhone, como antes)
+// Fullscreen (hidden on iPhone, as before)
 const isFullscreen = ref(false)
 const isIPhone = ref(false)
 const isConnected = computed(() => connectionStatus.value === 'bg-success')
@@ -1596,9 +1596,9 @@ const toggleFullscreen = async () => {
   }
 }
 
-// Barra inferior del kiosco: pilotito único de conexión + marquee. En túnel
-// replica el mapa del antiguo TunnelKioskDot; en LAN directa, P2P si el WS
-// vive y Desconectado en caso contrario.
+// Kiosk bottom bar: single connection LED + marquee. In tunnel it
+// replicates the old TunnelKioskDot map; on direct LAN, P2P if the WS
+// is alive and Disconnected otherwise.
 const kioskTransport = computed(() => {
   if (isTunnelRoute.value) {
     if (rtcStatus.value === 'connected') return 'p2p'
@@ -1618,9 +1618,9 @@ const kioskConnTitle = computed(() => {
     default: return t('bd.tunnelTransportConnecting')
   }
 })
-// Historial de conexión del kiosco: el pilotito es un botón que abre un
-// diálogo de solo lectura (display, sin navegación ni copia). La LAN va
-// primero (ocurrió antes que el P2P); en LAN sin redirect, vacío honesto.
+// Kiosk connection history: the LED is a button opening a
+// read-only dialog (display only, no navigation or copy). The LAN goes
+// first (it happened before P2P); on LAN without redirect, honest empty.
 const kioskConnOpen = ref(false)
 const lanEntries = ref<ConnEntry[]>([])
 const kioskConnEntries = computed<ConnEntry[]>(() => [...lanEntries.value, ...rtc.log.value])
@@ -1632,8 +1632,8 @@ const openKioskConn = () => {
   }
   kioskConnOpen.value = true
 }
-// Marquee de la barra: página actual · cuadrícula · dispositivo visible
-// (vista previa o el propio; se omite si no hay ninguno).
+// Bar marquee: current page - grid - visible device
+// (preview or own device; omitted if there is none).
 const kioskDeviceName = computed(() => {
   const prev = previewDevice.value?.name?.trim()
   if (prev) return prev
@@ -1645,18 +1645,18 @@ const kioskMarquee = computed(() => {
   if (kioskDeviceName.value) parts.push(kioskDeviceName.value)
   return parts.filter(Boolean).join(' · ')
 })
-// Marquee infinito de dos grupos idénticos: solo se anima cuando el texto
-// desborda; con texto corto queda fijo y centrado (sin movimiento inútil).
+// Two-group infinite marquee: only animates when the text
+// overflows; with short text it stays fixed and centered (no pointless motion).
 const kmarqRef = ref<HTMLElement | null>(null)
 const kioskMarqueeScroll = ref(false)
-// Barra colapsable en todos los viewports: contraída queda el icono.
-// En móvil además flota sobre el grid (ver CSS) para no restar espacio.
+// Collapsible bar on all viewports: collapsed shows just the icon.
+// On mobile it also floats over the grid (see CSS) to save space.
 const kioskBarCollapsed = ref(false)
 const kioskTopCollapsed = ref(false)
 let marqueeRO: ResizeObserver | null = null
 const measureMarquee = () => {
   const el = kmarqRef.value
-  // El texto, no el grupo: su padding-right de separación inflaría scrollWidth.
+  // The text, not the group: its padding-right separator would inflate scrollWidth.
   const t = el?.querySelector('.kmarquee-group > span') as HTMLElement | null
   if (!el || !t) return
   kioskMarqueeScroll.value = marqueeOverflows(t.scrollWidth, el.clientWidth)
@@ -1668,13 +1668,13 @@ watch(kmarqRef, (el) => {
     try {
       marqueeRO = new ResizeObserver(() => measureMarquee())
       marqueeRO.observe(el)
-    } catch { /* sin RO: medida puntual */ }
+    } catch { /* no RO: one-off measure */ }
   }
   nextTick(measureMarquee)
 })
 watch(kioskMarquee, () => nextTick(measureMarquee))
 
-// Perfiles
+// Profiles
 const profileMenuOpen = ref<string | null>(null)
 const profileMenuPos = ref<{ left: number; top: number } | null>(null)
 const profileMenuProfile = computed(() =>
@@ -1690,7 +1690,7 @@ const toggleProfileMenu = (e: MouseEvent, profileId: string) => {
     return
   }
   const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect()
-  // Ancla bajo el botón ···, acotado al viewport para que no se salga.
+  // Anchor below the ... button, clamped to the viewport so it does not overflow.
   const menuW = 200
   const menuH = 220
   const left = rect
@@ -1791,11 +1791,11 @@ const confirmProfileDialog = async () => {
 const handleProfileChange = async (profileId: string) => {
   closeProfileMenu()
   await selectProfile(profileId)
-  // Asignaciones del perfil (el GET ya repara incompatibles en el daemon).
+  // Profile assignments (the GET already repairs incompatible ones on the daemon).
   try {
     await devStore.loadAssignments(profileId)
-  } catch { /* sin daemon: se sigue sin dispositivos */ }
-  // Si se simula un dispositivo, se abre su pantalla asignada.
+  } catch { /* no daemon: continue without devices */ }
+  // If a device is simulated, open its assigned screen.
   if (previewDevice.value) {
     const target = devStore.assignments.value[previewDevice.value.id]
     if (target && target !== currentPage.value?.id && (currentPages.value ?? []).some((p) => p.id === target)) {
@@ -1836,7 +1836,7 @@ const onProfileDuplicateMenu = async (profileId: string) => {
   closeProfileMenu()
   await handleProfileDuplicate(profileId)
 }
-// ---- Exportar / importar perfiles (menú ··· de cada tab) ----
+// ---- Export / import profiles (... menu on each tab) ----
 const profileBackupBusy = ref(false)
 const profileImportInput = ref<HTMLInputElement | null>(null)
 const onProfileExportMenu = async (profile: { id: string; name: string }) => {
@@ -1856,7 +1856,7 @@ const onProfileExportMenu = async (profile: { id: string; name: string }) => {
 const onProfileImportMenu = () => {
   closeProfileMenu()
   if (profileBackupBusy.value) return
-  // Reset para que elegir el mismo archivo dos veces dispare `change`.
+  // Reset so choosing the same file twice fires `change`.
   if (profileImportInput.value) profileImportInput.value.value = ''
   profileImportInput.value?.click()
 }
@@ -1874,7 +1874,7 @@ const onProfileImportFile = async (e: Event) => {
       throw new Error(t('bd.invalidBackup'))
     }
     if (!isProfileBackup(parsed)) throw new Error(t('bd.invalidBackup'))
-    // Nombre único + ids nuevos: nunca se sobrescribe el original (merge por id).
+    // Unique name + new ids: never overwrite the original (merge by id).
     const wanted = uniqueProfileName(String(parsed.data.profiles[0]?.name ?? file.name))
     const copy = cloneBackupAsCopy(parsed, { newName: wanted })
     const checked = await validateProfileBackup(API_BASE.value, copy)
@@ -1890,7 +1890,7 @@ const onProfileImportFile = async (e: Event) => {
         await selectProfile(created.id)
         try { await devStore.loadAssignments(created.id) } catch { /* noop */ }
         navTrail.value = currentPage.value ? [currentPage.value.name] : []
-      } catch { /* el perfil ya existe aunque falle la selección */ }
+      } catch { /* the profile already exists even if selection fails */ }
     }
     bdShowToast(t('bd.profileImported', { name: wanted }))
   } catch (err) {
@@ -1912,19 +1912,19 @@ const handleProfileDuplicate = async (profileId: string) => {
         data = {}
       }
     }
-    // Anti-corrupción: si tras parsear no es objeto plano (string doblemente
-    // codificado), el spread crearía claves numéricas y el payload explotaría
-    // (incidente 118 MB). Igual para pg.data de páginas (string de la API).
+    // Anti-corruption: if after parsing it is not a plain object (double-encoded string),
+    // the spread would create numeric keys and the payload would blow up
+    // (118 MB incident). Same for pg.data on pages (API string).
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
     const cleanData = { ...data, isDefault: false }
     const baseCopy = t('bd.profileCopyName', { name: orig.name })
     const copyName = uniqueProfileName(baseCopy)
     const created = await apiPost('/profiles', { name: copyName, data: cleanData })
-    // Copia páginas y botones en DOS pasadas: primero todas las páginas
-    // (mapa id viejo → nuevo completo) y después los botones, para que las
-    // referencias `pageId` "hacia adelante" también se reescriban. Con una
-    // sola pasada las referencias a páginas aún no creadas quedaban colgadas
-    // al perfil original.
+    // Copies pages and buttons in TWO passes: first all pages
+    // (complete old id -> new id map) and then the buttons, so that
+    // forward `pageId` references are rewritten too. With a
+    // single pass, references to not-yet-created pages hung from
+    // the original profile.
     const pages = await apiGet(`/pages?profileId=${encodeURIComponent(profileId)}`)
     const pageIdMap = new Map<string, string>()
     const asPageData = (d: unknown): Record<string, unknown> => {
@@ -1967,20 +1967,20 @@ const handleProfileDuplicate = async (profileId: string) => {
         buttons = []
       }
       for (const b of buttons ?? []) {
-        // Reescribe referencias a páginas internas (carpetas) al nuevo id
+        // Rewrites references to internal pages (folders) to the new id
         const bdata = JSON.parse(JSON.stringify(b.data ?? {}))
         remapRefs(bdata)
         await apiPost('/buttons', { page_id: copy.id, position: b.position, data: bdata })
       }
     }
-    // Recargar para mostrar el duplicado y seleccionarlo.
+    // Reload to show the duplicate and select it.
     await loadProfiles()
     bdShowToast(t('bd.profileDuplicated', { name: copyName }))
     try {
       await selectProfile(created.id)
       try { await devStore.loadAssignments(created.id) } catch { /* noop */ }
       navTrail.value = currentPage.value ? [currentPage.value.name] : []
-    } catch { /* el duplicado ya existe aunque falle la selección */ }
+    } catch { /* the duplicate already exists even if selection fails */ }
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
   }
@@ -1993,8 +1993,8 @@ const handleAutoActivate = async (profileId: string) => {
   bdShowToast(t('bd.autoSwitched', { name: target.name }))
 }
 
-// Páginas (con estado de carga: deshabilita botones + spinner mientras opera.
-// El timeout evita que un await colgado deje los botones bloqueados.)
+// Pages (with loading state: disables buttons + spinner while operating.
+// The timeout prevents a hung await from leaving the buttons blocked.)
 const pageBusy = ref(false)
 const PAGE_OP_TIMEOUT_MS = 15000
 
@@ -2011,8 +2011,8 @@ const withPageOp = async (fn: () => Promise<void>) => {
     return true
   } catch (error: any) {
     if (error?.message === '__timeout__') {
-      // No esperar a la recarga: si el fetch está colgado, loadProfile
-      // también podría colgarse. Recarga en segundo plano y libera la UI.
+      // Do not wait for the reload: if the fetch is hung, loadProfile
+      // could hang too. Reload in the background and free the UI.
       loadProfile().catch(() => {})
       bdShowToast(t('bd.slowOperation'))
     } else {
@@ -2039,7 +2039,7 @@ const onPageSelect = async (pageId: string) => {
     engine.runLoad(allPositions)
   })
 }
-/** Guarda en modo uso: el dispositivo simulado no abre páginas incompatibles. */
+/** Save in use mode: the simulated device does not open incompatible pages. */
 const onPageSelectGuard = async (pageId: string) => {
   if (mode.value === 'use' && previewDevice.value && previewDevice.value.kind === 'deck') {
     const page = (currentPages.value ?? []).find((p) => p.id === pageId)
@@ -2082,14 +2082,14 @@ const onPageRename = async (pageId: string, name: string) => {
     }
   })
 }
-// ---- Dispositivos: asignar pantalla, simular, sincronizar ----
+// ---- Devices: assign screen, simulate, sync ----
 const onDeviceAssign = async (deviceId: string, pageId: string | null) => {
   if (!selectedProfile.value) return
   try {
-    // Delta: solo el dispositivo tocado. El PUT valida cada entrada enviada,
-    // así que arrastrar el mapa completo convertía cualquier asignación rancia
-    // de OTRO dispositivo (página borrada, de otro perfil o vuelta incompatible
-    // tras un resize) en un 422 que parecía culpar a la página elegida.
+    // Delta: only the touched device. The PUT validates each sent entry,
+    // so dragging the full map turned any stale assignment
+    // of ANOTHER device (deleted page, from another profile or incompatible after
+    // a resize) into a 422 that seemed to blame the chosen page.
     const body = await devStore.saveAssignments(selectedProfile.value, { [deviceId]: pageId })
     if (body.repaired) {
       const dropped = (body.repaired.dropped ?? []) as Array<{ deviceName: string; pageName: string; reason: string }>
@@ -2104,7 +2104,7 @@ const onDeviceAssign = async (deviceId: string, pageId: string | null) => {
     } else {
       bdShowToast(t('bd.deviceUnassigned', { device: device?.name ?? deviceId }))
     }
-    // Si se simula este dispositivo en modo uso, abrir su pantalla (o vacío).
+    // If this device is simulated in use mode, open its screen (or empty).
     if (deviceId === previewDeviceId.value && mode.value === 'use' && pageId) {
       await onPageSelect(pageId)
     }
@@ -2135,16 +2135,16 @@ const onPreviewDeviceChange = async (deviceId: string | null) => {
     }
   }
 }
-// "Add screen" del desplegable Devices: crea una pantalla nueva para un
-// dispositivo sin asignar y se la asigna en este perfil.
-// - Keypad hardware: página en modo libre BLOQUEADA a ese device
-//   (`data.lockedByDevice`): sin drag ni resize, solo asignar acciones. El
-//   layout inicial (tamaño + teclas) clona 1:1 el diseño de sus ajustes/
-//   wizard vía `keypadPageKeys` (mismo nº de botones, misma posición y
-//   tamaño, p. ej. 4×5 con anchas): con mapa vacío, rejilla completa.
-// - Resto: página clásica de su tamaño (deck) o por defecto, y asignar.
-// El cuerpo POST sale de `buildDeviceScreenPage` (mismo tamaño que el
-// botón "+" por fila reutiliza); aquí solo se ramifica el clon de teclas.
+// "Add screen" in the Devices dropdown: creates a new screen for an
+// unassigned device and assigns it in this profile.
+// - HW keypad: free-mode page LOCKED to that device
+//   (`data.lockedByDevice`): no drag or resize, actions only. Its initial
+//   layout (size + keys) 1:1 clones its settings/wizard design
+//   via `keypadPageKeys` (same number of buttons, same position and
+//   size, e.g. 4x5 with wide ones): with an empty map, full grid.
+// - Rest: classic page of its size (deck) or default, then assign.
+// The POST body comes from `buildDeviceScreenPage` (same size as the
+// per-row "+" button reuses); here only the key clone branches.
 const onDeviceAddScreen = async (deviceId: string) => {
   const pid = selectedProfile.value
   if (!pid) return
@@ -2152,10 +2152,10 @@ const onDeviceAddScreen = async (deviceId: string) => {
   if (!device || devStore.assignments.value[deviceId]) return
   await createAndAssignScreen(pid, device as any)
 }
-// Botón "+" por fila (keypad/deck ya asignado): crea OTRA página para ese
-// device (mismo tamaño, nombre único) y la asigna en este perfil vía delta
-// PUT assignments. La anterior sigue disponible en el select; no se toca
-// la lista de devices (sin filas duplicadas).
+// Per-row "+" button (keypad/deck already assigned): creates ANOTHER page for that
+// device (same size, unique name) and assigns it in this profile via delta
+// PUT assignments. The previous one stays available in the select; the
+// device list is not touched (no duplicate rows).
 const onDeviceAddPage = async (deviceId: string) => {
   const pid = selectedProfile.value
   if (!pid) return
@@ -2176,8 +2176,8 @@ const createAndAssignScreen = async (pid: string, device: LogicalDevice) => {
       const size = resolveKeypadSize(device as any)
       const created = await apiPost('/pages', { profile_id: pid, ...payload })
       const cells = size.cols * size.rows
-      // Clon 1:1 del layout del device (posición + tamaño de cada tecla).
-      // Sin mapa grabado: rejilla completa densa como fallback.
+      // 1:1 clone of the device layout (position + size of each key).
+      // No recorded map: dense full grid as fallback.
       const keys = keypadPageKeys(
         (device as any)?.layout_map, size.cols, size.rows,
         (device as any)?.layout_model ?? null,
@@ -2187,11 +2187,11 @@ const createAndAssignScreen = async (pid: string, device: LogicalDevice) => {
       }))
       for (const k of specs) {
         try {
-          // Con geometría: se crea como widget GridStack (x/y/w/h), no como
-          // tecla clásica sin coords (todas colapsaban a 1×1 y se perdían
-          // las anchas del layout del device).
+          // With geometry: created as a GridStack widget (x/y/w/h), not as a
+          // classic key with no coords (all collapsed to 1x1 and lost
+          // the device layout's wide ones).
           await apiPost('/buttons', { page_id: created.id, position: k.position, x: k.x, y: k.y, w: k.w, h: k.h, data: {} })
-        } catch { /* una tecla fallida no tumba la pantalla */ }
+        } catch { /* one failed key does not sink the screen */ }
       }
       await devStore.saveAssignments(pid, { [device.id]: created.id })
       await loadProfile()
@@ -2216,8 +2216,8 @@ const onDevicesChanged = async () => {
   try {
     await refreshDeviceStatus()
   } catch { /* noop */ }
-  // El diálogo de conflicto es autónomo (sondeo 5 s), pero ante un cambio de
-  // dispositivos se re-sondea ya para mostrar/ocultar sin esperar al tick.
+  // The conflict dialog is autonomous (5 s poll), but on a device change it
+  // re-polls right away to show/hide without waiting for the tick.
   try {
     await sdConflictDialog.value?.refresh()
   } catch { /* noop */ }
@@ -2229,8 +2229,8 @@ const onPageBlockedMsg = (e: Event) => {
     bdShowToast(t('bd.blockedNav', { page: page?.name ?? d.pageId, device: 'Stream Deck', reason: d.reason ?? '' }))
   }
 }
-// Errores de ejecución del daemon (vía WS `action.error` o respuesta 200 con
-// success:false): toast visible. Dedupe de la ráfaga directo+eco WS.
+// Daemon run errors (via WS `action.error` or a 200 response with
+// success:false): visible toast. Dedupes the direct+WS-echo burst.
 let lastActionErrorMsg = ''
 let lastActionErrorAt = 0
 const onActionErrorMsg = (e: Event) => {
@@ -2244,8 +2244,8 @@ const onActionErrorMsg = (e: Event) => {
   lastActionErrorAt = now
   bdShowToast(msg)
 }
-// Notificación del sistema con el panel abierto (el SO ya avisó por su
-// cuenta): eco in-app con el mismo dedupe de 2 s que los errores.
+// System notification with the panel open (the OS already warned on its
+// own): in-app echo with the same 2 s dedupe as errors.
 let lastNotificationMsg = ''
 let lastNotificationAt = 0
 const onNotificationMsg = (e: Event) => {
@@ -2261,19 +2261,19 @@ const onNotificationMsg = (e: Event) => {
   bdShowToast(msg)
 }
 
-// Tecla sin asignar en un keypad DEDICADO: toast configurable que abre el
-// asistente de grabación con ese usage preseleccionado. `primary:true`
-// (solo lo traen payloads viejos del helper, que ya no auto-marca) nunca
-// dispara este aviso. Reutiliza el toast existente (su acción hace de
-// "Asignar ahora") y respeta la preferencia
-// `bundeck:keypad-unassigned-toast` (ver KeypadsPane + useKeypads.ts).
-// Sin `primary` se trata como no-primario (comportamiento de siempre).
+// Unassigned key on a DEDICATED keypad: configurable toast opening the
+// recording wizard with that usage preselected. `primary:true`
+// (only carried by old helper payloads, which no longer auto-mark) never
+// triggers this notice. Reuses the existing toast (its action acts as
+// "Assign now") and respects the preference
+// `bundeck:keypad-unassigned-toast` (see KeypadsPane + useKeypads.ts).
+// Without `primary` it counts as non-primary (as always).
 let lastUnassignedAt = 0
 const onInputKeyMsg = (e: Event) => {
   const d = (e as CustomEvent).detail ?? {}
   if (!shouldShowUnassignedToast(d)) return
-  // Preferencia con default OFF (ver loadUnassignedToastPref): respeta lo
-  // ya guardado; quien no la tocó no recibe el aviso.
+  // Preference defaulting OFF (see loadUnassignedToastPref): respects what
+  // is already saved; whoever never touched it gets no notice.
   if (!loadUnassignedToastPref()) return
   const now = Date.now()
   if (now - lastUnassignedAt < 4000) return
@@ -2295,9 +2295,9 @@ const onInputKeyMsg = (e: Event) => {
 
 const onPageDelete = async (page: PageData | null) => {
   if (!page || currentPages.value.length < 2) return
-  // Snapshot desde la API (no solo del estado local): si se borra justo
-  // después de crear teclas y el refetch por WS aún no llegó, el Deshacer
-  // perdería botones.
+  // Snapshot from the API (not just local state): if deleted right
+  // after creating keys and the WS refetch has not arrived yet, Undo would
+  // lose buttons.
   const toSnap = (b: any) => ({
     position: b.position,
     x: b.x ?? null,
@@ -2329,11 +2329,11 @@ const onPageDelete = async (page: PageData | null) => {
     try {
       const restored = await createPage(uniquePageName(snapshot.name), snapshot.isFolder)
       for (const btn of snapshot.buttons) {
-        // apiPost (no fetch crudo): antes se usaba `${API_BASE}/buttons` con el
-        // ComputedRef sin desenvolver → URL "[object Object]/buttons", el POST
-        // fallaba en silencio y el Deshacer restauraba la página VACÍA.
-        // Se conserva también la geometría libre (x/y/w/h): sin ella las
-        // teclas restauradas colapsaban a positions legacy.
+        // apiPost (not raw fetch): before, `${API_BASE}/buttons` was used with an
+        // unwrapped ComputedRef -> "[object Object]/buttons" URL, the POST
+        // failed silently and Undo restored the EMPTY page.
+        // Free geometry (x/y/w/h) is preserved too: without it restored
+        // keys collapsed to legacy positions.
         await apiPost('/buttons', {
           page_id: restored.id,
           position: btn.position,
@@ -2356,10 +2356,10 @@ const onPageDelete = async (page: PageData | null) => {
   })
 }
 
-// Teclas: ejecución con motor de reglas (acciones + reglas + {{vars}})
+// Keys: run with the rules engine (actions + rules + {{vars}})
 const allPositions = () => Array.from({ length: gridCols.value * gridRows.value }, (_, i) => i)
-// Unión local + remota (spinner cruzado entre dispositivos): StageBoard
-// muestra el spinner y bloquea la re-pulsación en ambas.
+// Local + remote union (cross-device spinner): StageBoard
+// shows the spinner and blocks re-pressing on both.
 const busyUnion = computed(() => [...new Set([...executingButtons.value, ...remoteBusyPositions.value])])
 const engine = createKeyEngine({
   getButton,
@@ -2375,8 +2375,8 @@ const engine = createKeyEngine({
     }),
   toast: (msg: string) => bdShowToast(msg),
   noActionsToast: () => bdShowToast(t('bd.noActionsToast')),
-  // Las acciones `local.*` se ejecutan en el cliente: se reportan al daemon
-  // (POST /press-logs, best-effort) para que Registros también las muestre.
+  // `local.*` actions run on the client: reported to the daemon
+  // (POST /press-logs, best-effort) so Logs also shows them.
   reportPress: (info) => {
     void apiPost('/press-logs', {
       buttonId: info.ctx?.buttonId ?? null,
@@ -2399,7 +2399,7 @@ const engine = createKeyEngine({
   pageName: () => currentPage.value?.name ?? '',
   pageId: () => currentPage.value?.id ?? '',
   executing: executingButtons,
-  // Bloqueo cruzado: si otro dispositivo ejecuta la tecla, la local se ignora.
+  // Cross-lock: if another device runs the key, the local one is ignored.
   isExternallyExecuting: (pos: number) => isRemoteBusy(pos),
 })
 const onExecute = (position: number) => {
@@ -2417,14 +2417,14 @@ const onDeleteButton = async (position: number) => {
 }
 const onUpdateField = (key: string, value: any) => {
   buttonConfig.value = { ...buttonConfig.value, [key]: value }
-  // Al elegir la entidad HA (switch, cover, clima…): si los looks son el par
-  // genérico auto-añadido (bombilla, sin personalizar), se cambian solos a
-  // los iconos del dominio. Best-effort: nunca rompe la edición.
+  // When choosing the HA entity (switch, cover, weather...): if the looks are the
+  // auto-added generic pair (light bulb, uncustomized), switch them by themselves to
+  // the domain icons. Best-effort: never breaks editing.
   if (key === 'actions' || key === 'pressActions' || key === 'rules') maybeUpgradeHaLooks()
   bumpConfigVersion()
 }
 
-/** Cambia el par genérico HA (bombilla) a los iconos del dominio elegido. */
+/** Switches the generic HA pair (light bulb) to the chosen domain icons. */
 const maybeUpgradeHaLooks = () => {
   try {
     const cfg: any = buttonConfig.value
@@ -2436,16 +2436,16 @@ const maybeUpgradeHaLooks = () => {
     const upgraded = upgradeHaLooksForEntity(cfg.looks, ha?.parameters?.entityId, t)
     if (!upgraded) return
     buttonConfig.value = { ...cfg, looks: upgraded }
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
 }
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
 }
 /**
- * Probar UNA fila del inspector (gesto explícito: se ejecuta aunque la fila
- * esté apagada; el on/off solo afecta a la pulsación real). Resuelve la
- * acción en el borrador actual (pressTab o regla `r{i}.then|else`).
+ * Test ONE inspector row (explicit gesture: runs even if the row
+ * is off; on/off only affects real presses). Resolves the
+ * action in the current draft (pressTab or `r{i}.then|else` rule).
  */
 const onTestAction = async (kind: string, index: number) => {
   if (selectedButton.value === null) return
@@ -2476,14 +2476,14 @@ const onTestAction = async (kind: string, index: number) => {
     bdShowToast(`${t('bd.testAction')}: ${String((e as Error)?.message ?? e)}`)
   }
 }
-/** Mantenimiento: desactiva la tecla sin borrarla (dry-run reversible). */
+/** Maintenance: disables the key without deleting it (reversible dry-run). */
 const onToggleDisabled = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return
   onUpdateField('disabled', !isButtonDisabled(buttonConfig.value))
   await saveButtonConfig()
 }
 
-// ---- Historial + portapapeles de teclas (deshacer/rehacer/copiar/pegar/duplicar) ----
+// ---- Key history + clipboard (undo/redo/copy/paste/duplicate) ----
 const keyHistory = new ButtonHistory()
 const historyEpoch = ref(0)
 const keyCanUndo = computed(() => (historyEpoch.value, keyHistory.canUndo()))
@@ -2491,12 +2491,12 @@ const keyCanRedo = computed(() => (historyEpoch.value, keyHistory.canRedo()))
 const refreshHistoryFlags = () => {
   historyEpoch.value++
 }
-// Punto limpio al cambiar de tecla o de página: el draft recién cargado.
+// Clean point when changing key or page: the just-loaded draft.
 watch([selectedButton, currentPage], () => {
   keyHistory.reset(buttonConfig.value)
   refreshHistoryFlags()
 })
-// Cada edición confirmada (bumpConfigVersion) empuja un snapshot.
+// Each confirmed edit (bumpConfigVersion) pushes a snapshot.
 watch(buttonConfigVersion, () => {
   keyHistory.push(buttonConfig.value)
   refreshHistoryFlags()
@@ -2544,8 +2544,8 @@ const onPasteKey = async () => {
   refreshHistoryFlags()
   await saveButtonConfig()
   bdShowToast(t('bd.keyPasted'), async () => {
-    // El pegado sobre un hueco vacío creó el botón: restaurar el borrador
-    // vacío lo borra (saveButtonConfig elimina sin contenido).
+    // Pasting over an empty slot created the button: restoring the
+    // empty draft deletes it (saveButtonConfig deletes with no content).
     buttonConfig.value = snapshot
     keyHistory.push(buttonConfig.value)
     refreshHistoryFlags()
@@ -2565,7 +2565,7 @@ const onDuplicateKey = async () => {
   }
   await duplicateDataToFreeSlot(source)
 }
-/** Duplicar la tecla del menú contextual (clic derecho): misma vía que Ctrl+D. */
+/** Duplicate the context-menu key (right click): same path as Ctrl+D. */
 const onDuplicateKeyAt = async (position: number) => {
   if (mode.value !== 'edit') {
     bdShowToast(t('bd.switchToEdit'))
@@ -2574,8 +2574,8 @@ const onDuplicateKeyAt = async (position: number) => {
   if (!currentPage.value) return
   const target = getButton(position)
   if (!target) return
-  // La tecla seleccionada aporta el borrador (con ediciones sin guardar,
-  // igual que Ctrl+D); el resto copia su `data` guardado.
+  // The selected key provides the draft (with unsaved edits,
+  // like Ctrl+D); the rest copy their saved `data`.
   const source = position === selectedButton.value
     ? cloneButtonData(buttonConfig.value)
     : cloneButtonData(target.data)
@@ -2585,7 +2585,7 @@ const onDuplicateKeyAt = async (position: number) => {
   }
   await duplicateDataToFreeSlot(source)
 }
-/** Núcleo compartido Ctrl+D / menú contextual: primera celda libre + toast con deshacer. */
+/** Shared Ctrl+D / context-menu core: first free cell + toast with undo. */
 const duplicateDataToFreeSlot = async (source: any) => {
   if (!currentPage.value) return
   const total = Math.max(1, (gridCols.value || 0) * (gridRows.value || 0))
@@ -2612,13 +2612,13 @@ const duplicateDataToFreeSlot = async (source: any) => {
         await apiRequest(`/buttons/${created.id}`, { method: 'DELETE', body: JSON.stringify({}) })
         const idx = currentButtons.value.findIndex((b) => b.id === created.id)
         if (idx > -1) currentButtons.value.splice(idx, 1)
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     })
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
   }
 }
-/** Arrastre de .streamDeckProfile sobre la app: suelta para importar (perfil nuevo). */
+/** Drag of .streamDeckProfile over the app: drop to import (new profile). */
 const sdDropActive = ref(false)
 let sdDropDepth = 0
 const onSdDragEnter = (e: DragEvent) => {
@@ -2653,7 +2653,7 @@ const onSdDrop = async (e: DragEvent) => {
   }
   await loadProfiles().catch(() => {})
 }
-/** Atajos de edición (solo fuera de campos de texto): Ctrl+Z/Y/C/V/D. */
+/** Editing shortcuts (outside text fields only): Ctrl+Z/Y/C/V/D. */
 const onEditKeys = (e: KeyboardEvent): boolean => {
   if (mode.value !== 'edit' || !e.ctrlKey || e.metaKey || e.altKey) return false
   const el = e.target as HTMLElement | null
@@ -2690,9 +2690,9 @@ const onEditKeys = (e: KeyboardEvent): boolean => {
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return
   const snapshot = JSON.parse(JSON.stringify(buttonConfig.value))
-  // setActionsForKind vacía también el espejo `pressActions.click`: sin eso,
-  // el espejo rancio resucitaba las acciones al guardar y la tecla no se
-  // vaciaba (mismo mecanismo que el fallo al añadir la 2ª acción).
+  // setActionsForKind also empties the `pressActions.click` mirror: without that,
+  // the stale mirror resurrected the actions on save and the key did not
+  // empty (same mechanism as the failure when adding the 2nd action).
   buttonConfig.value = setActionsForKind({
     ...buttonConfig.value,
     label: '',
@@ -2706,9 +2706,9 @@ const onClearKey = async () => {
     looks: [],
     stateVar: ''
   }, 'click', [])
-  // Guardado inmediato: sin esto el vaciado dependía del autoguardado
-  // (800 ms) y dos mutaciones seguidas podían cancelar el timeout y dejar
-  // isSaving colgado — la tecla parecía "pillada" sin vaciarse.
+  // Immediate save: without this, emptying depended on autosave
+  // (800 ms) and two mutations in a row could cancel the timeout and leave
+  // isSaving hanging - the key looked "stuck" without emptying.
   await saveButtonConfig()
   bdShowToast(t('bd.keyCleared'), async () => {
     buttonConfig.value = { ...snapshot }
@@ -2716,7 +2716,7 @@ const onClearKey = async () => {
   })
 }
 
-// Acciones: biblioteca → tecla
+// Actions: library -> key
 const ensureEditableTarget = (): boolean => {
   if (mode.value !== 'edit') {
     bdShowToast(t('bd.switchToEdit'))
@@ -2728,30 +2728,30 @@ const ensureEditableTarget = (): boolean => {
   }
   return true
 }
-/** Nombre legible de un control (para el diálogo de reemplazo). */
+/** Readable name of a control (for the replacement dialog). */
 const controlLabelOf = (type: string): string => {
   const ad = findActionAdata(plugins.value as any, type)
   return (typeof ad?.name === 'string' && ad.name) || type
 }
 /**
- * Guarda de superficie: la tecla muestra UN solo control interactivo.
- * - Otro control de DISTINTO widget → pide reemplazarlo (lo quita del borrador).
- * - El mismo control o la misma familia (p. ej. dos `tuya.device` con
- *   distinto deviceId, o Tuya + HA que comparten widget `smart-home`) →
- *   se permite apilar: el primero se representa y TODOS se ejecutan al pulsar.
- *   Así un botón puede controlar varias luces a la vez.
- * Además, un control añadido en modo Fija avisa de que solo se representa
- * en modo Libre (se añade igual: en Fija la tecla se ve normal).
- * Devuelve false solo si el usuario cancela el reemplazo.
- * `kind` distinto de click no compite por la superficie (solo se ejecuta).
+ * Surface guard: the key shows ONE single interactive control.
+ * - Another control from a DIFFERENT widget -> ask to replace it (remove it from the draft).
+ * - The same control or same family (e.g. two `tuya.device` with
+ *   different deviceId, or Tuya + HA sharing the `smart-home` widget) ->
+ *   stacking allowed: the first is represented and ALL run on press.
+ *   So one button can control several lights at once.
+ * Also, a control added in Fixed mode warns it is only represented
+ * in Free mode (still added: in Fixed the key looks normal).
+ * Returns false only if the user cancels the replacement.
+ * A `kind` other than click does not compete for the surface (run only).
  */
 const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promise<boolean> => {
   if (actionTypeSurfaceKind(plugins.value as any, type) !== 'control') return true
   if (kind !== 'click') return true
-  // Lista efectiva de clic (no `actions[]` en bruto): tras el primer guardado
-  // `actions[]` y `pressActions.click` son espejos y solo esta lectura los
-  // unifica. El borrador se reescribe con setActionsForKind para que el
-  // espejo no resucite el control eliminado (ver nota en addAction).
+  // Effective click list (not raw `actions[]`): after the first save
+  // `actions[]` and `pressActions.click` are mirrors and only this reading
+  // unifies them. The draft is rewritten with setActionsForKind so the
+  // mirror does not resurrect the removed control (see note in addAction).
   const draft = getActionsForKind(buttonConfig.value, 'click')
   const existing = findControlAction(draft)
   if (!existing) {
@@ -2765,7 +2765,7 @@ const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promi
     const prevComp = controlComponentOf(existing.type)
     const nextComp = controlComponentOf(type)
     if (prevComp && prevComp === nextComp) return true
-  } catch { /* ante la duda se pide reemplazar */ }
+  } catch { /* when in doubt, ask to replace */ }
   const ok = await askConfirm(
     t('bd.controlReplaceTitle'),
     t('bd.controlReplaceMsg', { old: controlLabelOf(existing.type), new: controlLabelOf(type) }),
@@ -2780,9 +2780,9 @@ const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promi
   bumpConfigVersion()
   return true
 }
-/** Hereda etiqueta e icono de la acción cuando la tecla queda con esa como
- *  ÚNICA acción directa y no tenía texto/visual propios (ver
- *  useActionDefaults). Genérico: sale del manifiesto vía plugins + locale. */
+/** Inherits label and icon from the action when the key ends up with it as
+ *  ONLY direct action and had no own text/visual (see
+ *  useActionDefaults). Generic: comes from the manifest via plugins + locale. */
 const inheritSingleActionDefaults = (type: string) => {
   const next = applySingleActionDefaults(buttonConfig.value, {
     type,
@@ -2795,7 +2795,7 @@ const inheritSingleActionDefaults = (type: string) => {
     bumpConfigVersion()
   }
 }
-/** Añade una acción a la lista del tipo de pulsación indicado. */
+/** Adds an action to the indicated press type's list. */
 const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> => {
   if (kind === 'click') return addActionGuarded(type)
   const priorActions = countPressActions(buttonConfig.value)
@@ -2812,14 +2812,14 @@ const addActionToKind = async (type: string, kind: PressKind): Promise<boolean> 
   await afterActionAdded(type, priorActions, (created as any)?.parameters)
   return true
 }
-/** Añade una acción al borrador con guarda de superficie y guardado inmediato. */
+/** Adds an action to the draft with surface guard and immediate save. */
 const addActionGuarded = async (type: string): Promise<boolean> => {
   const priorActions = countPressActions(buttonConfig.value)
   if (!(await ensureControlSlot(type))) return false
   addAction(type)
   inheritSingleActionDefaults(type)
-  // Guardado inmediato: sin esto la tecla vacía depende del autoguardado
-  // (800 ms) y el usuario no ve nada al pulsar.
+  // Immediate save: without this the empty key depends on autosave
+  // (800 ms) and the user sees nothing on press.
   await saveButtonConfig()
   const createdList = (buttonConfig.value as any)?.actions
   const createdParams = Array.isArray(createdList) && createdList.length
@@ -2828,11 +2828,11 @@ const addActionGuarded = async (type: string): Promise<boolean> => {
   await afterActionAdded(type, priorActions, createdParams)
   return true
 }
-/** En modo libre, pulsar una acción de la biblioteca sin tecla seleccionada
- *  crea una tecla nueva con esa acción (no hay "huecos" seleccionables como
- *  en Fija: antes solo salía el toast "selecciona tecla"). En Fija o con
- *  selección válida devuelve false para seguir el flujo normal.
- *  `createFreeKey` ya deja la tecla creada y seleccionada. */
+/** In free mode, pressing a library action with no key selected
+ *  creates a new key with that action (no selectable "free slots" as
+ *  in Fixed: before, only the "select a key" toast appeared). In Fixed or with
+ *  valid selection returns false to follow the normal flow.
+ *  `createFreeKey` already leaves the key created and selected. */
 const ensureFreeKeyForAction = async (type: string): Promise<boolean> => {
   if (mode.value !== 'edit') return false
   if (pageLayoutMode.value !== 'gridstack') return false
@@ -2845,8 +2845,8 @@ const ensureFreeKeyForAction = async (type: string): Promise<boolean> => {
   return true
 }
 const onActionPick = async (type: string) => {
-  // Modo libre: pulsar una acción sin tecla seleccionada crea una tecla
-  // nueva con esa acción (no hay "huecos" que seleccionar como en Fija).
+  // Free mode: pressing an action with no key selected creates a key
+  // new with that action (no "free slots" to select as in Fixed).
   if (await ensureFreeKeyForAction(type)) return
   if (!ensureEditableTarget()) return
   try {
@@ -2865,8 +2865,8 @@ const onActionDrop = async (position: number, type: string) => {
   }
 }
 const onActionDropSelected = async (type: string, kind?: PressKind) => {
-  // Igual que pulsar en la biblioteca: en libre sin selección se crea tecla.
-  // Solo para el clic principal; double/triple/long/reglas necesitan destino.
+  // Same as pressing in the library: in free mode with no selection a key is created.
+  // Main click only; double/triple/long/rules need a target.
   if ((kind ?? 'click') === 'click' && await ensureFreeKeyForAction(type)) return
   if (!ensureEditableTarget()) return
   try {
@@ -2880,7 +2880,7 @@ const focusLibrary = () => {
   nextTick(() => actionsPanel.value?.focusSearch())
 }
 
-// ---- Exportar / importar teclas (JSON como datos, nunca código) ----
+// ---- Export / import keys (JSON as data, never code) ----
 const ioMode = ref<'export' | 'import'>('export')
 const ioExportText = ref('')
 const ioExportIntro = ref('')
@@ -2892,9 +2892,9 @@ const ioParseErrorKey = ref('')
 const ioBusy = ref(false)
 
 const apiBase = API_BASE
-// Ningún fetch cuelga para siempre: sin timeout, un daemon ocupado dejaba
-// pageBusy activo y toda la UI "pillada" (failed to fetch al abortar el navegador).
-// Por el túnel (internet) las respuestas pesadas superan 15 s: presupuesto mayor.
+// No fetch hangs forever: without a timeout, a busy daemon left
+// pageBusy active and the whole UI "stuck" (failed to fetch when the browser aborted).
+// Through the tunnel (internet) heavy responses exceed 15 s: bigger budget.
 const FETCH_TIMEOUT_MS = getTunnelToken() ? 45000 : 15000
 const apiGet = async (path: string) => {
   const res = await fetch(`${apiBase.value}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
@@ -2935,10 +2935,10 @@ const apiPut = async (path: string, body: any) => {
   }
   return res.json().catch(() => ({}))
 }
-/** Modo de layout por página: 'classic' (rejilla fija) o 'gridstack' (redimensionable). */
+/** Per-page layout mode: 'classic' (fixed grid) or 'gridstack' (resizable). */
 const parsePageData = (d: any): Record<string, any> => {
   let cur: any = d
-  // Tolera doble/triple codificación histórica (ver db.normalizeJsonData).
+  // Tolerates historical double/triple encoding (see db.normalizeJsonData).
   for (let i = 0; i < 5 && typeof cur === 'string'; i++) {
     const t = cur.trim()
     if (!t) return {}
@@ -2946,8 +2946,8 @@ const parsePageData = (d: any): Record<string, any> => {
   }
   return cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : {}
 }
-/** Override optimista: la UI cambia al instante al pulsar Fija/Libre,
- *  aunque el PUT al daemon tarde o falle (entonces se revierte). */
+/** Optimistic override: the UI changes instantly when pressing Fixed/Free,
+ *  even if the PUT to the daemon is slow or fails (then it reverts). */
 const layoutModeOverride = ref<Record<string, 'classic' | 'gridstack'>>({})
 const pageLayoutMode = computed<'classic' | 'gridstack'>(() => {
   const pid = (currentPage.value as any)?.id
@@ -2957,13 +2957,13 @@ const pageLayoutMode = computed<'classic' | 'gridstack'>(() => {
 })
 const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
   if (!currentPage.value || pageLayoutMode.value === mode) return
-  // Página bloqueada por hardware: la disposición la manda el diseño de sus
-  // ajustes, no se puede pasar a fija (el aviso visible está en el panel).
+  // Page locked by hardware: the layout is dictated by its settings design,
+  // it cannot switch to fixed (the visible warning is in the panel).
   if (pageLockedBy((currentPage.value as any)?.data)) {
     bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
   }
-  // Pasar a libre una página asignada a un deck pide confirmación y la desasigna.
+  // Switching an assigned page to free asks for confirmation and unassigns it.
   if (mode === 'gridstack') {
     const hw = decksOfCurrentChain.value.filter((d) =>
       (devStore.assignments.value[d.id] === (currentPage.value as any).id)
@@ -2998,27 +2998,27 @@ const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
   try {
     const data = { ...parsePageData((currentPage.value as any)?.data), layoutMode: mode }
     await updatePage(pid, { data } as any)
-    // Sincronizado: soltar el override para que mande el servidor.
+    // Synced: release the override so the server rules.
     if (layoutModeOverride.value[pid] === mode) delete layoutModeOverride.value[pid]
   } catch (e) {
     if (layoutModeOverride.value[pid] === mode) layoutModeOverride.value[pid] = prev
     bdShowToast(String((e as Error)?.message ?? e))
   }
 }
-/** Cambio de filas/columnas con guarda: si un deck muestra esta página y el
- *  nuevo tamaño no le cabe, pide confirmación y la desasigna. */
+/** Row/column change with guard: if a deck shows this page and the
+ *  new size does not fit, ask for confirmation and unassign it. */
 const onGridSizeChange = async (dx: number, dy: number) => {
-  // Página bloqueada por hardware: el tamaño lo manda el diseño de sus
-  // ajustes, no se redimensiona (el aviso visible está en el panel).
+  // Page locked by hardware: the size is dictated by its settings design,
+  // it is not resized (the visible warning is in the panel).
   if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) {
     bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
   }
   const nextCols = gridCols.value + dx
   const nextRows = gridRows.value + dy
-  // Guarda de contenido (los steppers ya la aplican en la UI): reducir no
-  // puede dejar teclas fuera del grid. En libre el stepper antes no hacía
-  // nada visible (GridStack manda) y la config quedaba inconsistente.
+  // Content guard (the steppers already apply it in the UI): shrinking must not
+  // leave keys outside the grid. In free mode the stepper before did
+  // nothing visible (GridStack rules) and the config stayed inconsistent.
   if ((dx < 0 || dy < 0) && currentPage.value) {
     const positions = (currentButtons.value ?? []).map((b: any) => b.position)
     const fits = gridResizeFits(
@@ -3069,24 +3069,24 @@ const onGridSizeChange = async (dx: number, dy: number) => {
     }
   }
 }
-/** Persistir geometría GridStack al mover/redimensionar (misma tecla, mismos drawers).
- *  Los PUT van en paralelo y el estado local se fusiona con las filas que
- *  devuelve el daemon: antes eran N PUTs en serie + un GET completo, y en
- *  modo libre con varias teclas la UI se quedaba "pillada".
- *  La geometría se acota a la cuadrícula configurada: un resize salvaje
- *  (p. ej. h=25) ya no puede estirar la placa con el stepper sin tocar.
- *  Los ids que ya no existen en la BD (nodos fantasma de GridStack tras
- *  duplicados/optimistas, ecos tardíos tras borrar) se ignoran en vez de
- *  acribillar al daemon con PUTs que solo devuelven 404. */
+/** Persist GridStack geometry on move/resize (same keys, same drawers).
+ *  PUTs go in parallel and local state merges with the rows the
+ *  daemon returns: before it was N serial PUTs + a full GET, and in
+ *  free mode with several keys the UI got "stuck".
+ *  Geometry is clamped to the configured grid: a wild resize
+ *  (e.g. h=25) can no longer stretch the board with the stepper untouched.
+ *  Ids that no longer exist in the DB (GridStack ghost nodes after
+ *  duplicates/optimistic writes, late echoes after deletion) are ignored instead of
+ *  peppering the daemon with PUTs that only return 404. */
 const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number; w: number; h: number }>) => {
-  // Página bloqueada por hardware: GridStack ya va en estático, pero si llega
-  // un eco tardío no se persiste nada (el layout lo mandan sus ajustes).
+  // Page locked by hardware: GridStack already runs static, but if a
+  // late echo arrives nothing is persisted (the layout is dictated by its settings).
   if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) return
   const known = new Set((currentButtons.value ?? []).map((b: any) => b?.id).filter((id) => typeof id === 'string'))
   const targets = (items ?? []).filter((it) => it?.id && known.has(String(it.id)))
   if (!targets.length) {
-    // Nada que persistir (todo fantasma): reconciliar con la BD en segundo
-    // plano para expulsar los nodos duplicados del grid.
+    // Nothing to persist (all ghosts): reconcile with the DB in the background
+    // to expel the duplicated grid nodes.
     if ((items ?? []).some((it) => it?.id && !known.has(String(it.id)))) {
       loadProfile().catch(() => {})
     }
@@ -3099,12 +3099,12 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
       const w = Math.min(cols, Math.max(1, Math.round(Number(it.w) || 1)))
       const h0 = Math.max(1, Math.round(Number(it.h) || 1))
       const x = Math.min(Math.max(0, Math.floor(Number(it.x) || 0)), Math.max(0, cols - w))
-      // Dentro de la cuadrícula: y ≤ rows-1 y h sin desbordar (el desborde
-      // histórico previo se conserva hasta que el usuario lo mueva).
+      // Inside the grid: y <= rows-1 and h not overflowing (the historical
+      // overflow is kept until the user moves it).
       const y = Math.min(Math.max(0, Math.floor(Number(it.y) || 0)), Math.max(0, rows - 1))
       const h = Math.min(h0, Math.max(1, rows - y))
       return apiPut(`/buttons/${encodeURIComponent(it.id)}`, { x, y, w, h }).catch((e) => {
-        // La tecla pudo borrarse entre el drag y el PUT: no tumbar el resto.
+        // The key may have been deleted between drag and PUT: do not sink the rest.
         if (/404|no encontrado/i.test(String((e as Error)?.message ?? e))) return null
         throw e
       })
@@ -3118,20 +3118,20 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
     }
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
-    // Reconciliar en segundo plano sin bloquear: la BD manda.
+    // Reconcile in the background without blocking: the DB rules.
     loadProfile().catch(() => {})
   }
 }
 
-/** Crear tecla libre. Una petición acotada + finally evita dejar Añadir
- *  deshabilitado indefinidamente si el daemon no responde. */
+/** Create a free key. A bounded request + finally avoids leaving Add
+ *  disabled indefinitely if the daemon does not respond. */
 const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string } = {}) => {
   if (!currentPage.value || pageBusy.value) {
     if (pageBusy.value) bdShowToast(t('bd.pageBusyRetry'))
     return
   }
-  // Página bloqueada por hardware: no se crean teclas nuevas (el layout lo
-  // manda el diseño de sus ajustes); las acciones se asignan a las que hay.
+  // Page locked by hardware: no new keys are created (the layout is
+  // dictated by its settings design); actions go to the existing ones.
   if (pageLockedBy((currentPage.value as any)?.data)) {
     bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
@@ -3141,11 +3141,11 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
     const cols = Math.max(1, gridCols.value)
     const rows = Math.max(1, gridRows.value)
     const buttons = (currentButtons.value ?? []) as any[]
-    // Un drop en una celda libre conserva el punto donde se soltó. Si está
-    // ocupada (o no hay coordenadas), usar el mismo primer hueco que Añadir.
-    // El drop se acota a la cuadrícula visible: antes una suelta debajo de la
-    // placa persistía y enormes (p. ej. y=50) y el grid crecía a decenas de
-    // filas con el stepper marcando 3.
+    // A drop on a free cell keeps the point where it was dropped. If it is
+    // occupied (or there are no coordinates), use the same first free slot as Add.
+    // The drop is clamped to the visible grid: before, a drop below the
+    // board persisted huge (e.g. y=50) and the grid grew to dozens of
+    // rows with the stepper showing 3.
     const drop = opts.x !== undefined && opts.y !== undefined
       ? clampDropCell(opts.x, opts.y, cols, rows)
       : { x: -1, y: -1 }
@@ -3170,14 +3170,14 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
       )
       spot = { x: wantedX, y: wantedY, position: taken.has(cell) ? maxPosition + 1 : cell }
     } else {
-      // planFreeCell solo mira ocupación geométrica: `position` puede quedar
-      // stale al mover widgets en modo libre, pero su valor devuelto es único.
+      // planFreeCell only looks at geometric occupancy: `position` can go
+      // stale when moving widgets in free mode, but its returned value is unique.
       spot = planFreeCell(buttons, cols, rows)
     }
     if (!spot) throw new Error(t('bd.gsNoRoom'))
-    // Tecla creada con acción (drop en vacío / pulsar sin selección): hereda
-    // etiqueta e icono de esa acción; `ensureDefaultIcon` solo rellena el
-    // Zap cuando la acción no declara icono válido.
+    // Key created with an action (drop on empty / press with no selection): inherits
+    // label and icon from that action; `ensureDefaultIcon` only fills the
+    // Zap when the action declares no valid icon.
     const data = ensureDefaultIcon(opts.actionType
       ? applySingleActionDefaults({ actions: [createAction(opts.actionType)] }, {
         type: opts.actionType,
@@ -3195,13 +3195,13 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
       h: 1,
       data,
     }, 15000)
-    // POST devuelve la fila creada; no hace falta un segundo GET que también
-    // podría quedarse pendiente y mantener bloqueado el control.
-    // Upsert (no push ciego): el eco `button.created` del WS puede llegar
-    // ANTES de que responda el POST y ya habría añadido la tecla → el push
-    // duplicaba el id, GridStack veía dos nodos con el mismo gs-id,
-    // recolocaba uno (p. ej. y=1) y emitía un fantasma `<id>_1` cuyos PUTs
-    // devolvían 500 "Botón no encontrado".
+    // POST returns the created row; no second GET needed that could also
+    // stay pending and keep the control blocked.
+    // Upsert (not a blind push): the WS `button.created` echo can arrive
+    // BEFORE the POST responds and already added the key -> the push
+    // duplicated the id, GridStack saw two nodes with the same gs-id,
+    // relocated one (e.g. y=1) and emitted a ghost `<id>_1` whose PUTs
+    // returned 500 "Botón no encontrado".
     if (created && typeof created.id === 'string') {
       const idx = currentButtons.value.findIndex((b: any) => b?.id === created.id)
       if (idx > -1) currentButtons.value[idx] = created
@@ -3215,9 +3215,9 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
     pageBusy.value = false
   }
 }
-/** Añadir tecla vacía en el primer hueco libre. */
+/** Add an empty key in the first free slot. */
 const onGsAdd = async () => createFreeKey()
-/** Soltar acción en espacio vacío del grid crea y configura la tecla en un POST. */
+/** Dropping an action on empty grid space creates and configures the key in one POST. */
 const onGsActionDrop = async (x: number, y: number, type: string) => {
   if (mode.value !== 'edit' || pageLayoutMode.value !== 'gridstack') return
   await createFreeKey({ x, y, actionType: type })
@@ -3386,22 +3386,22 @@ const openImport = (position?: number) => {
   ioDialog.value?.show()
 }
 
-// Registros de pulsación: el StageBoard emite la posición; aquí se resuelve
-// el buttonId y se abre el diálogo (que pide GET /buttons/:id/logs).
+// Press logs: StageBoard emits the position; here the
+// buttonId resolves and the dialog opens (which requests GET /buttons/:id/logs).
 const onButtonLogs = (position: number) => {
   const btn = getButton(position)
   if (!btn) return
-  // getButtonData es un computed en useStreamDeck: el data plano sale del botón.
+  // getButtonData is a computed in useStreamDeck: plain data comes from the button.
   const data = (btn as any)?.data ?? null
   const label = String(data?.label ?? data?.textTop ?? data?.textBottom ?? '')
   void pressLogsDialog.value?.show({ buttonId: btn.id, buttonLabel: label || null })
 }
-// «Ver registros» del inspector: la tecla en edición.
+// «Ver registros» in the inspector: the key being edited.
 const onKeyViewLogs = () => {
   if (selectedButton.value === null || selectedButton.value === undefined) return
   onButtonLogs(selectedButton.value)
 }
-// Contextmenu sobre una acción del inspector: filtra por botón + tipo.
+// Context menu on an inspector action: filters by button + type.
 const onKeyActionLogs = (p: { kind: string; index: number; actionType: string }) => {
   const pos = selectedButton.value
   const btn = pos !== null && pos !== undefined ? getButton(pos) : undefined
@@ -3410,22 +3410,22 @@ const onKeyActionLogs = (p: { kind: string; index: number; actionType: string })
     actionType: p?.actionType || null,
   })
 }
-// Contextmenu en la biblioteca: solo tipo de acción (columna botón visible).
+// Context menu in the library: action type only (button column visible).
 const onActionTypeLogs = (p: { actionType: string }) => {
   if (!p?.actionType) return
   void pressLogsDialog.value?.show({ actionType: p.actionType })
 }
-// Drawer de ajustes pedido por un widget (NeedsConfig →
-// `bundeck:open-action-settings`): equivale a clicar la tecla (selección) y
-// asegura el drawer derecho abierto. En kiosco no hay drawer: no se cancela
-// el evento y el widget queda como no-gestionado.
+// Settings drawer requested by a widget (NeedsConfig ->
+// `bundeck:open-action-settings`): equals clicking the key (selection) and
+// ensures the right drawer is open. In kiosk there is no drawer: the event is not cancelled
+// and the widget counts as unhandled.
 const onOpenActionSettings = (e: Event) => {
   if (kiosk.value) return
   const pos = Number((e as CustomEvent<{ position?: unknown }>)?.detail?.position)
   try {
     e.preventDefault()
   } catch {
-    /* evento no cancelable: igual se intenta abrir el drawer */
+    /* uncancellable event: still try to open the drawer */
   }
   if (Number.isInteger(pos) && pos >= 0) {
     void selectButton(pos).catch(() => {})
@@ -3472,8 +3472,8 @@ const onIoCopy = async () => {
   }
 }
 
-// Copiar el código de escape al relay (pantalla "Sin permiso" con
-// ?relayFallback=): el código queda seleccionado a mano si no hay clipboard.
+// Copy the escape code to the relay ("Sin permiso" screen with
+// ?relayFallback=): the code stays manually selected if there is no clipboard.
 const relayFallbackCopied = ref(false)
 const copyRelayFallback = async () => {
   const code = String(lanRelayFallback.value ?? '').trim()
@@ -3543,7 +3543,7 @@ const onIoConfirm = async () => {
   ioBusy.value = true
   try {
     const profileId = selectedProfile.value
-    // Variables que usa (se crean las que falten; el deshacer las quita).
+    // Variables it uses (missing ones are created; undo removes them).
     const addedVars: string[] = []
     for (const v of doc.vars ?? []) {
       if (!getVar(v.n) && importVar(v)) addedVars.push(v.n)
@@ -3614,7 +3614,7 @@ const onIoConfirm = async () => {
   }
 }
 
-// Plugins: ciclo de vida real contra el daemon
+// Plugins: real lifecycle against the daemon
 const onTogglePlugin = async (pluginId: string, on: boolean) => {
   pluginBusyId.value = pluginId
   try {
@@ -3625,9 +3625,9 @@ const onTogglePlugin = async (pluginId: string, on: boolean) => {
     pluginBusyId.value = null
   }
 }
-/** Activar en 1 clic desde la biblioteca (drawer o Ctrl+K): el plugin
- *  desactivado ya se lista atenuado para descubribilidad; el 1er clic lo
- *  activa, el 2º ya añade la acción. */
+/** One-click enable from the library (drawer or Ctrl+K): the disabled
+ *  plugin already lists dimmed for discoverability; the 1st click
+ *  enables it, the 2nd adds the action. */
 const onEnablePlugin = async (pluginId: string) => {
   pluginBusyId.value = pluginId
   try {
@@ -3718,7 +3718,7 @@ const onReloadPlugin = async (pluginId: string) => {
   }
 }
 
-// ---- Servidor MCP propio (URL + tokens) ----
+// ---- Own MCP server (URL + tokens) ----
 const mcpServerUrl = computed(() => `${API_BASE.value}/mcp`)
 const mcpNewSecret = ref<string | null>(null)
 const onCreateMcpToken = async (name: string, scopes: string[]) => {
@@ -3746,11 +3746,11 @@ const onRevokeMcpToken = async (id: string) => {
   }
 }
 
-// Estado del StreamDeck físico (selector + repintado viven en Ajustes → Dispositivo)
+// Physical StreamDeck state (selector + repaint live in Settings -> Device)
 const deviceConnected = ref(false)
-// Diálogo de conflicto con la app oficial: se sondea solo y se muestra en
-// cuanto el daemon ve el proceso (o el HID ocupado); aquí se guarda la ref
-// para re-sondear tras montar y ante `bundeck:devices-changed`.
+// Conflict dialog with the official app: polls itself and shows as
+// soon as the daemon sees the process (or the busy HID); here the ref is kept
+// to re-poll after mount and on `bundeck:devices-changed`.
 const sdConflictDialog = ref<{ refresh: () => Promise<void> } | null>(null)
 const refreshDeviceStatus = async () => {
   try {
@@ -3769,16 +3769,16 @@ const onSdDisconnected = async () => {
   await refreshDeviceStatus()
 }
 
-// Deshacer del toast
+// Toast undo
 const doUndo = async () => {
   const undo = bdToast.value?.undo
   bdHideToast()
   if (undo) await undo()
 }
 
-// Updater: en producción el dueño es el launcher (UPDATE_SYSTEM.md);
-// aquí solo se consulta la versión instalada y, bajo Electrobun dev,
-// el modal legacy (el daemon devuelve 501 en version/check y update).
+// Updater: in production the owner is the launcher (UPDATE_SYSTEM.md);
+// here only the installed version is queried and, under Electrobun dev,
+// the legacy modal (the daemon returns 501 on version/check and update).
 const hasElectrobunUpdater = typeof window !== 'undefined' && !!(window as any).electrobun
 const currentVersion = ref('')
 const latestVersion = ref('')
@@ -3827,13 +3827,13 @@ const startUpdate = async () => {
 
 import { useUpdateState, RING_C, ringOffset } from '../../composables/useUpdateState'
 
-// Insignia de actualización en la nav superior. Política: la descarga queda
-// staged y SOLO se aplica al reiniciar la app o cuando el usuario la fuerza
-// (Actualizaciones → Reiniciar para actualizar); nunca auto-aplica. El badge
-// abre el diálogo del sistema. Avisa de dos cosas: staged pendiente de
-// reinicio (update/status, sondeo 60 s) y versión nueva detectada
-// (update/check, sondeo 30 min + lo que detecte el diálogo). Estado
-// compartido con SystemUpdateDialog (persiste en localStorage).
+// Update badge in the top nav. Policy: the download stays
+// staged and is ONLY applied on app restart or when the user forces it
+// (Updates -> Restart to update); never auto-applies. The badge
+// opens the system dialog. It warns about two things: staged pending
+// restart (update/status, 60 s poll) and a detected new version
+// (update/check, 30 min poll + whatever the dialog detects). State
+// shared with SystemUpdateDialog (persisted in localStorage).
 const {
   availableVersion: sharedAvailableVersion,
   downloading: sharedDownloading,
@@ -3857,8 +3857,8 @@ const updateBadgeTitle = computed(() => {
     : t('bd.sysUpdateAvailable', { v: `v${updateAvailableVersion.value ?? ''}` })
 })
 const updateBadgeTimer = ref<ReturnType<typeof setInterval> | null>(null)
-// Sondeo rápido mientras descarga (2 s) para que el % del badge se mueva;
-// en reposo el sondeo de 60 s basta.
+// Fast poll while downloading (2 s) so the badge % moves;
+// at rest the 60 s poll suffices.
 const downloadPollTimer = ref<ReturnType<typeof setInterval> | null>(null)
 const armDownloadPolling = (active: boolean) => {
   if (active && !downloadPollTimer.value) {
@@ -3880,11 +3880,11 @@ const refreshUpdateBadge = async () => {
     updateDownloading.value = sharedDownloading.value
     updateDownloadPct.value = sharedDownloadPct.value
     armDownloadPolling(sharedDownloading.value)
-  } catch { /* sin daemon: sin insignia */ }
+  } catch { /* no daemon: no badge */ }
 }
-// Detección de versión nueva sin abrir el diálogo. Solo con la pestaña
-// visible (en tests/jsdom document.hidden la salta) y con try/catch para no
-// ensuciar nunca la UI si no hay red o daemon.
+// New-version detection without opening the dialog. Only with the tab
+// visible (in tests/jsdom document.hidden skips it) and with try/catch so as never to
+// dirty the UI if there is no network or daemon.
 const updateAvailableTimer = ref<ReturnType<typeof setInterval> | null>(null)
 const refreshUpdateAvailable = async () => {
   try {
@@ -3895,15 +3895,15 @@ const refreshUpdateAvailable = async () => {
     if (data && data.hasUpdate) setFromUpdateCheck(data)
     else setUpdateAvailable(null)
     updateAvailableVersion.value = sharedAvailableVersion.value
-  } catch { /* sin red/daemon: se conserva lo último */ }
+  } catch { /* no network/daemon: keep the last known */ }
 }
 const openSystemUpdateFromNav = () => {
   settingsDialog.value?.openSystemUpdate()
 }
-// Sincronía reactiva con el diálogo: SystemUpdateDialog escribe el estado
-// compartido (useUpdateState) en su propio sondeo de 2 s. Sin estos watchers
-// el nav solo se enteraba en su sondeo de 60 s (o nunca armaba el poll
-// rápido porque el primer GET tras encolar aún devuelve download:null).
+// Reactive sync with the dialog: SystemUpdateDialog writes the shared
+// state (useUpdateState) on its own 2 s poll. Without these watchers
+// the nav only learned on its 60 s poll (or never armed the fast
+// poll because the first GET after queueing still returns download:null).
 watch(sharedDownloading, (v) => {
   updateDownloading.value = v
   armDownloadPolling(v)
@@ -3915,10 +3915,10 @@ watch(sharedAvailableVersion, (v) => {
   updateAvailableVersion.value = v
 })
 
-// Pantalla encendida en kiosco: ver `useKioskWakeLock` (Wake Lock API con
-// fallback de vídeo para iPads antiguos / HTTP local). Sin bloque propio aquí.
+// Screen on in kiosk: see `useKioskWakeLock` (Wake Lock API with
+// video fallback for old iPads / local HTTP). No own block here.
 
-// Autoguardado (igual que antes)
+// Autosave (as before)
 watch(selectedButton, (newVal, oldVal) => {
   isChangingButton.value = true
   if (newVal === null) {
@@ -3946,17 +3946,17 @@ watch(selectedButton, (newVal, oldVal) => {
   })
   void oldVal
 })
-// Autoguardado (igual que antes): el watcher observa el contador de
-// ediciones en vez de comparar JSON.stringify del config en cada tecla.
-// Cada mutación local (onUpdateField/onUpdateAction,
-// add/remove/reorder/param en el composable) incrementa el contador; los
-// sets programáticos (selectButton/selectPage) no lo tocan y por tanto no
-// disparan guardados. El debounce de 800 ms se mantiene en debouncedSave.
+// Autosave (as before): the watcher observes the edit counter
+// instead of comparing JSON.stringify of the config on each keystroke.
+// Each local mutation (onUpdateField/onUpdateAction,
+// add/remove/reorder/param in the composable) increments the counter; programmatic
+// sets (selectButton/selectPage) do not touch it and therefore do not
+// trigger saves. The 800 ms debounce stays in debouncedSave.
 watch(
   buttonConfigVersion,
   () => {
-    // No bloquear por isSaving: si se está guardando, saveButtonConfig
-    // reprograma el cambio en vez de perderlo (ver debouncedSave).
+    // Do not block on isSaving: if saving, saveButtonConfig
+    // reschedules the change instead of losing it (see debouncedSave).
     if (isChangingButton.value) return
     if (selectedButton.value === null) return
     debouncedSave()
@@ -3980,25 +3980,25 @@ const onKeyDown = (event: KeyboardEvent) => {
     }
   }
   if (event.key === 'Escape' && mode.value === 'use') {
-    // En kiosco, Escape pide salir del kiosco (con confirmación); fuera de
-    // él, vuelve al modo edición como antes.
+    // In kiosk, Escape asks to leave kiosk (with confirmation); outside
+    // it, returns to edit mode as before.
     if (kiosk.value) void requestKioskExit('escape')
     else setMode('edit')
   }
 }
 
 onMounted(async () => {
-  // Entrada por invitación LAN (?invite= del QR/enlace): canjear ANTES de
-  // cargar nada; sin invitación válida el daemon responde 401/403 y se
-  // muestra la pantalla "Sin permiso".
+  // LAN invitation entry (?invite= from the QR/link): redeem BEFORE
+  // loading anything; with no valid invitation the daemon answers 401/403 and the
+  // "Sin permiso" screen shows.
   try {
     await redeemLanInviteFromUrl()
   } catch {
-    /* el canje fallido deja lanDenied según la sonda */
+    /* failed redemption leaves lanDenied per the probe */
   }
-  // Entrada por QR: ?kiosk=1/?mode=kiosk/#kiosk → kiosco directo en modo uso.
-  // Entrada por túnel del relay (/t/<token>/) sin param → modo uso (nunca editar);
-  // el kiosco pleno lo pide el param (los QR/links lo propagan).
+  // QR entry: ?kiosk=1/?mode=kiosk/#kiosk -> direct kiosk in use mode.
+  // Relay tunnel entry (/t/<token>/) with no param -> use mode (never edit);
+  // full kiosk is requested by the param (QR codes/links propagate it).
   try {
     if (parseKioskFromLocation()) {
       kiosk.value = true
@@ -4009,35 +4009,35 @@ onMounted(async () => {
       selectedButton.value = null
     }
   } catch {
-    /* sin location (SSR/tests): se queda en edición como antes */
+    /* no location (SSR/tests): stay in editing as before */
   }
-  // Apariencia compartida host ↔ remotos: adoptar el tema del servidor
-  // (el remoto sigue al host, incluido el `auto` resuelto por el host).
+  // Shared appearance host <-> remotes: adopt the server theme
+  // (the remote follows the host, including host-resolved `auto`).
   initAppearanceSync().catch(() => {})
-  // Idioma guardado en el daemon (ui.language): completa la prioridad
-  // guardado > detectado > inglés cuando este navegador no guardó nada.
-  // (nunca rechaza; el `?.` cubre los tests que mockean el store).
+  // Language saved on the daemon (ui.language): completes the priority
+  // saved > detected > English when this browser saved nothing.
+  // (never rejects; the `?.` covers tests mocking the store).
   void syncLocaleFromDaemon?.(API_BASE.value)
-  // Insignia de update pendiente: estado inicial + sondeo cada 60 s.
+  // Pending update badge: initial state + poll every 60 s.
   void refreshUpdateBadge()
   updateBadgeTimer.value = setInterval(() => void refreshUpdateBadge(), 60000)
-  // Detección de versión nueva en segundo plano: primer chequeo + cada 30 min
-  // (refreshUpdateAvailable se salta solo si la pestaña está oculta o no hay red).
+  // Background new-version detection: first check + every 30 min
+  // (refreshUpdateAvailable skips itself if the tab is hidden or there is no network).
   void refreshUpdateAvailable()
   updateAvailableTimer.value = setInterval(() => void refreshUpdateAvailable(), 30 * 60 * 1000)
-  // Re-sync de apariencia al recuperar foco/visibilidad/red: cubre el caso
-  // en que el WS no llegó a caer pero se perdieron broadcasts (suspensión,
-  // pestaña congelada). El throttle interno (2 s) y el solo-avance por
-  // updatedAt evitan bucles y pisados.
+  // Appearance re-sync on regaining focus/visibility/network: covers the case
+  // where the WS never dropped but broadcasts were missed (suspension,
+  // frozen tab). Internal throttle (2 s) and forward-only by
+  // updatedAt avoid loops and clobbering.
   document.addEventListener('visibilitychange', onAppearanceVisibility)
   window.addEventListener('focus', resyncAppearance)
   window.addEventListener('online', resyncAppearance)
-  loadProfiles().then(async () => {    // Reglas «load» de la página inicial.
+  loadProfiles().then(async () => {    // Initial-page «load» rules.
     try { engine.runLoad(allPositions) } catch { /* noop */ }
-    // Asignaciones del perfil inicial (el GET repara incompatibles).
+    // Initial profile assignments (the GET repairs incompatibles).
     try {
       if (selectedProfile.value) await devStore.loadAssignments(selectedProfile.value)
-    } catch { /* sin daemon */ }
+    } catch { /* no daemon */ }
   }).catch(() => {})
   devStore.loadDevices().catch(() => {})
   devStore.loadHwStatus().catch(() => {})
@@ -4046,35 +4046,35 @@ onMounted(async () => {
   window.addEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
   window.addEventListener('bundeck:notification', onNotificationMsg as EventListener)
   window.addEventListener('bundeck:input-key', onInputKeyMsg as EventListener)
-  // Widgets de superficie (NeedsConfig vía useOpenActionSettings): en modo uso
-  // los clics dentro del widget no seleccionan la tecla (ControlSurface los
-  // detiene), así que piden aquí selección + drawer derecho con los ajustes
-  // de la acción. En edición los clics ya burbujean y seleccionan; el evento
-  // además asegura el drawer abierto.
-  // preventDefault() marca el evento como gestionado (ver el composable).
+  // Surface widgets (NeedsConfig via useOpenActionSettings): in use mode
+  // clicks inside the widget do not select the key (ControlSurface
+  // stops them), so they ask here for selection + right drawer with the action
+  // settings. In editing, clicks already bubble and select; the event
+  // also ensures the drawer is open.
+  // preventDefault() marks the event as handled (see the composable).
   window.addEventListener(OPEN_ACTION_SETTINGS_EVENT, onOpenActionSettings as EventListener)
   loadMarketplace().catch(() => {})
   loadMcpTokens().catch(() => {})
   loadMcpScopes().catch(() => {})
   refreshDeviceStatus().catch(() => {})
-  // El diálogo de conflicto se auto-muestra al montar (sondea el status);
-  // este re-sondeo explícito cubre el caso en que el status del arranque ya
-  // traía conflicto y el diálogo aún no había pintado su primer tick.
+  // The conflict dialog auto-shows on mount (polls the status);
+  // this explicit re-poll covers the case where the startup status already
+  // carried a conflict and the dialog had not painted its first tick yet.
   try {
     await sdConflictDialog.value?.refresh()
-  } catch { /* el diálogo reintenta en su siguiente tick */ }
+  } catch { /* the dialog retries on its next tick */ }
   connectWebSocket()
-  // WebRTC P2P en túnel: intenta en background sin bloquear la carga (el
-  // transporte relay sigue funcionando aunque P2P falle por NAT).
+  // WebRTC P2P in tunnel: tries in the background without blocking load (the
+  // relay transport keeps working even if P2P fails through NAT).
   try {
     const tunTok = getTunnelToken()
     if (tunTok) {
-      // Entrada por túnel: intento nuevo y determinista. El singleton RTC
-      // sobrevive a HMR/remontajes con un estado terminal (fallback) o un
-      // `pc` rancio que haría que connect() devolviese false sin transitar:
-      // se resetea a idle para que la modal salga desde el primer pintado
-      // (una vez por intento; el cierre manual sigue sin reabrir y la modal
-      // se cierra sola al resolver).
+      // Tunnel entry: new deterministic attempt. The RTC singleton
+      // survives HMR/remounts with a terminal state (fallback) or a
+      // stale `pc` that would make connect() return false without transitioning:
+      // it resets to idle so the modal shows from the first paint
+      // (once per attempt; manual close still does not reopen and the modal
+      // closes itself on resolution).
       console.debug('[tunnel] ruta túnel detectada, token…', tunTok.slice(0, 8))
       rtc.disconnect()
       showTransportBanner.value = true
@@ -4087,12 +4087,12 @@ onMounted(async () => {
       typeof window !== 'undefined' &&
       (/^\/ui\//.test(window.location.pathname) || /(?:[?&](?:token|sessionToken|session|t)=)/.test(window.location.search))
     ) {
-      // Ruta con pinta de relay pero sin token extraíble: lo deja anotado
-      // para diagnosticar por qué no sale la modal de conexión.
+      // Route that looks like a relay one but with no extractable token: noted down
+      // to diagnose why the connection modal does not show.
       console.debug('[tunnel] posible ruta relay sin token extraíble:', window.location.pathname)
     }
   } catch {
-    /* RTC opcional */
+    /* optional RTC */
   }
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('dragenter', onSdDragEnter)
@@ -4102,13 +4102,13 @@ onMounted(async () => {
   document.addEventListener('click', onDocClickHeader)
   document.addEventListener('keydown', onDocKeyProfile)
   window.addEventListener('resize', onViewportChangeCloseProfile)
-  // Capture para pillar también el scroll interno de .bd-tabs.
+  // Capture to also catch .bd-tabs internal scrolling.
   window.addEventListener('scroll', onViewportChangeCloseProfile, true)
-  // Motor de reglas: tic de 1 s (temporizadores + reevaluar apariencia).
+  // Rules engine: 1 s tick (timers + appearance re-evaluation).
   ruleTimer = setInterval(() => {
     try { engine.onTick(allPositions) } catch { /* noop */ }
   }, 1000)
-  // Al cambiar una variable: reglas «var» que la observan.
+  // On variable change: «var» rules observing it.
   unsubVar = onVarChange((name) => {
     try { engine.onVarChange(name, allPositions) } catch { /* noop */ }
   })
@@ -4116,9 +4116,9 @@ onMounted(async () => {
     isFullscreen.value = !!document.fullscreenElement
   })
   isIPhone.value = /iphone/.test(window.navigator.userAgent.toLowerCase())
-  // Guía de bienvenida: solo hasta que se pulse Saltar o se llegue al final.
-  // Si se recarga a mitad, show() retoma el paso guardado (no se marca vista).
-  // Se difiere un tick para que el chunk async del diálogo esté montado.
+  // Welcome guide: only until Skip is pressed or the end is reached.
+  // If reloaded midway, show() resumes the saved step (not marked seen).
+  // Deferred one tick so the async dialog chunk is mounted.
   nextTick(() => {
     try {
       if (welcomeDialog.value?.shouldAutoShow()) welcomeDialog.value.show()
@@ -4139,8 +4139,8 @@ onMounted(async () => {
       isUpdating.value = false
     })
   }
-  // Marquee del kiosco: primera medida tras pintar + remedida al cargar
-  // las fuentes (el ancho del texto puede cambiar).
+  // Kiosk marquee: first measure after paint + re-measure on font load
+  // (text width can change).
   nextTick(measureMarquee)
   try {
     void document.fonts?.ready.then(() => measureMarquee())

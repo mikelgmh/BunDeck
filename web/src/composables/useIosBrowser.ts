@@ -1,20 +1,20 @@
-// Detección de iOS / Safari en iOS.
+// iOS / Safari-on-iOS detection.
 //
-// En iOS todos los navegadores usan WebKit, pero la Fullscreen API solo está
-// disponible en Safari (y ni siquiera ahí en iPhone: `requestFullscreen` no
-// existe). Por eso avisamos cuando el usuario entra desde iOS con un
-// navegador que no sea Safari.
+// On iOS every browser uses WebKit, but the Fullscreen API is only
+// available in Safari (and not even there on iPhone: `requestFullscreen` does not
+// exist). That is why we warn when the user enters from iOS with a
+// non-Safari browser.
 
-/** Tokens de navegadores de terceros en iOS (todos basados en WebKit). */
+/** Third-party browser tokens on iOS (all WebKit-based). */
 const NON_SAFARI_IOS_TOKENS = [
-  'crios', // Chrome en iOS
-  'fxios', // Firefox en iOS
-  'edgios', // Edge en iOS
-  'opios', // Opera en iOS
-  'opt/', // Opera Touch en iOS
-  'brave', // Brave en iOS (cuando incluye el token)
-  'yabrowser', // Yandex en iOS
-  'whale', // Naver Whale en iOS
+  'crios', // Chrome on iOS
+  'fxios', // Firefox on iOS
+  'edgios', // Edge on iOS
+  'opios', // Opera on iOS
+  'opt/', // Opera Touch on iOS
+  'brave', // Brave on iOS (when it includes the token)
+  'yabrowser', // Yandex on iOS
+  'whale', // Naver Whale on iOS
   'line/', // LINE in-app
   'fbav', // Facebook in-app
   'fban/', // Facebook in-app (variante)
@@ -23,8 +23,8 @@ const NON_SAFARI_IOS_TOKENS = [
 ]
 
 /**
- * ¿El UA corresponde a un dispositivo iOS/iPadOS?
- * Incluye el caso de iPadOS 13+ que se identifica como "Macintosh".
+ * Does the UA belong to an iOS/iPadOS device?
+ * Includes the iPadOS 13+ case identifying as "Macintosh".
  */
 export function isIosDevice(
   userAgent: string,
@@ -33,31 +33,31 @@ export function isIosDevice(
 ): boolean {
   const ua = userAgent.toLowerCase()
   if (/iphone|ipad|ipod/.test(ua)) return true
-  // iPadOS 13+: UA de escritorio ("Macintosh") pero con pantalla táctil.
+  // iPadOS 13+: desktop UA ("Macintosh") but with a touchscreen.
   if (/macintosh/.test(ua) && platform === 'MacIntel' && maxTouchPoints > 1) {
     return true
   }
   return false
 }
 
-/** ¿El UA es Safari (descarta Chrome/Firefox/Edge/etc. en iOS)? */
+/** Is the UA Safari (discards Chrome/Firefox/Edge/etc. on iOS)? */
 export function isSafariBrowser(userAgent: string): boolean {
   const ua = userAgent.toLowerCase()
   if (!ua.includes('safari')) return false
-  // Safari real no incluye ninguno de estos tokens; los navegadores de
-  // terceros en iOS sí (todos añaden su token además de "Safari").
+  // Real Safari includes none of these tokens; third-party browsers
+  // on iOS do (all add their token besides "Safari").
   if (NON_SAFARI_IOS_TOKENS.some((token) => ua.includes(token))) return false
-  // Chrome/Firefox/Edge de escritorio también incluyen "Safari" en el UA.
+  // Desktop Chrome/Firefox/Edge also include "Safari" in the UA.
   if (ua.includes('chrome') || ua.includes('chromium')) return false
   if (ua.includes('firefox')) return false
   if (ua.includes('edg/') || ua.includes('edg')) return false
   if (ua.includes('opr/') || ua.includes('opera')) return false
-  // Safari genuino envía el token "Version/".
+  // Genuine Safari sends the "Version/" token.
   return ua.includes('version/')
 }
 
 /**
- * ¿Hay que mostrar el aviso? Versión pura (testeable) que recibe el UA.
+ * Should the warning show? Pure version (testable) receiving the UA.
  */
 export function shouldShowIosWarningForUserAgent(
   userAgent: string,
@@ -70,7 +70,7 @@ export function shouldShowIosWarningForUserAgent(
   )
 }
 
-/** ¿Hay que mostrar el aviso? Lee el navegador actual. */
+/** Should the warning show? Reads the current browser. */
 export function shouldShowIosFullscreenWarning(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return false
@@ -82,11 +82,11 @@ export function shouldShowIosFullscreenWarning(): boolean {
   )
 }
 
-/** Clave de localStorage para recordar cuándo se mostró el aviso por última vez. */
+/** localStorage key to remember when the warning last showed. */
 export const IOS_FULLSCREEN_WARNING_STORAGE_KEY =
   'bundeck:ios-fullscreen-warning-last-seen'
 
-/** Clave del día local (`YYYY-MM-DD`) para limitar el aviso a 1 vez al día. */
+/** Local-day key (`YYYY-MM-DD`) to limit the warning to once a day. */
 export function getIosWarningDayKey(date: Date = new Date()): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -95,9 +95,9 @@ export function getIosWarningDayKey(date: Date = new Date()): string {
 }
 
 /**
- * ¿Hay que mostrar el aviso hoy? Devuelve `false` si ya se mostró en el día
- * actual (según `localStorage`). No marca nada: usa
- * `markIosFullscreenWarningShown()` tras mostrarlo.
+ * Should the warning show today? Returns `false` if already shown on the
+ * current day (per `localStorage`). Marks nothing: use
+ * `markIosFullscreenWarningShown()` after showing it.
  */
 export function shouldShowIosFullscreenWarningToday(
   now: Date = new Date()
@@ -110,12 +110,12 @@ export function shouldShowIosFullscreenWarningToday(
       getIosWarningDayKey(now)
     )
   } catch {
-    // localStorage no disponible (SSR, modo privado...): no bloquear el aviso.
+    // localStorage unavailable (SSR, private mode...): do not block the warning.
     return true
   }
 }
 
-/** Recuerda que el aviso ya se mostró hoy (para no repetirlo hasta mañana). */
+/** Remembers the warning already showed today (not to repeat until tomorrow). */
 export function markIosFullscreenWarningShown(
   date: Date = new Date()
 ): void {
@@ -125,6 +125,6 @@ export function markIosFullscreenWarningShown(
       getIosWarningDayKey(date)
     )
   } catch {
-    // Ignorar: el aviso simplemente volverá a salir.
+    // Dismiss: the warning will simply reappear.
   }
 }

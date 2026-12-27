@@ -1,8 +1,8 @@
 <template>
   <!--
-    Marco de tamaño fijo para widgets de modo libre: las container queries
-    de los widgets responden al tamaño del contenedor, no al viewport.
-    1x1 ≈ celda compacta (144px), 1x2 ≈ celda alta (144x296), 2x2 ≈ doble.
+    Fixed-size frame for free-mode widgets: widget container queries
+    answer to the container size, not the viewport.
+    1x1 ~ compact cell (144px), 1x2 ~ tall cell (144x296), 2x2 ~ double.
   -->
   <div
     class="widget-frame"

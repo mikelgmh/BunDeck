@@ -27,13 +27,13 @@
       </button>
     </header>
 
-    <!-- Lectura principal (sensores y entidades HA con estado): héroe en XS. -->
+    <!-- Main reading (HA sensors and entities with state): hero in XS. -->
     <div v-if="showHeroReading" class="reading" aria-live="polite">
       <span>{{ heroLabel }}</span>
       <strong class="bd-data-swap" :key="displayedState ?? ''">{{ displayedState || '—' }}</strong>
     </div>
 
-    <!-- Hue: lista de luces descubiertas (varios datos → carrusel en pequeño). -->
+    <!-- Hue: discovered-lights list (several data -> small carousel). -->
     <template v-if="isHueList">
       <p v-if="listBusy && !lights.length" class="feedback" role="status">{{ copy.sending }}</p>
       <AutoCarousel
@@ -185,7 +185,7 @@
       </template>
     </template>
 
-    <!-- Tuya: encendido + brillo/color/blanco con controles propios. -->
+    <!-- Tuya: on/off + own-controls brightness/color/white. -->
     <template v-else-if="isTuya">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
         <button type="button" :disabled="readonly || busy" @click="runTuya('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
@@ -247,7 +247,7 @@
       <p v-if="lanInfo" class="supporting-copy only-m-plus">{{ lanInfo }}</p>
     </template>
 
-    <!-- Fuego-ciego (Hue/Govee): sin estado en vivo, 1-2 botones en pequeño. -->
+    <!-- Fire-and-forget (Hue/Govee): no live state, 1-2 buttons when small. -->
     <template v-else-if="isLightToggle">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
         <button type="button" :disabled="readonly || busy" @click="sendLightState('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
@@ -329,7 +329,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface; la usa NeedsConfig). */
+  /** Key position (forwarded by ControlSurface; used by NeedsConfig). */
   position?: number | null
 }
 
@@ -566,9 +566,9 @@ const isCover = computed(() => entityDomain.value === 'cover' || actionId.value 
 const isLight = computed(() => entityDomain.value === 'light' || actionId.value === 'light')
 
 /**
- * Dominios sin encendido genérico: la botonera on/off/toggle del fallback
- * no tiene sentido para ellos (tienen rama propia o se configuran en el
- * editor con su acción específica).
+ * Domains with no generic on/off: the fallback on/off/toggle button cluster
+ * makes no sense for them (they have their own branch or are configured in the
+ * editor with their specific action).
  */
 const HA_NO_GENERIC_TOGGLE = new Set([
   'button', 'input_button', 'lock', 'media_player', 'vacuum',
@@ -578,11 +578,11 @@ const HA_NO_GENERIC_TOGGLE = new Set([
 const supportsGenericToggle = computed(() => !HA_NO_GENERIC_TOGGLE.has(entityDomain.value))
 
 /**
- * Condición "sin configurar" por acción (la pinta NeedsConfig):
- * - Home Assistant: exige entityId.
- * - Hue: exige lightId (toggle/brillo/color), sceneId (escena); la lista no
- *   exige nada (usa la conexión del plugin).
- * - Govee: exige device + model (+ scene en escena).
+ * "not configured" condition per action (painted by NeedsConfig):
+ * - Home Assistant: requires entityId.
+ * - Hue: requires lightId (toggle/brightness/color), sceneId (scene); the list
+ *   requires nothing (uses the plugin connection).
+ * - Govee: requires device + model (+ scene in scene).
  */
 const isConfigured = computed(() => {
   if (isHa.value) return entityId.value.trim().length > 0
@@ -827,7 +827,7 @@ function markHaColorTemp() {
   haColorTempTouched.value = true
 }
 
-/** Aplica brillo + color + temperatura en una sola llamada (estilo Lovelace). */
+/** Applies brightness + color + temperature in a single call (Lovelace style). */
 function setHaLight() {
   const extra: Record<string, any> = { brightness: Number(haBrightness.value) }
   if (haColorTouched.value && /^#[0-9a-fA-F]{6}$/.test(haColor.value)) extra.color = haColor.value
@@ -1138,7 +1138,7 @@ onUnmounted(() => {
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
-/* XS (<200px ≈ 1×1): héroe + 1-2 botones; sin refresh, formularios ni textos largos. */
+/* XS (<200px ~1x1): hero + 1-2 buttons; no refresh, forms or long texts. */
 @container smart-home (max-width: 199px) {
   .sh-body { gap: 3px; padding: 5px; }
   .icon-badge { display: none; }
@@ -1169,12 +1169,12 @@ onUnmounted(() => {
   .scene-name { font-size: 12px; }
 }
 
-/* M (≥200px): héroe + acción principal + dots del carrusel. */
+/* M (>=200px): hero + main action + carousel dots. */
 @container smart-home (min-width: 200px) {
   .err-short { display: none; }
 }
 
-/* Alturas cortas (2×1, 3×1…): compactar; sin sliders cuando no caben. */
+/* Short heights (2x1, 3x1...): compact; no sliders when they do not fit. */
 @container smart-home (max-height: 270px) {
   .sh-body { gap: 6px; }
   .reading { padding: 6px 9px; }
@@ -1185,21 +1185,21 @@ onUnmounted(() => {
   .sh-body .field, .sh-body .supporting-copy { display: none; }
 }
 
-/* M estrecho (200–339px): botones compactos con texto. */
+/* Narrow M (200-339px): compact buttons with text. */
 @container smart-home (max-width: 339px) {
   .button-row button { gap: 4px; padding: 7px 5px; font-size: 11px; }
 }
 
-/* Tiras bajas (≤150px, cualquier ancho: 1×1, 2×1, 3×1…): sin cabecera
-   ni dots; botonera a 34px. Nada a medias. */
+/* Low strips (<=150px, any width: 1x1, 2x1, 3x1...): no header
+   nor dots; button cluster at 34px. Nothing half-done. */
 @container smart-home (max-height: 150px) {
   .control-heading { display: none; }
   .lights-carousel :deep(.bd-carousel-dots) { display: none; }
   .button-row button, .action-button { min-height: 34px; }
 }
 
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   lectura compacta (solo valor) + 1–2 botones icono a 34px. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   compact reading (value only) + 1-2 icon buttons at 34px. */
 @container smart-home (max-width: 199px) and (max-height: 150px) {
   .sh-body { gap: 3px; padding: 4px; justify-content: center; }
   .reading { padding: 4px 6px; }
@@ -1213,19 +1213,19 @@ onUnmounted(() => {
   .empty-xs { font-size: 10px; }
 }
 
-/* L (≥340px): clima en 2 columnas, textos largos. */
+/* L (>=340px): weather in 2 columns, long texts. */
 @container smart-home (min-width: 340px) {
   .climate-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
   .button-row button:nth-child(n + 3) { display: inline-flex; }
   .feedback { font-size: 12px; }
 }
 
-/* Alta (≥1×3 apilado): aire vertical. */
+/* Tall (>=1x3 stacked): vertical air. */
 @container smart-home (max-aspect-ratio: 77/100) {
   .sh-body { justify-content: center; }
 }
 
-/* Ancha (botonera horizontal): héroe a la izquierda, acciones a la derecha. */
+/* Wide (horizontal button cluster): hero left, actions right. */
 @container smart-home (min-aspect-ratio: 13/10) {
   .sh-body { gap: clamp(6px, 2cqi, 10px); }
 }

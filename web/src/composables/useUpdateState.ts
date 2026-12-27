@@ -1,10 +1,10 @@
 /**
- * Estado compartido de actualizaciones (nav superior ↔ SystemUpdateDialog).
+ * Shared update state (top nav <-> SystemUpdateDialog).
  *
- * El badge del nav solo sabía de `pending` staged (`update/status`): por eso
- * una versión *disponible* (detectada por `/update/check`) nunca encendía
- * notificación. Este módulo guarda ambos (pending staged + latest con update)
- * y los persiste en localStorage para que el badge sobreviva a recargas.
+ * The nav badge only knew about staged `pending` (`update/status`): that is why
+ * an *available* version (detected by `/update/check`) never lit a
+ * notification. This module stores both (staged pending + latest with update)
+ * and persists them in localStorage so the badge survives reloads.
  */
 import { ref } from 'vue'
 
@@ -26,13 +26,13 @@ const APPLY_FLAG_KEY = 'bd-update-applying'
 
 const pendingVersion = ref<string | null>(null)
 const availableVersion = ref<string | null>(null)
-/** Descarga en curso (transitorio: no se persiste, el sondeo lo restaura). */
+/** Download in progress (transient: not persisted, polling restores it). */
 const downloading = ref<boolean>(false)
 const downloadPct = ref<number | null>(null)
 /**
- * Latch de descarga solicitada: el POST /update/download solo encola y el
- * launcher tarda ~5 s en exponer `download` en /update/status. Sin latch, el
- * primer refresh tras encolar ve `download: null` y apaga el spinner/botón.
+ * Requested-download latch: POST /update/download only queues and the
+ * launcher takes ~5 s to expose `download` in /update/status. With no latch, the
+ * first refresh after queueing sees `download: null` and turns the spinner/button off.
  */
 const downloadRequestedAt = ref<number>(0)
 const DOWNLOAD_LATCH_MS = 60000
@@ -63,7 +63,7 @@ function persist(): void {
       JSON.stringify({ pending: pendingVersion.value, available: availableVersion.value })
     )
   } catch {
-    /* almacenamiento no disponible: estado solo en memoria */
+    /* storage unavailable: memory-only state */
   }
 }
 
@@ -75,18 +75,18 @@ function hydrate(): void {
   if (stored.available) availableVersion.value = stored.available
 }
 
-/** Marca la versión staged (requiere reinicio). `null` la limpia. */
+/** Marks the staged version (requires restart). `null` clears it. */
 export function setUpdatePending(version: string | null | undefined): void {
   hydrate()
   const next = typeof version === 'string' && version ? version : null
   if (pendingVersion.value === next) return
   pendingVersion.value = next
-  // Lo staged incluye lo disponible: sin doble aviso.
+  // Staged includes available: no double warning.
   if (next && availableVersion.value === next) availableVersion.value = null
   persist()
 }
 
-/** Marca la última versión con update detectado por `/update/check`. */
+/** Marks the latest version with an update detected by `/update/check`. */
 export function setUpdateAvailable(version: string | null | undefined): void {
   hydrate()
   const next = typeof version === 'string' && version ? version : null
@@ -98,7 +98,7 @@ export function setUpdateAvailable(version: string | null | undefined): void {
 export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): void {
   hydrate()
   if (!st) {
-    // Sin status (daemon caído): conservar el latch si es reciente.
+    // No status (daemon down): keep the latch if recent.
     if (downloadRequestedAt.value && Date.now() - downloadRequestedAt.value < DOWNLOAD_LATCH_MS) {
       downloading.value = true
     }
@@ -106,7 +106,7 @@ export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): 
   }
   const pending = st.managed && st.pending && st.stagedComplete ? String(st.pending) : null
   setUpdatePending(pending)
-  // Progreso de descarga para el badge del nav (spinner + %).
+  // Download progress for the nav badge (spinner + %).
   const d = (st as { download?: {
     stage?: string | null
     downloaded?: number | null
@@ -123,17 +123,17 @@ export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): 
     downloadPct.value = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null
     return
   }
-  // Descarga terminada (staged completo o error/done): soltar el latch.
+  // Download finished (full staged or error/done): release the latch.
   if (pending || d?.done || d?.error) {
     downloadRequestedAt.value = 0
     downloading.value = false
     downloadPct.value = null
     return
   }
-  // El launcher aún no expone `download`: mantener el spinner si el latch es reciente.
+  // The launcher does not expose `download` yet: keep the spinner if the latch is recent.
   if (downloadRequestedAt.value && Date.now() - downloadRequestedAt.value < DOWNLOAD_LATCH_MS) {
     downloading.value = true
-    // downloadPct se queda a null (= indeterminado) hasta que haya totales.
+    // downloadPct stays null (= indeterminate) until there are totals.
     return
   }
   downloadRequestedAt.value = 0
@@ -141,7 +141,7 @@ export function setFromUpdateStatus(st: SharedUpdateStatus | null | undefined): 
   downloadPct.value = null
 }
 
-/** Marca que se pidió una descarga: mantiene spinner/botón hasta que el launcher la exponga. */
+/** Marks a download as requested: keeps spinner/button until the launcher exposes it. */
 export function noteDownloadRequested(): void {
   hydrate()
   downloadRequestedAt.value = Date.now()
@@ -158,12 +158,12 @@ export function clearDownloadRequested(): void {
 export function setFromUpdateCheck(check: SharedUpdateCheck | null | undefined): void {
   hydrate()
   if (!check || !check.hasUpdate) return
-  // Si ya hay algo staged, el badge de reinicio manda.
+  // If there is already something staged, the restart badge rules.
   if (pendingVersion.value) return
   setUpdateAvailable(String(check.latest))
 }
 
-/** Versión objetivo de un apply en curso (sobrevive a recargas de página). */
+/** Target version of an in-progress apply (survives page reloads). */
 export function getApplyTarget(): string | null {
   try {
     if (typeof sessionStorage === 'undefined') return null
@@ -180,11 +180,11 @@ export function setApplyTarget(version: string | null | undefined): void {
     if (version) sessionStorage.setItem(APPLY_FLAG_KEY, version)
     else sessionStorage.removeItem(APPLY_FLAG_KEY)
   } catch {
-    /* sin sessionStorage: el spinner vive solo en memoria */
+    /* no sessionStorage: the spinner lives in memory only */
   }
 }
 
-/** Geometría del anillo de progreso del badge (r=11 en viewBox 28). */
+/** Badge progress-ring geometry (r=11 in a 28 viewBox). */
 export const RING_R = 11
 export const RING_C = 2 * Math.PI * RING_R
 export function ringOffset(pct: number): number {

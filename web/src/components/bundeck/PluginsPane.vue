@@ -13,7 +13,7 @@
     </div>
 
     <div class="bd-plug-body">
-      <!-- Instalados (datos reales del daemon) -->
+      <!-- Installed (real daemon data) -->
       <template v-if="ptab === 'inst'">
         <div
           class="bd-drop"
@@ -94,7 +94,7 @@
         <p v-else class="bd-hint">{{ t('bd.noPlugins') }}</p>
       </template>
 
-      <!-- Catálogo local (offline): índice del daemon -->
+      <!-- Local catalog (offline): daemon index -->
       <template v-else-if="ptab === 'cat'">
         <PluginCatalog
           :api-base="props.apiBase ?? '/api/v1'"
@@ -104,7 +104,7 @@
         />
       </template>
 
-      <!-- Github (importar desde URL) -->
+      <!-- Github (import from URL) -->
       <template v-else-if="ptab === 'gh'">
         <div class="bd-mk-tools">
           <div class="bd-mk-url">
@@ -131,7 +131,7 @@
         <p v-if="urlError" class="bd-err" role="alert">{{ urlError }}</p>
       </template>
 
-      <!-- Crear con IA: acceso directo a la sección MCP de Ajustes -->
+      <!-- Create with AI: direct link to the Settings MCP section -->
       <template v-else>
         <div class="bd-mcp">
           <div class="bd-row2">
@@ -185,9 +185,9 @@ interface Props {
   busyId?: string | null
   uploading?: boolean
   installProgress?: { key: string; stage: string; message: string } | null
-  /** Base de la API para el catálogo local (mismo patrón que PluginSettingsDialog). */
+  /** API base for the local catalog (same pattern as PluginSettingsDialog). */
   apiBase?: string
-  /** Updates detectadas: [{ pluginId, current, latest, compatible, reason }]. */
+  /** Detected updates: [{ pluginId, current, latest, compatible, reason }]. */
   updates?: any[]
   updatesLoading?: boolean
   updatesCheckedAt?: number | null
@@ -203,7 +203,7 @@ interface Emits {
   (e: 'reload-plugin', pluginId: string): void
   (e: 'check-plugin-updates'): void
   (e: 'open-mcp-settings'): void
-  /** Abrir los ajustes del plugin (el padre muestra el diálogo enfocado). */
+  /** Opens the plugin settings (the parent shows the focused dialog). */
   (e: 'open-settings', pluginId: string): void
   (e: 'dismiss-install-progress'): void
   (e: 'notify', message: string, undo?: () => void): void
@@ -257,7 +257,7 @@ const updatesCount = computed(() => (props.updates ?? []).filter((u: any) => u?.
 
 const busy = computed(() => !!props.uploading || !!props.busyId)
 
-// Subida real: valida extensión y emite el File al padre
+// Real upload: validates the extension and emits the File to the parent
 const dragOver = ref(false)
 const fileError = ref('')
 const takeFile = (f: File | undefined) => {
@@ -278,12 +278,12 @@ const onPickFile = (e: Event) => {
   ;(e.target as HTMLInputElement).value = ''
 }
 
-// Progreso de instalación en vivo (viene por WS desde el daemon)
+// Live install progress (arrives by WS from the daemon)
 const installDone = computed(() => ['done', 'error'].includes(props.installProgress?.stage ?? ''))
 const installFailed = computed(() => props.installProgress?.stage === 'error')
 
-// Barra de progreso: cada stage del daemon mapea a un % determinista.
-// Los stages desconocidos / en curso sin % usan modo indeterminado.
+// Progress bar: each daemon stage maps to a deterministic %.
+// Unknown / in-progress stages with no % use indeterminate mode.
 const STAGE_PCT: Record<string, number> = {
   download: 10,
   clone: 20,
@@ -318,7 +318,7 @@ const stageLabel = computed(() => {
   return map[s] ?? (s || '…')
 })
 
-// Github: importar desde URL (repo git o .zip)
+// Github: import from URL (git repo or .zip)
 const urlDraft = ref('')
 const installingUrl = ref(false)
 const urlError = ref('')
@@ -339,7 +339,7 @@ watch(
   }
 )
 
-// Servidor MCP propio: la gestión vive en Ajustes → MCP (ver McpPane)
+// Own MCP server: management lives in Settings -> MCP (see McpPane)
 const ideas = [
   'Un botón que alterne la luz de mi escritorio',
   'Publicar un mensaje con el título del directo',

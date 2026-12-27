@@ -1,5 +1,5 @@
-/* BunDeck design system â adaptado del mockup Plectro.
-   Todo el CSS vive bajo el Ã¡mbito `.bundeck` para no chocar con Tailwind/DaisyUI.
+/* BunDeck design system - adapted from the Plectro mockup.
+   All CSS lives under the `.bundeck` scope so as not to clash with Tailwind/DaisyUI.
    Tokens: --bd-bg, --bd-sf, --bd-ln, --bd-ink, --bd-mu, --bd-ac, --bd-ks, --bd-rk... */
 
 .bundeck {
@@ -35,7 +35,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Paletas funcionales (data-bd-pal en el wrapper) */
+/* Functional palettes (data-bd-pal on the wrapper) */
 .bundeck[data-bd-pal='papel'] {
   --bd-bg: #f3f3f1; --bd-sf: #fbfbfa; --bd-ln: #dededa; --bd-ink: #1b1c1e;
   --bd-mu: #6b6e73; --bd-ac: #2d5be3; --bd-p1: #2b2d31; --bd-p2: #1e1f22;
@@ -71,7 +71,7 @@
 .bundeck .bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .bundeck .bd-sp { flex: 1; }
 
-/* â Titlebar custom (ventana frameless Electrobun) â */
+/* - Custom titlebar (frameless Electrobun window) - */
 .bundeck .bd-titlebar { height: 40px; flex: none; display: flex; align-items: stretch; background: var(--bd-bg); border-bottom: 1px solid var(--bd-ln); user-select: none; }
 .bundeck .bd-titlebar-drag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: default; }
 .bundeck .bd-titlebar-mark { width: 18px; height: 18px; flex: none; }
@@ -82,7 +82,7 @@
 .bundeck .bd-winbtn.bd-close:hover { background: #e81123; color: #fff; }
 .bundeck .bd-winbtn:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: -2px; }
 
-/* â Header â */
+/* - Header - */
 .bundeck header.bd-top { height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--bd-ln); flex: none; }
 .bundeck .bd-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
 .bundeck .bd-mark { width: 28px; height: 28px; flex: none; }
@@ -107,7 +107,7 @@
 .bd-confirm-body .bd-inp { width: 100%; padding: 8px 12px; border: 1px solid var(--bd-ln); border-radius: 8px; background: var(--bd-bg); min-height: 40px; color: var(--bd-ink); }
 .bd-confirm .bd-err { color: #e5806f; font-size: 12px; margin: 0; padding: 0; }
 
-/* â Botones â */
+/* - Buttons - */
 .bundeck .bd-btn { padding: 4px 12px; min-height: 32px; border-radius: 8px; border: 1px solid var(--bd-ln); background: var(--bd-sf); font-weight: 500; display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
 .bundeck .bd-btn:hover { border-color: var(--bd-mu); }
 .bundeck .bd-btn:disabled { opacity: 0.4; cursor: default; }
@@ -118,7 +118,7 @@
 .bundeck .bd-ibtn:hover { background: var(--bd-sf); color: var(--bd-ink); }
 .bundeck .bd-spin, .bundeck .bd-spin svg { animation: bd-rot 1s linear infinite; transform-origin: center; transform-box: fill-box; }
 @keyframes bd-rot { to { transform: rotate(360deg); } }
-/* Spinner de tecla en ejecución: aro superpuesto abajo-centro, no tapa el icono. */
+/* Running-key spinner: overlaid ring bottom-center, does not cover the icon. */
 .bundeck .bd-spinner {
   position: absolute;
   left: 50%;
@@ -132,17 +132,17 @@
   animation: bd-rot 0.8s linear infinite;
   pointer-events: none;
 }
-/* El icono/Ellipsis girando heredado convive: el aro manda sobre el bd-hit. */
-/* Tecla bloqueada: el clic no entra (disabled), pero se mantiene el aspecto. */
+/* The spinning inherited icon/Ellipsis coexists: the ring rules over bd-hit. */
+/* Locked key: the click does not get in (disabled), but appearance stays. */
 .bundeck .bd-key:disabled { cursor: wait; }
 
-/* â Layout principal â */
+/* - Main layout - */
 .bundeck main.bd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--bd-lw) 1fr var(--bd-rw); }
 .bundeck[data-anim='1'] main.bd-main { transition: grid-template-columns 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bundeck aside.bd-side { overflow: visible; min-width: 0; min-height: 0; position: relative; }
 .bundeck aside.bd-side > div { height: 100%; overflow: auto; padding: 24px 20px; overscroll-behavior: contain; position: relative; z-index: 2; background: var(--bd-bg); }
 .bundeck aside.bd-side > div.bd-collapsed-hit { overflow: hidden; }
-/* â PestaÃ±as exteriores: viven POR DETRÃS del panel y se asoman por arriba por fuera â */
+/* - Outer tabs: they live BEHIND the panel and peek out above it - */
 .bundeck .bd-edge { position: absolute; top: 12px; z-index: 1; width: 28px; height: 64px; display: grid; place-items: center; background: var(--bd-sf); border: 1px solid var(--bd-ln); color: var(--bd-mu); cursor: pointer; opacity: 0; pointer-events: none; }
 .bundeck .bd-edge:hover { color: var(--bd-ink); border-color: var(--bd-mu); }
 .bundeck .bd-edge-r { left: 100%; border-left: 0; border-radius: 0 12px 12px 0; transform: translateX(-100%); box-shadow: 8px 12px 24px -12px rgba(0, 0, 0, 0.6); }
@@ -160,7 +160,7 @@
 .bundeck aside.bd-side:focus-within > .bd-edge-l,
 .bundeck .bd-edge-l:hover,
 .bundeck .bd-edge-l:focus-visible { transform: translateX(0); }
-/* Colapsado: la pestaÃ±a queda siempre asomando para invitar a abrir */
+/* Collapsed: the tab always stays peeking out to invite opening */
 .bundeck aside.bd-side.bd-collapsed > .bd-edge { opacity: 1; pointer-events: auto; transform: translateX(0); }
 @media (pointer: coarse) {
   .bundeck aside.bd-side > .bd-edge { opacity: 1; pointer-events: auto; transform: translateX(0); }
@@ -176,7 +176,7 @@
 .bundeck .bd-cnt { font-family: var(--bd-mono); background: var(--bd-sf); border-radius: 8px; padding: 0 8px; font-weight: 500; }
 .bundeck .bd-ttl { font-size: 20px; line-height: 28px; margin: 4px 0 16px; }
 
-/* â Escenario â */
+/* - Stage - */
 .bundeck .bd-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .bundeck .bd-tool { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--bd-ln); background: var(--bd-bg); min-height: 54px; flex: none; flex-wrap: wrap; }
 .bundeck .bd-tgrp { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -227,19 +227,19 @@
 .bundeck .bd-kinds-nav:hover { color: var(--bd-ink); }
 .bundeck .bd-kinds-nav:focus-visible { outline: 2px solid var(--bd-ac); outline-offset: 1px; }
 .bundeck .bd-kinds-nav.is-off { visibility: hidden; }
-/* Selector nativo de modo (viewport estrecho): oculto en escritorio, donde
-   mandan las tabs .bd-modeseg. Comparte el mismo handler que las tabs. */
+/* Native mode selector (narrow viewport): hidden on desktop, where the
+   .bd-modeseg tabs rule. Shares the same handler as the tabs. */
 .bundeck .bd-modesel { display: none; }
 .bundeck .bd-floor { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 24px; overscroll-behavior: contain; }
-/* El contenido vive en .bd-stack con margin:auto: centra cuando cabe y
-   arranca desde arriba con scroll normal cuando desborda. (justify-content:
-   center + overflow:auto en columna empuja la parte superior fuera del
-   alcance del scroll y deja un hueco enorme sobre el grid.) */
+/* Content lives in .bd-stack with margin:auto: centers when it fits and
+   starts at the top with normal scroll when it overflows. (justify-content:
+   center + overflow:auto in a column pushes the top out of
+   scroll reach and leaves a huge gap above the grid.) */
 .bundeck .bd-stack { margin: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; max-width: 100%; }
 .bundeck .bd-crumb { display: flex; gap: 8px; align-items: center; color: var(--bd-mu); min-height: 32px; }
 .bundeck .bd-crumb b { color: var(--bd-ink); font-weight: 500; }
 .bundeck .bd-plate { display: grid; grid-template-columns: repeat(var(--bd-c), var(--bd-ks)); gap: 12px; padding: 24px; border-radius: calc(var(--bd-rk) + 12px); background: linear-gradient(180deg, var(--bd-p1), var(--bd-p2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 32px 48px -28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35); }
-/* Diales (item 232): fila bajo la placa; la tira es solo visual (item 233). */
+/* Dials (item 232): row under the board; the strip is visual only (item 233). */
 .bundeck .bd-dials { display: flex; flex-direction: column; gap: 10px; align-items: stretch; padding: 14px 24px; border-radius: calc(var(--bd-rk) + 12px); background: linear-gradient(180deg, var(--bd-p1), var(--bd-p2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 32px 48px -28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .bundeck .bd-touchstrip { display: flex; gap: 2px; height: 34px; border-radius: 8px; background: linear-gradient(180deg, #10131a, #1a1f2b); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); padding: 2px; }
 .bundeck .bd-strip-seg { flex: 1 1 0; min-width: 0; border-radius: 6px; background: transparent; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0 6px; color: var(--bd-g); }
@@ -255,7 +255,7 @@
 .bundeck .bd-dial.bd-sel { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
 .bundeck .bd-dial-label { font-size: 11px; font-weight: 500; color: var(--bd-kt); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* â Teclas â */
+/* - Keys - */
 .bundeck .bd-key { position: relative; width: var(--bd-ks); height: var(--bd-ks); border-radius: var(--bd-rk); color: var(--bd-g); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(180deg, var(--bd-k1), var(--bd-k2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .bundeck[data-anim='1'] .bd-key { transition: transform 0.12s, box-shadow 0.12s; }
 .bundeck .bd-key svg { opacity: var(--bd-br); }
@@ -263,9 +263,9 @@
 .bundeck .bd-key .bd-tt, .bundeck .bd-key .bd-tb { font-weight: 500; line-height: 1.1; max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: var(--bd-br); }
 .bundeck .bd-key .bd-tt { font-size: 12px; }
 .bundeck .bd-key .bd-tb { font-size: 11px; }
-/* Etiqueta principal con marquee: mismo aspecto que el <small> anterior. */
+/* Main label with marquee: same look as the old <small>. */
 .bundeck .bd-key .bd-keylabel { font-size: 11px; line-height: 12px; font-weight: 500; max-width: 88%; overflow: hidden; opacity: var(--bd-br); }
-/* Marquee dentro de la tecla: ocupa el ancho disponible y hereda el estilo. */
+/* Marquee inside the key: takes the available width and inherits the style. */
 .bundeck .bd-key .bd-marquee { max-width: 92%; width: auto; }
 .bundeck .bd-key .bd-marquee.bd-keylabel { max-width: 88%; }
 .bundeck .bd-key .bd-marquee .bd-mq-text { font: inherit; line-height: inherit; }
@@ -279,8 +279,8 @@
 .bundeck .bd-key.bd-empty[aria-pressed='true'] { border-color: var(--bd-ac); border-style: solid; box-shadow: 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
 .bundeck .bd-key.bd-over { outline: 2px dashed var(--bd-ac); outline-offset: 4px; }
 .bundeck .bd-bdg { position: absolute; top: 4px; right: 4px; font: 500 10px/16px var(--bd-mono); min-width: 16px; height: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: var(--bd-kt); text-align: center; padding: 0 4px; }
-/* Contador de modo fijo (aspecto → badge): pildora sobre el icono. Si coincide
-   con el contador de acciones, este se desplaza a la izquierda. */
+/* Fixed-mode counter (appearance -> badge): pill over the icon. If it matches
+   the action counter, the latter shifts left. */
 .bundeck .bd-cbadge { position: absolute; top: 4px; right: 4px; font: 700 10px/16px var(--bd-mono); min-width: 16px; height: 16px; border-radius: 8px; background: #d43d3d; color: #fff; text-align: center; padding: 0 5px; }
 .bundeck .bd-cbadge ~ .bd-bdg { right: auto; left: 4px; }
 .bundeck.bd-dragging { user-select: none; }
@@ -325,9 +325,9 @@
 .bundeck .bd-menu button:hover:not(:disabled) { background: var(--bd-bg); }
 .bundeck .bd-menu button.bd-dng { color: #e5806f; }
 .bundeck .bd-menu button:disabled { opacity: 0.4; cursor: default; }
-/* Menú de perfil: vive en el header con position:fixed (fuera del scroll de
-   .bd-tabs, que recortaba el absolute). Al seguir bajo .bundeck hereda el
-   aspecto de .bd-menu y las variables del tema (oscuro / automático). */
+/* Profile menu: lives in the header with position:fixed (outside the
+   .bd-tabs scroll, which clipped the absolute one). By staying under .bundeck it inherits the
+   .bd-menu look and the theme variables (dark / auto). */
 .bundeck .bd-profile-menu-portal { position: fixed; top: auto; left: auto; z-index: 200; min-width: 180px; }
 .bundeck .bd-cap { color: var(--bd-mu); font-size: 12px; }
 .bundeck .bd-emp { text-align: center; padding: 48px 8px; color: var(--bd-mu); }
@@ -365,7 +365,7 @@
 .bundeck .bd-pop .bd-cs { border: 0; padding: 0; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .bundeck .bd-pop { animation: none; } }
 
-/* â Lista de acciones (inspector) â */
+/* - Action list (inspector) - */
 .bundeck .bd-al { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
 .bundeck .bd-ac { border: 1px solid var(--bd-ln); border-radius: 12px; background: var(--bd-sf); padding: 8px 8px 12px 12px; }
 .bundeck .bd-ah { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -380,7 +380,7 @@
 .bundeck .bd-ac .bd-dl2 { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0 0; color: var(--bd-mu); font-size: 12px; }
 .bundeck .bd-ac .bd-dl2 input { width: 96px; min-height: 32px; padding: 4px 8px; }
 .bundeck .bd-ac input, .bundeck .bd-ac select { min-height: 32px; }
-/* ParÃ¡metros de acciÃ³n (SchemaForm) dentro de la tarjeta sf: inputs en bg */
+/* Action parameters (SchemaForm) inside the sf card: inputs on bg */
 .bundeck .bd-ac .bd-inp { background: var(--bd-bg); }
 .bundeck .bd-schema { display: flex; flex-direction: column; gap: 10px; }
 .bundeck .bd-schema .bd-fld { margin: 0; }
@@ -399,10 +399,10 @@
 .bundeck .bd-acts { display: flex; gap: 8px; margin-top: 24px; }
 .bundeck .bd-acts .bd-btn { flex: 1; }
 
-/* â Inspector nuevo: cabecera con vista previa, tabs y pie fijo â */
+/* - New inspector: header with preview, tabs and fixed footer - */
 .bundeck .bd-ih { display: flex; gap: 12px; align-items: center; padding: 16px 12px 12px 20px; flex: none; }
 .bundeck .bd-pv { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; color: var(--bd-g, var(--bd-ink)); flex: none; background: linear-gradient(180deg, var(--bd-k1), var(--bd-k2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 0 0 1px rgba(0, 0, 0, 0.45); overflow: hidden; }
-/* Vista previa clicable: hover oscurece y muestra el icono de foto. */
+/* Clickable preview: hover darkens and shows the photo icon. */
 .bundeck button.bd-pvbtn { padding: 0; cursor: pointer; position: relative; }
 .bundeck button.bd-pvbtn:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 0 0 1px var(--bd-ac); }
 .bundeck .bd-pvimg { width: 100%; height: 100%; object-fit: cover; }
@@ -410,7 +410,7 @@
 .bundeck button.bd-pvbtn:hover .bd-pvov, .bundeck button.bd-pvbtn:focus-visible .bd-pvov { opacity: 1; }
 .bundeck .bd-ics { width: 24px; height: 24px; object-fit: cover; border-radius: 6px; flex: none; }
 .bundeck .bd-kimg { width: 40px; height: 40px; object-fit: cover; border-radius: 10px; opacity: var(--bd-br); }
-/* PestaÃ±a Imagen del selector de iconos. */
+/* Image tab of the icon picker. */
 .bundeck .bd-imgdrop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; border: 1px dashed var(--bd-ln); border-radius: 12px; color: var(--bd-mu); cursor: pointer; text-align: center; }
 .bundeck .bd-imgdrop:hover, .bundeck .bd-imgdrop.bd-on { border-color: var(--bd-ac); color: var(--bd-ink); background: var(--bd-as); }
 .bundeck .bd-imgcur { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -423,13 +423,13 @@
 .bundeck .bd-itabs button { padding: 7px 6px; color: var(--bd-mu); font-weight: 500; font-size: 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; min-height: 32px; display: flex; gap: 5px; align-items: center; white-space: nowrap; flex: none; }
 .bundeck .bd-itabs button[aria-selected='true'] { color: var(--bd-ink); border-color: var(--bd-ac); }
 .bundeck .bd-itabs .bd-cnt { padding: 0 5px; font-size: 10px; border-radius: 4px; }
-/* Etiquetas de presentaciÃ³n en biblioteca y tarjetas (Control / Dato / Solo libre). */
+/* Presentation labels in library and cards (Control / Data / Free-only). */
 .bundeck .bd-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--bd-ln); color: var(--bd-mu); background: var(--bd-bg); white-space: nowrap; }
 .bundeck .bd-tag-ctl { color: var(--bd-ac); border-color: color-mix(in srgb, var(--bd-ac) 55%, var(--bd-ln)); }
-/* Iconos compactos de presentacion en biblioteca y paleta (control / dato / solo-libre). */
+/* Compact presentation icons in library and palette (control / data / free-only). */
 .bundeck .bd-ico { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 7px; border: 1px solid var(--bd-ln); color: var(--bd-mu); background: var(--bd-bg); flex: none; }
 .bundeck .bd-ico[data-cy="bd-action-badge-control"], .bundeck .bd-ico[data-cy="bd-palette-badge-control"] { color: var(--bd-ac); border-color: color-mix(in srgb, var(--bd-ac) 55%, var(--bd-ln)); }
-/* Grupo compacto de iconos de presentación: juntos con gap mínimo. */
+/* Compact presentation-icon group: together with a minimum gap. */
 .bundeck .bd-icogrp { display: inline-flex; align-items: center; gap: 2px; }
 .bundeck .bd-ibody { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 16px; overscroll-behavior: contain; }
 .bundeck .bd-ifoot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--bd-ln); flex: none; background: inherit; }
@@ -437,18 +437,18 @@
 .bundeck .bd-ifoot .bd-btn kbd.bd-kbd, .bundeck .bd-btn kbd.bd-kbd { margin-left: 8px; font-size: 11px; padding: 0 4px; }
 .bundeck .bd-ac[data-bd-dragging] { box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.55); border-color: var(--bd-ac); }
 
-/* â Paleta de comandos (Ctrl+K) â */
+/* - Command palette (Ctrl+K) - */
 .bundeck dialog.bd-cmd[open] { display: flex; flex-direction: column; height: auto; max-height: min(520px, 80vh); margin-top: 12vh; }
 .bundeck .bd-cmd-list { display: flex; flex-direction: column; gap: 0; }
 .bundeck .bd-cmd-list .bd-act[aria-selected='true'] { background: var(--bd-sf); outline: 2px solid var(--bd-ac); outline-offset: -2px; }
-/* El marco generico .bd-pb (gap 16px, posterior en el fichero) pisaba el
-   gap:0 de la lista: cada fila quedaba con 16px de aire. Regla mas
-   especifica + filas densas, solo para este dialogo. */
+/* The generic .bd-pb frame (gap 16px, later in the file) clobbered the
+   list gap:0: each row got 16px of air. More specific rule +
+   dense rows, for this dialog only. */
 .bundeck dialog.bd-cmd .bd-pb.bd-cmd-list { gap: 2px; padding: 12px 16px 16px; }
 .bundeck dialog.bd-cmd .bd-cmd-list > h3.bd-sh:first-child { margin-top: 0; }
 .bundeck dialog.bd-cmd .bd-cmd-list .bd-act { min-height: 34px; padding: 6px 8px; }
 
-/* â Reglas, looks y variables â */
+/* - Rules, looks and variables - */
 .bundeck .bd-rl { border: 1px solid var(--bd-ln); border-radius: 12px; background: var(--bd-sf); padding: 12px; margin-bottom: 12px; }
 .bundeck .bd-rl > .bd-ah { padding: 0 0 4px; }
 .bundeck .bd-sh2 { font-size: 12px; font-weight: 600; color: var(--bd-mu); margin: 12px 0 8px; }
@@ -460,7 +460,7 @@
 .bundeck .bd-mi { font-family: var(--bd-mono); font-size: 13px; }
 .bundeck .bd-cb { font-size: 12px; color: var(--bd-mu); margin-top: 4px; }
 .bundeck .bd-cb b { font-family: var(--bd-mono); color: var(--bd-ink); font-weight: 500; }
-/* — Variables en vivo compactas (rejilla chiquitina, adaptada al UI) — */
+/* - Compact live variables (tiny grid, adapted to the UI) - */
 .bundeck .bd-vars-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px; }
 .bundeck .bd-var-chip { display: flex; align-items: center; gap: 6px; background: var(--bd-sf); border: 1px solid var(--bd-ln); border-radius: 6px; padding: 4px 6px; min-width: 0; }
 .bundeck .bd-var-chip:hover { border-color: var(--bd-mu); }
@@ -480,12 +480,12 @@
 .bundeck .bd-var-val-txt { width: 64px; text-align: left; }
 .bundeck .bd-use-mini { flex: none; width: 18px; height: 18px; border-radius: 4px; display: inline-grid; place-items: center; color: var(--bd-mu); font-size: 13px; line-height: 1; }
 .bundeck .bd-use-mini:hover { background: var(--bd-bg); color: var(--bd-ink); }
-/* — Apariencia rápida: pares on/off predefinidos por variable de estado — */
+/* - Quick appearance: preset on/off pairs per state variable - */
 .bundeck .bd-presets { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; background: var(--bd-bg); padding: 7px; border-radius: 8px; border: 1px solid var(--bd-ln); }
 .bundeck .bd-preset-row { display: flex; align-items: center; gap: 6px; }
 .bundeck .bd-preset-var { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--bd-mu); }
 .bundeck .bd-preset-btn { padding: 2px 8px; min-height: 26px; font-size: 11.5px; }
-/* — Apariencia condicional compacta: constructor visual + estado — */
+/* - Compact conditional appearance: visual builder + state - */
 .bundeck .bd-rl.is-matched { border-color: rgba(111, 207, 151, 0.55); box-shadow: 0 0 0 1px rgba(111, 207, 151, 0.15); }
 .bundeck .bd-rl .bd-ah { gap: 6px; }
 .bundeck .bd-rl .bd-ah b { flex: none; }
@@ -499,7 +499,7 @@
 .bundeck .bd-sel-op { width: 52px; flex: none; text-align: center; }
 .bundeck .bd-clause-val { flex: 1; min-width: 0; background: var(--bd-sf); border: 1px solid var(--bd-ln); color: var(--bd-ink); font-family: var(--bd-mono); font-size: 11px; padding: 4px 6px; border-radius: 4px; outline: none; min-height: 0; }
 .bundeck .bd-clause-val:focus { border-color: var(--bd-ac); }
-/* — Pestaña Aspecto: secciones plegables (Texto / Icono y fondo / Variables / Condicional) — */
+/* - Appearance tab: collapsible sections (Text / Icon and background / Variables / Conditional) - */
 .bundeck .bd-sec { border: 1px solid var(--bd-ln); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
 .bundeck .bd-sec-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; background: none; border: 0; color: var(--bd-ink); font-weight: 600; font-size: 14px; line-height: 20px; cursor: pointer; text-align: left; }
 .bundeck .bd-sec-h:hover { background: var(--bd-bg); }
@@ -509,14 +509,14 @@
 .bundeck .bd-chev.open { transform: rotate(180deg); }
 .bundeck .bd-sec-b { padding: 2px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
 .bundeck .bd-sec-b > .bd-fld, .bundeck .bd-sec-b > .bd-row2 { margin-top: 0; margin-bottom: 0; }
-/* Stepper de tamaño de fuente (menos / deslizador / más / valor). */
+/* Font-size stepper (minus / slider / plus / value). */
 .bundeck .bd-stp { display: flex; align-items: center; gap: 8px; }
 .bundeck .bd-stp input[type='range'] { flex: 1; min-width: 0; accent-color: var(--bd-ac); }
 .bundeck .bd-stp .bd-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; flex: none; font-size: 16px; line-height: 1; }
 .bundeck .bd-fs-out { width: 52px; flex: none; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--bd-mu); }
 .bundeck .bd-clause-del { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--bd-mu); }
 .bundeck .bd-clause-del:hover { background: var(--bd-bg); color: var(--bd-ink); }
-/* Chips de sustitución sobre la base (apariencia condicional). */
+/* Substitution chips over the base (conditional appearance). */
 .bundeck .bd-ovchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .bundeck .bd-ovchip { padding: 6px 11px; border-radius: 99px; border: 1px solid var(--bd-ln); font-size: 13px; color: var(--bd-ink); background: none; cursor: pointer; }
 .bundeck .bd-ovchip:hover { background: var(--bd-bg); }
@@ -542,7 +542,7 @@
   .bundeck .bd-vr { grid-template-columns: 1fr 1fr; }
 }
 
-/* â Exportar / importar â */
+/* - Export / import - */
 .bundeck .bd-code { font: 12px/16px var(--bd-mono); white-space: pre; overflow: auto; min-height: 200px; resize: vertical; }
 .bundeck .bd-warnbox { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 12px; background: var(--bd-as); }
 .bundeck .bd-warnbox svg { flex: none; color: var(--bd-ac); margin-top: 2px; }
@@ -551,17 +551,17 @@
 .bundeck .bd-srch { position: relative; margin-bottom: 8px; }
 .bundeck .bd-srch svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--bd-mu); pointer-events: none; display: flex; flex: none; }
 .bundeck .bd-srch input.bd-inp:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { padding-left: 38px; }
-/* Cabecera sticky del drawer "Actions": el input de búsqueda y la ayuda
-   quedan fijos arriba al hacer scroll en la lista. El scroll vive en el
-   ancestro `aside.bd-side > div` (overflow:auto); sin overflow intermedio,
-   el sticky funciona. Márgenes negativos compensan el padding del contenedor
-   con scroll para que el fondo cubra todo el ancho al pegar arriba. */
+/* Sticky header of the "Actions" drawer: the search input and the help
+   stay pinned at the top when scrolling the list. Scroll lives in the
+   `aside.bd-side > div` ancestor (overflow:auto); with no intermediate overflow,
+   sticky works. Negative margins compensate the scroll container padding
+   so the background covers the full width when stuck at the top. */
 .bundeck .bd-lib-head { position: sticky; top: -24px; z-index: 5; margin: -24px -20px 12px; padding: 24px 20px 12px; background: var(--bd-bg); border-bottom: 1px solid var(--bd-ln); box-shadow: 0 8px 16px -12px rgba(0, 0, 0, 0.45); }
 .bundeck .bd-lib-head .bd-ttl { margin-top: 0; }
 .bundeck .bd-lib-head .bd-hint:last-child { margin-bottom: 0; }
-/* Fila input + botÃ³n (marketplace, tokens, ajustes de plugin): el input
-   ocupa el espacio libre y el botÃ³n conserva su ancho. Sin esto el input
-   (width:100%) empuja el botÃ³n a la lÃ­nea siguiente. */
+/* Input + button row (marketplace, tokens, plugin settings): the input
+   takes the free space and the button keeps its width. Without this the input
+   (width:100%) pushes the button to the next line. */
 .bundeck .bd-r2 { display: flex; gap: 8px; align-items: center; }
 .bundeck .bd-r2 .bd-inp { flex: 1 1 auto; min-width: 0; }
 .bundeck .bd-r2 .bd-btn { flex: none; white-space: nowrap; }
@@ -575,14 +575,14 @@
 .bundeck .bd-ibtn.bd-warn:hover { background: rgba(217, 119, 6, 0.12); color: #b45309; }
 .bundeck .bd-act.is-disabled { opacity: 0.45; cursor: not-allowed; }
 .bundeck .bd-act.is-disabled:hover { background: none; }
-/* Insignia compacta de grupo desactivado en la biblioteca (drawer/Ctrl+K):
-   el .bd-chip base (32px) es demasiado alto para la fila de grupo. */
+/* Compact disabled-group badge in the library (drawer/Ctrl+K):
+   the base .bd-chip (32px) is too tall for the group row. */
 .bundeck .bd-grp .bd-chip { height: 22px; min-height: 22px; min-width: 0; padding: 0 8px; border-radius: 999px; font-size: 11px; }
 .bundeck .bd-grp .bd-btn-sm { min-height: 26px; }
 .bundeck .bd-cmd-list .bd-act .bd-chip { height: 22px; min-height: 22px; min-width: 0; padding: 0 8px; border-radius: 999px; font-size: 11px; margin-left: auto; }
 .bundeck kbd.bd-kbd { font-size: 12px; background: var(--bd-bg); border: 1px solid var(--bd-ln); border-bottom-width: 2px; border-radius: 4px; padding: 0 8px; white-space: nowrap; }
 
-/* â DiÃ¡logos â */
+/* - Dialogs - */
 .bundeck dialog.bd-dlg { margin: auto; border: 0; padding: 0; border-radius: 20px; background: var(--bd-sf); color: var(--bd-ink); width: min(880px, 94vw); height: min(640px, 88vh); box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--bd-ln); overscroll-behavior: contain; }
 .bundeck dialog.bd-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
 .bundeck dialog.bd-dlg[open] { animation: bd-pop 0.2s ease-out; }
@@ -627,7 +627,7 @@
 .bundeck .bd-ctl select.bd-inp { width: 176px; }
 .bundeck .bd-ctl input[type='number'].bd-inp { width: 104px; }
 .bundeck .bd-ctl .bd-rg input { width: 152px; flex: none; }
-/* Selector de Stream Deck: el path HID es larguísimo, no debe ensanchar el diálogo */
+/* Stream Deck selector: the HID path is very long, it must not widen the dialog */
 .bundeck .bd-ctl-device { flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; max-width: 280px; width: 100%; flex: 1 1 auto; }
 .bundeck .bd-device-row { flex-wrap: wrap; }
 .bundeck .bd-device-row .bd-device-select { flex: 1 1 200px; min-width: 0; }
@@ -641,14 +641,14 @@
 .bundeck .bd-sw4 { display: flex; height: 32px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.3) inset; }
 .bundeck .bd-sw4 i { flex: 1; }
 .bundeck .bd-pr { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 8px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--bd-ln); }
-/* Fila de dispositivo unificado: punto de presencia + nombre (flexible) +
-   origen + capacidad + acción. El nombre es lo único que encoge. */
+/* Unified device row: presence dot + name (flexible) +
+   origin + capability + action. The name is the only thing that shrinks. */
 .bundeck .bd-pr.bd-dvrow { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
 .bundeck .bd-pr.bd-dvrow .bd-dot { margin: 0; flex: none; }
 .bundeck .bd-pr.bd-dvrow .bd-inp { min-width: 0; }
 .bundeck .bd-dvrow-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bundeck .bd-dvrow-lock { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--bd-mu); }
-/* DiÃ¡logo de confirmaciÃ³n (guardas destructivas: libre / resize en decks). */
+/* Confirmation dialog (destructive guards: free / resize on decks). */
 .bd-confirm { margin: auto; border: 0; padding: 0; border-radius: 20px; background: var(--bd-sf); color: var(--bd-ink); width: min(480px, 94vw); box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--bd-ln); }
 .bd-confirm::backdrop { background: rgba(0, 0, 0, 0.55); }
 .bd-confirm h2 { font-size: 20px; margin: 0; padding: 20px 24px 0; }
@@ -662,16 +662,16 @@
 .bundeck dialog.bd-dlg.bd-qr .bd-remote-qr__content { align-items: center; }
 .bundeck dialog.bd-dlg.bd-ios { width: min(420px, 94vw); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; }
 .bundeck dialog.bd-dlg.bd-ios .bd-pb { flex: none; overflow: visible; }
-/* Historial de conexión del kiosco: se ciñe al contenido (el alto fijo del
-   .bd-dlg genérico dejaba un hueco blanco bajo el botón Cerrar). */
+/* Kiosk connection history: hugs its content (the generic .bd-dlg fixed height
+   left a white gap under the Close button). */
 .bundeck dialog.bd-dlg.bd-kiosk-conn { width: min(480px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow-y: auto; }
 .bundeck .bd-dh { display: flex; align-items: center; gap: 16px; padding: 16px 16px 16px 24px; }
 .bundeck .bd-dtabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--bd-ln); }
 .bundeck .bd-dtabs button { padding: 8px 12px; color: var(--bd-mu); font-weight: 500; margin-bottom: -1px; border-bottom: 2px solid transparent; min-height: 40px; }
 .bundeck .bd-dtabs button[aria-selected='true'] { color: var(--bd-ink); border-color: var(--bd-ac); }
 .bundeck .bd-pb { flex: 1; min-height: 0; overflow: auto; padding: 24px; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px; }
-/* Plugins como secciÃ³n de Ajustes: reutiliza las pestaÃ±as del antiguo diÃ¡logo
-   pero integradas en el body con scroll propio del diÃ¡logo. */
+/* Plugins as a Settings section: reuses the old dialog's tabs
+   but integrated in the body with the dialog's own scroll. */
 .bundeck .bd-plug { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .bundeck .bd-dbody .bd-dtabs { padding: 0; }
 .bundeck .bd-plug-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -682,9 +682,9 @@
 .bundeck .bd-mk-url { display: flex; flex-direction: column; gap: 4px; }
 .bundeck .bd-mk-label { font-size: 12px; font-weight: 600; color: var(--bd-mu); }
 
-/* â Superficies dentro de diÃ¡logos: el diÃ¡logo es sf, los controles directos
-   y los paneles (cards, mcp, mk-tools) van en bg, y los controles anidados
-   vuelven a sf. Sin esta alternancia inputs y botones se mimetizan con el fondo. */
+/* - Surfaces inside dialogs: the dialog is sf, direct controls
+   and panels (cards, mcp, mk-tools) go on bg, and nested controls
+   come back to sf. Without this alternation inputs and buttons blend into the background. */
 .bundeck dialog.bd-dlg .bd-inp { background: var(--bd-bg); }
 .bundeck dialog.bd-dlg .bd-card .bd-inp,
 .bundeck dialog.bd-dlg .bd-mcp .bd-inp,
@@ -735,7 +735,7 @@
 .bundeck .bd-cat-item > .bd-hint { flex: none; align-self: center; }
 .bundeck .bd-cat-item > .bd-hint { margin: 0; }
 .bundeck .bd-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-/* Esqueleto del catálogo (carga): mismas filas, bloques pulsantes. */
+/* Catalog skeleton (loading): same rows, pulsing blocks. */
 .bundeck .bd-cat-item.bd-sk { pointer-events: none; }
 .bundeck .bd-sk-tile { width: 40px; height: 40px; border-radius: 12px; background: var(--bd-ln); animation: bd-kiosk-pulse 1.2s ease-in-out infinite; }
 .bundeck .bd-sk-line { display: block; height: 12px; border-radius: 6px; background: var(--bd-ln); animation: bd-kiosk-pulse 1.2s ease-in-out infinite; }
@@ -757,7 +757,7 @@
 .bundeck .bd-qrbox svg { width: 100%; height: auto; display: block; }
 .bundeck .bd-warn-ic { width: 56px; height: 56px; border-radius: 16px; background: var(--bd-as); color: var(--bd-ac); display: grid; place-items: center; margin: 0 auto; }
 
-/* â Acceso remoto: emparejamiento, solicitudes y sesiones â */
+/* - Remote access: pairing, requests and sessions - */
 .bundeck .bd-remote-card { margin-top: 12px; gap: 8px; }
 .bundeck .bd-remote-heading { display: flex; align-items: center; gap: 8px; }
 .bundeck .bd-remote-heading svg { color: var(--bd-mu); flex: none; }
@@ -813,16 +813,16 @@
 .bundeck .bd-remote-approval__body > .bd-err { grid-column: 1 / -1; margin: 0; }
 .bundeck .bd-remote-approval__actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px 20px; border-top: 1px solid var(--bd-ln); }
 .bundeck .bd-remote-approval__actions .bd-btn { min-width: 112px; }
-/* Diálogo de actualización: una sola columna legible (el layout base de
-   remote-approval es icono + columna estrecha y aquí apelotonaba el aviso
-   contra la consola). Cabecera arriba, todo lo demás a ancho completo. */
+/* Update dialog: a single readable column (the base remote-approval layout is
+   icon + narrow column and here packed the warning
+   against the console). Header up top, everything else full width. */
 .bundeck dialog.bd-dlg.bd-remote-approval.bd-sysupdate { width: min(640px, calc(100vw - 32px)); }
 .bundeck .bd-sysupdate .bd-remote-approval__body > .bd-sysupdate-head { min-width: 0; }
 .bundeck .bd-sysupdate .bd-remote-approval__body > *:not(.bd-remote-approval__mark):not(.bd-sysupdate-head) { grid-column: 1 / -1; }
 .bundeck .bd-sysupdate .bd-backup-warning, .bundeck .bd-sysupdate details.bd-hp { margin: 12px 0 0; }
 .bundeck .bd-sysupdate .bd-remote-approval__details { margin-top: 12px; }
-/* Footer de la modal: Check discreto a la izquierda, Done + UNA sola acción
-   primaria contextual a la derecha (nunca dos primarios ni primario en medio). */
+/* Modal footer: discreet Check left, Done + ONE single
+   contextual primary action right (never two primaries nor a primary in the middle). */
 .bundeck .bd-sysupdate-actions { align-items: center; }
 .bundeck .bd-sysupdate-actions .bd-spacer { flex: 1 1 auto; }
 .bundeck .bd-sysupdate-actions .bd-btn.bd-quiet {
@@ -837,8 +837,8 @@
   background: var(--bd-bg);
 }
 .bundeck .bd-sysupdate-actions .bd-btn.bd-quiet:disabled { opacity: 0.45; }
-/* Badge del nav descargando: píldora con spinner + % (al terminar vuelve al
-   icono Download con el punto amarillo). */
+/* Nav badge while downloading: pill with spinner + % (on finish it returns to the
+   Download icon with the yellow dot). */
 .bundeck .bd-ibtn.bd-update-badge.bd-downloading {
   width: auto;
   min-width: 40px;
@@ -849,7 +849,7 @@
   font-variant-numeric: tabular-nums;
 }
 .bundeck .bd-ibtn.bd-update-badge .bd-badge-pct { line-height: 1; }
-/* Anillo de progreso de descarga: % en el centro (texto SVG). */
+/* Download progress ring: % in the center (SVG text). */
 .bundeck .bd-ibtn.bd-update-badge .bd-ring { display: block; }
 .bundeck .bd-ibtn.bd-update-badge .bd-ring-pct {
   font-size: 8px;
@@ -858,14 +858,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* â Toast â */
+/* - Toast - */
 .bundeck .bd-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 16px); background: var(--bd-ink); color: var(--bd-bg); padding: 12px 16px; border-radius: 12px; display: flex; gap: 16px; align-items: center; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 50; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); max-width: 92vw; }
 .bundeck .bd-toast.bd-on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .bundeck .bd-toast button { font-weight: 600; text-decoration: underline; }
 .bundeck .bd-toast > span { min-width: 0; max-height: 26vh; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 .bundeck .bd-toast > button { flex: none; }
 
-/* â Swapy (arrastrar y soltar, sin cambios funcionales) â */
+/* - Swapy (drag and drop, no functional changes) - */
 .bundeck [data-swapy-item] { cursor: grab; }
 .bundeck [data-swapy-item]:active { cursor: grabbing; }
 .bundeck [data-swapy-item].swapy-item-dragging { opacity: 0.9 !important; z-index: 1000 !important; transition: none !important; }
@@ -875,7 +875,7 @@
 .bundeck [data-swapy-container].swapy-container-dragging { cursor: grabbing; }
 .bundeck [data-swapy-container].swapy-container-dragging [data-swapy-slot]:not(.swapy-slot-over) { opacity: 0.6; }
 
-/* â Responsive â */
+/* - Responsive - */
 @media (max-width: 1180px) {
   .bundeck .bd-tool { flex-wrap: wrap; padding: 8px 12px; }
   .bundeck .bd-tgrp.bd-mid { order: 3; flex-basis: 100%; justify-content: center; padding-top: 6px; border-top: 1px solid var(--bd-ln); }
@@ -888,13 +888,13 @@
   .bundeck aside#bd-drw { order: 1; }
   .bundeck aside.bd-side > div { height: auto; }
   .bundeck #bd-ins > div, .bundeck #bd-drw > div { width: auto; border: 0; border-top: 1px solid var(--bd-ln); margin: 0; overflow: visible; }
-  /* En mÃ³vil los paneles se apilan en vertical: el colapsado debe seguir
-     mostrando la pestaÃ±a con el botÃ³n de expandir, nunca ocultarse del todo. */
+  /* On mobile the panels stack vertically: the collapsed one must keep
+     showing the tab with the expand button, never fully hide. */
   .bundeck aside.bd-side.bd-collapsed { display: block; }
   .bundeck aside.bd-side.bd-collapsed > div,
   .bundeck #bd-ins.bd-collapsed > div,
   .bundeck #bd-drw.bd-collapsed > div { width: auto; padding: 8px 12px; overflow: hidden; border: 0; border-top: 1px solid var(--bd-ln); margin: 0; }
-  /* En vertical no hay "fuera" lateral: la pestaÃ±a flota arriba a la derecha del drawer */
+  /* Vertically there is no lateral "outside": the tab floats at the drawer's top right */
   .bundeck aside.bd-side > .bd-edge { top: 8px; left: auto; right: 8px; transform: none; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--bd-ln); box-shadow: none; z-index: 3; }
   .bundeck aside.bd-side:hover > .bd-edge,
   .bundeck aside.bd-side:focus-within > .bd-edge,
@@ -905,8 +905,8 @@
   .bundeck header.bd-top { gap: 8px; padding: 0 8px; }
 }
 @media (max-width: 700px) {
-  /* En estrecho las tabs de modo no caben: se sustituyen por el <select>
-     nativo .bd-modesel (mismo handler/eventos, sin duplicar lógica). */
+  /* When narrow the mode tabs do not fit: replaced by the native
+     .bd-modesel <select> (same handler/events, no duplicated logic). */
   .bundeck .bd-modeseg { display: none; }
   .bundeck .bd-modesel { display: inline-flex; align-items: center; min-height: 40px; }
   .bundeck .bd-modesel select.bd-inp { width: auto; max-width: 44vw; }
@@ -924,7 +924,7 @@
   .bundeck .bd-cat-item > .bd-hint { grid-column: 2; justify-self: start; }
   .bundeck .bd-srow { flex-wrap: wrap; }
   .bundeck .bd-pr { grid-template-columns: 1fr 1fr; }
-  /* En estrecho la fila de dispositivo apila la capacidad debajo del nombre. */
+  /* When narrow the device row stacks capability below the name. */
   .bundeck .bd-pr.bd-dvrow { grid-template-columns: auto minmax(0, 1fr) auto; }
   .bundeck .bd-dvrow-sub { grid-column: 2 / -1; justify-self: start; max-width: 100%; }
   .bundeck .bd-mkgrid, .bundeck .bd-pals { grid-template-columns: 1fr; }
@@ -955,7 +955,7 @@
   .bundeck *, .bundeck *::before, .bundeck *::after { animation: none !important; transition: none !important; }
 }
 
-/* â Cambio automÃ¡tico de perfil (pestaÃ±a Perfiles + modal dedicada) â */
+/* - Automatic profile switching (Profiles tab + dedicated modal) - */
 .bundeck .bd-pauto-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border-radius: 12px; background: var(--bd-bg); border: 1px solid var(--bd-ln); margin-bottom: 20px; }
 .bundeck .bd-pauto-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .bundeck .bd-pauto-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--bd-bg); border: 1px solid var(--bd-ln); color: var(--bd-mu); }
@@ -985,7 +985,7 @@
   .bundeck .bd-pauto-banner { flex-direction: column; align-items: stretch; }
 }
 
-/* â MCP: tokens con permisos y catÃ¡logo de herramientas â */
+/* - MCP: tokens with permissions and tool catalog - */
 .bundeck .bd-toks { display: flex; flex-direction: column; gap: 12px; }
 .bundeck .bd-tok { border: 1px solid var(--bd-ln); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .bundeck .bd-mcp-new { border-top: 1px dashed var(--bd-ln); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -1000,12 +1000,12 @@
 .bundeck .bd-tgroup summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .bundeck .bd-tgroup .bd-chips { margin-top: 8px; }
 
-/* â Deck layouts (nuevo editor de widgets; el grid fijo legacy sigue intacto) â */
+/* - Deck layouts (new widget editor; the legacy fixed grid stays intact) - */
 .bundeck .bd-deck-toggle { display: inline-flex; border: 1px solid var(--bd-ln); border-radius: 10px; overflow: hidden; }
 .bundeck .bd-deck-toggle button { padding: 6px 10px; font-size: 12px; color: var(--bd-mu); background: transparent; border: 0; cursor: pointer; }
 .bundeck .bd-deck-toggle button[aria-pressed='true'] { background: var(--bd-as); color: var(--bd-ink); }
 .bundeck .bd-deck-editor { display: grid; grid-template-columns: 300px 1fr; gap: 16px; width: 100%; min-height: 0; }
-/* En modo layouts el main legacy (3 columnas) aplastaba el editor: ocupar todo el ancho. */
+/* In layouts mode the legacy main (3 columns) crushed the editor: take the full width. */
 .bundeck main.bd-main > .bd-deck-wrap { grid-column: 1 / -1; width: 100%; min-width: 0; }
 .bundeck .bd-deck-side { border-right: 1px solid var(--bd-ln); padding-right: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .bundeck .bd-deck-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1019,29 +1019,29 @@
 .bundeck .bd-deck-plate--use { grid-auto-rows: minmax(88px, auto); }
 .bundeck .bd-deck-cell { min-height: 72px; border-radius: 10px; }
 .bundeck .bd-deck-cell.is-free { border: 1px dashed var(--bd-ln); background: transparent; opacity: .7; }
-/* El viewport se comporta como plate-wrap en el ejemplo: conserva la placa a
-   su ancho natural y la desplaza en pantallas estrechas, nunca la comprime. */
+/* The viewport behaves like the example's plate-wrap: keeps the board at
+   its natural width and shifts it on narrow screens, never compresses it. */
 .bundeck .bd-gs-viewport { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: visible; padding: 4px; }
-/* Libre: ancho fijo (columnas Ã 96px + padding 48px), misma mÃ©trica que la
-   altura de celda; asÃ­ cada 1Ã1 queda cuadrado en desktop y mÃ³vil. */
+/* Free: fixed width (columns x 96px + 48px padding), same metric as the
+   cell height; so each 1x1 stays square on desktop and mobile. */
 .bundeck .bd-gs-wrap { position: relative; width: calc(var(--bd-c, 5) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) + 48px); max-width: none; min-width: 0; flex: none; margin: 0 auto; display: flex; flex-direction: column; padding: 24px; border-radius: calc(var(--bd-rk) + 12px); background: linear-gradient(180deg, var(--bd-p1), var(--bd-p2)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 32px 48px -28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .bundeck .bd-gs-add { display: inline-flex; align-items: center; gap: 6px; }
 .bundeck .bd-gs { width: 100%; min-width: 0; min-height: calc(var(--bd-r, 3) * var(--bd-gs-unit, calc(var(--bd-ks) + 12px))); background-color: transparent; background-image: radial-gradient(circle, rgba(255, 255, 255, 0.2) 1.2px, transparent 1.8px); background-size: var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) var(--bd-gs-unit, calc(var(--bd-ks) + 12px)); background-position: left top; border: 0; border-radius: 12px; padding: 0; }
 .bundeck .bd-gs .grid-stack-item-content { overflow: visible; }
 .bundeck .bd-gs .bd-key { width: 100%; height: 100%; min-height: 0; }
-/* Control de volumen (solo modo libre): misma tecla, pero el contenido
-   interactivo rellena toda la superficie para las container queries. */
+/* Volume control (free mode only): same key, but the interactive content
+   fills the whole surface for the container queries. */
 .bundeck .bd-gs .bd-key.vol-key { padding: 2px; cursor: default; overflow: hidden; }
 .bundeck .bd-gs .bd-key.vol-key.bd-sel { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -2px 0 rgba(0, 0, 0, 0.35) inset, 0 8px 8px -4px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
-/* Superficie de control inerte en edición: los gestos (mover vía handle
-   '.bd-key', redimensionar vía tirador SE, clic para seleccionar) deben llegar
-   a la tecla. GridStack ignora los mousedown iniciados en
-   button/input/select/textarea salvo que sean el propio handle, así que un
-   widget 1×2 lleno de controles habilitados "tragaba" el agarre y parecía
-   atascado (a 1×1 las container queries ocultan esos controles con
-   .only-m-plus y por eso a veces sí agarraba). En uso
-   (.ui-draggable-disabled) los controles siguen interactivos. El badge de
-   "sin configurar" conserva el puntero para no perder el acceso al drawer. */
+/* Inert control surface in editing: gestures (move via the handle
+   '.bd-key', resize via the SE gripper, click to select) must reach
+   the key. GridStack ignores mousedowns started on
+   button/input/select/textarea unless they are the handle itself, so a
+   1x2 widget full of enabled controls "swallowed" the grip and seemed
+   stuck (at 1x1 container queries hide those controls with
+   .only-m-plus and that is why it sometimes did grip). In use
+   (.ui-draggable-disabled) controls stay interactive. The "not
+   configured" badge keeps the pointer so drawer access is not lost. */
 .bundeck .bd-gs .grid-stack-item:not(.ui-draggable-disabled) .bd-control-surface {
   pointer-events: none;
 }
@@ -1049,16 +1049,16 @@
   pointer-events: auto;
 }
 .bundeck .bd-gs .grid-stack-item { min-width: 0; }
-/* En edición toda la tecla es el agarre de GridStack (handle '.bd-key'):
-   el cursor lo indica. En uso GridStack marca los items como
-   .ui-draggable-disabled y la tecla conserva su cursor normal. */
+/* In editing the whole key is the GridStack grip (handle '.bd-key'):
+   the cursor says so. In use GridStack marks items as
+   .ui-draggable-disabled and the key keeps its normal cursor. */
 .bundeck .bd-gs .grid-stack-item:not(.ui-draggable-disabled) .bd-key { cursor: grab; }
 .bundeck .bd-gs .grid-stack-item:not(.ui-draggable-disabled) .bd-key:active { cursor: grabbing; }
-/* Tirador de resize SE (GridStack): cuadrado de bordes redondeados con el
-   icono lucide `move-diagonal-2`. La esquina inferior derecha hereda el
-   radio del botón (--bd-rk) para no desentonar. Visible al hover/foco del
-   widget (y siempre en táctil, sin hover). En uso GridStack desactiva el
-   resize (.ui-resizable-disabled → display:none) y no se muestra. */
+/* SE resize gripper (GridStack): rounded-edge square with the lucide
+   `move-diagonal-2` icon. The bottom-right corner inherits the button
+   radius (--bd-rk) so as not to clash. Visible on widget hover/focus
+   (and always on touch, no hover). In use GridStack disables resize
+   (.ui-resizable-disabled -> display:none) and it does not show. */
 .bundeck .grid-stack-item > .ui-resizable-se {
   width: 26px;
   height: 26px;
@@ -1077,8 +1077,8 @@
 }
 .bundeck .grid-stack-item:hover > .ui-resizable-se,
 .bundeck .grid-stack-item:focus-within > .ui-resizable-se { opacity: 1; }
-/* Táctil (sin hover): el tirador siempre visible; si no, no se puede
-   descubrir ni agarrar para redimensionar el widget. */
+/* Touch (no hover): the gripper is always visible; otherwise it cannot be
+   discovered or grabbed to resize the widget. */
 @media (pointer: coarse) {
   .bundeck .grid-stack-item > .ui-resizable-se { opacity: 1; }
 }
@@ -1109,11 +1109,11 @@
   .bundeck .bd-deck-use .bd-widget .bd-key { min-height: 96px; }
 }
 
-/* â Dispositivos y pantallas por perfil â */
+/* - Devices and screens per profile - */
 .bundeck .bd-stage { position: relative; }
 .bundeck .bd-freenote { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--bd-as); border: 1px solid var(--bd-ac); font-size: 12px; color: var(--bd-ink); }
 .bundeck .bd-freenote svg { color: var(--bd-ac); flex: none; }
-/* Panel libre bloqueado por hardware: disposición fijada en sus ajustes. */
+/* Hardware-locked free panel: layout pinned in its settings. */
 .bundeck .bd-locknote { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--bd-as); border: 1px dashed var(--bd-ac); font-size: 12px; color: var(--bd-ink); }
 .bundeck .bd-locknote svg { color: var(--bd-ac); flex: none; }
 .bundeck .bd-usel { display: inline-flex; align-items: center; gap: 8px; background: var(--bd-sf); border: 1px solid var(--bd-ln); border-radius: 12px; padding: 2px 4px 2px 12px; min-height: 40px; color: var(--bd-mu); font-size: 13px; }
@@ -1146,7 +1146,7 @@
 .bundeck .bd-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .bundeck .bd-dvs { display: inline-flex; gap: 3px; margin-left: 4px; color: var(--bd-ac); align-items: center; }
 
-/* â DiÃ¡logo de bienvenida (rÃ©plica del mockup #wlc) â */
+/* - Welcome dialog (replica of the #wlc mockup) - */
 .bundeck dialog.bd-dlg.bd-wlc { width: min(600px, 94vw); height: fit-content; max-height: calc(100dvh - 32px); overflow: hidden; }
 .bundeck dialog.bd-dlg.bd-wlc[open] { display: flex; flex-direction: column; }
 .bundeck .bd-wlc-art, .bundeck .bd-wlc-body, .bundeck .bd-wlc-foot { flex: none; }
@@ -1163,7 +1163,7 @@
 .bundeck .bd-wlc-dots button { width: 8px; height: 8px; border-radius: 99px; background: var(--bd-ln); transition: width 0.2s, background 0.2s; padding: 0; }
 .bundeck .bd-wlc-dots button[aria-selected='true'] { width: 22px; background: var(--bd-ac); }
 
-/*  Feedback táctil de pulsación (Fase A; port del prototipo con prefijo bd-)  */
+/* - Touch feedback of a press (Phase A; prototype port with bd- prefix) - */
 .bundeck .bd-key { overflow: hidden; isolation: isolate; }
 .bundeck .bd-kfx { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; overflow: hidden; z-index: 2; }
 .bundeck .bd-kfx-rip { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: radial-gradient(circle, currentColor 0%, transparent 72%); opacity: 0.45; transform: scale(0); animation: bd-krip 0.48s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
@@ -1190,9 +1190,9 @@
 }
 
 
-/* - Modo KIOSCO / PRESENTACION (?kiosk=1): solo el grid de teclas. -
-   Sin header/drawers/toolbars (no se renderizan); aqui solo el marco a
-   pantalla completa, teclas grandes tactiles y la salida discreta. */
+/* - KIOSK / PRESENTATION mode (?kiosk=1): keys grid only. -
+   No header/drawers/toolbars (not rendered); here only the frame at
+   fullscreen, large touch keys and the discreet exit. */
 .bundeck.bd-kiosk {
   position: relative;
   padding-top: env(safe-area-inset-top, 0px);
@@ -1208,8 +1208,8 @@
 }
 .bundeck.bd-kiosk .bd-floor {
   padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-  /* La kiosk-bar es overlay (fixed en desktop, absolute en móvil): no
-     reserva espacio. Mismo aire arriba que abajo. */
+  /* The kiosk-bar is an overlay (fixed on desktop, absolute on mobile): it
+     reserves no space. Same air above as below. */
 }
 .bundeck.bd-kiosk .bd-stack {
   width: 100%;
@@ -1228,16 +1228,16 @@
   user-select: none;
   -webkit-user-select: none;
 }
-/* Libre en kiosco: la altura la manda GridStack (filas), nunca el ancho.
-   Sin esto, aspect-ratio:1/1 heredado cuadraba la tecla (w=4 → alta como
-   ancha) y se solapaba con las filas de abajo pareciendo "cortada". */
+/* Free in kiosk: height is ruled by GridStack (rows), never width.
+   Without this, the inherited aspect-ratio:1/1 squared the key (w=4 -> tall as
+   wide) and overlapped the rows below looking "cut off". */
 .bundeck.bd-kiosk .bd-gs .bd-key {
   aspect-ratio: auto;
   height: 100%;
 }
-/* El icono/imagen hereda el tamaño de la tecla: en móvil las teclas
-   pueden quedar en ~35px y el icono fijo de 28px / imagen de 40px
-   las desbordaría. */
+/* The icon/image inherits the key size: on mobile keys
+   can shrink to ~35px and a fixed 28px icon / 40px image
+   would overflow them. */
 .bundeck.bd-kiosk .bd-key .bd-kimg {
   width: 55%;
   height: 55%;
@@ -1246,12 +1246,12 @@
   width: 42%;
   height: 42%;
 }
-/* Libre (gridstack) en kiosco: sin scroll interno — el scroll lo absorbe
-   .bd-floor (overflow:auto). El viewport con overflow-x:auto forzaba
-   overflow-y:auto efectivo y recortaba los widgets 2×2 contra .bd-key
-   (overflow:hidden). Con la unidad del fit cuadrada, el fondo vuelve a
-   unit × unit y el wrap se ciñe a cols×unit+48 (como en escritorio) para
-   que el ancho de columna coincida con el alto de fila. */
+/* Free (gridstack) in kiosk: no inner scroll - .bd-floor absorbs scroll
+   (overflow:auto). The viewport with overflow-x:auto forced effective
+   overflow-y:auto and clipped 2x2 widgets against .bd-key
+   (overflow:hidden). With the fit's square unit, the background returns to
+   unit x unit and the wrap hugs colsxunit+48 (as on desktop) so the
+   column width matches the row height. */
 .bundeck.bd-kiosk .bd-gs-viewport {
   width: 100%;
   max-width: 100%;
@@ -1265,7 +1265,7 @@
 .bundeck.bd-kiosk .bd-gs {
   background-size: var(--bd-gs-unit, calc(var(--bd-ks) + 12px)) var(--bd-gs-unit, calc(var(--bd-ks) + 12px));
 }
-/* Zona invisible de triple-tap (esquina superior derecha, 96x96). */
+/* Invisible triple-tap zone (top-right corner, 96x96). */
 .bundeck .bd-kiosk-corner {
   position: fixed;
   top: 0;
@@ -1275,9 +1275,9 @@
   z-index: 40;
   touch-action: manipulation;
 }
-/* Salida discreta: flotante arriba-derecha. La opacidad de reposo va en los
-   hijos (botones + wake) para que el piloto RTC quede siempre a
-   opacidad plena y legible. */
+/* Discreet exit: floating top-right. Rest opacity goes
+   on the children (buttons + wake) so the RTC LED stays
+   always at full opacity and readable. */
 .bundeck .bd-kiosk-exit {
   position: fixed;
   top: calc(8px + env(safe-area-inset-top, 0px));
@@ -1305,8 +1305,8 @@
   border-radius: 99px;
   min-height: 44px;
 }
-/* Puntito de "pantalla siempre encendida" en el kiosco:
-   verde = Wake Lock, ámbar = fallback de vídeo, gris = apagado. */
+/* "always-on screen" dot in kiosk:
+   green = Wake Lock, amber = video fallback, grey = off. */
 .bundeck .bd-kiosk-wake {
   display: inline-flex;
   align-items: center;
@@ -1329,10 +1329,10 @@
   background: #fbbf24;
   box-shadow: 0 0 6px #fbbf24;
 }
-/* Puntito de transporte en el kiosco (solo ruta túnel): verde = P2P,
-   ámbar = relay, rojo = desconectado (WS caído), gris/azul pulsante =
-   conectando/probando. Fuera de la opacidad .55 del cluster (siempre
-   legible) y con anillo para distinguirlo del puntito de wake-lock. */
+/* Transport dot in kiosk (tunnel route only): green = P2P,
+   amber = relay, red = disconnected (WS down), pulsing grey/blue =
+   connecting/testing. Out of the cluster's .55 opacity (always
+   readable) and with a ring to tell it apart from the wake-lock dot. */
 .bundeck .bd-kiosk-rtc {
   display: inline-flex;
   align-items: center;
@@ -1379,11 +1379,11 @@
     opacity: 0.35;
   }
 }
-/* Kiosco por túnel: el banner SOLO sale en estado terminal (connected /
-   fallback; durante idle|signaling lo tapa la modal de conexión con v-if,
-   cero solape). Aire arriba + safe-area para que el texto arranque bajo
-   los fijos; la X sube por encima de la esquina invisible para seguir
-   siendo pulsable. Solo layout, sin tocar funcionalidad. */
+/* Tunnel kiosk: the banner ONLY shows in a terminal state (connected /
+   fallback; during idle|signaling the connection modal covers it with v-if,
+   zero overlap). Air above + safe-area so text starts below the fixed ones;
+   the X rises above the invisible corner to stay pressable. Layout only,
+   no functionality touched. */
 .bundeck.bd-kiosk .bd-tunnel-banner {
   padding-top: calc(60px + env(safe-area-inset-top, 0px));
 }
@@ -1391,11 +1391,11 @@
   position: relative;
   z-index: 42;
 }
-/* La modal de conexión es compacta (el marco .bd-dlg de escritorio es
-   880x640 y su especificidad ganaba al tamaño del componente). Centrado
-   real con inset:0 + margin:auto (vale para showModal y para el fallback
-   con `open`): sin `top` fijo, que en móvil empujaba el diálogo hacia
-   abajo y lo sacaba de la pantalla. dvh + safe-areas para la barra URL. */
+/* The connection modal is compact (the desktop .bd-dlg frame is
+   880x640 and its specificity beat the component size). Real centering
+   with inset:0 + margin:auto (works for showModal and for the `open`
+   fallback): no fixed `top`, which on mobile pushed the dialog down
+   and out of the screen. dvh + safe-areas for the URL bar. */
 .bundeck dialog.bd-dlg.bd-tunnel-connect {
   width: min(420px, calc(100vw - 32px));
   height: fit-content;
@@ -1413,8 +1413,8 @@
     gap: 8px;
     padding: 12px;
   }
-  /* En pantallas estrechas el texto no debe forzar el ancho de la tecla:
-     las 8 columnas tienen que caber sin deformar el cuadrado. */
+  /* On narrow screens the text must not force the key width:
+     the 8 columns have to fit with no square distortion. */
   .bundeck.bd-kiosk .bd-key {
     gap: 2px;
   }
@@ -1426,10 +1426,10 @@
   }
 }
 
-/* - Barra inferior del kiosco (?kiosk=1): sustituye al caption (.bd-cap,
-   oculto en kiosco) y a los controles superiores. Pilotito único de
-   conexión (kconn/kled) + marquee + acciones. Flotante (overlay): no
-   reserva espacio, el floor lleva el mismo aire arriba que abajo. - */
+/* - Kiosk bottom bar (?kiosk=1): replaces the caption (.bd-cap,
+   hidden in kiosk) and the top controls. Single connection LED
+   (kconn/kled) + marquee + actions. Floating (overlay): no
+   reserved space, the floor carries the same air above as below. - */
 .bundeck .kiosk-bar {
   position: fixed;
   left: 50%;
@@ -1455,8 +1455,8 @@
   transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease,
     transform 0.3s ease, translate 0.3s ease;
 }
-/* Segunda barra del kiosco (navegación): vive arriba a la izquierda y
-   comparte el look de .kiosk-bar. Colapsada/expandida independiente. */
+/* Second kiosk bar (navigation): lives top-left and
+   shares the .kiosk-bar look. Independently collapsed/expanded. */
 .bundeck .kiosk-bar--top {
   top: calc(12px + env(safe-area-inset-top, 0px));
   bottom: auto;
@@ -1467,7 +1467,7 @@
   align-items: stretch;
 }
 .bundeck .kiosk-bar--top.is-collapsed {
-  /* Reutiliza el viaje a la izquierda de la inferior (translate). */
+  /* Reuses the bottom bar's leftward travel (translate). */
   top: calc(12px + env(safe-area-inset-top, 0px));
   bottom: auto;
 }
@@ -1527,10 +1527,10 @@
   font-style: italic;
   white-space: nowrap;
 }
-/* Contraída: solo queda el icono de colapso, anclado a la izquierda.
-   `left` no cambia (50%): el viaje a la esquina lo hace `translate`
-   (interpola %↔px; `left` saltaría). En móvil la barra ya vive a la
-   izquierda y no hay viaje. */
+/* Collapsed: only the collapse icon remains, anchored left.
+   `left` does not change (50%): the corner travel is done by `translate`
+   (interpolating %<->px; `left` would jump). On mobile the bar already lives
+   left and there is no travel. */
 .bundeck .kiosk-bar.is-collapsed {
   background: transparent;
   border-color: transparent;
@@ -1572,7 +1572,7 @@
   color: var(--bd-ink);
   white-space: nowrap;
 }
-/* El pilotito es un <button>: reset para que no rompa el layout de la barra. */
+/* The LED is a <button>: reset so it does not break the bar layout. */
 .bundeck .kiosk-bar button.kconn {
   background: none;
   border: 0;
@@ -1620,14 +1620,14 @@
   overflow: hidden;
   white-space: nowrap;
 }
-/* Fundidos laterales solo cuando hay marquee real (overflow + animación):
-   con texto corto y fijo se ven los bordes limpios. */
+/* Side fades only with a real marquee (overflow + animation):
+   with short fixed text the edges look clean. */
 .bundeck .kiosk-bar .kmarquee:not(.is-static) {
   mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
-/* Marquee infinito de dos grupos idénticos: cada uno mide al menos el 100%
-   y se desplaza su propio ancho (-100%); el bucle es imperceptible. */
+/* Two-identical-group infinite marquee: each measures at least 100%
+   and shifts its own width (-100%); the loop is imperceptible. */
 .bundeck .kiosk-bar .kmarquee-group {
   flex-shrink: 0;
   min-width: 100%;
@@ -1648,7 +1648,7 @@
 .bundeck .kiosk-bar .kmarquee:hover .kmarquee-group {
   animation-play-state: paused;
 }
-/* Sin desborde no hay movimiento: un solo grupo fijo y centrado. */
+/* No overflow, no motion: a single fixed centered group. */
 .bundeck .kiosk-bar .kmarquee.is-static {
   justify-content: center;
 }
@@ -1689,8 +1689,8 @@
   opacity: 1;
   border-color: var(--bd-ac);
 }
-/* El estado del wake lock ya no lleva pilotito visible en el kiosco: el
-   gancho se conserva (tests/lectores) pero sin presencia visual. */
+/* The wake-lock state no longer carries a visible LED in kiosk: the
+   hook is kept (tests/readers) but with no visual presence. */
 .bundeck .kiosk-bar .bd-kiosk-wake {
   position: absolute;
   width: 1px;
@@ -1713,9 +1713,9 @@
     padding-left: 8px;
     padding-right: 8px;
   }
-  /* La inferior vive abajo y la superior arriba: sin esto la de arriba
-     heredaba el `bottom` genérico y, con `top`+`bottom` a la vez, se
-     estiraba a todo el alto en vertical. */
+  /* The bottom bar lives below and the top one above: without this the top one
+     inherited the generic `bottom` and, with `top`+`bottom` at once,
+     stretched to full height vertically. */
   .bundeck .kiosk-bar--bottom {
     top: auto;
     bottom: calc(8px + env(safe-area-inset-bottom, 0px));
@@ -1729,7 +1729,7 @@
   .bundeck .kiosk-bar .kiosk-collapsible {
     gap: 8px;
   }
-  /* En móvil la barra ya vive a la izquierda: contraída no viaja. */
+  /* On mobile the bar already lives left: collapsed it does not travel. */
   .bundeck .kiosk-bar.is-collapsed {
     translate: 0 0;
   }
@@ -1741,7 +1741,7 @@
   }
 }
 
-/* - Sin permiso (LAN directa sin invitacion): tapa toda la app. - */
+/* - Sin permiso (direct LAN with no invitation): covers the whole app. - */
 .bundeck .bd-noperm {
   min-height: 100dvh;
   display: flex;
@@ -1766,8 +1766,8 @@
   line-height: 1.5;
   margin: 0 0 8px;
 }
-/* Escape al relay en "Sin permiso" (fast-path LAN fallido): solo muestra el
-   código + copiar; nunca redirige (anti-bucle LAN↔relay). */
+/* Escape to the relay on "Sin permiso" (failed LAN fast-path): only shows the
+   code + copy; never redirects (LAN<->relay anti-loop). */
 .bundeck .bd-noperm__fallback {
   margin-top: 12px;
   padding-top: 12px;
@@ -1778,10 +1778,10 @@
   font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
-/* Velo de inactividad (web/remotos): pantalla completa negra, la opacidad la
-   pone el componente según el tiempo sin interactuar; el primer toque
-   despierta (poke) sin atravesar. Por encima del contenido pero por debajo
-   de los <dialog> nativos (top-layer). */
+/* Idle veil (web/remote): full-screen black, opacity
+   set by the component from time without interacting; the
+   first touch wakes (poke) without passing through. Above
+   content but below native <dialog>s (top-layer). */
 .bundeck .bd-idle-veil {
   position: fixed;
   inset: 0;
@@ -1790,7 +1790,7 @@
   pointer-events: auto;
   transition: opacity 0.6s ease;
 }
-/* Velo de arrastre de .streamDeckProfile: suelta para importar como perfil nuevo. */
+/* .streamDeckProfile drag veil: drop to import as a new profile. */
 .bundeck .bd-drop-veil {
   position: fixed;
   inset: 0;
@@ -1820,7 +1820,7 @@
   line-height: 1.5;
   margin: 0;
 }
-/* Enlace de invitacion LAN (QR/enlace): mismo codigo, copiable. */
+/* LAN invitation link (QR/link): same code, copyable. */
 .bundeck .bd-lan-link-row {
   display: flex;
   gap: 8px;
@@ -1835,7 +1835,7 @@
   width: 100%;
 }
 
-/* SchemaForm: lista lazy de opciones dinamicas (selector de entidad HA). */
+/* SchemaForm: lazy list of dynamic options (HA entity selector). */
 .bundeck .bd-dyn-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--bd-ln); border-radius: 8px; background: var(--bd-sf); }
 .bundeck .bd-dyn-list li { margin: 0; padding: 0; }
 .bundeck .bd-dyn-opt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; width: 100%; padding: 7px 10px; border: 0; border-bottom: 1px solid var(--bd-ln); background: transparent; color: var(--bd-ink); font: inherit; text-align: left; cursor: pointer; }
@@ -1844,20 +1844,20 @@
 .bundeck .bd-dyn-val { font-family: monospace; font-size: 12px; }
 .bundeck .bd-dyn-label, .bundeck .bd-dyn-state { font-size: 11px; color: var(--bd-mu); }
 
-/* — Devices/keypads: fidelidad al mockup (solo interior de la sección) —
-   Acento = el del tema activo (--bd-ac, p. ej. ámbar), SOLO en elementos
-   no-botón (badges, anillos de foco, progreso, punto en vivo).
-   Los .bd-btn.bd-pri siguen blancos (tema). */
+/* - Devices/keypads: fidelity to the mockup (section interior only) -
+   Accent = the active theme's (--bd-ac, e.g. amber), ONLY on non-button
+   elements (badges, focus rings, progress, live dot).
+   .bd-btn.bd-pri stay white (theme). */
 .bundeck {
   --bd-kb-ac: var(--bd-ac);
   --bd-kb-ac-soft: var(--bd-as);
   --bd-kb-ok: #34d399;
   --bd-kb-ok-soft: rgba(52, 211, 153, 0.12);
 }
-/* Cabecera sticky de sección: [título + descripción | lupa] arriba del área
-   de scroll, con fondo sólido + blur + border-bottom como la barra del
-   mockup. Al pulsar la lupa, la parte superior se expande con animación
-   (grid-rows + opacidad) mostrando la fila del input de búsqueda. */
+/* Sticky section header: [title + description | magnifier] above the scroll
+   area, with solid background + blur + border-bottom like the mockup bar.
+   On magnifier press, the top expands with animation
+   (grid-rows + opacity) showing the search-input row. */
 .bundeck .bd-sec-head {
   position: sticky;
   top: -24px;
@@ -1865,9 +1865,9 @@
   display: flex;
   align-items: center;
   column-gap: 12px;
-  /* Sin row-gap: la fila de búsqueda colapsada debe ocupar EXACTAMENTE 0px.
-     El espaciado vertical con ella solo existe cuando está abierta
-     (margin-top en .is-open), para no sumar hueco arriba/abajo en reposo. */
+  /* No row-gap: the collapsed search row must occupy EXACTLY 0px.
+     Vertical spacing with it only exists when open
+     (margin-top in .is-open), so as not to add a gap above/below at rest. */
   row-gap: 0;
   flex-wrap: wrap;
   margin: -24px -32px 16px;
@@ -1889,7 +1889,7 @@
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
-  /* Colapsada = 0px exactos: sin margen, sin padding, sin borde. */
+  /* Collapsed = exactly 0px: no margin, no padding, no border. */
   margin: 0;
   padding: 0;
   border: 0;
@@ -1899,11 +1899,11 @@
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
-  /* El aire vertical solo cuando está abierta (anima junto al despliegue). */
+  /* Vertical air only when open (animates with the unfolding). */
   margin-top: 12px;
   transition: grid-template-rows 0.3s ease, opacity 0.25s ease, margin-top 0.3s ease;
 }
-/* Cinturón y tirantes: ni la fila ni su hijo aportan altura colapsados. */
+/* Belt and braces: neither the row nor its child add height when collapsed. */
 .bundeck .bd-sec-head:not(.is-open) .bd-sec-searchrow,
 .bundeck .bd-sec-head:not(.is-open) .bd-sec-searchrow__in {
   margin-top: 0;
@@ -1925,9 +1925,9 @@
 .bundeck .bd-sec-searchrow__in svg { flex: none; }
 .bundeck .bd-sec-searchrow__in .bd-inp { flex: 1; min-width: 0; }
 .bundeck .bd-sec-searchrow__in .bd-ibtn { flex: none; }
-/* (La antigua tarjeta separada "Stream Deck Hardware" desapareció: la lista
-   unificada vive en KeypadsPane y los ajustes por dispositivo en
-   DeviceSettingsDialog, cada uno con sus estilos propios.) */
+/* (The old separate "Stream Deck Hardware" card is gone: the unified
+   list lives in KeypadsPane and per-device settings in
+   DeviceSettingsDialog, each with its own styles.) */
 @media (max-width: 700px) {
   .bundeck .bd-sec-head { margin: -16px -16px 12px; padding: 12px 16px; top: -16px; }
 }

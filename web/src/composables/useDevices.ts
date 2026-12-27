@@ -1,19 +1,19 @@
 /**
- * useDevices — Dispositivos lógicos y pantallas por perfil.
+ * useDevices - Logical devices and per-profile screens.
  *
- * - Tipos + regla pura checkPageCompatibility (espejo de daemon/src/devices.ts).
- * - Store: lista de dispositivos, asignaciones del perfil actual y estado
- *   del HW físico detectado (para el "detectar primero" del tamaño del deck).
+ * - Types + pure checkPageCompatibility rule (mirror of daemon/src/devices.ts).
+ * - Store: device list, current-profile assignments and physical HW
+ *   state detected (for the "detect first" deck-size step).
  */
 import { ref } from 'vue'
 
 export type DeviceKind = 'deck' | 'keypad' | 'phone' | 'tablet' | 'browser'
 export type DevicePageLayout = 'classic' | 'gridstack'
 
-/** Origen del dispositivo (la UI ya no crea dispositivos a mano). */
+/** Device origin (the UI no longer creates devices by hand). */
 export type DeviceSource = 'hardware' | 'browser' | 'manual'
 
-/** Modos de captura de un keypad (ver useKeypads.ts). */
+/** Capture modes of a keypad (see useKeypads.ts). */
 export type KeypadCaptureMode = 'exclusive' | 'shared' | 'hotkey'
 
 export interface LogicalDevice {
@@ -26,21 +26,21 @@ export interface LogicalDevice {
   hw_path: string | null
   created_at?: number
   updated_at?: number
-  /** Tamaño efectivo resuelto por el daemon (GET individual). */
+  /** Effective size resolved by the daemon (individual GET). */
   effectiveSize?: { cols: number; rows: number } | null
-  /** ¿Conectado ahora por WS? (lista unificada del daemon). */
+  /** Connected now over WS? (daemon unified list). */
   online?: boolean
-  /** Origen: hardware detectado, navegador aceptado o fila heredada. */
+  /** Origin: detected hardware, accepted browser or inherited row. */
   source?: DeviceSource
   lastSeen?: number | null
-  // ---- Keypads (kind 'keypad'; ver contrato en useKeypads.ts) ----
+  // ---- Keypads (kind 'keypad'; see contract in useKeypads.ts) ----
   hw_vid?: string | null
   hw_pid?: string | null
   hw_serial?: string | null
   capture_mode?: KeypadCaptureMode | null
   swallow?: boolean | null
   layout_model?: string | null
-  /** Mapa usage("0x..")→posición; el daemon lo guarda como JSON. */
+  /** Map usage("0x..")->position; the daemon stores it as JSON. */
   layout_map?: Record<string, number> | null
 }
 
@@ -49,9 +49,9 @@ export interface DeckModel {
   label: string
   cols: number
   rows: number
-  /** Nº de encoders/diales físicos (ausente/0 = sin diales). */
+  /** Number of physical encoders/dials (absent/0 = no dials). */
   encoders?: number
-  /** Nº de segmentos LCD/tiras táctiles físicas. */
+  /** Number of physical LCD segments/touch strips. */
   lcdSegments?: number
 }
 
@@ -60,37 +60,37 @@ export const DECK_MODELS: DeckModel[] = [
   { id: 'mk2', label: 'Stream Deck MK.2', cols: 5, rows: 3 },
   { id: 'neo', label: 'Stream Deck Neo', cols: 4, rows: 2 },
   { id: 'xl', label: 'Stream Deck XL', cols: 8, rows: 4 },
-  // Espejo de daemon/src/devices.ts (lib 7.9.0 DEVICE_MODEL_INFO):
-  // + 4×2 con 4 diales y tira, + XL 9×4 con 6 y tira, Studio bloque
-  // 16×2 con 2 diales sin tira, Galleon 3×4 con 2 diales.
+  // Mirror of daemon/src/devices.ts (lib 7.9.0 DEVICE_MODEL_INFO):
+  // + 4x2 with 4 dials and a strip, + XL 9x4 with 6 and a strip, Studio block
+  // 16x2 with 2 dials and no strip, Galleon 3x4 with 2 dials.
   { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2, encoders: 4, lcdSegments: 1 },
   { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4, encoders: 6, lcdSegments: 1 },
   { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2, encoders: 2, lcdSegments: 0 },
   { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4, encoders: 2, lcdSegments: 1 },
 ]
 
-/** Modelo del catálogo por id (null si no existe). */
+/** Catalog model by id (null if it does not exist). */
 export function deckModelById(id: string | null | undefined): DeckModel | null {
   if (!id) return null
   return DECK_MODELS.find((m) => m.id === id) ?? null
 }
 
-/** Nº de diales de un deck lógico (0 si su modelo no tiene). Espejo daemon. */
+/** Number of dials of a logical deck (0 if its model has none). Mirror of daemon. */
 export function resolveDeckEncoders(device: LogicalDevice | null | undefined): number {
   if (!device || device.kind !== 'deck') return 0
   return deckModelById(device.model)?.encoders ?? 0
 }
 
-/** Nº de segmentos de tira táctil de un deck lógico (0 si no tiene). */
+/** Number of touch-strip segments of a logical deck (0 if none). */
 export function resolveDeckLcdSegments(device: LogicalDevice | null | undefined): number {
   if (!device || device.kind !== 'deck') return 0
   return deckModelById(device.model)?.lcdSegments ?? 0
 }
 
 /**
- * ¿El modelo trae TIRA táctil segmento-por-encoder (item 233)?
- * Solo Stream Deck + / + XL: Studio no tiene tira y la pantalla del
- * Galleon (o el infobar del Neo) no es segmento de encoder.
+ * Does the model bring a segment-per-encoder touch STRIP (item 233)?
+ * Stream Deck + / + XL only: Studio has no strip and the
+ * Galleon screen (or the Neo infobar) is not an encoder segment.
  */
 export function resolveDeckTouchStrip(device: LogicalDevice | null | undefined): boolean {
   if (!device || device.kind !== 'deck') return false
@@ -100,7 +100,7 @@ export function resolveDeckTouchStrip(device: LogicalDevice | null | undefined):
 
 export const DEFAULT_DECK_MODEL = 'mk2'
 
-/** Modelo de keypad conocido (tamaño fijo en teclas). Espejo de daemon/src/devices.ts. */
+/** Known keypad model (fixed key size). Mirror of daemon/src/devices.ts. */
 export interface KeypadModel {
   id: string
   cols: number
@@ -117,7 +117,7 @@ export const KEYPAD_MODELS: KeypadModel[] = [
 
 export const DEFAULT_KEYPAD_MODEL = 'generic-17'
 
-/** Tamaño efectivo de un keypad (override cols/rows > modelo > 4×5). */
+/** Effective size of a keypad (cols/rows override > model > 4x5). */
 export function resolveKeypadSize(device: Pick<LogicalDevice, 'cols' | 'rows' | 'layout_model'>): { cols: number; rows: number } {
   if (Number.isFinite(device.cols as number) && Number.isFinite(device.rows as number)) {
     return { cols: Number(device.cols), rows: Number(device.rows) }
@@ -148,8 +148,8 @@ const DEFAULT_ROWS = 3
 
 function parseData(d: any): Record<string, any> {
   let cur: any = d
-  // Tolera doble/triple codificación histórica (updatePage reenviaba el
-  // TEXT ya serializado y cada guardado añadía una capa de JSON.stringify).
+  // Tolerates historical double/triple encoding (updatePage re-sent the
+  // already-serialized TEXT and each save added a JSON.stringify layer).
   for (let i = 0; i < 5 && typeof cur === 'string'; i++) {
     const t = cur.trim()
     if (!t) return {}
@@ -168,9 +168,9 @@ export function parseLayoutMode(pageData: any): DevicePageLayout {
 }
 
 /**
- * Dispositivo hardware que bloquea la disposición de una página libre
- * (`data.lockedByDevice = deviceId`): sin drag ni resize, el layout lo
- * manda el diseño elegido en sus ajustes (espejo de daemon/src/devices.ts).
+ * Hardware device locking a free page's layout
+ * (`data.lockedByDevice = deviceId`): no drag or resize, the layout is
+ * dictated by the design chosen in its settings (mirror of daemon/src/devices.ts).
  */
 export function pageLockedBy(pageData: any): string | null {
   const d = parseData(pageData)
@@ -208,8 +208,8 @@ export function checkPageCompatibility(
 ): CompatResult {
   if (device.kind !== 'deck' && device.kind !== 'keypad') return { ok: true }
   if (parseLayoutMode(page.data) !== 'classic') {
-    // Página libre bloqueada por hardware ("add screen" en un keypad): solo
-    // vale para el dispositivo que la bloquea y con su tamaño exacto.
+    // Hardware-locked free page ("add screen" on a keypad): only
+    // valid for the device locking it and at its exact size.
     if (device.kind === 'keypad' && pageLockedBy(page.data) === device.id) {
       const view = resolvePageSize(page, profileData)
       const want = hwGrid ?? resolveKeypadSize(device)
@@ -233,7 +233,7 @@ export function guessDeckModel(grid: { cols: number; rows: number } | null | und
   return DECK_MODELS.find((m) => m.cols === grid.cols && m.rows === grid.rows)?.id ?? null
 }
 
-/** Nombre único para una página nueva ("Base", "Base 2", ...). */
+/** Unique name for a new page ("Base", "Base 2", ...). */
 export function uniqueScreenName(base: string, taken: Iterable<string>): string {
   const set = new Set(taken)
   if (!set.has(base)) return base
@@ -252,10 +252,10 @@ export interface DeviceScreenPagePayload {
 }
 
 /**
- * Cuerpo POST /pages para una pantalla nueva de un device (mismo tamaño que
- * el flujo "add screen"): keypad → libre bloqueada a ese device con su
- * tamaño; deck → clásica de su tamaño; resto → clásica por defecto.
- * Puro y testeable: la unicidad del nombre sale de `takenNames`.
+ * POST /pages body for a new device screen (same size as
+ * the "add screen" flow): keypad -> free locked to that device at its
+ * size; deck -> classic at its size; rest -> classic by default.
+ * Pure and testable: name uniqueness comes from `takenNames`.
  */
 export function buildDeviceScreenPage(
   device: Pick<LogicalDevice, 'id' | 'name' | 'kind' | 'cols' | 'rows' | 'model' | 'layout_model'>,
@@ -285,7 +285,7 @@ export function buildDeviceScreenPage(
   return { name, order_idx: order, is_folder: 0, data: {} }
 }
 
-/** Primera página raíz (no carpeta, sin padre) compatible para un dispositivo. */
+/** First compatible root page (not a folder, no parent) for a device. */
 export function firstCompatibleRoot(
   pages: CompatView[],
   device: LogicalDevice,
@@ -299,9 +299,9 @@ export function firstCompatibleRoot(
 export interface HwStatus {
   connected: boolean
   grid: { cols: number; rows: number } | null
-  /** Modelo BunDeck resuelto por el daemon (modelInfo real > guess). */
+  /** BunDeck model resolved by the daemon (real modelInfo > guess). */
   modelGuess: string | null
-  /** DeviceModelId crudo de la librería Elgato, o null sin modelInfo. */
+  /** Raw DeviceModelId from the Elgato library, or null with no modelInfo. */
   modelId?: string | null
   numEncoders?: number
   numLcdSegments?: number
@@ -346,8 +346,8 @@ export function useDevices(apiBase: () => string) {
       ...init,
     })
     if (!res.ok) {
-      // Conservar el cuerpo para propagar `details` (el PUT 422 devuelve
-      // { error, details: [{ deviceId, pageId, reason }] } y el toast lo necesita).
+      // Keep the body to propagate `details` (the 422 PUT returns
+      // { error, details: [{ deviceId, pageId, reason }] } and the toast needs it).
       let detail = ''
       let body: any = null
       try {
@@ -429,8 +429,8 @@ export function useDevices(apiBase: () => string) {
     return body as { success: boolean; snapshot: any }
   }
 
-  /** Deshacer borrado: re-crea el dispositivo con su id, restaura sus
-   *  pantallas bloqueadas (páginas + botones) y luego las asignaciones. */
+  /** Undo deletion: recreates the device with its id, restores its
+   *  locked screens (pages + buttons) and then the assignments. */
   const restoreDevice = async (snapshot: {
     device: LogicalDevice
     assignments: Array<{ profileId: string; pageId: string | null }>
@@ -495,14 +495,14 @@ export function useDevices(apiBase: () => string) {
     for (const a of snapshot.assignments ?? []) {
       if (!a.pageId) continue
       try {
-        // Delta: solo el dispositivo restaurado. Enviar el mapa completo
-        // arrastra asignaciones rancias de otros dispositivos y el PUT 422
-        // las rechaza en bloque aunque esta sea válida.
+        // Delta: only the restored device. Sending the full map
+        // drags stale assignments from other devices and the 422 PUT
+        // rejects them wholesale even if this one is valid.
         await req(`/profiles/${encodeURIComponent(a.profileId)}/assignments`, {
           method: 'PUT',
           body: JSON.stringify({ assignments: { [d.id]: a.pageId } }),
         })
-      } catch { /* la página pudo desaparecer: se ignora */ }
+      } catch { /* the page may have vanished: ignore */ }
     }
     await loadDevices()
   }

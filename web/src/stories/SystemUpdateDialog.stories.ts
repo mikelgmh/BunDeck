@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import SystemUpdateStage from './helpers/SystemUpdateStage.vue'
 
 /**
- * Diálogo de actualización del sistema con el componente REAL y backend
- * simulado (ver helpers/SystemUpdateStage.vue). Cada story fuerza un estado
- * sin daemon ni launcher. Los escenarios `Applying` y `Done` pulsan solos
- * el botón de aplicar para llegar al estado final.
+ * System update dialog with the REAL component and a simulated backend
+ * (see helpers/SystemUpdateStage.vue). Each story forces a state
+ * with no daemon or launcher. The `Applying` and `Done` scenarios press
+ * the apply button by themselves to reach the final state.
  */
 const meta: Meta<typeof SystemUpdateStage> = {
   title: 'BunDeck/SystemUpdateDialog',

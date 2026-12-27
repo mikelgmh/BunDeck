@@ -147,8 +147,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const dialog = ref<HTMLDialogElement | null>(null)
 
-// Copias internas: el padre fija props y llama a show(); show() también
-// acepta overrides para abrir el diálogo con otro filtro sin remontar.
+// Internal copies: the parent sets props and calls show(); show() also
+// accepts overrides to open the dialog with another filter without remounting.
 const effButtonId = ref<string | null>(props.buttonId ?? null)
 const effActionType = ref<string | null>(props.actionType ?? null)
 const effLabel = ref<string | null>(props.buttonLabel ?? null)
@@ -192,8 +192,8 @@ const fmtWhen = (ts: number): string => {
 }
 
 const basePath = (): string => {
-  // Con botón Y acción se usa el índice global con ambos filtros
-  // (el endpoint de botón no filtra por tipo de acción).
+  // With both button and action the global index is used with both filters
+  // (the button endpoint does not filter by action type).
   if (effButtonId.value && effActionType.value) return `${props.apiBase}/press-logs`
   if (effButtonId.value) return `${props.apiBase}/buttons/${encodeURIComponent(effButtonId.value)}/logs`
   if (effActionType.value) return `${props.apiBase}/actions/logs`
@@ -267,9 +267,9 @@ const clearLogs = async () => {
   loading.value = true
   error.value = ''
   try {
-    // El DELETE solo acepta filtros de ámbito (buttonId/actionType/before):
-    // enviar limit/offset/success/pressType/deviceId los ignoraría el
-    // daemon y borraría MÁS de lo visible. Aquí solo va el ámbito.
+    // DELETE only accepts scope filters (buttonId/actionType/before):
+    // sending limit/offset/success/pressType/deviceId would be ignored by the
+    // daemon and delete MORE than visible. Only the scope goes here.
     const q = new URLSearchParams()
     const base = basePath()
     if (base.endsWith('/press-logs')) {
@@ -309,9 +309,9 @@ const close = () => {
   dialog.value?.close()
 }
 
-// En vivo: el resumen por pulsación que escribe el daemon en `logs`
-// (meta.buttonId) llega por `bundeck:log-created`; si casa con el ámbito
-// abierto se recarga con debounce para no tormentear la API.
+// Live: the per-press summary the daemon writes in `logs`
+// (meta.buttonId) arrives via `bundeck:log-created`; if it matches the open
+// scope it reloads debounced so as not to hammer the API.
 let liveTimer: ReturnType<typeof setTimeout> | null = null
 const onLiveLog = (e: Event) => {
   if (!dialog.value?.open) return
@@ -354,8 +354,8 @@ defineExpose({ show, close })
 .bd-pl-filters .bd-fld {
   margin: 0;
 }
-/* La columna de acciones no lleva etiqueta: se alinea abajo con los inputs
-   (sin el antiguo apaño de `&nbsp;`, que descuadraba alturas y baselines). */
+/* The actions column carries no label: aligned to the bottom with the inputs
+   (without the old `&nbsp;` hack, which skewed heights and baselines). */
 .bd-pl-actions {
   display: flex;
   align-items: flex-end;

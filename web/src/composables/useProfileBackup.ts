@@ -1,14 +1,14 @@
 /**
- * Exportar / importar perfiles como backups portables.
+ * Export / import profiles as portable backups.
  *
- * El daemon ya expone:
- * - GET  /api/v1/backups/profiles/:id/export → BackupObject (perfil+páginas+botones+assets)
- * - POST /api/v1/backups/validate { backup } → { valid, errors, ... }
- * - POST /api/v1/backups/restore { backup, sections, mode } → importa
+ * The daemon already exposes:
+ * - GET  /api/v1/backups/profiles/:id/export -> BackupObject (profile+pages+buttons+assets)
+ * - POST /api/v1/backups/validate { backup } -> { valid, errors, ... }
+ * - POST /api/v1/backups/restore { backup, sections, mode } -> imports
  *
- * La importación siempre se hace como COPIA con ids nuevos para no
- * sobrescribir el perfil existente en modo `merge` (ver backup.ts:
- * restoreBackup actualiza por id si ya existe).
+ * Import always happens as a COPY with new ids so as not to
+ * overwrite the existing profile in `merge` mode (see backup.ts:
+ * restoreBackup updates by id if it already exists).
  */
 
 export interface ProfileBackupObject {
@@ -42,7 +42,7 @@ export function newBackupId(): string {
     const c = (globalThis as any)?.crypto
     if (c?.randomUUID) return c.randomUUID()
   } catch {
-    /* fallback abajo */
+    /* fallback below */
   }
   return `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`.replace(/[xy]/g, (ch) => {
     const r = (Math.random() * 16) | 0
@@ -50,7 +50,7 @@ export function newBackupId(): string {
   })
 }
 
-/** Validación ligera en cliente (el daemon revalida de verdad en /validate). */
+/** Light client-side validation (the daemon truly revalidates at /validate). */
 export function isProfileBackup(obj: any): obj is ProfileBackupObject {
   if (!obj || typeof obj !== 'object') return false
   if (obj.format !== PROFILE_BACKUP_FORMAT) return false
@@ -77,10 +77,10 @@ function remapPageRefsDeep(node: unknown, pageIdMap: Map<string, string>): void 
 }
 
 /**
- * Clona un backup de perfil asignando ids nuevos a perfil/páginas/botones
- * y reescribiendo `profile_id`, `page_id` y referencias internas `pageId`
- * (acciones de carpeta, reglas, pressActions…).
- * Si se pasa `newName`, renombra el (primer) perfil.
+ * Clones a profile backup assigning new ids to profile/pages/buttons
+ * and rewriting `profile_id`, `page_id` and internal `pageId` references
+ * (folder actions, rules, pressActions...).
+ * If `newName` is passed, renames the (first) profile.
  */
 export function cloneBackupAsCopy(backup: ProfileBackupObject, opts?: { newName?: string }): ProfileBackupObject {
   const clone = JSON.parse(JSON.stringify(backup)) as ProfileBackupObject

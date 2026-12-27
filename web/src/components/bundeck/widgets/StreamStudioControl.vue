@@ -6,7 +6,7 @@
     :aria-label="label || platformName"
     :aria-busy="busy || fetching ? 'true' : 'false'"
   >
-    <!-- Sin identificar (credenciales ni en parámetros ni cargadas nunca) → badge de ajustes. -->
+    <!-- Unidentified (credentials neither in parameters nor ever loaded) -> settings badge. -->
     <NeedsConfig
       v-if="!isConfigured"
       :action-type="props.action.type"
@@ -30,7 +30,7 @@
 
     <!-- ============ OBS ============ -->
     <template v-if="platform === 'obs'">
-      <!-- XS (<200px): carrusel directo ↔ grabación (sin botones secundarios ni refresh). -->
+      <!-- XS (<200px): direct carousel <-> recording (no secondary buttons or refresh). -->
       <AutoCarousel class="xs-only ss-hero-carousel" :count="2" :interval-ms="carouselMs" data-cy="bd-obs-carousel" v-slot="{ index }">
         <div class="ss-hero" :aria-live="index === 0 ? 'polite' : 'off'">
           <component :is="index === 0 ? Radio : CircleDot" :size="20" aria-hidden="true" :class="{ 'is-live': index === 0 ? streamState : recording }" />
@@ -44,7 +44,7 @@
         </button>
       </div>
 
-      <!-- M+ (≥200px): píldoras + acciones principales. -->
+      <!-- M+ (>=200px): pills + main actions. -->
       <div class="m-plus stream-status-row" aria-live="polite">
         <span class="status-pill" :class="{ active: statusLoaded && streamState }"><Radio :size="13" aria-hidden="true" />{{ streamWord }}</span>
         <span class="status-pill" :class="{ active: statusLoaded && recording }"><CircleDot :size="13" aria-hidden="true" />{{ recordWord }}</span>
@@ -68,7 +68,7 @@
         </label>
         <button class="stream-btn compact" type="button" :disabled="readonly || busy || fetching || !scene" @click="run('scene', { scene })"><Layers :size="14" aria-hidden="true" />{{ tr('Cambiar', 'Switch') }}</button>
       </div>
-      <!-- L (≥340px): entradas de texto (fuentes) — solo con espacio. -->
+      <!-- L (>=340px): text inputs (sources) - room permitting only. -->
       <div class="l-only stream-form-row">
         <label class="stream-field">
           <span>{{ tr('Fuente de audio', 'Audio source') }}</span>
@@ -87,7 +87,7 @@
 
     <!-- ============ TWITCH ============ -->
     <template v-else-if="platform === 'twitch'">
-      <!-- XS: carrusel espectadores ↔ título (sin formularios ni secundarios). -->
+      <!-- XS: viewers <-> title carousel (no forms or secondaries). -->
       <AutoCarousel class="xs-only ss-hero-carousel" :count="title ? 2 : 1" :interval-ms="carouselMs" data-cy="bd-twitch-carousel" v-slot="{ index }">
         <div v-if="index === 0 || !title" class="ss-hero" aria-live="polite">
           <Users :size="20" aria-hidden="true" />
@@ -100,7 +100,7 @@
         </div>
       </AutoCarousel>
 
-      <!-- M+: lectura + acciones sin texto libre. L: formularios. -->
+      <!-- M+: reading + actions with no free text. L: forms. -->
       <div class="m-plus viewer-readout" aria-live="polite">
         <Users :size="18" aria-hidden="true" />
         <strong class="bd-data-swap" :key="String(viewerCount ?? '')">{{ viewerCount === null ? '—' : viewerCount.toLocaleString() }}</strong>
@@ -183,7 +183,7 @@
       <p class="l-only stream-note">{{ tr('La grabación y la repetición usan los atajos configurados en NVIDIA App.', 'Recording and replay use the shortcuts configured in NVIDIA App.') }}</p>
     </template>
 
-    <!-- Confirmación en velo (overlay): no consume hueco en teclas pequeñas. -->
+    <!-- Veiled confirmation (overlay): consumes no room on small keys. -->
     <div v-if="confirmation" class="confirm-veil">
       <div class="stream-confirm" role="alertdialog" aria-modal="false" aria-labelledby="stream-confirm-title" aria-describedby="stream-confirm-description">
         <strong id="stream-confirm-title">{{ confirmation.title }}?</strong>
@@ -217,7 +217,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface): la usa NeedsConfig. */
+  /** Key position (forwarded by ControlSurface): used by NeedsConfig. */
   position?: number | null
 }
 
@@ -255,17 +255,17 @@ const gameName = ref('')
 const message = ref('')
 const broadcastId = ref(typeof params.value.broadcastId === 'string' ? params.value.broadcastId : '')
 
-/** Rotación en pequeño: `carouselMs` (ausente = 4000, <= 0 = off). Ver useAutoCarousel. */
+/** Small-size rotation: `carouselMs` (absent = 4000, <= 0 = off). See useAutoCarousel. */
 const carouselMs = computed(() => resolveCarouselMs(params.value))
 
 /**
- * Condición "sin configurar" (ver shared/README §2):
- * - OBS/ShadowPlay funcionan con los valores por defecto (localhost / sin
- *   parámetros) → siempre configurados.
- * - Twitch/YouTube necesitan credenciales: basta con que vengan en los
- *   parámetros de la acción; si solo viven en los ajustes del plugin (no
- *   visibles desde la superficie) el badge se oculta tras la primera carga
- *   con éxito o mientras se está cargando.
+ * "not configured" condition (see shared/README section 2):
+ * - OBS/ShadowPlay work with default values (localhost / no
+ *   parameters) -> always configured.
+ * - Twitch/YouTube need credentials: action parameters suffice; if they only
+ *   live in the plugin settings (not visible
+ *   from the surface) the badge hides after the first load
+ *   with success or while loading.
  */
 const hasIdentityParams = computed(() => {
   const p = params.value
@@ -312,7 +312,7 @@ async function run(actionId: string, overrides: Record<string, unknown> = {}): P
 async function refresh(manual = false) {
   if (busy.value || fetching.value) return
   if (props.readonly && manual) {
-    // En solo-lectura el refresh manual también es solo lectura: permitido.
+    // In read-only mode manual refresh is read-only too: allowed.
   }
   fetching.value = true
   if (manual) error.value = ''
@@ -355,7 +355,7 @@ async function refresh(manual = false) {
   }
 }
 
-/** Lectura silenciosa del poll (no pisa `busy` de las acciones del usuario). */
+/** Silent poll reading (does not clobber user-action `busy`). */
 async function runSilent(actionId: string): Promise<any> {
   const raw = await executeWidgetAction(props.apiBase, `${platform.value}.${actionId}`, { ...params.value })
   return unwrap(raw)
@@ -432,7 +432,7 @@ onUnmounted(() => {
 .ss-caption { color: var(--bd-mu, #a3a5a8); font-size: .82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-live-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--bd-mu, #6b6d70); }
 .ss-live-dot.on { background: #e5484d; box-shadow: 0 0 0 3px color-mix(in srgb, #e5484d 22%, transparent); }
-/* Sin refresh manual en XS: el widget ya hace poll silencioso. */
+/* No manual refresh in XS: the widget already silently polls. */
 .ss-refresh { display: none; flex: none; }
 .ss-refresh { flex: none; }
 .stream-icon-btn, .stream-btn {
@@ -452,7 +452,7 @@ onUnmounted(() => {
 .stream-btn:disabled, .stream-icon-btn:disabled { opacity: .48; cursor: not-allowed; }
 .live-btn, .primary-btn { background: color-mix(in srgb, var(--stream-accent) 17%, var(--bd-bg, #242629)); border-color: color-mix(in srgb, var(--stream-accent) 60%, var(--bd-ln, #3b3d40)); }
 .danger-btn { color: var(--bd-danger, #ff8b84); }
-/* Héroe XS: dato clave grande + carrusel. */
+/* XS hero: big key datum + carousel. */
 .ss-hero-carousel { flex: 1; min-height: 0; }
 .ss-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; height: 100%; min-height: 0; text-align: center; }
 .ss-hero strong { font: 600 clamp(15px, 9cqi, 30px)/1.05 var(--bd-sans, inherit); letter-spacing: .01em; }
@@ -480,9 +480,9 @@ onUnmounted(() => {
 .compact { min-height: 32px; align-self: end; padding-inline: 9px; }
 .full-field { flex: none; }
 .stream-note { margin: 0; line-height: 1.45; color: var(--bd-mu, #a3a5a8); font-size: .86em; }
-/* En XS el error largo se recorta a una línea (texto completo en `title`). */
+/* In XS the long error trims to one line (full text in `title`). */
 .stream-error { margin: 0; flex: none; padding: 7px 9px; border-left: 2px solid var(--bd-danger, #e5484d); color: var(--bd-danger, #ff8b84); background: color-mix(in srgb, var(--bd-danger, #e5484d) 9%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86em; }
-/* Velo de confirmación: overlay absoluto, apto también en teclas 1×1. */
+/* Confirmation veil: absolute overlay, fits 1x1 keys too. */
 .confirm-veil { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8px; background: color-mix(in srgb, #000 55%, transparent); }
 .stream-confirm { display: grid; gap: 5px; width: 100%; padding: 9px; border: 1px solid color-mix(in srgb, var(--bd-danger, #e5484d) 55%, var(--bd-ln, #3b3d40)); border-radius: 9px; background: var(--bd-bg, #242629); }
 .stream-confirm > span { color: var(--bd-mu, #a3a5a8); font-size: .86em; }
@@ -492,11 +492,11 @@ onUnmounted(() => {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- Bandas XS / M / L (§4 README) ---- */
-/* XS por defecto: héroe + (como mucho) 1 acción; sin refresh, sin formularios. */
+/* Default XS: hero + (at most) 1 action; no refresh, no forms. */
 .m-plus, .l-only { display: none !important; }
 .ss-caption { display: none; }
-/* M+: contenido completo solo si hay alto suficiente (en teclas bajas como
-   2×1 o 3×1 se mantiene el héroe XS, que sí cabe). */
+/* M+: full content only with enough height (on low keys like
+   2x1 or 3x1 the XS hero stays, which does fit). */
 @container stream-studio (min-width: 200px) and (min-height: 140px) {
   .stream-actions.m-plus, .stream-status-row.m-plus, .viewer-readout.m-plus, .stream-form-row.m-plus { display: flex !important; }
   .ss-refresh { display: grid !important; }
@@ -511,9 +511,9 @@ onUnmounted(() => {
   button.l-only { display: inline-flex !important; }
   .stream-note.l-only { display: block !important; }
 }
-/* Tecla baja (p. ej. 1×1, 2×1, 3×1: ≤150px de alto): sin cabecera; héroe
-   en una fila (icono + palabra, sin caption) + 1 acción a 30px. El refresh
-   manual sobra (el widget ya hace poll silencioso). Nada a medias. */
+/* Low key (e.g. 1x1, 2x1, 3x1: <=150px tall): no header; hero
+   in one row (icon + word, no caption) + 1 action at 30px. Manual refresh
+   is redundant (the widget already silently polls). Nothing half-done. */
 @container stream-studio (max-height: 150px) {
   .ss-head { display: none; }
   .ss-hero { flex-direction: row; gap: 6px; }
@@ -527,7 +527,7 @@ onUnmounted(() => {
   .viewer-readout { min-height: 30px; }
   .ss-hero strong { font-size: clamp(13px, 7cqi, 20px); }
 }
-/* Tecla ancha y alta (L): héroe y acción en fila sin wrap. */
+/* Wide tall key (L): hero and action in a nowrap row. */
 @container stream-studio (min-width: 340px) and (min-aspect-ratio: 13/10) {  .stream-actions { flex-wrap: nowrap; }
   .stream-actions > .stream-btn { flex: 1; min-width: 0; }
 }

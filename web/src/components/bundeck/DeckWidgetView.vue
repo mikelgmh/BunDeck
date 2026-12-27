@@ -118,9 +118,9 @@ const ariaLabel = computed(() => {
 })
 
 /**
- * Pintura de la tecla de acción: tamaño + colores del widget, con los
- * mismos valores que el editor (DeckEditor) y que la vista de uso/móvil.
- * Solo se inyecta inline lo personalizado (sin fontSize = CSS clásico).
+ * Action-key painting: widget size + colors, with the
+ * same values as the editor (DeckEditor) and the use/mobile view.
+ * Only custom values are injected inline (no fontSize = classic CSS).
  */
 const actionStyle = computed((): Record<string, string> | undefined => {
   if (props.widget.kind !== 'action') return undefined
@@ -138,7 +138,7 @@ const actionStyle = computed((): Record<string, string> | undefined => {
   return Object.keys(style).length ? style : undefined
 })
 
-// --- Slider enlazado a variable ---
+// --- Slider linked to a variable ---
 const sliderVal = computed(() => {
   const v = props.widget.varName ? getVar(props.widget.varName)?.v : undefined
   const n = Number(v)
@@ -171,7 +171,7 @@ const clockText = computed(() => {
   return props.widget.clockFormat === 'HH:MM:SS' ? `${base}:${pad(d.getSeconds())}` : base
 })
 
-// --- Timer (countdown / stopwatch, estado local) ---
+// --- Timer (countdown / stopwatch, local state) ---
 const timerSecs = ref(props.widget.seconds ?? 60)
 const timerRunning = ref(false)
 let timerHandle: ReturnType<typeof setInterval> | null = null

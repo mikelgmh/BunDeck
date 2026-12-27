@@ -31,7 +31,7 @@
         <div v-if="!isAdmin(tok)" class="bd-chips">
           <kbd class="bd-kbd" v-for="s in (tok.scopes ?? [])" :key="s">{{ s }}</kbd>
         </div>
-        <!-- Editor de permisos -->
+        <!-- Permission editor -->
         <div v-if="editingId === tok.id" class="bd-scopes">
           <div v-for="g in scopeGroups" :key="g.id" class="bd-scope-group">
             <label class="bd-scope-head">
@@ -72,7 +72,7 @@
     </div>
     <p v-else class="bd-hint">{{ t('bd.mcpNoTokens') }}</p>
 
-    <!-- Crear token -->
+    <!-- Create token -->
     <div class="bd-mcp-new">
       <b>{{ t('bd.mcpCreateTitle') }}</b>
       <div class="bd-r2">
@@ -104,7 +104,7 @@
         </div>
       </div>
       <p v-if="tokenError" class="bd-err" role="alert">{{ tokenError }}</p>
-      <!-- Token generado + botón único generar/copiar -->
+      <!-- Generated token + single generate/copy button -->
       <div class="bd-r2">
         <label class="bd-sr" for="bd-mcp-secret">{{ t('bd.mcpTokenOnce') }}</label>
         <input
@@ -128,7 +128,7 @@
       <p v-if="newSecret" class="bd-err" role="alert">{{ t('bd.mcpTokenOnce') }}</p>
     </div>
 
-    <!-- Catálogo de herramientas -->
+    <!-- Tool catalog -->
     <div class="bd-mcp-tools">
       <b>{{ t('bd.mcpToolsTitle') }}</b>
       <div class="bd-srch">
@@ -169,7 +169,7 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-// Catálogo de herramientas por grupo (refleja daemon/src/mcp/server.ts TOOL_DEFS).
+// Tool catalog by group (mirrors daemon/src/mcp/server.ts TOOL_DEFS).
 const TOOL_GROUPS = [
   { id: 'profiles', label: 'mcpGroupProfiles', tools: ['list_profiles', 'get_profile', 'create_profile', 'update_profile', 'delete_profile', 'set_current_profile'] },
   { id: 'pages', label: 'mcpGroupPages', tools: ['list_pages', 'get_page', 'create_page', 'update_page', 'delete_page', 'set_current_page'] },
@@ -212,7 +212,7 @@ const copyText = async (text: string, doneMsg?: string) => {
   try {
     await navigator.clipboard.writeText(text)
     if (doneMsg) emit('notify', doneMsg)
-  } catch { /* portapapeles no disponible */ }
+  } catch { /* clipboard unavailable */ }
 }
 const copyMcpUrl = () => { if (props.mcpUrl) void copyText(props.mcpUrl) }
 const copySecret = () => { if (newSecret.value) void copyText(newSecret.value) }
@@ -226,15 +226,15 @@ const formatDate = (ts: number) => {
 }
 const isAdmin = (tok: any) => (tok.scopes ?? []).length >= allScopeIds.value.length && allScopeIds.value.length > 0
 
-// ---- Crear token ----
+// ---- Create token ----
 const tokenName = ref('')
 const creatingToken = ref(false)
 const tokenError = ref('')
 const newSecret = ref('')
-// Botón único: generar hasta que haya secreto; luego pasa a copiar.
-// Si el usuario empieza a escribir otro nombre, vuelve a generar
-// (el secreto anterior sigue visible hasta que se genere el nuevo,
-// y se recupera borrando el nombre).
+// Single button: generate until there is a secret; then it becomes copy.
+// If the user starts typing another name, it goes back to generate
+// (the previous secret stays visible until the new one is generated,
+// and is recovered by clearing the name).
 const showCopySecret = computed(() => !creatingToken.value && !!newSecret.value && !tokenName.value.trim())
 const newSel = reactive<Record<string, boolean>>({})
 watch(allScopeIds, (ids) => {
@@ -263,7 +263,7 @@ const createToken = () => {
   emit('create-mcp-token', tokenName.value.trim(), scopes)
 }
 
-// ---- Editar permisos de un token ----
+// ---- Edit a token's permissions ----
 const editingId = ref<string | null>(null)
 const editSel = reactive<Record<string, boolean>>({})
 const editError = ref('')
@@ -294,7 +294,7 @@ const saveEdit = (id: string) => {
   emit('update-mcp-token', id, { scopes: allScopeIds.value.filter((sid) => editSel[sid]) })
 }
 
-// El padre entrega el secreto recién creado por prop; también resetea edición al recargar tokens
+// The parent delivers the just-created secret by prop; it also resets editing on token reload
 watch(() => props.mcpSecret, (s) => {
   creatingToken.value = false
   if (s) { newSecret.value = s; tokenName.value = '' }
@@ -304,7 +304,7 @@ watch(() => props.mcpTokens, () => {
   if (editingId.value) editingId.value = null
 })
 
-// ---- Catálogo de herramientas con filtro ----
+// ---- Tool catalog with filter ----
 const toolFilter = ref('')
 const filteredToolGroups = computed(() => {
   const q = toolFilter.value.trim().toLowerCase()

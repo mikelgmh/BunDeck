@@ -1,7 +1,7 @@
 <template>
   <section class="media-card spotify-card" :aria-label="label || copy.playerLabel" data-cy="spotify-player">
-    <!-- El token vive en los ajustes del plugin o en parámetros: sin
-         obligatorios en la acción; siempre configurado (estructural). -->
+    <!-- The token lives in the plugin settings or parameters: no
+         required parameters on the action; always configured (structural). -->
     <NeedsConfig v-if="!isConfigured" :action-type="props.action.type" :position="position" />
     <div class="spotify-main">
     <div class="spotify-art" aria-hidden="true">
@@ -68,7 +68,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface) para NeedsConfig. */
+  /** Key position (forwarded by ControlSurface) for NeedsConfig. */
   position?: number | null
 }
 
@@ -124,7 +124,7 @@ const copy = computed(() => spanish.value ? {
   updating: 'Updating Spotify',
   unavailable: 'Spotify unavailable',
 })
-/** El token se resuelve en daemon (ajustes del plugin o parámetro). */
+/** The token resolves on the daemon (plugin settings or parameter). */
 const isConfigured = computed(() => true)
 const params = computed(() => props.action.parameters ?? {})
 const track = ref<any>(null)
@@ -212,8 +212,8 @@ onUnmounted(() => {
   background: color-mix(in srgb, #111 76%, transparent);
   overflow: hidden;
 }
-/* El layout vive en el hijo: la raíz es el contenedor y no puede
-   auto-aplicarse sus propias container queries. */
+/* The layout lives in the child: the root is the container and cannot
+   auto-apply its own container queries. */
 .spotify-main {
   flex: 1;
   min-width: 0;
@@ -301,15 +301,15 @@ button:focus-visible { outline: 2px solid #1ed760; outline-offset: 2px; }
 .sr-only, .sr-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* XS (<200px): título con Marquee + 3 esenciales; error solo icono. */
+/* XS (<200px): title with Marquee + 3 essentials; error icon only. */
 @container spotify (max-width: 199px) {
   .device-name, .widget-hint { display: none; }
   .widget-error { justify-content: center; }
   .widget-error .err-text { display: none; }
   .spotify-controls button { min-width: 36px; min-height: 36px; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin arte, firma ni artista; título (marquee) + 3 esenciales a 32px. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no art, signature or artist; title (marquee) + 3 essentials at 32px. */
 @container spotify (max-width: 199px) and (max-height: 150px) {
   .spotify-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 4px; }
   .spotify-art, .eyebrow, .track-artist { display: none; }
@@ -321,8 +321,8 @@ button:focus-visible { outline: 2px solid #1ed760; outline-offset: 2px; }
 @container spotify (min-width: 165px) and (max-aspect-ratio: 13/10) {
   .spotify-controls .m-only { display: inline-grid; }
 }
-/* Ancha: una fila (info + 3 esenciales). El arte y like/shuffle solo con
-   holgura (≥340px): si no, el título colapsa a 0px. */
+/* Wide: one row (info + 3 essentials). Art and like/shuffle only with
+   room (>=340px): otherwise the title collapses to 0px. */
 @container spotify (min-aspect-ratio: 13/10) {
   .spotify-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr; align-items: center; gap: 12px; }
   .spotify-art { display: none; }

@@ -5,9 +5,9 @@ import type { VarDef } from '../types/streamdeck'
 const LS_KEY = 'bundeck:vars'
 
 export const vars = ref<VarDef[]>(load())
-/** Tick de visualización: lo incrementa el motor cada segundo para reevaluar condiciones. */
+/** Display tick: the engine increments it every second to re-evaluate conditions. */
 export const displayTick = ref(0)
-/** Versión de variables: se incrementa con cada mutación (para invalidar cachés). */
+/** Variables version: incremented with each mutation (to invalidate caches). */
 export const varsVersion = ref(0)
 
 const bumpVars = () => { varsVersion.value++ }
@@ -52,7 +52,7 @@ export function coerceVal(t: VarDef['t'], v: any): number | string | boolean {
   return String(v ?? '')
 }
 
-/** Tipos del daemon (text|numeric|bool|color) → tipos locales (txt|num|bool). */
+/** Daemon types (text|numeric|bool|color) -> local types (txt|num|bool). */
 export function daemonTypeToLocal(t: unknown): VarDef['t'] | undefined {
   const s = String(t ?? '').toLowerCase()
   if (s === 'bool' || s === 'boolean') return 'bool'
@@ -61,24 +61,24 @@ export function daemonTypeToLocal(t: unknown): VarDef['t'] | undefined {
   return undefined
 }
 
-/** Tipos locales → tipos del daemon (para crear/re-tipificar al vuelo). */
+/** Local types -> daemon types (to create/re-type on the fly). */
 export function localTypeToDaemon(t: VarDef['t']): string {
   return t === 'bool' ? 'bool' : t === 'num' ? 'numeric' : 'text'
 }
 
 /**
- * Push web → daemon por el WS (`variable.set`): las ediciones locales de
- * variables (rejilla del inspector, Ajustes) deben llegar al hardware y a
- * las reglas del daemon, no quedarse solo en localStorage. El daemon
- * responde con broadcast `variable.changed` que nos devuelve el valor.
- * Best-effort: sin socket registrado no hace nada.
+ * Web -> daemon push over WS (`variable.set`): local variable edits
+ * (inspector grid, Settings) must reach the hardware and the
+ * daemon rules, not stay only in localStorage. The daemon
+ * answers with a `variable.changed` broadcast returning the value to us.
+ * Best-effort: with no registered socket it does nothing.
  */
 type VarPushSender = (message: unknown) => void
 let varPushSender: VarPushSender | null = null
 export function setVarPushSender(fn: VarPushSender | null): void {
   varPushSender = fn
 }
-/** Envía {name, value, type} al daemon. Devuelve false si no hay socket. */
+/** Sends {name, value, type} to the daemon. Returns false with no socket. */
 export function pushVarToDaemon(name: string): boolean {
   const v = getVar(name)
   if (!v || !varPushSender) return false
@@ -139,11 +139,11 @@ export function removeVar(name: string): VarDef | null {
 }
 
 /**
- * Funde un valor del daemon (WS `variable.changed`, servicio de variables
- * tipadas) en el store local sin recargar. Crea la variable si no existe
- * (las expuestas por acciones nacen en el daemon, no en Ajustes).
- * Tipos daemon → locales: bool→bool, numeric→num, text/color→txt.
- * Si el payload no trae tipo (daemon antiguo), se conserva el local.
+ * Merges a daemon value (WS `variable.changed`, typed-variables service)
+ * into the local store with no reload. Creates the variable if missing
+ * (action-exposed ones are born on the daemon, not in Settings).
+ * Daemon -> local types: bool->bool, numeric->num, text/color->txt.
+ * If the payload carries no type (old daemon), the local one is kept.
  */
 export function upsertRemoteVar(name: string, value: unknown, type?: string): void {
   if (typeof name !== 'string' || !IDRE.test(name) || RES.includes(name.toLowerCase())) return
@@ -176,8 +176,8 @@ export function importVar(def: { n: string; t: VarDef['t']; v: any }): boolean {
   return true
 }
 
-/** Entorno de evaluación: variables + incorporadas. `now` reutiliza un Date
- *  ya creado (el motor crea uno por tick en vez de uno por tecla). */
+/** Evaluation environment: variables + built-ins. `now` reuses an already-created Date
+ *  (the engine creates one per tick instead of one per key). */
 export function getEnv(perfil = '', pagina = '', now?: Date): Record<string, any> {
   return baseEnv(vars.value, perfil, pagina, now)
 }

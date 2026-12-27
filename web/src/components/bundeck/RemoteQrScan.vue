@@ -62,7 +62,7 @@ const stopTracks = () => {
       }
     })
   } catch {
-    /* sin stream: nada que liberar */
+    /* no stream: nothing to release */
   }
   stream = null
 }
@@ -86,7 +86,7 @@ const schedule = (fn: () => void, ms = 400) => {
   timer = window.setTimeout(fn, ms)
 }
 
-/** Un solo intento de decodificación sobre el frame actual del vídeo. */
+/** A single decode attempt on the current video frame. */
 const tryDecodeFrame = async (detector: { detect: (v: unknown) => Promise<Array<{ rawValue?: string }>> } | null): Promise<boolean> => {
   const video = videoEl.value
   if (!video) return false
@@ -99,11 +99,11 @@ const tryDecodeFrame = async (detector: { detect: (v: unknown) => Promise<Array<
         return true
       }
     } catch {
-      /* sigue intentando en el siguiente tick */
+      /* keeps trying on the next tick */
     }
     return false
   }
-  // Fallback sin BarcodeDetector: jsqr sobre el frame (dynamic import, un chunk aparte).
+  // Fallback with no BarcodeDetector: jsqr over the frame (dynamic import, separate chunk).
   try {
     if (!jsqrMod) jsqrMod = await import('jsqr')
     const w = video.videoWidth
@@ -122,7 +122,7 @@ const tryDecodeFrame = async (detector: { detect: (v: unknown) => Promise<Array<
       return true
     }
   } catch {
-    /* jsqr no disponible o frame ilegible: reintentar */
+    /* jsqr unavailable or unreadable frame: retry */
   }
   return false
 }
@@ -148,21 +148,21 @@ const start = async () => {
       try {
         ;(video as HTMLVideoElement).srcObject = stream as MediaStream
       } catch {
-        /* jsdom: srcObject puede no existir; el stream se libera igual al cerrar */
+        /* jsdom: srcObject may not exist; the stream is released on close anyway */
       }
       try {
         const p = video.play?.()
         if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => {})
       } catch {
-        /* autoplay bloqueado: el loop decodifica igual cuando haya frames */
+        /* autoplay blocked: the loop decodes anyway when frames arrive */
       }
     }
   } catch {
-    // Sin cámara o permiso denegado: mensaje claro + pegado manual (textarea siempre visible).
+    // No camera or denied permission: clear message + manual paste (always-visible textarea).
     camError.value = t('bd.remoteScanNoCam')
     return
   }
-  // BarcodeDetector nativo solo si declara soporte de qr_code; si no, fallback jsqr.
+  // Native BarcodeDetector only if it declares qr_code support; otherwise jsqr fallback.
   let detector: { detect: (v: unknown) => Promise<Array<{ rawValue?: string }>> } | null = null
   try {
     const BD = (window as unknown as Record<string, unknown>).BarcodeDetector as

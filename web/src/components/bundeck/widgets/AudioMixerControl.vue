@@ -1,7 +1,7 @@
 <template>
   <section class="audio-mixer" :aria-label="label || copy.rootLabel" data-cy="audio-control">
-    <!-- Ambas acciones funcionan sin parámetros (mute alterna; output lista),
-         así que isConfigured es siempre true; se documenta el contrato. -->
+    <!-- Both actions work with no parameters (mute toggles; output lists),
+         so isConfigured is always true; the contract is documented. -->
     <NeedsConfig v-if="!isConfigured" :action-type="props.action.type" :position="position" />
     <div class="am-main">
     <template v-if="actionId === 'mic-mute'">
@@ -33,7 +33,7 @@
           <RefreshCw :size="16" aria-hidden="true" />
         </button>
       </div>
-      <!-- XS: dispositivo actual rotando (Marquee) + aplicar con 1 toque -->
+      <!-- XS: current device rotating (Marquee) + tap-to-apply -->
       <div v-if="devices.length" class="xs-hero" data-cy="audio-xs-hero">
         <div class="xs-device" aria-live="polite">
           <Marquee :text="devices[carouselIndex]?.label ?? devices[0]?.label ?? ''" />
@@ -78,7 +78,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface) para NeedsConfig. */
+  /** Key position (forwarded by ControlSurface) for NeedsConfig. */
   position?: number | null
 }
 
@@ -130,8 +130,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   outputRequested: 'Output change requested.',
 })
 const actionId = computed(() => props.action.type.split('.').at(-1) ?? '')
-/** Sin parámetros obligatorios: `muted` alterna si se omite y `device`
- *  vacío solo lista. Siempre configurado (NeedsConfig estructural). */
+/** No required parameters: `muted` toggles if omitted and empty `device`
+ *  only lists. Always configured (structural NeedsConfig). */
 const isConfigured = computed(() => true)
 const params = computed(() => props.action.parameters ?? {})
 const carouselMs = computed(() => resolveCarouselMs(params.value))
@@ -141,7 +141,7 @@ const message = ref('')
 const devices = ref<Array<{ value: string; label: string }>>([])
 const selectedDevice = ref(String(props.action.parameters?.device ?? ''))
 
-/** Índice del carrusel XS (sigue a la selección manual y viceversa). */
+/** XS carousel index (follows manual selection and vice versa). */
 const { index: carouselIndex, goTo } = useAutoCarousel(
   computed(() => devices.value.length),
   { intervalMs: carouselMs },
@@ -245,8 +245,8 @@ onMounted(() => {
   overflow: hidden;
   color: inherit;
 }
-/* El layout vive en el hijo: la raíz es el contenedor y no puede
-   auto-aplicarse sus propias container queries. */
+/* The layout lives in the child: the root is the container and cannot
+   auto-apply its own container queries. */
 .am-main {
   flex: 1;
   min-width: 0;
@@ -281,7 +281,7 @@ onMounted(() => {
   background: var(--bd-sf, #1a1c1f);
 }
 .mic-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-/* Héroe XS: carrusel del dispositivo + aplicar (el select vive en M+). */
+/* XS hero: device carousel + apply (the select lives in M+). */
 .xs-hero { display: none; min-width: 0; flex-direction: column; gap: 6px; }
 .xs-device { min-width: 0; font-size: clamp(12px, 9cqi, 15px); font-weight: 600; text-align: center; }
 .xs-apply { width: 100%; }
@@ -318,7 +318,7 @@ onMounted(() => {
 .error .err-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* XS (<200px): solo lo esencial, sin refresh ni textos largos. */
+/* XS (<200px): essentials only, no refresh or long texts. */
 @container audio-mixer (max-width: 199px) {
   .am-main { gap: 6px; justify-content: center; }
   .control-heading small, .output-picker { display: none; }
@@ -335,7 +335,7 @@ onMounted(() => {
   .error { position: static; width: auto; height: auto; clip: auto; justify-content: center; }
   .error .err-text { display: none; }
 }
-/* M (200–339px): dato + acción principal; refresh solo con holgura. */
+/* M (200-339px): data + main action; refresh only with room. */
 @container audio-mixer (min-width: 200px) {
   .xs-hero { display: none; }
   .audio-mixer .refresh { display: none; }
@@ -343,7 +343,7 @@ onMounted(() => {
 @container audio-mixer (min-width: 260px) {
   .audio-mixer .refresh { display: inline-flex; }
 }
-/* Ancha: micrófono en fila con cabecera compacta; salida en fila. */
+/* Wide: microphone in a row with compact header; output in a row. */
 @container audio-mixer (min-aspect-ratio: 13/10) {
   .am-main { flex-direction: row; align-items: center; }
   .control-heading { flex: 1; min-width: 0; }
@@ -351,9 +351,9 @@ onMounted(() => {
   .output-picker { flex: 1.4; min-width: 0; }
   .m-apply { flex: none; }
 }
-/* Filas bajas con anchura M+ (p. ej. 3×1, 4×1…): héroe compacto en fila
-   (dispositivo actual con marquee + aplicar) o botonera de iconos, sin
-   cabecera ni parrilla recortada ni scroll. Nada a medias. */
+/* Low rows with M+ width (e.g. 3x1, 4x1...): compact hero in a row
+   (current device with marquee + apply) or icon button cluster, no
+   header, no clipped grid, no scroll. Nothing half-done. */
 @container audio-mixer (min-width: 200px) and (max-height: 150px) {
   .control-heading { display: none; }
   .output-picker, .m-apply, .feedback, .readonly-note { display: none; }
@@ -363,9 +363,9 @@ onMounted(() => {
   .mic-actions { gap: 6px; }
   .mic-actions button { min-height: 34px; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin cabecera; iconos esenciales (mute/unmute) o dispositivo
-   (marquee) + aplicar a 38px. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no header; essential icons (mute/unmute) or device
+   (marquee) + apply at 38px. */
 @container audio-mixer (max-width: 199px) and (max-height: 150px) {
   .am-main { gap: 4px; padding: 5px; justify-content: center; }
   .control-heading { display: none; }
@@ -373,7 +373,7 @@ onMounted(() => {
   .xs-hero { gap: 4px; }
   .xs-device { font-size: clamp(11px, 9cqi, 13px); }
 }
-/* Alta: columna compacta. */
+/* Tall: compact column. */
 @container audio-mixer (max-aspect-ratio: 77/100) {
   .mic-actions button { min-height: 36px; }
 }

@@ -1,10 +1,10 @@
 /**
- * Estadísticas de uso por tecla (ayuda, no telemetría).
+ * Per-key usage statistics (help, not telemetry).
  *
- * Lee el historial existente (`GET /api/v1/buttons/:id/logs`) y resume:
- * pulsaciones, última ejecución, tasa de error global y por acción. La UI
- * lo muestra como ayuda ("esta tecla falla el 30%") junto al enlace a
- * Registros. Sin press logs, devuelve null (sin ruido en teclas nuevas).
+ * Reads the existing history (`GET /api/v1/buttons/:id/logs`) and summarizes:
+ * presses, last run, global and per-action error rate. The UI
+ * shows it as help ("this key fails 30% of the time") next to the link to
+ * Logs. With no press logs, returns null (no noise on new keys).
  */
 
 export interface PressLogItem {
@@ -26,7 +26,7 @@ export interface ButtonStatSummary {
   errors: number
   errorRate: number
   lastRun: number | null
-  /** Peor acción por tasa de error (para el aviso). */
+  /** Worst action by error rate (for the warning). */
   worst: ActionStat | null
   byAction: ActionStat[]
 }
@@ -47,7 +47,7 @@ export async function fetchButtonLogs(
   return Array.isArray(body?.items) ? body.items : []
 }
 
-/** Resume press logs en una ayuda legible. Null sin datos. */
+/** Summarizes press logs into a readable hint. Null with no data. */
 export function summarizeButtonStats(items: PressLogItem[]): ButtonStatSummary | null {
   const list = Array.isArray(items) ? items : []
   if (!list.length) return null

@@ -82,21 +82,21 @@ const closing = ref(false)
 const reconnecting = ref(false)
 const closeError = ref('')
 const actionMsg = ref('')
-/** Variante visible: 'process' (bloqueante, app oficial) o 'hid'
- *  (no bloqueante, HID ocupado / USB aún no listo). null = oculto. */
+/** Visible variant: 'process' (blocking, official app) or 'hid'
+ *  (non-blocking, busy HID / USB not ready yet). null = hidden. */
 const variant = ref<'process' | 'hid' | null>(null)
 
 const POLL_MS = 5000
 let timer: ReturnType<typeof setInterval> | null = null
 let inFlight = false
 let msgTimer: ReturnType<typeof setTimeout> | null = null
-/** Hubo proceso oficial en esta sesión: permite la transición
- *  process → hid (USB aún no listo tras cerrar la app). Sin esto, un
- *  equipo sin Stream Deck (lista HID vacía de serie) vería el aviso
- *  "USB aún no listo" en cada instalación fresca. */
+/** There was an official process in this session: allows the transition
+ *  process -> hid (USB still not ready after closing the app). Without this, a
+ *  machine with no Stream Deck (empty HID list by default) would see the
+ *  "USB aún no listo" warning on every fresh install. */
 let seenProcess = false
-/** Modo real del <dialog> abierto: permite degradar modal → no-modal
- *  (process → hid) sin que showModal()/show() lancen por estar abierto. */
+/** Real mode of the open <dialog>: allows degrading modal -> non-modal
+ *  (process -> hid) without showModal()/show() throwing for being open. */
 let lastMode: 'modal' | 'modeless' | null = null
 
 const processLabel = computed(() => {
@@ -119,7 +119,7 @@ function notifyDevicesChanged() {
   try {
     window.dispatchEvent(new CustomEvent('bundeck:devices-changed'))
   } catch {
-    /* sin window (tests SSR): se ignora */
+    /* no window (SSR tests): ignore */
   }
 }
 
@@ -129,10 +129,10 @@ function syncDialog(show: 'process' | 'hid' | null) {
   if (!el) return
   try {
     if (show === 'process') {
-      // Bloqueante de verdad: sin cierre por backdrop ni por Escape
-      // (@cancel.prevent). Solo se cierra cuando el proceso desaparece.
-      // Si venía abierto como no-modal (transición hid → process), hay
-      // que cerrarlo antes: showModal() con el diálogo abierto lanza.
+      // Truly blocking: no backdrop or Escape close
+      // (@cancel.prevent). Closes only when the process disappears.
+      // If it came open as non-modal (hid -> process transition), close it
+      // first: showModal() with the dialog open throws.
       if (!el.open) el.showModal()
       else if (lastMode === 'modeless') {
         el.close()
@@ -140,10 +140,10 @@ function syncDialog(show: 'process' | 'hid' | null) {
       }
       lastMode = 'modal'
     } else if (show === 'hid') {
-      // No bloqueante: el usuario puede seguir usando el panel mientras
-      // el HID se libera (show() en vez de showModal()). Si venía como
-      // modal (transición process → hid tras cerrar la app), se degrada
-      // a no-modal para no seguir bloqueando la interfaz.
+      // Non-blocking: the user can keep using the panel while
+      // the HID frees up (show() instead of showModal()). If it came as
+      // modal (process -> hid transition after closing the app), degrade
+      // to non-modal so the interface stops being blocked.
       if (!el.open) {
         if (typeof el.show === 'function') el.show()
         else el.showModal()
@@ -161,7 +161,7 @@ function syncDialog(show: 'process' | 'hid' | null) {
       lastMode = null
     }
   } catch {
-    /* diálogo aún no montado */
+    /* dialog not mounted yet */
   }
 }
 
@@ -180,29 +180,29 @@ async function refresh(opts?: { allowHid?: boolean }) {
       seenProcess = true
       syncDialog('process')
     } else if (kind === 'hid-busy') {
-      // Aviso HID solo en flujo de conflicto (tras ver proceso) o tras
-      // acción manual (recheck/reconectar): el sondeo automático de una
-      // instalación sin USB nunca lo muestra (sería un falso positivo que
-      // tapa la interfaz en equipos sin hardware).
+      // HID warning only in the conflict flow (after seeing a process) or after a
+      // manual action (recheck/reconnect): the automatic poll of a
+      // USB-less install never shows it (it would be a false positive covering
+      // the interface on machines with no hardware).
       closeError.value = ''
       if (opts?.allowHid || seenProcess) syncDialog('hid')
       else syncDialog(null)
     } else {
-      // El usuario la cerró a mano (o el botón la mató): liberar la UI.
+      // The user closed it by hand (or the button killed it): free the UI.
       closeError.value = ''
       seenProcess = false
       syncDialog(null)
     }
   } catch {
-    // Sin daemon a mano no se bloquea: se reintenta en el siguiente tick.
+    // With no daemon handy do not block: retry on the next tick.
   } finally {
     checking.value = false
     inFlight = false
   }
 }
 
-/** POST /connect + refresco + aviso a la UI (listas). Usado tras cerrar la
- *  app oficial, tras un recheck limpio y desde el botón Re-escanear. */
+/** POST /connect + refresh + UI notice (lists). Used after closing the
+ *  official app, after a clean recheck and from the Re-scan button. */
 async function connectAndRefresh(): Promise<boolean> {
   reconnecting.value = true
   try {
@@ -233,8 +233,8 @@ async function recheck() {
   actionMsg.value = ''
   await refresh({ allowHid: true })
   if (variant.value !== 'process') {
-    // Sin proceso oficial (limpio o solo HID ocupado): reintentar la
-    // apertura del HID automáticamente.
+    // No official process (clean or HID busy only): retry the HID
+    // open automatically.
     await connectAndRefresh()
   }
 }
@@ -253,12 +253,12 @@ async function closeApp() {
     const res = await requestCloseOfficialApp()
     processes.value = res.remaining ?? []
     if (res.remaining && res.remaining.length > 0) {
-      // Sigue viva: no se permite continuar; se mantiene el diálogo.
+      // Still alive: continuing is not allowed; keep the dialog.
       closeError.value = t('bd.sdConflictStillOpen')
       syncDialog('process')
     } else {
-      // Cerrada: reabrir el HID automáticamente (el daemon restaura la
-      // sesión; si el USB aún no está listo queda el aviso HID).
+      // Closed: reopen the HID automatically (the daemon restores the
+      // session; if USB is still not ready the HID warning stays).
       await connectAndRefresh()
     }
   } catch {

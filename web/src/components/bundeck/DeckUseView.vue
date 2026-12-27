@@ -1,5 +1,5 @@
 <template>
-  <!-- Vista limpia de USO: sin paneles de edición, sin inspector, sin chrome de escritorio. -->
+  <!-- Clean USE view: no editing panels, no inspector, no desktop chrome. -->
   <main class="bd-deck-use" data-cy="bd-deck-use" :data-layout="layout.id">
     <header class="bd-deck-use-head">
       <h1>{{ layout.name }}</h1>
@@ -28,7 +28,7 @@ import type { DeckLayout, DeckWidget } from '../../composables/useDeckLayouts'
 
 interface Props {
   layout: DeckLayout
-  /** Ids de widgets con ejecución en curso (spinner + bloqueo). */
+  /** Ids of widgets currently running (spinner + lock). */
   executingIds?: string[]
 }
 

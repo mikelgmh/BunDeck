@@ -1,20 +1,20 @@
 /**
- * useStartMinimized — interruptor real de "Iniciar minimizado".
+ * useStartMinimized - real switch for "Iniciar minimizado".
  *
- * FLUJO (ver daemon/src/system-autostart.ts):
- * este composable solo lee/escribe el setting `system.start_minimized` del
- * daemon (GET/POST /api/v1/settings, con broadcast WS `settings.changed`).
- * Quien lo lleva al SO es el launcher Rust (launcher/src/autostart.rs):
- * registra el exe con el flag `--minimized` para que el arranque automático
- * no robe la ventana (solo ancla + tray).
+ * FLOW (see daemon/src/system-autostart.ts):
+ * this composable only reads/writes the daemon `system.start_minimized` setting
+ * (GET/POST /api/v1/settings, with WS `settings.changed` broadcast).
+ * The Rust launcher (launcher/src/autostart.rs) takes it to the OS:
+ * registers the exe with the `--minimized` flag so automatic startup
+ * does not steal the window (tray anchor only).
  *
- * Default ON: ausente o ilegible → true (el arranque automático no debe
- * robar la ventana).
+ * Default ON: absent or unreadable -> true (automatic startup must not
+ * steal the window).
  */
 
 export const START_MINIMIZED_KEY = 'system.start_minimized'
 
-/** Normaliza lo que devuelva el daemon a booleano (ausente → true). */
+/** Normalizes whatever the daemon returns to boolean (absent -> true). */
 export function parseStartMinimizedSetting(raw: unknown): boolean {
   if (raw === null || raw === undefined || raw === '') return true
   if (typeof raw === 'boolean') return raw
@@ -27,16 +27,16 @@ export function parseStartMinimizedSetting(raw: unknown): boolean {
       if (typeof parsed === 'boolean') return parsed
       if (typeof parsed === 'number') return (parsed as number) !== 0
     } catch {
-      // No era JSON: comparación textual con veto explícito.
+      // It was not JSON: textual comparison with explicit veto.
     }
-    // Fail-open: solo las formas explícitas de apagado dan false.
+    // Fail-open: only explicit off forms give false.
     if (v === 'false' || v === '0' || v === 'no' || v === 'off' || v === 'disabled') return false
     return true
   }
   return true
 }
 
-/** Serialización canónica para el POST (siempre string 'true'/'false'). */
+/** Canonical serialization for the POST (always the string 'true'/'false'). */
 export function formatStartMinimizedSetting(enabled: boolean): string {
   return enabled ? 'true' : 'false'
 }

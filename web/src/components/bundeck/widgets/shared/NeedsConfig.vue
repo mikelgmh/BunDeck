@@ -22,33 +22,33 @@ import {
 import { useI18nStore } from '../../../../composables/useI18n'
 
 /**
- * Badge "sin configurar" común a los 13 controles de superficie.
+ * "not configured" badge common to the 13 surface controls.
  *
- * Cuándo mostrarlo: el widget lo pinta con `v-if="!isConfigured"` donde
- * `isConfigured` lo define cada acción (p. ej. `entityId` vacío en
- * SmartHome/HomeAssistant, sin `videoId` en YouTube, sin `host` en OBS…).
- * Cada widget documenta su propia condición; este componente solo pinta.
+ * When to show it: the widget paints it with `v-if="!isConfigured"` where
+ * `isConfigured` is defined by each action (e.g. empty `entityId` in
+ * SmartHome/HomeAssistant, no `videoId` in YouTube, no `host` in OBS...).
+ * Each widget documents its own condition; this component only paints.
  *
- * Posición: absoluta arriba-derecha de la tecla. Requiere que la raíz del
- * widget tenga `position: relative` (o cualquier ancestro posicionado
- * dentro de la tecla). No intercepta el resto de clics (es un botón
- * pequeño en la esquina).
+ * Position: absolute top-right of the key. Requires the widget root to have
+ * `position: relative` (or any positioned ancestor
+ * inside the key). It intercepts no other clicks (it is a small
+ * corner button).
  *
- * Al pulsar: `useOpenActionSettings().openActionSettings({ actionType,
- * position })` → evento `bundeck:open-action-settings` que BunDeckApp
- * convierte en selección de tecla + drawer derecho abierto; en remoto sin
- * drawer abre la web de bundeck (ver el composable). Emite `opened` con el
- * resultado para tests/telemetría.
+ * On press: `useOpenActionSettings().openActionSettings({ actionType,
+ * position })` -> `bundeck:open-action-settings` event that BunDeckApp
+ * turns into key selection + right drawer open; remotely with no
+ * drawer it opens the bundeck web (see the composable). Emits `opened` with the
+ * result for tests/telemetry.
  */
 
 interface Props {
-  /** Tipo de acción (`pid.aid`), informativo para el listener del drawer. */
+  /** Action type (`pid.aid`), informational for the drawer listener. */
   actionType?: string
-  /** Posición de la tecla (la prop `position` que reenvía ControlSurface). */
+  /** Key position (the `position` prop ControlSurface forwards). */
   position?: number | null
-  /** URL de la UI de bundeck para el fallback remoto (hook preparado). */
+  /** Bundeck UI URL for the remote fallback (prepared hook). */
   remoteUrl?: string
-  /** Texto accesible. Defecto i18n. */
+  /** Accessible text. i18n default. */
   label?: string
 }
 

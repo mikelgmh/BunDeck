@@ -1,15 +1,15 @@
 /**
- * Atajos de teclado del grid (edición con teclado + a11y).
+ * Grid keyboard shortcuts (keyboard editing + a11y).
  *
- * - Flechas: mover la selección (lo ejecuta cada grid; aquí solo se describe).
- * - Supr/Retroceso: eliminar la tecla/widget seleccionada.
- * - Ctrl+D (o Cmd+D): duplicar la selección (con preventDefault: el
- *   navegador lo usa para marcadores).
- * - Esc: quitar la selección (nunca cierra nada por sí solo; los diálogos
- *   cierran por su propio `cancel` nativo).
+ * - Arrows: move the selection (each grid runs it; here it is only described).
+ * - Del/Backspace: delete the selected key/widget.
+ * - Ctrl+D (or Cmd+D): duplicate the selection (with preventDefault: the
+ *   browser uses it for bookmarks).
+ * - Esc: clear the selection (never closes anything by itself; dialogs
+ *   close via their own native `cancel`).
  *
- * Función pura para poder testearla sin DOM; los grids la conectan a sus
- * emits (`widget-move`, `remove-widget`, `widget-duplicate`, deselección).
+ * Pure function so it can be tested with no DOM; grids wire it to their
+ * emits (`widget-move`, `remove-widget`, `widget-duplicate`, deselection).
  */
 
 export interface GridKeyModifiers {
@@ -20,18 +20,18 @@ export interface GridKeyModifiers {
 }
 
 export interface GridKeyOptions {
-  /** Hay selección; sin ella Supr/Duplicar no hacen nada. */
+  /** There is a selection; without it Del/Duplicate do nothing. */
   hasSelection: boolean
-  /** Solo-uso: el teclado no edita. */
+  /** Use-only: the keyboard does not edit. */
   readonly?: boolean
 }
 
 export type GridKeyAction = 'delete' | 'duplicate' | 'deselect' | null
 
 /**
- * Qué acción pide una tecla. `null` = no gestionada (el grid conserva su
- * comportamiento previo, p. ej. flechas). Nunca interfiere al escribir en
- * un campo: los grids solo la llaman desde el contenedor del grid.
+ * What action a key requests. `null` = unhandled (the grid keeps its
+ * previous behavior, e.g. arrows). Never interferes when typing in a
+ * field: grids only call it from the grid container.
  */
 export function interpretGridKey(
   key: string,
@@ -48,7 +48,7 @@ export function interpretGridKey(
   return null
 }
 
-/** Descripción corta para ayuda/documentación y tests de auditoría. */
+/** Short description for help/documentation and audit tests. */
 export function gridShortcutList(): Array<{ keys: string; action: string }> {
   return [
     { keys: '← ↑ ↓ →', action: 'move' },
