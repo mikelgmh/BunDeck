@@ -1,33 +1,33 @@
-//! Atajos globales de teclado (Fase 2).
+//! Global keyboard shortcuts (Phase 2).
 //!
-//! - La web guarda sus atajos en el daemon (`settings`, clave
+//! - The web app stores its shortcuts in the daemon (`settings`, key
 //!   `shortcuts.config`): `{ version: 1, shortcuts: { id: { combo, enabled } } }`.
-//! - Este hilo los sondea cada 5 s y los registra como hotkeys globales.
-//!   - Windows: `RegisterHotKey` sobre una ventana solo-mensajes propia
-//!     (hilo dedicado, mismo patrón que `tray.rs`).
-//!   - Linux/macOS: stub (aviso único por stderr; los atajos in-app de la
-//!     web siguen funcionando con la ventana enfocada).
-//! - Al pulsar: `POST /api/v1/shortcuts/trigger { id, source: "launcher" }`.
-//!   El daemon aplica "el primero que captura gana" (ventana de 800 ms por
-//!   id) y difunde `shortcut.triggered` para las acciones solo-UI.
+//! - This thread polls them every 5 s and registers them as global hotkeys.
+//!   - Windows: `RegisterHotKey` on its own messages-only window
+//!     (dedicated thread, same pattern as `tray.rs`).
+//!   - Linux/macOS: stub (one-time stderr notice; the web app's in-app
+//!     shortcuts keep working with the window focused).
+//! - On press: `POST /api/v1/shortcuts/trigger { id, source: "launcher" }`.
+//!   The daemon applies "first one to capture wins" (800 ms window per
+//!   id) and broadcasts `shortcut.triggered` for UI-only actions.
 //!
-//! El hilo es detached y vive lo que el proceso: al salir se liberan los
-//! registros automáticamente. No bloquea el arranque (si el daemon aún no
-//! responde, reintenta en cada sondeo).
+//! The thread is detached and lives as long as the process: on exit the
+//! registrations are released automatically. It never blocks startup (if the daemon is
+//! not answering yet, it retries on each poll).
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Modificadores Win32 (`RegisterHotKey`): MOD_ALT=0x1, MOD_CONTROL=0x2,
-/// MOD_SHIFT=0x4, MOD_WIN=0x8. Se definen aquí para que el parser sea
-/// testeable sin la API de Windows.
+/// MOD_SHIFT=0x4, MOD_WIN=0x8. Defined here so the parser stays
+/// testable without the Windows API.
 pub const MOD_ALT: u32 = 0x0001;
 pub const MOD_CONTROL: u32 = 0x0002;
 pub const MOD_SHIFT: u32 = 0x0004;
 pub const MOD_WIN: u32 = 0x0008;
 
-/// Ids de atajo conocidos (espejo de `daemon/src/api/shortcuts.ts` y
-/// `web/src/composables/useShortcuts.ts`). Se ignoran ids desconocidos.
+/// Known shortcut ids (mirror of `daemon/src/api/shortcuts.ts` and
+/// `web/src/composables/useShortcuts.ts`). Unknown ids are ignored.
 pub const KNOWN_IDS: &[&str] = &[
     "toggle-panels",
     "next-profile",
@@ -82,7 +82,7 @@ fn vk_for_key(key: &str) -> Option<u32> {
     })
 }
 
-/// Parsea "Ctrl+Alt+P" → (mods, vk). Exige ≥1 modificador y 1 sola tecla.
+/// Parses "Ctrl+Alt+P" → (mods, vk). Requires ≥1 modifier and exactly 1 key.
 pub fn parse_hotkey(combo: &str) -> Option<Hotkey> {
     let mut mods = 0u32;
     let mut keys: Vec<&str> = Vec::new();
@@ -105,7 +105,7 @@ pub fn parse_hotkey(combo: &str) -> Option<Hotkey> {
     vk_for_key(keys[0]).map(|vk| Hotkey { mods, vk })
 }
 
-/// Lee `shortcuts.config` del daemon. Devuelve id → (mods, vk) habilitados.
+/// Reads `shortcuts.config` from the daemon. Returns id → (mods, vk) for enabled shortcuts.
 pub fn fetch_enabled_hotkeys() -> HashMap<String, Hotkey> {
     let mut out = HashMap::new();
     let url = format!(
@@ -126,7 +126,7 @@ pub fn fetch_enabled_hotkeys() -> HashMap<String, Hotkey> {
         },
         Err(_) => return out,
     };
-    // GET settings?key=… → { key, value }; value es string JSON (o ya objeto).
+    // GET settings?key=… → { key, value }; value is a JSON string (or already an object).
     let value = body.get("value").cloned().unwrap_or(serde_json::Value::Null);
     let obj: serde_json::Value = match &value {
         serde_json::Value::String(s) => serde_json::from_str(s).unwrap_or(serde_json::Value::Null),
@@ -153,7 +153,7 @@ pub fn fetch_enabled_hotkeys() -> HashMap<String, Hotkey> {
     out
 }
 
-/// Reenvía el disparo al daemon (el que ejecuta + difunde).
+/// Forwards the trigger to the daemon (it executes + broadcasts).
 pub fn post_trigger(id: &str) -> bool {
     let url = format!(
         "http://127.0.0.1:{}/api/v1/shortcuts/trigger",
@@ -172,7 +172,7 @@ pub fn post_trigger(id: &str) -> bool {
         .is_ok()
 }
 
-/// Arranca el hilo de atajos globales (detached). En no-Windows es un stub.
+/// Starts the global-shortcut thread (detached). On non-Windows it is a stub.
 pub fn start_shortcuts() {
     std::thread::spawn(|| {
         #[cfg(windows)]
@@ -240,7 +240,7 @@ mod imp {
                 return;
             }
 
-            // id numérico → shortcut id (estable por índice en KNOWN_IDS).
+            // numeric id → shortcut id (stable by index in KNOWN_IDS).
             let mut registered: HashMap<String, super::Hotkey> = HashMap::new();
             let mut last_poll = Instant::now() - POLL_INTERVAL;
 
@@ -248,7 +248,7 @@ mod imp {
                 if last_poll.elapsed() >= POLL_INTERVAL {
                     last_poll = Instant::now();
                     let wanted = super::fetch_enabled_hotkeys();
-                    // Bajas y cambios: desregistrar lo que ya no coincide.
+                    // Removals and changes: unregister whatever no longer matches.
                     let mut drop: Vec<String> = Vec::new();
                     for (id, hk) in &registered {
                         if wanted.get(id) != Some(hk) {
@@ -259,7 +259,7 @@ mod imp {
                         let _ = UnregisterHotKey(Some(hwnd), hotkey_id(&id));
                         registered.remove(&id);
                     }
-                    // Altas: las queridas aún no registradas.
+                    // Additions: the wanted ones not yet registered.
                     for id in super::KNOWN_IDS {
                         if registered.contains_key(*id) {
                             continue;
@@ -281,7 +281,7 @@ mod imp {
                     }
                 }
 
-                // Espera hasta 1 s combinando mensajes + sondeo.
+                // Waits up to 1 s combining messages + polling.
                 let _ = MsgWaitForMultipleObjects(None, false, 1000, QS_ALLINPUT);
                 let mut msg: MSG = std::mem::zeroed();
                 while PeekMessageW(&mut msg, Some(hwnd), 0, 0, PM_REMOVE).as_bool() {

@@ -1,16 +1,16 @@
-//! `bundeck-spotify-auth` — ventana de login de Spotify controlada por la app.
+//! `bundeck-spotify-auth` — app-controlled Spotify login window.
 //!
-//! Uso: `bundeck-spotify-auth [--api-port 3001] [--timeout-secs 600]`
+//! Usage: `bundeck-spotify-auth [--api-port 3001] [--timeout-secs 600]`
 //!
-//! Abre el Web Player oficial en una webview propia, inyecta el sniffer
-//! multi-estrategia (`spotify_auth::build_sniffer_js`) y publica el token por
-//! IPC → `token-capture` del daemon. Diagnóstico en consola de la ventana
-//! (prefijo `[bundeck-spotify-auth]`), overlay de estado y fichero
-//! `logs/spotify-auth.log` del data dir. Códigos de salida:
-//! - `0`: token capturado y guardado (la ventana se cierra sola).
-//! - `1`: el usuario cerró la ventana (el pending caduca solo por TTL).
-//! - `2`: timeout sin token (el daemon limpia el pending por TTL).
-//! - `3`: no se pudo crear la ventana/webview.
+//! Opens the official Web Player in its own webview, injects the
+//! multi-strategy sniffer (`spotify_auth::build_sniffer_js`) and publishes the token
+//! over IPC → daemon `token-capture`. Diagnostics in the window console
+//! ([bundeck-spotify-auth] prefix), status overlay and the
+//! `logs/spotify-auth.log` file in the data dir. Exit codes:
+//! - `0`: token captured and saved (the window closes on its own).
+//! - `1`: the user closed the window (the pending request expires by TTL).
+//! - `2`: timeout without a token (the daemon clears the pending request by TTL).
+//! - `3`: the window/webview could not be created.
 
 mod spotify_auth;
 
@@ -29,8 +29,8 @@ use tao::{
 };
 use wry::WebViewBuilder;
 
-/// Vista recortada y sin secretos de un IPC para el log: claves + longitud.
-/// Si trae pinta de token, la longitud delata; el valor jamás se registra.
+/// Trimmed, secret-free view of an IPC message for the log: keys + length.
+/// If it looks like a token, the length gives it away; the value is never logged.
 fn clip_ipc(body: &str) -> String {
     let keys = ipc_keys(body);
     format!("claves={keys:?} len={}", body.len())
@@ -48,7 +48,7 @@ fn main() {
         "helper iniciado (api-port={api_port} timeout={timeout_secs}s)"
     ));
 
-    // Watchdog: sin token en N segundos, salir para no colgar el login.
+    // Watchdog: without a token within N seconds, exit so the login cannot hang.
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(timeout_secs));
         append_auth_log(&format!("timeout sin token ({timeout_secs}s)"));
@@ -67,8 +67,8 @@ fn main() {
             std::process::exit(EXIT_SETUP_FAILED);
         });
 
-    // Canal IPC→bucle: el handler (posiblemente en otro hilo) pide
-    // actualizar el overlay; el bucle lo aplica con evaluate_script.
+    // IPC→loop channel: the handler (possibly on another thread) asks to
+    // update the overlay; the loop applies it with evaluate_script.
     let (overlay_tx, overlay_rx) = mpsc::channel::<String>();
     let throttle = Arc::new(Mutex::new(PostThrottle::new()));
 
@@ -77,7 +77,7 @@ fn main() {
         .with_initialization_script(&build_sniffer_js())
         .with_ipc_handler(move |req| {
             let body = req.body();
-            // Diagnóstico del sniffer (nunca trae credenciales).
+            // Sniffer diagnostics (never carries credentials).
             if let Some((kind, detail)) = parse_ipc_log(body) {
                 append_auth_log(&format!("sniffer: {kind} {detail}"));
                 if kind == "token-found" {
@@ -88,10 +88,10 @@ fn main() {
             let token = match parse_ipc_token(body) {
                 Some(t) => t,
                 None => {
-                    // Antes esto solo iba a stderr (invisible: el launcher
-                    // lanza el helper con stderr a null). Ahora queda en el
-                    // log con las claves (nunca valores) para diagnosticar
-                    // rechazos de formato.
+                    // This used to go only to stderr (invisible: the launcher
+                    // starts the helper with stderr nulled). Now it lands in the
+                    // log with the keys (never values) to diagnose
+                    // format rejections.
                     append_auth_log(&format!(
                         "ipc sin token válido (ignorado), claves: {:?}, cuerpo: {}",
                         ipc_keys(body),
@@ -103,7 +103,7 @@ fn main() {
                     return;
                 }
             };
-            // Freno: el mismo token, una vez cada 10 s como mucho.
+            // Throttle: the same token, at most once every 10 s.
             let attempt = throttle
                 .lock()
                 .map(|mut th| th.should_try(&token.access_token, now_ms()))
@@ -121,7 +121,7 @@ fn main() {
                 Ok(_) => {
                     append_auth_log(&format!("token guardado ({masked}), cerrando (exit 0)"));
                     eprintln!("[spotify-auth] token guardado, cerrando");
-                    // Éxito = salir SIEMPRE: el sniffer ya mostró "cerrando".
+                    // Success = ALWAYS exit: the sniffer already showed "closing".
                     std::process::exit(EXIT_OK);
                 }
                 Err(e) => {
@@ -144,7 +144,7 @@ fn main() {
         *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                // Aplica los mensajes de overlay pendientes (fallos de POST).
+                // Applies pending overlay messages (POST failures).
                 for msg in overlay_rx.try_iter() {
                     let script = format!(
                         "try{{var el=document.getElementById('__ld-spotify-status');if(el)el.textContent='BunDeck Spotify: {m}';}}catch(e){{}}",

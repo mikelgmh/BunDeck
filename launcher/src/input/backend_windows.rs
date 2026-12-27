@@ -1,27 +1,27 @@
-//! Backend Windows: Raw Input (atribución) + hook `WH_KEYBOARD_LL` (tragar).
+//! Windows backend: Raw Input (attribution) + `WH_KEYBOARD_LL` hook (swallow).
 //!
-//! - **Atribución**: Raw Input con `RIDEV_INPUTSINK` (funciona en segundo
-//!   plano). Cada `WM_INPUT` de teclado trae `hDevice` → id de dispositivo.
-//! - **Bloqueo**: el hook global `WH_KEYBOARD_LL` traga la tecla. Como el hook
-//!   no dice de qué dispositivo vino, se correlaciona con el flujo Raw
-//!   (vk, ±50 ms, down/up, flag extendido) en [`crate::input::correlate`].
-//!   Ante ambigüedad se deja pasar y se registra en stderr: **jamás se traga
-//!   a ciegas**.
-//! - **Tragado selectivo**: el hook decide el HID por scancode set-1
-//!   (`scanCode` + extendido, fallback a VK) vía `keys::hook_hid` y solo
-//!   traga si `swallow && hid ∈ allowlist` del dispositivo. Sin `usages` en
-//!   el comando = legacy (traga toda tecla mapeada). Con `usages` (incluso
-//!   vacío) = solo lo listado (vacío = nada). Los eventos `key` se emiten
-//!   SIEMPRE aunque pasen (el daemon los necesita para monitor/learn).
-//! - `swallow=false` emite eventos atribuidos sin instalar el hook.
-//! - Además deja preparado el modo F13-F24 vía `RegisterHotKey` sin hook
-//!   (`CaptureMode::Hotkey`, sin cablear al protocolo todavía).
+//! - **Attribution**: Raw Input with `RIDEV_INPUTSINK` (works in the
+//!   background). Each keyboard `WM_INPUT` carries `hDevice` → device id.
+//! - **Blocking**: the global `WH_KEYBOARD_LL` hook swallows the key. Since the hook
+//!   does not say which device it came from, it is correlated with the Raw stream
+//!   (vk, ±50 ms, down/up, extended flag) in [`crate::input::correlate`].
+//!   On ambiguity it passes and logs to stderr: **never swallow
+//!   blindly**.
+//! - **Selective swallowing**: the hook decides the HID by set-1 scancode
+//!   (`scanCode` + extended, VK fallback) via `keys::hook_hid` and only
+//!   swallows when `swallow && hid ∈ allowlist` of the device. Without `usages` in
+//!   the command = legacy (swallows every mapped key). With `usages` (even
+//!   empty) = only the listed ones (empty = nothing). `key` events are emitted
+//!   ALWAYS even when they pass (the daemon needs them for monitor/learn).
+//! - `swallow=false` emits attributed events without installing the hook.
+//! - It also prepares the F13-F24 mode via `RegisterHotKey` with no hook
+//!   (`CaptureMode::Hotkey`, not wired to the protocol yet).
 //!
-//! Sin permiso/fallo del hook: se emite `perm area:"hook"` y el helper sigue
-//! vivo solo atribuyendo (fail-open: jamás deja teclas muertas).
+//! Without permission/hook failure: emits `perm area:"hook"` and the helper stays
+//! alive attributing only (fail-open: never leaves dead keys).
 //!
-//! PROHIBIDO y no usado: drivers kernel, Interception, admin/instaladores con
-//! firma especial. Todo es Win32 de usuario.
+//! FORBIDDEN and unused: kernel drivers, Interception, admin/installers with
+//! special signatures. Everything is user-mode Win32.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -32,7 +32,7 @@ use super::naming::parse_mi;
 use super::{Backend, DeviceInfo, KeyEvent, PermInfo, Transport, normalize_usages, now_ms, selective_swallow, stable_id};
 
 // ---------------------------------------------------------------------------
-// FFI Win32 mínima (a mano para no depender de features del crate `windows`)
+// Minimal Win32 FFI (hand-written, no `windows` crate features)
 // ---------------------------------------------------------------------------
 
 type HWND = isize;
@@ -167,7 +167,7 @@ unsafe extern "system" {
 }
 
 // ---------------------------------------------------------------------------
-// FFI cfgmgr32 mínima (nombres friendly reales del árbol PnP, sin dependencias)
+// Minimal cfgmgr32 FFI (real friendly names from the PnP tree, no dependencies)
 // ---------------------------------------------------------------------------
 
 #[repr(C)]
@@ -191,8 +191,8 @@ const DEVPKEY_FRIENDLY_NAME: DevPropKey = DevPropKey {
 };
 
 /// DEVPKEY_Device_DeviceDesc {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 2:
-/// descripción del driver ("Razer BlackWidow"). Muchos nodos USB/MI no
-/// tienen FriendlyName pero sí DeviceDesc con el producto real.
+/// driver description ("Razer BlackWidow"). Many USB/MI nodes have
+/// no FriendlyName but a DeviceDesc with the real product.
 const DEVPKEY_DEVICE_DESC: DevPropKey = DevPropKey {
     fmtid: Guid {
         data1: 0xA45C254E,
@@ -215,11 +215,11 @@ type DevInst = u32;
 type ConfigRet = u32;
 
 // ---------------------------------------------------------------------------
-// Enumeración USB por SetupDi: solo se usa para el compuesto
-// (`USB\VID_vvvv&PID_pppp\…`, sin `&MI_`), cuando la cadena de padres no
-// llega a un nombre específico. Los nodos `MI_xx` no exponen interfaz de
-// clase USB (solo el compuesto), así que los hermanos MI se buscan por
-// árbol (`usb_sibling_name`), no aquí.
+// USB enumeration via SetupDi: only used for the composite
+// (`USB\VID_vvvv&PID_pppp\…`, without `&MI_`), when the parent chain does not
+// reach a specific name. `MI_xx` nodes expose no USB
+// class interface (only the composite does), so MI siblings are looked up
+// by tree (`usb_sibling_name`), not here.
 // ---------------------------------------------------------------------------
 
 const DIGCF_PRESENT: u32 = 0x00000002;
@@ -287,11 +287,11 @@ unsafe extern "system" {
 }
 
 // ---------------------------------------------------------------------------
-// Producto HID real (hid.dll): el string iProduct del dispositivo
-// ("Razer BlackWidow", "G203 LIGHTSYNC Gaming Mouse"). Los friendly de
-// SetupDi suelen ser genéricos ("Dispositivo de entrada USB") y el padre
-// compuesto a menudo también; el producto HID es la fuente más fiel.
-// Todo best-effort: `None` ante cualquier fallo (se usa el fallback).
+// Real HID product (hid.dll): the device iProduct string
+// ("Razer BlackWidow", "G203 LIGHTSYNC Gaming Mouse"). The
+// SetupDi friendlies are usually generic ("Dispositivo de entrada USB") and the composite
+// parent often is too; the HID product is the most faithful source.
+// All best-effort: `None` on any failure (the fallback is used).
 // ---------------------------------------------------------------------------
 
 type HANDLE = isize;
@@ -320,7 +320,7 @@ unsafe extern "system" {
     fn HidD_GetProductString(dev: HANDLE, buf: *mut u16, buf_bytes: u32) -> BOOL;
 }
 
-/// String iProduct del HID (`None` si no se puede abrir/leer).
+/// HID iProduct string (`None` if it cannot be opened/read).
 fn hid_product_string(device_path: &str) -> Option<String> {
     unsafe {
         let w = wide(device_path);
@@ -356,9 +356,9 @@ fn u16buf_to_string(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..len])
 }
 
-/// Resuelve referencias INF (`@oem5.inf,%clave%;Nombre Real` → `Nombre
-/// Real`): Windows guarda a veces el DeviceDesc sin localizar y la parte
-/// visible va tras el último `;`. Si no hay `;` o queda vacío, original.
+/// Resolves INF references (`@oem5.inf,%clave%;Nombre Real` → `Nombre
+/// Real`): Windows sometimes stores the DeviceDesc unlocalized and the
+/// visible part sits after the last `;`. Without `;` or if empty, the original.
 fn resolve_inf_string(s: &str) -> String {
     match s.rfind(';') {
         Some(i) => {
@@ -373,11 +373,11 @@ fn resolve_inf_string(s: &str) -> String {
     }
 }
 fn devinst_friendly_name(dn: DevInst) -> Option<String> {
-    // Nombre a mostrar del devnode: FriendlyName y, si falta, DeviceDesc
-    // (muchos nodos USB/MI exponen el producto solo ahí: "Razer BlackWidow").
-    // Ambas pueden venir como referencia INF sin localizar
-    // (`@oem5.inf,…;Nombre`): se resuelve a la parte visible.
-    // `None` ante cualquier fallo o si ambas están vacías.
+    // Devnode display name: FriendlyName and, if missing, DeviceDesc
+    // (many USB/MI nodes expose the product only there: "Razer BlackWidow").
+    // Both may arrive as unlocalized INF references
+    // (`@oem5.inf,…;Nombre`): resolve to the visible part.
+    // `None` on any failure or when both are empty.
     unsafe {
         for key in [&DEVPKEY_FRIENDLY_NAME, &DEVPKEY_DEVICE_DESC] {
             let mut buf = vec![0u16; 512];
@@ -404,10 +404,10 @@ fn devinst_friendly_name(dn: DevInst) -> Option<String> {
     }
 }
 
-/// Instance ID PnP (`HID\VID_…\…`) a partir de un path Raw Input
-/// (`\\?\HID#VID_…#…#{guid}`). Sin comparar rutas: localizamos el devnode
-/// directamente por instancia (la comparación SetupDi↔Raw Input fallaba en
-/// la práctica y dejaba todos los nombres en fallback genérico).
+/// PnP Instance ID (`HID\VID_…\…`) from a Raw Input path
+/// (`\\?\HID#VID_…#…#{guid}`). No path comparison: locate the devnode
+/// directly by instance (the SetupDi↔Raw Input comparison failed in
+/// practice and left every name on the generic fallback).
 fn device_instance_id(raw_path: &str) -> Option<String> {
     let p = raw_path
         .strip_prefix(r"\\?\")

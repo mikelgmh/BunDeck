@@ -1,23 +1,23 @@
-//! Tipos comunes del helper `bundeck-input`.
+//! Common types of the `bundeck-input` helper.
 //!
-//! `bundeck-input` captura teclados/numpads por dispositivo y habla con el
-//! daemon por NDJSON en stdio (ver `input_main.rs`). Este módulo define:
+//! `bundeck-input` captures keyboards/numpads per device and talks to the
+//! daemon over NDJSON on stdio (see `input_main.rs`). This module defines:
 //!
-//! - [`Backend`]: trait que implementa cada SO (`list`/`grab`/`release`/`poll`).
-//! - [`DeviceInfo`], [`KeyEvent`], [`PermInfo`]: tipos del protocolo.
-//! - [`stable_id`]: id estable `vid:pid:(serial o hash del path)`.
-//! - [`create_backend`]: factoría con `cfg` por SO (mock solo en tests o como
-//!   reserva si el backend real no está disponible).
+//! - [`Backend`]: trait each OS implements (`list`/`grab`/`release`/`poll`).
+//! - [`DeviceInfo`], [`KeyEvent`], [`PermInfo`]: protocol types.
+//! - [`stable_id`]: stable `vid:pid:(serial or path hash)` id.
+//! - [`create_backend`]: per-OS `cfg` factory (mock only in tests or as a
+//!   fallback when the real backend is unavailable).
 
 #[cfg(test)]
 pub mod backend_mock;
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 pub mod backend_stub;
-// Lógica pura compartida; solo el backend Windows la usa en builds no-test.
+// Shared pure logic; only the Windows backend uses it in non-test builds.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub mod correlate;
 pub mod keys;
-/// Nombres amigables + clasificación ratón-vs-teclado (puro, multi-SO).
+/// Friendly names + mouse-vs-keyboard classification (pure, multi-OS).
 pub mod naming;
 pub mod proto;
 
@@ -30,15 +30,15 @@ pub mod backend_windows;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Versión del protocolo NDJSON. CONGELADA: el daemon se construye contra ella.
+/// NDJSON protocol version. FROZEN: the daemon is built against it.
 pub const PROTO_VERSION: &str = "0.1.0";
 
-/// Nombre del helper en el mensaje `hello`.
+/// Helper name in the `hello` message.
 pub const HELPER_NAME: &str = "bundeck-input";
 
-/// Transporte físico del dispositivo (valores del contrato).
-/// (`Pt24g` no es detectable desde evdev/Raw Input/IOKit: las llaves de
-/// 2.4 GHz se presentan como USB; se conserva por compatibilidad de protocolo.)
+/// Physical device transport (contract values).
+/// (`Pt24g` is not detectable from evdev/Raw Input/IOKit: 2.4 GHz
+/// dongles show up as USB; kept for protocol compatibility.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(dead_code)]
 pub enum Transport {
@@ -59,11 +59,11 @@ impl Transport {
     }
 }
 
-/// Un teclado/numpad visible para el daemon.
+/// A keyboard/numpad visible to the daemon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceInfo {
-    /// Id estable `vid:pid:(serial o hash del path)`. Opaco para el daemon:
-    /// lo devuelve tal cual en `grab`/`release`.
+    /// Stable `vid:pid:(serial or path hash)` id. Opaque to the daemon:
+    /// it is handed back as-is in `grab`/`release`.
     pub id: String,
     pub vid: u16,
     pub pid: u16,
@@ -71,39 +71,39 @@ pub struct DeviceInfo {
     pub name: String,
     pub path: String,
     pub transport: Transport,
-    /// Capacidades de entrada; siempre contiene al menos `"keyboard"`.
+    /// Input capabilities; always contains at least `"keyboard"`.
     pub usages: Vec<String>,
-    /// El helper NO marca primario: siempre `false` (sin auto-marcado del
-    /// "primero de la lista"). Se conserva el campo por compatibilidad de
-    /// protocolo; el daemon lo reenvía tal cual.
+    /// The helper NEVER marks a primary: always `false` (no auto-marking of
+    /// "first in the list"). The field is kept for protocol
+    /// compatibility; the daemon forwards it as-is.
     pub is_primary: bool,
-    /// Friendly del compuesto padre USB (puede coincidir con `name`).
-    /// `None` donde el SO no lo expone (Linux/macOS).
+    /// USB parent-composite friendly name (may match `name`).
+    /// `None` where the OS does not expose it (Linux/macOS).
     pub parent_name: Option<String>,
-    /// Nº de interfaz MI_xx del path (`MI_00` → 0). `None` si no aplica.
+    /// MI_xx interface number from the path (`MI_00` → 0). `None` when not applicable.
     pub mi: Option<u32>,
-    /// `true` si el mismo compuesto expone además una colección de ratón
-    /// (los botones macro de un ratón cuelgan de MI≥01 de un HID de teclado).
+    /// `true` when the same composite also exposes a mouse collection
+    /// (a mouse's macro buttons hang on MI≥01 of a keyboard HID).
     pub has_mouse_sibling: bool,
 }
 
-/// Un evento de tecla ya atribuido a un dispositivo.
+/// A key event already attributed to a device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub dev: String,
     pub vid: u16,
     pub pid: u16,
-    /// HID keyboard usage ID completo (página 0x07 << 16 | id), p.ej.
+    /// Full HID keyboard usage ID (page 0x07 << 16 | id), e.g.
     /// Numpad1 = `0x070059`.
     pub usage: u32,
-    /// Código canónico (`Numpad1`, `F13`, `Escape`, …).
+    /// Canonical code (`Numpad1`, `F13`, `Escape`, …).
     pub code: String,
     pub down: bool,
-    /// Epoch en milisegundos.
+    /// Epoch in milliseconds.
     pub ts: u64,
 }
 
-/// Estado de un permiso del SO necesario para capturar.
+/// State of an OS permission needed to capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermInfo {
     /// `input-monitoring` (macOS) | `evdev-open` (Linux) | `hook` (Windows).
@@ -113,45 +113,45 @@ pub struct PermInfo {
     pub hint: String,
 }
 
-/// Backend de captura. Debe ser infalible: si el SO no permite capturar
-/// (permiso denegado, sin dispositivos), sigue vivo devolviendo lista vacía
-/// y/o eventos `perm`, jamás muere.
+/// Capture backend. Must be infallible: when the OS will not allow capture
+/// (permission denied, no devices), it stays alive returning an empty
+/// list and/or `perm` events; it never dies.
 pub trait Backend: Send {
-    /// Enumera teclados. Nunca panica; ante error devuelve `vec![]`.
+    /// Enumerates keyboards. Never panics; on error returns `vec![]`.
     fn list(&mut self) -> Vec<DeviceInfo>;
-    /// Suscribe un dispositivo. `swallow=true` pide tragar la tecla (bloquear
-    /// que llegue a otras apps). Devuelve `false` si el id es desconocido o
-    /// el grab no es posible.
+    /// Subscribes a device. `swallow=true` asks to swallow the key (block
+    /// it from reaching other apps). Returns `false` for an unknown id or
+    /// when the grab is impossible.
     ///
-    /// `usages`: allowlist de HID usages (ids de página 0x07) a tragar.
-    /// - `None` = legacy: tragar todo si `swallow=true`.
-    /// - `Some(lista)` = tragar SOLO esos usages (vacía = no tragar nada).
-    /// Los eventos `key` se emiten SIEMPRE; solo cambia el bloqueo.
+    /// `usages`: allowlist of HID usages (page-0x07 ids) to swallow.
+    /// - `None` = legacy: swallow everything when `swallow=true`.
+    /// - `Some(list)` = swallow ONLY those usages (empty = swallow nothing).
+    /// `key` events are ALWAYS emitted; only the blocking changes.
     fn grab(&mut self, dev: &str, swallow: bool, usages: Option<Vec<u32>>) -> bool;
     fn release(&mut self, dev: &str);
     fn release_all(&mut self);
-    /// Drena eventos pendientes (no bloquea).
+    /// Drains pending events (non-blocking).
     fn poll(&mut self) -> Vec<KeyEvent>;
-    /// Suelen los permisos del SO (input-monitoring, evdev-open, hook).
-    /// Por defecto sin información.
+    /// Usually the OS permissions (input-monitoring, evdev-open, hook).
+    /// Empty by default.
     fn perm_probe(&mut self) -> Vec<PermInfo> {
         Vec::new()
     }
 
-    /// Bombea la cola de mensajes del hilo principal (Windows: el hook
-    /// `WH_KEYBOARD_LL` se ejecuta en el hilo que lo instaló y ese hilo debe
-    /// despachar mensajes o la entrada se cuelga). No-op en el resto de SO.
+    /// Pumps the main-thread message queue (Windows: the `WH_KEYBOARD_LL`
+    /// hook runs on the thread that installed it and that thread must
+    /// dispatch messages or input hangs). No-op elsewhere.
     fn pump_messages(&mut self) {}
 
-    /// Decisión de tragado compartida por todos los backends.
-    /// - `swallow=false` → jamás traga.
-    /// - `swallow=true` + `None` (legacy) → traga toda tecla mapeada.
-    /// - `swallow=true` + `Some(set)` → traga solo si `hid ∈ set`
-    ///   (vacío = no tragar nada).
-    /// `hid` es el HID id de página 0x07 (p.ej. 0x59 = Numpad1), el mismo
-    /// que viaja en `usages` del comando `grab` y el que forma `usage_full`.
-    /// Por defecto `false` (stub / backends sin swallow). La usan los tests
-    /// para verificar la decisión sin tocar el SO.
+    /// Swallow decision shared by all backends.
+    /// - `swallow=false` → never swallows.
+    /// - `swallow=true` + `None` (legacy) → swallows every mapped key.
+    /// - `swallow=true` + `Some(set)` → swallows only when `hid ∈ set`
+    ///   (empty = swallow nothing).
+    /// `hid` is the page-0x07 HID id (e.g. 0x59 = Numpad1), the same one
+    /// that travels in the `grab` command's `usages` and forms `usage_full`.
+    /// Default `false` (stub / backends without swallow). Tests use it
+    /// to verify the decision without touching the OS.
     #[allow(dead_code)]
     fn should_swallow(&self, dev: &str, hid: u32) -> bool {
         let _ = (dev, hid);
@@ -159,8 +159,8 @@ pub trait Backend: Send {
     }
 }
 
-/// Función pura de decisión selectiva (testeable en los 3 SO).
-/// Ver [`Backend::should_swallow`] para la semántica.
+/// Pure selective-decision function (testable on all 3 OSes).
+/// See [`Backend::should_swallow`] for the semantics.
 pub fn selective_swallow(
     swallow: bool,
     allowlist: Option<&std::collections::HashSet<u32>>,
@@ -175,13 +175,13 @@ pub fn selective_swallow(
     }
 }
 
-/// Normaliza `usages` del comando a `HashSet` (`None` = legacy).
+/// Normalizes the command's `usages` to a `HashSet` (`None` = legacy).
 pub fn normalize_usages(usages: Option<Vec<u32>>) -> Option<std::collections::HashSet<u32>> {
     usages.map(|v| v.into_iter().collect())
 }
 
-/// Factoría por SO. Si el backend real no se puede ni construir, se devuelve
-/// el mock vacío (el helper sigue vivo y el daemon lo ve como lista vacía).
+/// Per-OS factory. If the real backend cannot even be built, returns
+/// the empty mock (the helper stays alive and the daemon sees an empty list).
 pub fn create_backend() -> Box<dyn Backend> {
     #[cfg(target_os = "linux")]
     {
@@ -201,7 +201,7 @@ pub fn create_backend() -> Box<dyn Backend> {
     }
 }
 
-/// Epoch actual en milisegundos (para `ts` y `pong`).
+/// Current epoch in milliseconds (for `ts` and `pong`).
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -209,11 +209,11 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Id estable `vid:pid:(serial o hash del path)`.
+/// Stable `vid:pid:(serial or path hash)` id.
 ///
-/// - `vid`/`pid` en minúsculas de 4 dígitos hex (convención USB).
-/// - Si hay serial no vacío se usa tal cual; si no, hash FNV-1a de 64 bits
-///   del path (8 hex). FNV evita traer dependencias solo para esto.
+/// - `vid`/`pid` as 4 lowercase hex digits (USB convention).
+/// - A non-empty serial is used as-is; otherwise a 64-bit FNV-1a hash
+///   of the path (8 hex). FNV avoids a dependency just for this.
 pub fn stable_id(vid: u16, pid: u16, serial: Option<&str>, path: &str) -> String {
     let suffix = match serial {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),
@@ -231,8 +231,8 @@ fn fnv1a64(s: &str) -> u64 {
     h
 }
 
-/// Huella barata de una lista de dispositivos para detectar cambios
-/// (conexiones/desconexiones) sin comparar a fondo.
+/// Cheap fingerprint of a device list to detect changes
+/// (connect/disconnect) without deep comparison.
 pub fn devices_fingerprint(devs: &[DeviceInfo]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for d in devs {
@@ -245,9 +245,9 @@ pub fn devices_fingerprint(devs: &[DeviceInfo]) -> u64 {
     h
 }
 
-/// Entradas de permiso a emitir: las de `cur` ausentes en `prev` (nuevas o
-/// con estado/hint cambiado). Comparación por valor; el daemon conserva las
-/// ya vistas, así que basta con el delta.
+/// Permission entries to emit: those in `cur` missing from `prev` (new or
+/// with changed state/hint). Value comparison; the daemon keeps the
+/// already-seen ones, so the delta suffices.
 pub fn perm_diff(prev: &[PermInfo], cur: &[PermInfo]) -> Vec<PermInfo> {
     cur.iter()
         .filter(|p| !prev.contains(p))
@@ -302,19 +302,19 @@ mod tests {
 
     #[test]
     fn selective_swallow_semantics() {
-        // swallow=false jamás traga, ni en legacy ni con allowlist.
+        // swallow=false never swallows, neither legacy nor allowlisted.
         assert!(!selective_swallow(false, None, 0x59));
         let set: HashSet<u32> = [0x59].into_iter().collect();
         assert!(!selective_swallow(false, Some(&set), 0x59));
-        // Legacy (None): traga todo.
+        // Legacy (None): swallows everything.
         assert!(selective_swallow(true, None, 0x59));
         assert!(selective_swallow(true, None, 0x04));
-        // Allowlist: solo lo listado; vacía = nada.
+        // Allowlist: only the listed ones; empty = nothing.
         assert!(selective_swallow(true, Some(&set), 0x59));
         assert!(!selective_swallow(true, Some(&set), 0x5A));
         let empty: HashSet<u32> = HashSet::new();
         assert!(!selective_swallow(true, Some(&empty), 0x59));
-        // Normalización: None = legacy, Some(vec) = set.
+        // Normalization: None = legacy, Some(vec) = set.
         assert!(normalize_usages(None).is_none());
         assert_eq!(
             normalize_usages(Some(vec![89, 90])).unwrap(),
@@ -335,11 +335,11 @@ mod tests {
             status: "denied".into(),
             hint: "b".into(),
         };
-        // Vacío → todo es nuevo.
+        // Empty → everything is new.
         assert_eq!(perm_diff(&[], &[granted.clone()]), vec![granted.clone()]);
-        // Sin cambios → nada.
+        // Unchanged → nothing.
         assert!(perm_diff(&[granted.clone()], &[granted.clone()]).is_empty());
-        // Cambio de estado → se emite el nuevo.
+        // State change → emit the new one.
         assert_eq!(perm_diff(&[granted.clone()], &[denied.clone()]), vec![denied.clone()]);
     }
 }

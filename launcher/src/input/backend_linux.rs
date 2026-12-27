@@ -1,42 +1,42 @@
-//! Backend Linux: `evdev` sobre `/dev/input/event*` + reemisión por `uinput`.
+//! Linux backend: `evdev` over `/dev/input/event*` + replay via `uinput`.
 //!
-//! - Enumeración: abre cada `/dev/input/event*`, se queda con los que tienen
-//!   capacidad `EV_KEY` de teclado (alguna tecla de [`crate::input::keys`]).
-//! - Atribución por dispositivo: cada `event*` es ya un dispositivo (VID/PID
-//!   por `input_id`, nombre, `unique_name` como serial si existe).
-//! - Grab exclusivo con `EVIOCGRAB` (`Device::grab`); `swallow=false` lee
-//!   compartido sin grab.
-//! - **Tragado selectivo**: `EVIOCGRAB` es todo o nada a nivel kernel: si el
-//!   grab lleva `usages` (allowlist), el helper sigue haciendo grab exclusivo
-//!   pero REEMITE por un teclado virtual `uinput` toda tecla no listada (y
-//!   toda tecla no mapeada) para que llegue intacta al resto de apps. Solo lo
-//!   listado se traga. Replay fiel: mismo `value` (down=1/up=0/repetición=2)
-//!   y `SYN_REPORT` por evento; los modificadores no listados también se
-//!   reemiten, así que los combos (Shift+X) siguen funcionando. Sin `usages`
-//!   = legacy (traga todo). Los eventos `key` al daemon se emiten SIEMPRE
-//!   (listados o no; la repetición `value=2` no se emite al daemon, como
-//!   antes, pero SÍ se reemite al SO).
-//! - **Sin `uinput`**: fail-open. Si el dispositivo virtual no se pudo crear
-//!   (sin permiso en `/dev/uinput`), el grab selectivo NO hace `EVIOCGRAB`
-//!   (lee compartido y no traga nada) antes que dejar teclas muertas, y se
-//!   emite `perm area:"uinput" status:"denied"` con el hint. El daemon puede
-//!   degradar a modo monitor.
-//! - `poll` no bloquea: `poll(2)` con timeout 0 sobre el fd y solo entonces
-//!   `fetch_events` + drenado.
-//! - Sin permiso de lectura en `/dev/input`: lista vacía + `perm`
-//!   `evdev-open=denied`; el helper sigue vivo.
+//! - Enumeration: opens each `/dev/input/event*`, keeps those with
+//!   `EV_KEY` keyboard capability (any key of [`crate::input::keys`]).
+//! - Per-device attribution: each `event*` is already a device (VID/PID
+//!   from `input_id`, name, `unique_name` as serial when present).
+//! - Exclusive grab with `EVIOCGRAB` (`Device::grab`); `swallow=false` reads
+//!   shared, no grab.
+//! - **Selective swallowing**: `EVIOCGRAB` is all-or-nothing at kernel level: if the
+//!   grab carries `usages` (allowlist), the helper still grabs exclusively
+//!   but REPLAYS through a virtual `uinput` keyboard every unlisted key (and
+//!   every unmapped key) so it reaches the other apps intact. Only the
+//!   listed ones are swallowed. Faithful replay: same `value` (down=1/up=0/repeat=2)
+//!   and `SYN_REPORT` per event; unlisted modifiers are also
+//!   replayed, so combos (Shift+X) keep working. Without `usages`
+//!   = legacy (swallow everything). `key` events to the daemon are ALWAYS emitted
+//!   (listed or not; `value=2` repeat is not emitted to the daemon, as
+//!   before, but IS replayed to the OS).
+//! - **Without `uinput`**: fail-open. If the virtual device could not be created
+//!   (no permission on `/dev/uinput`), the selective grab does NOT `EVIOCGRAB`
+//!   (reads shared and swallows nothing) rather than leave dead keys, and
+//!   emits `perm area:"uinput" status:"denied"` with the hint. The daemon can
+//!   degrade to monitor mode.
+//! - `poll` never blocks: `poll(2)` with timeout 0 on the fd and only then
+//!   `fetch_events` + drain.
+//! - Without read permission on `/dev/input`: empty list + `perm`
+//!   `evdev-open=denied`; the helper stays alive.
 //!
-//! Permisos (mismo grupo que evdev, sin admin ni drivers):
-//! el usuario debe poder leer `/dev/input/event*` Y escribir `/dev/uinput`.
-//! Regla udev típica (una sola cubre ambos en la mayoría de distros):
+//! Permissions (same group as evdev, no admin or drivers):
+//! the user must be able to read `/dev/input/event*` AND write `/dev/uinput`.
+//! Typical udev rule (a single one covers both on most distros):
 //! ```text
 //! # /etc/udev/rules.d/99-bundeck-input.rules
 //! KERNEL=="event*", SUBSYSTEM=="input", GROUP="input", MODE="0640"
 //! KERNEL=="uinput", GROUP="input", MODE="0660"
 //! ```
-//! y añadir al usuario al grupo `input` (`usermod -aG input $USER` +
-//! reiniciar sesión). En sistemas con `systemd-logind` suele bastar
-//! `TAG+="uaccess"` en lugar del grupo.
+//! and add the user to the `input` group (`usermod -aG input $USER` +
+//! re-login). On systems with `systemd-logind` it usually suffices to
+//! use `TAG+="uaccess"` instead of the group.
 
 use std::collections::{HashMap, HashSet};
 use std::os::unix::io::AsRawFd;
@@ -67,15 +67,15 @@ fn fd_readable(fd: i32) -> bool {
         events: POLLIN,
         revents: 0,
     };
-    // NOLINT: poll(2) con timeout 0; error => "no legible" (no bloquea jamás).
+    // NOLINT: poll(2) with timeout 0; error => "unreadable" (never blocks).
     let r = unsafe { poll(&mut pfd as *mut PollFd, 1, 0) };
     r > 0 && (pfd.revents & POLLIN) != 0
 }
 
-/// Reemisión de teclas no tragadas al SO (teclado virtual `uinput`).
-/// En tests se inyecta un falso que no toca `/dev/uinput`.
+/// Replay of unswallowed keys to the OS (virtual `uinput` keyboard).
+/// In tests a fake that never touches `/dev/uinput` is injected.
 trait Reemitter: Send {
-    /// Reemite un evento EV_KEY fiel (`value`: 0=up, 1=down, 2=repetición).
+    /// Replays a faithful EV_KEY event (`value`: 0=up, 1=down, 2=repeat).
     fn emit_key(&mut self, code: u16, value: i32);
     fn available(&self) -> bool;
     fn error(&self) -> Option<String> {
@@ -104,9 +104,9 @@ impl UinputReemitter {
     }
 
     fn create() -> std::io::Result<evdev::uinput::VirtualDevice> {
-        // Capacidad para todas las teclas que podamos reemitir: todo EV_KEY
-        // 1..=255 (cubre EVDEV_MAP + modificadores/flechas que el daemon no
-        // ve pero el SO necesita para combos).
+        // Capability for every key we may replay: all of EV_KEY
+        // 1..=255 (covers EVDEV_MAP + modifiers/arrows the daemon does not
+        // see but the OS needs for combos).
         let mut keys = evdev::AttributeSet::<evdev::Key>::new();
         for i in 1..=255u16 {
             keys.insert(evdev::Key::new(i));
@@ -145,10 +145,10 @@ struct Grabbed {
     vid: u16,
     pid: u16,
     swallow: bool,
-    /// `None` = legacy (tragar todo); `Some(set)` = solo esos HIDs.
+    /// `None` = legacy (swallow everything); `Some(set)` = only those HIDs.
     allowlist: Option<HashSet<u32>>,
-    /// `true` = EVIOCGRAB activo (exclusivo); `false` = lectura compartida
-    /// (fail-open cuando uinput no está disponible).
+    /// `true` = EVIOCGRAB active (exclusive); `false` = shared read
+    /// (fail-open when uinput is unavailable).
     exclusive: bool,
 }
 
@@ -160,7 +160,7 @@ impl Grabbed {
 
 pub struct LinuxBackend {
     grabbed: HashMap<String, Grabbed>,
-    /// Resultado del último sondeo de acceso (para `perm_probe`).
+    /// Result of the last access probe (for `perm_probe`).
     last_open_error: Option<String>,
     uinput: Box<dyn Reemitter>,
 }
@@ -179,8 +179,8 @@ impl LinuxBackend {
     }
 
     fn path_for_id(&mut self, dev: &str) -> Option<String> {
-        // El id contiene el path hasheado, no el path: hay que re-enumerar y
-        // comparar ids (estable porque el hash del path no cambia).
+        // The id contains the hashed path, not the path: re-enumerate and
+        // compare ids (stable because the path hash does not change).
         self.list()
             .into_iter()
             .find(|d| d.id == dev)
@@ -194,14 +194,14 @@ impl Default for LinuxBackend {
     }
 }
 
-/// ¿Es un teclado (o numpad) según sus capacidades `EV_KEY`?
+/// Is it a keyboard (or numpad) per its `EV_KEY` capabilities?
 fn is_keyboard(dev: &evdev::Device) -> bool {
     use evdev::EvdevEnum as _;
     let Some(keys) = dev.supported_keys() else {
         return false;
     };
-    // Basta con que anuncie teclas del contrato (o Enter/Espacio de un
-    // teclado genérico). Ratones puros no anuncian ninguna de estas.
+    // Any contract key suffices (or the Enter/Space of a generic
+    // keyboard). Pure mice announce none of these.
     EVDEV_MAP
         .iter()
         .any(|(code, _, _)| keys.contains(evdev::Key::from_index(*code as usize)))
@@ -218,12 +218,12 @@ fn transport_of(dev: &evdev::Device) -> Transport {
     }
 }
 
-/// ¿Parece un ratón (para marcar `has_mouse_sibling` en sus hermanos de
-/// teclado del mismo vid:pid)? Botones de ratón o ejes relativos.
-/// Best-effort: solo se usa dentro de `enumerate` (con el `Device` abierto).
+/// Does it look like a mouse (to mark `has_mouse_sibling` on its
+/// same-vid:pid keyboard siblings)? Mouse buttons or relative axes.
+/// Best-effort: only used inside `enumerate` (with the `Device` open).
 fn is_mouse_candidate(dev: &evdev::Device) -> bool {
     if let Some(keys) = dev.supported_keys() {
-        // BTN_LEFT (0x110) == antiguo BTN_MOUSE: cubre LEFT/RIGHT/MIDDLE.
+        // BTN_LEFT (0x110) == the old BTN_MOUSE: covers LEFT/RIGHT/MIDDLE.
         if keys.contains(evdev::Key::BTN_LEFT)
             || keys.contains(evdev::Key::BTN_RIGHT)
             || keys.contains(evdev::Key::BTN_MIDDLE)
@@ -241,8 +241,8 @@ fn is_mouse_candidate(dev: &evdev::Device) -> bool {
     false
 }
 
-/// Marca `has_mouse_sibling` en los teclados cuyo vid:pid aparece entre los
-/// candidatos de ratón. Puro (testeable con fixtures, sin HW).
+/// Marks `has_mouse_sibling` on keyboards whose vid:pid appears among
+/// the mouse candidates. Pure (testable with fixtures, no HW).
 pub fn apply_mouse_siblings(devs: &mut [DeviceInfo], mouse_vidpids: &[(u16, u16)]) {
     use std::collections::HashSet;
     let set: HashSet<(u16, u16)> = mouse_vidpids.iter().copied().collect();
@@ -267,7 +267,7 @@ fn enumerate() -> (Vec<DeviceInfo>, Option<String>) {
         })
         .collect();
     paths.sort();
-    // Ratones candidatos primero (mismo vid:pid que un teclado = sibling).
+    // Mouse candidates first (same vid:pid as a keyboard = sibling).
     let mut mouse_vidpids: Vec<(u16, u16)> = Vec::new();
     for p in &paths {
         let Ok(dev) = evdev::Device::open(p) else {
@@ -297,7 +297,7 @@ fn enumerate() -> (Vec<DeviceInfo>, Option<String>) {
                     }
                 });
                 let path_s = p.to_string_lossy().into_owned();
-                // EVIOCGNAME ya da el nombre real en Linux.
+                // EVIOCGNAME already gives the real name on Linux.
                 let name = dev.name().unwrap_or("Linux keyboard").to_string();
                 out.push(DeviceInfo {
                     id: stable_id(iid.vendor(), iid.product(), serial.as_deref(), &path_s),
@@ -309,13 +309,13 @@ fn enumerate() -> (Vec<DeviceInfo>, Option<String>) {
                     transport: transport_of(&dev),
                     usages: vec!["keyboard".to_string()],
                     is_primary: false,
-                    // Linux no expone padre compuesto/MI por evdev.
+                    // Linux does not expose composite parent/MI via evdev.
                     parent_name: None,
                     mi: None,
-                    // Se rellena abajo con los candidatos de ratón.
+                    // Filled below with the mouse candidates.
                     has_mouse_sibling: false,
                 });
-                // `dev` se cierra aquí; el grab reabre por path.
+                // `dev` closes here; the grab reopens by path.
             }
             Err(e) => {
                 if err.is_none() {
@@ -325,7 +325,7 @@ fn enumerate() -> (Vec<DeviceInfo>, Option<String>) {
         }
     }
     apply_mouse_siblings(&mut out, &mouse_vidpids);
-    // Sin marca de primario: el helper no auto-marca (siempre `false`).
+    // No primary mark: the helper never auto-marks (always `false`).
     (out, err)
 }
 
@@ -340,8 +340,8 @@ impl Backend for LinuxBackend {
         let allowlist = normalize_usages(usages);
         let selective = allowlist.is_some();
         if self.grabbed.contains_key(dev) {
-            // Actualiza el filtro en caliente (el daemon re-grabea con la
-            // allowlist nueva sin soltar el fd).
+            // Updates the filter at runtime (the daemon re-grabs with the
+            // new allowlist without releasing the fd).
             let need_exclusive = swallow && (!selective || self.uinput.available());
             if let Some(g) = self.grabbed.get_mut(dev) {
                 g.swallow = swallow;
@@ -368,20 +368,20 @@ impl Backend for LinuxBackend {
         let mut exclusive = false;
         if swallow {
             if !selective {
-                // Legacy: tragar todo → grab exclusivo o fallo.
+                // Legacy: swallow everything → exclusive grab or failure.
                 if device.grab().is_err() {
                     return false;
                 }
                 exclusive = true;
             } else if self.uinput.available() {
-                // Selectivo con replay: grab exclusivo + reemisión.
+                // Selective with replay: exclusive grab + replay.
                 if device.grab().is_err() {
                     return false;
                 }
                 exclusive = true;
             } else {
-                // Fail-open: sin uinput NO se hace grab (leer compartido y
-                // no tragar nada) antes que dejar teclas muertas.
+                // Fail-open: without uinput there is NO grab (read shared and
+                // swallow nothing) rather than leave dead keys.
                 eprintln!(
                     "[bundeck-input] grab {dev}: sin uinput, lectura compartida sin bloqueo (fail-open)"
                 );
@@ -407,7 +407,7 @@ impl Backend for LinuxBackend {
 
     fn release(&mut self, dev: &str) {
         if let Some(mut g) = self.grabbed.remove(dev) {
-            let _ = g.device.ungrab(); // EVIOCGRAB se libera al cerrar de todos modos.
+            let _ = g.device.ungrab(); // EVIOCGRAB is released on close anyway.
         }
     }
 
@@ -419,7 +419,7 @@ impl Backend for LinuxBackend {
 
     fn poll(&mut self) -> Vec<KeyEvent> {
         let mut out = Vec::new();
-        // Reemisiones pendientes al SO (fuera del préstamo de `grabbed`).
+        // Pending replays to the OS (outside the `grabbed` borrow).
         let mut replay: Vec<(u16, i32)> = Vec::new();
         for g in self.grabbed.values_mut() {
             if !fd_readable(g.device.as_raw_fd()) {
@@ -427,7 +427,7 @@ impl Backend for LinuxBackend {
             }
             let events = match g.device.fetch_events() {
                 Ok(it) => it,
-                Err(_) => continue, // dispositivo desconectado: lo verá el rescan.
+                Err(_) => continue, // device disconnected: the rescan will see it.
             };
             for ev in events {
                 let evdev::InputEventKind::Key(_) = ev.kind() else {
@@ -435,15 +435,15 @@ impl Backend for LinuxBackend {
                 };
                 let code = ev.code();
                 let value = ev.value();
-                // Evento al daemon: solo teclas mapeadas y down/up.
-                // (La repetición value=2 no se emite al daemon —como antes—
-                // pero SÍ se reemite al SO si no está tragada.)
+                // Event to the daemon: mapped keys and down/up only.
+                // (value=2 repeat is not emitted to the daemon — as before —
+                // but IS replayed to the OS when not swallowed.)
                 if let Some((canon, hid)) = evdev_to_canonical(code) {
                     let down = match value {
                         1 => true,
                         0 => false,
                         _ => {
-                            // Repetición de tecla mapeada: solo replay.
+                            // Mapped-key repeat: replay only.
                             if g.exclusive
                                 && g.swallow
                                 && !selective_swallow(true, g.allowlist.as_ref(), hid)
@@ -463,16 +463,16 @@ impl Backend for LinuxBackend {
                         down,
                         ts: now_ms(),
                     });
-                    // ¿Tragar o reemitir?
+                    // Swallow or replay?
                     if g.exclusive && g.swallow && g.allowlist.is_some() {
                         if !selective_swallow(true, g.allowlist.as_ref(), hid) {
                             replay.push((code, value));
                         }
                     }
                 } else {
-                    // No mapeada: con grab exclusivo el kernel la retiene;
-                    // hay que reemitirla para no dejarla muerta (salvo legacy,
-                    // que por contrato traga todo).
+                    // Unmapped: with an exclusive grab the kernel holds it;
+                    // it must be replayed so it does not die (except legacy,
+                    // which by contract swallows everything).
                     if g.exclusive && g.swallow && g.allowlist.is_some() {
                         replay.push((code, value));
                     }
@@ -527,7 +527,7 @@ impl Drop for LinuxBackend {
 mod tests {
     use super::*;
 
-    /// Falso que no toca `/dev/uinput`: solo registra lo reemitido.
+    /// Fake that never touches `/dev/uinput`: only records replays.
     #[derive(Default)]
     struct FakeReemitter {
         pub emitted: Vec<(u16, i32)>,
@@ -545,14 +545,14 @@ mod tests {
 
     #[test]
     fn selective_swallow_decision_is_pure() {
-        // Sin uinput (fail-open): exclusive=false → should_swallow false.
+        // Without uinput (fail-open): exclusive=false → should_swallow false.
         let b = LinuxBackend::with_reemitter(Box::new(FakeReemitter {
             avail: false,
             ..Default::default()
         }));
         assert!(!b.uinput.available());
-        // La decisión pura vive en `selective_swallow` (testeada en mod.rs);
-        // aquí solo se verifica el cableado del trait con allowlist vacía.
+        // The pure decision lives in `selective_swallow` (tested in mod.rs);
+        // here only the trait wiring is verified, with an empty allowlist.
         assert!(!selective_swallow(true, Some(&HashSet::new()), 0x59));
         assert!(selective_swallow(true, None, 0x59));
         let _ = b;
@@ -560,8 +560,8 @@ mod tests {
 
     #[test]
     fn grabbed_wants_respects_allowlist_without_device() {
-        // `Grabbed::wants` es pura (no toca el fd): se verifica la semántica
-        // vía `selective_swallow` con los mismos argumentos que usa el poll.
+        // `Grabbed::wants` is pure (never touches the fd): the semantics are verified
+        // via `selective_swallow` with the same arguments the poll uses.
         let allow: HashSet<u32> = [0x59u32].into_iter().collect();
         assert!(selective_swallow(true, Some(&allow), 0x59));
         assert!(!selective_swallow(true, Some(&allow), 0x5A));
@@ -602,11 +602,11 @@ mod tests {
                 has_mouse_sibling: false,
             },
         ];
-        // Solo el G203 comparte compuesto con un ratón.
+        // Only the G203 shares a composite with a mouse.
         apply_mouse_siblings(&mut devs, &[(0x046d, 0xc092)]);
         assert!(devs[0].has_mouse_sibling);
         assert!(!devs[1].has_mouse_sibling);
-        // Sin candidatos: todo false.
+        // No candidates: everything false.
         apply_mouse_siblings(&mut devs, &[]);
         assert!(!devs[0].has_mouse_sibling);
         assert!(!devs[1].has_mouse_sibling);

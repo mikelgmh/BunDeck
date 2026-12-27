@@ -1,6 +1,6 @@
-//! Protocolo NDJSON `bundeck-input` <-> daemon. CONGELADO (al byte).
+//! `bundeck-input` <-> daemon NDJSON protocol. FROZEN (byte-for-byte).
 //!
-//! Salida (una línea JSON por evento, stdout):
+//! Output (one JSON line per event, stdout):
 //! ```text
 //! {"t":"hello","helper":"bundeck-input","version":"0.1.0","caps":{"grab":true,"attr":"per-device","block":true}}
 //! {"t":"devices","list":[{"id":"…","vid":4660,"pid":22136,"serial":null,"name":"…","path":"…","transport":"usb","usages":["keyboard"],"isPrimary":false}]}
@@ -8,23 +8,23 @@
 //! {"t":"grab-result","dev":"<id>","ok":true}
 //! {"t":"perm","area":"input-monitoring|evdev-open|hook","status":"granted|denied|unknown","hint":"…"}
 //! ```
-//! `parentName`/`mi`/`hasMouseSibling` son ADITIVOS (el daemon viejo los
-//! ignora; el nuevo los usa para nombre real, icono ratón y agrupado).
-//! `isPrimary` lo envía el helper siempre a `false` (sin auto-marcado: se
-//! conserva el campo por compatibilidad de protocolo).
-//! Entrada (stdin, una línea JSON por comando):
+//! `parentName`/`mi`/`hasMouseSibling` are ADDITIVE (an old daemon
+//! ignores them; the new one uses them for real name, mouse icon and grouping).
+//! The helper always sends `isPrimary` as `false` (no auto-marking: the
+//! field is kept for protocol compatibility).
+//! Input (stdin, one JSON line per command):
 //! ```text
 //! {"c":"list"}, {"c":"grab","dev":"<id>","swallow":true},
 //! {"c":"grab","dev":"<id>","swallow":true,"usages":[89,90]},
 //! {"c":"release","dev":"<id>"}, {"c":"ping"}
 //! ```
-//! `usages` (grab) es opcional y CONGELADO al byte: ausente = legacy (tragar
-//! todo si swallow=true); presente (incluso `[]`) = tragar SOLO esos HID
-//! usages (ids de página 0x07: 89 = Numpad1). Si no es array de números se
-//! ignora (= legacy). Los eventos `key` se emiten SIEMPRE (listados o no);
-//! solo cambia el bloqueo.
-//! Respuesta a `ping`: `{"t":"pong","ts":…}` (aditiva; no formaba parte del
-//! contrato inicial pero el daemon necesita un keepalive con respuesta).
+//! `usages` (grab) is optional and FROZEN byte-for-byte: absent = legacy (swallow
+//! everything when swallow=true); present (even `[]`) = swallow ONLY those HID
+//! usages (page-0x07 ids: 89 = Numpad1). When it is not a numeric array it
+//! is ignored (= legacy). `key` events are ALWAYS emitted (listed or not);
+//! only the blocking changes.
+//! Reply to `ping`: `{"t":"pong","ts":…}` (additive; it was not part of the
+//! initial contract but the daemon needs an answered keepalive).
 
 use serde::{Deserialize, Serialize};
 
@@ -76,7 +76,7 @@ pub enum OutEvent {
         status: String,
         hint: String,
     },
-    /// Aditivo (ver cabecera): respuesta a `{"c":"ping"}`.
+    /// Additive (see header): reply to `{"c":"ping"}`.
     #[serde(rename = "pong")]
     Pong { ts: u64 },
 }
@@ -93,13 +93,13 @@ pub struct OutDevice {
     pub usages: Vec<String>,
     #[serde(rename = "isPrimary")]
     pub is_primary: bool,
-    /// Friendly del compuesto padre (`None` donde el SO no lo expone).
+    /// Parent-composite friendly name (`None` where the OS does not expose it).
     #[serde(rename = "parentName")]
     pub parent_name: Option<String>,
-    /// Nº de interfaz MI_xx (`None` si no aplica).
+    /// MI_xx interface number (`None` when not applicable).
     #[serde(rename = "mi")]
     pub mi: Option<u32>,
-    /// El mismo compuesto expone además colección de ratón.
+    /// The same composite also exposes a mouse collection.
     #[serde(rename = "hasMouseSibling")]
     pub has_mouse_sibling: bool,
 }
@@ -165,7 +165,7 @@ impl OutEvent {
         }
     }
 
-    /// Una línea NDJSON (sin `\n` final).
+    /// One NDJSON line (no trailing `\n`).
     pub fn to_line(&self) -> String {
         serde_json::to_string(self).expect("OutEvent siempre serializa")
     }
@@ -181,10 +181,10 @@ pub enum InCmd {
         dev: String,
         #[serde(default)]
         swallow: bool,
-        /// Allowlist de HID usages (ids de página 0x07, p.ej. 89 = Numpad1)
-        /// a tragar. Ausente = legacy (tragar todo si swallow=true).
-        /// Presente (incluso vacía) = tragar SOLO esos usages.
-        /// Si el valor no es un array de números se ignora (= None, legacy).
+        /// HID-usage allowlist (page-0x07 ids, e.g. 89 = Numpad1)
+        /// to swallow. Absent = legacy (swallow everything when swallow=true).
+        /// Present (even empty) = swallow ONLY those usages.
+        /// A non-numeric-array value is ignored (= None, legacy).
         #[serde(default, deserialize_with = "de_usages_opt")]
         usages: Option<Vec<u32>>,
     },
@@ -194,8 +194,8 @@ pub enum InCmd {
     Ping,
 }
 
-/// Deserializador tolerante para `usages`: ausente/null/no-array/no-números
-/// → `None` (legacy) en vez de fallar todo el comando.
+/// Tolerant deserializer for `usages`: absent/null/not-an-array/non-numeric
+/// → `None` (legacy) instead of failing the whole command.
 fn de_usages_opt<'de, D>(deserializer: D) -> Result<Option<Vec<u32>>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -220,16 +220,16 @@ where
             }
             Ok(Some(out))
         }
-        // `null` explícito = ausente = legacy.
+        // Explicit `null` = absent = legacy.
         Some(serde_json::Value::Null) => Ok(None),
-        // Cualquier otro tipo (string, objeto…) se ignora.
+        // Any other type (string, object…) is ignored.
         Some(_) => Ok(None),
     }
 }
 
 impl InCmd {
-    /// Parsea una línea de stdin. `None` = línea vacía; `Err` = JSON inválido
-    /// (el llamador lo registra en stderr y sigue vivo).
+    /// Parses one stdin line. `None` = empty line; `Err` = invalid JSON
+    /// (the caller logs it to stderr and stays alive).
     pub fn parse(line: &str) -> Option<Result<InCmd, String>> {
         let t = line.trim();
         if t.is_empty() {
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn devices_line_new_fields_defaults() {
-        // Sin parent/mi/sibling: null/null/false (tolerante con el daemon).
+        // No parent/mi/sibling: null/null/false (tolerant with the daemon).
         let mut d = dev();
         d.parent_name = None;
         d.mi = None;
@@ -374,7 +374,7 @@ mod tests {
             }
             other => panic!("grab: {other:?}"),
         }
-        // swallow por defecto false.
+        // swallow defaults to false.
         match InCmd::parse(r#"{"c":"grab","dev":"d1"}"#) {
             Some(Ok(InCmd::Grab { swallow, usages, .. })) => {
                 assert!(!swallow);
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn grab_usages_contract_byte_level() {
-        // Con allowlist: tragar solo esos usages.
+        // With allowlist: swallow only those usages.
         match InCmd::parse(r#"{"c":"grab","dev":"d1","swallow":true,"usages":[89,90]}"#) {
             Some(Ok(InCmd::Grab { dev, swallow, usages })) => {
                 assert_eq!(dev, "d1");
@@ -407,24 +407,24 @@ mod tests {
             }
             other => panic!("grab con usages: {other:?}"),
         }
-        // Presente pero vacía = tragar NADA (Some vacío, no legacy).
+        // Present but empty = swallow NOTHING (empty Some, not legacy).
         match InCmd::parse(r#"{"c":"grab","dev":"d1","swallow":true,"usages":[]}"#) {
             Some(Ok(InCmd::Grab { usages, .. })) => {
                 assert_eq!(usages, Some(vec![]));
             }
             other => panic!("grab usages vacía: {other:?}"),
         }
-        // Ausente = legacy (None = tragar todo).
+        // Absent = legacy (None = swallow everything).
         match InCmd::parse(r#"{"c":"grab","dev":"d1","swallow":true}"#) {
             Some(Ok(InCmd::Grab { usages, .. })) => assert_eq!(usages, None),
             other => panic!("grab sin usages: {other:?}"),
         }
-        // `null` = ausente = legacy.
+        // `null` = absent = legacy.
         match InCmd::parse(r#"{"c":"grab","dev":"d1","swallow":true,"usages":null}"#) {
             Some(Ok(InCmd::Grab { usages, .. })) => assert_eq!(usages, None),
             other => panic!("grab usages null: {other:?}"),
         }
-        // No array de números → se ignora (= legacy, no error).
+        // Not a numeric array → ignored (= legacy, not an error).
         for bad in [
             r#"{"c":"grab","dev":"d1","swallow":true,"usages":"89"}"#,
             r#"{"c":"grab","dev":"d1","swallow":true,"usages":{}}"#,

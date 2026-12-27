@@ -1,16 +1,16 @@
-//! Icono de bandeja (system tray) del launcher — SOLO Windows.
+//! Launcher tray icon (system tray) — Windows ONLY.
 //!
-//! El tray es propiedad única del launcher (el daemon no tiene tray propio).
-//! Al hacer clic se abre el panel web en el navegador. El menú permite
-//! gestionar el daemon (iniciar/detener/reiniciar), buscar actualizaciones
-//! y salir (apaga el daemon y cierra el launcher).
+//! The tray belongs solely to the launcher (the daemon has no tray of its own).
+//! Clicking it opens the web panel in the browser. The menu can
+//! manage the daemon (start/stop/restart), check for updates
+//! and quit (stops the daemon and closes the launcher).
 //!
-//! Implementación Win32 directa (`Shell_NotifyIconW`) sobre un HWND oculto
-//! con su propio bucle de mensajes en un hilo dedicado. Los eventos viajan
-//! al hilo principal por un `mpsc` que este sondea de forma bloqueante.
+//! Direct Win32 implementation (`Shell_NotifyIconW`) on a hidden HWND
+//! with its own message loop on a dedicated thread. Events travel
+//! to the main thread over an `mpsc` it blocks on.
 //!
-//! Sin ventana GPUI: este tray es toda la UI del launcher. El panel visual
-//! vive en la web (`SettingsDialog` → sección Sistema + `SystemUpdateDialog`).
+//! No GPUI window: this tray is the launcher's whole UI. The visual panel
+//! lives on the web (`SettingsDialog` → System section + `SystemUpdateDialog`).
 
 use std::sync::mpsc::{self, Receiver};
 
@@ -21,20 +21,20 @@ const MENU_RESTART: usize = 4;
 const MENU_UPDATE: usize = 5;
 const MENU_QUIT: usize = 6;
 
-/// Eventos del tray hacia el hilo principal.
+/// Tray events towards the main thread.
 #[derive(Debug, Clone, Copy)]
 pub enum TrayEvent {
-    /// Clic izquierdo o "Abrir en la web": abrir el dashboard en el navegador.
+    /// Left click or "Abrir en la web": open the dashboard in the browser.
     OpenPanel,
-    /// "Iniciar": arrancar el daemon gestionado (reintenta hasta que suba).
+    /// "Iniciar": start the managed daemon (retries until it is up).
     StartDaemon,
-    /// "Detener": pedir al daemon que se apague.
+    /// "Detener": ask the daemon to shut down.
     StopDaemon,
-    /// "Reiniciar": apagar y volver a arrancar el daemon.
+    /// "Reiniciar": stop and start the daemon again.
     RestartDaemon,
-    /// "Buscar actualizaciones": chequeo + descarga en segundo plano.
+    /// "Buscar actualizaciones": background check + download.
     CheckUpdates,
-    /// "Salir": apaga el daemon y cierra el launcher.
+    /// "Salir": stops the daemon and closes the launcher.
     Quit,
 }
 
@@ -50,15 +50,15 @@ fn menu_event(command: usize) -> Option<TrayEvent> {
     }
 }
 
-/// Avisos transitorios (globos) junto al icono del tray.
+/// Transient notices (balloons) next to the tray icon.
 #[derive(Clone, Copy)]
 pub struct TrayNotifier {
     hwnd_raw: isize,
 }
 
 impl TrayNotifier {
-    /// Globo informativo ("buscando…", "al día", "lista", errores).
-    /// Sin HWND (no-Windows o icono no creado) no hace nada.
+    /// Info balloon ("checking…", "up to date", "ready", errors).
+    /// Without an HWND (non-Windows or icon not created) it does nothing.
     pub fn balloon(&self, title: &str, body: &str) {
         #[cfg(windows)]
         imp::balloon(self.hwnd_raw, title, body);
@@ -67,20 +67,20 @@ impl TrayNotifier {
     }
 }
 
-/// Control para apagar el hilo del tray de forma limpia.
+/// Control to shut down the tray thread cleanly.
 pub struct TrayCtl {
     hwnd_raw: isize,
     thread: Option<std::thread::JoinHandle<()>>,
     shutdown_msg: u32,
-    /// Icono de la barra de menús en macOS (soltralo lo quita).
+    /// macOS menu-bar icon (dropping it removes it).
     #[cfg(target_os = "macos")]
     tray: Option<tray_icon::TrayIcon>,
 }
 
 impl TrayCtl {
-    /// Notificador de globos (avisos transitorios junto al icono).
-    /// `Copy + Send`: se puede compartir con el hilo de fondo. Sin HWND
-    /// (no-Windows o icono no creado) los globos son no-op.
+    /// Balloon notifier (transient notices next to the icon).
+    /// `Copy + Send`: can be shared with the background thread. Without
+    /// an HWND (non-Windows or icon not created) balloons are no-ops.
     pub fn notifier(&self) -> TrayNotifier {
         TrayNotifier {
             hwnd_raw: self.hwnd_raw,
@@ -89,12 +89,12 @@ impl TrayCtl {
 }
 
 impl TrayCtl {
-    /// Quita el icono y termina el hilo del tray (bloquea hasta que salga).
+    /// Removes the icon and ends the tray thread (blocks until it exits).
     pub fn shutdown(mut self) {
         #[cfg(target_os = "macos")]
         {
-            // Soltar el TrayIcon quita el icono de la barra de menús.
-            // Corre en el hilo principal (lo llama el bucle de tao).
+            // Dropping the TrayIcon removes the menu-bar icon.
+            // Runs on the main thread (called by the tao loop).
             self.tray.take();
         }
         #[cfg(windows)]
@@ -149,7 +149,7 @@ mod imp {
         buf
     }
 
-    /// Búfer UTF-16 de tamaño fijo para `NOTIFYICONDATAW` (título 64, texto 256).
+    /// Fixed-size UTF-16 buffer for `NOTIFYICONDATAW` (title 64, text 256).
     fn wide_n<const N: usize>(text: &str) -> [u16; N] {
         let mut buf = [0u16; N];
         for (i, c) in text.encode_utf16().take(N.saturating_sub(1)).enumerate() {
@@ -158,9 +158,9 @@ mod imp {
         buf
     }
 
-    /// Globo informativo junto al icono (NIF_INFO). Transitorio y sin
-    /// interacción: vale para "buscando…", "al día", "lista para reiniciar"
-    /// o errores puntuales. Best-effort: nunca falla el llamador.
+    /// Info balloon next to the icon (NIF_INFO). Transient and
+    /// non-interactive: fits "checking…", "up to date", "ready to restart"
+    /// or one-off errors. Best-effort: never fails the caller.
     pub(super) fn balloon(hwnd_raw: isize, title: &str, body: &str) {
         if hwnd_raw == 0 {
             return;
@@ -182,8 +182,8 @@ mod imp {
 
     fn load_icon() -> HICON {
         unsafe {
-            // 1) icon.ico junto al exe (layout instalado), 2) raíz del repo
-            // (dev: el exe vive en launcher/target/...), 3) icono por defecto.
+            // 1) icon.ico next to the exe (installed layout), 2) repo root
+            // (dev: the exe lives in launcher/target/...), 3) default icon.
             let mut candidates: Vec<std::path::PathBuf> = Vec::new();
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(dir) = exe.parent() {
@@ -254,8 +254,8 @@ mod imp {
                 Ok(m) => m,
                 Err(_) => return,
             };
-            // Textos localizados: el `w!` estático no sirve para tablas
-            // dinámicas; el Vec vive hasta el fin de la llamada.
+            // Localized texts: static `w!` does not work for dynamic
+            // tables; the Vec lives until the call ends.
             let open_label = strings::wide("tray.open_web");
             let _ = AppendMenuW(menu, MF_STRING, super::MENU_OPEN, PCWSTR(open_label.as_ptr()));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
@@ -275,7 +275,7 @@ mod imp {
                 let _ = DestroyMenu(menu);
                 return;
             }
-            // Requerido para que el menú se cierre al hacer clic fuera.
+            // Required so the menu closes on an outside click.
             let _ = SetForegroundWindow(hwnd);
             let cmd = TrackPopupMenu(
                 menu,
@@ -299,7 +299,7 @@ mod imp {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        // El puntero al estado viaja en GWLP_USERDATA.
+        // The pointer to the state travels in GWLP_USERDATA.
         let state = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut TrayThread;
         if msg == WM_TRAYICON {
             if !state.is_null() {
@@ -317,7 +317,7 @@ mod imp {
             PostQuitMessage(0);
             return LRESULT(0);
         }
-        // Re-registrar el icono si Explorer se reinicia.
+        // Re-register the icon if Explorer restarts.
         if !state.is_null() && msg == (*state).taskbar_created {
             add_icon(hwnd, (*state).hicon);
             return LRESULT(0);
@@ -344,7 +344,7 @@ mod imp {
                 ..Default::default()
             };
             RegisterClassW(&wc);
-            // Ventana solo-mensajes: nunca visible, nunca en la barra de tareas.
+            // Messages-only window: never visible, never on the taskbar.
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
@@ -383,29 +383,29 @@ mod imp {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            // `state` se libera aquí (fin del hilo); el icono ya se quitó.
+            // `state` is freed here (thread end); the icon is already gone.
             let _ = state;
         });
         (ready_rx, thread)
     }
 }
 
-/// Icono de la barra de menús en macOS (NSStatusItem vía `tray-icon`).
-/// Solo macOS: en Windows manda el módulo `imp` (Win32) y en Linux no hay tray.
-/// El icono se crea en el hilo principal y el runloop de Cocoa lo bombea el
-/// bucle `tao` de `main.rs`; este módulo solo puentea eventos al canal.
+/// macOS menu-bar icon (NSStatusItem via `tray-icon`).
+/// macOS only: on Windows the `imp` module (Win32) rules and on Linux there is no tray.
+/// The icon is created on the main thread and the Cocoa runloop is pumped by
+/// the `tao` loop in `main.rs`; this module only bridges events to the channel.
 #[cfg(target_os = "macos")]
 mod macos_imp {
     use super::TrayEvent;
     use crate::strings;
     use std::sync::mpsc::Sender;
 
-    /// Candidatos del icono del menú (PNG): instalado primero, repo después.
+    /// Menu icon candidates (PNG): installed first, then the repo.
     fn icon_candidates() -> Vec<std::path::PathBuf> {
         let mut v = Vec::new();
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
-                // Instalado: <app>/Contents/MacOS/web-dist/*.png
+                // Installed: <app>/Contents/MacOS/web-dist/*.png
                 v.push(dir.join("web-dist").join("apple-touch-icon.png"));
                 v.push(dir.join("web-dist").join("favicon-32.png"));
                 // Dev: <repo>/launcher/target/<profile>/exe → <repo>/assets/…
@@ -423,7 +423,7 @@ mod macos_imp {
         v
     }
 
-    /// PNG → RGBA 44×44 (22pt @2x, nítido en Retina) para la barra de menús.
+    /// PNG → RGBA 44×44 (22pt @2x, sharp on Retina) for the menu bar.
     fn load_icon() -> Option<tray_icon::Icon> {
         for path in icon_candidates() {
             if !path.is_file() {
@@ -441,7 +441,7 @@ mod macos_imp {
         None
     }
 
-    /// Clic izquierdo (soltar) sobre el icono → abrir el panel.
+    /// Left click (release) on the icon → open the panel.
     fn is_left_click_up(ev: &tray_icon::TrayIconEvent) -> bool {
         match ev {
             tray_icon::TrayIconEvent::Click {
@@ -466,8 +466,8 @@ mod macos_imp {
         quit: tray_icon::menu::MenuItem,
     }
 
-    /// Solo los ids para el hilo puente (`MenuItem` es `!Send` por sus
-    /// `Rc` internos; `MenuId` sí cruza hilos). El `TrayIcon` vive en el principal.
+    /// Only the ids for the bridge thread (`MenuItem` is `!Send` due to its
+    /// internal `Rc`s; `MenuId` does cross threads). The `TrayIcon` lives on the main thread.
     struct MacosIds {
         open: tray_icon::menu::MenuId,
         start: tray_icon::menu::MenuId,
@@ -496,9 +496,9 @@ mod macos_imp {
         let _ = tx.send(ev);
     }
 
-    /// Crea el icono + menú en el hilo principal y puentea los eventos de
-    /// `tray-icon`/`muda` al canal. `None` = sin icono (el llamador sigue en
-    /// modo headless sin menú).
+    /// Creates the icon + menu on the main thread and bridges `tray-icon`/`muda`
+    /// events to the channel. `None` = no icon (the caller keeps running
+    /// headless with no menu).
     pub(super) fn build(tx: Sender<TrayEvent>) -> Option<MacosTray> {
         use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
         use tray_icon::TrayIconBuilder;
@@ -511,8 +511,8 @@ mod macos_imp {
         let restart = MenuItem::new(strings::get("tray.restart_daemon"), true, None);
         let update = MenuItem::new(strings::get("tray.check_updates"), true, None);
         let quit = MenuItem::new(strings::get("tray.quit"), true, None);
-        // El menú vive dentro del TrayIcon (Box); los items se conservan para
-        // comparar ids en el puente de eventos.
+        // The menu lives inside the TrayIcon (Box); items are kept to
+        // compare ids in the event bridge.
         menu.append(&open).ok()?;
         menu.append(&PredefinedMenuItem::separator()).ok()?;
         menu.append(&start).ok()?;
@@ -526,9 +526,9 @@ mod macos_imp {
             .with_menu(Box::new(menu))
             .with_tooltip(strings::get("tray.tip"))
             .with_icon(icon)
-            // Posición estable en la barra entre reinicios (solo macOS).
+            // Stable position in the bar across restarts (macOS only).
             .with_autosave_name("bundeck-tray")
-            // El clic izquierdo abre el panel; el menú sale con clic derecho.
+            // Left click opens the panel; the menu shows on right click.
             .with_menu_on_left_click(false)
             .build()
             .ok()?;
@@ -542,10 +542,10 @@ mod macos_imp {
             update: update.clone(),
             quit: quit.clone(),
         };
-        // Puente: sondea los receptores globales y reenvía al canal del hilo
-        // principal. La entrega de clics la hace el runloop de Cocoa (bombeado
-        // por tao en el hilo principal); este hilo solo reenvía. Lleva solo
-        // los ids (`MenuItem` no es `Send`).
+        // Bridge: polls the global receivers and forwards to the channel of the
+        // main thread. Click delivery is done by the Cocoa runloop (pumped
+        // by tao on the main thread); this thread only forwards. Carries only
+        // the ids (`MenuItem` is not `Send`).
         let ids = MacosIds {
             open: open.id().clone(),
             start: start.id().clone(),
@@ -597,16 +597,16 @@ mod tests {
     }
 }
 
-/// Arranca el tray en su propio hilo. Devuelve el receptor de eventos y el
-/// control de apagado. En macOS crea el icono de la barra de menús (debe
-/// llamarse desde el hilo principal); en Linux no hay tray: el receptor
-/// nunca emite.
+/// Starts the tray on its own thread. Returns the event receiver and the
+/// shutdown control. On macOS it creates the menu-bar icon (must be
+/// called from the main thread); on Linux there is no tray: the receiver
+/// never emits.
 pub fn start_tray() -> (Receiver<TrayEvent>, TrayCtl) {
     #[cfg(windows)]
     {
         let (tx, rx) = mpsc::channel::<TrayEvent>();
         let (ready_rx, thread) = imp::spawn(tx);
-        // El HWND ya existe cuando el hilo avisa (o 0 si falló).
+        // The HWND already exists when the thread notifies (or 0 if it failed).
         let hwnd_raw = ready_rx.recv().unwrap_or(0);
         let ctl = TrayCtl {
             hwnd_raw,
@@ -631,7 +631,7 @@ pub fn start_tray() -> (Receiver<TrayEvent>, TrayCtl) {
                 );
             }
             None => {
-                // Sin icono no hay menú: modo headless (el receptor nunca emite).
+                // No icon, no menu: headless mode (the receiver never emits).
                 eprintln!("[launcher] menú de macOS no disponible (sin icono); sigo headless.");
                 let (stuck_tx, stuck_rx) = mpsc::channel::<TrayEvent>();
                 std::mem::forget(stuck_tx);

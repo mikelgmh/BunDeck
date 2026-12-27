@@ -1,14 +1,14 @@
-//! Auto-actualización gestionada de BunDeck (launcher + daemon + CLI + web).
+//! Managed BunDeck auto-update (launcher + daemon + CLI + web).
 //!
-//! El launcher Rust es el dueño del ciclo de vida en producción y también
-//! el dueño de las actualizaciones. Electrobun queda fuera del release
-//! canónico (dev-only); el botón "Actualizar" ya no delega en el host.
+//! The Rust launcher owns the lifecycle in production and also owns
+//! updates. Electrobun stays out of the canonical release
+//! (dev-only); the "Update" button no longer delegates to the host.
 //!
-//! Layout gestionado (todas las plataformas):
+//! Managed layout (all platforms):
 //! ```text
 //! <install>/                    # junto al launcher, o $BUNDECK_INSTALL_DIR
-//!   bundeck-launcher(.exe)    # binario en ejecución
-//!   bundeck-updater(.exe)     # ayudante que reemplaza al launcher (fichero bloqueado en Windows)
+//!   bundeck-launcher(.exe)    # running binary
+//!   bundeck-updater(.exe)     # helper that replaces the launcher (locked file on Windows)
 //!   versions/
 //!     1.6.0/
 //!       bundeck-daemon(.exe) | bundeck-cli(.exe)
@@ -19,14 +19,14 @@
 //!   backups/
 //!     db-1.6.0-<ts>/db.sqlite*
 //! ```
-//! Instalaciones planas legacy (Windows installer antiguo: todo en {app})
-//! se migran solas al primer update: los binarios actuales se archivan en
-//! `versions/<instalada>/` y se escribe `active.json`.
+//! Legacy flat installs (old Windows installer: everything in {app})
+//! migrate themselves on the first update: current binaries are archived into
+//! `versions/<installed>/` and `active.json` is written.
 //!
-//! Flujo: check (manifiesto) -> download (con progreso) -> verify
-//! (sha256 + firma ed25519 si hay pubkey compilada) -> stage
-//! (`versions/<ver>/`) -> apply (backup db, shutdown daemon, activar,
-//! health-check, rollback) -> self-update del launcher vía helper.
+//! Flow: check (manifest) -> download (with progress) -> verify
+//! (sha256 + ed25519 signature when a pubkey is compiled in) -> stage
+//! (`versions/<ver>/`) -> apply (backup db, shutdown daemon, activate,
+//! health-check, rollback) -> launcher self-update via the helper.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -38,10 +38,10 @@ pub const MANIFEST_URL: &str =
     "https://github.com/mikelgmh/BunDeck/releases/latest/download/bundeck-update-manifest.json";
 const MANIFEST_TIMEOUT_SECS: u64 = 15;
 
-/// Pubkey ed25519 compilada (hex 32 bytes). La inyecta build.rs desde
-/// `BUNDECK_UPDATE_PUBKEY` o `launcher/UPDATE_PUBKEY`; en runtime gana
-/// el env del mismo nombre. Sin pubkey la verificación de firma se omite
-/// (solo sha256) y se avisa en la UI. Ver `scripts/gen-update-keys.mjs`.
+/// Compiled-in ed25519 pubkey (32-byte hex). build.rs injects it from
+/// `BUNDECK_UPDATE_PUBKEY` or `launcher/UPDATE_PUBKEY`; at runtime the
+/// same-named env wins. Without a pubkey signature verification is skipped
+/// (sha256 only) and the UI warns. See `scripts/gen-update-keys.mjs`.
 pub fn update_pubkey() -> Option<String> {
     std::env::var("BUNDECK_UPDATE_PUBKEY")
         .ok()
@@ -50,10 +50,10 @@ pub fn update_pubkey() -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-/// Target de plataforma para el manifiesto.
-/// Arch-aware en macOS: Apple Silicon (aarch64) usa `darwin-arm64`,
-/// Intel (x86_64) usa `darwin-x64`. Sin esto el updater no puede
-/// distinguir archs y serviría un binario que no arranca.
+/// Platform target for the manifest.
+/// Arch-aware on macOS: Apple Silicon (aarch64) uses `darwin-arm64`,
+/// Intel (x86_64) uses `darwin-x64`. Without this the updater cannot
+/// tell archs apart and would serve a binary that does not boot.
 pub fn current_target() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows-x64"
@@ -79,7 +79,7 @@ pub fn exe_suffix() -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// Manifiesto
+// Manifest
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -115,7 +115,7 @@ pub struct UpdateCheck {
     pub manifest_signed: bool,
 }
 
-/// Compara "1.5.0" con "v1.6.0": true si el tag es más nuevo.
+/// Compares "1.5.0" with "v1.6.0": true when the tag is newer.
 pub fn is_newer(installed: &str, latest_tag: &str) -> bool {
     fn parts(s: &str) -> Vec<u64> {
         s.trim()
@@ -148,9 +148,9 @@ fn agent() -> ureq::Agent {
 }
 
 pub fn fetch_manifest() -> Result<(UpdateManifest, Vec<u8>), String> {
-    // 1) Manifiesto versionado (evita rate-limit de la API).
-    // 2) Fallback a la API de GitHub si el manifiesto aún no existe
-    //    (releases antiguas sin este sistema).
+    // 1) Versioned manifest (avoids API rate limits).
+    // 2) Fallback to the GitHub API when the manifest does not exist yet
+    //    (old releases from before this system).
     match agent()
         .get(MANIFEST_URL)
         .header("User-Agent", "bundeck-launcher")
@@ -171,7 +171,7 @@ pub fn fetch_manifest() -> Result<(UpdateManifest, Vec<u8>), String> {
     }
 }
 
-/// Comprueba si hay actualización para `current` en la plataforma actual.
+/// Checks whether `current` has an update on this platform.
 pub fn check_for_update(current: &str) -> Result<Option<UpdateCheck>, String> {
     let (m, _raw) = fetch_manifest()?;
     let target = current_target();
@@ -204,27 +204,27 @@ fn validate_asset_version(version: &str, target: &str, asset: &TargetAsset) -> R
 }
 
 // ---------------------------------------------------------------------------
-// Progreso (compartido entre el hilo de descarga y la vista GPUI)
+// Progress (shared between the download thread and the GPUI view)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default)]
 pub struct UpdateProgress {
-    /// Etapa legible ("Descargando…", "Verificando…", …).
+    /// Human-readable stage ("Downloading…", "Verifying…", …).
     pub stage: String,
     pub downloaded: u64,
     pub total: Option<u64>,
     pub done: bool,
     pub error: Option<String>,
-    /// Versión staged lista para aplicar (solo si done && error.is_none()).
+    /// Staged version ready to apply (only when done && error.is_none()).
     pub staged_version: Option<String>,
-    /// Apply terminado en el hilo de fondo (el sondeo lo recoge).
+    /// Apply finished on the background thread (the poll picks it up).
     pub apply_done: bool,
-    /// Versión aplicada con éxito (solo si apply_done && apply_error.is_none()).
+    /// Version applied successfully (only when apply_done && apply_error.is_none()).
     pub applied_version: Option<String>,
     pub apply_error: Option<String>,
-    /// El stage trae un launcher nuevo: hay que reiniciar este proceso.
+    /// The stage brings a new launcher: this process must restart.
     pub launcher_changed: bool,
-    /// Líneas de registro del apply (el sondeo las vuelca al log).
+    /// Apply log lines (the poll dumps them to the log).
     pub apply_log: Vec<String>,
 }
 
@@ -238,15 +238,15 @@ impl UpdateProgress {
 }
 
 // ---------------------------------------------------------------------------
-// Layout gestionado
+// Managed layout
 // ---------------------------------------------------------------------------
 
-/// Raíz de instalación: `$BUNDECK_INSTALL_DIR` o el directorio del exe.
-/// Si el exe corre desde `versions/<ver>/` (doble clic al launcher
-/// versionado), la raíz real está dos niveles arriba: sin esta normalización
-/// `ensure_versioned_layout` migraría de nuevo y crearía
-/// `versions/<ver>/versions/<ver>/` (issue #6). El override por env se
-/// respeta literal (config explícita).
+/// Install root: `$BUNDECK_INSTALL_DIR` or the exe's directory.
+/// When the exe runs from `versions/<ver>/` (double-clicking the versioned
+/// launcher), the real root is two levels up: without this normalization
+/// `ensure_versioned_layout` would migrate again and create
+/// `versions/<ver>/versions/<ver>/` (issue #6). The env override is
+/// honoured literally (explicit config).
 pub fn install_root() -> PathBuf {
     if let Ok(d) = std::env::var("BUNDECK_INSTALL_DIR") {
         if !d.trim().is_empty() {
@@ -260,10 +260,10 @@ pub fn install_root() -> PathBuf {
     normalize_install_root(&exe_dir)
 }
 
-/// Normaliza un directorio candidato a raíz: `.../versions/<ver>` → `...`.
-/// `<ver>` debe ser un nombre de versión válido y el padre debe llamarse
-/// `versions` (insensible a mayúsculas: el FS de Windows no distingue).
-/// Cualquier otra forma se devuelve tal cual.
+/// Normalizes a candidate root dir: `.../versions/<ver>` → `...`.
+/// `<ver>` must be a valid version name and the parent must be named
+/// `versions` (case-insensitive: the Windows FS does not distinguish).
+/// Any other shape is returned as-is.
 fn normalize_install_root(exe_dir: &Path) -> PathBuf {
     let in_versioned_dir = exe_dir
         .file_name()
@@ -299,16 +299,16 @@ struct ActiveDoc {
 
 const PENDING_UPDATE_FILE: &str = "pending-update.json";
 const SELF_UPDATE_LOCK_FILE: &str = "self-update.lock";
-/// El lock del self-update se considera vigente este tiempo: cubre la ventana
-/// helper-mata-viejo → copia → relanza (≈10-40s) más el doble-clic impaciente.
-/// Pasado este tiempo se trata como stale (crash del helper) y se ignora.
+/// The self-update lock counts as live this long: it covers the window
+/// helper-kills-old → copy → relaunch (≈10-40s) plus the impatient double-click.
+/// Past that it is treated as stale (helper crash) and ignored.
 const SELF_UPDATE_LOCK_TTL_SECS: u64 = 10 * 60;
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 struct SelfUpdateLockDoc {
     version: String,
     pid: u32,
-    /// epoch secs cuando el launcher viejo hizo handoff.
+    /// epoch secs when the old launcher handed off.
     ts: u64,
 }
 
@@ -317,32 +317,32 @@ struct PendingUpdateDoc {
     version: String,
 }
 
-/// Versión activa según `active.json` (None si instalación legacy sin migrar).
-/// No hace recovery aquí: usa `active_version_or_recover` cuando necesites
-/// arrancar el daemon (un `active.json` truncado no debe brickar el arranque).
+/// Active version per `active.json` (None for an unmigrated legacy install).
+/// No recovery here: use `active_version_or_recover` when you need to
+/// start the daemon (a truncated `active.json` must not brick startup).
 pub fn active_version(root: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(active_file(root)).ok()?;
     serde_json::from_str::<ActiveDoc>(&raw).ok().map(|d| d.version)
 }
 
-/// Mejor esfuerzo de recuperación cuando `active.json` está corrupto o apunta
-/// a un stage incompleto: prueba `.bak`, y si no, la versión completa más alta
-/// en `versions/` (evita el brick "abre y se cierra, y ya no abre").
+/// Best-effort recovery when `active.json` is corrupt or points at
+/// an incomplete stage: try `.bak`, else the highest complete version
+/// in `versions/` (avoids the "opens and closes, and never opens again" brick).
 pub fn active_version_or_recover(root: &Path) -> Option<String> {
     if let Some(v) = active_version(root) {
         if staged_update_is_complete(root, &v) || !versions_dir(root).join(&v).exists() {
-            // Si el dir ni existe (legacy sin migrar) se devuelve igual para
-            // no cambiar el camino legacy; si existe pero incompleto, se sigue
-            // buscando un stage completo abajo.
+            // When the dir does not even exist (unmigrated legacy) return it anyway, to
+            // keep the legacy path unchanged; if it exists but is incomplete, keep
+            // looking for a complete stage below.
             if staged_update_is_complete(root, &v) {
                 return Some(v);
             }
-            // Existe pero incompleto: sigue al fallback.
+            // Exists but incomplete: fall through to the fallback.
         } else {
             return Some(v);
         }
     }
-    // Backup de la escritura anterior.
+    // Backup of the previous write.
     if let Ok(raw) = std::fs::read_to_string(root.join("active.json.bak")) {
         if let Ok(doc) = serde_json::from_str::<ActiveDoc>(&raw) {
             if staged_update_is_complete(root, &doc.version) {
@@ -354,9 +354,9 @@ pub fn active_version_or_recover(root: &Path) -> Option<String> {
     best_complete_version(root)
 }
 
-/// Versión completa más alta en `versions/` (stage íntegro con daemon+cli+
-/// launcher+updater+web-dist). Usado como fallback cuando `active.json` está
-/// corrupto: nunca debe devolver una versión a medias.
+/// Highest complete version in `versions/` (whole stage with daemon+cli+
+/// launcher+updater+web-dist). Used as fallback when `active.json` is
+/// corrupt: must never return a half-baked version.
 pub fn best_complete_version(root: &Path) -> Option<String> {
     let dir = versions_dir(root);
     let mut vers: Vec<String> = std::fs::read_dir(&dir)
@@ -373,9 +373,9 @@ pub fn best_complete_version(root: &Path) -> Option<String> {
     vers.pop()
 }
 
-/// ¿Hay un self-update del launcher en curso? (lock reciente o helper vivo).
-/// Mientras sea true, una segunda instancia NO debe ofrecer "cerrar y arrancar":
-/// el PID que ve es el recién relanzado por el helper, y el Sí lo mata.
+/// Is a launcher self-update under way? (recent lock or live helper).
+/// While true, a second instance must NOT offer "close and start":
+/// the PID it sees is the one just relaunched by the helper, and Yes kills it.
 pub fn self_update_in_progress(root: &Path) -> bool {
     if self_update_lock_recent(root) {
         return true;
@@ -402,8 +402,8 @@ fn self_update_lock_recent(root: &Path) -> bool {
     now.saturating_sub(doc.ts) <= SELF_UPDATE_LOCK_TTL_SECS
 }
 
-/// Marca el inicio del self-update (lo llama el launcher viejo justo antes de
-/// spawnear al helper). El launcher nuevo lo limpia al arrancar con éxito.
+/// Marks self-update start (called by the old launcher right before
+/// spawning the helper). The new launcher clears it on successful startup.
 pub fn mark_self_update_started(root: &Path, version: &str) {
     if !valid_version_name(version) {
         return;
@@ -425,8 +425,8 @@ pub fn clear_self_update_lock(root: &Path) {
     let _ = std::fs::remove_file(root.join(SELF_UPDATE_LOCK_FILE));
 }
 
-/// ¿Sigue vivo el helper `bundeck-updater`? Si es así, el mutex ocupado es su
-/// relanzamiento, no una instancia colgada: no ofrecer kill.
+/// Is the `bundeck-updater` helper still alive? When it is, the held mutex is its
+/// relaunch, not a hung instance: do not offer a kill.
 fn updater_process_alive() -> bool {
     #[cfg(windows)]
     {
@@ -469,10 +469,10 @@ fn valid_version_name(version: &str) -> bool {
 }
 
 pub fn staged_update_is_complete(root: &Path, version: &str) -> bool {
-    // NOTA HID (hid/ junto al daemon): es OPCIONAL a propósito. Versiones
-    // staged antiguas (sin hid/) deben seguir aplicando y haciendo rollback
-    // sin romperse: el daemon degrada a "sin soporte HID" visible en
-    // /health `hid` en vez de fallar. No exigir hid/ aquí.
+    // HID NOTE (hid/ next to the daemon): OPTIONAL on purpose. Old staged
+    // versions (without hid/) must keep applying and rolling back
+    // without breaking: the daemon degrades to a visible "no HID support" in
+    // /health `hid` instead of failing. Do not require hid/ here.
     if !valid_version_name(version) {
         return false;
     }
@@ -494,7 +494,7 @@ fn pending_update_version_at(root: &Path) -> Option<String> {
     staged_update_is_complete(root, &pending.version).then_some(pending.version)
 }
 
-/// Actualización íntegra descargada, pendiente de instalar al reiniciar.
+/// Whole update downloaded, pending install on restart.
 pub fn pending_update_version() -> Option<String> {
     pending_update_version_at(&install_root())
 }
@@ -557,17 +557,17 @@ fn write_active(root: &Path, version: &str) -> Result<(), String> {
     let tmp = root.join("active.json.tmp");
     let dest = active_file(root);
     let data = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
-    // Backup del anterior válido: si el rename se interrumpe (kill durante el
-    // update), el próximo arranque puede recuperar desde `.bak` en vez de
-    // quedarse con un `active.json` a medias = brick "abre y se cierra".
+    // Backup of the previous valid one: if the rename is interrupted (kill during
+    // the update), the next startup can recover from `.bak` instead of
+    // being stuck with a half-written `active.json` = the "opens then closes" brick.
     if let Ok(raw) = std::fs::read_to_string(&dest) {
         if serde_json::from_str::<ActiveDoc>(&raw).is_ok() {
             let _ = std::fs::write(root.join("active.json.bak"), raw);
         }
     }
     std::fs::write(&tmp, data).map_err(|e| friendly_fs_error(root, "activar versión", e))?;
-    // En Windows `rename` falla si el destino existe y hay un lector con el
-    // fichero abierto: se borra primero el destino (ya respaldado arriba).
+    // On Windows `rename` fails when the destination exists and a reader holds
+    // the file open: delete the destination first (already backed up above).
     if dest.exists() {
         let _ = std::fs::remove_file(&dest);
     }
@@ -575,8 +575,8 @@ fn write_active(root: &Path, version: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Error de E/S con una pista accionable si la instalación se encuentra en
-/// una carpeta protegida. El instalador oficial usa una ruta por usuario.
+/// I/O error with an actionable hint when the install sits in a
+/// protected folder. The official installer uses a per-user path.
 fn friendly_fs_error(root: &Path, ctx: &str, e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(5) {
         return format!(
@@ -597,22 +597,22 @@ fn legacy_daemon_next_to_launcher(root: &Path) -> Option<PathBuf> {
     c.is_file().then_some(c)
 }
 
-/// Ruta estable del daemon (shim anti-firewall): `<install>/bundeck-daemon(.exe)`.
+/// Stable daemon path (anti-firewall shim): `<install>/bundeck-daemon(.exe)`.
 ///
-/// Windows Firewall identifica cada regla por ruta+hash del exe. Como cada
-/// update instala en `versions/<ver>/` (ruta nueva + hash nuevo), la regla
-/// anterior deja de valer y Windows vuelve a preguntar por red pública/privada.
-/// El shim estable mantiene SIEMPRE la misma ruta: tras cada `write_active` se
-/// copia el daemon versionado sobre él (`sync_stable_daemon`). La regla creada
-/// una vez (perfil privado, puertos 3001-3003) sobrevive a los updates.
+/// Windows Firewall identifies each rule by exe path+hash. Since each
+/// update installs into `versions/<ver>/` (new path + new hash), the old
+/// rule stops applying and Windows prompts again for public/private network.
+/// The stable shim ALWAYS keeps the same path: after every `write_active` the
+/// versioned daemon is copied over it (`sync_stable_daemon`). The rule created
+/// once (private profile, ports 3001-3003) survives the updates.
 pub fn stable_daemon_path(root: &Path) -> PathBuf {
     root.join(daemon_file_name())
 }
 
-/// Copia `versions/<version>/bundeck-daemon(.exe)` → shim estable.
-/// Debe llamarse con el daemon parado (apply / instalador / pre-spawn con el
-/// stack caído): en Windows el exe en ejecución está bloqueado y `copy` falla.
-/// Best-effort con error descriptivo; el llamador decide si es fatal.
+/// Copies `versions/<version>/bundeck-daemon(.exe)` → stable shim.
+/// Must be called with the daemon stopped (apply / installer / pre-spawn with the
+/// stack down): on Windows a running exe is locked and `copy` fails.
+/// Best-effort with a descriptive error; the caller decides fatality.
 pub fn sync_stable_daemon(root: &Path, version: &str) -> Result<(), String> {
     if !valid_version_name(version) {
         return Err(format!("versión inválida para shim estable: {version}"));
@@ -626,11 +626,11 @@ pub fn sync_stable_daemon(root: &Path, version: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Auto-repara el shim estable antes de spawnear: si hay versión activa con
-/// daemon versionado y el estable falta o difiere en tamaño, lo recopia.
-/// Devuelve true si tras la llamada hay un estable utilizable.
-/// Nunca falla: ante cualquier error devuelve false y el llamador usa el
-/// camino versionado (el firewall volverá a preguntar, pero la app arranca).
+/// Self-repairs the stable shim before spawning: with an active version whose
+/// versioned daemon exists, recopy when the stable one is missing or size-differs.
+/// Returns true when a usable stable shim exists after the call.
+/// Never fails: false on any error and the caller uses the versioned
+/// path (the firewall will prompt again, but the app starts).
 pub fn ensure_stable_daemon_synced(root: &Path) -> bool {
     let version = match active_version_or_recover(root) {
         Some(v) => v,
@@ -646,9 +646,9 @@ pub fn ensure_stable_daemon_synced(root: &Path) -> bool {
         _ => true,
     };
     if needs_copy {
-        // El daemon está parado en este punto (pre-spawn con stack caído o
-        // apply tras shutdown): la copia no debería colisionar con un lock.
-        // Si falla (lock residual), se sigue con el versionado.
+        // The daemon is stopped at this point (pre-spawn with stack down or
+        // apply after shutdown): the copy should not collide with a lock.
+        // On failure (residual lock), continue with the versioned one.
         if sync_stable_daemon(root, &version).is_err() {
             return dst.is_file();
         }
@@ -656,13 +656,13 @@ pub fn ensure_stable_daemon_synced(root: &Path) -> bool {
     dst.is_file()
 }
 
-/// Resuelve el exe del daemon: `BUNDECK_DAEMON_EXE` > shim estable >
-/// `versions/<activa>/` > legacy plano > None.
-/// (El modo dev —`bun run daemon/src/server.ts`— lo decide `monitor`, no aquí.)
-/// Usa recovery ante `active.json` corrupto para no brickar el arranque.
-/// El estable se prefiere porque conserva la regla del firewall entre updates;
-/// `ensure_stable_daemon_synced` (pre-spawn) y `sync_stable_daemon` (apply)
-/// garantizan que coincide con la versión activa.
+/// Resolves the daemon exe: `BUNDECK_DAEMON_EXE` > stable shim >
+/// `versions/<active>/` > flat legacy > None.
+/// (Dev mode —`bun run daemon/src/server.ts`— is decided by `monitor`, not here.)
+/// Uses recovery on a corrupt `active.json` so startup is not bricked.
+/// The stable shim is preferred because it keeps the firewall rule across updates;
+/// `ensure_stable_daemon_synced` (pre-spawn) and `sync_stable_daemon` (apply)
+/// guarantee it matches the active version.
 pub fn resolve_daemon_exe() -> Option<PathBuf> {
     if let Ok(o) = std::env::var("BUNDECK_DAEMON_EXE") {
         let p = PathBuf::from(o);
@@ -684,8 +684,8 @@ pub fn resolve_daemon_exe() -> Option<PathBuf> {
     legacy_daemon_next_to_launcher(&root)
 }
 
-/// Resuelve `web-dist/`: `versions/<activa>/` > plano junto al exe.
-/// Usa recovery ante `active.json` corrupto.
+/// Resolves `web-dist/`: `versions/<active>/` > flat next to the exe.
+/// Uses recovery on a corrupt `active.json`.
 pub fn resolve_web_dist() -> Option<PathBuf> {
     let root = install_root();
     if let Some(v) = active_version_or_recover(&root) {
@@ -698,12 +698,12 @@ pub fn resolve_web_dist() -> Option<PathBuf> {
     flat.is_dir().then_some(flat)
 }
 
-/// Data-dir del usuario (NO se toca en updates salvo backup de la DB).
-/// Réplica de `daemon/src/config.ts::resolveDataDir` (el launcher no puede
-/// importar TS): BUNDECK_DATA_DIR > %APPDATA%/BunDeck/data > <repo>/data (dev).
-/// Migración pre-rebrand: si el canónico no tiene db.sqlite pero existe
-/// %APPDATA%/LibreDeck/data/db.sqlite, se reutiliza el legado para no
-/// arrancar con una DB vacía silenciosa.
+/// User data-dir (updates only touch it to back up the DB).
+/// Replica of `daemon/src/config.ts::resolveDataDir` (the launcher cannot
+/// import TS): BUNDECK_DATA_DIR > %APPDATA%/BunDeck/data > <repo>/data (dev).
+/// Pre-rebrand migration: when the canonical dir has no db.sqlite but
+/// %APPDATA%/LibreDeck/data/db.sqlite exists, reuse the legacy one rather than
+/// starting on a silently empty DB.
 pub fn user_data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("BUNDECK_DATA_DIR") {
         if !d.trim().is_empty() {
@@ -716,7 +716,7 @@ pub fn user_data_dir() -> PathBuf {
             .or_else(|_| std::env::var("LOCALAPPDATA"))
             .unwrap_or_else(|_| ".".to_string());
         let p = PathBuf::from(base).join("BunDeck").join("data");
-        // Legado pre-rebrand: solo si el canónico está vacío de DB.
+        // Pre-rebrand legacy: only when the canonical dir has no DB.
         if !p.join("db.sqlite").is_file() {
             if let Some(legacy) = libredeck_legacy_data_dir() {
                 if legacy.join("db.sqlite").is_file() {
@@ -724,8 +724,8 @@ pub fn user_data_dir() -> PathBuf {
                 }
             }
         }
-        // En dev (sin instalación) el daemon usa <repo>/data; si el
-        // candidato instalado no existe y hay un repo cerca, preferirlo.
+        // In dev (no install) the daemon uses <repo>/data; when the
+        // installed candidate does not exist and a repo is nearby, prefer it.
         if !p.join("db.sqlite").is_file() {
             if let Some(repo) = find_repo_data() {
                 return repo;
@@ -744,15 +744,15 @@ pub fn user_data_dir() -> PathBuf {
             if p.join("db.sqlite").is_file() {
                 return p;
             }
-            // Legado pre-rebrand en Unix: solo si el canónico está vacío.
+            // Pre-rebrand legacy on Unix: only when the canonical dir is empty.
             if let Some(legacy) = libredeck_legacy_data_dir() {
                 if legacy.join("db.sqlite").is_file() {
                     return legacy;
                 }
             }
-            // Instalación fresca sin DB aún: devolver el canónico absoluto.
-            // Antes caía a `data` relativo, que desde el Finder (cwd=/) era
-            // `/data` sin permiso y el launcher/daemon moría al arrancar el .app.
+            // Fresh install with no DB yet: return the absolute canonical path.
+            // It used to fall to a relative `data`, which from Finder (cwd=/) became
+            // permissionless `/data` and the launcher/daemon died starting the .app.
             return p;
         }
         if let Some(repo) = find_repo_data() {
@@ -789,7 +789,7 @@ fn find_repo_data() -> Option<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn find_repo_data() -> Option<PathBuf> {
-    // Sube hasta 6 niveles buscando daemon/src/server.ts (dev).
+    // Climbs up to 6 levels looking for daemon/src/server.ts (dev).
     let mut dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     for _ in 0..6 {
         if dir.join("daemon").join("src").join("server.ts").is_file() {
@@ -807,7 +807,7 @@ fn find_repo_data() -> Option<PathBuf> {
 }
 
 // ---------------------------------------------------------------------------
-// Descarga + verificación + staging
+// Download + verification + staging
 // ---------------------------------------------------------------------------
 
 fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
@@ -858,9 +858,9 @@ fn verify_signature_with_pubkey(
     Ok(())
 }
 
-/// Descarga el bundle a un temporal de usuario, verifica integridad y extrae
-/// la versión en el directorio de instalación, que es escribible porque el
-/// instalador usa un destino por usuario.
+/// Downloads the bundle to a user temp, verifies integrity and extracts
+/// the version into the install dir, which is writable because the
+/// installer uses a per-user destination.
 pub fn download_and_stage(check: &UpdateCheck, progress: &Arc<Mutex<UpdateProgress>>) -> Result<PathBuf, String> {
     download_and_stage_at(check, progress, &install_root())
 }
@@ -885,7 +885,7 @@ fn download_and_stage_at(
         return Err(error);
     }
 
-    // Nombre unico por version + proceso para evitar colisiones entre reintentos.
+    // Unique name per version + process to avoid collisions between retries.
     let tmp_file = std::env::temp_dir().join(format!(
         "bundeck-{}-{}-{}.zip",
         check.latest,
@@ -1009,7 +1009,7 @@ fn extract_bundle(zip_path: &Path, dest: &Path) -> Result<(), String> {
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| format!("leer bundle: {e}"))?;
         let name = entry.enclosed_name().ok_or_else(|| "ruta insegura en bundle".to_string())?;
-        // Tolera bundles con carpeta raíz única o archivos sueltos.
+        // Tolerates bundles with a single root folder or loose files.
         let rel = strip_single_top_level(&name).unwrap_or(name.clone());
         if rel.as_os_str().is_empty() {
             continue;
@@ -1028,17 +1028,17 @@ fn extract_bundle(zip_path: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Si todas las entradas cuelgan de una única carpeta raíz, la pela.
-/// (Heurística simple sobre el primer nombre: `a/b` -> `b`.)
+/// When every entry hangs off a single root folder, strip it.
+/// (Simple heuristic on the first name: `a/b` -> `b`.)
 fn strip_single_top_level(name: &Path) -> Option<PathBuf> {
     let mut comps = name.components();
     let first = comps.next()?;
     let rest: PathBuf = comps.collect();
     if rest.as_os_str().is_empty() {
-        return None; // la propia raíz
+        return None; // the root itself
     }
     let first = first.as_os_str().to_string_lossy();
-    // Solo pela si parece carpeta de bundle (contiene versión o "bundeck").
+    // Strip only when it looks like a bundle folder (holds a version or "bundeck").
     if first.contains("bundeck") || first.starts_with('v') || first.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         Some(rest)
     } else {
@@ -1075,8 +1075,8 @@ fn set_executable_permissions(stage: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Copia `db.sqlite*` a la carpeta de datos del usuario para que el backup
-/// sobreviva a una desinstalación y no requiera permisos especiales.
+/// Copies `db.sqlite*` into the user data folder so the backup
+/// survives an uninstall and needs no special permissions.
 pub fn backup_database() -> Result<Option<PathBuf>, String> {
     let data = user_data_dir();
     let db = data.join("db.sqlite");
@@ -1100,10 +1100,10 @@ pub fn backup_database() -> Result<Option<PathBuf>, String> {
     Ok(Some(dest))
 }
 
-/// Activa `version` (debe estar staged): backup DB, apaga daemon, cambia
-/// `active.json`, arranca y verifica (API + frontend embebido). Si el nuevo
-/// daemon no responde con la versión esperada o su frontend no sirve la UI,
-/// hace rollback a la versión anterior.
+/// Activates `version` (must be staged): DB backup, stop daemon, flip
+/// `active.json`, start and verify (API + embedded frontend). When the new
+/// daemon does not answer with the expected version or its frontend does not serve the UI,
+/// roll back to the previous version.
 pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), String> {
     if !valid_version_name(version) {
         return Err("versión inválida para aplicar actualización".to_string());
@@ -1122,7 +1122,7 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
         Err(e) => log(format!("Aviso: no se pudo respaldar la DB ({e}); sigo.")),
     }
 
-    // Migración legacy: si no había active.json, archiva lo actual.
+    // Legacy migration: with no active.json, archive the current install.
     if previous.is_none() {
         log("Migrando instalación plana a versions/…".to_string());
         if let Err(e) = migrate_legacy(&root) {
@@ -1133,10 +1133,10 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
 
     log("Deteniendo daemon actual…".to_string());
     let _ = super::monitor::shutdown_daemon();
-    // Orden estricto: no se toca active.json hasta que TODO lo que sirve el
-    // proceso daemon (API + WS + frontend embebido) esté caído. Solo así el
-    // nuevo daemon puede bindear los mismos puertos sin conflicto. `:4321`
-    // (Astro dev, otro proceso) se ignora a propósito.
+    // Strict order: never touch active.json until EVERYTHING the daemon
+    // process serves (API + WS + embedded frontend) is down. Only then can
+    // the new daemon bind the same ports clash-free. `:4321`
+    // (dev Astro, another process) is ignored on purpose.
     super::monitor::wait_for_daemon_stack_down();
     if !super::monitor::daemon_stack_down() {
         return Err(
@@ -1147,8 +1147,8 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
 
     log(format!("Activando versión {version}…"));
 
-    // Self-update del launcher: no puede reemplazarse en caliente
-    // (bloqueo en Windows). El helper lo hace tras salir este proceso.
+    // Launcher self-update: cannot be replaced hot
+    // (locked on Windows). The helper does it after this process exits.
     if staged_launcher_differs(&root, version) {
         log("El launcher también cambia: se aplicará al reiniciar.".to_string());
     }
@@ -1158,9 +1158,9 @@ pub fn apply_staged(log: &mut dyn FnMut(String), version: &str) -> Result<(), St
         for line in boot {
             emit(line);
         }
-        // Orden de verificación: primero la API dice la versión y DESPUÉS
-        // el embebido sirve la UI. "API OK + web rota" (v1.44.2) es fallo y
-        // hace rollback, no éxito.
+        // Verification order: the API states the version FIRST and the embedded
+        // server serves the UI AFTER. "API OK + broken web" (v1.44.2) is failure and
+        // rolls back, never success.
         wait_for_api_version(expected)?;
         verify_frontend_after_api(expected, emit)
     };
@@ -1175,14 +1175,14 @@ fn activate_staged_and_verify(
     launch_and_wait: &mut dyn FnMut(&str, &mut dyn FnMut(String)) -> Result<(), String>,
 ) -> Result<(), String> {
     log("Arrancando daemon nuevo…".to_string());
-    // Guarda el contenido previo para poder restaurarlo byte a byte si el
-    // health-check falla (un `write_active(prev)` con `prev=None` dejaría un
-    // `active.json` roto sin vuelta atrás).
+    // Saves the previous content so it can be restored byte-for-byte when the
+    // health-check fails (a `write_active(prev)` with `prev=None` would leave a
+    // broken `active.json` with no way back).
     let prev_raw = std::fs::read_to_string(active_file(root)).ok();
     write_active(root, version)?;
-    // Shim estable anti-firewall: el daemon que escucha debe tener siempre la
-    // misma ruta para que la regla del firewall sobreviva a los updates.
-    // El stack está parado aquí, así que la copia no colisiona con un lock.
+    // Anti-firewall stable shim: the listening daemon must always keep the
+    // same path so the firewall rule survives updates.
+    // The stack is stopped here, so the copy cannot hit a lock.
     match sync_stable_daemon(root, version) {
         Ok(()) => log("Shim estable sincronizado (misma ruta para el firewall).".to_string()),
         Err(e) => log(format!("Aviso: no se pudo sincronizar el shim estable ({e}); sigo con el versionado.")),
@@ -1200,8 +1200,8 @@ fn activate_staged_and_verify(
             ));
             if let Some(prev) = previous {
                 write_active(root, prev)?;
-                // Rollback: el estable debe volver a la versión anterior para
-                // no servir una ruta con el binario nuevo tras revertir.
+                // Rollback: the stable shim must return to the previous version so it does
+                // not serve a path holding the new binary after reverting.
                 let _ = sync_stable_daemon(root, prev);
                 clear_pending_update(root, version);
                 return match launch_and_wait(prev, log) {
@@ -1213,9 +1213,9 @@ fn activate_staged_and_verify(
                     )),
                 };
             }
-            // Sin versión anterior: no dejar `active.json` apuntando a la
-            // versión rota (brick permanente). Restaura el fichero previo si
-            // existía, o elimínalo para volver al camino legacy.
+            // No previous version: never leave `active.json` pointing at the
+            // broken version (permanent brick). Restore the previous file when it
+            // existed, or delete it to fall back to the legacy path.
             if let Some(raw) = prev_raw {
                 let _ = std::fs::write(active_file(root), raw);
             } else {
@@ -1236,8 +1236,8 @@ fn staged_launcher_differs(root: &Path, version: &str) -> bool {
     staged.is_file()
 }
 
-/// ¿El stage `version` trae un launcher nuevo? (público para la UI:
-/// si es así, tras aplicar hay que reiniciar este proceso vía helper).
+/// Does the `version` stage bring a new launcher? (public for the UI:
+/// when it does, restart this process via the helper after applying).
 pub fn staged_has_launcher(root: &Path, version: &str) -> bool {
     staged_launcher_differs(root, version)
 }
@@ -1261,10 +1261,10 @@ fn wait_for_api_version(expected: &str) -> Result<(), String> {
     }
 }
 
-/// Tras la API OK, exige que el frontend embebido sirva `/index.html` con
-/// HTML de la app. En DEV_MODE no hay embebido que verificar (el daemon lo
-/// desactiva): se degrada a solo-API con aviso, nunca se falla un arranque
-/// que hoy funciona por no poder verificar.
+/// After API OK, require the embedded frontend to serve `/index.html` with
+/// app HTML. In DEV_MODE there is no embedded server to verify (the daemon
+/// disables it): degrade to API-only with a warning, never fail a startup
+/// that works today just because it cannot be verified.
 fn verify_frontend_after_api(
     expected: &str,
     log: &mut dyn FnMut(String),
@@ -1282,16 +1282,16 @@ fn verify_frontend_after_api(
     }
 }
 
-/// Si `active.json` falta, está corrupto o apunta a un stage incompleto pero
-/// hay un stage completo en `versions/`, lo repara escribiendo el mejor
-/// candidato. Devuelve la versión activa sana (o None si no hay nada que
-/// reparar). Evita el brick permanente tras un kill durante `write_active`.
+/// When `active.json` is missing, corrupt or points at an incomplete stage but
+/// a complete stage exists in `versions/`, repair it writing the best
+/// candidate. Returns the healthy active version (or None when there is nothing
+/// to repair). Avoids the permanent brick after a kill during `write_active`.
 pub fn ensure_active_sane(root: &Path) -> Option<String> {
     if let Some(v) = active_version(root) {
         if staged_update_is_complete(root, &v) {
             return Some(v);
         }
-        // Activa apunta a algo incompleto: intenta recuperar.
+        // Active points at something incomplete: try to recover.
     }
     if let Some(best) = active_version_or_recover(root) {
         let _ = write_active(root, &best);
@@ -1300,11 +1300,11 @@ pub fn ensure_active_sane(root: &Path) -> Option<String> {
     None
 }
 
-/// Mueve una instalación plana legacy a `versions/<instalada>/`.
-/// `installed` es la versión que responden los binarios planos (el launcher
-/// la conoce por `--version`, active.json o su propia versión horneada).
-/// Se usa `rename` (el launcher lo llama con el daemon parado): si un
-/// fichero está bloqueado se deja el plano como fallback y se sigue.
+/// Moves a flat legacy install into `versions/<installed>/`.
+/// `installed` is the version the flat binaries report (the launcher
+/// knows it via `--version`, active.json or its own baked-in version).
+/// Uses `rename` (the launcher calls it with the daemon stopped): when a
+/// file is locked the flat install stays as fallback and we continue.
 pub fn migrate_legacy_at(root: &Path, installed: &str) -> Result<(), String> {
     if !valid_version_name(installed) {
         return Err(format!("versión inválida para migrar: {installed}"));
@@ -1322,7 +1322,7 @@ pub fn migrate_legacy_at(root: &Path, installed: &str) -> Result<(), String> {
             std::fs::rename(&src, &dst).map_err(|e| format!("migrar {name}: {e}"))?;
         }
     }
-    // El launcher en ejecución no se puede mover en Windows: se copia.
+    // A running launcher cannot be moved on Windows: copy it.
     let me = format!("bundeck-launcher{}", exe_suffix());
     let dst = dest.join(&me);
     if !dst.exists() {
@@ -1341,14 +1341,14 @@ fn migrate_legacy(root: &Path) -> Result<(), String> {
     migrate_legacy_at(root, &installed)
 }
 
-/// Garantiza el layout versionado en una instalación fresca o legacy:
-/// si no hay `active.json` ni `versions/` pero sí exes planos, los archiva
-/// en `versions/<current>/` y flipea `active.json` (flip atómico tmp+rename
-/// vía `write_active`). `current` = versión que responde el daemon en la
-/// API, o la horneada del launcher si el daemon está caído (fresca: ambos
-/// salen del mismo instalador). Devuelve la versión migrada o None si no
-/// había nada que migrar. El arranque del launcher la llama antes de
-/// spawnear para que SIEMPRE arranque `versions/<activa>/`.
+/// Guarantees the versioned layout on a fresh or legacy install:
+/// with no `active.json` or `versions/` but flat exes present, archive them
+/// into `versions/<current>/` and flip `active.json` (atomic tmp+rename flip
+/// via `write_active`). `current` = version the daemon answers on the
+/// API, or the launcher's baked-in one when the daemon is down (fresh: both
+/// come from the same installer). Returns the migrated version or None when
+/// nothing needed migrating. Launcher startup calls it before
+/// spawning so `versions/<active>/` ALWAYS starts.
 pub fn ensure_versioned_layout(root: &Path) -> Option<String> {
     let current = super::monitor::installed_version()
         .or_else(launcher_baked_version)
@@ -1357,10 +1357,10 @@ pub fn ensure_versioned_layout(root: &Path) -> Option<String> {
 }
 
 fn ensure_versioned_layout_at(root: &Path, current: Option<String>) -> Option<String> {
-    // Ya estamos dentro de `versions/<ver>` (p. ej. doble clic al launcher
-    // versionado, issue #6): no hay nada que migrar y hacerlo anidaría
-    // `versions/<ver>/versions/<ver>/`. Defensa en profundidad junto a la
-    // normalización de `install_root()`.
+    // Already inside `versions/<ver>` (e.g. double-clicking the versioned
+    // launcher, issue #6): nothing to migrate, and doing so would nest
+    // `versions/<ver>/versions/<ver>/`. Defence in depth alongside
+    // the `install_root()` normalization.
     if normalize_install_root(root) != root {
         return None;
     }
@@ -1375,14 +1375,14 @@ fn ensure_versioned_layout_at(root: &Path, current: Option<String>) -> Option<St
     Some(current)
 }
 
-/// Versión horneada del launcher (build.rs `BUNDECK_VERSION`) o None en dev.
+/// Launcher baked-in version (build.rs `BUNDECK_VERSION`) or None in dev.
 fn launcher_baked_version() -> Option<String> {
     option_env!("BUNDECK_VERSION")
         .filter(|v| !v.trim().is_empty())
         .map(str::to_string)
 }
 
-/// Conserva la activa + las 2 anteriores; borra stages viejos.
+/// Keeps the active + previous 2; deletes old stages.
 fn prune_old_versions(root: &Path, keep_active: &str) {
     let dir = versions_dir(root);
     let mut vers: Vec<String> = std::fs::read_dir(&dir)
@@ -1426,10 +1426,10 @@ fn cmp_versions(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 // ---------------------------------------------------------------------------
-// Helper de self-update del launcher
+// Launcher self-update helper
 // ---------------------------------------------------------------------------
 
-/// ¿Hay helper `bundeck-updater` junto al launcher (o staged)?
+/// Is there a `bundeck-updater` helper next to the launcher (or staged)?
 pub fn helper_path() -> Option<PathBuf> {
     let root = install_root();
     for c in [
@@ -1447,12 +1447,12 @@ pub fn helper_path() -> Option<PathBuf> {
     None
 }
 
-/// Lanza el helper para reemplazar el launcher en caliente y sale.
-/// El helper espera a que este pid muera, copia
-/// `versions/<ver>/bundeck-launcher` sobre el exe actual y relanza.
-/// Deja un lock `self-update.lock` para que un doble-clic impaciente durante
-/// la ventana del helper no ofrezca "cerrar y arrancar" (mataría al recién
-/// relanzado).
+/// Launches the helper to replace the launcher hot and exits.
+/// The helper waits for this pid to die, copies
+/// `versions/<ver>/bundeck-launcher` over the current exe and relaunches.
+/// Leaves a `self-update.lock` lock so an impatient double-click during
+/// the helper window never offers "close and start" (it would kill the just-
+/// relaunched one).
 pub fn handoff_self_update(version: &str) -> Result<(), String> {
     let helper = helper_path().ok_or_else(|| "sin helper bundeck-updater".to_string())?;
     let root = install_root();
@@ -1544,7 +1544,7 @@ mod tests {
         assert!(!is_newer("1.6.0", "v1.6.0"));
         assert!(!is_newer("1.7.0", "v1.6.0"));
         assert!(is_newer("1.5.10", "1.5.11"));
-        // "dev" no es versión: siempre se ofrece actualizar.
+        // "dev" is not a version: always offer the update.
         assert!(is_newer("dev", "v1.6.0"));
     }
 
@@ -1740,7 +1740,7 @@ mod tests {
         assert!(!root.path().join("active.json.tmp").exists());
         write_active(root.path(), "1.2.4").unwrap();
         assert_eq!(active_version(root.path()).as_deref(), Some("1.2.4"));
-        // El anterior válido queda en .bak para recovery; nunca queda .tmp.
+        // The previous valid one stays in .bak for recovery; .tmp never remains.
         let bak: ActiveDoc =
             serde_json::from_str(&std::fs::read_to_string(root.path().join("active.json.bak")).unwrap())
                 .unwrap();
@@ -1751,7 +1751,7 @@ mod tests {
     #[test]
     fn legacy_flat_install_migrates_to_versioned_dir() {
         let root = BenchmarkTempDir::new("legacy-migrate");
-        // Instalación plana legacy: exes sueltos + web-dist, sin versions/.
+        // Flat legacy install: loose exes + web-dist, no versions/.
         for name in [
             daemon_file_name(),
             format!("bundeck-cli{}", exe_suffix()),
@@ -1766,21 +1766,21 @@ mod tests {
         assert!(dest.join(daemon_file_name()).is_file());
         assert!(dest.join("web-dist").join("index.html").is_file());
         assert_eq!(active_version(root.path()).as_deref(), Some("1.30.0"));
-        // El segundo flip con otra versión no pisa la activa ya fijada.
+        // A second flip with another version never stomps the already-set active one.
         migrate_legacy_at(root.path(), "9.9.9").unwrap();
         assert_eq!(active_version(root.path()).as_deref(), Some("1.30.0"));
 
-        // ensure_versioned_layout_at no toca raíces ya versionadas ni vacías.
+        // ensure_versioned_layout_at never touches versioned or empty roots.
         assert!(ensure_versioned_layout_at(root.path(), Some("9.9.9".to_string())).is_none());
         let empty = BenchmarkTempDir::new("legacy-empty");
         assert!(ensure_versioned_layout_at(empty.path(), Some("1.0.0".to_string())).is_none());
         assert!(!empty.path().join("active.json").exists());
-        // Versión inválida o ausente nunca crea layout en un plano real.
+        // An invalid or missing version never creates a layout on a real flat install.
         std::fs::write(empty.path().join(daemon_file_name()), b"fake").unwrap();
         assert!(ensure_versioned_layout_at(empty.path(), Some("../evil".to_string())).is_none());
         assert!(ensure_versioned_layout_at(empty.path(), None).is_none());
         assert!(!empty.path().join("active.json").exists());
-        // Con versión válida sí migra el plano a versions/<current>/.
+        // With a valid version it does migrate the flat install to versions/<current>/.
         assert_eq!(
             ensure_versioned_layout_at(empty.path(), Some("1.31.0".to_string())).as_deref(),
             Some("1.31.0")
@@ -1791,14 +1791,14 @@ mod tests {
 
     #[test]
     fn versioned_exe_dir_resolves_to_install_root() {
-        // `.../versions/<ver>/` → `...` (issue #6: doble clic al launcher
-        // versionado no debe tratar su carpeta como raíz).
+        // `.../versions/<ver>/` → `...` (issue #6: double-clicking the versioned
+        // launcher must not treat its folder as the root).
         let base = std::env::temp_dir().join("bundeck-root-case");
         assert_eq!(
             normalize_install_root(&base.join("versions").join("1.44.2")),
             base
         );
-        // Plano, `versions/` suelto o nombre no-versión: sin cambios.
+        // Flat, loose `versions/` or non-version name: unchanged.
         assert_eq!(normalize_install_root(&base), base);
         assert_eq!(
             normalize_install_root(&base.join("versions")),
@@ -1808,7 +1808,7 @@ mod tests {
             normalize_install_root(&base.join("versions").join("latest")),
             base.join("versions").join("latest")
         );
-        // `versions` en mayúsculas (FS Windows insensible): también normaliza.
+        // `versions` uppercase (Windows FS is insensitive): normalizes too.
         assert_eq!(
             normalize_install_root(&base.join("Versions").join("1.44.2")),
             base
@@ -1817,16 +1817,16 @@ mod tests {
 
     #[test]
     fn no_remigra_cuando_el_launcher_ya_esta_en_versions() {
-        // Issue #6 (related): ejecutar `versions/<ver>/bundeck-launcher`
-        // directamente anidaba `versions/<ver>/versions/<ver>/`.
+        // Issue #6 (related): running `versions/<ver>/bundeck-launcher`
+        // directly nested `versions/<ver>/versions/<ver>/`.
         let root = BenchmarkTempDir::new("already-versioned");
         let stage = create_complete_stage(root.path(), "1.44.2");
         write_active(root.path(), "1.44.2").unwrap();
-        // El launcher corre desde el stage: no hay nada que migrar.
+        // The launcher runs from the stage: nothing to migrate.
         assert!(ensure_versioned_layout_at(&stage, Some("1.44.2".to_string())).is_none());
         assert!(!stage.join("versions").exists(), "no debe anidar versions/");
         assert!(!stage.join("active.json").exists(), "no debe escribir active.json anidado");
-        // Y la normalización apunta a la raíz real para el resto del arranque.
+        // And normalization points at the real root for the rest of startup.
         assert_eq!(normalize_install_root(&stage), root.path());
     }
 
@@ -1879,8 +1879,8 @@ mod tests {
 
         let mut attempts = Vec::new();
         let mut log = Vec::new();
-        // API OK + frontend OK (lo que el cierre real devuelve cuando ambas
-        // sondas pasan): la activación es éxito, sin rollback.
+        // API OK + frontend OK (what the real closure returns when both
+        // probes pass): activation is success, no rollback.
         let mut launch_and_wait = |version: &str, _emit: &mut dyn FnMut(String)| {
             attempts.push(version.to_string());
             Ok(())
@@ -1912,9 +1912,9 @@ mod tests {
 
         let mut attempts = Vec::new();
         let mut log = Vec::new();
-        // Regresión v1.44.2: la API confirma pero el embebido no sirve la UI.
-        // El cierre real lo reporta así (ver verify_frontend_after_api) y la
-        // activación debe fallar con rollback, nunca declarar éxito.
+        // v1.44.2 regression: the API confirms but the embedded server does not serve the UI.
+        // The real closure reports it so (see verify_frontend_after_api) and
+        // activation must fail with rollback, never declare success.
         let mut launch_and_wait = |version: &str, _emit: &mut dyn FnMut(String)| {
             attempts.push(version.to_string());
             if version == "2.0.0" {
@@ -2136,7 +2136,7 @@ mod tests {
             &pub_hex,
         )
         .is_ok());
-        // Otro mensaje no valida con la misma firma.
+        // Another message does not validate with the same signature.
         assert!(verify_signature_with_pubkey(
             "9.9.9",
             "linux-x64",
@@ -2149,15 +2149,15 @@ mod tests {
 
     #[test]
     fn signature_verifies_nodejs_signed_vector() {
-        // Vector generado con node:crypto (el firmante real de
-        // scripts/build-update-manifest.mjs): la firma ed25519 es estándar
-        // (RFC 8032), así que dalek 3 debe verificarla sin doble formato.
-        // seed aleatoria -> pubkey derivada con createPublicKey.
+        // Vector generated with node:crypto (the real signer of
+        // scripts/build-update-manifest.mjs): the ed25519 signature is standard
+        // (RFC 8032), so dalek 3 must verify it with no double encoding.
+        // random seed -> pubkey derived with createPublicKey.
         let pub_hex = "0d83ccf6c6ec10c1ff1887a0b32b7d68149c626e47eb70ff3c23aa0264f8af24";
         let sha = "ab".repeat(32);
         let sig_hex = "70bf14ff0325800359fbb4bcde91ba0ebaea62d2fb91ca119249171c769d71351b7db050d0a2d34bb9a57a6eda7568fe36fd8e7c225242e49379178051f11308";
         assert!(verify_signature_with_pubkey("1.99.0", "windows-x64", &sha, sig_hex, pub_hex).is_ok());
-        // Mensaje manipulado: debe rechazar.
+        // Tampered message: must be rejected.
         assert!(verify_signature_with_pubkey("1.99.1", "windows-x64", &sha, sig_hex, pub_hex).is_err());
     }
 
@@ -2296,11 +2296,11 @@ mod tests {
     #[test]
     fn stable_shim_syncs_versioned_daemon_and_resolves_stable() {
         let root = BenchmarkTempDir::new("stable-shim");
-        // Sin activa: no hay estable que sincronizar, resolve cae a None.
+        // No active version: no stable shim to sync, resolve falls to None.
         assert!(!ensure_stable_daemon_synced(root.path()));
         assert!(resolve_daemon_exe_at(root.path()).is_none());
 
-        // Stage 1.0.0 + activa: sync crea el shim con el mismo contenido.
+        // Stage 1.0.0 + active: sync creates the shim with the same content.
         let stage = versions_dir(root.path()).join("1.0.0");
         std::fs::create_dir_all(&stage).unwrap();
         std::fs::write(stage.join(daemon_file_name()), b"daemon-1.0.0").unwrap();
@@ -2311,7 +2311,7 @@ mod tests {
         assert_eq!(std::fs::read(&stable).unwrap(), b"daemon-1.0.0");
         assert_eq!(resolve_daemon_exe_at(root.path()).unwrap(), stable);
 
-        // Stage 2.0.0 + flip: el estable se actualiza al nuevo contenido.
+        // Stage 2.0.0 + flip: the stable shim updates to the new content.
         let stage2 = versions_dir(root.path()).join("2.0.0");
         std::fs::create_dir_all(&stage2).unwrap();
         std::fs::write(stage2.join(daemon_file_name()), b"daemon-2.0.0").unwrap();
@@ -2320,12 +2320,12 @@ mod tests {
         assert_eq!(std::fs::read(&stable).unwrap(), b"daemon-2.0.0");
         assert_eq!(resolve_daemon_exe_at(root.path()).unwrap(), stable);
 
-        // Versión inválida nunca toca el FS.
+        // An invalid version never touches the FS.
         assert!(sync_stable_daemon(root.path(), "../evil").is_err());
     }
 
-    /// Variante testeable de `resolve_daemon_exe` con root inyectado
-    /// (el real lee `install_root()` del proceso).
+    /// Testable variant of `resolve_daemon_exe` with an injected root
+    /// (the real one reads the process's `install_root()`).
     fn resolve_daemon_exe_at(root: &Path) -> Option<PathBuf> {
         let stable = stable_daemon_path(root);
         if stable.is_file() {

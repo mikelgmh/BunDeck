@@ -1,21 +1,21 @@
-//! `bundeck-input` — captura teclados/numpads por dispositivo y habla con el
-//! daemon por NDJSON en stdio.
+//! `bundeck-input` — captures keyboards/numpads per device and talks to the
+//! daemon over NDJSON on stdio.
 //!
-//! Protocolo (CONGELADO, ver `input::proto`):
-//! - stdout (solo protocolo, jamás logs): `hello`, `devices`, `key`,
-//!   `grab-result`, `perm` (y `pong` aditivo como respuesta a `ping`).
+//! Protocol (FROZEN, see `input::proto`):
+//! - stdout (protocol only, never logs): `hello`, `devices`, `key`,
+//!   `grab-result`, `perm` (plus additive `pong` as the reply to `ping`).
 //! - stdin: `{"c":"list"}`, `{"c":"grab","dev":"<id>","swallow":true}`,
 //!   `{"c":"grab","dev":"<id>","swallow":true,"usages":[89,90]}`,
 //!   `{"c":"release","dev":"<id>"}`, `{"c":"ping"}`.
-//!   (`usages` ausente = legacy/todo; presente incluso vacío = solo esos.)
-//! - stderr: log humano.
+//!   (`usages` absent = legacy/everything; present, even empty = only those.)
+//! - stderr: human log.
 //!
-//! Ciclo de vida: al arrancar emite `hello` + `devices` (+ `perm` si el SO ya
-//! informa de un problema). Vigila conexiones/desconexiones re-emitiendo
-//! `devices` cuando cambia la lista. Al morir (stdin cerrado = el daemon nos
-//! suelta, o SIGTERM) suelta todos los grabs y sale con 0.
+//! Lifecycle: on startup it emits `hello` + `devices` (+ `perm` if the OS already
+//! reports a problem). It watches connections/disconnections, re-emitting
+//! `devices` when the list changes. On exit (stdin closed = the daemon
+//! releases us, or SIGTERM) it releases all grabs and exits 0.
 //!
-//! Uso manual:
+//! Manual use:
 //! ```sh
 //! bundeck-input
 //! {"c":"list"}
@@ -42,10 +42,10 @@ fn log(msg: impl AsRef<str>) {
     eprintln!("[bundeck-input] {}", msg.as_ref());
 }
 
-/// Re-emite `perm` cuando el estado del SO cambia (p. ej. el hook
-/// `WH_KEYBOARD_LL` de Windows solo se instala al primer grab con swallow:
-/// si falla, el daemon y la UI deben ver `perm hook=denied` aunque el
-/// arranque fuera limpio). Sin cambios no emite nada.
+/// Re-emits `perm` when the OS state changes (e.g. the Windows
+/// `WH_KEYBOARD_LL` hook is only installed on the first grab with swallow:
+/// if it fails, the daemon and the UI must see `perm hook=denied` even if
+/// startup was clean). Emits nothing when unchanged.
 fn sync_perms(backend: &mut Box<dyn input::Backend>, last: &mut Vec<input::PermInfo>) {
     let cur = backend.perm_probe();
     for p in input::perm_diff(last, &cur) {
@@ -69,8 +69,8 @@ fn main() {
     let mut last_fp = devices_fingerprint(&devs);
     let mut last_scan = Instant::now();
 
-    // Lector de stdin en hilo aparte: la línea se parsea allí y el bucle
-    // principal (dueño del backend y de stdout) la consume sin bloquear.
+    // stdin reader on its own thread: the line is parsed there and the
+    // main loop (owner of the backend and stdout) consumes it without blocking.
     enum StdinMsg {
         Cmd(String),
         Eof,
@@ -97,7 +97,7 @@ fn main() {
     log("listo (protocolo 0.1.0)");
     let mut running = true;
     while running {
-        // 1. Comandos del daemon.
+        // 1. Daemon commands.
         for msg in rx.try_iter() {
             match msg {
                 StdinMsg::Eof => {
@@ -143,12 +143,12 @@ fn main() {
             break;
         }
 
-        // 2. Teclas pendientes.
+        // 2. Pending keys.
         for k in backend.poll() {
             emit(&OutEvent::key(&k).to_line());
         }
 
-        // 3. Re-scan de hotplug cada 2 s; re-emite `devices` si cambia.
+        // 3. Hotplug re-scan every 2 s; re-emits `devices` on change.
         if last_scan.elapsed() >= Duration::from_secs(2) {
             last_scan = Instant::now();
             let devs = backend.list();
@@ -158,12 +158,12 @@ fn main() {
                 log(format!("cambio de dispositivos: {} ahora", devs.len()));
                 emit(&OutEvent::devices(&devs).to_line());
             }
-            // El estado del hook puede degradarse en caliente (Windows lo
-            // retira si el hilo tarda): se re-emite si cambió.
+            // The hook state can degrade at runtime (Windows
+            // removes it if the thread is slow): re-emit on change.
             sync_perms(&mut backend, &mut last_perms);
         }
 
-        // 4. Bomba de mensajes del SO (necesaria para el hook en Windows).
+        // 4. OS message pump (required for the hook on Windows).
         backend.pump_messages();
 
         std::thread::sleep(Duration::from_millis(10));
