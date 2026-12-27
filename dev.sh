@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Script de desarrollo para BunDeck
-# Facilita el desarrollo y testing del proyecto
+# Development script for BunDeck
+# Eases development and testing of the project
 
 set -e
 
-# Colores para output
+# Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
@@ -15,11 +15,11 @@ NC='\033[0m' # No Color
 echo -e "${BLUE}🎛️  BunDeck Development Script${NC}"
 echo -e "${BLUE}=================================${NC}"
 
-# Puertos por defecto (alineados con daemon/src/config.ts)
+# Default ports (aligned with daemon/src/config.ts)
 API_PORT="${API_PORT:-3001}"
 WS_PORT="${WS_PORT:-3003}"
 
-# Espera a que una URL responda 2xx. Uso: wait_for_health <url> [timeout_s] [interval_s]
+# Waits until a URL responds 2xx. Usage: wait_for_health <url> [timeout_s] [interval_s]
 wait_for_health() {
     local url="$1"
     local timeout="${2:-30}"
@@ -35,7 +35,7 @@ wait_for_health() {
     return 1
 }
 
-# Ayuda del script
+# Script help
 show_help() {
     cat << 'EOF'
 Uso: ./dev.sh <comando>
@@ -62,7 +62,7 @@ Ejemplos:
 EOF
 }
 
-# Verificar prerrequisitos
+# Check prerequisites
 check_prereqs() {
     echo -e "${YELLOW}Verificando prerrequisitos...${NC}"
     
@@ -79,7 +79,7 @@ check_prereqs() {
     echo -e "${GREEN}✅ Prerrequisitos verificados${NC}"
 }
 
-# Instalar todas las dependencias
+# Install all dependencies
 install_deps() {
     echo -e "${YELLOW}Instalando dependencias...${NC}"
     
@@ -95,7 +95,7 @@ install_deps() {
     echo -e "${GREEN}✅ Todas las dependencias instaladas${NC}"
 }
 
-# Configurar base de datos
+# Set up the database
 setup_db() {
     echo -e "${YELLOW}Configurando base de datos...${NC}"
     
@@ -104,25 +104,25 @@ setup_db() {
     echo -e "${GREEN}✅ Base de datos configurada${NC}"
 }
 
-# Crear perfil inicial
+# Create the initial profile
 create_initial_profile() {
     echo -e "${YELLOW}Creando perfil inicial...${NC}"
     
-    # Iniciar daemon temporalmente
+    # Start the daemon temporarily
     cd daemon && bun run start &
     DAEMON_PID=$!
 
-    # Esperar a que el daemon esté listo (health-check con timeout, sin sleep fijo)
+    # Wait for the daemon to be ready (health-check with timeout, no fixed sleep)
     echo "Esperando a que el daemon se inicialice..."
     if ! wait_for_health "http://localhost:${API_PORT}/health" 30 1; then
         echo "Daemon no responde tras 30s, no se pudo crear el perfil inicial"
     fi
     
-    # Verificar que el daemon esté respondiendo
+    # Verify the daemon is responding
     if curl -sf http://localhost:${API_PORT}/health > /dev/null 2>&1; then
         echo "Daemon está respondiendo, creando perfil..."
 
-        # Crear perfil inicial vía API
+        # Create the initial profile via the API
         RESPONSE=$(curl -s -X POST http://localhost:${API_PORT}/api/v1/profiles \
             -H "Content-Type: application/json" \
             -d '{"name":"Perfil Principal","data":{"isDefault":true}}')
@@ -136,7 +136,7 @@ create_initial_profile() {
         echo "Daemon no responde, no se pudo crear el perfil inicial"
     fi
     
-    # Detener daemon
+    # Stop the daemon
     kill $DAEMON_PID 2>/dev/null
     wait $DAEMON_PID 2>/dev/null
     
@@ -145,20 +145,20 @@ create_initial_profile() {
     echo -e "${GREEN}✅ Proceso de creación de perfil inicial completado${NC}"
 }
 
-# Crear plugin de ejemplo
+# Create an example plugin
 
-# Iniciar desarrollo
+# Start development
 start_dev() {
     echo -e "${YELLOW}Iniciando modo desarrollo...${NC}"
 
-    # Trap para limpiar procesos al salir
+    # Trap to clean up processes on exit
     trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
     echo -e "${BLUE}🔧 Iniciando daemon (modo dev - sin frontend embebido)...${NC}"
     export DEV_MODE=true
-    # Dev necesita LAN para QR/panel en móvil: opt-in explícito (el daemon
-    # por defecto solo escucha en loopback; ver daemon/src/config.ts).
-    # BUNDECK_BIND_LAN es el canónico.
+    # Dev needs LAN for the QR code/mobile panel: explicit opt-in (by default the daemon
+    # only listens on loopback; see daemon/src/config.ts).
+    # BUNDECK_BIND_LAN is the canonical one.
     export BUNDECK_BIND_LAN=1
     cd daemon && bun run start &
     DAEMON_PID=$!
@@ -167,18 +167,18 @@ start_dev() {
     cd web && npm run dev -- --host &
     WEB_PID=$!
     
-    # Esperar a que los servicios estén listos (health-check con timeout)
+    # Wait for the services to be ready (health-check with timeout)
     echo "Esperando a que el daemon responda..."
     if ! wait_for_health "http://localhost:${API_PORT}/health" 30 1; then
         echo -e "${YELLOW}⚠️  El daemon no respondió en 30s; continúa de todos modos${NC}"
     fi
     
-    # Detectar puerto del frontend dev server
+    # Detect the frontend dev server port
     FRONTEND_PORT=""
     for port in {3000..4000}; do
         if curl -s http://localhost:$port > /dev/null 2>&1; then
             response=$(curl -s http://localhost:$port)
-            # Evitar detectar el puerto del daemon (que responde con "BunDeck API Server")
+            # Avoid detecting the daemon port (which answers with "BunDeck API Server")
             if echo "$response" | grep -q "astro\|vite\|<title>" && ! echo "$response" | grep -q "BunDeck API Server"; then
                 FRONTEND_PORT=$port
                 break
@@ -186,13 +186,13 @@ start_dev() {
         fi
     done
     
-    # Fallback al puerto por defecto de Astro
+    # Fallback to Astro's default port
     if [ -z "$FRONTEND_PORT" ]; then
         FRONTEND_PORT=4321
     fi
     
-    # Obtener IP local (portable: hostname -I en Linux, `ip` como fallback;
-    # en Windows/Git Bash puede no existir ninguno: se omite en silencio)
+    # Get the local IP (portable: hostname -I on Linux, `ip` as fallback;
+    # on Windows/Git Bash neither may exist: silently skip)
     LOCAL_IP=""
     if command -v hostname &> /dev/null; then
         LOCAL_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
@@ -211,14 +211,14 @@ start_dev() {
     echo ""
     echo -e "${YELLOW}Presiona Ctrl+C para detener${NC}"
 
-    # Ventanita de estado GPUI: es la puerta de entrada en dev (con botón
-    # "Abrir panel"). Si se lanza, ya no hace falta auto-abrir el navegador.
+    # GPUI status mini-window: it is the dev entry point (with an
+    # "Abrir panel" button). If it launches, there is no need to auto-open the browser.
     LAUNCHER_OPENED=0
     if [ "${NO_LAUNCHER:-0}" != "1" ]; then
         for _exe in "launcher/target/release/bundeck-launcher" "launcher/target/release/bundeck-launcher.exe" "launcher/target/debug/bundeck-launcher" "launcher/target/debug/bundeck-launcher.exe"; do
             if [ -x "$_exe" ]; then
                 echo -e "${BLUE}🪟 Abriendo ventana de estado (GPUI)...${NC}"
-                # Job directo (sin subshell) para que el trap de EXIT lo cierre con Ctrl+C.
+                # Direct job (no subshell) so the EXIT trap closes it on Ctrl+C.
                 "$_exe" &> /dev/null &
                 LAUNCHER_OPENED=1
                 break
@@ -229,8 +229,8 @@ start_dev() {
         fi
     fi
 
-    # Abrir navegador automáticamente salvo NO_BROWSER=1 (portable: xdg-open/open/start)
-    # Si la ventanita GPUI ya abrió, ella ofrece "Abrir panel": no duplicar.
+    # Open the browser automatically unless NO_BROWSER=1 (portable: xdg-open/open/start)
+    # If the GPUI mini-window already opened, it offers "Abrir panel": do not duplicate.
     if [ "${NO_BROWSER:-0}" = "1" ]; then
         echo -e "${YELLOW}NO_BROWSER=1: no se abre el navegador${NC}"
     elif [ "$LAUNCHER_OPENED" = "1" ]; then
@@ -255,11 +255,11 @@ start_dev() {
         fi
     fi
     
-    # Esperar a que se detengan procesos
+    # Wait for processes to stop
     wait
 }
 
-# Build de producción
+# Production build
 build_prod() {
     echo -e "${YELLOW}Construyendo para producción...${NC}"
     
@@ -282,7 +282,7 @@ build_prod() {
     echo "   cli/dist/"
 }
 
-# Limpiar archivos temporales
+# Clean up temporary files
 clean() {
     echo -e "${YELLOW}Limpiando archivos temporales...${NC}"
     
@@ -308,7 +308,7 @@ run_tests() {
     echo -e "${GREEN}✅ Tests completados${NC}"
 }
 
-# Crear plugin de ejemplo
+# Create an example plugin
 create_example_plugin() {
     echo -e "${YELLOW}Creando plugin de ejemplo...${NC}"
     

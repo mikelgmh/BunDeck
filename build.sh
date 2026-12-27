@@ -7,7 +7,7 @@ set -e
 
 echo "🚀 Building BunDeck for production..."
 
-# Versión única desde package.json (temprano: la usan daemon/CLI/launcher/bundle).
+# Single version source from package.json (early: daemon/CLI/launcher/bundle use it).
 APP_VERSION="${BUNDECK_VERSION:-$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")}"
 echo "📌 App version: $APP_VERSION"
 export BUNDECK_VERSION="$APP_VERSION"
@@ -19,7 +19,7 @@ rm -rf dist/*
 # Create dist directory
 mkdir -p dist
 
-# Build Web first (web usa npm, no bun — convención del repo)
+# Build Web first (web uses npm, not bun — repo convention)
 echo "📦 Building Web..."
 cd web
 npm run build
@@ -53,15 +53,15 @@ bun run build
 mv bundeck-cli ../dist/
 cd ..
 
-# Runtime HID nativo (hid/ junto al daemon): el binario --compile no
-# incrusta `.node` ni resuelve bare specifiers (ver
-# daemon/src/hw-driver/hid-support.ts). Sin esto, la StreamDeck nunca sale
-# en la lista en producción.
+# Native HID runtime (hid/ next to the daemon): the --compile binary does not
+# embed `.node` files nor resolve bare specifiers (see
+# daemon/src/hw-driver/hid-support.ts). Without this, the StreamDeck never shows
+# up in the list in production.
 echo "📦 Colectando runtime HID..."
 node daemon/scripts/collect-hid.mjs --dest dist/hid || echo "⚠️ collect-hid falló (el daemon irá sin hid/, modo degradado)"
 
-# Launcher GPUI (ventana de estado). Requiere Rust; si no está, se omite
-# (el resto de flujos siguen funcionando con la ventana Electrobun).
+# GPUI Launcher (status window). Requires Rust; if unavailable, it is skipped
+# (the other flows keep working with the Electrobun window).
 echo "📦 Building Launcher (Rust)..."
 if command -v cargo &> /dev/null; then
     (cd launcher && cargo build --release)
@@ -73,15 +73,15 @@ else
     echo "⚠️ cargo no encontrado: se omite el launcher (instala Rust o usa bun run dev:launcher)"
 fi
 
-# active.json gestionado (el updater migra instalaciones planas a versions/).
+# managed active.json (the updater migrates flat installs to versions/).
 if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     echo "{\"version\":\"$APP_VERSION\"}" > dist/active.json
 fi
 
-# Espejo versionado: dist/ es una raíz instalable (installer.iss instala
-# versions/<ver>/ + flip atómico de active.json; CI zipea el plano y el
-# updater lo extrae en versions/<ver>/). El espejo sirve para probar el
-# layout fresco en local sin instalador.
+# Versioned mirror: dist/ is an installable root (installer.iss installs
+# versions/<ver>/ + atomic flip of active.json; CI zips the flat layout and the
+# updater extracts it into versions/<ver>/). The mirror is for testing the
+# fresh layout locally without the installer.
 if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     rm -rf "dist/versions/$APP_VERSION"
     mkdir -p "dist/versions/$APP_VERSION"
@@ -97,13 +97,13 @@ if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     echo "📌 Espejo versionado en dist/versions/$APP_VERSION"
 fi
 
-# Bundle gestionado (daemon+cli+launcher+updater+web) para auto-update.
+# Managed bundle (daemon+cli+launcher+updater+web) for auto-update.
 if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
     if [ "$(uname -s)" = "MINGW"* ] || [ "$(uname -s)" = "MSYS"* ] || [ -n "${WINDIR:-}" ]; then
         bash scripts/make-bundle.sh "$APP_VERSION" "windows-x64" || echo "⚠️ no se pudo crear el bundle"
     elif [ "$(uname)" = "Darwin" ]; then
-        # Arch nativo: arm64 (Apple Silicon) vs x64 (Intel). El target se
-        # etiqueta con la arch real; el updater elige por current_target().
+        # Native arch: arm64 (Apple Silicon) vs x64 (Intel). The target is
+        # labelled with the real arch; the updater picks via current_target().
         DARWIN_ARCH="$(uname -m)"
         if [ "$DARWIN_ARCH" = "arm64" ] || [ "$DARWIN_ARCH" = "aarch64" ]; then
             DARWIN_TARGET="darwin-arm64"
@@ -111,8 +111,8 @@ if [ -f dist/bundeck-daemon ] || [ -f dist/bundeck-daemon.exe ]; then
             DARWIN_TARGET="darwin-x64"
         fi
         bash scripts/make-bundle.sh "$APP_VERSION" "$DARWIN_TARGET" || echo "⚠️ no se pudo crear el bundle"
-        # .app + .dmg para instalación por doble clic (best-effort en local;
-        # en CI lo hace el job de release con hdiutil).
+        # .app + .dmg for double-click installation (best-effort locally;
+        # in CI the release job does it with hdiutil).
         if [ -x scripts/make-macos-app.sh ]; then
             bash scripts/make-macos-app.sh "$APP_VERSION" "$DARWIN_TARGET" || echo "⚠️ no se pudo crear el .app/.dmg"
         fi
@@ -123,9 +123,9 @@ fi
 
 echo "📦 Building Installer..."
 ISCC_PATH="/c/Users/Mikel/AppData/Local/Programs/Inno Setup 6/ISCC.exe"
-# version.iss desde APP_VERSION (evita /DAppVersion en CLI, que ISCC bajo
-# Git Bash interpreta como segundo fichero de script). BUNDECK_VERSION
-# ya se exportó arriba para daemon/CLI/launcher.
+# version.iss from APP_VERSION (avoids /DAppVersion on the CLI, which ISCC under
+# Git Bash interprets as a second script file). BUNDECK_VERSION
+# was already exported above for daemon/CLI/launcher.
 echo "#define AppVersion \"$APP_VERSION\"" > version.iss
 if [ -f "$ISCC_PATH" ]; then
     "$ISCC_PATH" installer.iss

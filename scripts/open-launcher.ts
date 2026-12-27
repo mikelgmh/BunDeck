@@ -1,10 +1,10 @@
 /**
- * open-launcher.ts — abre la ventanita de estado GPUI (launcher/) en modo dev.
+ * open-launcher.ts — opens the GPUI status mini-window (launcher/) in dev mode.
  *
- * - Lanza el binario ya compilado (release > debug) en detached y sale con 0.
- * - Nunca rompe el flujo: si no hay binario, dice cómo compilarlo y sale con 0.
- * - No hace nada en CI, con NO_LAUNCHER=1, o en Linux sin display.
- * - Pensado para `bun run dev:launcher:open` dentro de `bun run dev` y dev.sh.
+ * - Launches the already-compiled binary (release > debug) detached and exits 0.
+ * - Never breaks the flow: if there is no binary, it says how to compile it and exits 0.
+ * - Does nothing in CI, with NO_LAUNCHER=1, or on Linux without a display.
+ * - Intended for `bun run dev:launcher:open` inside `bun run dev` and dev.sh.
  */
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -45,8 +45,8 @@ const child = spawn(binary, [], {
   detached: true,
   stdio: "ignore",
   windowsHide: true,
-  // Modo dev: el launcher debe probar Astro (:4321) primero. `bun run dev`
-  // no exporta DEV_MODE al proceso raíz, así que se propaga aquí por defecto.
+  // Dev mode: the launcher must probe Astro (:4321) first. `bun run dev`
+  // does not export DEV_MODE to the root process, so it is propagated here by default.
   env: { ...process.env, DEV_MODE: process.env.DEV_MODE ?? "true" },
 });
 child.unref();

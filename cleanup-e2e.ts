@@ -1,20 +1,20 @@
 /**
- * cleanup-e2e.ts — RESCATE MANUAL tras runs e2e abortados.
+ * cleanup-e2e.ts — MANUAL RESCUE after aborted e2e runs.
  *
- * El flujo normal ya limpia solo: global-setup (pre) y global-teardown
- * (post) ejecutan el barrido compartido de web/tests/e2e/cleanup.ts
- * (sweepTestResidue), y cada spec borra lo suyo (afterAll/afterEach).
- * Este script es solo para cuando un run se aborta a mitad (Ctrl+C,
- * caída del daemon) y el teardown no llegó a correr: barre los mismos
- * residuos contra la DB real de dev (http://localhost:3001, data/db.sqlite):
- * - Perfiles de test: 'E2E Runner' exacto y prefijos 'E2E ' / 'MD-',
- *   con su árbol completo (botones→páginas→perfil).
- * - Páginas sueltas 'E2E Drag Page' en cualquier perfil.
- * - Plugins 'com.ld.*' (fixtures de elgato-shim.spec.ts).
- * Al final restaura la vista a default/default-page-deck e informa.
+ * The normal flow already cleans up on its own: global-setup (pre) and global-teardown
+ * (post) run the shared sweep from web/tests/e2e/cleanup.ts
+ * (sweepTestResidue), and each spec deletes its own residue (afterAll/afterEach).
+ * This script is only for when a run aborts midway (Ctrl+C,
+ * daemon crash) and the teardown never ran: it sweeps the same
+ * residue against the real dev DB (http://localhost:3001, data/db.sqlite):
+ * - Test profiles: exact 'E2E Runner' and prefixes 'E2E ' / 'MD-',
+ *   with their full tree (buttons→pages→profile).
+ * - Stray pages: 'E2E Drag Page' in any profile.
+ * - Plugins 'com.ld.*' (elgato-shim.spec.ts fixtures).
+ * Finally it restores the view to default/default-page-deck and reports.
  *
- * Uso: `bun cleanup-e2e.ts` (raíz) o `bun run test:e2e:cleanup` (raíz/web).
- * Requiere el daemon levantado en :3001. Best-effort: no lanza.
+ * Usage: `bun cleanup-e2e.ts` (root) or `bun run test:e2e:cleanup` (root/web).
+ * Requires the daemon running on :3001. Best-effort: never throws.
  */
 const API = 'http://localhost:3001/api/v1';
 
@@ -51,9 +51,9 @@ async function bestEffortDelete(url: string): Promise<void> {
 
 await waitDaemon();
 
-// 1) Perfiles de test con todo su árbol (la cascada del daemon en
-// deleteProfile ya borra páginas/botones/asignaciones, pero se barre
-// explícito por si el daemon es antiguo).
+// 1) Test profiles with their full tree (the daemon's deleteProfile
+// cascade already removes pages/buttons/assignments, but sweep
+// explicitly in case the daemon is old).
 const profiles = await jsonList(`${API}/profiles`);
 for (const p of profiles ?? []) {
   if (!p?.id || !isTestProfile(p?.name)) continue;
@@ -72,7 +72,7 @@ for (const p of profiles ?? []) {
   console.log('perfil de test eliminado:', p?.name, p.id);
 }
 
-// 2) Páginas sueltas 'E2E Drag Page' en cualquier perfil restante.
+// 2) Stray pages: 'E2E Drag Page' in any remaining profile.
 const remaining = await jsonList(`${API}/profiles`);
 for (const p of remaining ?? []) {
   if (!p?.id) continue;
@@ -90,7 +90,7 @@ for (const p of remaining ?? []) {
   }
 }
 
-// 3) Desinstalar plugins com.ld.* (fixtures del spec elgato-shim).
+// 3) Uninstall com.ld.* plugins (elgato-shim spec fixtures).
 const plugs = await jsonList(`${API}/plugins`);
 for (const pl of plugs ?? []) {
   if (typeof pl?.id === 'string' && pl.id.startsWith('com.ld.')) {
@@ -99,7 +99,7 @@ for (const pl of plugs ?? []) {
   }
 }
 
-// 4) Vista del usuario + estado final.
+// 4) User view + final state.
 await fetch(`${API}/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'current.profile_id', value: 'default' }) });
 await fetch(`${API}/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'current.page_id', value: 'default-page-deck' }) });
 const left = await jsonList(`${API}/profiles`);

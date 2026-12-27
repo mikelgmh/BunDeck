@@ -1,21 +1,21 @@
 <#
-  ensure-firewall-rule.ps1 — Crea (o recrea) la regla estable del firewall
-  para BunDeck sobre el shim `{app}\bundeck-daemon.exe`.
+  ensure-firewall-rule.ps1 — Creates (or recreates) BunDeck's stable firewall rule
+  over the `{app}\bundeck-daemon.exe` shim.
 
-  Por qué existe: Windows Firewall identifica cada regla por ruta+hash del exe.
-  Cada update instala en `versions\<ver>\` (ruta nueva), así que la regla
-  anterior deja de valer y Windows vuelve a preguntar. El shim estable mantiene
-  siempre la misma ruta: esta regla se crea UNA vez y sobrevive a los updates.
+  Why it exists: Windows Firewall identifies each rule by exe path+hash.
+  Each update installs into `versions\<ver>\` (new path), so the previous
+  rule stops applying and Windows prompts again. The stable shim always
+  keeps the same path: this rule is created ONCE and survives updates.
 
-  Uso (PowerShell como Administrador):
+  Usage (PowerShell as Administrator):
     .\scripts\ensure-firewall-rule.ps1
     .\scripts\ensure-firewall-rule.ps1 -ExePath "C:\Users\...\AppData\Local\Programs\BunDeck\bundeck-daemon.exe"
-    .\scripts\ensure-firewall-rule.ps1 -Remove   # solo borra la regla
+    .\scripts\ensure-firewall-rule.ps1 -Remove   # only removes the rule
 
-  Requiere elevación: sin admin, netsh falla. El instalador lo intenta
-  best-effort; la vía recomendada es activar "Red local" en Ajustes →
-  Acceso remoto y pulsar "Permitir en firewall" (que relanza este script
-  elevado) o ejecutarlo a mano una sola vez.
+  Requires elevation: without admin, netsh fails. The installer tries
+  best-effort; the recommended path is enabling "Red local" in Settings →
+  Remote access and clicking "Permitir en firewall" (which relaunches this script
+  elevated) or running it manually once.
 #>
 [CmdletBinding()]
 param(
@@ -54,7 +54,7 @@ if (-not (Test-Path $ExePath)) {
   exit 1
 }
 
-# Debe ser admin para tocar el firewall.
+# Must be admin to touch the firewall.
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
   ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
@@ -62,7 +62,7 @@ if (-not $isAdmin) {
   exit 2
 }
 
-# Limpia reglas previas con el mismo nombre (evita duplicados por reintentos).
+# Clears previous rules with the same name (avoids duplicates on retries).
 & netsh advfirewall firewall delete rule name="$RuleName" | Out-Null
 
 if ($Remove) {
@@ -70,8 +70,8 @@ if ($Remove) {
   exit 0
 }
 
-# Solo perfil privado + puertos de BunDeck (API 3001, frontend 3002, WS 3003).
-# Nunca perfil público: la red local no debe exponerse en wifis abiertas.
+# Private profile only + BunDeck ports (API 3001, frontend 3002, WS 3003).
+# Never the public profile: the local network must not be exposed on open Wi-Fi.
 & netsh advfirewall firewall add rule name="$RuleName" dir=in action=allow program="$ExePath" protocol=TCP localport=3001-3003 profile=private
 if ($LASTEXITCODE -ne 0) {
   Write-Error "netsh falló (código $LASTEXITCODE)."

@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-// Prebuild para Electrobun: asegura que web/dist existe (Astro build)
-// Si no existe, lo compila. En dev ya existe via npm run dev:web (web usa npm).
-// Además sincroniza electrobun.config.ts `app.version` con root package.json
-// (fuente canónica). Electrobun es dev-only/experimental: no forma parte del
-// release canónico (ver AGENTS.md “Releases”).
+// Prebuild for Electrobun: ensures web/dist exists (Astro build)
+// If it does not exist, build it. In dev it already exists via npm run dev:web (web uses npm).
+// It also syncs electrobun.config.ts `app.version` with the root package.json
+// (canonical source). Electrobun is dev-only/experimental: it is not part of the
+// canonical release (see AGENTS.md “Releases”).
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { spawnSync } from 'child_process';
 

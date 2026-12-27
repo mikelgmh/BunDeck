@@ -1,12 +1,12 @@
 #!/bin/bash
-# install-macos.sh — instalación gestionada de BunDeck en macOS (por usuario).
+# install-macos.sh — managed per-user BunDeck installation on macOS.
 #   ~/Applications/BunDeck/versions/<ver>/ + active.json
-#   + enlace en ~/bin o /usr/local/bin si es posible (solo CLI).
+#   + symlink in ~/bin or /usr/local/bin when possible (CLI only).
 set -e
 REPO="mikelgmh/BunDeck"
 ROOT="${BUNDECK_HOME:-$HOME/Applications/BunDeck}"
-# Arch nativo: Apple Silicon (arm64) usa darwin-arm64, Intel usa darwin-x64.
-# Override explícito con BUNDECK_TARGET=darwin-x64|darwin-arm64.
+# Native arch: Apple Silicon (arm64) uses darwin-arm64, Intel uses darwin-x64.
+# Explicit override with BUNDECK_TARGET=darwin-x64|darwin-arm64.
 if [ -n "${BUNDECK_TARGET:-}" ]; then
   TARGET="$BUNDECK_TARGET"
 elif [ "$(uname -m 2>/dev/null)" = "x86_64" ]; then
@@ -30,9 +30,9 @@ sleep 2
 pkill -x bundeck-daemon 2>/dev/null || true
 pkill -x libredeck-daemon 2>/dev/null || true
 pkill -x bundeck-launcher 2>/dev/null || true
-# Migración legacy: instalación plana (exes sueltos en $ROOT sin versions/)
-# → se archiva en versions/<vieja>/ antes del flip. Si no se puede
-# determinar la versión, se deja: el launcher/daemon migran solos al arrancar.
+# Legacy migration: flat install (loose exes in $ROOT without versions/)
+# → archived into versions/<old>/ before the flip. If the version
+# cannot be determined, leave it: launcher/daemon migrate on their own at startup.
 if [ ! -d "$ROOT/versions" ] && [ -f "$ROOT/bundeck-daemon" ]; then
   OLD_VER="$("$ROOT/bundeck-daemon" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
   if [ -n "$OLD_VER" ]; then
@@ -64,14 +64,14 @@ if [ ! -f "$DEST/bundeck-daemon" ] && [ ! -f "$DEST/libredeck-daemon" ]; then
   fi
 fi
 chmod +x "$DEST"/bundeck-* "$DEST"/libredeck-* 2>/dev/null || true
-# Flip ATÓMICO de active.json (tmp + rename): ningún lector ve un fichero a
-# medias si el proceso muere a mitad del flip.
+# ATOMIC flip of active.json (tmp + rename): no reader ever sees a half-
+# written file if the process dies mid-flip.
 echo "{\"version\":\"$VER\"}" > "$ROOT/active.json.tmp"
 mv -f "$ROOT/active.json.tmp" "$ROOT/active.json"
 
-# Verificación post-instalación (fail-loud): el daemon versionado debe
-# reportar EXACTAMENTE la versión instalada. Si no coincide, se aborta con
-# mensaje en vez de declarar éxito silencioso (clase "versión fantasma").
+# Post-install verification (fail-loud): the versioned daemon must
+# report EXACTLY the installed version. On mismatch, abort with an
+# error instead of silently declaring success ("phantom version" class).
 if ! "$DEST/bundeck-daemon" --version 2>/dev/null | grep -qF "$VER"; then
   echo "❌ ERROR: $DEST/bundeck-daemon no reporta la versión $VER" >&2
   echo "   Salida: $("$DEST/bundeck-daemon" --version 2>&1 | head -1)" >&2
@@ -79,11 +79,11 @@ if ! "$DEST/bundeck-daemon" --version 2>/dev/null | grep -qF "$VER"; then
   exit 1
 fi
 
-# Quita cuarentena de los binarios descargados (evita el diálogo de Gatekeeper).
+# Removes quarantine from downloaded binaries (avoids the Gatekeeper dialog).
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-# Gate de versión en arranque (protección universal): el launcher compara
-# active.json con GET /api/v1/version al arrancar y apaga cualquier zombie
-# viejo ocupando 3001/3002/3003 antes de abrir el panel. Verificación manual:
+# Startup version gate (universal protection): the launcher compares
+# active.json with GET /api/v1/version at startup and kills any stale zombie
+# daemon occupying 3001/3002/3003 before opening the panel. Manual check:
 #   curl -s http://127.0.0.1:3001/api/v1/version
 #   lsof -i :3001 -i :3002 -i :3003
 

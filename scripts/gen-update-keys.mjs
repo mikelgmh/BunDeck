@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * gen-update-keys.mjs — genera el par ed25519 para firmar bundles.
+ * gen-update-keys.mjs — generates the ed25519 key pair for signing bundles.
  *
- * Uso: node scripts/gen-update-keys.mjs
- *   - Escribe la pública en launcher/UPDATE_PUBKEY (se commitea).
- *   - Imprime la semilla privada UNA VEZ: guárdala como secret de CI
- *     `BUNDECK_UPDATE_PRIVKEY` (hex 64 chars; el legacy
- *     `LIBREDECK_UPDATE_PRIVKEY` se sigue aceptando 1 release). No la commitees.
+ * Usage: node scripts/gen-update-keys.mjs
+ *   - Writes the public key to launcher/UPDATE_PUBKEY (committed).
+ *   - Prints the private seed ONCE: save it as the CI secret
+ *     `BUNDECK_UPDATE_PRIVKEY` (64 hex chars; the legacy
+ *     `LIBREDECK_UPDATE_PRIVKEY` is still accepted for 1 release). Do not commit it.
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { writeFileSync } from 'node:fs';

@@ -10,7 +10,7 @@ export default {
     exitOnLastWindowClosed: false,
   },
   release: {
-    // Artefactos se publican en GitHub Releases; Updater los descarga desde /latest/download
+    // Artifacts are published to GitHub Releases; the Updater downloads them from /latest/download
     baseUrl: "https://github.com/mikelgmh/BunDeck/releases/latest/download",
   },
   build: {
@@ -31,15 +31,15 @@ export default {
     linux: {
       icon: "assets/bundeck-512.png",
     },
-    // Astro ya genera web/dist; lo copiamos a la view para modo offline
-    // En híbrido la ventana carga http://localhost:3002, pero mantenemos copia por si LAN falla
+    // Astro already generates web/dist; we copy it to the view for offline mode
+    // In hybrid mode the window loads http://localhost:3002, but we keep a copy in case LAN fails
     copy: {
       "web/dist": "views/mainview",
     },
     watch: ["web/dist"],
   },
   scripts: {
-    // Prebuild compila web si no existe dist
+    // Prebuild builds web if dist does not exist
     preBuild: "./scripts/electrobun-prebuild.ts",
   },
 } satisfies ElectrobunConfig;

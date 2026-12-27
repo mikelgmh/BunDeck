@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 /**
- * build-update-manifest.mjs — genera el manifiesto de auto-actualización.
+ * build-update-manifest.mjs — generates the auto-update manifest.
  *
- * Uso (job `release` de CI, tras descargar los bundles de cada OS):
+ * Usage (CI `release` job, after downloading each OS bundle):
  *   node scripts/build-update-manifest.mjs \
  *     --version 1.6.0 \
  *     --assets ./artifacts \
  *     --out ./bundeck-update-manifest.json
  *
- * Busca `bundeck-v<version>-<target>.zip` (+ `.sha256` opcional, si no lo
- * calcula), y emite:
+ * Looks for `bundeck-v<version>-<target>.zip` (+ optional `.sha256`; otherwise it
+ * computes it) and emits:
  *   { version, channel, publishedAt, minUpdaterVersion, notesUrl, assets }
  *
- * Firma: si existe `BUNDECK_UPDATE_PRIVKEY` (o `LIBREDECK_UPDATE_PRIVKEY` deprecated)
- * PEM) firma cada asset sobre el mensaje "<version>|<target>|<sha256>" y
- * añade `signature` + `pubkeyHint` (primeros 8 hex de la pubkey). Si no hay
- * clave, `signature: null` y `signed: false` (solo dev / releases sin firma).
+ * Signing: if `BUNDECK_UPDATE_PRIVKEY` exists (or the deprecated `LIBREDECK_UPDATE_PRIVKEY`)
+ * PEM) it signs each asset over the "<version>|<target>|<sha256>" message and
+ * adds `signature` + `pubkeyHint` (first 8 hex of the pubkey). If there is no
+ * key, `signature: null` and `signed: false` (dev only / unsigned releases).
  *
- * Sin dependencias: solo node:crypto + node:fs.
+ * No dependencies: node:crypto + node:fs only.
  */
 import { createHash, sign as cryptoSign, createPrivateKey } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
@@ -54,7 +54,7 @@ function sha256File(path) {
   return h.digest('hex');
 }
 
-/** Devuelve { signHex(msg) -> sigHex } o null si no hay clave. */
+/** Returns { signHex(msg) -> sigHex } or null when there is no key. */
 function loadSigner() {
   const raw = (process.env.BUNDECK_UPDATE_PRIVKEY || process.env.LIBREDECK_UPDATE_PRIVKEY || '').trim();
   if (!raw) return null;
@@ -63,10 +63,10 @@ function loadSigner() {
     if (raw.includes('BEGIN')) {
       keyObj = createPrivateKey(raw);
     } else {
-      // hex seed de 32 bytes -> PKCS8 der ed25519
+      // 32-byte hex seed -> PKCS8 der ed25519
       const seed = Buffer.from(raw.replace(/^0x/, ''), 'hex');
       if (seed.length !== 32) throw new Error('seed ed25519 debe ser 32 bytes hex');
-      // Prefijo PKCS#8 Ed25519 OneAsymmetricKey
+      // PKCS#8 Ed25519 OneAsymmetricKey prefix
       const prefix = Buffer.from('302e020100300506032b657004220420', 'hex');
       keyObj = createPrivateKey({ key: Buffer.concat([prefix, seed]), format: 'der', type: 'pkcs8' });
     }
@@ -145,5 +145,5 @@ if (isMain) {
   console.log(`Manifiesto ${signedCount > 0 ? 'firmado' : 'SIN FIRMA'}: ${out} (${Object.keys(manifest.assets).join(', ')})`);
 }
 
-// Exportado para tests (bun/node import).
+// Exported for tests (bun/node import).
 export default manifest;

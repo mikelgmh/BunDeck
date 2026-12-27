@@ -1,22 +1,22 @@
 /**
- * scripts/check-syntax-sweep.ts — barrido de sintaxis de todo el código
- * fuente, INCLUIDO el código muerto.
+ * scripts/check-syntax-sweep.ts — syntax sweep of all source code,
+ * INCLUDING dead code.
  *
- * Motivación: `vite build` y los tests solo tocan ficheros alcanzables desde
- * los entries. Un `.vue` sin importar (como pasó con ActionsLibrary.vue: una
- * comilla sin cerrar) rompe `npm run dev` (ruido PARSE_ERROR del optimizer)
- * sin que ningún gate lo vea. Este barrido transpila cada fichero con el
- * transpilador de Bun (sin resolver imports, sin tipos: solo sintaxis) y
- * falla listando los rotos.
+ * Motivation: `vite build` and the tests only touch files reachable from
+ * the entries. An unimported `.vue` file (as happened with ActionsLibrary.vue: an
+ * unclosed quote) breaks `npm run dev` (optimizer PARSE_ERROR noise)
+ * without any gate noticing. This sweep transpiles each file with
+ * Bun's transpiler (no import resolution, no types: syntax only) and
+ * fails listing the broken ones.
  *
- * - `.ts/.mts/.cts` → fichero completo; `.js/.mjs/.cjs` → completo.
- * - `.vue` → bloques `<script>` (el template no se revisa).
+ * - `.ts/.mts/.cts` → whole file; `.js/.mjs/.cjs` → whole file.
+ * - `.vue` → `<script>` blocks (the template is not checked).
  * - `.astro` → frontmatter (`--- ... ---`).
- * - Se omiten `node_modules`, `dist`, `.astro`, `coverage`.
+ * - Skips `node_modules`, `dist`, `.astro`, `coverage`.
  *
- * Uso:
- *   bun scripts/check-syntax-sweep.ts [root...]   (por defecto, la raíz del repo)
- *   bun test scripts/check-syntax-sweep.test.ts   (tests unitarios del extractor)
+ * Usage:
+ *   bun scripts/check-syntax-sweep.ts [root...]   (defaults to the repo root)
+ *   bun test scripts/check-syntax-sweep.test.ts   (unit tests for the extractor)
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname, resolve, isAbsolute } from 'node:path';
@@ -28,7 +28,7 @@ const CHECK_EXTS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.vue'
 const ts = new Bun.Transpiler({ loader: 'ts' });
 const tsx = new Bun.Transpiler({ loader: 'tsx' });
 
-/** true si el fragmento parsea como TS (o TSX, por JSX en SFCs). */
+/** true if the chunk parses as TS (or TSX, for JSX in SFCs). */
 export function parsesChunk(code: string): boolean {
   if (!code.trim()) return true;
   try {
@@ -44,7 +44,7 @@ export function parsesChunk(code: string): boolean {
   }
 }
 
-/** Mensaje del primer error de parseo (para el reporte), o '' si parsea. */
+/** Message of the first parse error (for the report), or '' if it parses. */
 export function parseError(code: string): string {
   if (!code.trim()) return '';
   try {
@@ -61,7 +61,7 @@ export function parseError(code: string): string {
   }
 }
 
-/** Bloques `<script>` de un SFC de Vue (con o sin `lang`). */
+/** `<script>` blocks of a Vue SFC (with or without `lang`). */
 export function extractVueScripts(content: string): string[] {
   const blocks: string[] = [];
   const re = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -74,7 +74,7 @@ export function extractVueScripts(content: string): string[] {
   return blocks;
 }
 
-/** Frontmatter (`--- ... ---`) de un fichero `.astro`. */
+/** Frontmatter (`--- ... ---`) of an `.astro` file. */
 export function extractAstroFrontmatter(content: string): string[] {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
   return m ? [m[1]] : [];
@@ -125,13 +125,13 @@ function main(): number {
   const roots = (args.length ? args : DEFAULT_ROOTS).map((r) =>
     isAbsolute(r) ? r : join(repoRoot, r),
   );
-  // Solo existen algunas raíces según el checkout (p. ej. worktrees parciales).
+  // Only some roots exist depending on the checkout (e.g. partial worktrees).
   const files: string[] = [];
   for (const r of roots) {
     try {
       if (statSync(r).isDirectory()) walk(r, files);
     } catch {
-      /* raíz ausente: se omite */
+      /* missing root: skip */
     }
   }
   const errors: string[] = [];
