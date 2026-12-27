@@ -85,10 +85,12 @@ contexto (`source`/`deviceId`) que ya trae el gesto.
   así que `column = encoderIndex` y `row = 0` (emulación documentada,
   igual que las coordenadas `{0,0}` de teclas), salvo que el contexto
   traiga coordenadas explícitas.
-- **Feedback**: `setFeedback` mapea `title`/`$A0` → título del segmento y
-  `value`/`$A1` (escalar o `{value}`) → valor del segmento (viajan en el
-  snapshot visual y en el evento `elgato.feedback`). El resto de claves
-  se ignora con un log `debug` acotado por llamada.
+- **Feedback**: `setFeedback` mapea `title`/`$A0` y `value`/`$A1`
+  (escalar o `{value}`) al snapshot visual (`feedback.title`/`feedback.value`)
+  y los emite como evento `elgato.feedback`. El pintado del segmento sigue
+  gobernado por la config `feedback` del encoder (`titleTemplate`/`valueVar`
+  sobre vars), así que hoy el feedback del plugin no pinta por sí solo en el
+  segmento. El resto de claves se ignora con un log `debug` acotado por llamada.
 - **Superficie**: si el manifiesto declara `controllers`, disparar una
   acción solo-Encoder como tecla (o una solo-Keypad como encoder) es un
   no-op guardado con `warn` acotado, y la paleta solo la ofrece en su
@@ -100,7 +102,7 @@ contexto (`source`/`deviceId`) que ya trae el gesto.
 
 ### Qué queda fuera de v2 (explícito)
 
-- Layouts declarativos de dial (`setFeedbackLayout`, items `$X1`/`$A0`/`$B1`/`$B2`/`$C1` del runtime Elgato): **no** se implementan; el segmento muestra solo el título/valor mapeados de `setFeedback`, y `setFeedbackLayout`/`setTriggerDescription` se ignoran con log `debug` acotado. Sin motor de layouts en esta fase.
+- Layouts declarativos de dial (`setFeedbackLayout`, items `$X1`/`$A0`/`$B1`/`$B2`/`$C1` del runtime Elgato): **no** se implementan; de `setFeedback` solo se mapea título/valor al snapshot/evento (sin pintado propio en el segmento, ver arriba), y `setFeedbackLayout`/`setTriggerDescription` se ignoran con log `debug` acotado. Sin motor de layouts en esta fase.
 - `swipe` de tira como evento de plugin: no existe en el SDK oficial de plugins (solo a nivel HID), así que no se mapea a ningún handler.
 - Property Inspector HTML: sin WebView; ajustes vía schema generado + `didReceiveSettings` en cada pulso.
 - `switchToProfile` real (navegación entre páginas por nombre Elgato): emulado como no-op avisado.
