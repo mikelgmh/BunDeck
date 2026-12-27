@@ -119,9 +119,9 @@ describe('waiting: renderWaitingPage', () => {
 
   test('muestra el transporte: intento P2P en espera y conexion en aprobado', () => {
     const es = renderWaitingPage('abc123', 'es');
-    // En espera: politica de transporte visible antes de aprobar.
+    // Waiting: visible transport policy before approval.
     expect(es).toContain('se intentará primero una conexión directa P2P');
-    // Aprobado: latido de conexion + boton para entrar sin esperar.
+    // Approved: connection heartbeat + button to enter without waiting.
     expect(es).toContain('wait-connecting');
     expect(es).toContain('Estableciendo conexión segura');
     expect(es).toContain('id="wait-go"');
@@ -240,13 +240,13 @@ describe('waiting: renderTunnelGonePage', () => {
       expect(html).toContain(`data-tunnel-gone="${reason}"`);
       expect(html).toContain('href="/#escanear-qr"');
       expect(html).toContain('Escanear un QR nuevo');
-      // Definitivos: la sesión no va a resucitar → sin poll ni reload.
+      // Definitive ones: the session is not coming back → no poll or reload.
       expect(html).not.toContain('location.reload()');
       expect(html).not.toContain('tunnel-retry-note');
       expect(html).not.toContain('Recargar');
     }
-    // daemon-offline = reintentable: poll con backoff y recarga al volver 200,
-    // con parada ante 401 expired/invalid-token. Nunca expone el token.
+    // daemon-offline = retryable: poll with backoff and reload on 200,
+    // stopping at 401 expired/invalid-token. Never exposes the token.
     const retry = renderTunnelGonePage('daemon-offline', 'es');
     expect(retry).toContain('data-tunnel-gone="daemon-offline"');
     expect(retry).toContain('tunnel-retry-note');

@@ -22,9 +22,9 @@ console.log(
 );
 
 const store = new DeviceStore(config.dataDir);
-// ALERTA DURA de almacenamiento: un fallback efímero (tmpdir/:memory:)
-// invalida TODAS las sesiones en el próximo redespliegue aunque el
-// restore/rebind funcione. Grita en el arranque, no sigue en silencio.
+// HARD STORAGE ALERT: an ephemeral fallback (tmpdir/:memory:)
+// invalidates ALL sessions on the next redeploy even if the
+// restore/rebind works. Shout at startup; do not carry on silently.
 if (store.storageMode !== 'persistent') {
   console.error(
     `[relay][FATAL almacenamiento] DATA_DIR=${config.dataDir} NO es persistente ` +
@@ -56,9 +56,9 @@ const relay = new RelayServer({
   publicHost: config.domain,
   discordClientId: config.discordClientId,
   discordClientSecret: config.discordClientSecret,
-  // Sesiones del túnel en SQLite: sobreviven a reinicios del relay para que
-  // los `/t/<token>/` existentes sigan valiendo al recargar. Best-effort:
-  // si la BD falla, el relay sigue funcionando solo con memoria.
+  // Tunnel sessions in SQLite: they survive relay restarts so that
+  // existing `/t/<token>/` paths stay valid after a reload. Best-effort:
+  // if the DB fails, the relay keeps working on memory alone.
   tunnelPersist: {
     saveSession: (s) => store.saveTunnelSession(s),
     deleteSession: (token) => store.deleteTunnelSession(token),
@@ -70,12 +70,12 @@ const relay = new RelayServer({
 
 const server = relay.listen(config.port, '0.0.0.0');
 
-// Sala de espera del navegador (/ui/<code>): la sirve waiting.ts a través
-// del hook que expone tunnel.ts. Sin esto, /ui/<code> devuelve 404.
-// Fast-path LAN: resuelve los hints publicados por el daemon (`ui-publish`
-// con `lan` SIN código) vía `relay.tunnel.getLanHints` y los pasa a la página
-// para el probe de alcanzabilidad pre-aprobación (best-effort; sin hints
-// todo sigue igual). El invite viaja solo post-aprobación vía `status`.
+// Browser waiting room (/ui/<code>): served by waiting.ts through
+// the hook exposed by tunnel.ts. Without this, /ui/<code> returns 404.
+// LAN fast-path: resolves the hints published by the daemon (`ui-publish`
+// with `lan` WITHOUT a code) via `relay.tunnel.getLanHints` and passes them to the page
+// for the pre-approval reachability probe (best-effort; with no hints
+// everything stays the same). The invite travels only post-approval via `status`.
 setUiPageHandler((urlCode: string, req: Request) => {
   if (wantsJson(req)) return Response.json({ page: 'ui-waiting', urlCode });
   let lan: Parameters<typeof renderWaitingPage>[2];
@@ -95,7 +95,7 @@ console.log(
     ` unknownTokenGrace=${config.unknownTokenGraceMs}ms`,
 );
 
-// Limpieza periódica de códigos expirados (best-effort, no bloquea).
+// Periodic cleanup of expired codes (best-effort, non-blocking).
 const pruneTimer = setInterval(() => {
   pairing.prune();
   relay.pruneTunnel();

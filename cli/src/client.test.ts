@@ -13,7 +13,7 @@ describe('ENDPOINTS', () => {
   test('toda la API usa el prefijo /api/v1 (server.ts solo enruta /api/*)', () => {
     expect(API_PREFIX).toBe('/api/v1');
     for (const [name, path] of Object.entries(ENDPOINTS)) {
-      if (name === 'health' || name === 'config') continue; // servidos directos por server.ts
+      if (name === 'health' || name === 'config') continue; // served directly by server.ts
       expect(path.startsWith('/api/v1')).toBe(true);
     }
   });
@@ -64,7 +64,7 @@ describe('selectPluginInstall', () => {
 
 describe('discoverWsPort', () => {
   test('si el daemon no responde, devuelve el fallback', async () => {
-    // Puerto 1: conexión rechazada al instante -> fallback sin red real.
+    // Port 1: connection refused instantly -> fallback with no real network.
     const port = await discoverWsPort('http://localhost:1', 3999);
     expect(port).toBe(3999);
   });

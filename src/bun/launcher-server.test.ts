@@ -1,6 +1,6 @@
 /**
- * launcher-server.test.ts — mini API solo-localhost para la ventanita GPUI.
- * Rutas __launcher/* con dependencias inyectadas (sin Electrobun real).
+ * launcher-server.test.ts — localhost-only mini API for the GPUI mini-window.
+ * __launcher/* routes with injected dependencies (no real Electrobun).
  */
 import { describe, it, expect } from 'bun:test';
 

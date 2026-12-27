@@ -1,12 +1,12 @@
 /**
- * client.ts — Capa HTTP del CLI contra el daemon (DaemonClient funcional).
+ * client.ts — CLI HTTP layer against the daemon (functional DaemonClient).
  *
- * Contratos del daemon (solo lectura, NO modificar el daemon):
+ * Daemon contracts (read-only, do NOT modify the daemon):
  * - daemon/src/server.ts: GET /health -> { status, timestamp, version, websocket: <wsPort:number> }
  *                         GET /config -> { wsPort, apiPort, frontendPort }
- *                         Solo las rutas /api/* llegan a setupAPIRoutes; el resto cae
- *                         a respuestas estáticas. Por eso TODOS los endpoints de la API
- *                         usan el prefijo /api/v1 (ver ENDPOINTS).
+ *                         Only /api/* routes reach setupAPIRoutes; the rest falls
+ *                         to static responses. That is why EVERY API endpoint
+ *                         uses the /api/v1 prefix (see ENDPOINTS).
  * - daemon/src/api/routes.ts:
  *     GET  /api/v1/plugins                      -> { installed, loaded, detailed }
  *     POST /api/v1/plugins/install { sourceType: 'git'|'marketplace'|'url'|'directory', url?, path?, ref?, checksum?, force?, origin? }
@@ -26,7 +26,7 @@ import {
   DEFAULT_WS_PORT,
 } from './cli-utils';
 
-/** Prefijo obligatorio de la API del daemon (server.ts solo enruta /api/*). */
+/** Mandatory prefix of the daemon API (server.ts only routes /api/*). */
 export const API_PREFIX = '/api/v1';
 
 export const ENDPOINTS = {
@@ -54,7 +54,7 @@ export function resolveWsUrl(port: unknown): string {
   return buildWsUrl(port);
 }
 
-/** GET /config tal cual lo devuelve el daemon ({ wsPort, apiPort, frontendPort }). */
+/** GET /config exactly as the daemon returns it ({ wsPort, apiPort, frontendPort }). */
 export async function fetchDaemonConfig(
   apiBase: string,
 ): Promise<{ wsPort?: number; apiPort?: number; frontendPort?: number }> {
@@ -66,9 +66,9 @@ export async function fetchDaemonConfig(
 }
 
 /**
- * Descubre el puerto WS del daemon: primero GET /config (fuente oficial),
- * si falla cae a GET /health (campo `websocket`), y si el daemon no responde
- * devuelve el fallback (flag --ws-port o DEFAULT_WS_PORT).
+ * Discovers the daemon's WS port: first GET /config (official source),
+ * on failure GET /health (`websocket` field), and if the daemon does not reply
+ * returns the fallback (--ws-port flag or DEFAULT_WS_PORT).
  */
 export async function discoverWsPort(apiBase: string, fallback: unknown): Promise<number> {
   try {
@@ -77,7 +77,7 @@ export async function discoverWsPort(apiBase: string, fallback: unknown): Promis
       return Number(config.wsPort);
     }
   } catch {
-    // Sin /config: intentar con /health
+    // No /config: try /health
   }
   try {
     const response = await fetch(`${apiBase}${ENDPOINTS.health}`);
@@ -86,16 +86,16 @@ export async function discoverWsPort(apiBase: string, fallback: unknown): Promis
       if (parsed.wsPort) return parsed.wsPort;
     }
   } catch {
-    // Daemon no disponible: usar fallback
+    // Daemon unavailable: use the fallback
   }
   return normalizePort(fallback, DEFAULT_WS_PORT);
 }
 
 /**
- * Petición JSON contra la API del daemon.
- * `port` se usa para construir la base http://localhost:<port>.
- * Los errores HTTP (4xx/5xx) se propagan como `API Error: ...`; solo los
- * fallos de conexión se envuelven en el mensaje "Is it running?".
+ * JSON request against the daemon API.
+ * `port` is used to build the http://localhost:<port> base.
+ * HTTP errors (4xx/5xx) propagate as `API Error: ...`; only
+ * connection failures are wrapped in the "Is it running?" message.
  */
 export async function apiRequest(
   endpoint: string,
@@ -121,7 +121,7 @@ export async function apiRequest(
   return await response.json();
 }
 
-/** Health-check puntual: true si GET /health responde 2xx. */
+/** One-shot health check: true if GET /health replies 2xx. */
 export async function isDaemonRunning(port: number, opts?: { log?: LogFn }): Promise<boolean> {
   const log = opts?.log ?? noop;
   try {
@@ -136,7 +136,7 @@ export async function isDaemonRunning(port: number, opts?: { log?: LogFn }): Pro
   }
 }
 
-/** Health-check con reintentos (sustituye los `sleep` fijos). */
+/** Health check with retries (replaces the fixed `sleep`s). */
 export async function waitForHealthy(
   port: number,
   timeoutMs = 30000,
@@ -151,7 +151,7 @@ export async function waitForHealthy(
   }
 }
 
-/** Espera a que el daemon DEJE de responder (útil tras shutdown). */
+/** Waits for the daemon to STOP replying (useful after shutdown). */
 export async function waitForStopped(
   port: number,
   timeoutMs = 15000,
@@ -173,11 +173,11 @@ export type PluginInstallPlan =
   | { kind: 'dir'; path: string };
 
 /**
- * Decide la estrategia de instalación SIN tocar la red (puro, testeable):
- * - URL http(s) a .zip -> POST /api/v1/plugins/install (sourceType marketplace)
- * - URL http(s) a otra cosa -> POST /api/v1/plugins/install (sourceType git)
- * - Fichero local .zip/.plectro -> POST /api/v1/plugins/upload (multipart)
- * - Carpeta local -> POST /api/v1/plugins/install (sourceType directory, path).
+ * Decides the install strategy WITHOUT touching the network (pure, testable):
+ * - http(s) URL to a .zip -> POST /api/v1/plugins/install (sourceType marketplace)
+ * - http(s) URL to something else -> POST /api/v1/plugins/install (sourceType git)
+ * - Local .zip/.plectro file -> POST /api/v1/plugins/upload (multipart)
+ * - Local folder -> POST /api/v1/plugins/install (sourceType directory, path).
  */
 export function selectPluginInstall(target: string): PluginInstallPlan {
   if (/^https?:\/\//i.test(target)) {
@@ -191,7 +191,7 @@ export function selectPluginInstall(target: string): PluginInstallPlan {
   return { kind: 'dir', path: target };
 }
 
-/** POST /api/v1/plugins/install — instala desde URL git o zip remota. */
+/** POST /api/v1/plugins/install — installs from a remote git URL or zip. */
 export async function installPluginFromUrl(
   apiBase: string,
   url: string,
@@ -214,7 +214,7 @@ export async function installPluginFromUrl(
   return data;
 }
 
-/** POST /api/v1/plugins/install — instala desde carpeta local (sourceType directory). */
+/** POST /api/v1/plugins/install — installs from a local folder (sourceType directory). */
 export async function installPluginFromDirectory(
   apiBase: string,
   dirPath: string,
@@ -232,7 +232,7 @@ export async function installPluginFromDirectory(
   return data;
 }
 
-/** POST /api/v1/plugins/upload — sube un .zip/.plectro local (multipart). */
+/** POST /api/v1/plugins/upload — uploads a local .zip/.plectro (multipart). */
 export async function uploadPluginZip(
   apiBase: string,
   zipPath: string,
@@ -258,8 +258,8 @@ export async function uploadPluginZip(
 }
 
 /**
- * Sigue logs en tiempo real por WS (topic 'logs', evento 'log.created').
- * Resuelve con la función de cierre. Rechaza si el WS no abre en timeoutMs.
+ * Follows logs in real time over WS (topic 'logs', event 'log.created').
+ * Resolves with the close function. Rejects if the WS does not open within timeoutMs.
  */
 export function followLogsLive(
   wsPort: number,
@@ -291,8 +291,8 @@ export function followLogsLive(
       try {
         const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
         if (!settled && (msg.type === 'subscribed' || msg.type === 'connected')) {
-          // Esperar al primer log o a confirmación: consideramos vivo al suscribir.
-          // Resolvemos en 'subscribed' para cambiar a modo WS cuanto antes.
+          // Wait for the first log or for confirmation: subscribing counts as alive.
+          // Resolve on 'subscribed' to switch to WS mode as soon as possible.
           if (msg.type === 'subscribed') {
             settled = true;
             clearTimeout(timer);

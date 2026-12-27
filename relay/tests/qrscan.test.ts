@@ -95,7 +95,7 @@ describe('qrscan parser (classifyQrText)', () => {
     expect(classifyQrText('hola mundo').kind).toBe('other');
     expect(classifyQrText('ftp://x.test/f').kind).toBe('other');
     expect(classifyQrText('nota: sin cámara').kind).toBe('other');
-    // classifyQrText no lanza con entradas no-string.
+    // classifyQrText does not throw on non-string inputs.
     expect(classifyQrText(null).kind).toBe('other');
     expect(classifyQrText(undefined).kind).toBe('other');
   });
@@ -115,7 +115,7 @@ describe('landing: sección escáner QR', () => {
     expect(html).toContain('id="qrscan-openurl"');
     expect(html).toContain('BarcodeDetector');
     expect(html).toContain('facingMode');
-    // Fallback auto-hospedado bajo demanda (no incrusta el decoder en la landing).
+    // Self-hosted fallback on demand (does not embed the decoder in the landing page).
     expect(html).toContain('vendor/jsqr-1.4.0.js');
     expect(html).toContain('window.jsQR');
     expect(html).toContain('Cargando detector QR compatible');
@@ -139,16 +139,16 @@ describe('landing: sección escáner QR', () => {
       expect(html).not.toContain('new Function');
       expect(html).not.toContain('onclick=');
       expect(html).not.toContain('onload=');
-      // Auto-ir tras escanear enlaces de acceso (solo https del propio relay).
+      // Auto-go after scanning access links (own-relay https only).
       expect(html).toContain('autoGoUrl');
       expect(html).toContain('location.assign');
-      // Sin regex con barras escapadas en el inline: `\/` colapsaría en el
-      // template y partiría el literal (bug real: navegaba a /%5Ehttps:/).
+      // No regex with escaped slashes in the inline code: `\/` would collapse in the
+      // template and split the literal (real bug: it navigated to /%5Ehttps:/).
       expect(html).not.toContain('https:///');
-      // Sin URLs absolutas en el escáner: funciona tras reverse proxy.
+      // No absolute URLs in the scanner: works behind a reverse proxy.
       expect(html).not.toContain('http://localhost');
       expect(html).not.toContain('127.0.0.1:3');
-      // Etiquetas tipo para el resultado (las usa el clasificador cliente).
+      // Kind tags for the result (used by the client classifier).
       for (const id of ['qrscan-kind', 'qrscan-text', 'qrscan-code', 'qrscan-hint', 'qrscan-copy']) {
         expect(html).toContain(`id="${id}"`);
       }
@@ -157,8 +157,8 @@ describe('landing: sección escáner QR', () => {
 });
 
 /**
- * Extrae una `function name(...) {...}` del JS inline de la landing,
- * contando llaves y saltando strings. Las probadas son puras (sin DOM).
+ * Extracts a `function name(...) {...}` from the landing's inline JS,
+ * counting braces and skipping strings. The tested ones are pure (no DOM).
  */
 function extractInlineFn(html: string, name: string): string {
   const marker = `function ${name}(`;
@@ -199,7 +199,7 @@ interface InlineClassified {
   code?: string;
 }
 
-/** Evalúa el clasificador + auto-ir TAL CUAL viajan en el HTML servido. */
+/** Evaluates the classifier + auto-go EXACTLY as they travel in the served HTML. */
 function loadInlineScanner(html: string): {
   classify: (s: string) => InlineClassified;
   autoGoUrl: (c: unknown) => unknown;

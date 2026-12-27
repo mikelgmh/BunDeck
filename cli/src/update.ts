@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
-// update.ts — Update gestionado del CLI/daemon (standalone).
+// update.ts — Managed update of the CLI/daemon (standalone).
 //
-// Instalaciones gestionadas (launcher con versions/active.json): el dueño
-// del update es el launcher; aquí solo se informa (`--check`) y se guía.
-// Instalaciones standalone (binarios sueltos manuales): descarga verificada
-// (sha256 del manifiesto) a fichero versionado
-// `bundeck-daemon-v<ver><ext>`; `getLatestDaemonExe()` ya elige el más
-// nuevo al arrancar, así que basta reiniciar el daemon para aplicar.
+// Managed installs (launcher with versions/active.json): the owner
+// of the update is the launcher; here it is only reported (`--check`) and guided.
+// Standalone installs (loose manual binaries): verified download
+// (manifest sha256) to a versioned file
+// `bundeck-daemon-v<ver><ext>`; `getLatestDaemonExe()` already picks the
+// newest one at startup, so restarting the daemon is enough to apply it.
 
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ export interface UpdateCheck {
   asset: UpdateAsset;
 }
 
-/** Target del manifiesto para esta plataforma (arch-aware en macOS). */
+/** Manifest target for this platform (arch-aware on macOS). */
 export function currentTarget(): string {
   if (process.platform === 'win32') return 'windows-x64';
   if (process.platform === 'darwin')
@@ -57,7 +57,7 @@ function numParts(s: string): number[] {
     });
 }
 
-/** true si `latest` es más nuevo que `installed`. */
+/** true if `latest` is newer than `installed`. */
 export function isNewer(installed: string, latest: string): boolean {
   const a = numParts(installed);
   const b = numParts(latest);
@@ -71,13 +71,13 @@ export function isNewer(installed: string, latest: string): boolean {
   return false;
 }
 
-/** Directorio de instalación: override o junto al ejecutable. */
+/** Install directory: override, or next to the executable. */
 export function installDir(): string {
   if (process.env.BUNDECK_INSTALL_DIR?.trim()) return process.env.BUNDECK_INSTALL_DIR;
   return dirname(process.execPath);
 }
 
-/** ¿Instalación gestionada por el launcher? */
+/** Managed install by the launcher? */
 export function isManagedInstall(dir?: string): boolean {
   const root = dir ?? installDir();
   return existsSync(join(root, 'active.json')) || existsSync(join(root, 'versions'));
@@ -108,10 +108,10 @@ export async function checkForUpdate(): Promise<UpdateCheck | null> {
 }
 
 /**
- * Descarga el daemon standalone verificado a fichero versionado.
- * Devuelve la ruta final. (El bundle gestionado trae launcher+web-dist;
- * en standalone solo se extrae el daemon: el zip se descarga entero y se
- * saca `bundeck-daemon*` con el lector zip mínimo de abajo.)
+ * Downloads the verified standalone daemon to a versioned file.
+ * Returns the final path. (The managed bundle carries launcher+web-dist;
+ * in standalone only the daemon is extracted: the whole zip is downloaded and
+ * `bundeck-daemon*` is pulled out with the minimal zip reader below.)
  */
 export async function downloadStandaloneDaemon(
   check: UpdateCheck,
@@ -148,7 +148,7 @@ export async function downloadStandaloneDaemon(
     throw new Error(`sha256 no coincide (esperado ${check.asset.sha256}, obtenido ${got})`);
   }
 
-  // Extrae bundeck-daemon* del bundle (zip STORED/DEFLATED, sin cifrado).
+  // Extracts bundeck-daemon* from the bundle (zip STORED/DEFLATED, unencrypted).
   const daemonName = `bundeck-daemon-v${check.latest}${ext}`;
   const dest = join(dir, daemonName);
   extractDaemonFromZip(tmp, dest);
@@ -163,12 +163,12 @@ export async function downloadStandaloneDaemon(
 }
 
 /**
- * Lector zip mínimo: local headers + central directory parse para un
- * único fichero. Soporta STORED (0) y DEFLATED (8). Sin dependencias.
+ * Minimal zip reader: local headers + central-directory parse for a
+ * single file. Supports STORED (0) and DEFLATED (8). No dependencies.
  */
 function extractDaemonFromZip(zipPath: string, dest: string): void {
   const buf: Buffer = readFileSync(zipPath);
-  // Busca End Of Central Directory.
+  // Searches for the End Of Central Directory.
   let eocd = -1;
   for (let i = buf.length - 22; i >= 0 && i >= buf.length - 65558; i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) {
@@ -206,7 +206,7 @@ function extractDaemonFromZip(zipPath: string, dest: string): void {
   throw new Error('el bundle no trae bundeck-daemon');
 }
 
-/** Nombres esperados dentro de dist/ para el bundle de esta plataforma. */
+/** Expected names inside dist/ for this platform's bundle. */
 export function expectedDistFiles(): string[] {
   const ext = process.platform === 'win32' ? '.exe' : '';
   return [

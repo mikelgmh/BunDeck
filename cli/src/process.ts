@@ -1,9 +1,9 @@
 /**
- * process.ts — Gestión del proceso del daemon (spawn, pidfile, kill).
+ * process.ts — Daemon process management (spawn, pidfile, kill).
  *
- * El CLI es cliente HTTP del daemon + herramienta de gestión de su proceso:
- * este módulo concentra todo lo que toca el SO (ficheros, PIDs, spawns) para
- * que cli.ts solo defina comandos.
+ * The CLI is an HTTP client of the daemon + a tool to manage its process:
+ * this module concentrates everything that touches the OS (files, PIDs, spawns) so
+ * that cli.ts only defines commands.
  */
 
 import { spawn as bunSpawn, type SpawnOptions } from 'bun';
@@ -15,7 +15,7 @@ import type { LogFn } from './client';
 
 const noop: LogFn = () => {};
 
-/** Ejecuta un comando heredando stdio y devuelve su exit code. */
+/** Runs a command inheriting stdio and returns its exit code. */
 export async function runCommand(
   command: string,
   args: string[] = [],
@@ -32,8 +32,8 @@ export async function runCommand(
 }
 
 /**
- * Localiza el exe del daemon con la versión más alta junto al CLI compilado.
- * `searchDir` solo existe para testear (por defecto: dirname(process.execPath)).
+ * Locates the daemon exe with the highest version next to the compiled CLI.
+ * `searchDir` exists only for testing (default: dirname(process.execPath)).
  */
 export async function getLatestDaemonExe(searchDir?: string): Promise<string | null> {
   const path = await import('path');
@@ -76,11 +76,11 @@ export function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Mata por PID de forma dirigida (sin /IM a ciegas en Windows). */
+/** Kills by PID, targeted (no blind /IM on Windows). */
 export async function killByPid(pid: number): Promise<boolean> {
   try {
     if (process.platform === 'win32') {
-      // Primero intento graceful, luego forzado solo sobre ese PID.
+      // First a graceful attempt, then forced, on that PID only.
       let code = await runCommand('taskkill', ['/PID', String(pid)]);
       if (code !== 0 || isPidAlive(pid)) {
         await new Promise((r) => setTimeout(r, 1000));
@@ -120,8 +120,8 @@ export interface DetachedResult {
 }
 
 /**
- * Arranca el daemon desacoplado (detached multiplataforma, sin `cmd /c start /B`
- * huérfano): stdio a data/logs/daemon.log + pidfile en data/daemon.pid.
+ * Starts the daemon decoupled (cross-platform detached, no orphan `cmd /c start /B`
+ * husk): stdio to data/logs/daemon.log + pidfile at data/daemon.pid.
  */
 export async function spawnDetached(
   daemonExe: string,
@@ -143,7 +143,7 @@ export async function spawnDetached(
     windowsHide: true,
   });
   child.unref();
-  // El hijo hereda su propio fd; cerramos el nuestro.
+  // The child inherits its own fd; close ours.
   try {
     closeSync(logFd);
   } catch {
@@ -158,8 +158,8 @@ export async function spawnDetached(
 }
 
 /**
- * Arranca el daemon en primer plano: proceso atado a la terminal, stdio
- * heredado, Ctrl+C limpio. Resuelve con el exit code del daemon.
+ * Starts the daemon in the foreground: process bound to the terminal, inherited
+ * stdio, clean Ctrl+C. Resolves with the daemon's exit code.
  */
 export async function runForeground(
   daemonExe: string,

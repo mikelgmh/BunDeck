@@ -88,7 +88,7 @@ function connect(port: number, token: string): Promise<WebSocket> {
       try {
         (ws as any)._buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     ws.addEventListener('open', () => resolve(ws), { once: true });
@@ -197,14 +197,14 @@ describe('device-auth (per-device tokens)', () => {
     expect(res.status).toBe(200);
     const { deviceToken } = (await res.json()) as { deviceToken: string };
     expect(deviceToken).toMatch(/^[0-9a-f]{64}$/);
-    // Persistencia atómica en dataDir (solo hashes, jamás el token plano).
+    // Atomic persistence in dataDir (hashes only, never the plain token).
     const file = join(dir, 'device-tokens.json');
     expect(existsSync(file)).toBe(true);
     const raw = readFileSync(file, 'utf8');
     expect(raw).not.toContain(deviceToken);
     const doc = JSON.parse(raw) as { tokens: Record<string, any> };
     expect(doc.tokens[hashDeviceToken(deviceToken)]).toMatchObject({ deviceId: 'dev-persist' });
-    // Segundo relay con el mismo dataDir acepta el token (supervivencia a reinicio).
+    // A second relay with the same dataDir accepts the token (survival across a restart).
     relay.stop();
     servers.splice(servers.indexOf(relay), 1);
     const store2 = new DeviceStore(dir);
@@ -236,7 +236,7 @@ describe('device-auth (per-device tokens)', () => {
     const bad = await fetch(`${probe}?token=token-malo`);
     expect(bad.status).toBe(401);
     expect(await bad.json()).toEqual({ error: 'invalid-token' });
-    // Y el upgrade WS se rechaza en ambos casos; con master abre.
+    // And the WS upgrade is rejected in both cases; with the master it opens.
     expect(await tryOpen(`ws://127.0.0.1:${relay.port}/`)).not.toBe('open');
     expect(await tryOpen(`ws://127.0.0.1:${relay.port}/?token=token-malo`)).not.toBe('open');
     expect(await tryOpen(`ws://127.0.0.1:${relay.port}/?token=${MASTER}`)).toBe('open');
@@ -299,7 +299,7 @@ describe('device-auth (per-device tokens)', () => {
     const { deviceToken: fresh } = (await rot.json()) as { deviceToken: string };
     expect(fresh).toMatch(/^[0-9a-f]{64}$/);
     expect(fresh).not.toBe(old);
-    // En gracia: ambos abren.
+    // Within grace: both open.
     expect(await tryOpen(`ws://127.0.0.1:${relay.port}/?token=${old}`)).toBe('open');
     expect(await tryOpen(`ws://127.0.0.1:${relay.port}/?token=${fresh}`)).toBe('open');
     await new Promise((r) => setTimeout(r, 450));
@@ -309,12 +309,12 @@ describe('device-auth (per-device tokens)', () => {
 
   test('tunnel-register: master legacy aceptado; device exige firma ed25519', async () => {
     const { relay } = startRelay();
-    // Master: legacy sin firma.
+    // Master: unsigned legacy.
     const m = await connect(relay.port, MASTER);
     m.send(JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId: 'daemon-legacy' }));
     expect(await nextOf(m, (x) => x.kind === 'tunnel-registered')).toMatchObject({ deviceId: 'daemon-legacy' });
 
-    // Device: claim + conexión ligada.
+    // Device: claim + bound connection.
     const k = edKeys();
     const deviceId = 'daemon-signed';
     const { deviceToken } = (await (await claim(relay.port, { deviceId, pubKey: k.pubB64 })).json()) as {
@@ -323,7 +323,7 @@ describe('device-auth (per-device tokens)', () => {
     const ws = await connect(relay.port, deviceToken);
     await nextOf(ws, (x) => x.type === 'connected');
 
-    // Sin firma -> bad-register y bloqueo de kind: posteriores.
+    // No signature -> bad-register and kind: blocking afterwards.
     ws.send(JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId }));
     expect(await nextOf(ws, (x) => x.kind === 'error')).toMatchObject({ error: 'bad-register' });
     (ws as any)._buf.length = 0;
@@ -331,25 +331,25 @@ describe('device-auth (per-device tokens)', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect((ws as any)._buf as any[]).toHaveLength(0);
 
-    // deviceId ajeno -> bad-register.
+    // Someone else's deviceId -> bad-register.
     ws.send(JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId: 'otro', ts: Date.now(), sig: 'ab'.repeat(64) }));
     expect(await nextOf(ws, (x) => x.kind === 'error')).toMatchObject({ error: 'bad-register' });
 
-    // ts rancio -> bad-register.
+    // stale ts -> bad-register.
     const staleTs = Date.now() - 10 * 60_000;
     ws.send(
       JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId, ts: staleTs, sig: signRegister(deviceId, staleTs, k.sec) }),
     );
     expect(await nextOf(ws, (x) => x.kind === 'error')).toMatchObject({ error: 'bad-register' });
 
-    // Firma manipulada -> bad-register.
+    // Tampered signature -> bad-register.
     const ts = Date.now();
     const good = signRegister(deviceId, ts, k.sec);
     const tampered = good.slice(0, -1) + (good.endsWith('0') ? '1' : '0');
     ws.send(JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId, ts, sig: tampered }));
     expect(await nextOf(ws, (x) => x.kind === 'error')).toMatchObject({ error: 'bad-register' });
 
-    // Válido -> tunnel-registered y el bloqueo se levanta (ui-publish funciona).
+    // Valid -> tunnel-registered and the block lifts (ui-publish works).
     const ts2 = Date.now();
     ws.send(JSON.stringify({ v: 1, kind: 'tunnel-register', deviceId, ts: ts2, sig: signRegister(deviceId, ts2, k.sec) }));
     expect(await nextOf(ws, (x) => x.kind === 'tunnel-registered')).toMatchObject({ deviceId });
@@ -400,26 +400,26 @@ describe('device-auth (per-device tokens)', () => {
     const msg = new Uint8Array(Buffer.from(`${deviceId}|${now}`, 'utf8'));
     const sigHex = Buffer.from(nacl.sign.detached(msg, kp.secretKey)).toString('hex');
     expect(verifyDeviceRegisterSignature({ deviceId, ts: now, sigHex, pubKeyB64: pubB64, now })).toBe(true);
-    // Mensaje manipulado.
+    // Tampered message.
     expect(
       verifyDeviceRegisterSignature({ deviceId: 'dev-otro', ts: now, sigHex, pubKeyB64: pubB64, now }),
     ).toBe(false);
-    // Firma manipulada.
+    // Tampered signature.
     const badSig = sigHex.slice(0, -1) + (sigHex.endsWith('0') ? '1' : '0');
     expect(verifyDeviceRegisterSignature({ deviceId, ts: now, sigHex: badSig, pubKeyB64: pubB64, now })).toBe(false);
-    // ts fuera de ±5 min.
+    // ts outside ±5 min.
     expect(
       verifyDeviceRegisterSignature({ deviceId, ts: now - 6 * 60_000, sigHex, pubKeyB64: pubB64, now }),
     ).toBe(false);
     expect(
       verifyDeviceRegisterSignature({ deviceId, ts: now + 6 * 60_000, sigHex, pubKeyB64: pubB64, now }),
     ).toBe(false);
-    // Dentro del margen vale.
+    // Within the margin it is valid.
     const tsOk = now - 4 * 60_000;
     const msgOk = new Uint8Array(Buffer.from(`${deviceId}|${tsOk}`, 'utf8'));
     const sigOk = Buffer.from(nacl.sign.detached(msgOk, kp.secretKey)).toString('hex');
     expect(verifyDeviceRegisterSignature({ deviceId, ts: tsOk, sigHex: sigOk, pubKeyB64: pubB64, now })).toBe(true);
-    // PubKey ajena falla.
+    // Someone else's pubkey fails.
     const other = nacl.sign.keyPair();
     expect(
       verifyDeviceRegisterSignature({
@@ -432,7 +432,7 @@ describe('device-auth (per-device tokens)', () => {
     ).toBe(false);
   });
 
-  // Ítem 225 (b5): higiene de device-tokens.json.
+  // Item 225 (b5): device-tokens.json hygiene.
   test('load() elimina tmp huérfanos y conserva los tokens válidos', () => {
     const dir = mkdtempSync(join(tmpdir(), 'relay-dtauth-tmp-'));
     const s1 = new DeviceAuthStore(dir);
@@ -460,10 +460,10 @@ describe('device-auth (per-device tokens)', () => {
 
     t += 1000;
     expect(store.verify(token)).not.toBeNull();
-    expect(readLastSeen()).toBe(t0); // throttled: el fichero no se reescribió
+    expect(readLastSeen()).toBe(t0); // throttled: the file was not rewritten
 
     t += 61_000;
     expect(store.verify(token)).not.toBeNull();
-    expect(readLastSeen()).toBe(t); // tras la ventana sí persiste
+    expect(readLastSeen()).toBe(t); // after the window it does persist
   });
 });

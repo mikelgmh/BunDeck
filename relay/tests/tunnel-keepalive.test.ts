@@ -112,7 +112,7 @@ describe('tunnel keepalive daemon↔relay', () => {
     await new Promise((r) => setTimeout(r, 10));
     d.buf.length = 0;
     d.send({ v: 1, kind: 'tunnel-pong', ts: Date.now() });
-    // Sin respuesta del relay, pero el registro se refresca.
+    // No reply from the relay, but the record is refreshed.
     await new Promise((r) => setTimeout(r, 100));
     expect(relay.tunnel.lastDeviceSeen('daemon-ka-2')).toBeGreaterThanOrEqual(before);
     expect(d.buf.some((m) => m?.kind === 'error')).toBe(false);
@@ -127,14 +127,14 @@ describe('tunnel keepalive daemon↔relay', () => {
     d.send({ v: 1, kind: 'ui-publish', urlCode: 'keepalive-code-1', exp });
     await d.next((m) => m.kind === 'ui-published');
 
-    // Idle + keepalive + barrido periódico: el registro sigue vivo.
+    // Idle + keepalive + periodic sweep: the record stays alive.
     d.send({ v: 1, kind: 'tunnel-ping', ts: Date.now() });
     await d.next((m) => m.kind === 'tunnel-pong');
     relay.pruneTunnel();
     relay.pruneTunnel();
 
     expect(relay.tunnel.lastDeviceSeen('daemon-ka-3')).toBeGreaterThan(0);
-    // El ping posterior sigue respondido: el socket no se purgó.
+    // The later ping is still answered: the socket was not purged.
     d.buf.length = 0;
     d.send({ v: 1, kind: 'tunnel-ping', ts: Date.now() });
     const pong2 = await d.next((m) => m.kind === 'tunnel-pong');

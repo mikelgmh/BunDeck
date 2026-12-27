@@ -17,7 +17,7 @@ function startRelay(opts: { rateLimitPerMin?: number; uiRequestTimeoutMs?: numbe
   const store = new DeviceStore(dir);
   stores.push(store);
   const relay = new RelayServer({ token: TOKEN, store, pairing: new PairingStore(), ...opts });
-  relay.listen(0, '127.0.0.1'); // puerto efímero
+  relay.listen(0, '127.0.0.1'); // ephemeral port
   servers.push(relay);
   return relay;
 }
@@ -36,7 +36,7 @@ afterEach(async () => {
   await new Promise((r) => setTimeout(r, 25));
 });
 
-/** Daemon falso: habla `kind:*` y permite auto-responder http/ws. */
+/** Fake daemon: speaks `kind:*` and allows auto-replying to http/ws. */
 class FakeDaemon {
   ws!: WebSocket;
   buf: any[] = [];
@@ -60,7 +60,7 @@ class FakeDaemon {
           this.wsHandler(m);
         }
       } catch {
-        /* el test decide */
+        /* the test decides */
       }
     });
     await new Promise<void>((resolve, reject) => {
@@ -185,7 +185,7 @@ describe('túnel inverso', () => {
     d.clear();
 
     const page = await fetch(`${base}/ui/${CODE}`, { headers: { 'user-agent': 'TestBrowser/1.0' } });
-    expect(page.status).toBe(404); // sin waiting.ts: hueco documentado
+    expect(page.status).toBe(404); // no waiting.ts: documented gap
     expect(await page.json()).toEqual({ error: 'ui-page-missing' });
 
     const req = await d.next((m) => m.kind === 'ui-request');
@@ -194,7 +194,7 @@ describe('túnel inverso', () => {
     expect(req.ua).toBe('TestBrowser/1.0');
     expect(typeof req.ip).toBe('string');
 
-    // Segunda visita: no reenvía.
+    // Second visit: does not forward again.
     d.clear();
     await fetch(`${base}/ui/${CODE}`);
     await new Promise((r) => setTimeout(r, 200));
@@ -225,7 +225,7 @@ describe('túnel inverso', () => {
 
     d.send({ v: 1, kind: 'ui-decision', reqId: req.reqId, allow: true });
     await d.next((m) => m.kind === 'ui-decision-ack');
-    // Aprobado pero aún sin bind: sigue pending.
+    // Approved but not yet bound: stays pending.
     expect(await statusOf(base, CODE)).toEqual({ status: 'pending' });
 
     d.send({ v: 1, kind: 'ui-bind', urlCode: CODE, sessionToken: TOK, exp: Date.now() + 600_000 });
@@ -233,7 +233,7 @@ describe('túnel inverso', () => {
     expect(bound.urlCode).toBe(CODE);
 
     expect(await statusOf(base, CODE)).toEqual({ status: 'approved', sessionToken: TOK });
-    // Segundo poll: approved pero sin token.
+    // Second poll: approved but no token.
     expect(await statusOf(base, CODE)).toEqual({ status: 'approved' });
   });
 
@@ -323,10 +323,10 @@ describe('túnel inverso', () => {
     const html = await res.text();
     expect(html).toContain(`<head><base href="/t/${TOK}/">`);
     expect(html).toContain('<title>t</title>');
-    // Assets absolutos reescritos al prefijo del túnel para que carguen en el móvil.
+    // Absolute assets rewritten to the tunnel prefix so they load on the phone.
     expect(html).toContain(`href="/t/${TOK}/_astro/index.css"`);
     expect(html).toContain(`src="/t/${TOK}/favicon.svg"`);
-    // Las rutas /ui/… del relay no se tocan.
+    // The relay's /ui/… routes are not touched.
     expect(html).toContain('href="/ui/abc"');
   });
 
@@ -427,7 +427,7 @@ describe('túnel inverso', () => {
     const relay = startRelay({ httpTimeoutMs: 200 });
     const base = `http://127.0.0.1:${relay.port}`;
     const d = await registeredDaemon(relay.port);
-    // Sin httpHandler: el daemon nunca responde.
+    // No httpHandler: the daemon never replies.
     await publishedCode(d);
     await fetch(`${base}/ui/${CODE}`);
     const req = await d.next((m) => m.kind === 'ui-request');
@@ -468,8 +468,8 @@ describe('túnel inverso', () => {
 
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
-    // La publicación/binding caen (poll → expired) pero la sesión persiste:
-    // sin daemon responde 502 daemon-offline, nunca 401 invalid-token.
+    // The publication/binding drop (poll → expired) but the session persists:
+    // with no daemon it replies 502 daemon-offline, never 401 invalid-token.
     expect(await statusOf(base, CODE)).toEqual({ status: 'expired' });
     const res = await fetch(`${base}/t/${TOK}/p`);
     expect(res.status).toBe(502);
@@ -485,7 +485,7 @@ describe('túnel inverso', () => {
     const page = await fetch(`${base}/ui/${CODE}`);
     expect(page.status).toBe(200);
     expect(await page.text()).toContain(`espera ${CODE}`);
-    // La visita también disparó ui-request aunque haya handler.
+    // The visit also triggered ui-request even with a handler present.
     const req = await d.next((m) => m.kind === 'ui-request');
     expect(req.urlCode).toBe(CODE);
   });
@@ -502,7 +502,7 @@ describe('túnel inverso', () => {
     expect(ack.urlCode).toBe(CODE);
     expect(await statusOf(base, CODE)).toEqual({ status: 'expired' });
 
-    // Código desconocido → error sin romper nada.
+    // Unknown code → error without breaking anything.
     d.send({ v: 1, kind: 'ui-unpublish', urlCode: 'no-existe-12345' });
     const err = await d.next((m) => m.kind === 'error');
     expect(err.error).toBe('unknown-code');
@@ -525,7 +525,7 @@ describe('túnel inverso', () => {
     };
     const d = await registeredDaemon(relay.port);
     echo(d);
-    // Sesión anunciada solo con rebind (sin publicar código antes).
+    // Session announced by rebind only (no code published first).
     d.send({ v: 1, kind: 'ui-rebind', sessionToken: TOK, exp: Date.now() + 600_000 });
     const ack = await d.next((m) => m.kind === 'ui-rebound');
     expect(ack.sessionToken).toBe(TOK);
@@ -534,8 +534,8 @@ describe('túnel inverso', () => {
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe('ok-rebind');
 
-    // Cae el daemon: la sesión se conserva y sin daemon responde 502.
-    // Al reconectar (con rebind) el tráfico vuelve a fluir.
+    // Daemon goes down: the session is kept and, daemonless, replies 502.
+    // On reconnect (with rebind) traffic flows again.
     d.ws.close();
     await new Promise((r) => setTimeout(r, 200));
     expect((await fetch(`${base}/t/${TOK}/p`)).status).toBe(502);
@@ -549,8 +549,8 @@ describe('túnel inverso', () => {
     expect(await ok2.text()).toBe('ok-rebind');
   });
 
-  // Ítem 225 (M2): cota de 32 sesiones por dispositivo; al excederla se
-  // expulsa la más antigua (memoria + SQLite vía drop*).
+  // Item 225 (M2): cap of 32 sessions per device; exceeding it
+  // evicts the oldest (memory + SQLite via drop*).
   test('cota M2: 33 binds exp=0 del mismo device → la más vieja 401 y total 32', async () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
@@ -590,7 +590,7 @@ describe('túnel inverso', () => {
     expect((await d.next((m) => m.kind === 'error')).error).toBe('expired');
     d.send({ v: 1, kind: 'ui-rebind', sessionToken: TOK, exp: Date.now() + 30 * 24 * 3600 * 1000 });
     expect((await d.next((m) => m.kind === 'error')).error).toBe('bad-exp');
-    // Socket sin registrar: el relay no sabe de qué device es.
+    // Unregistered socket: the relay does not know which device it is.
     const raw = await new FakeDaemon().connect(relay.port);
     raw.send({ v: 1, kind: 'ui-rebind', sessionToken: TOK, exp: Date.now() + 600_000 });
     expect((await raw.next((m) => m.kind === 'error')).error).toBe('not-registered');
@@ -622,8 +622,8 @@ describe('túnel inverso', () => {
     await d.next((m) => m.kind === 'ui-bound');
     expect(store.listTunnelSessions().some((s) => s.token === TOK)).toBe(true);
 
-    // Reinicio del relay (misma BD): la sesión sigue en disco y el proxy
-    // responde 502 daemon-offline (no 401) hasta que el daemon reconecte.
+    // Relay restart (same DB): the session is still on disk and the proxy
+    // replies 502 daemon-offline (not 401) until the daemon reconnects.
     relay.stop();
     servers.splice(servers.indexOf(relay), 1);
     const relay2 = mk();
@@ -632,7 +632,7 @@ describe('túnel inverso', () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'daemon-offline' });
 
-    // El daemon reconecta y re-anuncia: vuelve a servir sin QR nuevo.
+    // The daemon reconnects and re-announces: it serves again with no fresh QR.
     const d2 = await registeredDaemon(relay2.port, 'daemon-1');
     d2.httpHandler = (m) => {
       d2.send({
@@ -660,7 +660,7 @@ describe('túnel inverso', () => {
     const body = await html.text();
     expect(body).toContain('data-tunnel-gone="invalid-token"');
     expect(body).not.toContain('zzz-no-existe');
-    // XHR/API sigue recibiendo JSON.
+    // XHR/API keeps receiving JSON.
     const api = await fetch(`${base}/t/zzz-no-existe/api/v1/profiles`, { headers: { accept: 'application/json' } });
     expect(api.status).toBe(401);
     expect(await api.json()).toEqual({ error: 'invalid-token' });
@@ -678,13 +678,13 @@ describe('túnel inverso', () => {
     expect(state.bind(CODE, TOK, 0)).toBe('ok');
     expect(state.status(CODE)).toEqual({ status: 'approved', sessionToken: TOK });
 
-    now = 30 * 3600 * 1000; // 30 h después (más que el TTL máximo normal de 24 h + margen)
+    now = 30 * 3600 * 1000; // 30 h later (more than the normal 24 h max TTL + margin)
     state.prune();
     expect(state.status(CODE)).toEqual({ status: 'approved' });
     state.expireSession(TOK);
     expect(state.sessions.has(TOK)).toBe(true);
 
-    // Una sesión con exp numérico pasado sí se poda.
+    // A session with a past numeric exp is pruned indeed.
     const TOK2 = 'cd'.repeat(32);
     state.sessions.set(TOK2, { deviceId: 'daemon-exp0', exp: 2000, urlCode: '' });
     state.prune();

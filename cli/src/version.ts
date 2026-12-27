@@ -1,8 +1,8 @@
-// Fuente única de versión: root package.json (canónica).
-// En binario compilado la versión se HORNEA con --define en el build
-// (ver cli/scripts/build.mjs): `bun build --compile` no propaga el env
-// del build al binario. En dev se lee en vivo. BUNDECK_VERSION en
-// runtime la sobrescribe en ambos casos.
+// Single source of version: root package.json (canonical).
+// In a compiled binary the version is BAKED with --define at build time
+// (see cli/scripts/build.mjs): `bun build --compile` does not propagate the build
+// env into the binary. In dev it is read live. BUNDECK_VERSION at
+// runtime overrides it in both cases.
 import rootPkg from "../../package.json";
 
 export function getVersion(): string {

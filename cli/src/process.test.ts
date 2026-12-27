@@ -30,7 +30,7 @@ describe('pidfile', () => {
       expect(await readPidFile(pidFile)).toBeNull();
       await removePidFile(pidFile);
       expect(await readPidFile(pidFile)).toBeNull();
-      // remove idempotente
+      // idempotent remove
       await removePidFile(pidFile);
     } finally {
       rmSync(dir, { recursive: true, force: true });

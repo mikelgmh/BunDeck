@@ -7,14 +7,14 @@ import { PairingStore } from '../src/pairing';
 import { RelayServer } from '../src/relay';
 
 /**
- * Ventana de gracia post-redespliegue (fix "Sesión no válida al recargar
- * tras redesplegar el relay"):
- * - Token/sid desconocido recién arrancado → 502 daemon-offline +
- *   Retry-After (reintentable: el daemon aún no re-anunció con ui-rebind).
- * - Pasada la gracia → 401 invalid-token definitivo (pedir QR nuevo).
- * - Caducado (expired) sigue 401 definitivo incluso en gracia.
- * - /health expone {storage, graceActive} para verificar el despliegue.
- * - DeviceStore grita su modo (persistent vs fallback efímero).
+ * Post-redeploy grace window (fix "Invalid session on reload
+ * after redeploying the relay"):
+ * - Unknown token/sid just after boot → 502 daemon-offline +
+ *   Retry-After (retryable: the daemon has not re-announced with ui-rebind yet).
+ * - After the grace → definitive 401 invalid-token (ask for a fresh QR).
+ * - Expired still gets a definitive 401 even within grace.
+ * - /health exposes {storage, graceActive} to verify the deployment.
+ * - DeviceStore shouts its mode (persistent vs ephemeral fallback).
  */
 
 const TOKEN = 'test-relay-token';
@@ -23,7 +23,7 @@ const stores: DeviceStore[] = [];
 const sockets: WebSocket[] = [];
 
 const TOK = 'ab'.repeat(32); // 64 hex
-const SID = 'cd'.repeat(16); // 32 hex (>= 16, sid público)
+const SID = 'cd'.repeat(16); // 32 hex (>= 16, public sid)
 
 function startGraceRelay(opts: { graceMs?: number; now?: () => number } = {}): { relay: RelayServer; base: string } {
   const dir = mkdtempSync(join(tmpdir(), 'relay-grace-test-'));
@@ -135,7 +135,7 @@ describe('ventana de gracia post-arranque (unknown token)', () => {
     expect(res.headers.get('retry-after')).toBeTruthy();
     const html = await res.text();
     expect(html).toContain('data-tunnel-gone="daemon-offline"');
-    // Auto-reintento con backoff + parada en 401 definitivo.
+    // Auto-retry with backoff + stop on definitive 401.
     expect(html).toContain('tunnel-retry-note');
     expect(html).not.toContain(TOK);
   });
@@ -143,7 +143,7 @@ describe('ventana de gracia post-arranque (unknown token)', () => {
   test('/t/<token> desconocido PASADA la gracia → 401 invalid-token (pedir QR nuevo)', async () => {
     let nowMs = 1_000_000;
     const { base } = startGraceRelay({ graceMs: 60_000, now: () => nowMs });
-    nowMs += 300_000; // 5 min después: fuera de gracia
+    nowMs += 300_000; // 5 min later: out of grace
     const res = await fetch(`${base}/t/${TOK}/api/v1/profiles`, { headers: { accept: 'application/json' } });
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: 'invalid-token' });
@@ -176,16 +176,16 @@ describe('ventana de gracia post-arranque (unknown token)', () => {
     const d = await registeredDaemon(relay.port);
     d.send({ v: 1, kind: 'ui-rebind', sessionToken: TOK, exp: nowMs + 500 });
     await d.next((m) => m.kind === 'ui-rebound');
-    nowMs += 60_000; // sesión vencida (pero aún dentro de la gracia de arranque)
+    nowMs += 60_000; // expired session (but still within the startup grace)
     const res = await fetch(`${base}/t/${TOK}/p`, { headers: { accept: 'application/json' } });
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: 'expired' });
   });
 
   test('e2e recarga en ventana de reconexión: 502 → rebind del daemon → 200 sin QR nuevo', async () => {
-    // Simula redespliegue con base vacía: el relay arranca sin la sesión,
-    // el navegador recarga (502 + Retry-After + poll), el daemon reconecta
-    // y re-anuncia con ui-rebind, y el siguiente poll ya da 200.
+    // Simulates a redeploy with an empty database: the relay boots with no session,
+    // the browser reloads (502 + Retry-After + poll), the daemon reconnects
+    // and re-announces with ui-rebind, and the next poll already gives 200.
     const { base, relay } = startGraceRelay({ graceMs: 120_000 });
     const gone = await fetch(`${base}/t/${TOK}/`, { headers: { accept: 'text/html' } });
     expect(gone.status).toBe(502);
@@ -220,7 +220,7 @@ describe('ventana de gracia post-arranque (unknown token)', () => {
     srv.onTunnelBridgeOpen(ws, { id: 'ws-g1', token: TOK, deviceId: 'daemon-1' });
     expect(closed).toEqual({ code: 1013, reason: 'daemon offline, retry' });
 
-    // Pasada la gracia: 4401 definitivo.
+    // Past the grace: definitive 4401.
     nowMs += 300_000;
     closed = null;
     srv.onTunnelBridgeOpen(ws, { id: 'ws-g2', token: TOK, deviceId: 'daemon-1' });
@@ -254,7 +254,7 @@ describe('persistencia del relay (a prueba de pérdida)', () => {
     writeFileSync(file, 'x');
     const store = new DeviceStore(file);
     stores.push(store);
-    // mkdirSync/accessSync sobre un fichero fallan → cae al tmpdir efímero.
+    // mkdirSync/accessSync on a file fail → falls back to the ephemeral tmpdir.
     expect(store.storageMode).toBe('fallback-tmp');
     expect(store.storageDir).not.toBe(file);
   });
@@ -289,7 +289,7 @@ describe('persistencia del relay (a prueba de pérdida)', () => {
     servers.splice(servers.indexOf(relay), 1);
     const relay2 = mk();
     const base2 = `http://127.0.0.1:${relay2.port}`;
-    // Sesión restaurada de SQLite pero daemon aún no reconectado.
+    // Session restored from SQLite but daemon not yet reconnected.
     const res = await fetch(`${base2}/t/${TOK}/p`);
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'daemon-offline' });

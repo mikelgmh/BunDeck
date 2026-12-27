@@ -16,7 +16,7 @@ function startRelay(): RelayServer {
   const store = new DeviceStore(dir);
   stores.push(store);
   const relay = new RelayServer({ token: TOKEN, store, pairing: new PairingStore() });
-  relay.listen(0, '127.0.0.1'); // puerto efímero
+  relay.listen(0, '127.0.0.1'); // ephemeral port
   servers.push(relay);
   return relay;
 }
@@ -35,7 +35,7 @@ const msg = (type: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** WS con buffer permanente (mismo patrón que relay.test.ts: sin races). */
+/** WS with a permanent buffer (same pattern as relay.test.ts: no races). */
 function connect(port: number, token = TOKEN): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
@@ -44,7 +44,7 @@ function connect(port: number, token = TOKEN): Promise<WebSocket> {
       try {
         (ws as any)._buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     ws.addEventListener('open', () => resolve(ws), { once: true });
@@ -76,7 +76,7 @@ function nextOf(ws: WebSocket, pred: (m: any) => boolean, timeoutMs = 3000): Pro
   });
 }
 
-/** Intenta abrir un WS y resuelve con lo que pase: 'open' = aceptado (mal), resto = rechazado (bien). */
+/** Tries to open a WS and resolves with whatever happens: 'open' = accepted (bad), anything else = rejected (good). */
 function tryOpen(url: string, timeoutMs = 3000): Promise<string> {
   return new Promise((resolve) => {
     const ws = new WebSocket(url);
@@ -173,14 +173,14 @@ describe('relay auth (token compartido)', () => {
       ws.send(JSON.stringify(msg('register', { from: 'dev-s3cr3t', payload: { deviceId: 'dev-s3cr3t', pubKey: id.publicKey } })));
       await nextOf(ws, (m) => m.type === 'registered');
 
-      const res = await fetch(`http://127.0.0.1:${relay.port}/stats`); // sin token
+      const res = await fetch(`http://127.0.0.1:${relay.port}/stats`); // without token
       expect(res.status).toBe(200);
       const stats = (await res.json()) as Record<string, unknown>;
       expect(stats.online).toBe(1);
       expect(stats.devices).toBe(1);
       const raw = JSON.stringify(stats);
-      expect(raw).not.toContain('dev-s3cr3t'); // sin deviceIds
-      expect(raw).not.toContain(id.publicKey); // sin pubKeys
+      expect(raw).not.toContain('dev-s3cr3t'); // no deviceIds
+      expect(raw).not.toContain(id.publicKey); // no pubKeys
     } finally {
       ws.close();
     }
@@ -193,7 +193,7 @@ describe('relay auth (token compartido)', () => {
     for (let i = 0; i < 30; i++) {
       const res = await fetch(`${base}/pair`, { method: 'POST', headers });
       expect(res.status).toBe(200);
-      await res.arrayBuffer(); // drena el body antes de la siguiente
+      await res.arrayBuffer(); // drains the body before the next one
     }
     const limited = await fetch(`${base}/pair`, { method: 'POST', headers });
     expect(limited.status).toBe(429);

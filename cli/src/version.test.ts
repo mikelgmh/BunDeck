@@ -1,7 +1,7 @@
 /**
- * version.test.ts — el CLI ya expone `--version`/`-V` vía
- * `program.version(getVersion())` (cli.ts); aquí se fija que getVersion
- * respete BUNDECK_VERSION (lo que hornea --define en CI), igual que el daemon.
+ * version.test.ts — the CLI already exposes `--version`/`-V` via
+ * `program.version(getVersion())` (cli.ts); here we pin down that getVersion
+ * honours BUNDECK_VERSION (what --define bakes in CI), just like the daemon.
  */
 import { describe, expect, test } from 'bun:test';
 import { getVersion } from './version';

@@ -1,7 +1,7 @@
 /**
- * spotify-login.test.ts — login de Spotify sin Client ID (host Electrobun).
- * Solo helpers puros + polling con fetch/BrowserWindow inyectados:
- * nunca se crea una ventana real en tests.
+ * spotify-login.test.ts — Spotify login with no Client ID (Electrobun host).
+ * Pure helpers + polling with injected fetch/BrowserWindow only:
+ * a real window is never created in tests.
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 
@@ -42,18 +42,18 @@ describe('spotify-login helpers', () => {
         expect(js).toContain('/get_access_token');
         expect(js).toContain('http://127.0.0.1:3001/api/v1/plugins/spotify/token-capture');
         expect(js).toContain('credentials');
-        // Idempotente: doble inyección no duplica intervalos.
+        // Idempotent: double injection does not duplicate intervals.
         expect(js).toContain('__ldSpotifySniff');
     });
 
     it('el sniffer renueva en bucle sin cerrar la ventana (sesión persistente)', () => {
         const js = buildSpotifySnifferScript(3001);
-        // Sin window.close: la ventana debe seguir viva para reacuñar.
+        // No window.close: the window must stay alive to re-mint.
         expect(js).not.toContain('window.close');
-        // Solo publica cuando el token cambia.
+        // Only publishes when the token changes.
         expect(js).toContain('__ldSpotifyNow');
         expect(js).toContain('10000');
-        // En la pantalla de login (accounts.*) no hace nada hasta el redirect.
+        // On the login screen (accounts.*) it does nothing until the redirect.
         expect(js).toContain('open.spotify.com');
     });
 
@@ -82,7 +82,7 @@ describe('spotify-login helpers', () => {
         }) as any, 3001);
         expect(calls[0][0]).toContain('/login-request');
         expect(calls[0][1].method).toBe('DELETE');
-        // Aunque fetch falle, no lanza.
+        // Even if fetch fails, it does not throw.
         await clearSpotifyLoginRequest((async () => { throw new Error('x'); }) as any, 3001);
     });
 
@@ -109,7 +109,7 @@ describe('spotify-login helpers', () => {
         expect(win).not.toBeNull();
         expect(events).toContain('did-navigate');
         expect(events).toContain('dom-ready');
-        // La inyección inicial es diferida; forzamos con timers reales cortos.
+        // The initial injection is deferred; force it with short real timers.
         return new Promise<void>((resolve) => setTimeout(() => {
             expect(injected.length).toBeGreaterThanOrEqual(1);
             expect(injected[0]).toContain('get_access_token');
@@ -200,7 +200,7 @@ describe('spotify-login helpers', () => {
         expect(hasSpotifySession(cookies)).toBe(true);
         expect(hasSpotifySession([])).toBe(false);
         expect(hasSpotifySession([{ name: 'sp_dc', value: 'corto' }])).toBe(false);
-        // Sin impl y sin runtime Electrobun → [] sin lanzar.
+        // No impl and no Electrobun runtime → [] without throwing.
         expect(readSpotifySessionCookies()).toEqual([]);
     });
 
@@ -278,7 +278,7 @@ describe('spotify-login helpers', () => {
         const now = Date.now();
         const fetchFn = (async (url: string) => {
             if (String(url).includes('/settings?key=')) {
-                // autoRefresh reciente, sin dismissed.
+                // recent autoRefresh, not dismissed.
                 const auto = String(url).includes('autoRefresh');
                 return { ok: true, json: async () => ({ key: 'k', value: auto ? String(now) : null }) };
             }
@@ -378,19 +378,19 @@ describe('spotify-login helpers', () => {
             close() {}
             constructor(public opts: any) { seen.push(opts); }
         }
-        // Tick 1: abre la ventana.
+        // Tick 1: opens the window.
         startSpotifyLoginPolling({ fetchFn, apiPort: 3001, BrowserWindowCtor: FakeBW as any, once: true });
         await new Promise((r) => setTimeout(r, 50));
         expect(seen).toHaveLength(1);
         expect(closeHandlers).toHaveLength(1);
-        // El usuario la cierra.
+        // The user closes it.
         closeHandlers[0]();
         await new Promise((r) => setTimeout(r, 20));
-        // Tick 2: NO reabre.
+        // Tick 2: does NOT reopen.
         startSpotifyLoginPolling({ fetchFn, apiPort: 3001, BrowserWindowCtor: FakeBW as any, once: true });
         await new Promise((r) => setTimeout(r, 50));
         expect(seen).toHaveLength(1);
-        // Y se limpió el pending + quedó dismissed persistido.
+        // And pending was cleared + dismissed persisted.
         expect(calls.some((c) => c.url.includes('login-request') && c.init?.method === 'DELETE')).toBe(true);
         const dismissed = calls.find((c) => (c.init?.body ?? '').includes('loginDismissedAt'));
         expect(dismissed).toBeDefined();

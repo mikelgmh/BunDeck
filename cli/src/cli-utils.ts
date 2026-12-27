@@ -1,12 +1,12 @@
 import { join, dirname, resolve, basename } from 'path';
 
 /**
- * Puertos por defecto del daemon.
+ * Default daemon ports.
  *
- * Fuente única de verdad: daemon/src/config.ts (API_PORT=3001, WS_PORT=3003).
- * El binario del CLI viaja sin el daemon (bun --compile), así que NO puede
- * importar daemon/src/config.ts: estos valores son una réplica y deben
- * mantenerse sincronizados manualmente con el daemon.
+ * Single source of truth: daemon/src/config.ts (API_PORT=3001, WS_PORT=3003).
+ * The CLI binary travels without the daemon (bun --compile), so it CANNOT
+ * import daemon/src/config.ts: these values are a replica and must be
+ * kept manually in sync with the daemon.
  */
 export const DEFAULT_API_PORT = 3001;
 export const DEFAULT_WS_PORT = 3003;
@@ -28,17 +28,17 @@ export interface ParsedHealth {
   online: boolean;
   timestamp?: number;
   version?: string;
-  /** Puerto del WS tal como lo devuelve /health (number) o objetos legacy. */
+  /** WS port as returned by /health (number) or legacy objects. */
   wsPort?: number;
-  /** Solo presente si el daemon devuelve objeto { clients } (legacy). */
+  /** Only present if the daemon returns a { clients } object (legacy). */
   wsClients?: number;
   raw: unknown;
 }
 
 /**
- * Parsea el /health real del daemon:
+ * Parses the daemon's real /health:
  *   { status, timestamp, version, websocket: <port number> }
- * Tolera variantes legacy: websocket como { port, clients } o { clients }.
+ * Tolerates legacy variants: websocket as { port, clients } or { clients }.
  */
 export function parseHealth(data: any): ParsedHealth {
   if (!data || typeof data !== 'object') {
@@ -81,7 +81,7 @@ export function extractDaemonVersion(file: string): DaemonExeVersion {
   return { file, version: '0.0.0', hasVersion: false };
 }
 
-/** Devuelve -1 si a va antes (mayor versión primero). */
+/** Returns -1 if a sorts before b (higher version first). */
 export function compareDaemonVersions(a: DaemonExeVersion, b: DaemonExeVersion): number {
   if (a.hasVersion && !b.hasVersion) return -1;
   if (!a.hasVersion && b.hasVersion) return 1;
@@ -104,7 +104,7 @@ export function isDaemonExeFile(file: string): boolean {
   );
 }
 
-/** Ordena candidatos de mayor a menor versión (versionados primero). */
+/** Sorts candidates from highest to lowest version (versioned first). */
 export function sortDaemonExes(files: string[]): string[] {
   return files
     .filter(isDaemonExeFile)
@@ -113,7 +113,7 @@ export function sortDaemonExes(files: string[]): string[] {
     .map((v) => v.file);
 }
 
-/** Elige el exe con versión más alta o null si no hay candidatos. */
+/** Picks the exe with the highest version, or null if there are no candidates. */
 export function pickLatestDaemonExe(files: string[]): string | null {
   const sorted = sortDaemonExes(files);
   return sorted.length > 0 ? sorted[0] : null;
@@ -127,9 +127,9 @@ export interface DataDirEnv {
 }
 
 /**
- * Replica la resolución del daemon (daemon/src/config.ts) desde el CLI:
+ * Replicates the daemon's resolution (daemon/src/config.ts) from the CLI:
  * BUNDECK_DATA_DIR > ELECTROBUN_DATA_DIR/bundeck
- * > %APPDATA%/BunDeck/data (instalado) > <repo>/data (dev).
+ * > %APPDATA%/BunDeck/data (installed) > <repo>/data (dev).
  */
 export function resolveDataDir(opts?: {
   execPath?: string;
@@ -149,7 +149,7 @@ export function resolveDataDir(opts?: {
     const base = env.APPDATA || env.LOCALAPPDATA || cwd;
     return join(base, 'BunDeck', 'data');
   }
-  // Dev: si el CWD es cli/, el data dir es ../data; si no, ./data
+  // Dev: if the CWD is cli/, the data dir is ../data; otherwise ./data
   if (basename(resolve(cwd)).toLowerCase() === 'cli') {
     return resolve(cwd, '..', 'data');
   }

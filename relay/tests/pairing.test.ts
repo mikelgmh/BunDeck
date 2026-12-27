@@ -7,7 +7,7 @@ describe('pairing (código 6 dígitos, un solo uso, TTL)', () => {
     const { code } = store.create();
     expect(code).toMatch(/^\d{6}$/);
     expect(store.consume(code)).not.toBeNull();
-    expect(store.consume(code)).toBeNull(); // ya consumido
+    expect(store.consume(code)).toBeNull(); // already consumed
   });
 
   test('código inexistente se rechaza', () => {
@@ -19,7 +19,7 @@ describe('pairing (código 6 dígitos, un solo uso, TTL)', () => {
     let t = 1_000_000;
     const store = new PairingStore(5 * 60 * 1000, () => t);
     const { code } = store.create();
-    t += 5 * 60 * 1000 + 1; // pasado el TTL
+    t += 5 * 60 * 1000 + 1; // past the TTL
     expect(store.consume(code)).toBeNull();
   });
 

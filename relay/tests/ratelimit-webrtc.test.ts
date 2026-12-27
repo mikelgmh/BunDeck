@@ -47,18 +47,18 @@ describe('rate-limit diferenciado + per-token + webrtc turn', () => {
     const base = `http://127.0.0.1:${relay.port}`;
     const tokA = 'a'.repeat(64);
     const tokB = 'b'.repeat(64);
-    // 5 con tokenA OK (401 invalid-token cuenta igual para el bucket)
+    // 5 with tokenA OK (401 invalid-token counts the same for the bucket)
     for (let i = 0; i < 5; i++) {
       const r = await fetch(`${base}/t/${tokA}/api/v1/profiles`);
       expect([401, 502, 504]).toContain(r.status);
       await r.arrayBuffer();
     }
-    // 6º con tokenA → 429
+    // 6th with tokenA → 429
     const limited = await fetch(`${base}/t/${tokA}/api/v1/profiles`);
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe('5');
     await limited.arrayBuffer();
-    // tokenB con misma IP sigue OK (bucket distinto)
+    // tokenB with the same IP still OK (different bucket)
     const okB = await fetch(`${base}/t/${tokB}/api/v1/profiles`);
     expect([401, 502, 504]).toContain(okB.status);
     await okB.arrayBuffer();

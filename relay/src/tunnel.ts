@@ -1,126 +1,126 @@
 /**
- * Túnel inverso del relay (estilo ngrok): expone la web del daemon en
- * internet a través del relay, con aprobación explícita en el daemon.
+ * Relay reverse tunnel (ngrok-style): exposes the daemon's web on the
+ * internet through the relay, with explicit approval in the daemon.
  *
- * CONTRATO (fijo; daemon y navegador programan contra él):
+ * CONTRACT (fixed; daemon and browser code against it):
  *
- *  WS relay↔daemon (mismo socket WS autenticado con RELAY_TOKEN, mensajes
- *  `v:1` + `kind`; el relay responde acks `{v:1, kind, ...}` que el daemon
- *  puede ignorar):
+ *  WS relay↔daemon (same WS socket authenticated with RELAY_TOKEN, messages
+ *  `v:1` + `kind`; the relay replies acks `{v:1, kind, ...}` that the daemon
+ *  may ignore):
  *  - daemon→relay `{v:1, kind:'tunnel-register', deviceId}` →
- *    `{v:1, kind:'tunnel-registered', deviceId}` (SOLO sockets con el
- *    RELAY_TOKEN maestro = legacy de confianza).
+ *    `{v:1, kind:'tunnel-registered', deviceId}` (ONLY sockets with the
+ *    master RELAY_TOKEN = trusted legacy).
  *  - daemon→relay `{v:1, kind:'tunnel-register', deviceId, ts, sig}` →
- *    `{v:1, kind:'tunnel-registered', deviceId}` (OBLIGATORIO en sockets
- *    ligados a un device token). `sig` = hex minúsculas de la firma ed25519
- *    cruda de 64 B (tweetnacl `sign.detached`) sobre UTF-8 `${deviceId}|${ts}`,
- *    con la signing-key dedicada cuya verify-key de 32 B se registró en
- *    `POST /api/device-claim` (NO la identidad X25519 de box: esa no firma).
- *    `ts` = epoch ms, tolerancia ±5 min; se verifica con
- *    `sign.detached.verify` contra la pubKey guardada. `deviceId` debe
- *    coincidir con el ligado al token. Fallo/desfase → `{v:1, kind:'error',
- *    error:'bad-register'}` y se IGNORAN los siguientes mensajes `kind:`
- *    de ese socket hasta que llegue un register válido.
+ *    `{v:1, kind:'tunnel-registered', deviceId}` (REQUIRED on sockets
+ *    bound to a device token). `sig` = lowercase hex of the raw 64 B ed25519 signature
+ *    (tweetnacl `sign.detached`) over UTF-8 `${deviceId}|${ts}`,
+ *    with the dedicated signing key whose 32 B verify key was registered at
+ *    `POST /api/device-claim` (NOT the X25519 box identity: it cannot sign).
+ *    `ts` = epoch ms, ±5 min tolerance; verified with
+ *    `sign.detached.verify` against the stored pubKey. `deviceId` must
+ *    match the one bound to the token. Failure/skew → `{v:1, kind:'error',
+ *    error:'bad-register'}` and subsequent `kind:` messages are IGNORED
+ *    from that socket until a valid register arrives.
  *  - daemon→relay `{v:1, kind:'ui-publish', urlCode, exp}` (urlCode string
  *    12+ chars, `exp` epochMs) → `{v:1, kind:'ui-published', urlCode}`.
- *    Extensión fast-path LAN (backward-compatible, opcional): el daemon puede
- *    adjuntar `lan?: { ips, port, apiPort, fp, dev }` (SOLO alcanzabilidad,
- *    SIN código/invite). El relay lo sanitiza duro y lo expone vía
- *    `getLanHints(urlCode)` para que la waiting page pruebe alcanzabilidad
- *    pre-aprobación (sin redirect ni invite). Sin `lan` todo sigue igual.
- *    El invite LAN viaja SOLO en `ui-bind` (`lan.code`) y se entrega UNA vez
- *    vía `status` post-aprobación (nunca en HTML público).
- *  - relay→daemon `{v:1, kind:'ui-request', reqId, urlCode, ua, ip}` (solo en
- *    la primera visita a `GET /ui/<urlCode>`).
+ *    LAN fast-path extension (backward-compatible, optional): the daemon may
+ *    attach `lan?: { ips, port, apiPort, fp, dev }` (reachability ONLY,
+ *    NO code/invite). The relay sanitises it hard and exposes it via
+ *    `getLanHints(urlCode)` so the waiting page can probe reachability
+ *    pre-approval (no redirect or invite). With no `lan` everything stays the same.
+ *    The LAN invite travels ONLY in `ui-bind` (`lan.code`) and is delivered ONCE
+ *    via `status` post-approval (never in public HTML).
+ *  - relay→daemon `{v:1, kind:'ui-request', reqId, urlCode, ua, ip}` (only on
+ *    the first visit to `GET /ui/<urlCode>`).
  *  - daemon→relay `{v:1, kind:'ui-decision', reqId, allow}` →
- *    `{v:1, kind:'ui-decision-ack', reqId, allow}`. Sin decisión en 120 s
- *    (defecto) el poll pasa a `denied`.
+ *    `{v:1, kind:'ui-decision-ack', reqId, allow}`. With no decision within 120 s
+ *    (default) the poll becomes `denied`.
  *  - daemon→relay `{v:1, kind:'ui-bind', urlCode, sessionToken, exp}`
- *    (sessionToken hex 32+ chars generado por el daemon) →
- *    `{v:1, kind:'ui-bound', urlCode}`. Extensión LAN post-aprobación
- *    (opcional): `lan?: { code, ips, port, apiPort, fp, dev }` con el invite
- *    LAN (`code` base64url 16-80). Se guarda SOLO en el binding legacy y
- *    `status` lo devuelve UNA vez (`{lan:{code,ips,port,apiPort,fp}}`) en la
- *    rama aprobada (sid o legacy, la que dispare primero), marcando
- *    `lanConsumed`. Polls siguientes ya no lo exponen.
- *  - daemon→relay `{v:1, kind:'ui-rebind', sessionToken, exp}` (sin código:
- *    el daemon re-anuncia sus sesiones vigentes al (re)conectar para que un
- *    reinicio o micro-corte no invalide los `/t/<token>/` existentes) →
+ *    (sessionToken hex 32+ chars generated by the daemon) →
+ *    `{v:1, kind:'ui-bound', urlCode}`. Post-approval LAN extension
+ *    (optional): `lan?: { code, ips, port, apiPort, fp, dev }` with the LAN invite
+ *    LAN (`code` base64url 16-80). Stored ONLY in the legacy binding and
+ *    `status` returns it ONCE (`{lan:{code,ips,port,apiPort,fp}}`) in the
+ *    approved branch (sid or legacy, whichever fires first), marking
+ *    `lanConsumed`. Later polls no longer expose it.
+ *  - daemon→relay `{v:1, kind:'ui-rebind', sessionToken, exp}` (no code:
+ *    the daemon re-announces its live sessions on (re)connect so that a
+ *    restart or micro-cut does not invalidate existing `/t/<token>/` paths) →
  *    `{v:1, kind:'ui-rebound', sessionToken}`.
- *  - daemon→relay `{v:1, kind:'ui-unbind', sessionToken}` → elimina el token
- *    Y su publicación (polls → `expired`, peticiones → 401).
+ *  - daemon→relay `{v:1, kind:'ui-unbind', sessionToken}` → deletes the token
+ *    AND its publication (polls → `expired`, requests → 401).
  *  - relay→daemon `{v:1, kind:'http-req', id, method, path, headers, bodyB64}`
- *    y daemon→relay `{v:1, kind:'http-res', id, status, headers, bodyB64}`
- *    (timeout 30 s por defecto → 504).
- *  - WS tuneleado: navegador abre WS a `/t/<tok>/ws`; relay→daemon
- *    `{v:1, kind:'ws-open', id}` y bidireccional
- *    `{v:1, kind:'ws-msg', id, dataB64, isBinary}` en ambos sentidos;
- *    `{v:1, kind:'ws-close', id}` en ambos sentidos (daemon→relay aceptado
- *    como extensión para que el daemon pueda cerrar un puente).
- *  - Errores: `{v:1, kind:'error', error, detail?}` (`not-registered`,
+ *    and daemon→relay `{v:1, kind:'http-res', id, status, headers, bodyB64}`
+ *    (30 s default timeout → 504).
+ *  - Tunneled WS: browser opens WS to `/t/<tok>/ws`; relay→daemon
+ *    `{v:1, kind:'ws-open', id}` and bidirectional
+ *    `{v:1, kind:'ws-msg', id, dataB64, isBinary}` in both directions;
+ *    `{v:1, kind:'ws-close', id}` in both directions (daemon→relay accepted
+ *    as an extension so the daemon can close a bridge).
+ *  - Errors: `{v:1, kind:'error', error, detail?}` (`not-registered`,
  *    `bad-code`, `bad-exp`, `bad-token`, `bad-lan`, `bad-decision`, `unknown-code`,
  *    `unknown-request`, `unknown-token`, `stale-request`, `expired`,
  *    `unknown-kind`, `rate-limited`).
  *
- *  HTTP navegador→relay (público, sin RELAY_TOKEN; con rate-limit):
- *  - `GET /ui/<urlCode>` → página de espera (la sirve el handler registrado
- *    con `setUiPageHandler()`; sin handler → 404 `{error:'ui-page-missing'}`).
- *    La primera visita dispara `ui-request` al daemon.
+ *  Browser→relay HTTP (public, no RELAY_TOKEN; rate-limited):
+ *  - `GET /ui/<urlCode>` → waiting page (served by the handler registered
+ *    with `setUiPageHandler()`; no handler → 404 `{error:'ui-page-missing'}`).
+ *    The first visit triggers `ui-request` to the daemon.
  *  - `GET /ui/<urlCode>/status` → 200
  *    `{status:'pending'|'approved'|'denied'|'expired', sessionToken?}`.
- *    El token solo se entrega en el PRIMER poll tras aprobar. Si el bind
- *    trajo `lan`, el primer poll aprobado incluye además
- *    `lan:{code,ips,port,apiPort,fp}` UNA sola vez.
- *  - Todo bajo `/t/<sessionToken>/<path>` (HTTP) y WS en `/t/<tok>/ws`.
- *    Token desconocido → 401 `{error:'invalid-token'}`; caducado → 401
- *    `{error:'expired'}`. Daemon offline → 502; sin respuesta → 504.
- *    En respuestas `text/html` se inyecta `<base href="/t/<tok>/">` tras el
- *    primer `<head…>` y se reescriben las absolutas de mismo origen en
+ *    The token is delivered only on the FIRST poll after approval. If the bind
+ *    carried `lan`, the first approved poll also includes
+ *    `lan:{code,ips,port,apiPort,fp}` exactly ONCE.
+ *  - Everything under `/t/<sessionToken>/<path>` (HTTP) and WS at `/t/<tok>/ws`.
+ *    Unknown token → 401 `{error:'invalid-token'}`; expired → 401
+ *    `{error:'expired'}`. Daemon offline → 502; no reply → 504.
+ *    In `text/html` replies, `<base href="/t/<tok>/">` is injected after the
+ *    first `<head…>` and same-origin absolute URLs are rewritten in
  *    `href`/`src`/`srcset`/`action`/`poster`/`component-url`/`renderer-url`/
- *    `before-hydration-url` a `/t/<tok>/…` (best-effort, islands de Astro).
+ *    `before-hydration-url` to `/t/<tok>/…` (best-effort, Astro islands).
  *
- *  DESVIACIONES/EXTENSIONES respecto al contrato (justificadas):
- *  - Todos los mensajes relay↔daemon llevan `v:1` también en los que el
- *    contrato lo omite (normalización; el daemon solo necesita `kind`).
+ *  DEVIATIONS/EXTENSIONS from the contract (justified):
+ *  - All relay↔daemon messages also carry `v:1` in those where the
+ *    contract omits it (normalisation; the daemon only needs `kind`).
  *  - Acks (`tunnel-registered`, `ui-published`, `ui-decision-ack`,
- *    `ui-bound`, `ui-unbound`) y errores `{kind:'error'}`: no están en el
- *    contrato pero son necesarios para depurar; el daemon puede ignorarlos.
- *  - `ui-bind`/`ui-unbind`/`ui-publish` los acepta cualquier socket de
- *    daemon registrado (mismo RELAY_TOKEN compartido); el rigor por
- *    dispositivo no aporta con secreto compartido.
- *  - Republicar un `urlCode` reinicia su flujo y revoca sesiones/puentes
- *    anteriores de ese código (rotación limpia).
- *  - `ui-unbind` borra también la publicación del código (el contrato exige
- *    que los polls pasen a `expired`, y eso solo es posible sin publicación).
- *  - `ws-close` daemon→relay (extensión simétrica) para cierre iniciado por
- *    el daemon. Timeouts configurables (`uiRequestTimeoutMs` 120 s,
- *    `httpTimeoutMs` 30 s por defecto) para poder testearlos.
- *  - Rate-limit: mismas ventana/límite globales, claves `ui:<ip>` y `t:<ip>`
- *    separadas (documentado, no una ventana aparte).
- *  - Cuerpos HTTP > 5 MB → 413 (el WS no transporta streaming).
- *  - `GET /ui/<code>` de un código caducado → 404 `{error:'expired'}`;
- *    código jamás publicado → 404 `{error:'unknown-code'}`.
+ *    `ui-bound`, `ui-unbound`) and `{kind:'error'}` errors: not in the
+ *    contract but needed for debugging; the daemon may ignore them.
+ *  - `ui-bind`/`ui-unbind`/`ui-publish` are accepted from any registered daemon
+ *    socket (same shared RELAY_TOKEN); per-device rigour adds nothing
+ *    with a shared secret.
+ *  - Republishing a `urlCode` restarts its flow and revokes previous sessions/bridges
+ *    of that code (clean rotation).
+ *  - `ui-unbind` also deletes the code's publication (the contract requires
+ *    polls to become `expired`, which is only possible with no publication).
+ *  - daemon→relay `ws-close` (symmetric extension) for daemon-initiated close.
+ *    Configurable timeouts (`uiRequestTimeoutMs` 120 s,
+ *    `httpTimeoutMs` 30 s by default) so they can be tested.
+ *  - Rate limit: same global window/limit, separate `ui:<ip>` and `t:<ip>`
+ *    keys (documented, not a separate window).
+ *  - HTTP bodies > 5 MB → 413 (WS carries no streaming).
+ *  - `GET /ui/<code>` for an expired code → 404 `{error:'expired'}`;
+ *    never-published code → 404 `{error:'unknown-code'}`.
  */
 
 export const UI_REQUEST_TIMEOUT_MS = 120_000;
 export const HTTP_TIMEOUT_MS = 30_000;
 export const MIN_URL_CODE_LEN = 12;
 export const MIN_TOKEN_LEN = 32;
-/** Longitud mínima del SID público (`/s/<sid>/`, 16 bytes hex = 128 bits). */
+/** Minimum length of the public SID (`/s/<sid>/`, 16 bytes hex = 128 bits). */
 export const MIN_SID_LEN = 16;
-/** TTL de los tickets de claim de un solo uso (canje cookie). */
+/** TTL of the single-use claim tickets (cookie exchange). */
 export const CLAIM_TICKET_TTL_MS = 5 * 60_000;
-/** Nombre de la cookie de sesión del túnel (valor = secreto, Path=/s/<sid>/). */
+/** Name of the tunnel session cookie (value = secret, Path=/s/<sid>/). */
 export const TUNNEL_SESSION_COOKIE = 'bundeck_s';
-/** Cuerpo máximo aceptado en el proxy HTTP (el WS no hace streaming). */
+/** Maximum body accepted by the HTTP proxy (WS does no streaming). */
 export const MAX_TUNNEL_BODY_BYTES = 5 * 1024 * 1024;
 
-/** Página de espera de `GET /ui/<urlCode>`; la implementa `waiting.ts`. */
+/** Waiting page for `GET /ui/<urlCode>`; implemented by `waiting.ts`. */
 export type UiPageHandler = (urlCode: string, req: Request) => Response | Promise<Response>;
 
 let uiPageHandler: UiPageHandler | null = null;
 
-/** Registra (o retira con `null`) la página de espera del túnel. */
+/** Registers (or removes with `null`) the tunnel waiting page. */
 export function setUiPageHandler(fn: UiPageHandler | null): void {
   uiPageHandler = fn;
 }
@@ -129,7 +129,7 @@ export function getUiPageHandler(): UiPageHandler | null {
   return uiPageHandler;
 }
 
-/** Socket mínimo que el túnel necesita (vale `ServerWebSocket` de Bun). */
+/** Minimal socket the tunnel needs (Bun's `ServerWebSocket` works). */
 export interface TunnelSocket {
   send(data: string | Uint8Array | Buffer | ArrayBuffer): unknown;
   close(code?: number, reason?: string): unknown;
@@ -143,7 +143,7 @@ export interface HttpResult {
 
 interface HttpPending {
   deviceId: string;
-  /** Token UI de la sesión (`/t/<token>/`). Para fallar solo sus peticiones al revocar. */
+  /** UI token of the session (`/t/<token>/`). To fail only its requests on revoke. */
   token?: string;
   resolve: (r: HttpResult) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -152,35 +152,35 @@ interface HttpPending {
 interface CodeEntry {
   deviceId: string;
   exp: number;
-  /** Hints LAN de alcanzabilidad (SIN código pre-aprobación); null = sin hints. */
+  /** LAN reachability hints (NO code pre-approval); null = no hints. */
   lan?: LanHints | null;
 }
 
 /**
- * Hints de LAN.
- * - `ui-publish`: SOLO alcanzabilidad `{ips, port, apiPort, fp, dev}` SIN
- *   `code` (el invite NUNCA viaja pre-aprobación).
- * - `ui-bind`: CON invite `{code, ips, port, apiPort, fp, dev?}` (`code`
- *   base64url 16-80). Fuente única del invite post-aprobación.
- * `code` es opcional en el tipo para cubrir ambas fases; `sanitizeLanHints`
- * lo exige solo con `requireCode:true`.
+ * LAN hints.
+ * - `ui-publish`: reachability ONLY `{ips, port, apiPort, fp, dev}` WITHOUT
+ *   `code` (the invite NEVER travels pre-approval).
+ * - `ui-bind`: WITH invite `{code, ips, port, apiPort, fp, dev?}` (`code`
+ *   base64url 16-80). Single source of the post-approval invite.
+ * `code` is optional in the type to cover both phases; `sanitizeLanHints`
+ * requires it only with `requireCode:true`.
  */
 export interface LanHints {
-  /** Código de invitación LAN (solo fase bind/status; ausente en publish). */
+  /** LAN invitation code (bind/status phase only; absent in publish). */
   code?: string;
-  /** IPv4 RFC1918 candidatas (≤4, ya filtradas). */
+  /** RFC1918 IPv4 candidates (≤4, already filtered). */
   ips: string[];
-  /** Puerto del frontend LAN (sirve `/config` público). */
+  /** LAN frontend port (serves the public `/config`). */
   port: number;
-  /** Puerto de la API LAN. */
+  /** LAN API port. */
   apiPort: number;
-  /** Fingerprint del daemon (identidad, compara con `/config.fp`). */
+  /** Daemon fingerprint (identity, compared with `/config.fp`). */
   fp: string;
-  /** Nombre del dispositivo (informativo). */
+  /** Device name (informational). */
   dev: string;
 }
 
-/** Invite LAN tal como lo devuelve `status` post-aprobación (sin `dev`). */
+/** LAN invite as returned by `status` post-approval (no `dev`). */
 export interface LanDirect {
   code: string;
   ips: string[];
@@ -191,7 +191,7 @@ export interface LanDirect {
 
 const LAN_CODE_RE = /^[A-Za-z0-9_-]{16,80}$/;
 
-/** ¿IPv4 RFC1918 (`10/8`, `172.16/12`, `192.168/16`)? */
+/** Is this an RFC1918 IPv4 (`10/8`, `172.16/12`, `192.168/16`)? */
 function isRfc1918Ipv4(ip: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
   if (!m) return false;
@@ -209,29 +209,29 @@ function isPort(n: unknown): n is number {
 }
 
 /**
- * Sanitiza los hints LAN.
- * - `requireCode:false` (publish): acepta `code` AUSENTE; solo exige
- *   ips+puertos válidos. Si trae `code` válido se conserva (compat daemon
- *   viejo), si trae `code` inválido se ignora (no tumba el publish).
- *   `fp`/`dev` opcionales (defecto `''`).
- * - `requireCode:true` (bind): exige `code` base64url 16-80 ADEMÁS de
- *   ips+puertos válidos; si falta o es inválido devuelve null (el caller
- *   responde `bad-lan`).
- * En ambos casos ips no-RFC1918 se descartan (≤4) y puertos fuera de rango
- * invalidan todo. Nunca lanza; null = sin lan (publish) o `bad-lan` (bind).
+ * Sanitises the LAN hints.
+ * - `requireCode:false` (publish): accepts `code` ABSENT; only requires
+ *   valid ips+ports. A valid `code` is kept (old-daemon
+ *   compat); an invalid `code` is ignored (does not sink the publish).
+ *   `fp`/`dev` optional (default `''`).
+ * - `requireCode:true` (bind): requires `code` base64url 16-80 IN ADDITION to
+ *   valid ips+ports; missing or invalid returns null (the caller
+ *   replies `bad-lan`).
+ * In both cases non-RFC1918 ips are dropped (≤4) and out-of-range ports
+ * invalidate everything. Never throws; null = no lan (publish) or `bad-lan` (bind).
  */
 export function sanitizeLanHints(input: unknown, requireCode = false): LanHints | null {
   if (!input || typeof input !== 'object') return null;
   const l = input as Record<string, unknown>;
-  // Código: obligatorio solo en bind. En publish se tolera ausente (nuevo
-  // diseño) o válido (compat daemon viejo); si viene inválido se ignora.
+  // Code: required only on bind. On publish an absent one is tolerated (new
+  // design) or a valid one (old-daemon compat); an invalid one is ignored.
   let code: string | undefined;
   if (typeof l.code === 'string' && LAN_CODE_RE.test(l.code)) {
     code = l.code;
   } else if (requireCode) {
     return null;
   } else if (l.code !== undefined) {
-    // Publish con code inválido: se ignora, no invalida los hints.
+    // Publish with an invalid code: ignored; does not invalidate the hints.
     code = undefined;
   }
   if (!Array.isArray(l.ips)) return null;
@@ -261,13 +261,13 @@ interface CodeBinding {
   consumed: boolean;
   turn?: TurnCreds | null;
   /**
-   * Invite LAN post-aprobación (viene de `ui-bind`, validado con
-   * `requireCode:true`). Fuente ÚNICA del invite: el binding sid NUNCA lo
-   * guarda. Se entrega UNA vez vía `status` y muere con el binding
-   * (`dropCode`/`prune`/`unbind` borran el binding entero, sin huérfanos).
+   * Post-approval LAN invite (from `ui-bind`, validated with
+   * `requireCode:true`). SINGLE source of the invite: the sid binding NEVER
+   * stores it. Delivered ONCE via `status` and dies with the binding
+   * (`dropCode`/`prune`/`unbind` delete the whole binding, no orphans).
    */
   lan?: LanHints | null;
-  /** `true` tras exponer `lan` una vez en `status` (independiente de `consumed`). */
+  /** `true` after exposing `lan` once in `status` (independent of `consumed`). */
   lanConsumed?: boolean;
 }
 
@@ -278,22 +278,22 @@ interface SessionEntry {
   turn?: TurnCreds | null;
 }
 
-/** Fila de sesión tuneleada tal como la persiste el relay (SQLite). */
+/** Tunneled-session row as persisted by the relay (SQLite). */
 export interface PersistedTunnelSession {
   token: string;
   deviceId: string;
   exp: number;
   urlCode: string;
   turnJson: string | null;
-  /** Hash sha256 del secreto (`/s/<sid>/`); null en sesiones legacy `/t/*`. */
+  /** sha256 hash of the secret (`/s/<sid>/`); null on legacy `/t/*` sessions. */
   secretHash?: string | null;
 }
 
 /**
- * Adaptador de persistencia de sesiones del túnel (opcional). Sin él, el
- * estado vive solo en memoria y un reinicio del relay invalida todos los
- * `/t/<token>/` (401 `invalid-token`) hasta que cada daemon reconecte y
- * re-emita sus `ui-rebind`. Con él, las sesiones sobreviven al reinicio.
+ * Tunnel-session persistence adapter (optional). Without it, state
+ * lives in memory only and a relay restart invalidates every
+ * `/t/<token>/` (401 `invalid-token`) until each daemon reconnects and
+ * re-emits its `ui-rebind`s. With it, sessions survive the restart.
  */
 export interface TunnelSessionPersist {
   saveSession(session: PersistedTunnelSession): void;
@@ -303,7 +303,7 @@ export interface TunnelSessionPersist {
   pruneExpired(now: number): void;
 }
 
-/** Credenciales TURN efímeras para WebRTC (las genera el daemon, el relay solo las pasa). */
+/** Ephemeral TURN credentials for WebRTC (generated by the daemon; the relay only forwards them). */
 export interface TurnCreds {
   urls: string[];
   username: string;
@@ -313,39 +313,39 @@ export interface TurnCreds {
 
 export interface TunnelStateOptions {
   now?: () => number;
-  /** Sin decisión del daemon en este tiempo, el status pasa a `denied`. */
+  /** With no daemon decision within this time, the status becomes `denied`. */
   uiRequestTimeoutMs?: number;
   genId?: (prefix: string) => string;
-  /** Persistencia opcional de sesiones (supervivencia a reinicios del relay). */
+  /** Optional session persistence (survival across relay restarts). */
   persist?: TunnelSessionPersist | null;
 }
 
-/** TTL máximo aceptado al restaurar/enlazar una sesión (24 h + margen). */
+/** Maximum TTL accepted when restoring/binding a session (24 h + margin). */
 export const MAX_TUNNEL_SESSION_TTL_MS = 24 * 60 * 60 * 1000 + 10 * 60 * 1000;
-/** Cota de sesiones por dispositivo (legacy + split cuentan juntas); al excederla se expulsa la más antigua. */
+/** Per-device session cap (legacy + split count together); exceeding it evicts the oldest. */
 export const MAX_TUNNEL_SESSIONS_PER_DEVICE = 32;
 
 function b64(obj: unknown): string {
   return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
 }
 
-/** Inyecta `<base href="/t/<tok>/">` tras el primer `<head…>` (best-effort). */
+/** Injects `<base href="/t/<tok>/">` after the first `<head…>` (best-effort). */
 export function injectBase(html: string, token: string): string {
   return injectBaseForPrefix(html, `/t/${token}`);
 }
 
-/** Variante genérica: inyecta `<base href="<prefix>/">` y reescribe assets a ese prefijo. */
+/** Generic variant: injects `<base href="<prefix>/">` and rewrites assets to that prefix. */
 export function injectBaseForPrefix(html: string, prefix: string): string {
   let out = html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}<base href="${prefix}/">`);
-  // Reescribe URLs absolutas de assets al prefijo del túnel: sin esto el
-  // navegador pediría `/…` en la raíz del relay (401) en vez de
-  // `/t/<tok>/…` (proxy al daemon) y la app aprobada quedaría sin
-  // estilos ni JS. Cubre `href`/`src`/`action` clásicos, `srcset` (lista
-  // `url 1x, url 2x`), `poster` y los atributos de islands de Astro
-  // (`component-url`, `renderer-url`, `before-hydration-url`), que son los
-  // que cargan los bundles `/_astro/…` del frontend compilado.
-  // No toca `//…` (protocol-relative), `http:`, `data:`, `#…` ni rutas ya
-  // prefijadas (`/t/…`, `/ui/…`).
+  // Rewrites absolute asset URLs to the tunnel prefix: without this the
+  // browser would request `/…` at the relay root (401) instead of
+  // `/t/<tok>/…` (proxy to the daemon) and the approved app would be left with no
+  // styles or JS. Covers classic `href`/`src`/`action`, `srcset` (list
+  // `url 1x, url 2x`), `poster` and Astro islands attributes
+  // (`component-url`, `renderer-url`, `before-hydration-url`), which are the ones
+  // that load the compiled frontend's `/_astro/…` bundles.
+  // Does not touch `//…` (protocol-relative), `http:`, `data:`, `#…` or already-prefixed paths.
+  // already-prefixed (`/t/…`, `/ui/…`).
   const ATTRS = 'href|src|srcset|action|poster|component-url|renderer-url|before-hydration-url';
   out = out.replace(
     new RegExp(`((?:${ATTRS})\\s*=\\s*["'])([^"']*)(["'])`, 'gi'),
@@ -354,7 +354,7 @@ export function injectBaseForPrefix(html: string, prefix: string): string {
   return out;
 }
 
-/** Prefija `/t/<tok>` a cada URL absoluta de mismo origen dentro de un valor de atributo. */
+/** Prefixes `/t/<tok>` to every same-origin absolute URL inside an attribute value. */
 function rewriteAssetUrls(val: string, prefix: string): string {
   return val.replace(/(^|[\s,])\/(?!\/|t\/|s\/|ui\/)/g, `$1${prefix}/`);
 }
@@ -363,23 +363,23 @@ export function isHexToken(s: unknown, min = MIN_TOKEN_LEN): s is string {
   return typeof s === 'string' && s.length >= min && /^[0-9a-fA-F]+$/.test(s);
 }
 
-/** ¿SID público válido (`/s/<sid>/`)? Hex de 16+ chars, distinto de legacy solo por longitud/ruta. */
+/** Valid public SID (`/s/<sid>/`)? Hex of 16+ chars, distinct from legacy only by length/route. */
 export function isValidSid(s: unknown): s is string {
   return typeof s === 'string' && s.length >= MIN_SID_LEN && s.length <= 64 && /^[0-9a-fA-F]+$/.test(s);
 }
 
-/** ¿Secreto de sesión válido? Hex de 32+ chars (256 bits en el daemon nuevo). */
+/** Valid session secret? Hex of 32+ chars (256 bits in the new daemon). */
 export function isValidSecret(s: unknown): s is string {
   return typeof s === 'string' && s.length >= MIN_TOKEN_LEN && /^[0-9a-fA-F]+$/.test(s);
 }
 
-/** sha256 hex del secreto (lo persistido; el secreto plano solo vive en memoria/ticket). */
+/** Hex sha256 of the secret (what is persisted; the plain secret lives only in memory/ticket). */
 export function hashSecret(secret: string): string {
   const { createHash } = require('node:crypto') as typeof import('node:crypto');
   return createHash('sha256').update(secret, 'utf8').digest('hex');
 }
 
-/** Comparación timing-safe de hashes hex (evita early-exit). */
+/** Timing-safe comparison of hex hashes (avoids early exit). */
 export function sameHash(a: string, b: string): boolean {
   try {
     const { timingSafeEqual } = require('node:crypto') as typeof import('node:crypto');
@@ -391,13 +391,13 @@ export function sameHash(a: string, b: string): boolean {
   }
 }
 
-/** Genera un ticket de claim de un solo uso (64 hex). */
+/** Generates a single-use claim ticket (64 hex). */
 export function randomTicket(): string {
   const { randomBytes } = require('node:crypto') as typeof import('node:crypto');
   return randomBytes(32).toString('hex');
 }
 
-/** Parsea la cabecera `Cookie` en un mapa (sin dependencias). */
+/** Parses the `Cookie` header into a map (no dependencies). */
 export function parseCookies(header: string | null | undefined): Map<string, string> {
   const out = new Map<string, string>();
   if (!header) return out;
@@ -416,7 +416,7 @@ export function parseCookies(header: string | null | undefined): Map<string, str
   return out;
 }
 
-/** Valida credenciales TURN del daemon: urls + username + credential, límites duros. */
+/** Validates the daemon's TURN credentials: urls + username + credential, hard limits. */
 function sanitizeTurnCreds(input: unknown): TurnCreds | null {
   if (!input || typeof input !== 'object') return null;
   const t = input as Record<string, unknown>;
@@ -434,17 +434,17 @@ export type TunnelStatus = 'pending' | 'approved' | 'denied' | 'expired';
 export class TunnelState {
   readonly httpPending = new Map<string, HttpPending>();
   readonly sessions = new Map<string, SessionEntry>();
-  /** Sesiones split-token (`/s/<sid>/`, secreto en cookie HttpOnly). */
+  /** Split-token sessions (`/s/<sid>/`, secret in an HttpOnly cookie). */
   readonly sidSessions = new Map<string, SessionEntry & { secretHash: string }>();
-  /** Tickets de claim de un solo uso: ticket -> {sid, secret, exp}. */
+  /** Single-use claim tickets: ticket -> {sid, secret, exp}. */
   readonly tickets = new Map<string, { sid: string; secret: string; exp: number }>();
   readonly devices = new Map<string, TunnelSocket>();
   /**
-   * Última actividad vista por deviceId (register, ping o pong del
-   * keepalive). El `pong` del daemon refresca este registro para que el
-   * barrido periódico no lo considere muerto: sin tráfico, el socket
-   * ocioso lo cortaría el LB y caería todo el registro (sesiones,
-   * publicaciones y puentes).
+   * Last activity seen per deviceId (register, keepalive ping or pong).
+   * The daemon's `pong` refreshes this record so the periodic sweep
+   * does not consider it dead: with no traffic, the idle socket would
+   * be cut by the LB and the whole registry would fall (sessions,
+   * publications and bridges).
    */
   private readonly deviceSeen = new Map<string, number>();
   private readonly wsDevices = new Map<TunnelSocket, Set<string>>();
@@ -454,7 +454,7 @@ export class TunnelState {
   private readonly bindings = new Map<string, CodeBinding>();
   /** Bindings split-token: urlCode -> {sid, secretHash, exp, consumed, turn}. */
   private readonly sidBindings = new Map<string, { sid: string; secretHash: string; exp: number; consumed: boolean; turn?: TurnCreds | null }>();
-  /** Secretos planos temporales (solo memoria) para emitir tickets de claim. Se limpian al caer la sesión. */
+  /** Temporary plain secrets (memory only) to issue claim tickets. Cleared when the session drops. */
   private readonly pendingSidSecrets = new Map<string, string>();
   /** URL-codes approved once; they cannot start another approval flow. */
   private readonly usedCodes = new Map<string, number>();
@@ -463,7 +463,7 @@ export class TunnelState {
   private readonly uiTimeout: number;
   private readonly genId: (prefix: string) => string;
   private readonly persist: TunnelSessionPersist | null;
-  /** Reloj de inserción unificado (legacy+sid) para expulsar por antigüedad al aplicar la cota por dispositivo. */
+  /** Unified insertion clock (legacy+sid) to evict by age when applying the per-device cap. */
   private sessionClock = 0;
   private readonly sessionOrder = new Map<string, number>();
 
@@ -476,7 +476,7 @@ export class TunnelState {
       ((p) => `${p}-${this.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`);
   }
 
-  /** Persistencia (si hay): restaura sesiones vigentes tras un reinicio. */
+  /** Persistence (if any): restores live sessions after a restart. */
   restorePersistedSessions(): number {
     if (!this.persist) return 0;
     let rows: PersistedTunnelSession[] = [];
@@ -490,7 +490,7 @@ export class TunnelState {
     for (const r of rows) {
       if (typeof r?.token !== 'string' || !isHexToken(r.token, 16)) continue;
       if (typeof r?.deviceId !== 'string' || !r.deviceId) continue;
-      // `exp = 0` = perenne: nunca caduca, se restaura siempre.
+      // `exp = 0` = perennial: never expires, always restored.
       if (typeof r?.exp !== 'number' || !Number.isFinite(r.exp) || (r.exp !== 0 && r.exp <= now)) continue;
       let turn: TurnCreds | null = null;
       if (typeof r?.turnJson === 'string' && r.turnJson) {
@@ -530,14 +530,14 @@ export class TunnelState {
     return this.genId(prefix);
   }
 
-  /** deviceId registrado en un socket de daemon (para `ui-rebind`). */
+  /** deviceId registered on a daemon socket (for `ui-rebind`). */
   socketDeviceId(ws: TunnelSocket): string | undefined {
     return this.socketDevice(ws);
   }
 
   /**
-   * Marca actividad de un deviceId (keepalive ping/pong). Refresca el
-   * registro para que el sweep no lo purgue por idle.
+   * Marks a deviceId's activity (keepalive ping/pong). Refreshes the
+   * record so the sweep does not purge it for idleness.
    */
   noteDeviceActivity(deviceId: string): void {
     if (typeof deviceId !== 'string' || deviceId === '') return;
@@ -545,12 +545,12 @@ export class TunnelState {
     this.deviceSeen.set(deviceId, this.now());
   }
 
-  /** Última actividad registrada de un deviceId (0 = nunca visto). */
+  /** Last recorded activity of a deviceId (0 = never seen). */
   lastDeviceSeen(deviceId: string): number {
     return this.deviceSeen.get(deviceId) ?? 0;
   }
 
-  // ---- registro de daemons ----
+  // ---- daemon registry ----
 
   registerDevice(ws: TunnelSocket, deviceId: string): void {
     const prev = this.devices.get(deviceId);
@@ -579,28 +579,28 @@ export class TunnelState {
     return last;
   }
 
-  // ---- publicación de códigos ----
+  // ---- code publications ----
 
   publish(ws: TunnelSocket, urlCode: unknown, exp: unknown, lan?: unknown): { deviceId: string } | { error: string } {
     const deviceId = this.socketDevice(ws);
     if (!deviceId) return { error: 'not-registered' };
     if (typeof urlCode !== 'string' || urlCode.length < MIN_URL_CODE_LEN) return { error: 'bad-code' };
     if (typeof exp !== 'number' || !Number.isFinite(exp)) return { error: 'bad-exp' };
-    // Republicar reinicia el flujo y revoca sesiones/puentes de ese código.
+    // Republishing restarts the flow and revokes that code's sessions/bridges.
     this.dropCode(urlCode);
-    // Publish SIN código: solo alcanzabilidad (requireCode:false). Nunca falla
-    // por lan inválido (tolerante); el invite viaja solo en bind.
+    // Publish WITHOUT code: reachability only (requireCode:false). Never fails
+    // on an invalid lan (tolerant); the invite travels only on bind.
     this.codes.set(urlCode, { deviceId, exp, lan: sanitizeLanHints(lan, false) });
     return { deviceId };
   }
 
-  /** Hints LAN de alcanzabilidad (SIN código); null si no hay. */
+  /** LAN reachability hints (WITHOUT code); null if none. */
   getLanHints(urlCode: string): LanHints | null {
     if (typeof urlCode !== 'string' || urlCode === '') return null;
     return this.codes.get(urlCode)?.lan ?? null;
   }
 
-  // ---- flujo de aprobación ----
+  // ---- approval flow ----
 
   ensureRequest(
     urlCode: string,
@@ -668,7 +668,7 @@ export class TunnelState {
     if (req) req.sent = true;
   }
 
-  /** Peticiones creadas mientras el daemon estaba offline (para reenviar al registrarse). */
+  /** Requests created while the daemon was offline (to forward on registration). */
   takeUnsent(deviceId: string): Array<{ reqId: string; urlCode: string; ua: string; ip: string }> {
     const out: Array<{ reqId: string; urlCode: string; ua: string; ip: string }> = [];
     for (const [reqId, req] of this.pending) {
@@ -694,7 +694,7 @@ export class TunnelState {
 
   bind(urlCode: unknown, sessionToken: unknown, exp: unknown, turn?: unknown, lan?: unknown): 'ok' | string {
     if (!isHexToken(sessionToken)) return 'bad-token';
-    // `exp = 0` = sesión perenne (nunca caduca): se acepta sin tope TTL.
+    // `exp = 0` = perennial session (never expires): accepted with no TTL cap.
     if (typeof exp !== 'number' || !Number.isFinite(exp) || exp < 0) return 'bad-exp';
     if (typeof urlCode !== 'string') return 'unknown-code';
     const entry = this.codes.get(urlCode);
@@ -704,9 +704,9 @@ export class TunnelState {
       return 'expired';
     }
     const turnCreds = sanitizeTurnCreds(turn);
-    // Invite LAN post-aprobación: solo en el binding legacy (el sid NUNCA lo
-    // guarda; fuente única = legacy). Ausente = sin LAN (compat). Presente
-    // pero inválido = `bad-lan` (el daemon debe reintentar sin lan o válido).
+    // Post-approval LAN invite: legacy binding only (the sid NEVER stores
+    // it; single source = legacy). Absent = no LAN (compat). Present but
+    // invalid = `bad-lan` (the daemon must retry without lan or with a valid one).
     let lanHints: LanHints | null = null;
     if (lan !== undefined && lan !== null) {
       lanHints = sanitizeLanHints(lan, true);
@@ -714,8 +714,8 @@ export class TunnelState {
     }
     const prev = this.bindings.get(urlCode);
     if (prev && prev.sessionToken !== sessionToken) this.dropSession(prev.sessionToken);
-    // NOTA: no se toca sidBindings aquí: legacy `/t/*` y split-token `/s/*`
-    // coexisten para el mismo urlCode (compat transición).
+    // NOTE: sidBindings are not touched here: legacy `/t/*` and split-token `/s/*`
+    // coexist for the same urlCode (transition compat).
     this.sessions.set(sessionToken as string, { deviceId: entry.deviceId, exp: exp as number, urlCode, turn: turnCreds });
     this.stampSession('legacy', sessionToken as string);
     this.bindings.set(urlCode, {
@@ -738,9 +738,9 @@ export class TunnelState {
   }
 
   /**
-   * Enlaza una sesión split-token (`/s/<sid>/` + cookie HttpOnly).
-   * El `sid` es público (va en la URL), el `secret` nunca viaja en URL tras
-   * el claim: se entrega vía ticket de un solo uso y luego cookie.
+   * Binds a split-token session (`/s/<sid>/` + HttpOnly cookie).
+   * The `sid` is public (goes in the URL); the `secret` never travels in a URL after
+   * the claim: delivered via a single-use ticket and then a cookie.
    */
   bindSid(urlCode: unknown, sid: unknown, secret: unknown, exp: unknown, turn?: unknown): 'ok' | string {
     if (!isValidSid(sid)) return 'bad-sid';
@@ -756,7 +756,7 @@ export class TunnelState {
     const turnCreds = sanitizeTurnCreds(turn);
     const prev = this.sidBindings.get(urlCode);
     if (prev && prev.sid !== sid) this.dropSidSession(prev.sid);
-    // NOTA: no se toca bindings legacy aquí: `/s/*` y `/t/*` coexisten (compat).
+    // NOTE: legacy bindings are not touched here: `/s/*` and `/t/*` coexist (compat).
     const secretHash = hashSecret(secret as string);
     this.sidSessions.set(sid as string, { deviceId: entry.deviceId, exp: exp as number, urlCode: urlCode as string, turn: turnCreds, secretHash });
     this.stampSession('sid', sid as string);
@@ -774,12 +774,12 @@ export class TunnelState {
   }
 
   /**
-   * Restaura una sesión del daemon sin necesitar el código original (ya
-   * consumido o perdido). Lo usa el daemon al (re)conectar para re-anunciar
-   * sus sesiones vigentes de settings (`resyncUiState`): así un reinicio del
-   * daemon o un micro-corte ya no invalida los `/t/<token>/` existentes.
-   * Solo acepta tokens hex + expiración futura acotada (24 h + margen), o
-   * `exp = 0` (perenne: sin caducidad ni tope).
+   * Restores a daemon session without needing the original code (already
+   * consumed or lost). Used by the daemon on (re)connect to re-announce
+   * its live sessions from settings (`resyncUiState`): so a daemon restart
+   * or a micro-cut no longer invalidates existing `/t/<token>/` paths.
+   * Only accepts hex tokens + a bounded future expiry (24 h + margin), or
+   * `exp = 0` (perennial: no expiry or cap).
    */
   rebind(deviceId: unknown, sessionToken: unknown, exp: unknown): 'ok' | string {
     if (typeof deviceId !== 'string' || deviceId === '') return 'not-registered';
@@ -802,7 +802,7 @@ export class TunnelState {
     return 'ok';
   }
 
-  /** Re-anuncia una sesión split-token (daemon al reconectar). Acepta sid+secret o sid solo si ya existe. */
+  /** Re-announces a split-token session (daemon on reconnect). Accepts sid+secret, or sid alone if it already exists. */
   rebindSid(deviceId: unknown, sid: unknown, secret: unknown, exp: unknown): 'ok' | string {
     if (typeof deviceId !== 'string' || deviceId === '') return 'not-registered';
     if (!isValidSid(sid)) return 'bad-sid';
@@ -831,14 +831,14 @@ export class TunnelState {
     return 'ok';
   }
 
-  /** Emite un ticket de claim de un solo uso para `sid` (lo devuelve `status` y lo canjea `/s/<sid>/claim`). */
+  /** Issues a single-use claim ticket for `sid` (returned by `status`, exchanged at `/s/<sid>/claim`). */
   issueTicket(sid: string, secret: string): string {
     const ticket = randomTicket();
     this.tickets.set(ticket, { sid, secret, exp: this.now() + CLAIM_TICKET_TTL_MS });
     return ticket;
   }
 
-  /** Canjea `ticket` por el secreto (una sola vez). Devuelve el secreto o null. */
+  /** Exchanges `ticket` for the secret (exactly once). Returns the secret or null. */
   claimTicket(sid: string, ticket: string): string | null {
     const e = this.tickets.get(ticket);
     if (!e || e.sid !== sid) return null;
@@ -850,12 +850,12 @@ export class TunnelState {
       this.dropSidSession(sid);
       return null;
     }
-    // El ticket entrega el secreto plano guardado al emitir; valida contra el hash vigente.
+    // The ticket delivers the plain secret stored at issue time; validated against the current hash.
     if (!sameHash(hashSecret(e.secret), sess.secretHash)) return null;
     return e.secret;
   }
 
-  /** ¿La cookie presentada autoriza `sid`? */
+  /** Does the presented cookie authorise `sid`? */
   validateSid(sid: string, secretFromCookie: string | null | undefined): boolean {
     if (!isValidSid(sid) || !isValidSecret(secretFromCookie)) return false;
     const sess = this.sidSessions.get(sid);
@@ -867,22 +867,22 @@ export class TunnelState {
     return sameHash(hashSecret(secretFromCookie as string), sess.secretHash);
   }
 
-  /** Caducidad perezosa de sesión split-token. */
+  /** Lazy expiry of a split-token session. */
   expireSidSession(sid: string): void {
     const s = this.sidSessions.get(sid);
     if (s && s.exp !== 0 && s.exp <= this.now()) this.dropSidSession(sid);
   }
 
-  /** Marca la antigüedad de una sesión la primera vez que entra (Map.set en clave existente conserva el orden). */
+  /** Stamps a session's age the first time it enters (Map.set on an existing key keeps order). */
   private stampSession(kind: 'legacy' | 'sid', key: string): void {
     const k = `${kind}:${key}`;
     if (!this.sessionOrder.has(k)) this.sessionOrder.set(k, ++this.sessionClock);
   }
 
   /**
-   * Cota por dispositivo: `sessions` + `sidSessions` ≤ MAX_TUNNEL_SESSIONS_PER_DEVICE.
-   * Al excederla expulsa las más antiguas (orden de inserción unificado) con
-   * dropSession/dropSidSession (memoria + fila SQLite fuera).
+   * Per-device cap: `sessions` + `sidSessions` ≤ MAX_TUNNEL_SESSIONS_PER_DEVICE.
+   * Exceeding it evicts the oldest (unified insertion order) with
+   * dropSession/dropSidSession (memory + SQLite row gone).
    */
   private enforceSessionCap(deviceId: string): void {
     const mine: Array<{ kind: 'legacy' | 'sid'; key: string; seq: number }> = [];
@@ -904,9 +904,9 @@ export class TunnelState {
   }
 
   /**
-   * Baja TODAS las sesiones de un dispositivo (memoria + SQLite) para la
-   * revocación de credenciales. NO se usa al caer el socket del daemon
-   * (removeDevice conserva las sesiones hasta exp/revocación).
+   * Drops ALL sessions of a device (memory + SQLite) for credential
+   * revocation. NOT used when the daemon socket drops
+   * (removeDevice keeps sessions until exp/revocation).
    */
   dropDeviceSessions(deviceId: string): void {
     for (const [tok, s] of [...this.sessions]) {
@@ -918,7 +918,7 @@ export class TunnelState {
     try {
       this.persist?.deleteDeviceSessions(deviceId);
     } catch {
-      /* best-effort: las filas ya cayeron sesión a sesión vía drop* */
+      /* best-effort: rows already dropped session by session via drop* */
     }
   }
 
@@ -935,7 +935,7 @@ export class TunnelState {
         turnJson: s.turn ? JSON.stringify(s.turn) : null,
       });
     } catch {
-      /* persistencia best-effort: la memoria sigue mandando */
+      /* best-effort persistence: memory stays in charge */
     }
   }
 
@@ -953,13 +953,13 @@ export class TunnelState {
         secretHash: s.secretHash,
       });
     } catch {
-      /* persistencia best-effort: la memoria sigue mandando */
+      /* best-effort persistence: memory stays in charge */
     }
   }
 
   /**
-   * Da de baja un código publicado sin sesión (revocar código vigente).
-   * Los polls pasan a `expired`.
+   * Drops a published code with no session (revoke a live code).
+   * Polls become `expired`.
    */
   unpublish(urlCode: unknown): boolean {
     if (typeof urlCode !== 'string' || urlCode === '') return false;
@@ -969,9 +969,9 @@ export class TunnelState {
   }
 
   /**
-   * Revoca el token Y su publicación: los polls del código pasan a
-   * `expired` y las peticiones tuneleadas a 401 (exigido por contrato).
-   * Acepta tanto token legacy `/t/*` como sid `/s/*`.
+   * Revokes the token AND its publication: polls for the code become
+   * `expired` and tunneled requests get 401 (contract-required).
+   * Accepts both a legacy `/t/*` token and an `/s/*` sid.
    */
   unbind(sessionToken: unknown): boolean {
     if (typeof sessionToken !== 'string') return false;
@@ -990,7 +990,7 @@ export class TunnelState {
     return false;
   }
 
-  /** Revoca una sesión split-token por sid (canal daemon autenticado). Revoca también el legacy del mismo código. */
+  /** Revokes a split-token session by sid (authenticated daemon channel). Also revokes the same code's legacy session. */
   unbindSid(sid: unknown): boolean {
     if (typeof sid !== 'string' || !this.sidSessions.has(sid)) return false;
     const sess = this.sidSessions.get(sid);
@@ -1003,18 +1003,18 @@ export class TunnelState {
     const now = this.now();
     const sb = this.sidBindings.get(urlCode);
     const bLegacy = this.bindings.get(urlCode);
-    // Compat: si hay binding sid Y legacy (daemon nuevo en relay nuevo),
-    // se devuelven ambos para que clientes viejos (`/t/*`) y nuevos (`/s/*`) funcionen.
+    // Compat: with both an sid binding AND a legacy one (new daemon on a new relay),
+    // both are returned so old (`/t/*`) and new (`/s/*`) clients work.
     const legacyToken = (() => {
       if (!bLegacy) return undefined;
       const ls = this.sessions.get(bLegacy.sessionToken);
       if (ls && (ls.exp === 0 || ls.exp > now)) return bLegacy.sessionToken;
       return undefined;
     })();
-    // Invite LAN post-aprobación: fuente ÚNICA = binding legacy. Se entrega
-    // UNA vez (lanConsumed) en la rama aprobada que dispare primero,
-    // independiente de los flags de sessionToken/ticket. Sin binding legacy
-    // o ya consumido: no se expone (flujo actual intacto).
+    // Post-approval LAN invite: SINGLE source = the legacy binding. Delivered
+    // ONCE (lanConsumed) in whichever approved branch fires first,
+    // independent of the sessionToken/ticket flags. With no legacy binding
+    // or already consumed: not exposed (current flow intact).
     const takeLanOnce = (): LanDirect | undefined => {
       const bl = this.bindings.get(urlCode);
       if (!bl?.lan || bl.lanConsumed) return undefined;
@@ -1034,20 +1034,20 @@ export class TunnelState {
     if (sb) {
       const s = this.sidSessions.get(sb.sid);
       if (s && (s.exp === 0 || s.exp > now)) {
-        // Split-token: cada poll emite un ticket fresco de un solo uso.
-        // El secreto nunca viaja en la URL final: se canjea por cookie en `/s/<sid>/claim`.
+        // Split-token: every poll issues a fresh single-use ticket.
+        // The secret never travels in the final URL: exchanged for a cookie at `/s/<sid>/claim`.
         const pendingSecret = this.pendingSidSecrets.get(sb.sid);
         if (pendingSecret && sameHash(hashSecret(pendingSecret), s.secretHash)) {
           const ticket = this.issueTicket(sb.sid, pendingSecret);
           sb.consumed = true;
-          // Si hay legacy, se consume también para no re-exponerlo en polls siguientes
-          // (el primer poll lo entrega una vez, como antes).
+          // If there is a legacy token, it is consumed too so it is not re-exposed on later polls
+          // (the first poll delivers it once, as before).
           let legacyOnce: string | undefined;
           if (legacyToken && bLegacy && !bLegacy.consumed) {
             bLegacy.consumed = true;
             legacyOnce = legacyToken;
           } else if (legacyToken && bLegacy?.consumed) {
-            // polls siguientes: no re-exponer legacy
+            // later polls: do not re-expose legacy
             legacyOnce = undefined;
           }
           const lanOnce = takeLanOnce();
@@ -1060,9 +1060,9 @@ export class TunnelState {
             ...(lanOnce ? { lan: lanOnce } : {}),
           };
         }
-        // Sin secreto plano (p. ej. restore tras reinicio sin rebind):
-        // aprobado sin ticket. Las cookies existentes siguen valiendo.
-        // El invite LAN sigue entregándose una vez si existe.
+        // No plain secret (e.g. restore after a restart with no rebind):
+        // approved with no ticket. Existing cookies stay valid.
+        // The LAN invite is still delivered once if present.
         const lanOnce = takeLanOnce();
         return { status: 'approved', sid: sb.sid, ...(legacyToken ? {} : {}), ...(lanOnce ? { lan: lanOnce } : {}) };
       }
@@ -1078,8 +1078,8 @@ export class TunnelState {
           const lanOnce = takeLanOnce();
           return { status: 'approved', sessionToken: b.sessionToken, ...(b.turn ? { turn: b.turn, rtc: true } : {}), ...(lanOnce ? { lan: lanOnce } : {}) };
         }
-        // Token ya entregado: aprobado sin re-exponer. El lan tampoco se
-        // re-expone (takeLanOnce ya marcó consumido en el primer poll).
+        // Token already delivered: approved without re-exposing it. Nor is lan
+        // re-exposed (takeLanOnce already marked it consumed on the first poll).
         return { status: 'approved' };
       }
       this.bindings.delete(urlCode);
@@ -1110,7 +1110,7 @@ export class TunnelState {
     return { status: 'pending' };
   }
 
-  // ---- HTTP tuneleado ----
+  // ---- Tunneled HTTP ----
 
   takeHttp(id: string): HttpPending | undefined {
     const e = this.httpPending.get(id);
@@ -1121,13 +1121,13 @@ export class TunnelState {
     return e;
   }
 
-  /** Caducidad perezosa de sesión (acceso a `/t/*` con token expirado). `exp = 0` = perenne: nunca se purga. */
+  /** Lazy session expiry (access to `/t/*` with an expired token). `exp = 0` = perennial: never purged. */
   expireSession(token: string): void {
     const s = this.sessions.get(token);
     if (s && s.exp !== 0 && s.exp <= this.now()) this.dropSession(token);
   }
 
-  // ---- puentes WS ----
+  // ---- WS bridges ----
 
   addBridge(id: string, browser: TunnelSocket, deviceId: string, token: string): void {
     this.bridges.set(id, { browser, deviceId, token });
@@ -1143,7 +1143,7 @@ export class TunnelState {
     return e;
   }
 
-  // ---- limpieza ----
+  // ---- cleanup ----
 
   private timedOut(req: PendingReq, now: number): boolean {
     return now - req.createdAt >= this.uiTimeout;
@@ -1161,12 +1161,12 @@ export class TunnelState {
     for (const [code, b] of [...this.bindings]) {
       if (b.sessionToken === token) this.bindings.delete(code);
     }
-    // Tráfico en vuelo de ESTA sesión: 401 inmediato (no espera al timeout
-    // de 30 s del daemon ni deja que una respuesta tardía cuele).
+    // In-flight traffic of THIS session: immediate 401 (does not wait for the
+    // daemon's 30 s timeout nor lets a late reply slip through).
     for (const [id, e] of [...this.httpPending]) {
       if (e.token !== undefined && e.token !== token) continue;
-      // Sin token registrado (versiones viejas): solo falla si es del mismo
-      // daemon y ya no le quedan sesiones (evita tumbar otras sesiones).
+      // No registered token (old versions): only fails if it belongs to the same
+      // daemon and that daemon has no sessions left (avoids sinking other sessions).
       if (e.token === undefined && sess) {
         let remaining = false;
         for (const s of this.sessions.values()) {
@@ -1186,8 +1186,8 @@ export class TunnelState {
         /* noop */
       }
     }
-    // Avisa al daemon para que cierre su lado del puente (si no, su
-    // TunnelClient conserva el bridge y el peer RTC asociado).
+    // Tells the daemon to close its side of the bridge (otherwise its
+    // TunnelClient keeps the bridge and the associated RTC peer).
     try {
       const sock = sess ? this.devices.get(sess.deviceId) : undefined;
       if (sock) {
@@ -1196,7 +1196,7 @@ export class TunnelState {
           try {
             sock.send(JSON.stringify({ v: 1, kind: 'ws-close', id }));
           } catch {
-            /* daemon caído: se limpia al cerrar el socket */
+            /* daemon down: cleaned up when the socket closes */
           }
         }
       }
@@ -1243,7 +1243,7 @@ export class TunnelState {
         }
         if (remaining) continue;
       }
-      // Solo falla el tráfico de ESTA sid (no el legacy del mismo daemon salvo que no queden sesiones).
+      // Only THIS sid's traffic fails (not the same daemon's legacy one unless no sessions remain).
       if (e.token === undefined && sess) {
         let legacyRemaining = false;
         for (const s of this.sessions.values()) {
@@ -1271,7 +1271,7 @@ export class TunnelState {
           try {
             sock.send(JSON.stringify({ v: 1, kind: 'ws-close', id }));
           } catch {
-            /* daemon caído: se limpia al cerrar el socket */
+            /* daemon down: cleaned up when the socket closes */
           }
         }
       }
@@ -1291,8 +1291,8 @@ export class TunnelState {
   }
 
   private dropCode(urlCode: string): void {
-    // Los bindings se borran enteros: el `lan` (y `lanConsumed`) muere con
-    // ellos, sin huérfanos. Vale para dropCode/prune/unbind (todos borran bindings).
+    // Bindings are deleted whole: `lan` (and `lanConsumed`) dies with
+    // them, no orphans. Holds for dropCode/prune/unbind (all delete bindings).
     this.codes.delete(urlCode);
     this.usedCodes.delete(urlCode);
     const reqId = this.pendingByCode.get(urlCode);
@@ -1310,7 +1310,7 @@ export class TunnelState {
       this.sidBindings.delete(urlCode);
       this.dropSidSession(sb.sid);
     }
-    // Sesiones huérfanas que apunten a este código.
+    // Orphan sessions pointing at this code.
     for (const [tok, s] of [...this.sessions]) {
       if (s.urlCode === urlCode) this.dropSession(tok);
     }
@@ -1323,17 +1323,17 @@ export class TunnelState {
     this.devices.delete(deviceId);
     this.deviceSeen.delete(deviceId);
     for (const set of this.wsDevices.values()) set.delete(deviceId);
-    // Publicaciones: se retiran los códigos del dispositivo (sin reusar
-    // dropCode, que también tumba sesiones). Las sesiones ya bindadas se
-    // CONSERVAN en memoria y SQLite hasta su `exp` o revocación explícita:
-    // con el daemon caído responden 502 daemon-offline (nunca 401) y vuelven
-    // a funcionar al reconectar/resincronizar. La revocación (ui-unbind,
-    // republicación, prune por exp) sigue siendo el camino de baja.
+    // Publications: the device's codes are withdrawn (without reusing
+    // dropCode, which also sinks sessions). Already-bound sessions are
+    // KEPT in memory and SQLite until their `exp` or explicit revocation:
+    // with the daemon down they reply 502 daemon-offline (never 401) and come back
+    // to life on reconnect/resync. Revocation (ui-unbind,
+    // republication, prune by exp) remains the way down.
     for (const [code, e] of [...this.codes]) {
       if (e.deviceId === deviceId) this.codes.delete(code);
     }
-    // Bindings de ese dispositivo: caen con la publicación (el poll del código
-    // pasa a `expired`), pero las sesiones enlazadas persisten (arriba).
+    // That device's bindings: they fall with the publication (the code's poll
+    // becomes `expired`), but bound sessions persist (above).
     for (const [code, b] of [...this.bindings]) {
       if (this.sessions.get(b.sessionToken)?.deviceId === deviceId) this.bindings.delete(code);
     }
@@ -1373,20 +1373,20 @@ export class TunnelState {
     }
   }
 
-  /** Al caer un socket de daemon: se borran sus publicaciones, pendientes y puentes; las sesiones persisten hasta exp/revocación. */
+  /** When a daemon socket drops: its publications, pending requests and bridges are deleted; sessions persist until exp/revocation. */
   removeSocket(ws: TunnelSocket): void {
     const devs = this.wsDevices.get(ws);
     if (devs) {
       for (const d of [...devs]) this.removeDevice(d);
       this.wsDevices.delete(ws);
     }
-    // Seguridad: puentes cuyo navegador era este socket.
+    // Security: bridges whose browser was this socket.
     for (const [id, br] of [...this.bridges]) {
       if (br.browser === ws) this.bridges.delete(id);
     }
   }
 
-  /** Limpieza periódica de expirados (la llama el intervalo de index.ts). */
+  /** Periodic cleanup of expired entries (called by the index.ts interval). */
   prune(): void {
     const now = this.now();
     for (const [code, e] of [...this.codes]) {
@@ -1396,7 +1396,7 @@ export class TunnelState {
       const sidBinding = this.sidBindings.get(code);
       const sidSession = sidBinding ? this.sidSessions.get(sidBinding.sid) : undefined;
       if ((session && (session.exp === 0 || session.exp > now)) || (sidSession && (sidSession.exp === 0 || sidSession.exp > now))) {
-        // Expira el QR, no la sesión que ya fue aprobada con él.
+        // The QR expires, not the session already approved with it.
         this.codes.delete(code);
         const pendingId = this.pendingByCode.get(code);
         if (pendingId) {

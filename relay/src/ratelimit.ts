@@ -1,7 +1,7 @@
 /**
- * Rate-limit por IP con ventana deslizante (en memoria).
- * Defecto: 60 mensajes/min (ver relay.ts). El cliente valida nonce/counter;
- * el relay solo exige presencia de nonce+exp y rechaza expirados.
+ * Per-IP rate limiting with a sliding window (in memory).
+ * Default: 60 messages/min (see relay.ts). The client validates nonce/counter;
+ * the relay only requires nonce+exp to be present and rejects expired ones.
  */
 export class RateLimiter {
   private hits = new Map<string, number[]>();
@@ -24,7 +24,7 @@ export class RateLimiter {
     return true;
   }
 
-  /** Para tests: olvida una clave. */
+  /** For tests: forgets a key. */
   reset(key: string): void {
     this.hits.delete(key);
   }

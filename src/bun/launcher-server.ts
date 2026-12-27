@@ -1,12 +1,12 @@
 /**
- * launcher-server.ts — mini API solo-localhost para la ventanita GPUI
- * (panel de control). Solo dev (`electrobun dev`): en producción el dueño
- * del update es el launcher Rust (ver UPDATE_SYSTEM.md) y estas rutas de
- * update son legacy — el launcher ya no las llama.
+ * launcher-server.ts — localhost-only mini API for the GPUI mini-window
+ * (control panel). Dev only (`electrobun dev`): in production the owner
+ * of updates is the Rust launcher (see UPDATE_SYSTEM.md) and these update
+ * routes are legacy — the launcher no longer calls them.
  *
- * Rutas:
- * - GET  /__launcher/ping         -> { ok: true, host: 'electrobun' } (presencia, sin efectos)
- * - POST /__launcher/open-window  -> abre la BrowserWindow del dashboard
+ * Routes:
+ * - GET  /__launcher/ping         -> { ok: true, host: 'electrobun' } (presence, no side effects)
+ * - POST /__launcher/open-window  -> opens the dashboard BrowserWindow
  * - GET  /__launcher/update-check -> { updateAvailable, version? } (legacy dev)
  * - POST /__launcher/update-apply -> { ok } (legacy dev)
  */
@@ -27,7 +27,7 @@ export interface LauncherServerDeps {
   openWindow: () => OpenWindowResult | Promise<OpenWindowResult>;
   checkUpdate: () => UpdateCheckResult | Promise<UpdateCheckResult>;
   applyUpdate: () => { ok: boolean } | Promise<{ ok: boolean }>;
-  /** Controles de la ventana frameless (opcionales: el launcher GPUI no los usa). */
+  /** Controls of the frameless window (optional: the GPUI launcher does not use them). */
   windowMinimize?: () => void | Promise<void>;
   windowToggleMaximize?: () => { maximized: boolean } | Promise<{ maximized: boolean }>;
   windowClose?: () => void | Promise<void>;
@@ -88,7 +88,7 @@ export async function handleLauncherRequest(req: Request, deps: LauncherServerDe
   return json({ ok: false, error: 'not-found' }, 404);
 }
 
-/** Sirve la API en 127.0.0.1 (nunca LAN). Lanza si el puerto está ocupado. */
+/** Serves the API on 127.0.0.1 (never LAN). Throws if the port is taken. */
 export function startLauncherServer(deps: LauncherServerDeps, port: number, hostname = '127.0.0.1') {
   return Bun.serve({
     port,

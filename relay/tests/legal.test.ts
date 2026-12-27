@@ -59,7 +59,7 @@ describe('relay legal: GET /privacy y /terms', () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
     const gone = await fetch(`${base}/ui/ABC123def456`, { headers: { accept: 'text/html' } });
-    // Código desconocido: página amable 404 con enlaces legales.
+    // Unknown code: friendly 404 page with legal links.
     expect(gone.status).toBe(404);
     const html = await gone.text();
     expect(html).toContain('/privacy');
@@ -74,10 +74,10 @@ describe('relay store: purga GDPR de dispositivos inactivos', () => {
     stores.push(store);
     store.upsert('dev-1', 'pubkey', 'd1');
     expect(store.count()).toBe(1);
-    // Ventana enorme: nada se purga.
+    // Huge window: nothing is purged.
     expect(store.pruneIdleDevices(Number.MAX_SAFE_INTEGER)).toBe(0);
     expect(store.count()).toBe(1);
-    // Ventana negativa (corte en el futuro): todo lo anterior se purga.
+    // Negative window (cut in the future): everything before it is purged.
     expect(store.pruneIdleDevices(-1)).toBe(1);
     expect(store.count()).toBe(0);
   });
