@@ -845,7 +845,7 @@ pub fn window_kind_for(always_on_top: bool) -> WindowKind {
     }
     #[cfg(windows)]
     {
-        WindowKind::PopUp // WS_EX_TOPMOST real (Floating NO es topmost en Win)
+        WindowKind::PopUp // WS_EX_TOPMOST real (Floating is NOT topmost on Win)
     }
     #[cfg(target_os = "macos")]
     {
@@ -1708,7 +1708,7 @@ fn window_hwnd(window: &Window) -> Option<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Entidad GPUI
+// GPUI entity
 // ---------------------------------------------------------------------------
 
 struct KeyState {
@@ -2977,7 +2977,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bundeck-vd-test-{}", std::process::id()));
         let path = dir.join("config.json");
         let _ = std::fs::remove_dir_all(&dir);
-        let first = load_config(&path); // no existe: genera
+        let first = load_config(&path); // absent: generates the defaults
         save_config(&path, &first);
         let second = load_config(&path);
         assert_eq!(first.device_id, second.device_id, "same deviceId after restart");

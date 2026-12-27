@@ -191,7 +191,7 @@ class WindowWatcher extends EventEmitter {
     }
     console.log('Checking for default profile switch...');
     try {
-      // Get default profile from database — usa puerto centralizado
+      // Get default profile from database — uses the centralized port
       const { API_PORT } = await import('./config');
       const response = await fetch(`http://localhost:${API_PORT}/api/v1/profiles`)
       if (response.ok) {

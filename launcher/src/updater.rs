@@ -6,7 +6,7 @@
 //!
 //! Managed layout (all platforms):
 //! ```text
-//! <install>/                    # junto al launcher, o $BUNDECK_INSTALL_DIR
+//! <install>/                    # next to the launcher, or $BUNDECK_INSTALL_DIR
 //!   bundeck-launcher(.exe)    # running binary
 //!   bundeck-updater(.exe)     # helper that replaces the launcher (locked file on Windows)
 //!   versions/
