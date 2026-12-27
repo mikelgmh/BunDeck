@@ -123,6 +123,24 @@ describe('VirtualDecksPane (item 241)', () => {
     w.unmount()
   })
 
+  it('renders one settings block per deck even if the API repeats an id', async () => {
+    decks = [
+      baseDef({}),
+      baseDef({}), // duplicate id: must collapse to a single block
+      baseDef({ id: 'virtual-deck-bb241', deviceId: 'virtual-deck-bb241', name: 'Segundo' }),
+    ]
+    const w = mountPane()
+    await flushPromises()
+    expect(w.findAll('[data-cy="bd-virtual-deck-enabled-virtual-deck-aa241"]')).toHaveLength(1)
+    expect(w.findAll('[data-cy^="bd-virtual-deck-row-"]')).toHaveLength(2)
+    // Creating adds exactly one more block (no duplicated sections).
+    await w.find('[data-cy="bd-virtual-deck-create-btn"]').trigger('click')
+    await w.find('[data-cy="bd-virtual-deck-create-form"]').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('[data-cy^="bd-virtual-deck-row-"]')).toHaveLength(3)
+    w.unmount()
+  })
+
   it('creates from the short form (name + model) and reloads the list', async () => {
     const w = mountPane()
     await flushPromises()

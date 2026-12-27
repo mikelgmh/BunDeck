@@ -25,8 +25,10 @@
  *
  * Path is plural `virtual-decks` on purpose: the dev simulator keeps
  * `/api/v1/devices/virtual-deck/*` (item 234, flag-gated) untouched.
- * Rows created by a Phase 1/2 binary hello (`virtual-deck-*` ids) are
- * definitions too: they list with default settings, no migration.
+ * Rows created by a Phase 1/2 binary hello (`virtual-deck-*` ids,
+ * current daemon provisions them as `deck`) are definitions too: they
+ * list with default settings, no migration. Legacy `browser`-kind
+ * hello artifacts are excluded (see `productRows`).
  */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse } from './http-helpers';
@@ -67,7 +69,22 @@ function writeSettings(db: any, deviceId: string, settings: VirtualDeckSettings)
 
 function productRows(db: any): any[] {
   try {
-    return (db.listDevices() ?? []).filter((d: any) => isProductVirtualDeckId(String(d?.id ?? '')));
+    // A definition is a `deck`-kind row (created through this API, or
+    // hello-provisioned as a deck by the current daemon). Legacy
+    // `browser`-kind `virtual-deck-*` rows are pre-item-239 hello
+    // artifacts from throwaway binary runs: they are NOT definitions,
+    // so they neither render a settings block nor spawn a window. They
+    // stay deletable by id (GET/DELETE below only check the id shape).
+    // Ids are deduped defensively: one block per deck, always.
+    const seen = new Set<string>();
+    return (db.listDevices() ?? []).filter((d: any) => {
+      const id = String(d?.id ?? '');
+      if (!isProductVirtualDeckId(id)) return false;
+      if (String(d?.kind ?? '') !== 'deck') return false;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
   } catch {
     return [];
   }
