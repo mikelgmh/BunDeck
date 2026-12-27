@@ -26,10 +26,10 @@ Viven en `daemon/src/test/fixtures/elgato/<nombre>-v<N>/` y se ejercitan en
 | `alert-v1` | 2.0.0 | showAlert/showOk alternados | ✅ |
 | `openurl-v1` | 1.0.0 | system.openUrl → evento `system.open-url` (sin abrir nada en servidor/tests) | ✅ |
 | `multi-v1` | 1.1.0 | 2 acciones Keypad, 1 acción BunDeck por acción Elgato, contextos independientes | ✅ |
-| `mixed-v1` | 1.0.0 | Keypad funciona + DialAction rechazado explícitamente (`elgato.dial-rejected`, sin tumbar) | ✅ |
+| `mixed-v1` | 1.0.0 | Keypad funciona + acción Encoder responde a rotate/push; dispararla como tecla es no-op guardado | ✅ |
 | `sdk-v1` | 1.0.0 | Fixture SDK mínima (register + willAppear/keyDown/Up vía `@elgato/streamdeck`) | ✅ |
 | `raw-v1` | 1.0.0 | Fixture raw mínima estilo AUS-UV (`new WebSocket` + `registerPlugin` + `setTitle` al `keyDown`, eco de settings) | ✅ |
-| `dialonly-v1` | 1.0.0 | dial-only → import `needs-manual` apagado con motivo | ✅ (análisis) |
+| `dialonly-v1` | 1.0.0 | dial-only → importa activo como acción Encoder y responde a rotate | ✅ |
 
 ## Matriz por estilo de plugin (bridge v2)
 
@@ -41,7 +41,7 @@ Viven en `daemon/src/test/fixtures/elgato/<nombre>-v<N>/` y se ejercitan en
 | Cualquier plugin JS + solo Keypad (SDK) | sdk | ✅ esperado | Si solo trae `CodePathMac`/`CodePathWin` sin genérico, `isElgatoManifest` ya lo acepta |
 | Cualquier plugin JS + solo Keypad (raw, sin SDK) | raw | ✅ esperado | Transporte virtual: `willAppear/keyDown/keyUp/didReceiveSettings/didReceiveGlobalSettings` + `setTitle/setImage/setState/showAlert/showOk/setSettings/getSettings/setGlobalSettings/getGlobalSettings/openUrl/logMessage/sendToPropertyInspector`; mismo contexto único por botón (`ld:<plugin>:<acción>:<buttonId>`) y hold real |
 | Plugin con `.exe`/`.dll`/`.so` o `bin/` nativo | nativo | ⛔ `needs-manual` | Sin ejecutables en el Worker; motivo en `last_error` |
-| Plugin solo dial/encoder | dial-only | ⛔ `needs-manual` | Sin equivalente hardware; motivo en `last_error` |
+| Plugin solo dial/encoder | dial-only | ✅ esperado | Las acciones Encoder importan como acciones BunDeck de encoder (ver sección de diales); sin encoder configurado para el gesto, la ejecución es no-op silencioso |
 
 ## Plugins reales de marketplace.elgato.com (validación manual)
 
@@ -59,9 +59,49 @@ con `{ "url": "file:///..." }` o `{ "dir": "<carpeta>" }`, y registrar aquí.
 | Plugin con Property Inspector web | JS/Node | ⚠️ parcial | La PI no tiene UI en BunDeck: `sendToPropertyInspector` → log + evento `elgato.pi-send`; los ajustes se editan vía `settingsSchema` generado |
 | Plugin con `switchToProfile` | JS/Node | ⚠️ emulado | No-op avisado + evento `profile.switch` (mapeo a page/select pendiente) |
 
-## Qué queda fuera de v2 (explícito)
+## Diales/encoders: mapeo gesto BunDeck → handler Elgato (item 235)
 
-- Diales/encoders (`DialAction`, `onDialRotate/...`): rechazo explícito, sin render.
+Las acciones con `Controllers: ["Encoder"]` se importan como acciones
+BunDeck normales (con sus `controllers` declarados en el manifiesto
+convertido) y se asignan a triggers de encoder igual que cualquier otra
+acción. La ejecución entra por el mismo camino que el hardware físico, el
+virtual GPUI y el simulador dev (`POST /api/v1/encoders/press` →
+`executeEncoderFlow`); el shim no distingue el origen más allá del
+contexto (`source`/`deviceId`) que ya trae el gesto.
+
+| Gesto BunDeck | Handler del plugin | Payload añadido |
+|---|---|---|
+| `cw` / `ccw` (una ejecución por report de rotación) | `onDialRotate` ×1 | `ticks` con signo (total del report, sin partir ni agregar), `pressed`, `coordinates{column,row}`, `controller:"Encoder"` |
+| `push` resuelto a `short`/`long`/`double`/`triple` | `onDialDown` + `onDialUp` ×1 par | `coordinates`, `controller:"Encoder"` (en `long` hay espera real entre down y up, igual que en teclas) |
+| `touch` / `longTouch` | `onTouchTap` ×1 | `coordinates`, `tapPos:[x,y]` si hay posición, `hold` (true en `longTouch`) |
+| `swipe` | — (sin evento en el SDK de plugins; es gesto solo-HID) | No-op con log `debug` acotado |
+
+- **Mapeo pressType → down/up**: el driver ya resuelve el pressType antes
+  de ejecutar (PressTracker); cada ejecución `push:*` es una pulsación
+  completa, así que el plugin recibe su par down/up una vez por gesto
+  resuelto, como haría una tecla. `double`/`triple` no tienen noción
+  multi-tap en el plugin: también son un par down/up.
+- **Coordenadas**: el modelo persistido de encoder solo conoce el índice,
+  así que `column = encoderIndex` y `row = 0` (emulación documentada,
+  igual que las coordenadas `{0,0}` de teclas), salvo que el contexto
+  traiga coordenadas explícitas.
+- **Feedback**: `setFeedback` mapea `title`/`$A0` → título del segmento y
+  `value`/`$A1` (escalar o `{value}`) → valor del segmento (viajan en el
+  snapshot visual y en el evento `elgato.feedback`). El resto de claves
+  se ignora con un log `debug` acotado por llamada.
+- **Superficie**: si el manifiesto declara `controllers`, disparar una
+  acción solo-Encoder como tecla (o una solo-Keypad como encoder) es un
+  no-op guardado con `warn` acotado, y la paleta solo la ofrece en su
+  superficie. Las instalaciones previas al item 235 deben reimportarse
+  para ganar las acciones Encoder que antes se descartaban; el bridge se
+  regenera solo al cargar (versión 3) si el manifiesto ya las contiene.
+- **Sin encoder para ese device/gesto**: sigue siendo no-op silencioso
+  (sin regresión): no hay error visible más allá del log existente.
+
+### Qué queda fuera de v2 (explícito)
+
+- Layouts declarativos de dial (`setFeedbackLayout`, items `$X1`/`$A0`/`$B1`/`$B2`/`$C1` del runtime Elgato): **no** se implementan; el segmento muestra solo el título/valor mapeados de `setFeedback`, y `setFeedbackLayout`/`setTriggerDescription` se ignoran con log `debug` acotado. Sin motor de layouts en esta fase.
+- `swipe` de tira como evento de plugin: no existe en el SDK oficial de plugins (solo a nivel HID), así que no se mapea a ningún handler.
 - Property Inspector HTML: sin WebView; ajustes vía schema generado + `didReceiveSettings` en cada pulso.
 - `switchToProfile` real (navegación entre páginas por nombre Elgato): emulado como no-op avisado.
 - `setImage` binario en la UI: la ruta se resuelve contra el paquete y viaja en `elgato.state`, pero el render depende del frontend.
