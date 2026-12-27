@@ -1,19 +1,19 @@
 /**
- * Rutas `/api/v1/hotkey-capture/*` — grabación global de atajos vía launcher.
+ * Routes `/api/v1/hotkey-capture/*` — global shortcut recording via the launcher.
  *
- * Flujo (el launcher empuja por WS, la web no sondea al launcher):
- * 1. La web pide `POST start` (solo sesión local) → el daemon crea la sesión
- *    y difunde `hotkey.capture-requested` (topic `hotkey`).
- * 2. El launcher (cliente WS suscrito a `hotkey`) instala su hook de bajo
- *    nivel, captura la combinación tragando las teclas (suprime Recortes,
- *    Win, etc.; `Ctrl+Alt+Supr` es imposible por diseño de Windows) y la
- *    devuelve con `POST result`.
- * 3. El daemon difunde `hotkey.capture-result` (topic `hotkey`) y la web
- *    rellena el campo (o cae al grabador del navegador si no hay launcher).
+ * Flow (the launcher pushes over WS; the web does not poll the launcher):
+ * 1. The web requests `POST start` (local session only) → the daemon creates the session
+ *    and broadcasts `hotkey.capture-requested` (topic `hotkey`).
+ * 2. The launcher (WS client subscribed to `hotkey`) installs its low-level
+ *    hook, captures the combination swallowing the keys (suppresses Snipping Tool,
+ *    Win, etc.; `Ctrl+Alt+Del` is impossible by Windows design) and
+ *    returns it with `POST result`.
+ * 3. The daemon broadcasts `hotkey.capture-result` (topic `hotkey`) and the web
+ *    fills the field (or falls back to the browser recorder if there is no launcher).
  *
- * Sin launcher (o sin soporte en la plataforma) la sesión expira por timeout
- * y la web usa su grabador local: el resultado `timeout`/`unsupported` es
- * una señal, no un error fatal.
+ * With no launcher (or no platform support) the session expires by timeout
+ * and the web uses its local recorder: the `timeout`/`unsupported` result is
+ * a signal, not a fatal error.
  */
 import { jsonResponse } from './http-helpers';
 import { getLanContext } from '../http/lan-guard';
@@ -37,7 +37,7 @@ interface CaptureSession {
 const sessions = new Map<string, CaptureSession>();
 
 function isLocal(req: Request): boolean {
-  // Igual que /files/select: el túnel no puede capturar teclas del PC.
+  // Same as /files/select: the tunnel cannot capture keys from the PC.
   return getLanContext(req)?.via !== 'tunnel';
 }
 
@@ -74,7 +74,7 @@ function finish(session: CaptureSession, status: CaptureStatus, combo: string | 
       { session: session.session, status, combo, timestamp: Date.now() },
       CAPTURE_TOPIC,
     );
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
 }
 
 export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, services }) => {
@@ -82,7 +82,7 @@ export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, 
   if (path === '/api/v1/hotkey-capture/start' && method === 'POST') {
     if (!isLocal(req)) return localOnly();
     const body: any = await req.json().catch(() => ({}));
-    // Una sola captura activa cada vez (el hook global es exclusivo).
+    // Only one active capture at a time (the global hook is exclusive).
     for (const s of sessions.values()) {
       sweep(s, services);
       if (s.status === 'pending') {
@@ -113,8 +113,8 @@ export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, 
         { session, timeoutMs, timestamp: Date.now() },
         CAPTURE_TOPIC,
       );
-    } catch { /* mejor esfuerzo */ }
-    // Poda de sesiones viejas (memoria acotada).
+    } catch { /* best-effort */ }
+    // Pruning of old sessions (bounded memory).
     if (sessions.size > 20) {
       const done = [...sessions.values()].filter((s) => s.status !== 'pending').sort((a, b) => a.createdAt - b.createdAt);
       for (let i = 0; i < sessions.size - 20 && i < done.length; i++) sessions.delete(done[i].session);
@@ -122,7 +122,7 @@ export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, 
     return jsonResponse({ success: true, session, timeoutMs });
   }
 
-  // GET /api/v1/hotkey-capture/result?session=… (fallback por si se pierde el WS)
+  // GET /api/v1/hotkey-capture/result?session=… (fallback if the WS is lost)
   if (path === '/api/v1/hotkey-capture/result' && method === 'GET') {
     const session = validSessionId(url.searchParams.get('session'));
     if (!session) return jsonResponse({ error: 'session requerida' }, 400);
@@ -133,7 +133,7 @@ export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, 
   }
 
   // POST /api/v1/hotkey-capture/result { session, combo } | { session, cancelled } | { session, unsupported }
-  // Lo llama el launcher tras capturar (o al no poder: plataforma sin soporte).
+  // Called by the launcher after capturing (or when it cannot: unsupported platform).
   if (path === '/api/v1/hotkey-capture/result' && method === 'POST') {
     if (!isLocal(req)) return localOnly();
     const body: any = await req.json().catch(() => ({}));
@@ -159,7 +159,7 @@ export const handleHotkeyCapture: ApiHandler = async (req, { url, method, path, 
     return jsonResponse({ session: entry.session, status: entry.status, combo: entry.combo });
   }
 
-  // POST /api/v1/hotkey-capture/cancel { session } (la web aborta: cierra el diálogo, pulsa Esc…)
+  // POST /api/v1/hotkey-capture/cancel { session } (the web aborts: closes the dialog, presses Esc…)
   if (path === '/api/v1/hotkey-capture/cancel' && method === 'POST') {
     const body: any = await req.json().catch(() => ({}));
     const session = validSessionId(body?.session);

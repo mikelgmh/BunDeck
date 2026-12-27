@@ -1,4 +1,4 @@
-/** Rutas `/api/v1/pages*` — CRUD de páginas. */
+/** Routes `/api/v1/pages*` — page CRUD. */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse, dataTooLarge, MAX_PAGE_PROFILE_DATA_BYTES } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -58,10 +58,10 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
     }
   }
 
-  // Endpoint compuesto (Fase C+D): evita N llamadas serie en loadProfile.
+  // Composite endpoint (Phase C+D): avoids N serial calls in loadProfile.
   // GET /api/v1/pages/:id/context → { page, buttons, assignments, pageVersion }
-  // Solo aditivo: no altera las rutas existentes. Debe evaluarse ANTES que
-  // el genérico /api/v1/pages/:id.
+  // Additive only: it does not alter existing routes. It must be evaluated BEFORE
+  // the generic /api/v1/pages/:id.
   const contextMatch = path.match(/^\/api\/v1\/pages\/([^/]+)\/context$/);
   if (contextMatch && method === 'GET') {
     const pageId = contextMatch[1];
@@ -73,7 +73,7 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
     let assignments: Record<string, string> = {};
     try {
       assignments = db.getAssignments(page.profile_id);
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     return jsonResponse({ page, buttons, assignments, pageVersion: Date.now() });
   }
 
@@ -105,8 +105,8 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
         db.updatePage(pageId, body);
         const updatedPage = db.getPage(pageId);
         services.wsManager.broadcast('page.updated', { pageId, page: updatedPage }, 'pages');
-        // Refrescar el HW solo si muestra esta página (editar otra página en
-        // el editor no debe mover el deck físico).
+        // Refresh the HW only if it shows this page (editing another page in
+        // the editor must not move the physical deck).
         if (body.data !== undefined || body.grid_cols !== undefined || body.grid_rows !== undefined) {
           try {
             if (streamDeckDriver.isConnected()) streamDeckDriver.scheduleRefreshIfVisible(pageId);

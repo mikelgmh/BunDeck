@@ -1,6 +1,6 @@
 /**
- * Rutas de sistema: test, /config, assets, logs, settings, windows,
- * system/metrics, version (+check 501), devices/streamdeck y network/ips.
+ * System routes: test, /config, assets, logs, settings, windows,
+ * system/metrics, version (+check 501), devices/streamdeck and network/ips.
  */
 import { getSystemMetricsScript } from '../scripts/system-metrics.ps1';
 import {
@@ -20,7 +20,7 @@ import { normalizeSeedLocale } from '../default-profile';
 import { rankLanIp } from '../remote/ui-policy';
 import type { ApiHandler } from './types';
 
-/** Degradado honesto: nulls + motivo, nunca datos aleatorios. */
+/** Honest degradation: nulls + reason, never random data. */
 function honestDegraded(reason: string) {
   return {
     cpu: { usage: null, temperature: null },
@@ -46,7 +46,7 @@ async function runCmd(cmd: string[]): Promise<{ exitCode: number; stdout: string
   }
 }
 
-/** CPU % en Unix con doble muestra de node:os (200 ms). */
+/** Unix CPU % with double sampling via node:os (200 ms). */
 async function unixCpuUsage(sampleMs = 200): Promise<number | null> {
   try {
     const { cpus } = await import('node:os');
@@ -123,7 +123,7 @@ async function unixCpuTemp(): Promise<{ value: number | null; source: string | n
 }
 
 async function unixGpu(): Promise<{ usage: number | null; temperature: number | null; source: string | null }> {
-  // NVIDIA (Linux): uso + temp sin admin
+  // NVIDIA (Linux): usage + temp without admin
   try {
     const out = await runCmd(['nvidia-smi', '--query-gpu=utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits']);
     if (out.exitCode === 0 && out.stdout.trim()) {
@@ -153,7 +153,7 @@ async function unixGpu(): Promise<{ usage: number | null; temperature: number | 
   return { usage: null, temperature: null, source: null };
 }
 
-/** Recolector Unix (Linux/macOS): CPU/RAM siempre, temps donde el SO lo permite sin driver. */
+/** Unix collector (Linux/macOS): CPU/RAM always, temps where the OS allows it without a driver. */
 async function collectNativeUnixMetrics(): Promise<any> {
   const os = await import('node:os');
   const totalGB = Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10;
@@ -178,10 +178,10 @@ async function collectNativeUnixMetrics(): Promise<any> {
 }
 
 /**
- * Fase 2 (paridad LHM): si el usuario tiene LibreHardwareMonitor con
- * Remote Web Server (http://localhost:8085/data.json), fusionar sus
- * sensores (CPU temp por núcleo, GPU, fans, voltajes) sobre lo nativo.
- * Nunca bloquea más de ~1.5 s y nunca falla la respuesta base.
+ * Phase 2 (LHM parity): if the user has LibreHardwareMonitor with
+ * Remote Web Server (http://localhost:8085/data.json), merge its
+ * sensors (per-core CPU temp, GPU, fans, voltages) onto the native ones.
+ * It never blocks for more than ~1.5 s and never fails the base response.
  */
 async function enrichWithLhmRemote(base: any): Promise<any> {
   const mergeFromLhmJson = (lhm: any) => {
@@ -251,11 +251,11 @@ async function enrichWithLhmRemote(base: any): Promise<any> {
   return base;
 }
 
-/** Caché del endpoint /system/metrics: el script PowerShell tarda ~1s
- * (Get-Counter con SampleInterval 1) y cada widget dinámico lo sondea cada
- * 2-5s. Sin caché, N botones = N powershell.exe solapados "a lo loco".
- * Con caché de 3s + deduplicación in-flight, como máximo hay 1
- * powershell vivo cada 3s, y además con windowsHide no flashea ventana. */
+/** Cache for the /system/metrics endpoint: the PowerShell script takes ~1s
+ * (Get-Counter with SampleInterval 1) and every dynamic widget polls it every
+ * 2-5s. Without cache, N buttons = N overlapping powershell.exe "going wild".
+ * With a 3s cache + in-flight deduplication, at most 1
+ * powershell is alive every 3s, and windowsHide also avoids flashing a window. */
 let metricsCache: { ts: number; data: any; status: number } | null = null;
 let metricsInFlight: Promise<{ data: any; status: number }> | null = null;
 const METRICS_TTL_MS = 3000;
@@ -285,7 +285,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // Assets endpoints (imágenes de tecla: POST multipart + DELETE por url)
+  // Assets endpoints (key images: multipart POST + DELETE by url)
   if (path === '/api/v1/assets') {
     if (method === 'POST') {
       const { handleKeyImageUpload } = await import('../http/key-images');
@@ -314,7 +314,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
       const key = url.searchParams.get('key');
       if (key) {
         const value = db.getSetting(key);
-        // Los secretos del relay nunca salen por la API (ni lectura ni eco).
+        // Relay secrets never go out through the API (neither read nor echo).
         if (isRelaySecretSetting(key)) return jsonResponse({ key, value: null });
         return jsonResponse({ key, value });
       }
@@ -337,28 +337,28 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         return jsonResponse({ error: 'key and value required' }, 400);
       }
 
-      // `system.autostart` / `system.start_minimized`: normalizar a
-      // 'true'/'false' para que la web (JSON.stringify) y el launcher Rust
-      // (parseo tolerante) siempre se entiendan. Ver
+      // `system.autostart` / `system.start_minimized`: normalize to
+      // 'true'/'false' so the web app (JSON.stringify) and the Rust launcher
+      // (tolerant parsing) always understand each other. See
       // daemon/src/system-autostart.ts.
       if (key === 'system.autostart' || key === 'system.start_minimized') {
         const { parseAutostart, formatAutostart } = await import('../system-autostart');
         value = formatAutostart(parseAutostart(typeof value === 'string' ? value : JSON.stringify(value)));
       }
 
-      // Idioma de la UI (`ui.language`, con `ui.locale` heredado): el front
-      // lo persiste aquí al cambiar el idioma en Ajustes y el seed lo lee
-      // para sembrar en ES/EN. Normaliza 'es-ES'→'es'; otros valores se
-      // guardan tal cual (el seed los ignora con fallback al SO).
+      // UI language (`ui.language`, with `ui.locale` inherited): the front-end
+      // persists it here when the language changes in Settings and the seed reads it
+      // to seed in ES/EN. It normalizes 'es-ES'→'es'; other values are
+      // stored as-is (the seed ignores them with fallback to the OS).
       if (key === 'ui.language' || key === 'ui.locale') {
         const normalized = normalizeSeedLocale(value);
         if (normalized) value = normalized;
       }
 
       db.setSetting(key, value);
-      // Difusión en vivo para sincronizar clientes (p. ej. `ui.appearance`
-      // entre host y dispositivos remotos). Best-effort: nunca rompe el POST.
-      // Los secretos del relay se confirman sin eco del valor.
+      // Live broadcast to sync clients (e.g. `ui.appearance`
+      // between host and remote devices). Best-effort: never breaks the POST.
+      // Relay secrets are confirmed without echoing the value.
       const safeValue = isRelaySecretSetting(key) ? null : value;
       try {
         services.wsManager?.broadcast('settings.changed', { key, value: safeValue }, 'settings');
@@ -372,7 +372,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   // Windows monitoring endpoints
   if (path === '/api/v1/windows/active') {
     if (method === 'GET') {
-      // Obtener la ventana activa actual usando PowerShell
+      // Get the current active window using PowerShell
       const powershellScript = `
         try {
           $code = @"
@@ -461,7 +461,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   }
   if (path === '/api/v1/windows/list') {
     if (method === 'GET') {
-      // Obtener lista de todas las ventanas visibles usando PowerShell
+      // Get the list of all visible windows using PowerShell
       const powershellScript = `
         try {
           Add-Type @"
@@ -594,16 +594,16 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
       const body = await _req.json();
       const { action, rules, defaultProfileId } = body;
 
-      // El listener profile-switch debe registrarse una sola vez (antes se
-      // duplicaba en cada 'start' y el perfil cambiaba N veces).
+      // The profile-switch listener must be registered only once (it used to be
+      // registered on every 'start' and the profile changed N times).
       const ensureSwitchListener = () => {
         const w: any = services.windowWatcher;
         if (!w.__ldSwitchBound) {
           w.__ldSwitchBound = true;
           services.windowWatcher.on('profile-switch', (profileId: string, _window: any) => {
             // Update current profile in database and window watcher
-            // Cambio global (auto-perfil): reasigna por dispositivo en vez de
-            // solo difundir. Sin WS se degrada al camino antiguo.
+            // Global change (auto-profile): reassigns per device instead of
+            // only broadcasting. Without WS it degrades to the old path.
             if (services.wsManager && typeof services.wsManager.navigateProfileTo === 'function') {
               services.wsManager.navigateProfileTo({
                 profileId, originDeviceId: null, targets: { kind: 'all' as const },
@@ -646,7 +646,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
 
   if (path === '/api/v1/system/metrics') {
     if (method === 'GET') {
-      // Deduplicación: si hay caché fresca, servirla sin spawnear nada.
+      // Deduplication: if there is a fresh cache, serve it without spawning anything.
       if (metricsCache && Date.now() - metricsCache.ts < METRICS_TTL_MS) {
         return jsonResponse(metricsCache.data, metricsCache.status);
       }
@@ -655,16 +655,16 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
           const r = await metricsInFlight;
           return jsonResponse(r.data, r.status);
         } catch {
-          // cae al recolector de abajo
+          // falls back to the collector below
         }
       }
       const collect = (async (): Promise<{ data: any; status: number }> => {
       try {
-        // Linux/macOS: recolector nativo (el .ps1 es solo Windows).
+        // Linux/macOS: native collector (the .ps1 is Windows-only).
         if (process.platform !== 'win32') {
           const native = await collectNativeUnixMetrics();
-          // Enriquecer con LHM Remote Web Server si el usuario lo tiene
-          // (http://localhost:8085/data.json) — igual que el plugin LHM de Macro-Deck.
+          // Enrich with the LHM Remote Web Server if the user has it
+          // (http://localhost:8085/data.json) — same as Macro-Deck's LHM plugin.
           const enriched = await enrichWithLhmRemote(native);
           return { data: enriched, status: 200 };
         }
@@ -690,8 +690,8 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
           try {
             const metrics = JSON.parse(output.trim());
 
-            // El script ya devuelve nulls honestos cuando no hay sensor;
-            // nunca inventar datos aleatorios (antes se devolvía mock).
+            // The script already returns honest nulls when there is no sensor;
+            // never invent random data (mock data used to be returned).
             if (metrics.error && metrics.cpu?.usage == null && metrics.ram?.usage == null) {
               return {
                 data: { ...honestDegraded('No se pudieron leer métricas del sistema: ' + String(metrics.error).slice(0, 200)) },
@@ -705,7 +705,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             return { data: { error: 'Failed to parse system metrics' }, status: 500 };
           }
         } else {
-          // Fallo de PowerShell: degradado honesto, sin datos inventados.
+          // PowerShell failure: honest degradation, no invented data.
           return { data: { ...honestDegraded('PowerShell no devolvió métricas' + (error ? ': ' + String(error).slice(0, 200) : '')) }, status: 503 };
         }
       } catch (error) {
@@ -715,7 +715,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
       metricsInFlight = collect;
       try {
         const result = await collect;
-        // Solo cachear éxitos (200): los 503 con nulls no deben congelarse 3s.
+        // Cache successes (200) only: 503s with nulls must not be frozen for 3s.
         if (result.status === 200) metricsCache = { ts: Date.now(), data: result.data, status: result.status };
         return jsonResponse(result.data, result.status);
       } finally {
@@ -724,9 +724,9 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // Version endpoint (solo lectura). Fuente única: root package.json
-  // (incrustado en el binario en build) con override BUNDECK_VERSION.
-  // channel: getUpdateChannel() ('beta' por defecto; BUNDECK_UPDATE_CHANNEL).
+  // Version endpoint (read-only). Single source: root package.json
+  // (embedded in the binary at build time) with BUNDECK_VERSION override.
+  // channel: getUpdateChannel() ('beta' by default; BUNDECK_UPDATE_CHANNEL).
   if (path === '/api/v1/version') {
     if (method === 'GET') {
       return jsonResponse({
@@ -737,15 +737,15 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // Preparación para update gestionado (launcher): best-effort, siempre ok.
-  // Hoy: WAL checkpoint para que el backup sea consistente; el apagado
-  // ordenado lo hace POST /api/v1/admin/shutdown.
+  // Preparation for managed update (launcher): best-effort, always ok.
+  // Today: WAL checkpoint so the backup is consistent; the orderly shutdown
+  // is handled by POST /api/v1/admin/shutdown.
   if (path === '/api/v1/admin/prepare-update') {
     if (method === 'POST') {
       try {
         (db as unknown as { checkpoint?: () => void })?.checkpoint?.();
       } catch {
-        // best-effort: no bloquear el update por esto
+        // best-effort: do not block the update because of this
       }
       return jsonResponse({ ok: true });
     }
@@ -809,13 +809,13 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         const body = await _req.json();
         const { devicePath } = body;
 
-        // Siempre load real del binding: el caché de "sin HID" no puede
-        // bloquear un reintento manual (autostart con USB no listo).
+        // Always really load the binding: the "no HID" cache cannot
+        // block a manual retry (autostart with USB not ready).
         resetElgatoCache();
-        // Multi-deck (item 234): con path explícito se conecta en SU
-        // conexión (secundaria nueva si la primaria ya atiende otro deck;
-        // nunca se cierra la primaria para abrir otro path). Sin path,
-        // camino histórico de la primaria (primer enumerado).
+        // Multi-deck (item 234): with an explicit path it connects on ITS
+        // connection (a new secondary if the primary already serves another deck;
+        // the primary is never closed to open another path). Without a path,
+        // historic primary path (first enumerated).
         let targetDriver: any = streamDeckDriver;
         let success = false;
         if (typeof devicePath === 'string' && devicePath) {
@@ -836,9 +836,9 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             );
           } catch { /* best-effort */ }
 
-          // La asignación del perfil actual manda: el deck muestra SU página
-          // asignada (validada + fallback a la primera del perfil). Solo si
-          // no hay nada que aplicar se usa la vista global como fallback.
+          // The current profile assignment rules: the deck shows ITS assigned
+          // page (validated + fallback to the profile's first page). Only if
+          // there is nothing to apply is the global view used as fallback.
           let applied: string | null = null;
           try {
             applied = await targetDriver.applyProfileAssignment();
@@ -887,8 +887,8 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
   if (path === '/api/v1/devices/streamdeck/disconnect') {
     if (method === 'POST') {
       try {
-        // Body opcional {deviceId}: desconecta ESA conexión (multi-deck);
-        // sin body (histórico) desconecta la primaria.
+        // Optional body {deviceId}: disconnects THAT connection (multi-deck);
+        // without a body (historic) it disconnects the primary.
         let body: any = {};
         try { body = await _req.json(); } catch { body = {}; }
         const wanted = typeof body?.deviceId === 'string' && body.deviceId ? body.deviceId : null;
@@ -906,10 +906,10 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     if (method === 'GET') {
       const grid = streamDeckDriver.getGridGeometry();
       const { resolveLiveDeckModelId } = await import('../devices');
-      // Identidad real de la librería (modelInfo.id 7.9) si existe; si
-      // no, el modelo resuelto cae al guess por rejilla. `modelGuess` se
-      // mantiene por compatibilidad pero ya resuelto (lib > guess): un
-      // + 4×2 con modelInfo reporta 'plus', no 'neo'.
+      // Real library identity (modelInfo.id 7.9) if present; if
+      // not, the resolved model falls back to the grid guess. `modelGuess` is
+      // kept for compatibility but already resolved (lib > guess): a
+      // + 4×2 with modelInfo reports 'plus', not 'neo'.
       const libModelId = (() => {
         try {
           return streamDeckDriver.getModelId?.() ?? null;
@@ -918,9 +918,9 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         }
       })();
       const liveModel = resolveLiveDeckModelId(libModelId, grid);
-      // Si ya tenemos el HID abierto, la app oficial no puede tenerlo:
-      // se omite el scan de procesos (spawn de powershell, ~0.5-2 s) y el
-      // listado HID. Solo se busca conflicto cuando NO estamos conectados.
+      // If we already have the HID open, the official app cannot hold it:
+      // skip the process scan (powershell spawn, ~0.5-2 s) and the
+      // HID listing. Conflict is only looked for when we are NOT connected.
       const connected = streamDeckDriver.isConnected();
       let conflictProcesses: Array<{ name: string; pid: number | null }> = [];
       let hidBusyHint = false;
@@ -930,12 +930,12 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         } catch {
           conflictProcesses = [];
         }
-        // HID ocupado: SOLO con proceso oficial vivo y lista HID vacía
-        // (la app lo tiene en exclusiva y no lo enumera). Una lista vacía
-        // SIN proceso es lo normal en equipos sin Stream Deck (instalación
-        // fresca, web/app como deck): no es pista de nada y no debe
-        // generar el aviso "USB aún no listo". Antes `devs.length === 0`
-        // marcaba hid-busy a todos los usuarios sin USB.
+        // HID busy: ONLY with a live official process and an empty HID list
+        // (the app holds it exclusively and does not enumerate it). An empty list
+        // WITHOUT a process is normal on machines without a Stream Deck (fresh
+        // install, web/app as deck): it is no clue to anything and must not
+        // trigger the "USB aún no listo" notice. Before, `devs.length === 0`
+        // marked hid-busy for every user without USB.
         try {
           const devs = await streamDeckDriver.listDevices();
           hidBusyHint = conflictProcesses.length > 0 && devs.length === 0;
@@ -949,10 +949,10 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         connectedDevice: streamDeckDriver.getConnectedDevice(),
         keyCount: streamDeckDriver.getKeyCount(),
         grid,
-        // Modelo BunDeck resuelto (lib modelInfo mapeado > guess).
+        // Resolved BunDeck model (mapped lib modelInfo > guess).
         modelGuess: liveModel,
-        // Id crudo de la librería (DeviceModelId 7.9) o null sin HW/sin
-        // modelInfo. numEncoders/numLcdSegments: 0 si el modelo no tiene.
+        // Raw library id (DeviceModelId 7.9) or null without HW/without
+        // modelInfo. numEncoders/numLcdSegments: 0 if the model has none.
         modelId: libModelId,
         numEncoders: (() => {
           try {
@@ -968,11 +968,11 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             return 0;
           }
         })(),
-        // Multi-deck (item 234): todas las conexiones registradas con su
-        // propio estado. Los campos de arriba siguen siendo la PRIMARIA
-        // (compat). Conflicto por dispositivo: el proceso oficial es
-        // global, pero una conexión ya abierta posee su HID ('none') y el
-        // virtual no tiene HID que disputar ('none' siempre).
+        // Multi-deck (item 234): all connections registered with their own
+        // state. The fields above remain the PRIMARY
+        // (compat). Conflict per device: the official process is
+        // global, but an already-open connection owns its HID ('none') and the
+        // virtual has no HID to dispute ('none' always).
         connections: (() => {
           try {
             return listDeckConnections().map((drv: any) => ({
@@ -993,16 +993,16 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
             return [];
           }
         })(),
-        // Simulador dev: solo informa (habilitado/conectado); sin flag
-        // jamás hay virtual conectado ni aparece en logs como tal.
+        // Dev simulator: only reports (enabled/connected); without the flag
+        // there is never a connected virtual nor does it appear in logs as such.
         virtualDeck: {
           enabled: (() => { try { return virtualDeckManager.isEnabled(); } catch { return false; } })(),
           connected: (() => { try { return virtualDeckManager.isConnected(); } catch { return false; } })(),
           deviceId: (() => { try { return virtualDeckManager.getDeviceId(); } catch { return null; } })(),
           modelId: (() => { try { return virtualDeckManager.getModelId(); } catch { return null; } })(),
         },
-        // Estado del binding nativo: distingue "sin hardware" (binding OK,
-        // lista vacía) de "sin soporte" (hid/ ausente o error USB).
+        // Native binding state: distinguishes "no hardware" (binding OK,
+        // empty list) from "no support" (missing hid/ or USB error).
         hid: getHidSupportStatus(),
         conflict: {
           detected,
@@ -1014,8 +1014,8 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // Cierra la app oficial de Elgato (solo allowlist interna, nunca PIDs
-  // arbitrarios desde el cliente). La UI lo usa desde el diálogo bloqueante.
+  // Closes the official Elgato app (internal allowlist only, never arbitrary
+  // PIDs from the client). The UI uses it from the blocking dialog.
   if (path === '/api/v1/devices/streamdeck/close-official') {
     if (method === 'POST') {
       try {
@@ -1040,9 +1040,9 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
     }
   }
 
-  // Pantalla por dispositivo: brillo + dim + idle (persistidos en settings
-  // como `devices.<id>.*`, nunca globales). Sin `device` se usa el deck
-  // conectado (o la sesión local si no hay HW).
+  // Screen per device: brightness + dim + idle (persisted in settings
+  // as `devices.<id>.*`, never global). Without `device`, the connected
+  // deck is used (or the local session if there is no HW).
   if (path === '/api/v1/devices/streamdeck/display') {
     if (method === 'GET') {
       const device = url.searchParams.get('device') || streamDeckDriver.getDisplayDeviceId();
@@ -1060,8 +1060,8 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         typeof body.device === 'string' && body.device ? body.device : streamDeckDriver.getDisplayDeviceId();
       const { brightness, dimAfterSec, idleMinutes, idleAction } = body;
       try {
-        // Multi-deck: los ajustes en vivo (brillo/idle) van a la conexión
-        // de ESE device (la persistencia ya es por `devices.<id>.*`).
+        // Multi-deck: live settings (brightness/idle) go to the connection
+        // of THAT device (persistence is already per `devices.<id>.*`).
         const drv: any = getDeckDriverForDevice(device) ?? streamDeckDriver;
         const settings = await drv.setDisplaySettings(
           { brightness, dimAfterSec, idleMinutes, idleAction },
@@ -1076,7 +1076,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         return jsonResponse({ device, ...settings });
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Failed to save display settings';
-        // Validación (claves/fuera de rango) → 400; el resto → 500.
+        // Validation (keys/out of range) → 400; the rest → 500.
         const status = /debe ser|must be|integer|entre/i.test(msg) ? 400 : 500;
         if (status === 500) console.error('Failed to save StreamDeck display settings:', error);
         return jsonResponse({ error: msg }, status);
@@ -1091,11 +1091,11 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
 
         console.log('🎛️ Received button states for update:', buttonStates);
 
-        // No bloquear: el repintado completo va en segundo plano.
-        // La sesión propia del HW manda: el editor no puede cambiar la vista
-        // del deck físico empujando su pageId (esa era la vía por la que
-        // navegar en el navegador movía el Stream Deck). Si piden otra
-        // página distinta de la sesión, se refresca la sesión actual.
+        // Do not block: the full repaint runs in the background.
+        // The HW's own session rules: the editor cannot change the view of the
+        // physical deck by pushing its pageId (that was how navigating
+        // in the browser moved the Stream Deck). If they ask for another
+        // page different from the session's, the current session is refreshed.
         const { DatabaseService: DB } = await import('../db');
         let sessionPage: string | null = null;
         try {
@@ -1108,7 +1108,7 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         if (streamDeckDriver.isConnected() && target && target !== 'null' && target !== '') {
           streamDeckDriver.scheduleUpdateFromPage(target);
         } else if (streamDeckDriver.isConnected()) {
-          // Sin página conocida, delegar al path legacy en background.
+          // With no known page, delegate to the legacy path in the background.
           streamDeckDriver.updateButtons(buttonStates, pageId).catch((e) =>
             console.error('Failed to update StreamDeck buttons:', e)
           );

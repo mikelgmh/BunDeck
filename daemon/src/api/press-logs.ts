@@ -1,16 +1,16 @@
 /**
- * Rutas de logs por pulsación × acción (`button_press_logs`).
+ * Routes for logs per press × action (`button_press_logs`).
  *
  * - GET /api/v1/buttons/:id/logs?limit=&offset=&success=&pressType=&deviceId=&since=&until=
- * - GET /api/v1/actions/logs?actionType=REQ&... (mismos filtros; actionType obligatorio)
- * - GET /api/v1/press-logs?buttonId=&actionType=&deviceId=&... (genérico combinable)
+ * - GET /api/v1/actions/logs?actionType=REQ&... (same filters; actionType required)
+ * - GET /api/v1/press-logs?buttonId=&actionType=&deviceId=&... (combinable generic)
  * - DELETE /api/v1/buttons/:id/logs
  * - DELETE /api/v1/actions/logs?actionType=
  * - DELETE /api/v1/press-logs?buttonId=&actionType=&before=
  *
- * Botón borrado → GET devuelve `{items: [], total: 0}` (no 404): el
- * historial sobrevive al botón. Todas las respuestas usan `jsonResponse`
- * (el CORS lo añade la capa HTTP del server). Nunca exponen `parameters`.
+ * Deleted button → GET returns `{items: [], total: 0}` (not 404): the
+ * history survives the button. All responses use `jsonResponse`
+ * (CORS is added by the server's HTTP layer). They never expose `parameters`.
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -22,7 +22,7 @@ function badRequest(message: string): Response {
   return jsonResponse({ error: message }, 400);
 }
 
-/** Entero de query: null si ausente/vacío; NaN si no numérico. */
+/** Query integer: null if absent/empty; NaN if non-numeric. */
 function queryNumber(raw: string | null): number | null | undefined {
   if (raw === null || raw === '') return undefined;
   const n = Number(raw);
@@ -30,8 +30,8 @@ function queryNumber(raw: string | null): number | null | undefined {
 }
 
 /**
- * Valida limit/offset/since/until comunes. Devuelve los filtros o un
- * literal `{ error }` con el mensaje 400.
+ * Validates the shared limit/offset/since/until. Returns the filters or a
+ * literal `{ error }` with the 400 message.
  */
 function parseListQuery(url: URL): { filters: PressLogFilters } | { error: string } {
   const limitRaw = queryNumber(url.searchParams.get('limit'));
@@ -57,8 +57,8 @@ function parseListQuery(url: URL): { filters: PressLogFilters } | { error: strin
   const deviceId = url.searchParams.get('deviceId');
   if (deviceId !== null && deviceId !== '') filters.deviceId = deviceId;
   const pressType = url.searchParams.get('pressType');
-  // Tolerante con valores legado (`press`/`click` → `short`): el diálogo
-  // antiguo los enviaba y las filas ya están normalizadas en escritura.
+  // Tolerant of legacy values (`press`/`click` → `short`): the dialog
+  // used to send them and rows are already normalized on write.
   if (pressType !== null && pressType !== '') filters.pressType = DatabaseService.normalizePressType(pressType);
   const successRaw = url.searchParams.get('success');
   if (successRaw === 'true' || successRaw === '1') filters.success = true;
@@ -85,7 +85,7 @@ export const handlePressLogs: ApiHandler = async (_req, { url, method, path, db 
     if (method === 'GET') {
       const parsed = parseListQuery(url);
       if ('error' in parsed) return badRequest(parsed.error);
-      // Sin 404 aunque el botón ya no exista: el historial sobrevive.
+      // No 404 even if the button no longer exists: the history survives.
       return toListResponse(db.listPressLogs({ ...parsed.filters, buttonId }), parsed.filters);
     }
     if (method === 'DELETE') {
@@ -109,13 +109,13 @@ export const handlePressLogs: ApiHandler = async (_req, { url, method, path, db 
     return null;
   }
 
-  // ---- /api/v1/press-logs (genérico) ----
+  // ---- /api/v1/press-logs (generic) ----
   if (path === '/api/v1/press-logs') {
-    // POST /api/v1/press-logs (baliza del cliente): las acciones `local.*`
-    // se ejecutan en el cliente (nunca llegan al daemon) pero también son
-    // actividad de la tecla: el front las reporta aquí best-effort tras
-    // ejecutarlas para que Registros no tenga agujeros. Solo
-    // tipo/resultado/timestamps: nunca `parameters` (secretos).
+    // POST /api/v1/press-logs (client beacon): `local.*` actions
+    // run on the client (they never reach the daemon) but are also
+    // key activity: the front-end reports them here best-effort after
+    // running them so Logs has no gaps. Only
+    // type/result/timestamps: never `parameters` (secrets).
     if (method === 'POST') {
       let body: any = null;
       try {

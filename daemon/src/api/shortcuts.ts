@@ -1,18 +1,18 @@
 /**
- * Rutas `/api/v1/shortcuts/*` — atajos globales de teclado.
+ * Routes `/api/v1/shortcuts/*` — global keyboard shortcuts.
  *
- * - La web registra sus atajos en `settings` (`shortcuts.config`); el
- *   launcher Rust los sondea y los registra con RegisterHotKey (Win32).
- * - POST /api/v1/shortcuts/trigger { id, source?, executionId? } ejecuta
- *   las acciones de servidor (perfil siguiente/anterior, silenciar todo)
- *   y difunde `shortcut.triggered` (topic `shortcuts`) para que los
- *   clientes web apliquen las acciones solo-UI (paneles, kiosco).
+ * - The web app registers its shortcuts in `settings` (`shortcuts.config`); the
+ *   Rust launcher polls them and registers them with RegisterHotKey (Win32).
+ * - POST /api/v1/shortcuts/trigger { id, source?, executionId? } runs the
+ *   server actions (next/previous profile, mute all) and broadcasts
+ *   `shortcut.triggered` (topic `shortcuts`) so web clients apply the
+ *   UI-only actions (panels, kiosk).
  *
- * Regla anti-doble-ejecución ("el primero que captura gana"): ventana de
- * 800 ms por id; un segundo trigger con otro `executionId` dentro de la
- * ventana se rechaza con { deduped: true }. El mismo `executionId`
- * repetido (reintento/eco) también se rechaza. Los clientes web ignoran
- * además los broadcasts cuyo `executionId` ya ejecutaron en local.
+ * Anti-double-execution rule ("el primero que captura gana"): window of
+ * 800 ms per id; a second trigger with another `executionId` inside the
+ * window is rejected with { deduped: true }. The same `executionId`
+ * repeated (retry/echo) is also rejected. Web clients additionally ignore
+ * broadcasts whose `executionId` they already ran locally.
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -27,10 +27,10 @@ export const SHORTCUT_IDS = [
 
 export type ShortcutId = (typeof SHORTCUT_IDS)[number];
 
-/** Solo-UI: el daemon no las ejecuta, solo las difunde a los clientes. */
+/** UI-only: the daemon does not run them, it only broadcasts them to clients. */
 const UI_ONLY: ReadonlySet<string> = new Set(['toggle-panels', 'toggle-kiosk']);
 
-/** Ventana "el primero gana" por id (ms) + memoria de ecos (ms). */
+/** "First one wins" window per id (ms) + echo memory (ms). */
 export const FIRST_WINS_MS = 800;
 const ECHO_MEMORY_MS = 30_000;
 
@@ -64,9 +64,9 @@ export const handleShortcuts: ApiHandler = async (_req, { url, method, path, db,
       return jsonResponse({ error: `id de atajo desconocido: ${id || '(vacío)'}`, known: [...SHORTCUT_IDS] }, 400);
     }
 
-    // `notifyOnly` (la web ya lo ejecutó en local): es un aviso, no una
-    // captura — no compite en la ventana first-wins ni la envenena: solo
-    // difunde a otros clientes sin re-ejecutar acciones de servidor.
+    // `notifyOnly` (the web app already ran it locally): it is a notice, not a
+    // capture — it does not compete in the first-wins window nor poison it: it only
+    // broadcasts to other clients without re-running server actions.
     if (body?.notifyOnly === true) {
       try {
         services.wsManager?.broadcast?.(
@@ -75,12 +75,12 @@ export const handleShortcuts: ApiHandler = async (_req, { url, method, path, db,
           'shortcuts',
         );
       } catch {
-        /* mejor esfuerzo */
+        /* best-effort */
       }
       return jsonResponse({ ok: true, id, deduped: false, notified: true });
     }
 
-    // Anti-doble-ejecución: el primero que captura gana.
+    // Anti-double-execution: the first to capture wins.
     const prev = lastById.get(id);
     const t = now();
     if (prev) {
@@ -130,7 +130,7 @@ export const handleShortcuts: ApiHandler = async (_req, { url, method, path, db,
         serverResult = { handled: false, error: error instanceof Error ? error.message : String(error) };
       }
     } else {
-      // toggle-panels / toggle-kiosk: solo-UI, el daemon solo difunde.
+      // toggle-panels / toggle-kiosk: UI-only, the daemon only broadcasts.
       serverResult = { handled: false, uiOnly: true };
     }
 
@@ -141,13 +141,13 @@ export const handleShortcuts: ApiHandler = async (_req, { url, method, path, db,
         'shortcuts',
       );
     } catch {
-      /* mejor esfuerzo */
+      /* best-effort */
     }
 
     return jsonResponse({ ok: true, id, deduped: false, ...serverResult });
   }
 
-  // Lista de ids conocidos (el launcher valida antes de registrar).
+  // List of known ids (the launcher validates before registering).
   if (path === '/api/v1/shortcuts' && method === 'GET') {
     void url;
     return jsonResponse({ ids: [...SHORTCUT_IDS], uiOnly: [...UI_ONLY], firstWinsMs: FIRST_WINS_MS });

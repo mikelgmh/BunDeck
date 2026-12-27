@@ -1,10 +1,10 @@
-// Fuente única de versión: root package.json (canónica).
-// En binario compilado la versión se HORNEA con --define en el build
-// (ver daemon/scripts/build.mjs): `bun build --compile` no propaga el env
-// del build al binario, así que sin --define reportaría el package.json
-// previo al bump de semantic-release y el updater haría rollback.
-// En dev se lee en vivo. BUNDECK_VERSION en runtime la sobrescribe
-// en ambos casos (útil para overrides puntuales, no para el build).
+// Single source of version: root package.json (canonical).
+// In a compiled binary the version is BAKED with --define at build time
+// (see daemon/scripts/build.mjs): `bun build --compile` does not propagate the build env
+// to the binary, so without --define it would report the package.json
+// prior to the semantic-release bump and the updater would roll back.
+// In dev it is read live. BUNDECK_VERSION at runtime overrides it
+// in both cases (useful for one-off overrides, not for the build).
 import rootPkg from "../../package.json";
 
 export function getVersion(): string {
@@ -14,24 +14,24 @@ export function getVersion(): string {
   return v || "dev";
 }
 
-// Canal de updates: 'beta' hasta criterios launch (ver UPDATE_SYSTEM.md).
-// Configurable vía BUNDECK_UPDATE_CHANNEL;
-// cualquier valor no vacío se respeta, 'stable' reservado para el launch.
+// Update channel: 'beta' until launch criteria (see UPDATE_SYSTEM.md).
+// Configurable via BUNDECK_UPDATE_CHANNEL;
+// any non-empty value is respected, 'stable' reserved for launch.
 export function getUpdateChannel(): string {
   const env = (process.env.BUNDECK_UPDATE_CHANNEL || '').trim();
   return env || 'beta';
 }
 
 /**
- * ¿Pide el usuario la versión y salir? (`--version` / `-V`).
- * Recibe `process.argv` completo (o un slice): ignora el exe/script.
- * Testeable sin arrancar servidores ni tocar la DB.
+ * Is the user asking for the version and exit? (`--version` / `-V`).
+ * Takes the full `process.argv` (or a slice): ignores the exe/script.
+ * Testable without starting servers or touching the DB.
  */
 export function isVersionFlag(argv: readonly string[]): boolean {
   return argv.some((a) => a === '--version' || a === '-V');
 }
 
-/** Línea `--version`: versión + canal (barato, sin I/O). */
+/** `--version` line: version + channel (cheap, no I/O). */
 export function formatVersionLine(
   name = 'bundeck-daemon',
   version: string = getVersion(),

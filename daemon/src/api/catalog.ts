@@ -1,12 +1,12 @@
 /**
- * Rutas `/api/v1/catalog*` — catálogo local de plugins (offline, sin DB nueva).
+ * Routes `/api/v1/catalog*` — local plugin catalog (offline, no new DB).
  *
- * - GET /api/v1/catalog[?q=&category=&compatible=] — lista + búsqueda/filtros.
- * - GET /api/v1/catalog/:id — detalle de una entrada (+ estado installed/enabled).
- * - GET /api/v1/catalog/:id/checksum — sha256 del manifest (integridad).
+ * - GET /api/v1/catalog[?q=&category=&compatible=] — list + search/filters.
+ * - GET /api/v1/catalog/:id — detail of one entry (+ installed/enabled state).
+ * - GET /api/v1/catalog/:id/checksum — sha256 of the manifest (integrity).
  *
- * No rompe la API existente: prefijo propio, solo lectura, respuestas JSON.
- * Enriquecimiento installed/enabled vía DatabaseService (best-effort).
+ * Does not break the existing API: own prefix, read-only, JSON responses.
+ * installed/enabled enrichment via DatabaseService (best-effort).
  */
 import { getVersion } from '../version';
 import { getCatalog, getCatalogEntry, searchCatalog, isCompatible } from '../catalog';
@@ -33,7 +33,7 @@ export const handleCatalog: ApiHandler = async (_req, { url, method, path, db })
     const { entries, generatedAt } = getCatalog();
     const found = searchCatalog(entries, { q, category, compatible, appVersion });
 
-    // Estado instalado/activado (best-effort: sin DB en tests → todo false).
+    // Installed/enabled state (best-effort: no DB in tests → all false).
     let installedById = new Map<string, { installed: boolean; enabled: boolean; installedVersion: string | null }>();
     try {
       installedById = new Map(
@@ -43,7 +43,7 @@ export const handleCatalog: ApiHandler = async (_req, { url, method, path, db })
         ])
       );
     } catch {
-      // sin DB inicializada (tests): se omite el enriquecimiento
+      // no initialized DB (tests): enrichment is skipped
     }
 
     return jsonResponse({
@@ -66,7 +66,7 @@ export const handleCatalog: ApiHandler = async (_req, { url, method, path, db })
     if (!entry) return jsonResponse({ error: `Plugin '${rawId}' no está en el catálogo` }, 404);
 
     if (sub === 'checksum') {
-      // Recomputa el sha256 desde el manifest vivo (detecta manipulación).
+      // Recomputes the sha256 from the live manifest (detects tampering).
       const live = getNativeManifests().find((m: any) => m?.id === entry.id) ?? null;
       const sha256 = live ? manifestChecksum(live) : entry.checksum;
       return jsonResponse({

@@ -1,13 +1,13 @@
 /**
- * Rutas `/api/v1/streamdeck/*` — detección e importación de perfiles
- * Stream Deck (Elgato) como perfiles nuevos de BunDeck.
+ * Routes `/api/v1/streamdeck/*` — detection and import of Stream Deck
+ * (Elgato) profiles as new BunDeck profiles.
  *
- * - `GET /api/v1/streamdeck/detect` → perfiles instalados (solo lectura).
- * - `POST /api/v1/streamdeck/validate` { uuid } o multipart `file`
- *   (.streamDeckProfile) → plan sin tocar la BD (dry-run).
- * - `POST /api/v1/streamdeck/import` { uuid?, dryRun? } o multipart
- *   `file` → importa creando siempre un perfil nuevo
- *   («{Nombre} (importado)»). Progreso por WS (`streamdeck.progress`,
+ * - `GET /api/v1/streamdeck/detect` → installed profiles (read-only).
+ * - `POST /api/v1/streamdeck/validate` { uuid } or multipart `file`
+ *   (.streamDeckProfile) → plan without touching the DB (dry-run).
+ * - `POST /api/v1/streamdeck/import` { uuid?, dryRun? } or multipart
+ *   `file` → imports, always creating a new profile
+ *   («{Nombre} (importado)»). Progress via WS (`streamdeck.progress`,
  *   topic `streamdeck`): started → progress* → done/error.
  */
 
@@ -71,14 +71,14 @@ export const handleStreamDeck: ApiHandler = async (req, { url, method, path, db,
       zipPath = saved.tmp;
       cleanupUpload = saved.tmp;
       dryRun = saved.dryRun || url.searchParams.get('dryRun') === '1' || url.searchParams.get('dryRun') === 'true';
-      if (!isImport) dryRun = true; // validate nunca escribe
+      if (!isImport) dryRun = true; // validate never writes
     } else {
       let body: any = {};
       try { body = await req.json(); } catch { body = {}; }
       detectedUuid = typeof body?.uuid === 'string' && body.uuid ? body.uuid : undefined;
       zipPath = typeof body?.zipPath === 'string' && body.zipPath ? body.zipPath : undefined;
       dryRun = body?.dryRun === true || (!isImport && true);
-      if (!isImport) dryRun = true; // validate nunca escribe
+      if (!isImport) dryRun = true; // validate never writes
     }
 
     if (!zipPath && !detectedUuid) {

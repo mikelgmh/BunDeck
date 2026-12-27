@@ -1,25 +1,25 @@
 /**
- * Backups completos de BunDeck: perfiles + carpetas (pages con
- * is_folder) + botones + encoders (diales por página, item 231) +
- * widgets + flows + automatizaciones + variables + assets
- * (metadatos + contenido) + plugins (registros) + settings.
+ * Full BunDeck backups: profiles + folders (pages with
+ * is_folder) + buttons + encoders (dials per page, item 231) +
+ * widgets + flows + automations + variables + assets
+ * (metadata + content) + plugins (records) + settings.
  *
- * Formato versionado:
+ * Versioned format:
  *   { format: 'bundeck-backup', version: 1, appVersion, createdAt, data: {...} }
  *
- * - buildBackup(db, { sections? }): construye el objeto backup.
- * - validateBackup(obj): validación pre-restore (tipos, refs, duplicados).
- * - restoreBackup(db, backup, { sections?, mode, onProgress }): restore
- *   selectivo ('merge' = upsert) o a instalación limpia ('clean' = vacía
- *   las secciones pedidas antes de importar). Progreso vía onProgress.
+ * - buildBackup(db, { sections? }): builds the backup object.
+ * - validateBackup(obj): pre-restore validation (types, refs, duplicates).
+ * - restoreBackup(db, backup, { sections?, mode, onProgress }): selective
+ *   restore ('merge' = upsert) or to a clean installation ('clean' = empties
+ *   the requested sections before importing). Progress via onProgress.
  */
 import { DatabaseService } from './db';
 import { checkPageCompatibility } from './devices';
 import { getAssetsDir } from './paths';
 import { getVersion } from './version';
-// Solo para invalidar la caché del store tras un restore (escribe a BD
-// directamente y el store memoiza por versión; sin esto, resolved() seguiría
-// devolviendo valores pre-restore hasta la próxima escritura).
+// Only to invalidate the store cache after a restore (writes directly to the DB
+// and the store memoizes by version; without this, resolved() would keep
+// returning pre-restore values until the next write).
 import { getVariableStore } from './variables/store';
 
 export const BACKUP_FORMAT = 'bundeck-backup';
@@ -70,9 +70,9 @@ export interface RestoreOptions {
   sections?: string[];
   mode?: RestoreMode;
   /**
-   * Restaura solo estas páginas (+ sus botones) aunque la instantánea
-   * traiga más. Con `mode: 'clean'` solo se reemplazan esas páginas
-   * (no se vacía el resto).
+   * Restores only these pages (+ their buttons) even if the snapshot
+   * brings more. With `mode: 'clean'` only those pages are replaced
+   * (the rest is not emptied).
    */
   pages?: string[];
   onProgress?: (stage: string, done: number, total: number, message: string) => void;
@@ -142,7 +142,7 @@ function collectAssetPaths(value: any, paths: Set<string>, seen = new Set<object
   for (const item of Object.values(value)) collectAssetPaths(item, paths, seen);
 }
 
-/** Construye el backup completo (o solo `sections`). */
+/** Builds the full backup (or only `sections`). */
 export function buildBackup(db: DatabaseService, opts?: { sections?: string[] }): BackupObject {
   const want = new Set(opts?.sections ?? [...BACKUP_SECTIONS]);
   const data: Record<string, any> = {};
@@ -168,7 +168,7 @@ export function buildBackup(db: DatabaseService, opts?: { sections?: string[] })
         for (const b of db.getButtonsByPage(pg.id)) buttons.push(b);
       }
     }
-    // Botones huérfanos (página borrada sin cascada): también se exportan.
+    // Orphaned buttons (page deleted without cascade): also exported.
     data.buttons = buttons;
   }
   if (want.has('encoders')) {
@@ -185,15 +185,15 @@ export function buildBackup(db: DatabaseService, opts?: { sections?: string[] })
   if (want.has('flows')) data.flows = db.listFlows();
   if (want.has('automations')) data.automations = db.listAutomations();
   if (want.has('variables')) data.variables = db.listVariables();
-  // Filas completas (todos los scopes: global/widget/script/automation)
-  // para que el backup sea total. Las globales simples van en `data.variables`
-  // (formato MCP); las scoped, en `data.variable_rows` (formato crudo).
+  // Full rows (all scopes: global/widget/script/automation)
+  // so the backup is complete. Simple global ones go in `data.variables`
+  // (MCP format); scoped ones, in `data.variable_rows` (raw format).
   if (want.has('variables')) {
     try {
       const all = db.listVariableRows();
       const scoped = all.filter((r: any) => r.scope !== 'global' || r.scope_id !== '');
       if (scoped.length) data.variable_rows = scoped;
-    } catch { /* tabla ausente en DBs muy antiguas: noop */ }
+    } catch { /* table absent in very old DBs: noop */ }
   }
 
   if (want.has('assets')) {
@@ -238,7 +238,7 @@ export function buildBackup(db: DatabaseService, opts?: { sections?: string[] })
   };
 }
 
-/** Exportación portable de un perfil con sus pantallas, botones y assets usados. */
+/** Portable export of a profile with its screens, buttons and used assets. */
 export function buildProfileBackup(db: DatabaseService, profileId: string): BackupObject | null {
   const profile = db.getProfile(profileId);
   if (!profile) return null;
@@ -277,7 +277,7 @@ function safeVersion(): string {
   try { return getVersion(); } catch { return '0.0.0'; }
 }
 
-/** Validación pre-restore: no toca la BD. */
+/** Pre-restore validation: does not touch the DB. */
 export function validateBackup(obj: any): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -438,8 +438,8 @@ export function validateBackup(obj: any): ValidationResult {
         seen.add(d.id);
         if (!['deck', 'phone', 'tablet', 'browser', 'keypad'].includes(d.kind)) errors.push(`devices[${i}]: kind debe ser deck|phone|tablet|browser|keypad`);
         for (const k of ['cols', 'rows'] as const) {
-          // 1..16: el preset Studio de Fase 1 es 16×2 (máximo del catálogo);
-          // con 12 un backup con un Studio no validaba ni restauraba.
+          // 1..16: the Phase 1 Studio preset is 16×2 (catalog maximum);
+          // with 12 a backup with a Studio neither validated nor restored.
           if (d[k] !== undefined && d[k] !== null && (!Number.isInteger(d[k]) || d[k] < 1 || d[k] > 16)) {
             errors.push(`devices[${i}]: ${k} debe estar entre 1 y 16`);
           }
@@ -489,9 +489,9 @@ export function validateBackup(obj: any): ValidationResult {
 }
 
 /**
- * Restore con validación previa obligatoria. `sections` filtra qué se
- * importa; `mode: 'clean'` vacía esas secciones antes (instalación
- * limpia). Todo lo to-DO va en una transacción (rollback si algo falla).
+ * Restore with mandatory prior validation. `sections` filters what is
+ * imported; `mode: 'clean'` empties those sections first (clean
+ * installation). Everything is done in one transaction (rollback if anything fails).
  */
 export function restoreBackup(
   db: DatabaseService,
@@ -506,14 +506,14 @@ export function restoreBackup(
   const requested = opts?.sections?.length
     ? opts.sections.filter((s) => (BACKUP_SECTIONS as readonly string[]).includes(s))
     : [...BACKUP_SECTIONS];
-  // Orden de importación (respeta FKs): profiles → pages → buttons → resto.
+  // Import order (respects FKs): profiles → pages → buttons → rest.
   const order: string[] = [...BACKUP_SECTIONS].filter((s) => requested.includes(s));
   const total = order.length || 1;
   const prog = (stage: string, done: number, message: string) => {
     try { opts?.onProgress?.(stage, done, total, message); } catch { /* noop */ }
   };
   const rawData = isObj(obj.data) ? obj.data : {};
-  // Alcance por páginas: filtra páginas + botones de la instantánea.
+  // Page-scoped: filters pages + buttons from the snapshot.
   const scopedPages = Array.isArray(opts?.pages)
     ? [...new Set(opts.pages.filter((p): p is string => typeof p === 'string' && !!p))]
     : null;
@@ -542,9 +542,9 @@ export function restoreBackup(
     if (mode === 'clean') {
       const pageScoped = !!scopedPages?.length && (order.includes('pages') || order.includes('buttons') || order.includes('encoders'));
       for (const s of order) {
-        if (s === 'settings') continue; // settings se pisan por clave abajo
-        if (s === 'assets') continue; // ficheros + tabla se tratan fuera/fuera-tx
-        // Alcance por páginas: no se vacía todo, se reemplazan esas páginas.
+        if (s === 'settings') continue; // settings are overwritten per key below
+        if (s === 'assets') continue; // files + table are handled outside/outside-tx
+        // Page-scoped: does not empty everything, those pages are replaced.
         if (pageScoped && (s === 'pages' || s === 'buttons' || s === 'encoders')) continue;
         db.clearSection(s);
       }
@@ -558,7 +558,7 @@ export function restoreBackup(
         }
       }
       if (order.includes('settings')) {
-        // Limpieza de settings: borra todo y restaura (conserva mcp.tokens si el backup no lo trae).
+        // Settings cleanup: deletes everything and restores (keeps mcp.tokens if the backup does not include it).
         const keepTokens = !isObj(data.settings) || (data.settings as any)['mcp.tokens'] === undefined
           ? db.getSetting('mcp.tokens')
           : undefined;
@@ -596,7 +596,7 @@ export function restoreBackup(
         } else {
           try { db.createPage({ id: pg.id, profile_id: pg.profile_id, ...payload } as any); }
           catch {
-            // Perfil destino ausente en merge: se omite con aviso en vez de abortar todo.
+            // Target profile absent in merge: skipped with a warning instead of aborting everything.
             warnings.push(`Página ${pg.id} omitida (perfil ${pg.profile_id} ausente o nombre duplicado)`);
           }
         }
@@ -627,7 +627,7 @@ export function restoreBackup(
       for (const e of data.encoders) {
         if (!db.getPage(e.page_id)) { warnings.push(`Encoder ${e.id} omitido (página ${e.page_id} ausente)`); continue; }
         try {
-          // Upsert por (page_id, encoder_index) conservando el id del backup.
+          // Upsert by (page_id, encoder_index) keeping the backup id.
           db.upsertEncoder({ id: e.id, page_id: e.page_id, encoder_index: e.encoder_index, data: e.data ?? {} });
         } catch (err) {
           warnings.push(`Encoder ${e.id} omitido (${err instanceof Error ? err.message : String(err)})`);
@@ -677,7 +677,7 @@ export function restoreBackup(
         db.setVariable(vv.name, vv.value ?? null, vv.type ?? null);
         n++;
       }
-      // Filas scoped (widget/script/automation) en crudo.
+      // Scoped rows (widget/script/automation) raw.
       if (Array.isArray(data.variable_rows)) {
         for (const r of data.variable_rows) {
           try {
@@ -696,7 +696,7 @@ export function restoreBackup(
         }
       }
       restored.variables = n;
-      try { getVariableStore().clearCache(); } catch { /* mejor esfuerzo */ }
+      try { getVariableStore().clearCache(); } catch { /* best-effort */ }
       prog('progress', doneCount(order, 'variables'), `${n} variables`);
     }
     if (data.plugins && order.includes('plugins')) {
@@ -786,9 +786,9 @@ export function restoreBackup(
         touchedProfiles.add(a.profile_id);
         n++;
       }
-      // Normaliza lo restaurado (auto-asigna raíces donde falte pantalla).
+      // Normalizes what was restored (auto-assigns roots where a screen is missing).
       for (const pid of touchedProfiles) {
-        try { db.repairAssignments(pid); } catch { /* mejor esfuerzo */ }
+        try { db.repairAssignments(pid); } catch { /* best-effort */ }
       }
       restored.assignments = n;
       prog('progress', doneCount(order, 'assignments'), `${n} asignaciones`);
@@ -804,7 +804,7 @@ export function restoreBackup(
     }
   });
 
-  // Ficheros de assets (fuera de la tx): best-effort, no aborta el restore.
+  // Asset files (outside the tx): best-effort, does not abort the restore.
   if (data.assets && order.includes('assets')) {
     try {
       const fs = require('fs') as typeof import('fs');

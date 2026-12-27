@@ -1,4 +1,4 @@
-/** Rutas `/api/v1/jobs*` — operaciones largas (import/build/clone) anti-cuelgue. */
+/** Routes `/api/v1/jobs*` — long operations (import/build/clone) anti-hang. */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
 

@@ -1,4 +1,4 @@
-/** Respuestas JSON y detección de errores UNIQUE — uso común de api/*.ts. */
+/** JSON responses and UNIQUE error detection — shared use of api/*.ts. */
 
 export function isUniqueConstraintError(error: unknown): boolean {
   const msg =
@@ -17,11 +17,11 @@ export function jsonResponse(data: any, status: number = 200): Response {
   });
 }
 
-/** Límite anti-corrupción para los JSON de páginas/perfiles.
- *  Un `data` sano son decenas-centenas de bytes (grid + modo layout).
- *  El incidente de 2026-11 (una página con 118 MB por `{...string}`)
- *  bloqueó el event loop de Bun ~16 s y el parse del frontend ~22 s.
- *  Todo lo que supere el límite se rechaza con 413 antes de tocar la BD. */
+/** Anti-corruption limit for page/profile JSON.
+ *  A healthy `data` is tens to hundreds of bytes (grid + layout mode).
+ *  The 2026-11 incident (a page with 118 MB from `{...string}`)
+ *  blocked Bun's event loop ~16 s and the frontend parse ~22 s.
+ *  Anything over the limit is rejected with 413 before touching the DB. */
 export const MAX_PAGE_PROFILE_DATA_BYTES = 256 * 1024;
 
 export function dataTooLarge(data: unknown, limit: number = MAX_PAGE_PROFILE_DATA_BYTES): boolean {
@@ -34,11 +34,11 @@ export function dataTooLarge(data: unknown, limit: number = MAX_PAGE_PROFILE_DAT
 }
 
 export function errorResponse(message: string, error?: any, status: number = 500): Response {
-  // Stack siempre en log del servidor, nunca al cliente (CodeQL js/stack-trace-exposure).
+  // Stack always in the server log, never to the client (CodeQL js/stack-trace-exposure).
   if (error) {
     console.error('[api]', message, error);
   }
-  // En DEV_MODE se devuelve el mensaje para depurar; en prod solo el error genérico.
+  // In DEV_MODE the message is returned for debugging; in prod only the generic error.
   const details =
     error && process.env.DEV_MODE === 'true'
       ? {

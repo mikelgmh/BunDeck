@@ -1,48 +1,48 @@
 /**
- * Perfiles semilla: `default`, `work` y `gaming`.
+ * Seed profiles: `default`, `work` and `gaming`.
  *
- * - Se crean automáticamente (con 5 pantallas cada uno) si no existen.
- * - SÍ se pueden eliminar: al borrar uno se marca `<id>.dismissed=1` y no
- *   vuelve a crearse solo (se respeta la decisión del usuario). Si el usuario
- *   crea otro perfil con el mismo nombre, se vuelve a gestionar.
- * - Pantallas por perfil (una por tamaño de Stream Deck + panel libre):
+ * - Created automatically (with 5 screens each) if they do not exist.
+ * - They CAN be deleted: deleting one sets `<id>.dismissed=1` and it does not
+ *   get recreated on its own (the user's decision is respected). If the user
+ *   creates another profile with the same name, it is managed again.
+ * - Screens per profile (one per Stream Deck size + free panel):
  *   1. `Deck 5x3` (classic 5×3)
  *   2. `Mini 3x2` (classic 3×2)
  *   3. `Neo 4x2` (classic 4×2)
  *   4. `XL 8x4` (classic 8×4)
- *   5. `Panel libre` (gridstack 8×4) — demos con widgets grandes.
- * - Cada perfil tiene su paleta armónica (el color codifica la FUNCIÓN):
- *   - Default (neutra): pizarras e índigos apagados.
- *   - Work (sobria/productividad): azules pizarra sobrios + teal + ámbar.
- *   - Gaming (viva/neón legible): fondos profundos saturados con texto blanco.
- * - Idempotente: solo crea lo que falta y solo siembra botones en páginas
- *   vacías (no pisa ediciones del usuario).
+ *   5. `Panel libre` (gridstack 8×4) — demos with large widgets.
+ * - Each profile has its own harmonious palette (color encodes FUNCTION):
+ *   - Default (neutral): muted slates and indigos.
+ *   - Work (sober/productivity): sober slate blues + teal + amber.
+ *   - Gaming (vivid/readable neon): deep saturated backgrounds with white text.
+ * - Idempotent: only creates what is missing and only seeds buttons into empty
+ *   pages (never overwrites user edits).
  *
- * Reset local: `./dev.sh clean` (borra `data/db.sqlite*`) o
- * `POST /api/v1/admin/reset` (factory reset: recrea los 3 perfiles).
+ * Local reset: `./dev.sh clean` (deletes `data/db.sqlite*`) or
+ * `POST /api/v1/admin/reset` (factory reset: recreates the 3 profiles).
  *
- * Idioma del seed (ES/EN):
- * - El locale efectivo sale de `resolveSeedLocale`: ajuste
- *   `ui.language` (que el front persiste vía `POST /api/v1/settings` al
- *   cambiar el idioma en Ajustes; se acepta también `ui.locale` heredado)
- *   → locale del SO (`LANG`/`Intl`) → `'en'` (por defecto; issue #3: en
- *   instalaciones en inglés el seed ya no sale en español).
- *   `ensureDefaultProfile(db, { locale })` permite forzarlo
- *   (tests y reseteo).
- * - Los specs se construyen en español (fuente) y `buildSeedSpecs(locale)`
- *   los traduce al inglés con el dict `SEED_EN` (coincidencia exacta de
- *   cadena: nombres de páginas, descripciones, labels, textTop/Bottom,
- *   textos demo de `type-text`/pomodoro y nombres de escenas/fuentes OBS de
- *   ejemplo). Ids de perfiles/páginas, iconos, URLs, hotkeys y tipos de
- *   acción NO cambian.
- * - Nunca se re-traduce ni se pisa: las páginas/botones existentes se
- *   conservan tal cual (solo se rellenan páginas vacías) y el cambio de
- *   idioma en Ajustes NO reescribe los perfiles ya creados. Para obtener el
- *   seed en otro idioma: cambiar el idioma (queda guardado en
- *   `ui.language`) y hacer factory reset (el reset preserva `ui.language`).
- * - Los perfiles creados frescos llevan `data.seed = { v, locale }`
- *   (versión de `SEED_I18N_VERSION`): marca para no re-traducir ni
- *   duplicar en DBs existentes (las heredadas, sin marca, se respetan).
+ * Seed language (ES/EN):
+ * - The effective locale comes from `resolveSeedLocale`: the
+ *   `ui.language` setting (which the frontend persists via `POST /api/v1/settings` when
+ *   the language is changed in Settings; the legacy `ui.locale` is also accepted)
+ *   → OS locale (`LANG`/`Intl`) → `'en'` (by default; issue #3: on
+ *   English installs the seed no longer comes out in Spanish).
+ *   `ensureDefaultProfile(db, { locale })` lets you force it
+ *   (tests and reset).
+ * - Specs are authored in Spanish (source) and `buildSeedSpecs(locale)`
+ *   translates them to English with the `SEED_EN` dict (exact string
+ *   match: page names, descriptions, labels, textTop/Bottom,
+ *   demo texts for `type-text`/pomodoro and example OBS scene/source
+ *   names). Profile/page ids, icons, URLs, hotkeys and action
+ *   types do NOT change.
+ * - Never re-translated or overwritten: existing pages/buttons are
+ *   kept as-is (only empty pages are filled) and changing the language
+ *   in Settings does NOT rewrite already-created profiles. To get the
+ *   seed in another language: change the language (it is saved in
+ *   `ui.language`) and do a factory reset (the reset preserves `ui.language`).
+ * - Freshly created profiles carry `data.seed = { v, locale }`
+ *   (`SEED_I18N_VERSION` version): a stamp so existing DBs are not
+ *   re-translated or duplicated (legacy ones, un-stamped, are respected).
  */
 import type { DatabaseService } from './db';
 
@@ -70,27 +70,27 @@ export const GAMING_XL_PAGE_ID = 'gaming-page-xl';
 export const GAMING_FREE_PAGE_ID = 'gaming-page-libre';
 export const GAMING_DISMISSED_KEY = 'gaming.dismissed';
 
-/** Perfiles gestionados por la semilla (primer arranque + factory reset). */
+/** Profiles managed by the seed (first startup + factory reset). */
 export const SEED_PROFILE_IDS = [DEFAULT_PROFILE_ID, WORK_PROFILE_ID, GAMING_PROFILE_ID] as const;
 
-/** Ajuste que marca la migración de marcas heredadas a `si:` (una sola vez). */
+/** Setting that stamps the migration of legacy stamps to `si:` (once only). */
 export const DEFAULT_BRANDICONS_MIGRATION_KEY = 'default.brandicons_si_v1';
 
 // ---------------------------------------------------------------------------
-// Idioma del seed (ES/EN). Ver cabecera del fichero para el contrato.
+// Seed language (ES/EN). See the file header for the contract.
 // ---------------------------------------------------------------------------
 
-/** Locales soportados por el seed. Inglés por dict, español = fuente. */
+/** Locales supported by the seed. English via dict, Spanish = source. */
 export type SeedLocale = 'es' | 'en';
 export const SUPPORTED_SEED_LOCALES: ReadonlyArray<SeedLocale> = ['es', 'en'];
 
-/** Versión del seed i18n: se estampa en `profile.data.seed` al crear. */
+/** Seed i18n version: stamped into `profile.data.seed` on creation. */
 export const SEED_I18N_VERSION = 2;
 
-/** Ajustes (en orden de prioridad) de los que se lee el locale del seed. */
+/** Settings (in priority order) from which the seed locale is read. */
 export const SEED_LOCALE_SETTING_KEYS = ['ui.language', 'ui.locale'] as const;
 
-/** Normaliza un tag BCP-47 («es-ES» → «es») si está soportado. */
+/** Normalizes a BCP-47 tag («es-ES» → «es») if supported. */
 export function normalizeSeedLocale(raw: unknown): SeedLocale | null {
   if (typeof raw !== 'string') return null;
   const base = raw.split('-')[0]?.trim().toLowerCase();
@@ -100,8 +100,8 @@ export function normalizeSeedLocale(raw: unknown): SeedLocale | null {
 type SettingReader = { getSetting(key: string): string | null | undefined };
 
 /**
- * Resuelve el locale del seed: ajuste `ui.language`/`ui.locale` → locale
- * del SO (`LANG`/`LC_ALL`/`Intl`) → `'en'` (por defecto, issue #3).
+ * Resolves the seed locale: `ui.language`/`ui.locale` setting → OS
+ * locale (`LANG`/`LC_ALL`/`Intl`) → `'en'` (by default, issue #3).
  */
 export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
   try {
@@ -109,7 +109,7 @@ export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
       const hit = normalizeSeedLocale(db?.getSetting(key));
       if (hit) return hit;
     }
-  } catch { /* sin DB: sigue al SO */ }
+  } catch { /* no DB: fall through to the OS */ }
   try {
     const env = (globalThis as any)?.process?.env as Record<string, string | undefined> | undefined;
     const tag = env?.LC_ALL ?? env?.LC_MESSAGES ?? env?.LANG ?? null;
@@ -119,21 +119,21 @@ export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
   try {
     const hit = normalizeSeedLocale(Intl.DateTimeFormat().resolvedOptions().locale);
     if (hit) return hit;
-  } catch { /* sin Intl: inglés por defecto */ }
+  } catch { /* no Intl: default to English */ }
   return 'en';
 }
 
 /**
- * Dict ES→EN del seed (coincidencia exacta de cadena completa). Solo
- * textos visibles/demos; ids, iconos, URLs, hotkeys y tipos de acción
- * quedan intactos (no son claves del dict).
+ * ES→EN seed dict (exact match on the full string). Only
+ * visible/demo texts; ids, icons, URLs, hotkeys and action types
+ * stay intact (they are not dict keys).
  */
 const SEED_EN: Record<string, string> = {
-  // Perfiles: descripciones (los nombres son los ids, invariantes).
+  // Profiles: descriptions (names are the ids, invariant).
   'Perfil por defecto de BunDeck': 'Default BunDeck profile',
   'Perfil de trabajo: pomodoro, reuniones y productividad': 'Work profile: pomodoro, meetings and productivity',
   'Perfil gaming: OBS, Discord, capturas y Steam': 'Gaming profile: OBS, Discord, captures and Steam',
-  // Páginas: nombre + descripciones.
+  // Pages: name + descriptions.
   'Panel libre': 'Free Panel',
   'Pantalla para Stream Deck de 5×3: multimedia y streaming': '5×3 Stream Deck screen: multimedia and streaming',
   'Pantalla para Stream Deck Mini (3×2): esencial audio': 'Stream Deck Mini (3×2) screen: audio essentials',
@@ -150,7 +150,7 @@ const SEED_EN: Record<string, string> = {
   'Pantalla gaming Neo (4×2): escenas y voz': 'Gaming Neo (4×2) screen: scenes and voice',
   'Pantalla gaming XL (8×4): centro de control del stream': 'Gaming XL (8×4) screen: stream control center',
   'Panel libre gaming con widgets grandes': 'Gaming free panel with large widgets',
-  // Botones: labels.
+  // Buttons: labels.
   Siguiente: 'Next',
   Anterior: 'Previous',
   Mutear: 'Mute',
@@ -209,7 +209,7 @@ const SEED_EN: Record<string, string> = {
   'Me gusta': 'Like',
   FOCO: 'FOCUS',
   DIRECTO: 'LIVE',
-  // Botones: textTop/textBottom y textos demo (parámetros de ejemplo).
+  // Buttons: textTop/textBottom and demo texts (example parameters).
   'EN VIVO': 'LIVE',
   '¡Hola!': 'Hi!',
   Hablar: 'Talk',
@@ -218,14 +218,14 @@ const SEED_EN: Record<string, string> = {
   'GG ¡Buena partida!': 'GG Great game!',
   'Foco profundo': 'Deep focus',
   GRABANDO: 'RECORDING',
-  // Escenas/fuentes OBS de ejemplo (valores demo del seed).
+  // Example OBS scenes/sources (seed demo values).
   Juego: 'Game',
   Pausa: 'Break',
   Inicio: 'Starting',
   Micrófono: 'Microphone',
 };
 
-/** Lee `profile.data` tanto en objeto (recién creado) como en TEXT (leído de SQLite). */
+/** Reads `profile.data` both as an object (just created) and as TEXT (read from SQLite). */
 function readProfileData(profile: { data: any } | null | undefined): Record<string, any> {
   const raw = profile?.data;
   if (typeof raw === 'string') {
@@ -234,7 +234,7 @@ function readProfileData(profile: { data: any } | null | undefined): Record<stri
   return (raw ?? {}) as Record<string, any>;
 }
 
-/** Marca `data.seed` de un perfil semilla (`{ v, locale }`) o `null` si no la tiene (DB heredada). */
+/** `data.seed` stamp of a seed profile (`{ v, locale }`), or `null` if it has none (legacy DB). */
 export function getSeedStamp(profile: { data: any } | null | undefined): { v: number; locale: SeedLocale } | null {
   const seed = readProfileData(profile)?.seed;
   if (!seed || typeof seed !== 'object') return null;
@@ -243,7 +243,7 @@ export function getSeedStamp(profile: { data: any } | null | undefined): { v: nu
   return { v: (seed as any).v, locale };
 }
 
-/** Traduce un valor del seed (recursivo; solo cadenas exactas del dict). */
+/** Translates a seed value (recursive; exact dict strings only). */
 function localizeSeedValue(locale: SeedLocale, value: any): any {
   if (typeof value === 'string') return locale === 'en' ? (SEED_EN[value] ?? value) : value;
   if (Array.isArray(value)) return value.map((v) => localizeSeedValue(locale, v));
@@ -255,39 +255,39 @@ function localizeSeedValue(locale: SeedLocale, value: any): any {
   return value;
 }
 
-/** Paleta Default: tonos apagados de la misma familia (pizarra/índigo). */
+/** Default palette: muted tones from the same family (slate/indigo). */
 export const DEFAULT_PALETTE = {
-  transport: '#3f4a8a', // índigo apagado — transporte multimedia
-  volume: '#2a7d7a', // teal apagado — volumen
-  mute: '#96344a', // rosa apagado — silenciar (uso puntual)
-  work: '#35425e', // pizarra azulada — productividad
-  web: '#2f5d8a', // acero — enlaces web
-  system: '#5b4a9e', // violeta apagado — sistema y navegación
-  stream: '#6e3a68', // ciruela — streaming
-  time: '#8a6d2f', // ámbar apagado — tiempo/calendario
+  transport: '#3f4a8a', // muted indigo — media transport
+  volume: '#2a7d7a', // muted teal — volume
+  mute: '#96344a', // muted pink — mute (one-off use)
+  work: '#35425e', // bluish slate — productivity
+  web: '#2f5d8a', // steel — web links
+  system: '#5b4a9e', // muted violet — system and navigation
+  stream: '#6e3a68', // plum — streaming
+  time: '#8a6d2f', // muted amber — time/calendar
 } as const;
 
-/** Paleta Work: sobria de productividad (azules pizarra + teal + ámbar). */
+/** Work palette: sober productivity (slate blues + teal + amber). */
 export const WORK_PALETTE = {
-  focus: '#1f5fa8', // azul sobrio — foco/pomodoro
-  meet: '#2a7d7a', // teal — reuniones
-  mute: '#8a3b3b', // rojo apagado — silenciar/salir (uso puntual)
-  work: '#3d4a5c', // pizarra — atajos de productividad
-  web: '#2f5d8a', // acero — enlaces y apps web
-  time: '#8a6d2f', // ámbar apagado — calendario/correo
-  brk: '#3a7d4f', // verde apagado — descanso
-  system: '#4a4a6a', // gris violáceo — sistema y navegación
+  focus: '#1f5fa8', // sober blue — focus/pomodoro
+  meet: '#2a7d7a', // teal — meetings
+  mute: '#8a3b3b', // muted red — mute/leave (one-off use)
+  work: '#3d4a5c', // slate — productivity shortcuts
+  web: '#2f5d8a', // steel — web links and apps
+  time: '#8a6d2f', // muted amber — calendar/mail
+  brk: '#3a7d4f', // muted green — break
+  system: '#4a4a6a', // purplish grey — system and navigation
 } as const;
 
-/** Paleta Gaming: viva/neón pero legible (fondos profundos, texto blanco). */
+/** Gaming palette: vivid/neon but readable (deep backgrounds, white text). */
 export const GAMING_PALETTE = {
-  stream: '#6d28d9', // violeta neón — directo y escenas OBS
-  record: '#be185d', // rosa neón — grabar y clips
-  voice: '#0e7490', // cian — voz/Discord
-  game: '#c2410c', // naranja — juegos/Steam
-  system: '#312e81', // índigo profundo — sistema y navegación
-  alert: '#b91c1c', // rojo — mutear (uso puntual)
-  music: '#15803d', // verde — música/Spotify
+  stream: '#6d28d9', // neon violet — live and OBS scenes
+  record: '#be185d', // neon pink — recording and clips
+  voice: '#0e7490', // cyan — voice/Discord
+  game: '#c2410c', // orange — games/Steam
+  system: '#312e81', // deep indigo — system and navigation
+  alert: '#b91c1c', // red — mute (one-off use)
+  music: '#15803d', // green — music/Spotify
 } as const;
 
 type Action = { type: string; pluginId: string; parameters: Record<string, any> };
@@ -301,7 +301,7 @@ function btn(
 ): any {
   return {
     label,
-    // La UI prioriza: dynamicValue > imagen > icon (Lucide) > emoji.
+    // The UI prioritizes: dynamicValue > image > icon (Lucide) > emoji.
     icon,
     emoji: '',
     textTop: '',
@@ -341,7 +341,7 @@ const steamLaunch = (appId: string): Action => ({ type: 'steam.launch-game', plu
 const steamLib = (): Action => ({ type: 'steam.open-library', pluginId: 'steam', parameters: {} });
 
 // ---------------------------------------------------------------------------
-// Default (neutro): contenido original sin cambios.
+// Default (neutral): original content unchanged.
 // ---------------------------------------------------------------------------
 
 function deckButtons(freePageId: string): Array<{ position: number; data: any }> {
@@ -394,7 +394,7 @@ function neoButtons(freePageId: string): Array<{ position: number; data: any }> 
 function xlButtons(pages: { deck: string; mini: string; neo: string; free: string }): Array<{ position: number; data: any }> {
   const P = DEFAULT_PALETTE;
   return [
-    // Fila 0: transporte + volumen
+    // Row 0: transport + volume
     { position: 0, data: btn('Play', 'Play', P.transport, [mm('playpause')]) },
     { position: 1, data: btn('Siguiente', 'SkipForward', P.transport, [mm('next')]) },
     { position: 2, data: btn('Anterior', 'SkipBack', P.transport, [mm('previous')]) },
@@ -403,7 +403,7 @@ function xlButtons(pages: { deck: string; mini: string; neo: string; free: strin
     { position: 5, data: btn('Vol −', 'Volume1', P.volume, [mm('volumedown')]) },
     { position: 6, data: btn('Mutear', 'VolumeX', P.mute, [mm('mute')]) },
     { position: 7, data: btn('Spotify', 'si:spotify', P.web, [url('https://open.spotify.com')]) },
-    // Fila 1: productividad
+    // Row 1: productivity
     { position: 8, data: btn('Copiar', 'Copy', P.work, [hk('ctrl+c')]) },
     { position: 9, data: btn('Pegar', 'ClipboardPaste', P.work, [hk('ctrl+v')]) },
     { position: 10, data: btn('Cortar', 'Scissors', P.work, [hk('ctrl+x')]) },
@@ -416,7 +416,7 @@ function xlButtons(pages: { deck: string; mini: string; neo: string; free: strin
       data: btn('Escribe', 'Keyboard', P.work,
         [{ type: 'type-text.type', pluginId: 'type-text', parameters: { text: '¡Hola desde BunDeck!' } }]),
     },
-    // Fila 2: web y streaming
+    // Row 2: web and streaming
     { position: 16, data: btn('YouTube', 'si:youtube', P.web, [url('https://www.youtube.com')]) },
     { position: 17, data: btn('Twitch Studio', 'si:twitch', P.stream, [url('https://dashboard.twitch.tv')]) },
     { position: 18, data: btn('Correo', 'Mail', P.web, [url('https://mail.google.com')]) },
@@ -437,7 +437,7 @@ function xlButtons(pages: { deck: string; mini: string; neo: string; free: strin
         },
       }]),
     },
-    // Fila 3: sistema + navegación entre pantallas
+    // Row 3: system + navigation between screens
     { position: 24, data: btn('Escritorio', 'Monitor', P.system, [hk('win+d')]) },
     { position: 25, data: btn('Ventanas', 'AppWindow', P.system, [hk('alt+tab')]) },
     { position: 26, data: btn('Deck 5x3', 'LayoutGrid', P.system, [go(pages.deck, 'Deck 5x3')]) },
@@ -494,7 +494,7 @@ function freeWidgets(deckPageId: string): Array<{ x: number; y: number; w: numbe
 }
 
 // ---------------------------------------------------------------------------
-// Work (productividad sobria): pomodoro + reuniones + atajos + correo.
+// Work (sober productivity): pomodoro + meetings + shortcuts + mail.
 // ---------------------------------------------------------------------------
 
 function workDeckButtons(freePageId: string): Array<{ position: number; data: any }> {
@@ -547,7 +547,7 @@ function workNeoButtons(freePageId: string): Array<{ position: number; data: any
 function workXlButtons(pages: { deck: string; mini: string; neo: string; free: string }): Array<{ position: number; data: any }> {
   const P = WORK_PALETTE;
   return [
-    // Fila 0: pomodoro + notas
+    // Row 0: pomodoro + notes
     { position: 0, data: btn('Foco 25’', 'Timer', P.focus, [pomo('work', { label: 'Foco profundo' })]) },
     { position: 1, data: btn('Descanso', 'Coffee', P.brk, [pomo('break')]) },
     { position: 2, data: btn('Detener', 'Square', P.system, [pomoStop()]) },
@@ -556,7 +556,7 @@ function workXlButtons(pages: { deck: string; mini: string; neo: string; free: s
     { position: 5, data: btn('Pegar', 'ClipboardPaste', P.work, [hk('ctrl+v')]) },
     { position: 6, data: btn('Cortar', 'Scissors', P.work, [hk('ctrl+x')]) },
     { position: 7, data: btn('Deshacer', 'Undo2', P.work, [hk('ctrl+z')]) },
-    // Fila 1: reuniones (Teams + Zoom)
+    // Row 1: meetings (Teams + Zoom)
     { position: 8, data: btn('Mutear Teams', 'MicOff', P.mute, [meetCtl('teams', 'mute')]) },
     { position: 9, data: btn('Cámara Teams', 'Video', P.meet, [meetCtl('teams', 'camera')]) },
     { position: 10, data: btn('Compartir', 'ScreenShare', P.meet, [meetCtl('teams', 'share')]) },
@@ -565,7 +565,7 @@ function workXlButtons(pages: { deck: string; mini: string; neo: string; free: s
     { position: 13, data: btn('Cámara Zoom', 'Video', P.meet, [meetCtl('zoom', 'camera')]) },
     { position: 14, data: btn('Entrar Zoom', 'Phone', P.meet, [meetCtl('zoom', 'join')]) },
     { position: 15, data: btn('Mano arriba', 'Hand', P.meet, [meetCtl('zoom', 'hand')]) },
-    // Fila 2: web y docs
+    // Row 2: web and docs
     { position: 16, data: btn('Calendario', 'Calendar', P.time, [url('https://calendar.google.com')]) },
     { position: 17, data: btn('Correo', 'Mail', P.time, [url('https://mail.google.com')]) },
     { position: 18, data: btn('Meet', 'Video', P.meet, [url('https://meet.google.com')]) },
@@ -586,7 +586,7 @@ function workXlButtons(pages: { deck: string; mini: string; neo: string; free: s
         },
       }]),
     },
-    // Fila 3: sistema + navegación entre pantallas
+    // Row 3: system + navigation between screens
     { position: 24, data: btn('Escritorio', 'Monitor', P.system, [hk('win+d')]) },
     { position: 25, data: btn('Ventanas', 'AppWindow', P.system, [hk('alt+tab')]) },
     { position: 26, data: btn('Deck 5x3', 'LayoutGrid', P.system, [go(pages.deck, 'Deck 5x3')]) },
@@ -641,7 +641,7 @@ function workFreeWidgets(deckPageId: string): Array<{ x: number; y: number; w: n
 }
 
 // ---------------------------------------------------------------------------
-// Gaming (neón): OBS + Discord + ShadowPlay + Steam + multimedia.
+// Gaming (neon): OBS + Discord + ShadowPlay + Steam + multimedia.
 // ---------------------------------------------------------------------------
 
 function gamingDeckButtons(freePageId: string): Array<{ position: number; data: any }> {
@@ -694,7 +694,7 @@ function gamingNeoButtons(freePageId: string): Array<{ position: number; data: a
 function gamingXlButtons(pages: { deck: string; mini: string; neo: string; free: string }): Array<{ position: number; data: any }> {
   const P = GAMING_PALETTE;
   return [
-    // Fila 0: OBS
+    // Row 0: OBS
     { position: 0, data: btn('Escena Juego', 'Clapperboard', P.stream, [obsScene('Juego')]) },
     { position: 1, data: btn('Escena Pausa', 'Pause', P.stream, [obsScene('Pausa')]) },
     { position: 2, data: btn('Escena Inicio', 'LayoutGrid', P.stream, [obsScene('Inicio')]) },
@@ -703,7 +703,7 @@ function gamingXlButtons(pages: { deck: string; mini: string; neo: string; free:
     { position: 5, data: btn('Clip', 'History', P.record, [obsReplay()]) },
     { position: 6, data: btn('Micro OBS', 'MicOff', P.alert, [obsMute('Micrófono')]) },
     { position: 7, data: btn('Cámara OBS', 'Camera', P.stream, [obsSource('Cámara')]) },
-    // Fila 1: voz + capturas
+    // Row 1: voice + captures
     { position: 8, data: btn('PTT', 'Radio', P.voice, [discPtt()], { textBottom: 'Hablar' }) },
     { position: 9, data: btn('Mutear Discord', 'MicOff', P.alert, [discMute()]) },
     { position: 10, data: btn('Ensordecer', 'Headphones', P.voice, [discDeafen()]) },
@@ -712,7 +712,7 @@ function gamingXlButtons(pages: { deck: string; mini: string; neo: string; free:
     { position: 13, data: btn('Grabar NV', 'CircleDot', P.record, [shadow('toggle-record')]) },
     { position: 14, data: btn('Overlay NV', 'Layers', P.system, [shadow('toggle-overlay')]) },
     { position: 15, data: btn('Spotify Play', 'si:spotify', P.music, [spot('play')]) },
-    // Fila 2: juegos + multimedia
+    // Row 2: games + multimedia
     { position: 16, data: btn('Steam', 'si:steam', P.game, [steamLib()]) },
     { position: 17, data: btn('Jugar CS2', 'Crosshair', P.game, [steamLaunch('730')]) },
     { position: 18, data: btn('Jugar Dota 2', 'Trophy', P.game, [steamLaunch('570')]) },
@@ -721,7 +721,7 @@ function gamingXlButtons(pages: { deck: string; mini: string; neo: string; free:
     { position: 21, data: btn('YouTube', 'si:youtube', P.system, [url('https://www.youtube.com')]) },
     { position: 22, data: btn('Vol +', 'Volume2', P.system, [mm('volumeup')]) },
     { position: 23, data: btn('Vol −', 'Volume1', P.system, [mm('volumedown')]) },
-    // Fila 3: utilidades + navegación
+    // Row 3: utilities + navigation
     { position: 24, data: btn('Play/Pausa', 'Play', P.music, [mm('playpause')]) },
     { position: 25, data: btn('Siguiente', 'SkipForward', P.music, [mm('next')]) },
     { position: 26, data: btn('GG', 'Keyboard', P.game, [typ('GG ¡Buena partida!')]) },
@@ -764,7 +764,7 @@ function gamingFreeWidgets(deckPageId: string): Array<{ x: number; y: number; w:
 }
 
 // ---------------------------------------------------------------------------
-// Motor genérico de siembra (un spec por perfil).
+// Generic seeding engine (one spec per profile).
 // ---------------------------------------------------------------------------
 
 interface SeedPageSpec {
@@ -838,8 +838,8 @@ const GAMING_SPEC: SeedProfileSpec = {
 };
 
 /**
- * Specs semilla en el locale pedido. La fuente es español; `'en'` aplica el
- * dict `SEED_EN` sobre una copia (los consts base nunca se mutan).
+ * Seed specs in the requested locale. The source is Spanish; `'en'` applies the
+ * `SEED_EN` dict over a copy (the base consts are never mutated).
  */
 export function buildSeedSpecs(locale: SeedLocale): SeedProfileSpec[] {
   const base = [DEFAULT_SPEC, WORK_SPEC, GAMING_SPEC];
@@ -911,7 +911,7 @@ function seedGridstack(
   return true;
 }
 
-/** Siembra un perfil semilla (respeta su veto `<id>.dismissed`). */
+/** Seeds a seed profile (respects its `<id>.dismissed` veto). */
 function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec, locale: SeedLocale): { profileId: string; pageIds: string[]; seeded: boolean } | null {
   let profile = db.getProfile(spec.profileId)
     ?? db.getProfiles().find((p) => p.name.toLowerCase() === spec.name)
@@ -930,13 +930,13 @@ function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec, locale: S
       },
     });
   } else if (db.getSetting(spec.dismissedKey) === '1') {
-    // El usuario lo trajo de vuelta (o lo renombró): levantar el veto.
+    // The user brought it back (or renamed it): lift the veto.
     db.deleteSetting(spec.dismissedKey);
   }
-  // El nombre del perfil canónico NO se impone: si el usuario lo renombró
-  // (tenga o no marca `data.seed`), se respeta. La semilla solo crea lo que
-  // falta y rellena páginas vacías; nunca re-traduce ni pisa
-  // personalizaciones. Las páginas se localizan por id estable.
+  // The canonical profile name is NOT imposed: if the user renamed it
+  // (with or without a `data.seed` stamp), it is respected. The seed only creates what is
+  // missing and fills empty pages; it never re-translates or overwrites
+  // customizations. Pages are located by stable id.
   const profileId = profile.id;
   let seeded = false;
   const pageIds: string[] = [];
@@ -947,12 +947,12 @@ function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec, locale: S
     try {
       if (pg.widgets) seeded = seedGridstack(db, pageId, pg.widgets) || seeded;
       else seeded = seedClassic(db, pageId, pg.buttons) || seeded;
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
-  // Reparación de tamaños: las pantallas semilla siempre tuvieron tamaño
-  // propio por página; solo se rellenan los NULL con el tamaño de diseño
-  // (nunca se pisa un tamaño explícito del usuario).
+  // Size repair: seed screens always had a per-page size of their own;
+  // only NULLs are filled in with the design size
+  // (an explicit user size is never overwritten).
   try {
     for (const pg of spec.pages) {
       const row = db.getPage(pg.id);
@@ -964,7 +964,7 @@ function ensureSeedProfile(db: DatabaseService, spec: SeedProfileSpec, locale: S
         db.updatePage(pg.id, patch);
       }
     }
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
 
   return { profileId, pageIds, seeded };
 }
@@ -983,16 +983,16 @@ export function ensureDefaultProfile(db: DatabaseService, opts?: { locale?: stri
         profileIds.push(r.profileId);
         seeded = seeded || r.seeded;
       }
-    } catch { /* mejor esfuerzo: un perfil roto no bloquea los demás */ }
+    } catch { /* best-effort: a broken profile does not block the others */ }
   }
   if (profileIds.length === 0) return null;
 
-  // Migración de marcas al catálogo Simple Icons (`si:`): los seeds
-  // antiguos usaban iconos Lucide de marca (`Youtube`/`Twitch`, eliminados
-  // de Lucide y por eso invisibles en el HW) o el genérico `Music` para
-  // Spotify. Solo toca botones con la firma exacta del seed (etiqueta de
-  // serie + icono heredado): si el usuario personalizó algo, se respeta.
-  // Idempotente por ajuste (`default.brandicons_si_v1`).
+  // Migration of stamps to the Simple Icons catalog (`si:`): legacy seeds
+  // used brand Lucide icons (`Youtube`/`Twitch`, removed
+  // from Lucide and therefore invisible on the HW) or the generic `Music` for
+  // Spotify. Only touches buttons with the exact seed signature (series
+  // label + legacy icon): if the user customized anything, it is respected.
+  // Idempotent per setting (`default.brandicons_si_v1`).
   try {
     if (db.getSetting(DEFAULT_BRANDICONS_MIGRATION_KEY) !== '1') {
       const targetByLabel: Record<string, string> = {
@@ -1021,18 +1021,18 @@ export function ensureDefaultProfile(db: DatabaseService, opts?: { locale?: stri
       }
       db.setSetting(DEFAULT_BRANDICONS_MIGRATION_KEY, '1');
     }
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
 
-  // Perfil actual: si no hay ninguno, el default es lo que ve el usuario.
+  // Current profile: if there is none, the default is what the user sees.
   try {
     if (!db.getSetting('current.profile_id')) db.setSetting('current.profile_id', DEFAULT_PROFILE_ID);
   } catch { /* noop */ }
 
-  // Sin dispositivos de ejemplo: el HW detectado y los navegadores
-  //    aceptados se auto-aprovisionan solos al identificarse por WS.
-  //    Las asignaciones por defecto no tienen sentido sin filas: el primer
-  //    GET /profiles/:id/assignments auto-asigna la primera raíz compatible
-  //    a cada dispositivo sin pantalla (ver fixAssignments).
+  // No example devices: detected HW and accepted browsers
+  //    auto-provision themselves when they identify over WS.
+  //    Default assignments make no sense without rows: the first
+  //    GET /profiles/:id/assignments auto-assigns the first compatible root
+  //    to each device with no screen (see fixAssignments).
 
   return {
     profileId: DEFAULT_PROFILE_ID,

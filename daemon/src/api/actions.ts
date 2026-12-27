@@ -1,4 +1,4 @@
-/** Rutas `/api/v1/actions/*` — ejecución y estado del ActionRunner. */
+/** Routes `/api/v1/actions/*` — ActionRunner execution and state. */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -12,10 +12,10 @@ function isPlainRecord(v: unknown): v is Record<string, any> {
 }
 
 /**
- * Núcleo compartido singular/batch. Devuelve el ActionResult de ejecutar
- * `action` con `context` (sin envolver en Response). Si la ejecución LANZA
- * (no un fallo de acción), marca `__threw` para que la ruta singular
- * conserve su 500 histórico; el batch lo deja como resultado en orden.
+ * Shared singular/batch core. Returns the ActionResult of running
+ * `action` with `context` (without wrapping it in a Response). If the run THROWS
+ * (not an action failure), it marks `__threw` so the singular route
+ * keeps its historical 500; the batch leaves it as an in-order result.
  */
 async function execOne(
   services: Parameters<ApiHandler>[1]['services'],
@@ -42,8 +42,8 @@ async function execOne(
       timestamp: Date.now(),
     });
 
-    // Log por pulsación (1 fila, runId null): solo si hay buttonId en el
-    // contexto y no es polling silencioso. Best-effort, sin parameters.
+    // Per-press log (1 row, null runId): only if there is a buttonId in the
+    // context and it is not silent polling. Best-effort, no parameters.
     if ((context as any)?.buttonId && !(context as any)?.quiet) {
       try {
         const svc: DatabaseService | null = db ?? null;
@@ -56,7 +56,7 @@ async function execOne(
             try {
               deviceName = svc.getDevice(deviceId)?.name
                 ?? svc.getDeviceSession(deviceId)?.name ?? null;
-            } catch { /* mejor esfuerzo */ }
+            } catch { /* best-effort */ }
           }
           const err = typeof result.error === 'string' ? result.error.slice(0, 500) : null;
           svc.addPressLog({
@@ -76,7 +76,7 @@ async function execOne(
             durationMs: typeof result.duration === 'number' ? result.duration : null,
           });
         }
-      } catch { /* mejor esfuerzo: la acción ya se ejecutó */ }
+      } catch { /* best-effort: the action already ran */ }
     }
 
     if (result.success) {
@@ -85,9 +85,9 @@ async function execOne(
       }
 
       // Check if this is a page navigation action.
-      // Dirigida por defecto: solo el dispositivo que ejecuta la acción
-      // (context.target/deviceId) la aplica; con broadcast/target 'all'
-      // llega a todos (compat: sin contexto de dispositivo → broadcast).
+      // Targeted by default: only the device running the action
+      // (context.target/deviceId) applies it; with broadcast/target 'all'
+      // it reaches everyone (compat: no device context → broadcast).
       if (result.result && result.result.action === 'navigate_to_page') {
         const origin = context?.deviceId ?? context?.device_id ?? context?.clientId ?? null;
         const targets = origin
@@ -151,13 +151,13 @@ async function execOne(
 }
 
 /**
- * Normaliza el cuerpo del batch a `[{action, context}]` en orden.
- * Formas aceptadas:
- * - `{ items: [{ action, context? }] }` (sondeo multi-botón: cada item
- *   lleva su contexto buttonId/pageId/position; `quiet` por item).
- * - `{ actions: [...] }` + `context` común opcional: cada elemento es una
- *   acción suelta o `{ action, context? }` (pulsación de tecla: 1 round-trip
- *   por botón en vez de N `POST /actions/execute` en serie).
+ * Normalizes the batch body to `[{action, context}]` in order.
+ * Accepted shapes:
+ * - `{ items: [{ action, context? }] }` (multi-button polling: each item
+ *   carries its buttonId/pageId/position context; per-item `quiet`).
+ * - `{ actions: [...] }` + optional shared `context`: each element is a
+ *   loose action or `{ action, context? }` (key press: 1 round-trip
+ *   per button instead of N serial `POST /actions/execute` calls).
  */
 function normalizeBatch(body: any): Array<{ action: any; context: any }> | { error: string } {
   const shared = isPlainRecord(body?.context) ? body.context : {};
@@ -207,8 +207,8 @@ export const handleActions: ApiHandler = async (_req, { method, path, db, servic
       const body = await _req.json();
       const { action, context } = body;
       const raw = await execOne(services, db, action, context ?? {});
-      // Compat: la excepción del runner era 500 en el singular (el fallo
-      // de acción —success:false— sigue siendo 200 con su cuerpo).
+      // Compat: a runner exception was a 500 in the singular route (an action
+      // failure —success:false— is still a 200 with its body).
       if ((raw as any)?.__threw === true) {
         const { __threw, ...rest } = raw as any;
         void __threw;
@@ -230,7 +230,7 @@ export const handleActions: ApiHandler = async (_req, { method, path, db, servic
       if (!Array.isArray(items)) {
         return jsonResponse({ error: items.error }, 400);
       }
-      // En orden, como el bucle secuencial del frontend al que sustituye.
+      // In order, like the sequential frontend loop it replaces.
       const results: any[] = [];
       for (const { action, context } of items) {
         const r = await execOne(services, db, action, context);

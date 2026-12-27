@@ -1,6 +1,6 @@
 /**
- * Rutas MCP: el daemon ES el servidor MCP (Streamable HTTP + JSON).
- * `POST /api/v1/mcp` exige `Authorization: Bearer <token de Ajustes → MCP>`.
+ * MCP routes: the daemon IS the MCP server (Streamable HTTP + JSON).
+ * `POST /api/v1/mcp` requires `Authorization: Bearer <token from Settings → MCP>`.
  */
 import { handleMcpBody } from '../mcp/server';
 import {
@@ -44,11 +44,11 @@ export const handleMcp: ApiHandler = async (_req, { method, path, db, services }
           ws: services.wsManager,
           repaint: (pageId: string) => {
             if (streamDeckDriver.isConnected()) {
-              // Como las rutas REST: solo refrescar si el HW ya muestra esa
-              // página. Un repintado incondicional (scheduleUpdateFromPage)
-              // SECUESTRABA la sesión del deck físico: editar por MCP una
-              // página de otro tamaño (p.ej. XL 8×4) la pintaba en un HW de
-              // 5×3 y dejaba la sesión clavada en ella.
+              // Like the REST routes: only refresh if the HW already shows that
+              // page. An unconditional repaint (scheduleUpdateFromPage)
+              // HIJACKED the physical deck's session: editing via MCP a
+              // page of another size (e.g. XL 8×4) painted it on a 5×3 HW and
+              // left the session pinned to it.
               streamDeckDriver.scheduleRefreshIfVisible(pageId);
             }
           },
@@ -64,7 +64,7 @@ export const handleMcp: ApiHandler = async (_req, { method, path, db, services }
     }
   }
 
-  // Catálogo de permisos marcables al crear/editar un token MCP (sin auth: metadatos públicos).
+  // Catalog of checkable permissions when creating/editing an MCP token (no auth: public metadata).
   if (path === '/api/v1/mcp/scopes') {
     if (method === 'GET') {
       return jsonResponse({ scopes: MCP_SCOPES });

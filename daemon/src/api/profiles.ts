@@ -1,4 +1,4 @@
-/** Rutas `/api/v1/profiles*` — CRUD de perfiles. */
+/** Routes `/api/v1/profiles*` — profile CRUD. */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse, dataTooLarge, MAX_PAGE_PROFILE_DATA_BYTES } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -26,8 +26,8 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
       };
 
       const createdProfile = db.createProfile(profile);
-      // Si el usuario recrea un perfil semilla (`default`/`work`/`gaming`),
-      // se levanta su veto de borrado.
+      // If the user recreates a seed profile (`default`/`work`/`gaming`),
+      // its deletion veto is lifted.
       if (['default', 'work', 'gaming'].includes(String(body.name ?? '').toLowerCase())) {
         db.deleteSetting(`${String(body.name).toLowerCase()}.dismissed`);
       }
@@ -57,7 +57,7 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
         );
       }
       db.updateProfile(profileId, body);
-      // Renombrar a un perfil semilla lo vuelve a gestionar (levanta el veto).
+      // Renaming to a seed profile manages it again (lifts the veto).
       if (['default', 'work', 'gaming'].includes(String((body as any)?.name ?? '').toLowerCase())) {
         db.deleteSetting(`${String((body as any).name).toLowerCase()}.dismissed`);
       }
@@ -69,8 +69,8 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
     }
 
     if (method === 'DELETE') {
-      // Los perfiles semilla SÍ se pueden borrar: se marca el veto para no
-      // recrearlos solo en el arranque (se respeta la decisión del usuario).
+      // Seed profiles CAN be deleted: the veto is marked so they are not
+      // recreated on startup only (the user's decision is respected).
       const existing = db.getProfile(profileId);
       const data = (existing as any)?.data;
       const parsed = typeof data === 'string' ? (() => { try { return JSON.parse(data); } catch { return {}; } })() : (data ?? {});
@@ -81,8 +81,8 @@ export const handleProfiles: ApiHandler = async (_req, { url, method, path, db, 
         db.setSetting(`${seedName ?? profileId}.dismissed`, '1');
       }
       db.deleteProfile(profileId);
-      // Con topic 'profiles': los clientes suscritos lo reciben y recargan;
-      // sin topic llegaba a todos pero el frontend lo ignoraba (sin handler).
+      // With topic 'profiles': subscribed clients receive it and reload;
+      // without a topic it reached everyone but the frontend ignored it (no handler).
       services.wsManager.broadcast('profile.deleted', { profileId }, 'profiles');
       return jsonResponse({ success: true });
     }

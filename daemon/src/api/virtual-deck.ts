@@ -1,26 +1,26 @@
 /**
- * Rutas dev del Virtual Deck simulador (item 234):
+ * Dev routes of the Virtual Deck simulator (item 234):
  *
- * - `GET  /api/v1/devices/virtual-deck/state` — estado + geometría +
- *   firmas capturadas + logs (emitidos y resueltos). Con la flag
- *   apagada responde `{enabled:false}` (la UI devuelve 200 sin secretos
- *   para poder ocultarse; el resto de rutas es 404).
+ * - `GET  /api/v1/devices/virtual-deck/state` — state + geometry +
+ *   captured signatures + logs (emitted and resolved). With the flag
+ *   off it responds `{enabled:false}` (the UI returns 200 without secrets
+ *   so it can hide itself; the rest of the routes are 404).
  * - `POST /api/v1/devices/virtual-deck/connect` `{modelId?}` ·
- *   `POST .../disconnect` — ciclo de vida de la conexión virtual.
- * - `POST /api/v1/devices/virtual-deck/inject` `{event}` o `{events}` —
- *   inyección inmediata de uno o varios eventos en orden.
+ *   `POST .../disconnect` — virtual connection lifecycle.
+ * - `POST /api/v1/devices/virtual-deck/inject` `{event}` or `{events}` —
+ *   immediate injection of one or more events in order.
  * - `POST /api/v1/devices/virtual-deck/script` `{events:[{atMs,...}]}` —
- *   guion determinista (esperas reales incrementales; ver manager).
+ *   deterministic script (incremental real waits; see manager).
  * - `GET  /api/v1/devices/virtual-deck/keys/:index/data` ·
- *   `GET  /api/v1/devices/virtual-deck/segments/:index/data` — buffer
- *   RGB capturado (base64 + tamaño) para pintar la placa dev.
+ *   `GET  /api/v1/devices/virtual-deck/segments/:index/data` — captured
+ *   RGB buffer (base64 + size) to paint the dev board.
  *
- * GUARDAS (todas las rutas): flag `BUNDECK_VIRTUAL_DECK=1` para mutar y
- * solo-anfitrión LAN (mismo `denyLanGuest` que admin: un invitado LAN
- * `invite`/`public`/`denied` recibe 403 aunque presente sesión; sin
- * LanContext —llamadas directas/tests— se permite por compatibilidad,
- * el guard HTTP ya filtró antes). Esto es superficie de DESARROLLO
- * local, nunca controlable desde LAN.
+ * GUARDS (all routes): flag `BUNDECK_VIRTUAL_DECK=1` to mutate and
+ * LAN host-only (same `denyLanGuest` as admin: a LAN guest
+ * `invite`/`public`/`denied` gets 403 even when presenting a session; without
+ * LanContext —direct calls/tests— allowed for compatibility,
+ * the HTTP guard already filtered earlier). This is a local DEVELOPMENT
+ * surface, never controllable from LAN.
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -55,7 +55,7 @@ export const handleVirtualDeck: ApiHandler = async (req, { method, path, service
   if (!path.startsWith(PREFIX)) return null;
   const denied = denyLanGuest(req);
   if (denied) return denied;
-  // Broadcast en vivo para el panel dev (best-effort).
+  // Live broadcast for the dev panel (best-effort).
   try {
     virtualDeckManager.setBroadcaster((event, payload, topic) => {
       try { (services as any)?.wsManager?.broadcast?.(event, payload, topic); } catch { /* noop */ }

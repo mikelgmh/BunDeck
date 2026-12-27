@@ -1,7 +1,7 @@
 /**
  * Centralized path management for BunDeck
  * Handles development vs production environment paths.
- * Data-dir canónica: %APPDATA%/BunDeck/data (ver resolveDataDir en ./config).
+ * Canonical data dir: %APPDATA%/BunDeck/data (see resolveDataDir in ./config).
  */
 
 import { join } from 'path';
@@ -12,10 +12,10 @@ const isInstalled = process.execPath.includes('Program Files') ||
 
 /**
  * Get the data directory path
- * Delega a config.resolveDataDir() para path absoluto compatible con Bun --compile y Electrobun
+ * Delegates to config.resolveDataDir() for an absolute path compatible with Bun --compile and Electrobun
  */
 export function getDataDir(): string {
-  // Lazy import para evitar ciclo
+  // Lazy import to avoid a cycle
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { resolveDataDir } = require('./config');
@@ -63,9 +63,9 @@ export function getDbPath(): string {
 
 /**
  * Ensure all data directories exist with proper permissions.
- * Acepta un dir base explícito para no depender del env global en el
- * momento de la llamada (tests: BUNDECK_DATA_DIR es global al proceso).
- * Sin argumento conserva el comportamiento anterior.
+ * Accepts an explicit base dir so as not to depend on the global env at
+ * call time (tests: BUNDECK_DATA_DIR is process-global).
+ * Without an argument it keeps the previous behavior.
  */
 export async function ensureDataDirectories(baseDir?: string): Promise<void> {
   const fs = await import('fs');

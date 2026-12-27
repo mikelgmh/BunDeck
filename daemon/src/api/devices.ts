@@ -1,14 +1,14 @@
 /**
- * Rutas de dispositivos lógicos y asignaciones por perfil.
+ * Routes for logical devices and per-profile assignments.
  *
  * - `GET/POST /api/v1/devices`, `GET/PUT/DELETE /api/v1/devices/:id`
  * - `GET /api/v1/profiles/:profileId/assignments` → { assignments, repaired }
  * - `PUT /api/v1/profiles/:profileId/assignments` { assignments: {deviceId: pageId|null} }
- *   Valida compatibilidad (deck = cuadrícula + tamaño exacto) y responde
- *   422 con los motivos si alguna asignación es inválida.
+ *   Validates compatibility (deck = grid + exact size) and replies
+ *   422 with the reasons if any assignment is invalid.
  *
- * IMPORTANTE: este handler debe ir ANTES que handleProfiles en el dispatcher,
- * porque `/api/v1/profiles/:id/assignments` también matchea el prefijo de perfiles.
+ * IMPORTANT: this handler must go BEFORE handleProfiles in the dispatcher,
+ * because `/api/v1/profiles/:id/assignments` also matches the profiles prefix.
  */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse } from './http-helpers';
@@ -40,8 +40,8 @@ import { keypadManager } from '../input/keypad-manager';
 
 const KINDS: DeviceKind[] = ['deck', 'phone', 'tablet', 'browser', 'keypad'];
 
-/** Comparación numérica laxa de VID/PID (la columna es INTEGER pero un
- *  respaldo antiguo puede traerlos como TEXT: `'5426'`). */
+/** Loose numeric VID/PID comparison (the column is INTEGER but an
+ *  old backup may carry them as TEXT: `'5426'`). */
 function numIdEqLoose(a: unknown, b: unknown): boolean {
   if (a === null || a === undefined || b === null || b === undefined) return false;
   const x = typeof a === 'number' ? a : Number(String(a).trim());
@@ -54,11 +54,11 @@ function serialKeyLoose(v: unknown): string | null {
 }
 
 /**
- * Idempotencia de adopt: si ya existe una fila keypad vinculada a la misma
- * identidad USB, se reutiliza en vez de crear un duplicado (doble-click,
- * reapertura del wizard o reintento de red). Misma prioridad que
- * `matchLogicalDevice` (serie exacta > vid+pid sin serie); con serie no se
- * cae al loose: son aparatos distintos.
+ * Adopt idempotency: if a keypad row linked to the same USB
+ * identity already exists, it is reused instead of creating a duplicate (double-click,
+ * wizard reopening or network retry). Same priority as
+ * `matchLogicalDevice` (exact serial > vid+pid without serial); with a serial it does not
+ * fall back to loose: they are different devices.
  */
 function findDuplicateKeypad(rows: any[], hw: { hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown }): any | null {
   const vid = hw?.hw_vid ?? null;
@@ -80,7 +80,7 @@ function findDuplicateKeypad(rows: any[], hw: { hw_vid?: unknown; hw_pid?: unkno
   ) ?? null;
 }
 
-/** Igualdad superficial de mapas deviceId → pageId (para no re-emitir). */
+/** Shallow equality of deviceId → pageId maps (to avoid re-emitting). */
 function assignmentsChanged(a: Record<string, string>, b: Record<string, string>): boolean {
   const ka = Object.keys(a);
   const kb = Object.keys(b);
@@ -89,8 +89,8 @@ function assignmentsChanged(a: Record<string, string>, b: Record<string, string>
 }
 
 /**
- * Fila del HW físico: siempre existe (el hardware no se crea ni se borra).
- * Crea la fila si falta (sin tocar el nombre si el usuario lo renombró).
+ * Physical HW row: it always exists (the hardware is never created or deleted).
+ * Creates the row if missing (without touching the name if the user renamed it).
  */
 function ensureHardwareRow(db: any): void {
   try {
@@ -102,21 +102,21 @@ function ensureHardwareRow(db: any): void {
       });
     }
     alignHardwareRowWithLiveGeometry(db);
-  } catch { /* carrera: otro hilo la creó */ }
+  } catch { /* race: another thread created it */ }
 }
 
 /**
- * Coherencia fila HW ↔ geometría real: cuando el HW está conectado y su
- * geometría/path se conocen, rellena los campos NULOS (model/cols/rows/
- * hw_path) de la fila 'streamdeck-local'. Nunca pisa valores existentes
- * ni fuerza un modelo ante mismatch: solo evita que el filtro descarte
- * una asignación válida por model:null (mk2 5×3 por defecto). No rompe
- * multi-deck (solo toca la fila del HW físico).
+ * HW row ↔ real geometry coherence: when the HW is connected and its
+ * geometry/path are known, it fills the NULL fields (model/cols/rows/
+ * hw_path) of the 'streamdeck-local' row. It never overwrites existing values
+ * nor forces a model on mismatch: it only prevents the filter from discarding
+ * a valid assignment due to model:null (mk2 5×3 by default). It does not break
+ * multi-deck (it only touches the physical HW row).
  *
- * El modelo se rellena desde el `modelInfo.id` REAL de la librería
- * cuando existe (mapeado a catálogo BunDeck); `guessDeckModel` por
- * rejilla queda solo como fallback sin modelInfo (un + 4×2 ya no se
- * etiqueta Neo si hay modelInfo).
+ * The model is filled from the library's REAL `modelInfo.id`
+ * when present (mapped to the BunDeck catalog); `guessDeckModel` by
+ * grid remains only as a fallback without modelInfo (a + 4×2 is no longer
+ * labelled Neo if there is modelInfo).
  */
 export function alignHardwareRowWithLiveGeometry(db: any): void {
   try {
@@ -154,31 +154,31 @@ export function alignHardwareRowWithLiveGeometry(db: any): void {
 }
 
 /**
- * Lista unificada de dispositivos (la única que ve la UI):
- * - Hardware detectado (`streamdeck-local` o filas con `hw_path`).
- * - Navegadores aceptados (auto-aprovisionados al identificarse por WS).
- * - Filas heredadas sin sesión (semilla/legado): fuente `manual`, offline.
+ * Unified device list (the only one the UI sees):
+ * - Detected hardware (`streamdeck-local` or rows with `hw_path`).
+ * - Accepted browsers (auto-provisioned when identified over WS).
+ * - Inherited rows with no session (seed/legacy): `manual` source, offline.
  *
- * Añade `online` (WS en vivo), `source` y `lastSeen`. Se auto-repara:
- * crea la fila que falte para cada sesión conocida (el HW y los
- * navegadores aparecen solos, sin alta manual).
+ * Adds `online` (live WS), `source` and `lastSeen`. It self-repairs:
+ * creates the missing row for each known session (the HW and
+ * browsers appear on their own, with no manual registration).
  */
 export function buildUnifiedDevices(db: any, services: any): any[] {
-  // El HW físico siempre existe como fila (aunque nunca se haya conectado).
+  // The physical HW always exists as a row (even if it has never connected).
   ensureHardwareRow(db);
-  // Higiene oportunista: las sesiones de contextos que no vuelven en semanas
-  // (incógnitos, orígenes de prueba, invitados antiguos) se purgan para que
-  // la auto-reparación de abajo no las resucite como dispositivos.
-  // El HW offline conserva su fila (ensureHardwareRow) y sus asignaciones;
-  // al reconectar recupera la vista global.
+  // Opportunistic hygiene: sessions from contexts that do not return for weeks
+  // (incognito, test origins, old guests) are purged so that
+  // the self-repair below does not resurrect them as devices.
+  // The offline HW keeps its row (ensureHardwareRow) and its assignments;
+  // on reconnect it recovers the global view.
   try {
     db.purgeStaleDeviceSessions?.(Date.now() - 30 * 24 * 3600 * 1000);
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
   // Auto-repair: each persisted session gets its row. Tombstoned ids
   // stay forgotten (explicit DELETE): never resurrect them here.
-  // Virtual dev (item 234): sin la flag, su sesión residual NO resucita
-  // fila — el simulador limpia sus filas/sesiones al desconectar y al
-  // arrancar sin flag (virtual-deck-manager.cleanupStaleWithoutFlag).
+  // Virtual dev (item 234): without the flag, its residual session does NOT resurrect
+  // a row — the simulator cleans its rows/sessions on disconnect and on
+  // startup without the flag (virtual-deck-manager.cleanupStaleWithoutFlag).
   const virtualDevEnabled = (() => { try { return virtualDeckEnabled(); } catch { return false; } })();
   try {
     const sessions = db.listDeviceSessions();
@@ -201,10 +201,10 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
             id, name: label, kind: hw ? 'deck' : 'browser',
             model: null, cols: null, rows: null, hw_path: null,
           });
-        } catch { /* carrera: otro hilo la creó */ }
+        } catch { /* race: another thread created it */ }
       }
     }
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
 
   const online = new Set<string>();
   try {
@@ -212,7 +212,7 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
     for (const v of views) {
       if (v?.connected && v?.deviceId) online.add(String(v.deviceId));
     }
-  } catch { /* sin ws: todos offline */ }
+  } catch { /* no ws: everyone offline */ }
   let hwConnected = false;
   try {
     hwConnected = streamDeckDriver.isConnected();
@@ -225,8 +225,8 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
     return [];
   }
   const withMeta = rows
-    // Virtual dev: la fila solo existe/vale mientras la feature está
-    // activa (al apagarla desaparece de la home del usuario final).
+    // Virtual dev: the row only exists/counts while the feature is
+    // enabled (when turned off it disappears from the end user's home).
     .filter((d: any) => virtualDevEnabled || !isVirtualDevDeviceId(String(d.id)))
     .map((d: any) => {
     const id = String(d.id);
@@ -240,10 +240,10 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
     let isOnline = hw ? (hwConnected || online.has(id)) : online.has(id);
     try {
       if (isVirtualDev) isOnline = virtualDeckManager.isConnected() && virtualDeckManager.getDeviceId() === id;
-    } catch { /* sin manager: offline salvo WS */ }
+    } catch { /* no manager: offline except via WS */ }
     try {
       if (isKeypad && (globalThis as any).__bundeckKeypad?.isPresent?.(id)) isOnline = true;
-    } catch { /* sin manager: offline salvo WS */ }
+    } catch { /* no manager: offline except via WS */ }
     const source: 'hardware' | 'browser' | 'keypad' | 'manual' =
       hw ? 'hardware' : isKeypad ? 'keypad' : (session || d.kind === 'browser') ? 'browser' : 'manual';
     return {
@@ -253,20 +253,20 @@ export function buildUnifiedDevices(db: any, services: any): any[] {
       lastSeen: session?.updated_at ?? d.updated_at ?? null,
     };
   });
-  // Orden estable para la UI: hardware, keypads, online, resto (por actividad).
+  // Stable order for the UI: hardware, keypads, online, the rest (by activity).
   const rank = (d: any) => (d.source === 'hardware' ? 0 : d.source === 'keypad' ? 1 : d.online ? 2 : d.source === 'browser' ? 3 : 4);
   withMeta.sort((a: any, b: any) => rank(a) - rank(b) || (b.lastSeen ?? 0) - (a.lastSeen ?? 0));
   return withMeta;
 }
 
 /**
- * Olvidar un dispositivo = prohibirle la entrada:
- * - Revoca sus sesiones de acceso vinculadas (UI remota / LAN).
- * - Borra fila `devices`, sesión persistida, enlaces y asignaciones.
- * - Borra sus pantallas fantasma (páginas `lockedByDevice` + botones).
- * - Cierra sus WS vivos y avisa por WS (`device.deleted` + presencia).
- * Las llamadas desde el revocador de sesiones usan `revokeTokens: false`
- * (el token ya se revocó ahí; evita auditorías duplicadas).
+ * Forgetting a device = barring its entry:
+ * - Revokes its linked access sessions (remote UI / LAN).
+ * - Deletes the `devices` row, persisted session, links and assignments.
+ * - Deletes its ghost screens (pages with `lockedByDevice` + buttons).
+ * - Closes its live WS connections and notifies over WS (`device.deleted` + presence).
+ * Calls from the session revoker use `revokeTokens: false`
+ * (the token was already revoked there; avoids duplicate audits).
  * Returns the undo snapshot (device + assignments + locked pages) so the
  * DELETE route can hand it to the frontend.
  */
@@ -278,7 +278,7 @@ export function forgetDeviceEverywhere(
 ): { forgotten: boolean; snapshot?: any } {
   const id = String(deviceId ?? '');
   if (!id) return { forgotten: false };
-  // El hardware físico no se puede olvidar ni prohibir: siempre existe.
+  // Physical hardware cannot be forgotten or barred: it always exists.
   if (isHardwareDeviceId(id)) return { forgotten: false };
   let snapshot: any = null;
   try {
@@ -371,7 +371,7 @@ export function forgetDeviceEverywhere(
   } catch { /* noop */ }
   try {
     db.deleteDeviceSession(id);
-  } catch { /* sin sesión: noop */ }
+  } catch { /* no session: noop */ }
   try {
     unbindDevice(db, id);
   } catch { /* noop */ }
@@ -422,7 +422,7 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
         out[k] = null;
       } else {
         const n = Math.floor(Number(body[k]));
-        // 1..16: el preset Studio (Fase 1) es 16×2, el máximo del catálogo.
+        // 1..16: the Studio preset (Phase 1) is 16×2, the catalog maximum.
         if (!Number.isFinite(n) || n < 1 || n > 16) {
           return { ok: false, error: `${k} debe estar entre 1 y 16` };
         }
@@ -431,15 +431,15 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
     }
   }
   if (body?.hw_path !== undefined) out.hw_path = body.hw_path === null ? null : String(body.hw_path).slice(0, 300);
-  // ---- Keypad (numpad/macropad externo, helper bundeck-input) ----
-  // En keypad `model` no se usa (el layout lo manda `layout_model`).
+  // ---- Keypad (external numpad/macropad, bundeck-input helper) ----
+  // In a keypad `model` is not used (the layout is dictated by `layout_model`).
   const targetKind = (body?.kind ?? (isCreate ? 'phone' : existing?.kind)) as DeviceKind | undefined;
   if (targetKind === 'keypad') {
     if (body?.model !== undefined && body.model !== null) {
       return { ok: false, error: 'en kind=keypad usa layout_model (model queda reservado a deck)' };
     }
-    // Transición deck→keypad: el model DPRE residual no pinta nada en un
-    // keypad (el tamaño lo manda layout_model); se limpia para no confundir.
+    // deck→keypad transition: the residual DPRE model paints nothing on a
+    // keypad (the size is dictated by layout_model); it is cleared to avoid confusion.
     if (body?.kind === 'keypad' && existing && (existing as any).model != null && body?.model === undefined) {
       out.model = null;
     }
@@ -494,7 +494,7 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
       } else if (typeof body.layout_map !== 'object' || Array.isArray(body.layout_map)) {
         return { ok: false, error: 'layout_map debe ser un objeto usage/code → posición (o null)' };
       } else {
-        // Tamaño efectivo: override del body/existente > modelo del body/existente.
+        // Effective size: body/existing override > model of body/existing.
         const effCols = out.cols ?? body?.cols ?? existing?.cols ?? null;
         const effRows = out.rows ?? body?.rows ?? existing?.rows ?? null;
         const effModel = out.layout_model ?? body?.layout_model ?? existing?.layout_model ?? existing?.model ?? null;
@@ -509,8 +509,8 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
       }
     }
   }
-  // Normalizar deck: modelo válido + tamaño efectivo resuelto del modelo
-  // salvo override explícito de cols/rows.
+  // Normalize deck: valid model + effective size resolved from the model,
+  // except for an explicit cols/rows override.
   if (targetKind === 'deck' && (isCreate || body?.kind === 'deck' || body?.model !== undefined)) {
     const model = (body?.model ?? out.model ?? DEFAULT_DECK_MODEL) as string;
     const preset = DECK_MODELS.find((m) => m.id === model);
@@ -529,7 +529,7 @@ function cleanDeviceInput(body: any, isCreate: boolean, existing?: any): { ok: b
 }
 
 export const handleDevices: ApiHandler = async (_req, { url, method, path, db, services }) => {
-  // ---- Asignaciones por perfil ----
+  // ---- Assignments per profile ----
   const assignMatch = path.match(/^\/api\/v1\/profiles\/([^/]+)\/assignments$/);
   if (assignMatch) {
     const profileId = assignMatch[1];
@@ -537,11 +537,11 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
     if (!profile) return jsonResponse({ error: 'Profile not found' }, 404);
 
     if (method === 'GET') {
-      // OJO: antes se emitía `assignment.updated` en CADA GET, aunque no
-      // hubiera cambiado nada. Como el propio frontend se suscribe y al
-      // recibirlo refetchea (devices-changed → loadAssignments), se formaba
-      // una tormenta auto-sostenida (GET → broadcast → GET → …) que agotaba
-      // los sockets del navegador. Solo se avisa si algo cambió de verdad.
+      // NOTICE: `assignment.updated` used to be emitted on EVERY GET, even when
+      // nothing had changed. Since the frontend itself subscribes and on
+      // receiving it refetches (devices-changed → loadAssignments), a self-sustained
+      // storm formed (GET → broadcast → GET → …) that exhausted
+      // the browser's sockets. It now only notifies if something really changed.
       const before = db.getAssignments(profileId);
       const fixed = db.repairAssignments(profileId);
       const assignments = db.getAssignments(profileId);
@@ -614,11 +614,11 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const fixed = db.repairAssignments(profileId);
       const assignments = db.getAssignments(profileId);
       services.wsManager.broadcast('assignment.updated', { profileId, assignments }, 'pages');
-      // La asignación manda: los navegadores/móviles cuya vista actual no
-      // coincide con la asignada abren su pantalla al momento (navegación
-      // dirigida sin tocar el current global del anfitrión). Se compara con
-      // la vista real (no con el cambio del mapa) para rescatar también
-      // estados desincronizados. Al HW lo mueve el bloque de abajo.
+      // The assignment rules: browsers/mobiles whose current view does not
+      // match the assigned one open their screen right away (targeted navigation
+      // without touching the host's global current). It is compared against
+      // the real view (not the map change) to also rescue
+      // desynchronized states. The block below moves the HW.
       try {
         const nav = services?.wsManager;
         if (nav && typeof nav.navigatePageTo === 'function') {
@@ -630,7 +630,7 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
             let current: string | null = null;
             try {
               current = nav.getSessionView(deviceId)?.pageId ?? null;
-            } catch { /* sin vista: se navega igual (persiste para reconectar) */ }
+            } catch { /* no view: navigate anyway (persists for reconnect) */ }
             if (current === finalPage) continue;
             nav.navigatePageTo({
               pageId: finalPage,
@@ -642,24 +642,24 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           }
         }
       } catch { /* noop */ }
-      // El HW físico sigue la asignación EXPLÍCITA (nunca al revés): si
-      // cambió un deck, fijar su sesión y repintar a su página final
-      // (post-repair). Sin esto el botón "dispositivos" no movía nada
-      // físico. Best-effort: nunca tumba el guardado.
-      // OJO: sin guarda de perfil. La asignación es intención explícita del
-      // usuario: si le pone al deck una página de otro perfil, el deck la
-      // muestra (y su sesión pasa a ese perfil). La guarda anterior
-      // (`sameProfile`) dejaba al HW clavado en la primera página que vio
-      // al arrancar porque navigatePageTo nunca actualizaba su sesión.
+      // The physical HW follows the EXPLICIT assignment (never the reverse): if
+      // a deck changed, pin its session and repaint to its final page
+      // (post-repair). Without this the "devices" button moved nothing
+      // physical. Best-effort: it never breaks the save.
+      // NOTICE: no profile guard. The assignment is the user's explicit intent:
+      // if they put a page from another profile on the deck, the deck
+      // shows it (and its session moves to that profile). The previous guard
+      // (`sameProfile`) left the HW pinned to the first page it saw
+      // at startup because navigatePageTo never updated its session.
       try {
         let changedDecks = Object.entries(wanted)
           .filter(([id, p]) => p !== null && byId.get(id)?.kind === 'deck')
           .map(([id]) => id);
-        // Multi-deck (item 234): los decks atendidos por una conexión NO
-        // primaria (secundaria física o virtual dev) siguen SU asignación
-        // en SU instancia y salen del pick clásico de la primaria (si no,
-        // asignar el virtual movería el físico). La primaria conserva
-        // intacto el camino histórico de abajo.
+        // Multi-deck (item 234): decks served by a non-primary connection
+        // (secondary physical or virtual dev) follow THEIR assignment
+        // on THEIR instance and leave the primary's classic pick (otherwise,
+        // assigning the virtual one would move the physical one). The primary keeps
+        // the historical path below intact.
         try {
           const routed: string[] = [];
           for (const deckId of changedDecks) {
@@ -682,10 +682,10 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
             }
           }
           if (routed.length) changedDecks = changedDecks.filter((id) => !routed.includes(id));
-        } catch { /* noop: cae al camino clásico */ }
+        } catch { /* noop: falls through to the classic path */ }
         if (changedDecks.length > 0) {
-          // Coherencia: la fila HW sigue a la geometría viva conocida para
-          // que el filtro no descarte una asignación válida por model:null.
+          // Coherence: the HW row follows the known live geometry so that
+          // the filter does not discard a valid assignment due to model:null.
           try {
             alignHardwareRowWithLiveGeometry(db);
           } catch { /* noop */ }
@@ -712,9 +712,9 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
             connectedPath,
             hwGrid,
           });
-          // Sin pick silencioso: avisar con el motivo y caer a
-          // 'streamdeck-local' (o al primer deck cambiado) para que el caso
-          // común de un solo deck repinte igual. El 200 + guardado se mantiene.
+          // No silent pick: warn with the reason and fall back to
+          // 'streamdeck-local' (or the first changed deck) so the common case
+          // of a single deck still repaints. The 200 + save is kept.
           let targetDeck = picked;
           if (!targetDeck) {
             const reason = diagnoseHwPickMiss({
@@ -734,15 +734,15 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           const finalPage = targetDeck ? assignments[targetDeck] : null;
           if (targetDeck && finalPage) {
             try {
-              // Fija sesión (memoria + tabla) y repinta si hay HW; sin HW
-              // conectado igual queda guardado para la reconexión.
+              // Pins the session (memory + table) and repaints if there is HW; with no HW
+              // connected it is still saved for the reconnect.
               await streamDeckDriver.setSessionView({ profileId, pageId: finalPage });
-              // Compat con el camino anterior: la asignación al HW también
-              // movía el current global (integraciones/driver lo leen).
+              // Compat with the previous path: the assignment to the HW also
+              // moved the global current (integrations/driver read it).
               db.setCurrentPage(finalPage);
             } catch (e) {
-              // Incompatible con el HW real (p. ej. modelo mal configurado
-              // frente a la geometría viva): avisar sin tumbar el guardado.
+              // Incompatible with the real HW (e.g. misconfigured model
+              // versus the live geometry): warn without breaking the save.
               try {
                 services.wsManager?.broadcast?.('page.blocked', {
                   pageId: finalPage,
@@ -764,10 +764,10 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
     return null;
   }
 
-  // ---- CRUD de dispositivos ----
-  // GET devuelve la lista UNIFICADA (hardware + navegadores aceptados +
-  // legado) con `online`/`source`/`lastSeen`. Es la única que consume la UI:
-  // ya no hay altas manuales (el POST queda para restaurar/deshacer y MCP).
+  // ---- Device CRUD ----
+  // GET returns the UNIFIED list (hardware + accepted browsers +
+  // legacy) with `online`/`source`/`lastSeen`. It is the only one the UI consumes:
+  // there are no manual registrations any more (POST remains for restore/undo and MCP).
   if (path === '/api/v1/devices') {
     if (method === 'GET') {
       return jsonResponse(buildUnifiedDevices(db, services));
@@ -783,10 +783,10 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
         && !db.getDevice(body.id)
         ? body.id as string
         : null;
-      // Defensa en profundidad: adopt repetido (doble-click, reapertura,
-      // reintento de red) con la misma identidad USB reutiliza la fila en
-      // vez de crear un duplicado. No se pisa layout_map: el frontend hace
-      // PUT de nombre/geometría tras el `reused:true`.
+      // Defence in depth: repeated adopt (double-click, reopening,
+      // network retry) with the same USB identity reuses the row instead
+      // of creating a duplicate. layout_map is not overwritten: the frontend does a
+      // PUT of name/geometry after `reused:true`.
       if ((cleaned.value as any)?.kind === 'keypad'
         && (cleaned.value as any).hw_vid != null
         && (cleaned.value as any).hw_pid != null) {
@@ -820,7 +820,7 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
           } catch { /* best-effort: fall through to create */ }
         }
       }
-      // Se acepta id explícito (deshacer borrado); si está en uso se ignora.
+      // An explicit id is accepted (undo deletion); if in use it is ignored.
       let id = uuidv4();
       let isUndo = false;
       if (wantId) {
@@ -855,8 +855,8 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const existing = db.getDevice(id);
       if (!existing) return jsonResponse({ error: 'Device not found' }, 404);
       const body = (await _req.json()) as any ?? {};
-      // El hardware solo admite renombrar: su clase/geometría la manda el
-      // driver detectado, no la edición manual.
+      // Hardware only supports renaming: its class/geometry are dictated by the
+      // detected driver, not manual editing.
       if (isHardwareDeviceId(id)) {
         const forbidden = ['kind', 'model', 'cols', 'rows', 'hw_path'].filter((k) => body?.[k] !== undefined);
         if (forbidden.length > 0) {
@@ -866,7 +866,7 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       const cleaned = cleanDeviceInput(body, false, existing);
       if (!cleaned.ok) return jsonResponse({ error: cleaned.error }, 400);
       const updated = db.updateDevice(id, cleaned.value);
-      // El cambio de kind/tamaño puede invalidar asignaciones en todos los perfiles.
+      // A kind/size change can invalidate assignments in all profiles.
       const profiles = db.getProfiles();
       const repaired: Record<string, unknown> = {};
       for (const p of profiles) {
@@ -874,10 +874,10 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       }
       services.wsManager.broadcast('device.updated', { device: updated }, 'pages');
       services.wsManager.broadcast('assignment.updated', { repaired }, 'pages');
-      // El mapeo manda en el grab selectivo: si cambió layout_map /
-      // capture_mode / swallow / hw_* de un keypad, re-emitir el grab con
-      // la allowlist actual sin esperar reconexión. Best-effort: jamás
-      // tumba el PUT.
+      // The mapping rules during selective grab: if layout_map /
+      // capture_mode / swallow / hw_* of a keypad changed, re-emit the grab with
+      // the current allowlist without waiting for reconnection. Best-effort: it never
+      // breaks the PUT.
       try {
         if ((existing as any)?.kind === 'keypad') {
           const touched = (cleaned.value ?? {}) as Record<string, unknown>;
@@ -890,18 +890,18 @@ export const handleDevices: ApiHandler = async (_req, { url, method, path, db, s
       return jsonResponse({ device: updated, repaired });
     }
     if (method === 'DELETE') {
-      // El hardware físico no se puede eliminar ni revocar: siempre existe.
+      // Physical hardware cannot be deleted or revoked: it always exists.
       if (isHardwareDeviceId(id)) {
         return jsonResponse({ error: 'El hardware no se puede eliminar' }, 403);
       }
       const existing = db.getDevice(id);
       if (!existing) return jsonResponse({ error: 'Device not found' }, 404);
-      // Olvidar = prohibir: revoca sesiones vinculadas, borra filas y
-      // cierra sus WS (ver forgetDeviceEverywhere). The returned snapshot
+      // Forgetting = barring: it revokes linked sessions, deletes rows and
+      // closes their WS connections (see forgetDeviceEverywhere). The returned snapshot
       // (device + assignments + locked screens) feeds frontend undo.
       const { forgotten, snapshot } = forgetDeviceEverywhere(db, services, id);
       if (!forgotten || !snapshot) return jsonResponse({ error: 'Device not found' }, 404);
-      // Snapshot para deshacer en el frontend (re-crea dispositivo + asignaciones + pantallas).
+      // Snapshot for undo in the frontend (recreates device + assignments + screens).
       return jsonResponse({ success: true, snapshot });
     }
     return null;

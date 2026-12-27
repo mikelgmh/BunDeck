@@ -1,4 +1,4 @@
-/** Rutas `/api/v1/sessions*` y `/api/v1/navigate` — sesiones por dispositivo. */
+/** Routes `/api/v1/sessions*` and `/api/v1/navigate` — sessions per device. */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
 import { resolveNavTargets } from '../sessions';
@@ -11,7 +11,7 @@ function matchId(path: string): string | null {
 }
 
 function findDeviceId(services: any, db: any, id: string): string | null {
-  // Acepta deviceId o clientId (efímero del WS).
+  // Accepts deviceId or clientId (ephemeral WS id).
   if (db.getDeviceSession(id)) return id;
   const views = services.wsManager?.getSessions?.() ?? [];
   const byClient = views.find((v: any) => v.clientId === id);
@@ -24,15 +24,15 @@ function findDeviceId(services: any, db: any, id: string): string | null {
 export const handleSessions: ApiHandler = async (_req, { url, method, path, db, services }) => {
   const ws = services.wsManager;
 
-  // Lista de clientes conectados + su vista actual (más sesiones
-  // persistidas sin conexión, p. ej. HW apagado).
+  // List of connected clients + their current view (plus sessions
+  // persisted without a connection, e.g. HW turned off).
   if (path === '/api/v1/sessions') {
     if (method === 'GET') {
       return jsonResponse(ws?.getSessions?.() ?? []);
     }
   }
 
-  // Navegación dirigida puntual (alternativa al WS page.select/profile.select).
+  // Targeted one-off navigation (alternative to WS page.select/profile.select).
   if (path === '/api/v1/navigate') {
     if (method === 'POST') {
       const body = (await _req.json()) as any ?? {};
@@ -81,7 +81,7 @@ export const handleSessions: ApiHandler = async (_req, { url, method, path, db, 
       if (!deviceId) return jsonResponse({ error: 'Session not found' }, 404);
       const body = (await _req.json()) as any ?? {};
 
-      // Startup profile asignable sin navegar todavía
+      // Assignable startup profile without navigating yet
       if (body.startupProfileId !== undefined && body.profileId === undefined && body.pageId === undefined) {
         if (body.startupProfileId !== null) {
           const p = db.getProfile(body.startupProfileId);
@@ -107,8 +107,8 @@ export const handleSessions: ApiHandler = async (_req, { url, method, path, db, 
     if (method === 'DELETE' && !isNavigate) {
       if (!deviceId) return jsonResponse({ error: 'Session not found' }, 404);
       db.deleteDeviceSession(deviceId);
-      // La sesión está asignada a un navegador: sin sesión no hay fila.
-      // (El hardware nunca se borra: su fila la repone el listado.)
+      // The session is assigned to a browser: without a session there is no row.
+      // (Hardware is never deleted: its row is restored by the listing.)
       try {
         if (db.getDevice(deviceId) && !isHardwareDeviceId(deviceId)) db.deleteDevice(deviceId);
       } catch { /* noop */ }

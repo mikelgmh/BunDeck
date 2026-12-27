@@ -1,53 +1,53 @@
 /**
- * devices.ts — Dispositivos lógicos y compatibilidad página ↔ dispositivo.
+ * devices.ts — Logical devices and page ↔ device compatibility.
  *
- * Módulo PURO (sin imports del daemon): la regla de compatibilidad se usa
- * desde db.ts, api/devices.ts, ws.ts y el driver HW sin ciclos.
+ * PURE module (no daemon imports): the compatibility rule is used
+ * from db.ts, api/devices.ts, ws.ts and the HW driver without cycles.
  *
- * - `deck` (Stream Deck): solo páginas en cuadrícula (`classic`) con su
- *   tamaño exacto. El tamaño sale del HW detectado primero y, si no se
- *   identifica, del modelo configurado en el dispositivo lógico.
- * - `phone` / `tablet` / `browser`: aceptan cualquier página (grid o libre).
- *   `browser` es la clase auto-aprovisionada para navegadores aceptados
- *   (invitación LAN o UI remota); `phone`/`tablet` quedan como legado.
+ * - `deck` (Stream Deck): grid pages (`classic`) only, at their
+ *   exact size. The size comes first from the detected HW and, if not
+ *   identified, from the model configured on the logical device.
+ * - `phone` / `tablet` / `browser`: accept any page (grid or free).
+ *   `browser` is the auto-provisioned class for accepted browsers
+ *   (LAN invitation or remote UI); `phone`/`tablet` remain as legacy.
  */
 
 export type DeviceKind = 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad';
-/** Modos de captura de un keypad externo (cómo se aísla del SO). */
+/** Capture modes for an external keypad (how it is isolated from the OS). */
 export type KeypadCaptureMode = 'exclusive' | 'shared' | 'hotkey';
 const KEYPAD_CAPTURE_MODES: KeypadCaptureMode[] = ['exclusive', 'shared', 'hotkey'];
-/** ¿Es un modo de captura válido? (puro, para API + manager). */
+/** Is it a valid capture mode? (pure, for the API + manager). */
 export function isKeypadCaptureMode(v: unknown): v is KeypadCaptureMode {
   return v === 'exclusive' || v === 'shared' || v === 'hotkey';
 }
-/** Clases que aceptan cualquier página (todo lo que no sea deck físico). */
+/** Classes that accept any page (everything that is not a physical deck). */
 export function isGenericScreenKind(kind: unknown): boolean {
   return kind === 'phone' || kind === 'tablet' || kind === 'browser';
 }
 export type PageLayout = 'classic' | 'gridstack';
 
 /**
- * Modelos físicos conocidos (tamaño fijo en teclas: cols × rows).
- * `encoders`/`lcdSegments`/`vid`/`pid` son opcionales para no romper los
- * presets antiguos; en los modelos con diales salen de
- * `DEVICE_MODEL_INFO` de `@elgato-stream-deck/core` 7.9.0 (verificado en
- * el paquete instalado: `usb` + `controls` runtime, no solo tipos).
- * `cols`×`rows` es el bloque de botones LCD (para Studio las teclas
- * ocupan columnas 1..16 tras un encoder; para Galleon filas 2..5 bajo
- * tira+encoders: el bloque útil es 16×2 y 3×4 respectivamente).
+ * Known physical models (fixed size in keys: cols × rows).
+ * `encoders`/`lcdSegments`/`vid`/`pid` are optional so existing
+ * presets do not break; on dial models they come from
+ * `DEVICE_MODEL_INFO` in `@elgato-stream-deck/core` 7.9.0 (verified in
+ * the installed package: `usb` + `controls` runtime, not just types).
+ * `cols`×`rows` is the LCD button block (for Studio the keys
+ * occupy columns 1..16 after an encoder; for Galleon rows 2..5 under
+ * strip+encoders: the useful block is 16×2 and 3×4 respectively).
  */
 export interface DeckModel {
   id: string;
   label: string;
   cols: number;
   rows: number;
-  /** Nº de encoders/diales físicos (0 = sin diales). */
+  /** No. of physical encoders/dials (0 = no dials). */
   encoders?: number;
-  /** Nº de segmentos LCD/tiras táctiles físicas. */
+  /** No. of physical LCD segments/touch strips. */
   lcdSegments?: number;
-  /** VID USB (de `DEVICE_MODEL_INFO[id].usb[0]` de la lib). */
+  /** USB VID (from `DEVICE_MODEL_INFO[id].usb[0]` in the lib). */
   vid?: number | null;
-  /** PID USB (de `DEVICE_MODEL_INFO[id].usb[0]` de la lib). */
+  /** USB PID (from `DEVICE_MODEL_INFO[id].usb[0]` in the lib). */
   pid?: number | null;
 }
 
@@ -56,45 +56,45 @@ export const DECK_MODELS: DeckModel[] = [
   { id: 'mk2', label: 'Stream Deck MK.2', cols: 5, rows: 3 },
   { id: 'neo', label: 'Stream Deck Neo', cols: 4, rows: 2 },
   { id: 'xl', label: 'Stream Deck XL', cols: 8, rows: 4 },
-  // + : 8 botones 4×2 (120px), 4 encoders, tira 800×100. VID 0x0FD9 PID 0x0084.
+  // + : 8 buttons 4×2 (120px), 4 encoders, 800×100 strip. VID 0x0FD9 PID 0x0084.
   { id: 'plus', label: 'Stream Deck +', cols: 4, rows: 2, encoders: 4, lcdSegments: 1, vid: 0x0fd9, pid: 0x0084 },
-  // + XL: 36 botones 9×4 (112px), 6 encoders, tira 1200×100. VID 0x0FD9 PID 0x00C6.
+  // + XL: 36 buttons 9×4 (112px), 6 encoders, 1200×100 strip. VID 0x0FD9 PID 0x00C6.
   { id: 'plus-xl', label: 'Stream Deck + XL', cols: 9, rows: 4, encoders: 6, lcdSegments: 1, vid: 0x0fd9, pid: 0x00c6 },
-  // Studio: 32 botones en bloque 16×2 (144×112 px, NO cuadrados: el
-  // pipeline de pintado actual es cuadrado — detección sí, pintado HW
-  // pendiente de soporte rectangular; ver PR). 2 encoders, sin tira.
+  // Studio: 32 buttons in a 16×2 block (144×112 px, NOT square: the
+  // current painting pipeline is square — detection yes, HW painting
+  // rectangular support pending; see PR). 2 encoders, no strip.
   { id: 'studio', label: 'Stream Deck Studio', cols: 16, rows: 2, encoders: 2, lcdSegments: 0, vid: 0x0fd9, pid: 0x00aa },
-  // Galleon K100 SD: 12 botones en bloque 3×4 (160px), 2 encoders,
-  // pantalla 720×384. VID Corsair 0x1B1C, PID 0x2B18 (match lib con
-  // hidUsage/hidInterface; aquí solo identificación).
+  // Galleon K100 SD: 12 buttons in a 3×4 block (160px), 2 encoders,
+  // 720×384 screen. Corsair VID 0x1B1C, PID 0x2B18 (lib match with
+  // hidUsage/hidInterface; here identification only).
   { id: 'galleon-k100', label: 'Galleon K100 SD', cols: 3, rows: 4, encoders: 2, lcdSegments: 1, vid: 0x1b1c, pid: 0x2b18 },
 ];
 
 export const DEFAULT_DECK_MODEL = 'mk2';
 
 /* ------------------------------------------------------------------ *
- * Keypads externos ("Stream Deck sin pantallas"): numpads/macropads   *
- * que el helper `bundeck-input` expone por stdio (protocolo NDJSON).   *
- * Todo puro y testeable: sin imports del daemon.                      *
+ * External keypads ("Stream Deck without screens"): numpads/macropads  *
+ * exposed by the `bundeck-input` helper over stdio (NDJSON protocol).  *
+ * All pure and testable: no daemon imports.                            *
  * ------------------------------------------------------------------ */
 
-/** Modelo de keypad conocido (tamaño fijo en teclas: cols × rows). */
+/** Known keypad model (fixed size in keys: cols × rows). */
 export interface KeypadModel {
   id: string;
   label: string;
   cols: number;
   rows: number;
-  /** VID USB conocido (null = genérico documentado, sin VID propio). */
+  /** Known USB VID (null = documented generic, no own VID). */
   vid?: number | null;
-  /** PID USB conocido (null = genérico documentado). */
+  /** Known USB PID (null = documented generic). */
   pid?: number | null;
-  /** Nota de origen (p. ej. "genérico documentado"). */
+  /** Origin note (e.g. "genérico documentado"). */
   note?: string | null;
 }
 
 /**
- * Semilla de modelos conocidos. Son genéricos documentados (sin VID/PID
- * propietarios): cualquier numpad USB de 17 teclas encaja en `generic-17`.
+ * Seed of known models. They are documented generics (no proprietary VID/PID):
+ * any 17-key USB numpad fits `generic-17`.
  */
 export const KEYPAD_MODELS: KeypadModel[] = [
   { id: 'generic-17', label: 'Numpad genérico 17 teclas', cols: 4, rows: 5, vid: null, pid: null, note: 'genérico documentado: cualquier numpad USB de 17 teclas (NumLock + 16)' },
@@ -107,8 +107,8 @@ export const KEYPAD_MODELS: KeypadModel[] = [
 export const DEFAULT_KEYPAD_MODEL = 'generic-17';
 
 /**
- * Códigos canónicos del protocolo helper↔daemon (campo `code`).
- * `usage` (HID Keyboard/Keypad page 0x07) es la identidad estable.
+ * Canonical codes of the helper↔daemon protocol (`code` field).
+ * `usage` (HID Keyboard/Keypad page 0x07) is the stable identity.
  */
 export const KEYPAD_CANONICAL_CODES: string[] = [
   'NumLock',
@@ -119,7 +119,7 @@ export const KEYPAD_CANONICAL_CODES: string[] = [
   ...Array.from({ length: 12 }, (_, i) => `F${13 + i}`),
 ];
 
-/** HID Keyboard/Keypad page (0x07): código canónico → usage decimal. */
+/** HID Keyboard/Keypad page (0x07): canonical code → decimal usage. */
 export const KEYPAD_CODE_TO_USAGE: Record<string, number> = {
   NumLock: 83,
   NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87,
@@ -131,25 +131,25 @@ export const KEYPAD_CODE_TO_USAGE: Record<string, number> = {
   F19: 110, F20: 111, F21: 112, F22: 113, F23: 114, F24: 115,
 };
 
-/** Inverso: usage decimal → código canónico. */
+/** Inverse: decimal usage → canonical code. */
 export const KEYPAD_USAGE_TO_CODE: Record<number, string> = Object.fromEntries(
   Object.entries(KEYPAD_CODE_TO_USAGE).map(([code, usage]) => [usage, code]),
 );
 
 /**
- * Normaliza un usage HID a su id de la página Keyboard/Keypad (0x07).
+ * Normalizes a HID usage to its id on the Keyboard/Keypad page (0x07).
  *
- * El helper envía el usage COMPLETO de 32 bits (`0x07 << 16 | id`, p. ej.
- * `0x070059` = 458841 = Numpad1), pero los mapas (`layout_map`), la
- * validación (`validateKeypadLayout`, rango 1..1024), el grab selectivo y
- * los tests usan el id corto (p. ej. 89). Sin esta normalización el paso 3
- * del wizard bindeaba claves `0x70059` que el PUT rechazaba ("no se
- * guardan las keys") y la inyección no resolvía ninguna tecla.
+ * The helper sends the FULL 32-bit usage (`0x07 << 16 | id`, e.g.
+ * `0x070059` = 458841 = Numpad1), but the maps (`layout_map`),
+ * validation (`validateKeypadLayout`, range 1..1024), selective grab and
+ * the tests use the short id (e.g. 89). Without this normalization step 3
+ * of the wizard bound `0x70059` keys that the PUT rejected ("the keys
+ * are not saved") and injection resolved no key.
  *
- * Acepta número o texto (`"89"`, `"0x59"`, `"0x70059"`, `"458841"`);
- * devuelve el id (`0..0xFFFF`) o `null` si no es un usage válido.
- * Los códigos canónicos (`"Numpad1"`) NO son usages: devuelven `null`
- * (se resuelven vía `KEYPAD_CODE_TO_USAGE` donde corresponda).
+ * Accepts a number or text (`"89"`, `"0x59"`, `"0x70059"`, `"458841"`);
+ * returns the id (`0..0xFFFF`) or `null` if it is not a valid usage.
+ * Canonical codes (`"Numpad1"`) are NOT usages: they return `null`
+ * (they are resolved via `KEYPAD_CODE_TO_USAGE` where appropriate).
  */
 export function hidFromUsageId(v: unknown): number | null {
   let n: number;
@@ -166,15 +166,15 @@ export function hidFromUsageId(v: unknown): number | null {
     return null;
   }
   if (n < 0 || n > 0xffffffff) return null;
-  // Página Keyboard/Keypad (0x07): quitar la página, quedarse el id.
+  // Keyboard/Keypad page (0x07): strip the page, keep the id.
   if (n > 0xffff && (n >>> 16) === 0x07) return n & 0xffff;
   if (n > 0xffff) return null;
   return n;
 }
 
 /**
- * Mapa por defecto usage(string) → posición del numpad genérico de 17
- * teclas en grid 4×5 (20 celdas; 11/17/19 libres por las teclas anchas):
+ * Default map usage(string) → position of the generic 17-key numpad
+ * on a 4×5 grid (20 cells; 11/17/19 free due to the wide keys):
  *
  *   [NumLock][/][*][-]  →  0  1  2  3
  *   [7][8][9][+]        →  4  5  6  7
@@ -190,7 +190,7 @@ export const DEFAULT_KEYPAD_USAGE_MAP: Record<string, number> = {
   '98': 16, '99': 18,
 };
 
-/** Tamaño efectivo de un keypad (override cols/rows > modelo > 4×5). */
+/** Effective size of a keypad (cols/rows override > model > 4×5). */
 export function resolveKeypadSize(device: Pick<LogicalDevice, 'cols' | 'rows' | 'layout_model' | 'model'>): { cols: number; rows: number } {
   if (Number.isFinite(device.cols as number) && Number.isFinite(device.rows as number)) {
     return { cols: Number(device.cols), rows: Number(device.rows) };
@@ -202,8 +202,8 @@ export function resolveKeypadSize(device: Pick<LogicalDevice, 'cols' | 'rows' | 
 }
 
 /**
- * Normaliza `layout_map` (objeto o JSON serializado) a objeto plano
- * usage/code → posición. Entradas inválidas se descartan (no tumba).
+ * Normalizes `layout_map` (object or serialized JSON) to a plain
+ * usage/code → position object. Invalid entries are discarded (no crash).
  */
 export function parseLayoutMap(v: unknown): Record<string, number> {
   let cur: any = v;
@@ -226,14 +226,14 @@ export function parseLayoutMap(v: unknown): Record<string, number> {
 }
 
 /**
- * Resuelve usage → posición de tecla: `layout_map` del dispositivo
- * (clave = usage decimal o código canónico) o el mapa por defecto.
- * Devuelve null si no hay tecla para ese usage.
+ * Resolves usage → key position: the device's `layout_map`
+ * (key = decimal usage or canonical code) or the default map.
+ * Returns null if there is no key for that usage.
  *
- * Tanto el `usage` entrante (el helper envía el completo `0x070059`) como
- * las claves del mapa (restos viejos `0x70059` de grabaciones con el bug
- * de escala) se normalizan a id corto vía `hidFromUsageId`: los mapas
- * viejos se curan en caliente sin migrar la DB.
+ * Both the incoming `usage` (the helper sends the full `0x070059`) and
+ * the map keys (old `0x70059` leftovers from recordings with the scale
+ * bug) are normalized to the short id via `hidFromUsageId`: old maps
+ * are healed on the fly without migrating the DB.
  */
 export function resolveKeypadPosition(
   device: Pick<LogicalDevice, 'layout_map' | 'layout_model'>,
@@ -241,7 +241,7 @@ export function resolveKeypadPosition(
   code?: string | null,
 ): number | null {
   const customRaw = parseLayoutMap(device?.layout_map);
-  // Vista normalizada: claves numéricas/hex → id corto; códigos tal cual.
+  // Normalized view: numeric/hex keys → short id; codes as-is.
   const custom: Record<string, number> = {};
   for (const [k, val] of Object.entries(customRaw)) {
     const h = hidFromUsageId(k);
@@ -267,14 +267,14 @@ export interface KeypadLayoutIssue {
 }
 
 /**
- * Valida un mapa usage/code → posición contra un tamaño:
- * - claves no vacías (usage HID 1..1024 en decimal, hex `0x..`
- *   case-insensitive o usage completo del helper `0x07<<16|id`, o código
- *   canónico); las claves hex se normalizan al id decimal corto en `parsed`
- *   (p. ej. `0x59`/`0X59`/`458841` → `'89'`);
- * - posiciones enteras dentro de `cols*rows`;
- * - sin posiciones duplicadas ni claves normalizadas duplicadas.
- * Pura y testeable (la usa POST/PUT /devices y el manager al cargar).
+ * Validates a usage/code → position map against a size:
+ * - non-empty keys (HID usage 1..1024 in decimal, hex `0x..`
+ *   case-insensitive or the helper's full usage `0x07<<16|id`, or a canonical
+ *   code); hex keys are normalized to the short decimal id in `parsed`
+ *   (e.g. `0x59`/`0X59`/`458841` → `'89'`);
+ * - integer positions within `cols*rows`;
+ * - no duplicate positions or duplicate normalized keys.
+ * Pure and testable (used by POST/PUT /devices and by the manager on load).
  */
 export function validateKeypadLayout(
   map: unknown,
@@ -290,10 +290,10 @@ export function validateKeypadLayout(
   for (const [k, raw] of Object.entries(map as Record<string, unknown>)) {
     const key = String(k);
     const isCode = (KEYPAD_CANONICAL_CODES as string[]).includes(key);
-    // Usages: decimal corto, hex `0x..` (cualquier caja) o usage completo
-    // del helper (0x07<<16|id). Se normaliza al id decimal corto para que
-    // el PUT acepte lo que el wizard bindea (`usageKey` emite `0x59` en
-    // mayúsculas) y los mapas viejos se curen al guardar.
+    // Usages: short decimal, hex `0x..` (any case) or the helper's full usage
+    // (0x07<<16|id). It is normalized to the short decimal id so that
+    // the PUT accepts what the wizard binds (`usageKey` emits `0x59` in
+    // uppercase) and old maps are healed on save.
     let normKey: string | null = null;
     if (isCode) {
       normKey = key;
@@ -325,33 +325,33 @@ export function validateKeypadLayout(
   return { ok: errors.length === 0, errors, parsed };
 }
 
-/** Fila `devices` (forma estructural; db.ts define la interfaz canónica). */
+/** `devices` row (structural shape; db.ts defines the canonical interface). */
 export interface LogicalDevice {
   id: string;
   name: string;
   kind: DeviceKind;
-  /** Modelo DPRE (solo deck). */
+  /** DPRE model (deck only). */
   model?: string | null;
-  /** Tamaño efectivo en teclas (solo deck; del modelo o personalizado). */
+  /** Effective size in keys (deck only; from the model or custom). */
   cols?: number | null;
   rows?: number | null;
-  /** Path HID del HW enlazado (opcional, informativo). */
+  /** HID path of the bound HW (optional, informational). */
   hw_path?: string | null;
-  /** Identidad USB del HW enlazado (solo keypad; para re-matching). */
+  /** USB identity of the bound HW (keypad only; for re-matching). */
   hw_vid?: number | null;
   hw_pid?: number | null;
   hw_serial?: string | null;
-  /** Cómo se captura el keypad (solo keypad). */
+  /** How the keypad is captured (keypad only). */
   capture_mode?: KeypadCaptureMode | null;
-  /** Tragar la tecla en el SO (solo keypad; 1 = sí, 0 = no). */
+  /** Swallow the key at the OS level (keypad only; 1 = yes, 0 = no). */
   swallow?: number | null;
-  /** Modelo de layout del keypad (p. ej. 'generic-17'). */
+  /** Keypad layout model (e.g. 'generic-17'). */
   layout_model?: string | null;
-  /** Mapa usage/code → posición (objeto o JSON serializado). */
+  /** usage/code → position map (object or serialized JSON). */
   layout_map?: Record<string, number> | string | null;
 }
 
-/** Vista mínima de una página para comprobar compatibilidad. */
+/** Minimal view of a page for checking compatibility. */
 export interface PageView {
   id: string;
   profile_id: string;
@@ -365,9 +365,9 @@ export interface PageView {
 
 export interface CompatResult {
   ok: boolean;
-  /** Motivo legible (p. ej. «está en modo libre y un Stream Deck solo admite cuadrícula»). */
+  /** Human-readable reason (e.g. «está en modo libre y un Stream Deck solo admite cuadrícula»). */
   why?: string;
-  /** Motivo corto para el `title`/badge (p. ej. «modo libre», «tamaño 4×3»). */
+  /** Short reason for the `title`/badge (e.g. «modo libre», «tamaño 4×3»). */
   short?: string;
 }
 
@@ -376,8 +376,8 @@ const DEFAULT_ROWS = 3;
 
 function parseData(d: any): Record<string, any> {
   let cur: any = d;
-  // Tolera doble/triple codificación histórica (capas de JSON.stringify
-  // acumuladas al reenviar el TEXT ya serializado en updatePage).
+  // Tolerates historical double/triple encoding (JSON.stringify layers
+  // accumulated when re-sending the already-serialized TEXT in updatePage).
   for (let i = 0; i < 5 && typeof cur === 'string'; i++) {
     const t = cur.trim();
     if (!t) return {};
@@ -391,16 +391,16 @@ function parseData(d: any): Record<string, any> {
   return cur;
 }
 
-/** `layoutMode` de página: 'gridstack' (libre) o 'classic' (cuadrícula). */
+/** Page `layoutMode`: 'gridstack' (free) or 'classic' (grid). */
 export function parseLayoutMode(pageData: any): PageLayout {
   return parseData(pageData)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic';
 }
 
 /**
- * Dispositivo hardware que bloquea la disposición de una página libre
- * (`data.lockedByDevice = deviceId`): sin drag ni resize en la UI, el
- * layout lo manda el diseño elegido en sus ajustes. Tolera la doble
- * codificación histórica igual que `parseData`.
+ * Hardware device that locks the layout of a free page
+ * (`data.lockedByDevice = deviceId`): no drag or resize in the UI, the
+ * layout is dictated by the design chosen in its settings. Tolerates the
+ * historical double encoding just like `parseData`.
  */
 export function pageLockedBy(pageData: any): string | null {
   const d = parseData(pageData);
@@ -409,8 +409,8 @@ export function pageLockedBy(pageData: any): string | null {
 }
 
 /**
- * Tamaño efectivo de una página: columnas propias → perfil → defecto 5×3.
- * `profileData` es `profiles.data` (con `gridCols`/`gridRows`).
+ * Effective size of a page: own columns → profile → 5×3 default.
+ * `profileData` is `profiles.data` (with `gridCols`/`gridRows`).
  */
 export function resolvePageSize(
   page: Pick<PageView, 'grid_cols' | 'grid_rows'>,
@@ -431,7 +431,7 @@ export function resolvePageView(page: PageView, profileData?: any): {
   return { cols, rows, layout: parseLayoutMode(page.data) };
 }
 
-/** Tamaño efectivo de un deck lógico (de su modelo o de cols/rows propios). */
+/** Effective size of a logical deck (from its model or its own cols/rows). */
 export function resolveDeckSize(device: LogicalDevice): { cols: number; rows: number } | null {
   if (device.kind !== 'deck') return null;
   if (Number.isFinite(device.cols as number) && Number.isFinite(device.rows as number)) {
@@ -443,11 +443,11 @@ export function resolveDeckSize(device: LogicalDevice): { cols: number; rows: nu
 }
 
 /**
- * ¿Puede este dispositivo mostrar esta página?
- * `hwGrid` (opcional) es la geometría detectada del HW físico conectado:
- * si se conoce, manda sobre el modelo configurado para los deck.
- * El keypad se trata como un deck (classic + tamaño exacto): no tiene
- * pantallas, pero sus teclas ocupan posiciones de la cuadrícula.
+ * Can this device display this page?
+ * `hwGrid` (optional) is the detected geometry of the connected physical HW:
+ * if known, it takes precedence over the configured model for decks.
+ * A keypad is treated as a deck (classic + exact size): it has no
+ * screens, but its keys occupy grid positions.
  */
 export function checkPageCompatibility(
   page: PageView,
@@ -459,9 +459,9 @@ export function checkPageCompatibility(
   const noun = device.kind === 'keypad' ? 'un keypad' : 'un Stream Deck';
   const view = resolvePageView(page, profileData);
   if (view.layout !== 'classic') {
-    // Página libre bloqueada por hardware ("add screen" en un keypad): el
-    // layout lo fija el diseño de sus ajustes, sin drag/resize. Solo vale
-    // para el dispositivo que la bloquea y con su tamaño exacto.
+    // Free page locked by hardware ("add screen" on a keypad): the
+    // layout is fixed by the design in its settings, with no drag/resize. Only valid
+    // for the device that locks it and at its exact size.
     if (device.kind === 'keypad' && pageLockedBy(page.data) === device.id) {
       const want = hwGrid ?? resolveKeypadSize(device);
       if (want && (view.cols !== want.cols || view.rows !== want.rows)) {
@@ -493,12 +493,12 @@ export function checkPageCompatibility(
 }
 
 /**
- * Adivina el modelo DPRE a partir de una geometría detectada
- * (p. ej. la que expone `getGridGeometry()` del driver).
- * OJO: es solo un fallback sin identidad real. + y Neo comparten 4×2:
- * sin `modelInfo` el primero que matchea el catálogo es `neo`, así que
- * un + sin modelInfo se etiquetaría Neo (por eso el camino vivo prefiere
- * el id de la librería, ver `resolveLiveDeckModelId`).
+ * Guesses the DPRE model from a detected geometry
+ * (e.g. the one exposed by the driver's `getGridGeometry()`).
+ * NOTE: it is only a fallback with no real identity. + and Neo share 4×2:
+ * without `modelInfo` the first catalog match is `neo`, so
+ * a + without modelInfo would be labeled Neo (which is why the live path prefers
+ * the library id, see `resolveLiveDeckModelId`).
  */
 export function guessDeckModel(grid: { cols: number; rows: number } | null | undefined): string | null {
   if (!grid) return null;
@@ -506,12 +506,12 @@ export function guessDeckModel(grid: { cols: number; rows: number } | null | und
 }
 
 /**
- * Traduce el `DeviceModelId` de `@elgato-stream-deck/core` 7.9.0
- * (`streamDeck.modelInfo.id`, p. ej. `'original-mk2'`, `'plus-xl'`,
- * `'galleon-k100'`) al id de catálogo BunDeck (`'mk2'`, `'plus-xl'`, …).
- * Los módulos 6/15/32 comparten rejilla con mini/mk2/xl y se mapean a
- * esos presets. Devuelve null para ids sin preset (pedal, network-dock…)
- * o entradas no string/vacías.
+ * Translates the `DeviceModelId` from `@elgato-stream-deck/core` 7.9.0
+ * (`streamDeck.modelInfo.id`, e.g. `'original-mk2'`, `'plus-xl'`,
+ * `'galleon-k100'`) to the BunDeck catalog id (`'mk2'`, `'plus-xl'`, …).
+ * Modules 6/15/32 share a grid with mini/mk2/xl and map to
+ * those presets. Returns null for ids with no preset (pedal, network-dock…)
+ * or non-string/empty entries.
  */
 export function deckModelIdFromLibModelId(libModelId: unknown): string | null {
   if (typeof libModelId !== 'string' || !libModelId) return null;
@@ -545,11 +545,11 @@ export function deckModelIdFromLibModelId(libModelId: unknown): string | null {
 }
 
 /**
- * Modelo BunDeck del hardware vivo: si la librería reporta
- * `modelInfo.id` manda ese (mapeado); `guessDeckModel` SOLO se usa
- * como fallback cuando no hay id de librería. Con id presente pero sin
- * preset el resultado es null (no inventar por rejilla: un futuro
- * modelo 4×2 con diales no debe etiquetarse Neo).
+ * BunDeck model of the live hardware: if the library reports
+ * `modelInfo.id`, that one wins (mapped); `guessDeckModel` is used ONLY
+ * as a fallback when there is no library id. With an id present but no
+ * preset the result is null (do not invent by grid: a future
+ * 4×2 model with dials must not be labeled Neo).
  */
 export function resolveLiveDeckModelId(
   libModelId: unknown,
@@ -562,16 +562,16 @@ export function resolveLiveDeckModelId(
 }
 
 /**
- * ¿Es este deviceId el del Virtual Deck SIMULADOR dev (item 234)?
- * Namespace propio e inconfundible (`virtual-plus-1`, `virtual-plus-xl-1`):
- * jamás el del físico (`streamdeck-local`) ni el futuro `virt:` del
- * Virtual Deck GPUI de usuario (item 237, otro proceso/superficie).
+ * Is this deviceId that of the dev Virtual Deck SIMULATOR (item 234)?
+ * Its own, unmistakable namespace (`virtual-plus-1`, `virtual-plus-xl-1`):
+ * never that of the physical one (`streamdeck-local`) nor the future `virt:` of the
+ * user-facing GPUI Virtual Deck (item 237, another process/surface).
  */
 export function isVirtualDevDeviceId(deviceId: string): boolean {
   return String(deviceId ?? '').startsWith('virtual-plus');
 }
 
-/** ¿Es este deviceId la sesión del hardware físico? */
+/** Is this deviceId the physical hardware session? */
 export function isHardwareDeviceId(deviceId: string): boolean {
   return (
     deviceId === 'streamdeck-local'
@@ -582,19 +582,19 @@ export function isHardwareDeviceId(deviceId: string): boolean {
 }
 
 export interface AssignmentFix {
-  /** deviceId → pageId (solo asignaciones válidas tras la reparación). */
+  /** deviceId → pageId (only valid assignments after the repair). */
   assignments: Record<string, string>;
-  /** Asignaciones que hubo que quitar (para toasts/logs). */
+  /** Assignments that had to be removed (for toasts/logs). */
   dropped: Array<{ deviceId: string; deviceName: string; pageName: string; reason: string }>;
-  /** Dispositivos que quedaron sin pantalla compatible. */
+  /** Devices left without a compatible screen. */
   unassigned: Array<{ deviceId: string; deviceName: string }>;
 }
 
 /**
- * Repara las asignaciones de un perfil (puro, testeable):
- * - elimina las que apuntan a dispositivos/páginas inexistentes o incompatibles;
- * - auto-asigna a cada dispositivo sin pantalla la primera página raíz
- *   (no carpeta, sin padre) compatible; si no hay ninguna, queda sin asignar.
+ * Repairs a profile's assignments (pure, testable):
+ * - removes those pointing to non-existent or incompatible devices/pages;
+ * - auto-assigns to each device with no screen the first root page
+ *   (not a folder, no parent) that is compatible; if there is none, it stays unassigned.
  */
 export function fixAssignments(opts: {
   pages: PageView[];
@@ -638,10 +638,10 @@ export function fixAssignments(opts: {
 }
 
 /**
- * Resuelve la página que debe mostrar un dispositivo en un perfil:
- * la asignada si existe y pertenece al perfil, o el fallback dado
- * (normalmente la primera página del perfil). Puro y testeable.
- * Misma regla que `pageFor` de `navigateProfileTo` (ws.ts).
+ * Resolves the page a device must display in a profile:
+ * the assigned one if it exists and belongs to the profile, or the given fallback
+ * (normally the profile's first page). Pure and testable.
+ * Same rule as `pageFor` in `navigateProfileTo` (ws.ts).
  */
 export function resolveAssignedPageForDevice(opts: {
   assignments: Record<string, string>;
@@ -654,14 +654,14 @@ export function resolveAssignedPageForDevice(opts: {
   if (want) {
     try {
       if (opts.pageProfileIdOf(want) === opts.profileId) return want;
-    } catch { /* cae al fallback */ }
+    } catch { /* falls back to the fallback */ }
   }
   return opts.firstPageId;
 }
 
 /**
- * Diagnostica por qué `pickHwDeckForRepaint` devolvió null (para el warn
- * del PUT assignments: nunca más un repintado saltado en silencio).
+ * Diagnoses why `pickHwDeckForRepaint` returned null (for the warn
+ * on the PUT assignments: never again a silently skipped repaint).
  */
 export function diagnoseHwPickMiss(opts: {
   devices: LogicalDevice[];
@@ -698,14 +698,14 @@ export function diagnoseHwPickMiss(opts: {
   return 'sin candidato (caso no clasificado)';
 }
 /**
- * ¿A qué deck lógico debe seguir el HW físico al cambiar asignaciones?
- * (puro, testeable). Reglas:
- * - Solo importan los decks con página pedida no-nula (`changedDeckIds`).
- * - La coincidencia explícita `hw_path` con el path conectado manda.
- * - Si algún deck tiene `hw_path`, un deck sin enlazar no empuja al HW.
- * - Sin enlaces, el deck cambiado cuya geometría coincide con la del HW
- *   (o se desconoce la del HW) es candidato.
- * Devuelve el deviceId o null (no empujar: el HW se queda donde está).
+ * Which logical deck should the physical HW follow when assignments change?
+ * (pure, testable). Rules:
+ * - Only decks with a non-null requested page matter (`changedDeckIds`).
+ * - An explicit `hw_path` match with the connected path wins.
+ * - If any deck has `hw_path`, an unbound deck does not push to the HW.
+ * - With no bindings, the changed deck whose geometry matches the HW's
+ *   (or the HW's geometry is unknown) is a candidate.
+ * Returns the deviceId or null (do not push: the HW stays where it is).
  */
 export function pickHwDeckForRepaint(opts: {
   devices: LogicalDevice[];

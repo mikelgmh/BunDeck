@@ -1,6 +1,6 @@
 /**
- * Rutas `/api/v1/buttons*` — CRUD + reordenado atómico.
- * OJO: `/api/v1/buttons/reorder` debe evaluarse ANTES que `/api/v1/buttons/:id`.
+ * Routes `/api/v1/buttons*` — CRUD + atomic reorder.
+ * NOTICE: `/api/v1/buttons/reorder` must be evaluated BEFORE `/api/v1/buttons/:id`.
  */
 import { v4 as uuidv4 } from 'uuid';
 import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
@@ -26,7 +26,7 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         body.x !== undefined || body.y !== undefined ||
         body.w !== undefined || body.h !== undefined ||
         body.widget_type !== undefined || body.kind !== undefined;
-      // Geometría GridStack: crear como widget (x/y/w/h) manteniendo position legacy.
+      // GridStack geometry: create as a widget (x/y/w/h) keeping the legacy position.
       if (hasGeometry) {
         try {
           // Explicit id passthrough for undo restore (keeps button identity).
@@ -49,7 +49,7 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
             data: body.data || {},
           });
           services.wsManager.broadcast('button.created', { buttonId: created.id, button: created, pageId: created.page_id, mutationId: (body as any)?.mutationId, timestamp: Date.now() }, 'buttons');
-          // Reglas load/timer/var fuera del camino crítico (ver scheduleResyncButtonAutomations).
+          // load/timer/var rules off the critical path (see scheduleResyncButtonAutomations).
           try { (services.actionRunner as any)?.scheduleResyncButtonAutomations?.(); } catch { /* noop */ }
           if (streamDeckDriver.isConnected()) {
             streamDeckDriver.scheduleRefreshIfVisible(created.page_id);
@@ -85,12 +85,12 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
       }
       services.wsManager.broadcast('button.created', { buttonId: button.id, button, pageId: button.page_id, mutationId: (body as any)?.mutationId, timestamp: Date.now() }, 'buttons');
 
-      // Las reglas load/timer/var de la tecla funcionan con la UI cerrada:
-      // re-sincronizar automatizaciones fuera del camino crítico (best-effort, no bloquea).
+      // The key's load/timer/var rules work with the UI closed:
+      // re-sync automations off the critical path (best-effort, non-blocking).
       try { (services.actionRunner as any)?.scheduleResyncButtonAutomations?.(); } catch { /* noop */ }
 
-      // Repintado diferido (no bloquea la respuesta): el vaciado/creación
-      // respondía tras un repintado completo y parecía "pillado".
+      // Deferred repaint (does not block the response): emptying/creating
+      // replied after a full repaint and looked "stuck".
       if (streamDeckDriver.isConnected()) {
         streamDeckDriver.scheduleRefreshIfVisible(button.page_id);
       }
@@ -99,9 +99,9 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
     }
   }
 
-  // Reordenado atómico de botones (drag & drop): una sola transacción en BD,
-  // un solo broadcast y un solo repintado del StreamDeck. Evita posiciones
-  // duplicadas por fallos parciales de N PUTs individuales.
+  // Atomic button reorder (drag & drop): a single DB transaction,
+  // a single broadcast and a single StreamDeck repaint. Avoids duplicate positions
+  // from partial failures of N individual PUTs.
   if (path === '/api/v1/buttons/reorder') {
     if (method === 'POST') {
       try {
@@ -112,16 +112,16 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         }
 
         const updated = db.reorderButtons(page_id, order);
-        // pageVersion monotónico emitido por el servidor para que el
-        // frontend descarte respuestas stale sin timestamp de cliente:
-        // solo acepta si pageVersion avanza. Campo aditivo; el contrato
-        // {success, buttons} no cambia.
+        // Monotonic pageVersion issued by the server so the frontend
+        // discards stale responses with no client timestamp:
+        // it only accepts them if pageVersion advances. Additive field; the contract
+        // {success, buttons} does not change.
         const pageVersion = Date.now();
         services.wsManager.broadcastButtonsReordered(page_id, updated, (raw as any)?.mutationId, pageVersion);
-        // Fuera del camino crítico (ver scheduleResyncButtonAutomations).
+        // Off the critical path (see scheduleResyncButtonAutomations).
         try { (services.actionRunner as any)?.scheduleResyncButtonAutomations?.(); } catch { /* noop */ }
 
-        // Repintado diferido y coalescado (no bloquea la respuesta).
+        // Deferred, coalesced repaint (does not block the response).
         if (streamDeckDriver.isConnected()) {
           streamDeckDriver.scheduleRefreshIfVisible(page_id);
         }
@@ -159,7 +159,7 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         body.parent_widget_id !== undefined;
 
       try {
-        // Geometría GridStack: actualizar x/y/w/h/tipo sin tocar data si no viene.
+        // GridStack geometry: update x/y/w/h/type without touching data if absent.
         if (hasGeometry) {
           db.updateButtonWidget(buttonId, {
             kind: body.widget_type ?? body.kind,
@@ -184,13 +184,13 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         if (isUniqueConstraintError(error)) {
           return jsonResponse({ error: `La posición ${body.position} ya está ocupada en esta página` }, 409);
         }
-        // IDs desconocidos (p. ej. nodos GridStack duplicados con sufijo
-        // `_1`, ecos tardíos tras borrar): 404, no 500. El 500 genérico
-        // oculta el problema y rompe el flujo de edición en modo libre.
+        // Unknown IDs (e.g. duplicate GridStack nodes with suffix
+        // `_1`, late echoes after deletion): 404, not 500. The generic 500
+        // hides the problem and breaks the editing flow in free mode.
         if (error instanceof Error && /no encontrado/i.test(error.message)) {
           return jsonResponse({ error: error.message }, 404);
         }
-        // Geometría/payload inválido (w=99, x=-1, ids vacíos…): 400, no 500.
+        // Invalid geometry/payload (w=99, x=-1, empty ids…): 400, not 500.
         if (error instanceof Error && /inv[aá]lid|requerido/i.test(error.message)) {
           return jsonResponse({ error: error.message }, 400);
         }
@@ -203,10 +203,10 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
       }
       services.wsManager.broadcastButtonUpdate(buttonId, updatedButton, (body as any)?.mutationId);
 
-      // Fuera del camino crítico (ver scheduleResyncButtonAutomations).
+      // Off the critical path (see scheduleResyncButtonAutomations).
       try { (services.actionRunner as any)?.scheduleResyncButtonAutomations?.(); } catch { /* noop */ }
 
-      // Repintado diferido (no bloquea la respuesta).
+      // Deferred repaint (does not block the response).
       if (streamDeckDriver.isConnected() && updatedButton) {
         streamDeckDriver.scheduleRefreshIfVisible(updatedButton.page_id);
       }
@@ -225,11 +225,11 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
       const deleteBody = await _req.json().catch(() => ({}));
       services.wsManager.broadcastButtonDeleted(buttonId, (deleteBody as any)?.mutationId, pageId);
 
-      // Fuera del camino crítico (ver scheduleResyncButtonAutomations).
+      // Off the critical path (see scheduleResyncButtonAutomations).
       try { (services.actionRunner as any)?.scheduleResyncButtonAutomations?.(); } catch { /* noop */ }
 
-      // Repintado diferido (no bloquea la respuesta): vaciar respondía
-      // tras el repintado completo y la UI parecía congelada.
+      // Deferred repaint (does not block the response): emptying replied
+      // after the full repaint and the UI looked frozen.
       if (streamDeckDriver.isConnected()) {
         streamDeckDriver.scheduleRefreshIfVisible(pageId);
       }

@@ -1,14 +1,14 @@
 /**
- * Catálogo local de plugins (offline-first).
+ * Local plugin catalog (offline-first).
  *
- * Genera el índice buscable a partir de `getNativeManifests()` (daemon/src/plugins),
- * sin red ni DB nueva: el catálogo se construye en memoria y se cachea en el
- * proceso. Cada entrada resume id/name/version/description/author/category/type,
- * permissions, actions, compatibility (os/minVersion), keywords y el sha256 del
- * manifest para verificación de integridad.
+ * Generates the searchable index from `getNativeManifests()` (daemon/src/plugins),
+ * with no network and no new DB: the catalog is built in memory and cached in the
+ * process. Each entry summarizes id/name/version/description/author/category/type,
+ * permissions, actions, compatibility (os/minVersion), keywords and the sha256 of the
+ * manifest for integrity verification.
  *
- * La validación reutiliza `plugin-system/validator.ts` (campos requeridos,
- * permisos conocidos, semver) para no duplicar reglas.
+ * Validation reuses `plugin-system/validator.ts` (required fields,
+ * known permissions, semver) to avoid duplicating rules.
  */
 
 import { createHash } from 'node:crypto';
@@ -23,9 +23,9 @@ export interface CatalogActionSummary {
 }
 
 export interface CatalogCompatibility {
-  /** SO donde funciona el plugin (valores estilo process.platform). */
+  /** OS where the plugin works (process.platform-style values). */
   os: string[];
-  /** Versión mínima de la app (daemon) requerida. */
+  /** Minimum required app (daemon) version. */
   minVersion: string;
 }
 
@@ -35,18 +35,18 @@ export interface CatalogEntry {
   version: string;
   description: string;
   author: string;
-  /** Categoría funcional: system | integrations | media | input | utility. */
+  /** Functional category: system | integrations | media | input | utility. */
   category: string;
-  /** Origen del plugin: 'builtin' (nativo embebido). */
+  /** Plugin origin: 'builtin' (embedded native). */
   type: string;
   permissions: string[];
   actions: CatalogActionSummary[];
   compatibility: CatalogCompatibility;
   keywords: string[];
-  /** sha256 (hex) del manifest canónico — verificación de integridad. */
+  /** sha256 (hex) of the canonical manifest — integrity verification. */
   checksum: string;
   validation: { valid: boolean; errors: string[]; warnings: string[] };
-  /** Contrato público v2.2 (opcionales para no romper consumidores). */
+  /** Public v2.2 contract (optional, to not break consumers). */
   apiVersion?: string;
   engine?: string;
   widgets?: string[];
@@ -55,18 +55,18 @@ export interface CatalogEntry {
 export interface CatalogSearchOptions {
   q?: string;
   category?: string;
-  /** true = solo compatibles con appVersion, false = solo incompatibles. */
+  /** true = only compatible with appVersion, false = only incompatible. */
   compatible?: boolean;
   appVersion?: string;
 }
 
-/** Categorías conocidas (usadas por la UI para los filtros). */
+/** Known categories (used by the UI for filters). */
 export const CATALOG_CATEGORIES = ['system', 'integrations', 'media', 'input', 'utility'] as const;
 
-/** Permisos que marcan un plugin como privilegiado (aviso en UI). */
+/** Permissions that mark a plugin as privileged (UI warning). */
 export const PRIVILEGED_PERMISSIONS = new Set(['shell', 'system', 'filesystem']);
 
-/** Categoría por id de plugin nativo (los manifests aún no declaran `category`). */
+/** Category by native plugin id (manifests do not declare `category` yet). */
 const CATEGORY_BY_ID: Record<string, string> = {
   shell: 'system',
   'open-app': 'system',
@@ -92,7 +92,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
 
 const DEFAULT_OS = ['win32', 'linux', 'darwin'];
 
-/** JSON canónico: claves ordenadas para que el sha256 sea estable. */
+/** Canonical JSON: sorted keys so the sha256 is stable. */
 export function stableStringify(value: any): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(',')}]`;
@@ -100,7 +100,7 @@ export function stableStringify(value: any): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
 }
 
-/** sha256 hex del manifest (integridad). */
+/** hex sha256 of the manifest (integrity). */
 export function manifestChecksum(manifest: any): string {
   return createHash('sha256').update(stableStringify(manifest)).digest('hex');
 }
@@ -109,7 +109,7 @@ function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-/** Categoría: respeta `category`/`type` declarados, si no infiere por id/permisos. */
+/** Category: respects declared `category`/`type`, otherwise infers by id/permissions. */
 export function inferCategory(manifest: any): string {
   const declared =
     (typeof manifest?.category === 'string' && manifest.category) ||
@@ -127,7 +127,7 @@ export function inferCategory(manifest: any): string {
   return 'utility';
 }
 
-/** Compatibilidad: respeta `os`/`minVersion`/`engine`/`compatibility` si existen. */
+/** Compatibility: respects `os`/`minVersion`/`engine`/`compatibility` if present. */
 export function inferCompatibility(manifest: any): CatalogCompatibility {
   const compat = manifest?.compatibility && typeof manifest.compatibility === 'object' ? manifest.compatibility : {};
   const os = asStringArray(manifest?.os).length > 0 ? asStringArray(manifest.os) : asStringArray(compat.os);
@@ -139,7 +139,7 @@ export function inferCompatibility(manifest: any): CatalogCompatibility {
   return { os: os.length > 0 ? os : [...DEFAULT_OS], minVersion };
 }
 
-/** Keywords en minúsculas desde id/nombre/descripción/acciones (para `?q=`). */
+/** Lowercase keywords from id/name/description/actions (for `?q=`). */
 export function extractKeywords(manifest: any): string[] {
   const bag = new Set<string>();
   const push = (text: unknown) => {
@@ -192,19 +192,19 @@ export function toCatalogEntry(manifest: any): CatalogEntry {
   return entry;
 }
 
-/** ¿El plugin es compatible con esta versión de la app? (engine/minVersion). */
+/** Is the plugin compatible with this app version? (engine/minVersion). */
 export function isCompatible(entry: Pick<CatalogEntry, 'compatibility'>, appVersion: string): boolean {
   const min = entry.compatibility?.minVersion;
   if (!min || min === '0.0.0' || min === '*' || min.toLowerCase() === 'x') return true;
   try {
-    // minVersion puede ser semver exacta o rango engine (^, ~, >=).
+    // minVersion can be an exact semver or an engine range (^, ~, >=).
     return satisfiesEngine(min, appVersion);
   } catch {
     return true;
   }
 }
 
-// --- Caché en memoria (sin DB nueva; se regenera al reiniciar el daemon) ---
+// --- In-memory cache (no new DB; regenerated when the daemon restarts) ---
 
 let cachedEntries: CatalogEntry[] | null = null;
 let cachedAt = 0;
@@ -213,7 +213,7 @@ export function buildCatalog(): CatalogEntry[] {
   return getNativeManifests().map(toCatalogEntry);
 }
 
-/** Índice cacheado; `force=true` lo reconstruye (p.ej. tras instalar plugins). */
+/** Cached index; `force=true` rebuilds it (e.g. after installing plugins). */
 export function getCatalog(force = false): { entries: CatalogEntry[]; generatedAt: number } {
   if (!cachedEntries || force) {
     cachedEntries = buildCatalog();
@@ -232,7 +232,7 @@ export function getCatalogEntry(id: string): CatalogEntry | null {
   return entries.find((e) => e.id === id) ?? null;
 }
 
-/** Búsqueda/filtros puros sobre entradas (la API añade installed/enabled de la DB). */
+/** Pure search/filters over entries (the API adds installed/enabled from the DB). */
 export function searchCatalog(entries: CatalogEntry[], opts: CatalogSearchOptions = {}): CatalogEntry[] {
   const appVersion = opts.appVersion ?? getVersion();
   let out = entries;
@@ -254,15 +254,15 @@ export function searchCatalog(entries: CatalogEntry[], opts: CatalogSearchOption
   return out;
 }
 
-/** Verifica la integridad: recomputa el sha256 y lo compara con el del catálogo. */
+/** Verifies integrity: recomputes the sha256 and compares it with the catalog's. */
 export function verifyCatalogChecksum(entry: CatalogEntry, manifest: any): { id: string; algorithm: string; sha256: string; valid: boolean } {
   const sha256 = manifestChecksum(manifest);
   return { id: entry.id, algorithm: 'sha256', sha256, valid: sha256 === entry.checksum };
 }
 
-// --- Instalación versionada (git/zip/directory) ---
+// --- Versioned installation (git/zip/directory) ---
 
-/** ¿El `ref` es un rango de versiones (no rama/tag literal)? */
+/** Is the `ref` a version range (not a literal branch/tag)? */
 export function isVersionRangeRef(ref: string): boolean {
   const r = ref.trim();
   if (r === '*' || r.toLowerCase() === 'x' || r.toLowerCase() === 'latest') return true;
@@ -277,9 +277,9 @@ export function tagToVersion(tag: string): string | null {
 }
 
 /**
- * Elige el mejor tag para un rango de versión (instalación versionada).
- * Devuelve el tag ORIGINAL (no normalizado) más alto que satisfaga el rango,
- * o null si ninguno cuadra. Función pura (testeable).
+ * Chooses the best tag for a version range (versioned installation).
+ * Returns the highest ORIGINAL (not normalized) tag satisfying the range,
+ * or null if none fits. Pure function (testable).
  */
 export function pickBestTag(tags: string[], range: string): string | null {
   let best: string | null = null;
@@ -293,9 +293,9 @@ export function pickBestTag(tags: string[], range: string): string | null {
     } catch {
       ok = true;
     }
-    // satisfiesEngine(range, ver) chequea ver >= range-base: para elegir tag
-    // hay que invertir → comprobar que el rango se cumple tomando el tag como
-    // "current". OJO: para '^1.2.3' con ver='1.9.0' da true (correcto).
+    // satisfiesEngine(range, ver) checks ver >= range-base: to choose a tag
+    // you must invert → check that the range holds taking the tag as
+    // "current". NOTE: for '^1.2.3' with ver='1.9.0' it gives true (correct).
     if (!ok) continue;
     if (!bestVer || compareSemver(ver, bestVer) > 0) {
       best = tag;

@@ -1,13 +1,13 @@
 /**
- * Rutas `/api/v1/admin/*` y `/api/v1/update`.
+ * Routes `/api/v1/admin/*` and `/api/v1/update`.
  *
- * Contrato de `POST /api/v1/admin/shutdown` (coordinado con el host):
- * responde `{success:true}` INMEDIATAMENTE y apaga de forma diferida
- * (vía `services.onShutdown`, que server.ts inyecta desde lifecycle.ts).
- * Sin `onShutdown` (tests) responde igual sin apagar.
+ * Contract for `POST /api/v1/admin/shutdown` (coordinated with the host):
+ * replies `{success:true}` IMMEDIATELY and shuts down deferred
+ * (via `services.onShutdown`, which server.ts injects from lifecycle.ts).
+ * Without `onShutdown` (tests) it replies the same way without shutting down.
  *
- * `POST /api/v1/update`: 501 canónico — las updates las gestiona el
- * launcher (ver UPDATE_SYSTEM.md), no la API del daemon.
+ * `POST /api/v1/update`: canonical 501 — updates are handled by the
+ * launcher (see UPDATE_SYSTEM.md), not the daemon API.
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -16,17 +16,17 @@ import { normalizeSeedLocale } from '../default-profile';
 import { getLanContext } from '../http/lan-guard';
 
 /**
- * Solo-anfitrión para operaciones destructivas (reset/shutdown):
- * si la petición trae LanContext de invitado LAN (`via: 'invite'`) se
- * deniega con 403 (mismo código que la gestión de invitaciones). Loopback
- * y túnel del relay (el relay ya autentica) conservan acceso. Sin contexto
- * (llamadas directas al handler: tests/unit) se permite por compatibilidad
- * — el guard HTTP (`lan-guard.ts`) ya filtró a los no invitados antes.
+ * Host-only for destructive operations (reset/shutdown):
+ * if the request carries an invited-LAN LanContext (`via: 'invite'`) it is
+ * denied with 403 (same code as invitation management). Loopback
+ * and the relay tunnel (the relay already authenticates) keep access. With no context
+ * (direct handler calls: tests/unit) it is allowed for compatibility
+ * — the HTTP guard (`lan-guard.ts`) already filtered out non-guests beforehand.
  *
- * TODO(P0-seguimiento): extender el host-only a todo `/api/v1/admin/*` y a
- * `prepare-update` cuando se confirme que ningún cliente LAN legítimo
- * (panel móvil invitado, CLI remoto) los necesita; hoy solo reset+shutdown
- * están restringidos para no romper flujos existentes.
+ * TODO(P0 follow-up): extend host-only to all of `/api/v1/admin/*` and to
+ * `prepare-update` once confirmed that no legitimate LAN client
+ * (guest mobile panel, remote CLI) needs them; today only reset+shutdown
+ * are restricted so as not to break existing flows.
  */
 function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
   const via = getLanContext(req)?.via;
@@ -40,10 +40,10 @@ function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
 }
 
 export const handleAdmin: ApiHandler = async (_req, { method, path, services }) => {
-  // Restablecimiento total a valores de fábrica. Requiere confirmación
-  // explícita ({ "confirm": true }): sin ella responde 400 sin tocar nada.
-  // Borra TODO (perfiles, páginas, botones, variables, ajustes, sesiones…)
-  // y restaura la semilla por defecto (perfil + plugins built-in).
+  // Full reset to factory values. Requires explicit confirmation
+  // ({ "confirm": true }): without it, it replies 400 touching nothing.
+  // Deletes EVERYTHING (profiles, pages, buttons, variables, settings, sessions…)
+  // and restores the default seed (profile + built-in plugins).
   if (path === '/api/v1/admin/reset') {
     if (method === 'POST') {
       const denied = denyLanGuest(_req);
@@ -57,14 +57,14 @@ export const handleAdmin: ApiHandler = async (_req, { method, path, services }) 
         );
       }
       try {
-        // `locale` opcional ('es'/'en'): idioma del seed recreado. Sin él se
-        // respeta el `ui.language` guardado (el front lo persiste al cambiar
-        // el idioma en Ajustes).
+        // Optional `locale` ('es'/'en'): language of the recreated seed. Without it,
+        // the saved `ui.language` is respected (the frontend persists it when
+        // the language is changed in Settings).
         const locale = normalizeSeedLocale((body as any)?.locale) ?? undefined;
         const result = await resetDatabaseToDefaults(locale ? { locale } : undefined);
         try {
           services.wsManager?.broadcast('profile.updated', { profileId: result.profileId, reset: true }, 'profiles');
-        } catch { /* noop: el frontend recarga tras el reset */ }
+        } catch { /* noop: the frontend reloads after the reset */ }
         return jsonResponse({ success: true, reset: true, ...result });
       } catch (e) {
         return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 500);
@@ -78,8 +78,8 @@ export const handleAdmin: ApiHandler = async (_req, { method, path, services }) 
       if (denied) return denied;
       console.log('Shutdown requested via API');
 
-      // Apagado diferido vía lifecycle (2s) para que el CLI/web procesen
-      // la respuesta antes de que el proceso muera.
+      // Deferred shutdown via lifecycle (2s) so the CLI/web can process
+      // the response before the process dies.
       services.onShutdown?.();
 
       return jsonResponse({ success: true, message: 'Shutting down...' });

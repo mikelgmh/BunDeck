@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * collect-hid.mjs — prepara la carpeta `hid/` shipped junto al daemon.
+ * collect-hid.mjs — prepares the `hid/` folder shipped alongside the daemon.
  *
- * Por qué existe: `bun build --compile` NO incrusta addons nativos `.node`
- * y el resolver de bare specifiers del binario solo mira el cwd (nunca el
- * dir del exe). `hid/node_modules` lleva una copia autocontenida del stack
- * Elgato/node-hid con sus `require()` internos RELATIVIZADOS, de modo que el
- * driver la carga por ruta absoluta (`createRequire(entry)(entry)`) sin
- * depender del cwd ni de la ruta de la máquina de build.
+ * Why it exists: `bun build --compile` does NOT embed native `.node` addons
+ * and the binary's bare-specifier resolver only looks at the cwd (never the
+ * exe dir). `hid/node_modules` carries a self-contained copy of the
+ * Elgato/node-hid stack with its internal `require()` calls RELATIVIZED, so the
+ * driver loads it by absolute path (`createRequire(entry)(entry)`) without
+ * depending on the cwd or on the build machine's path.
  *
- * Uso: node daemon/scripts/collect-hid.mjs --dest <repo>/dist/hid
- *   (llamado desde build.sh y CI release; `bun run build` del daemon solo
- *   no lo necesita: en dev el import empaquetado ya funciona).
+ * Usage: node daemon/scripts/collect-hid.mjs --dest <repo>/dist/hid
+ *   (called from build.sh and the release CI; daemon `bun run build` alone
+ *   does not need it: in dev the bundled import already works).
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,13 +23,13 @@ const daemonDir = resolve(here, '..');
 const repoRoot = resolve(daemonDir, '..');
 const srcNodeModules = join(daemonDir, 'node_modules');
 
-// Raíces del runtime HID (el resto se cierra por `dependencies`).
+// Roots of the HID runtime (the rest is closed over by `dependencies`).
 const ROOTS = [
   'node-hid',
   '@elgato-stream-deck/node',
   '@elgato-stream-deck/node-lib',
-  // Opcional (peer de node-lib, con fallback a jpeg-js si falta): acelera
-  // el encode JPEG del HW. Si no está instalado, se omite sin romper nada.
+  // Optional (peer of node-lib, with fallback to jpeg-js if missing): speeds up
+  // the HW JPEG encode. If it is not installed, it is skipped without breaking anything.
   '@julusian/jpeg-turbo',
 ];
 
@@ -50,7 +50,7 @@ function readPkg(dir) {
   }
 }
 
-/** Cierre transitivo de `dependencies` sobre daemon/node_modules. */
+/** Transitive closure of `dependencies` over daemon/node_modules. */
 function computeClosure() {
   const seen = new Set();
   const queue = [...ROOTS];
@@ -85,11 +85,11 @@ function* jsFiles(dir) {
 const toPosix = (p) => p.split(sep).join('/');
 
 /**
- * Relativiza `require("<pkg>[/sub]")` para los paquetes del closure.
- * Resuelve con el resolver de Node contra el árbol FUENTE y reescribe a
- * ruta relativa dentro del árbol DESTINO (misma estructura).
- * Devuelve nº de reescrituras. Solo toca literales exactos; core y
- * relativos quedan intactos.
+ * Relativizes `require("<pkg>[/sub]")` for the closure packages.
+ * Resolves with Node's resolver against the SOURCE tree and rewrites to
+ * a relative path inside the DESTINATION tree (same structure).
+ * Returns the number of rewrites. Only exact literals are touched; core and
+ * relative specifiers are left intact.
  */
 function relativizeTree(destNodeModules, packages) {
   const names = [...packages].sort((a, b) => b.length - a.length);
@@ -112,7 +112,7 @@ function relativizeTree(destNodeModules, packages) {
         return whole;
       }
       if (resolved === pkgName + sub) return whole; // core module
-      if (!resolved.startsWith(srcNodeModules + sep)) return whole; // fuera del árbol: no tocar
+      if (!resolved.startsWith(srcNodeModules + sep)) return whole; // outside the tree: do not touch
       const destTarget = join(destNodeModules, relative(srcNodeModules, resolved));
       let rel = toPosix(relative(dirname(destFile), destTarget));
       if (!rel.startsWith('.')) rel = `./${rel}`;
@@ -164,7 +164,7 @@ function main() {
     });
   }
   const { rewritten, unresolved } = relativizeTree(destNodeModules, packages);
-  // Verificación: no debe quedar ningún require bare del closure en la copia.
+  // Verification: no bare require from the closure must remain in the copy.
   const names = [...packages].sort((a, b) => b.length - a.length);
   const checkRe = new RegExp(`require\\(\\s*['"](${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(\\/[^'"]*)?['"]\\s*\\)`);
   const leftovers = [];

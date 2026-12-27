@@ -1,14 +1,14 @@
 /**
- * REST remoto E2E (`/api/v1/remote/*`).
+ * E2E remote REST (`/api/v1/remote/*`).
  *
- * - `GET status`: identidad pública (NUNCA la privada) + estado relay.
- * - `POST pair-code`: genera código 6 dígitos (TTL 10 min) con fingerprint.
- * - `POST pair-accept`: valida el código y registra el peer como trusted.
- * - `GET devices` / `DELETE devices/:id` (revoca: borra clave + cierra
- *   sesión) / `PUT policy` (toggle de acciones permitidas).
- * - `POST rotate`: rota el par de claves (invalida sesiones anteriores).
- * - `POST send` (opcional/dev): cifra un comando al peer y lo emite por el
- *   relay — útil para probar E2E entre dos daemons locales sin app móvil.
+ * - `GET status`: public identity (NEVER the private one) + relay state.
+ * - `POST pair-code`: generates a 6-digit code (TTL 10 min) with fingerprint.
+ * - `POST pair-accept`: validates the code and registers the peer as trusted.
+ * - `GET devices` / `DELETE devices/:id` (revokes: deletes key + closes
+ *   session) / `PUT policy` (toggle of allowed actions).
+ * - `POST rotate`: rotates the key pair (invalidates previous sessions).
+ * - `POST send` (optional/dev): encrypts a command to the peer and emits it via the
+ *   relay — useful for testing E2E between two local daemons without a mobile app.
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -37,16 +37,16 @@ import { resolveRelayUrl, RELAY_URL_KEY, isValidRelayUrl, isRelayDisabledValue, 
 import { revokeDeviceToken, rotateDeviceToken } from '../remote/device-claim';
 import type { RelayAuthState } from '../remote/relay-auth';
 
-// Anti-brute-force del código de emparejado (6 dígitos): 10 intentos/min
-// por IP de socket real. Solo aplica con LanContext con peerIp conocida
-// (el túnel del relay ya autentica por su cuenta; las llamadas directas
-// al handler sin contexto —tests— no pasan por aquí).
+// Anti-brute-force for the pairing code (6 digits): 10 attempts/min
+// per real socket IP. Only applies with a LanContext with known peerIp
+// (the relay tunnel already authenticates on its own; direct calls
+// to the handler without context —tests— do not go through here).
 const pairAcceptLimiter = new RateLimiter(10, 60_000);
-/** Para tests: resetea el limiter de pair-accept. */
+/** For tests: resets the pair-accept limiter. */
 export function resetPairAcceptLimiter(): void {
   pairAcceptLimiter.clear();
 }
-/** Solo tests / API layer: permite fijar el limiter. */
+/** Tests / API layer only: allows pinning the limiter. */
 export function allowPairAccept(ip: string): boolean {
   return pairAcceptLimiter.allow(`pair-accept:${ip || 'unknown'}`);
 }
@@ -56,10 +56,10 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
 
   if (path === '/api/v1/remote/status' && method === 'GET') {
     const pub = publicIdentity(db);
-    // Estado de enlace device-token: se deriva de lo observado por el
-    // RelayClient (tracker); si el módulo remoto no expone tracker, heurística
-    // honesta mínima (conectado → ok; si no, unreachable). NUNCA se exponen
-    // aquí deviceToken ni provision (ver RELAY_SECRET_SETTING_KEYS).
+    // Device-token link state: derived from what was observed by the
+    // RelayClient (tracker); if the remote module exposes no tracker, minimal
+    // honest heuristic (connected → ok; otherwise unreachable). Never exposed
+    // here are deviceToken or provision (see RELAY_SECRET_SETTING_KEYS).
     const trackerAuth: RelayAuthState | undefined = (() => {
       try { return remote?.relay?.getAuthState?.(); } catch { return undefined; }
     })();
@@ -91,11 +91,11 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     });
   }
 
-  // Toggle maestro de la UI remota (NO gated: es el propio interruptor).
-  // POST y PUT como alias; body {enabled: boolean} → {ok, uiEnabled}.
-  // Activar (enabled=true) exige consentimiento explícito del túnel
-  // (GDPR 6.1.a): body {accept: true, version: "1.0.0"} (el panel envía la
-  // versión legal que mostró). Sin él → 400 PRIVACY_REQUIRED. Apagar no lo exige.
+  // Master toggle of the remote UI (NOT gated: it is the switch itself).
+  // POST and PUT as aliases; body {enabled: boolean} → {ok, uiEnabled}.
+  // Enabling (enabled=true) requires explicit consent from the tunnel
+  // (GDPR 6.1.a): body {accept: true, version: "1.0.0"} (the panel sends the
+  // legal version it showed). Without it → 400 PRIVACY_REQUIRED. Disabling does not require it.
   if (path === '/api/v1/remote/ui-enabled' && (method === 'POST' || method === 'PUT')) {
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
@@ -187,7 +187,7 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     const devices = listDevices(db).map((d) => ({
       deviceId: d.deviceId,
       name: d.name,
-      // La clave completa NO se expone: solo prefijo para identificar.
+      // The full key is NOT exposed: prefix only, for identification.
       pubKeyPrefix: d.pubKey ? `${d.pubKey.slice(0, 12)}…` : '',
       allowedActions: d.allowedActions,
       createdAt: d.createdAt,
@@ -229,13 +229,13 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     return jsonResponse({ ok: true, deviceId: next.deviceId, fingerprint: next.fingerprint, publicKey: next.publicKeyB64 });
   }
 
-  // Relay público configurable (`PUT /api/v1/remote/relay { url }`):
-  // - `url: null` (o ausente) → borra el setting → vuelve al relay público
-  //   por defecto (`DEFAULT_PUBLIC_RELAY_URL`).
-  // - `url: 'off'/'none'/'disabled'` → desactiva el relay ('' efectivo).
-  // - URL `ws(s)://` (o `http(s)://`, que se normaliza a `ws(s)://`) →
-  //   relay personalizado. Resto (incluida `''`) → 400.
-  // Tras persistir, reinicia relay+túnel para que relean la URL efectiva.
+  // Configurable public relay (`PUT /api/v1/remote/relay { url }`):
+  // - `url: null` (or absent) → deletes the setting → falls back to the public relay
+  //   default (`DEFAULT_PUBLIC_RELAY_URL`).
+  // - `url: 'off'/'none'/'disabled'` → deactivates the relay ('' effective).
+  // - `ws(s)://` URL (or `http(s)://`, normalized to `ws(s)://`) →
+  //   custom relay. Anything else (including `''`) → 400.
+  // After persisting, restarts relay+tunnel so they re-read the effective URL.
   if (path === '/api/v1/remote/relay' && method === 'PUT') {
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
@@ -267,18 +267,18 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     return jsonResponse({ ok: true, url: effective, default: DEFAULT_PUBLIC_RELAY_URL });
   }
 
-  // ---------- Enlace device-token con el relay ----------
-  // POST /api/v1/remote/relay-unlink: revoca en el relay (best-effort) y
-  // borra el device-token local → {ok:true, linked:false}.
-  // POST /api/v1/remote/relay-rotate: rota el device-token (gracia 5 min del
-  // viejo en el relay) y guarda el nuevo → {ok:true}.
-  // Ninguna respuesta ni broadcast incluye secretos (solo flags).
+  // ---------- Device-token link with the relay ----------
+  // POST /api/v1/remote/relay-unlink: revokes on the relay (best-effort) and
+  // deletes the local device-token → {ok:true, linked:false}.
+  // POST /api/v1/remote/relay-rotate: rotates the device-token (5 min grace of the
+  // old one on the relay) and stores the new one → {ok:true}.
+  // No response or broadcast includes secrets (flags only).
   if (path === '/api/v1/remote/relay-unlink' && method === 'POST') {
     const token = resolveDeviceToken(db);
     if (token) {
       try {
         await revokeDeviceToken({ relayUrl: resolveRelayUrl(db), deviceToken: token });
-      } catch { /* best-effort: el borrado local es lo que desvincula */ }
+      } catch { /* best-effort: the local deletion is what unlinks */ }
       try { db.deleteSetting(DEVICE_TOKEN_KEY); } catch { /* noop */ }
     }
     try { services.wsManager?.broadcast('remote.relay-link', { linked: false, ts: Date.now() }, 'remote'); } catch { /* noop */ }
@@ -306,9 +306,9 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     return jsonResponse({ ok: true });
   }
 
-  // Dev/E2E: cifrar un comando al peer y enviarlo por el relay.
-  // También útil para probar E2E entre dos daemons locales: el emisor cifra
-  // con la pub del destino y el relay (o `pair-accept` cruzado) lo entrega.
+  // Dev/E2E: encrypt a command to the peer and send it via the relay.
+  // Also useful for testing E2E between two local daemons: the sender encrypts
+  // with the destination's pubkey and the relay (or cross `pair-accept`) delivers it.
   if (path === '/api/v1/remote/send' && method === 'POST') {
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
@@ -323,14 +323,14 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     if (!peer.allowedActions.includes(type)) return jsonResponse({ error: 'fuera de la política del dispositivo' }, 403);
     const env = encryptTo(peer.pubKey, me.secretKeyB64, me.deviceId, to, { type, params: body?.params ?? {} });
     const sent = remote?.relay?.sendEnvelope?.(to, env) ?? false;
-    // Loopback local (dos daemons en el mismo proceso de test o sin relay):
-    // si el envío por relay no está disponible, se devuelve el envelope
-    // para entregarlo manualmente al otro daemon (ver docs en el test).
+    // Local loopback (two daemons in the same test process or without a relay):
+    // if relay delivery is unavailable, return the envelope
+    // to deliver it manually to the other daemon (see docs in the test).
     return jsonResponse({ ok: true, sent, envelope: sent ? undefined : env });
   }
 
   if (path === '/api/v1/remote/inbox' && method === 'POST') {
-    // Entrega manual de un envelope (pruebas E2E sin relay): descifra y ejecuta.
+    // Manual delivery of an envelope (E2E tests without a relay): decrypts and executes.
     let body: any = {};
     try { body = await req.json(); } catch { body = {}; }
     const env = body?.envelope;
@@ -352,12 +352,12 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     }
   }
 
-  // ---------- Política de UI remota (aprobación en host) ----------
-  // Interruptor maestro: remote.ui.enabled ("0"/"1", default "0").
-  // Todo lo de abajo devuelve 403 si está a "0".
-  // NOTA seguridad (también en los mensajes): el tráfico UI lo ve el
-  // operador del relay (TLS+token, opt-in explícito, default OFF). Se
-  // guardan ua+ip tal cual para que el dueño decida.
+  // ---------- Remote UI policy (approval on the host) ----------
+  // Master switch: remote.ui.enabled ("0"/"1", default "0").
+  // Everything below returns 403 if it is set to "0".
+  // Security NOTE (also in the messages): UI traffic is seen by the
+  // relay operator (TLS+token, explicit opt-in, default OFF). The
+  // ua+ip are stored as-is so the owner can decide.
   const uiDisabled = () =>
     jsonResponse(
       { error: 'UI remota deshabilitada (remote.ui.enabled=0). Actívala solo si aceptas que el operador del relay ve el tráfico UI (TLS+token, opt-in explícito).' },
@@ -366,12 +366,12 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
 
   if (path === '/api/v1/remote/ui-code' && method === 'POST') {
     if (!isUiEnabled(db)) return uiDisabled();
-    // Fast-path LAN: `createUiCode` asegura además un lan-invite pareado
-    // (`ui-fastpath`, reutilizado si le quedan >60 s) y lo publica al relay
-    // como `ui-publish` con SOLO hints SIN `code` (el invite viaja al
-    // aprobar, en el `ui-bind`). Aquí se devuelve SOLO al host el mismo
-    // objeto `lan` (invite code + IPs/puertos/fp/dev públicos, sin token de
-    // sesión); si el host no tiene IPs LAN, `lan` se omite en origen.
+    // LAN fast-path: `createUiCode` also ensures a paired lan-invite
+    // (`ui-fastpath`, reused if it has >60 s left) and publishes it to the relay
+    // as `ui-publish` with ONLY hints WITHOUT `code` (the invite travels
+    // on approval, in `ui-bind`). Here ONLY the same `lan` object is returned
+    // to the host (invite code + public IPs/ports/fp/dev, without a session
+    // token); if the host has no LAN IPs, `lan` is omitted at the source.
     const c = createUiCode(db) as { code: string; urlCode: string; expiresAt: number; lan?: unknown };
     const https = relayHttpsUrl(db);
     const url = https ? `${https}/ui/${c.urlCode}` : '';
@@ -403,9 +403,9 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
   if (allowMatch && method === 'POST') {
     if (!isUiEnabled(db)) return uiDisabled();
     const reqId = decodeURIComponent(allowMatch[1]);
-    // Delega en el TunnelClient si tiene el reqId (emite ui-decision +
-    // ui-bind al relay); si no, store local. En ambos casos el token
-    // completo SOLO se muestra aquí, una vez.
+    // Delegates to the TunnelClient if it has the reqId (emits ui-decision +
+    // ui-bind to the relay); otherwise, local store. In both cases the full
+    // token is shown ONLY here, once.
     const r = approveUiPending(db, reqId);
     if (!r.ok) return jsonResponse({ error: r.error ?? 'Solicitud desconocida o caducada' }, 404);
     try { services.wsManager?.broadcast('remote.ui-allowed', { reqId, tokenPrefix: r.sessionToken!.slice(0, 8), ts: Date.now() }, 'remote'); } catch { /* noop */ }
@@ -424,13 +424,13 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
 
   if (path === '/api/v1/remote/ui-sessions' && method === 'GET') {
     if (!isUiEnabled(db)) return uiDisabled();
-    // Solo prefijos: el token completo jamás sale del servidor salvo al aprobar.
+    // Prefixes only: the full token never leaves the server except on approval.
     return jsonResponse({ sessions: listUiSessions(db) });
   }
 
-  // Nombre del dispositivo propuesto al aprobar (lo escribe el dueño en la
-  // vista de éxito; el móvil lo adopta al arrancar con su token). Si el
-  // dispositivo ya conectó, se renombra de inmediato.
+  // Device name proposed on approval (written by the owner in the
+  // success view; the mobile adopts it on startup with its token). If the
+  // device already connected, it is renamed immediately.
   const devNameMatch = path.match(/^\/api\/v1\/remote\/ui-sessions\/([^/]+)\/device-name$/);
   if (devNameMatch && method === 'POST') {
     if (!isUiEnabled(db)) return uiDisabled();
@@ -440,7 +440,7 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     const clean = String(body?.name ?? '').trim().slice(0, 80);
     const r = setUiSessionDeviceName(db, prefix, String(body?.name ?? ''));
     if (!r.ok) return jsonResponse({ error: r.error ?? 'No se pudo guardar' }, r.error === 'Sesión desconocida' ? 404 : 400);
-    // Renombrado inmediato si el dispositivo ya está vinculado a la sesión.
+    // Immediate rename if the device is already linked to the session.
     let renamed: string[] = [];
     try {
       for (const deviceId of devicesForTokenPrefix(db, 'ui', prefix)) {
@@ -453,13 +453,13 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
       if (renamed.length > 0) {
         try { services.wsManager?.broadcast('device.updated', { deviceIds: renamed, ts: Date.now() }, 'pages'); } catch { /* noop */ }
       }
-    } catch { /* la sesión ya guarda el nombre: el móvil lo adopta al arrancar */ }
+    } catch { /* the session already stores the name: the mobile adopts it on startup */ }
     try { services.wsManager?.broadcast('remote.ui-device-name', { tokenPrefix: prefix, name: clean, ts: Date.now() }, 'remote'); } catch { /* noop */ }
     return jsonResponse({ ok: true, tokenPrefix: prefix, renamed });
   }
 
-  // Nombre propuesto para la sesión del llamante (el móvil lo pide al
-  // arrancar con su token completo: solo quien lo posee lo conoce).
+  // Name proposed for the caller's session (the mobile asks for it on
+  // startup with its full token: only whoever holds it knows it).
   if (path === '/api/v1/remote/ui-session/device-name' && method === 'GET') {
     if (!isUiEnabled(db)) return uiDisabled();
     const token = String(url.searchParams.get('token') ?? '');
@@ -476,13 +476,13 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     const r = revokeUiSessionByPrefix(db, prefix);
     if (!r) return jsonResponse({ error: 'Sesión desconocida' }, 404);
     try { services.wsManager?.broadcast('remote.ui-revoked', { scope: 'session', tokenPrefix: prefix, ts: Date.now() }, 'remote'); } catch { /* noop */ }
-    // Tombstone durable + unbind best-effort: si el túnel está caído el
-    // envío se pierde, pero resyncUiState lo re-emite al reconectar.
+    // Durable tombstone + best-effort unbind: if the tunnel is down, the
+    // send is lost, but resyncUiState re-emits it on reconnect.
     try { queueUiUnbind(db, r.token, r.session.exp); } catch { /* noop */ }
     notifyTunnelUiUnbind(r.token);
-    // P2P directo: el DataChannel ya establecido no pasa por el relay.
+    // Direct P2P: the already-established DataChannel does not go through the relay.
     try { (globalThis as any).__bundeckRemote?.tunnel?.closeRtcForToken?.(r.token); } catch { /* noop */ }
-    // Revocar = prohibir + ocultar: olvidar los dispositivos vinculados.
+    // Revoke = forbid + hide: forget the linked devices.
     try {
       for (const deviceId of devicesForTokenPrefix(db, 'ui', prefix)) {
         forgetDeviceEverywhere(db, services, deviceId, { revokeTokens: false });
@@ -491,12 +491,12 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     return jsonResponse({ ok: true, revoked: prefix });
   }
 
-  // ---------- Invitaciones LAN (QR/enlace solo-por-invitación) ----------
-  // Gestión (invite/sessions): SOLO el anfitrión (loopback). El guard HTTP
-  // ya denegó a no-invitados (401) e invitados sin rango (403); aquí se
-  // refuerza por si el dispatcher se reutiliza sin guard.
-  // Canje (lan-redeem): público + rate-limit (el código de 128 bits es la
-  // única credencial necesaria; el éxito devuelve la sesión UNA vez).
+  // ---------- LAN invitations (QR/invite-only link) ----------
+  // Management (invite/sessions): ONLY the host (loopback). The HTTP guard
+  // already denied non-invitees (401) and invitees without rank (403); here it is
+  // reinforced in case the dispatcher is reused without the guard.
+  // Redemption (lan-redeem): public + rate-limit (the 128-bit code is the
+  // only credential needed; success returns the session ONCE).
   const lanHostOnly = () =>
     jsonResponse(
       { error: 'Solo el anfitrión (localhost) puede gestionar invitaciones.', code: 'LAN_HOST_ONLY' },
@@ -588,7 +588,7 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
 
   if (path === '/api/v1/remote/lan-sessions' && method === 'GET') {
     if (!isLanHost()) return lanHostOnly();
-    // Solo prefijos: el token completo jamás sale del servidor salvo al canjear.
+    // Prefixes only: the full token never leaves the server except on redemption.
     return jsonResponse({ sessions: listLanSessions(db) });
   }
 
@@ -599,7 +599,7 @@ export const handleRemote: ApiHandler = async (req, { url, method, path, db, ser
     const ok = revokeLanSessionByPrefix(db, prefix);
     if (!ok) return jsonResponse({ error: 'Sesión desconocida' }, 404);
     try { services.wsManager?.broadcast('remote.lan-revoked', { scope: 'session', tokenPrefix: prefix, ts: Date.now() }, 'remote'); } catch { /* noop */ }
-    // Revocar = prohibir + ocultar: olvidar los dispositivos vinculados.
+    // Revoke = forbid + hide: forget the linked devices.
     try {
       for (const deviceId of devicesForTokenPrefix(db, 'lan', prefix)) {
         forgetDeviceEverywhere(db, services, deviceId, { revokeTokens: false });

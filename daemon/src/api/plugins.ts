@@ -1,23 +1,23 @@
 /**
- * Rutas `/api/v1/plugins*` y `/api/v1/marketplace` — gestión del ciclo de vida
- * de plugins (instalar/habilitar/ajustes/key Elgato/import Elgato/upload).
+ * Routes `/api/v1/plugins*` and `/api/v1/marketplace` — plugin lifecycle management
+ * (install/enable/settings/Elgato key/Elgato import/upload).
  *
- * OJO: `/api/v1/plugins/actions` se excluye del prefijo `/api/v1/plugins/`
- * (mismo guard que el routes.ts original).
+ * NOTICE: `/api/v1/plugins/actions` is excluded from the `/api/v1/plugins/` prefix
+ * (same guard as the original routes.ts).
  */
 import { importElgatoPlugin } from '../elgato/import';
 import { jsonResponse } from './http-helpers';
 import { localizeManifest, localizeSettingsBundle, localizeTextValue } from '../plugins/plugin-i18n';
 import type { ApiHandler } from './types';
 
-/** Resultado de la sonda RPC inmediata tras guardar el token (best-effort). */
+/** Result of the immediate RPC probe after saving the token (best-effort). */
 export type DiscordRpcProbe = 'connected' | 'closed' | 'unknown';
 
 /**
- * Sonda RPC inmediata (best-effort, ~5 s): ejecuta `discord.status` por el
- * mismo camino que el diálogo (`POST .../key {action:'status'}`) y mapea a
- * `connected` | `closed` | `unknown`. Nunca lanza: si la sonda falla, el
- * token queda guardado igual y se devuelve `unknown`.
+ * Immediate RPC probe (best-effort, ~5 s): runs `discord.status` through the
+ * same path as the dialog (`POST .../key {action:'status'}`) and maps to
+ * `connected` | `closed` | `unknown`. It never throws: if the probe fails, the
+ * token is still saved and `unknown` is returned.
  */
 export async function probeDiscordRpc(
   services: any,
@@ -59,13 +59,13 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
           manifest: plugin.manifest,
           enabled: plugin.enabled,
         })),
-        // Detalle enriquecido para el gestor (instalados + estado + errores)
+        // Enriched detail for the manager (installed + state + errors)
         detailed,
       });
     }
   }
 
-  // Marketplace: registry remoto (lista de plugins instalables)
+  // Marketplace: remote registry (list of installable plugins)
   if (path === '/api/v1/marketplace') {
     if (method === 'GET') {
       try {
@@ -121,13 +121,13 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         } else if (sourceType === 'marketplace' || sourceType === 'url' || (pluginUrl && looksZip)) {
           if (!pluginUrl) return jsonResponse({ error: 'url requerida' }, 400);
           if (!looksZip) {
-            // Marketplace apuntando a repo git: clonar, no descargar zip
+            // Marketplace pointing at a git repo: clone, do not download a zip
             id = await services.pluginLoader.installPluginFromGit(pluginUrl, {
               ref,
               force: !!force,
               onProgress: prog,
             });
-            // Marcar origen marketplace aunque venga de git
+            // Mark the marketplace origin even if it comes from git
             try {
               db.upsertPluginRecord({ id, source_type: 'marketplace', origin: origin ?? pluginUrl } as any);
             } catch {}
@@ -163,12 +163,12 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     }
   }
 
-  // ---- Importación Elgato (.sdPlugin / repo git). Modo shim: convierte,
-  // compila desde fuentes si hace falta (DeckCal trae src/, no bin/),
-  // instala dependencias JS puras con bun (fallback npm, no bloqueante) y
-  // genera el bridge en-Worker (shim-bridge.js). Habilitado por defecto con
-  // arranque perezoso (sin procesos node). needs-manual si es nativo,
-  // dial-only o falta CodePath. Con dryRun solo informe.
+  // ---- Elgato import (.sdPlugin / git repo). Shim mode: converts,
+  // compiles from sources if needed (DeckCal brings src/, not bin/),
+  // installs pure-JS dependencies with bun (npm fallback, non-blocking) and
+  // generates the in-Worker bridge (shim-bridge.js). Enabled by default with
+  // lazy startup (no node processes). needs-manual if native,
+  // dial-only or missing CodePath. With dryRun, report only.
   if (path === '/api/v1/plugins/import-elgato') {
     if (method === 'POST') {
       try {
@@ -188,8 +188,8 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
             'plugins'
           );
         } else {
-          // Habilitado por defecto: registro perezoso del shim en segundo
-          // plano (sin bloquear la respuesta; el progreso va por WS).
+          // Enabled by default: lazy shim registration in the background
+          // (without blocking the response; progress goes over WS).
           try {
             const rec = db.getPlugin(result.pluginId) as any;
             if (rec && Number(rec.enabled) === 1 && (rec.status === 'active' || rec.status === 'elgato-stopped')) {
@@ -232,9 +232,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     }
   }
 
-  // Chequeo de actualizaciones (manual): compara instalada vs remota
-  // (git tags o manifest/registry JSON). Emite WS `plugin.update-available`
-  // por cada una y `plugin.updates-checked` con el resumen.
+  // Update check (manual): compares installed vs remote
+  // (git tags or manifest/registry JSON). Emits WS `plugin.update-available`
+  // for each one and `plugin.updates-checked` with the summary.
   if (path === '/api/v1/plugins/updates/check') {
     if (method === 'GET' || method === 'POST') {
       try {
@@ -247,9 +247,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     }
   }
 
-  // Detalle / enable-disable / uninstall / reload / rollback / update (rutas con id)
+  // Detail / enable-disable / uninstall / reload / rollback / update (routes with id)
   if (path.startsWith('/api/v1/plugins/') && !path.startsWith('/api/v1/plugins/actions')) {
-    const rest = path.slice('/api/v1/plugins/'.length); // "<id>" o "<id>/accion"
+    const rest = path.slice('/api/v1/plugins/'.length); // "<id>" or "<id>/<action>"
     const [rawId, sub] = rest.split('/');
     const pluginId = decodeURIComponent(rawId);
 
@@ -296,10 +296,10 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 400);
       }
     }
-    // Sonda RPC de solo-lectura (sin code, sin re-intercambio): la página del
-    // callback la usa para Reintentar tras `token-capture` con `rpc:closed`
-    // (el code OAuth es de un solo uso). Mismo camino que el diálogo
-    // (`discord.status` vía actionRunner).
+    // Read-only RPC probe (no code, no re-exchange shown): the callback page
+    // uses it to Reintentar after `token-capture` with `rpc:closed`
+    // (the OAuth code is single-use). Same path as the dialog
+    // (`discord.status` via actionRunner).
     if (sub === 'rpc-probe' && pluginId === 'discord' && method === 'GET') {
       try {
         const { rpc, detail } = await probeDiscordRpc(services, 5000);
@@ -308,13 +308,13 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         return jsonResponse({ success: true, pluginId, rpc: 'unknown' as DiscordRpcProbe });
       }
     }
-    // Ajustes generales del plugin (menú ⋯): schema + valores + instrucciones
+    // General plugin settings (⋯ menu): schema + values + instructions
     if (sub === 'settings') {
       if (method === 'GET') {
         try {
-          // Locale-aware: ?locale=es|en localiza schema (locale → en → plano)
-          // e instructions desde el dict i18n del manifiesto. Sin locale,
-          // bundle crudo (compatibilidad).
+          // Locale-aware: ?locale=es|en localizes schema (locale → en → flat)
+          // and instructions from the manifest's i18n dict. With no locale,
+          // raw bundle (compatibility).
           const bundle = services.pluginLoader.getPluginSettingsBundle(pluginId);
           const blocale = url.searchParams.get('locale');
           if (blocale === 'es' || blocale === 'en') {
@@ -326,7 +326,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
                 (localized as any).instructions = localizeTextValue(manifest, 'instructions', blocale, bundle.instructions);
               }
               return jsonResponse(localized);
-            } catch { /* fallback al crudo */ }
+            } catch { /* fallback to raw */ }
           }
           return jsonResponse(bundle);
         } catch (e) {
@@ -344,9 +344,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         }
       }
     }
-    // Captura de token OAuth extraído en local (Electrobun Web Player).
-    // Genérico: spotify (web-player) y discord (code OAuth → intercambio).
-    // Guarda TODO el bundle (token + caducidad + tipo) vía savePluginSettings.
+    // Locally extracted OAuth token capture (Electrobun Web Player).
+    // Generic: spotify (web-player) and discord (OAuth code → exchange).
+    // Saves the WHOLE bundle (token + expiry + type) via savePluginSettings.
     if (sub === 'token-capture' && method === 'POST') {
       try {
         const body = await _req.json().catch(() => ({}));
@@ -354,7 +354,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
           const { normalizeSpotifyTokenCapture } = await import('../plugins/spotify.plugin');
           const stored = normalizeSpotifyTokenCapture(body ?? {}, Date.now());
           const values = services.pluginLoader.savePluginSettings(pluginId, stored);
-          // Limpiar las peticiones de login pendientes (explícita y de fondo).
+          // Clears pending login requests (explicit and in the background).
           try {
             db.deleteSetting('plugin.spotify.loginRequestedAt');
           } catch {}
@@ -373,8 +373,8 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
             resolveDiscordRedirectUri,
             resolveDiscordProxyUrl,
           } = await import('../plugins/discord-rpc');
-          // Dos formatos: { code } (se intercambia vía relay zero-config o
-          // directo con ID+Secret propios) o tokens directos
+          // Two shapes: { code } (exchanged via zero-config relay or
+          // directly with your own ID+Secret) or direct tokens
           // { access_token | accessToken, ... }.
           const code = typeof body?.code === 'string' && body.code.trim() ? body.code.trim() : null;
           let stored: { accessToken: string; refreshToken: string; tokenType: string; obtainedAt: string; expiresAt: string; expiresIn: string };
@@ -385,11 +385,11 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
               const userClientId = String(all?.clientId ?? '').trim();
               const userSecret = String(all?.clientSecret ?? '').trim();
               const redirectUri = resolveDiscordRedirectUri(String(all?.redirectUri ?? ''));
-              // Power-user con app propia: intercambio directo con discord.com.
+              // Power user with own app: direct exchange with discord.com.
               if (userClientId && userSecret) {
                 stored = await exchangeDiscordCode({ clientId: userClientId, clientSecret: userSecret, code, redirectUri });
               } else {
-                // Zero-config: el secret vive solo en el relay, nunca en el cliente.
+                // Zero-config: the secret lives only in the relay, never in the client.
                 const clientCheck = resolveDiscordClientId(userClientId);
                 const proxyUrl = resolveDiscordProxyUrl(String(all?.proxyUrl ?? ''));
                 if (!clientCheck || !proxyUrl) {
@@ -398,8 +398,8 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
                 stored = await exchangeDiscordCodeViaProxy({ code, redirectUri, proxyUrl });
               }
             } catch (e) {
-              // Diagnóstico en el log del daemon (sin el code: es secreto de un
-              // solo uso). El mensaje ya trae el status + error de Discord/relay.
+              // Diagnostic in the daemon log (without the code: it is a single-use
+              // secret). The message already carries Discord/relay status + error.
               const msg = e instanceof Error ? e.message : String(e);
               const errCode = typeof (e as any)?.code === 'string' ? ` [${(e as any).code}]` : '';
               console.warn(`[discord] token-capture: intercambio fallido${errCode} (${Date.now() - t0} ms): ${msg}`);
@@ -417,9 +417,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
             db.deleteSetting('plugin.discord.loginRequestedAt');
           } catch {}
           services.wsManager.broadcastPluginSettings(pluginId);
-          // Sonda RPC inmediata (best-effort, ~5 s, sin lanzar): distingue
-          // token-guardado (`closed`) de verificado (`connected`). El token
-          // queda guardado aunque la sonda falle (`unknown`).
+          // Immediate RPC probe (best-effort, ~5 s, throw-free): distinguishes
+          // saved token (`closed`) from verified (`connected`). The token
+          // stays saved even if the probe fails (`unknown`).
           let rpc: DiscordRpcProbe = 'unknown';
           try {
             rpc = (await probeDiscordRpc(services, 5000)).rpc;
@@ -433,9 +433,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 400);
       }
     }
-    // Señalización de login para el host Electrobun (polling):
-    // el dialog pide login, el host lo ve y abre la ventana del Web Player.
-    // Discord: devuelve además la authorizeUrl (el navegador la abre).
+    // Login signalling for the Electrobun host (polling):
+    // the dialog requests login, the host sees it and opens the Web Player window.
+    // Discord: also returns the authorizeUrl (the browser opens it).
     if (sub === 'login-request') {
       if (pluginId !== 'spotify' && pluginId !== 'discord') {
         return jsonResponse({ error: `login-request no soportado para ${pluginId}` }, 400);
@@ -493,9 +493,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
       if (method === 'POST') {
         db.setSetting('plugin.spotify.loginRequestedAt', String(Date.now()));
         const requestedAt = db.getSetting('plugin.spotify.loginRequestedAt');
-        // Aviso para las UIs (incluida la remota por túnel): el launcher,
-        // que siempre corre en el host en prod, sondea este estado y abre
-        // el navegador del sistema bajo demanda. No cambia el contrato.
+        // Notice for UIs (including the remote one over tunnel): the launcher,
+        // which always runs on the host in prod, polls this state and opens
+        // the system browser on demand. The contract does not change.
         try {
           (services as any).wsManager?.broadcast?.(
             'plugin.login-requested',
@@ -545,7 +545,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 400);
       }
     }
-    // Estado visual Elgato (setTitle/setImage/setState por contexto).
+    // Elgato visual state (setTitle/setImage/setState per context).
     if (sub === 'elgato-state' && method === 'GET') {
       try {
         const action = url.searchParams.get('action') ?? undefined;
@@ -555,8 +555,8 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 404);
       }
     }
-    // Pulso Elgato (keyDown+keyUp) para probar sin hardware: emula pulsar la tecla.
-    // `pressType: 'long'` (o `holdMs`) produce hold real (delay keyDown→keyUp).
+    // Elgato pulse (keyDown+keyUp) to test without hardware: emulates pressing the key.
+    // `pressType: 'long'` (or `holdMs`) produces a real hold (keyDown→keyUp delay).
     if (sub === 'key' && method === 'POST') {
       try {
         const body = await _req.json().catch(() => ({}));
@@ -565,8 +565,8 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         const fullId = action.includes('.') ? action : `${pluginId}.${action}`;
         const pt = pressType === 'long' ? 'long' : 'short';
         const hold = Number(holdMs) > 0 ? Math.min(Number(holdMs), 10_000) : undefined;
-        // Parámetros opcionales (el diálogo de ajustes los usa para login QR
-        // con userCode/token; los pulsos Elgato y discord.status no los mandan).
+        // Optional parameters (the settings dialog uses them for QR login
+        // with userCode/token; Elgato pulses and discord.status do not send them).
         const parameters = (body?.params ?? body?.parameters ?? {}) as Record<string, unknown>;
         const res = await services.actionRunner.executeAction(
           { type: fullId, parameters },
@@ -581,9 +581,9 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
 
   if (path === '/api/v1/plugins/action-options') {
     if (method === 'POST') {
-      // Resuelve el `optionsFrom` de una acción: ejecuta la sourceAction del
-      // MISMO plugin y devuelve `{ options: [{value,label,...}] }`.
-      // Solo lectura pensada para rellenar selects (ej. entidades de HA).
+      // Resolves an action's `optionsFrom`: runs the sourceAction of the
+      // SAME plugin and returns `{ options: [{value,label,...}] }`.
+      // Read-only, meant to fill selects (e.g. HA entities).
       try {
         const body = await _req.json().catch(() => ({}));
         const { pluginId, actionId, field, params } = body ?? {};
@@ -602,7 +602,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         if (field && field !== optionsFrom.field) {
           return jsonResponse({ error: `Campo no válido: ${field} (se esperaba ${optionsFrom.field})` }, 400);
         }
-        // Solo se ejecuta la sourceAction declarada, nunca una arbitraria.
+        // Only the declared sourceAction runs, never an arbitrary one.
         const forward: Record<string, any> = {};
         const src = String(optionsFrom.sourceAction);
         if (Array.isArray(optionsFrom.forwardParams)) {
@@ -618,7 +618,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
           { timestamp: Date.now(), pressType: 'short', quiet: true } as any
         );
         if (!res.success) {
-          // 200 con success:false: la UI muestra el mensaje y deja escribir a mano.
+          // 200 with success:false: the UI shows the message and lets you type by hand.
           return jsonResponse({ success: false, pluginId, actionId, field: optionsFrom.field, error: res.error ?? 'No se pudieron obtener las opciones' });
         }
         const raw = (res.result as any)?.options;
@@ -650,10 +650,10 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         },
       ]);
 
-      // Los deshabilitados no están cargados (no aparecen en loadedPlugins),
-      // pero el drawer los muestra atenuados con "Activar en 1 clic" para
-      // descubribilidad: el usuario que nunca abre Ajustes → Plugins
-      // también tiene que ver que existen Discord/Voicemod/etc.
+      // Disabled plugins are not loaded (they do not appear in loadedPlugins),
+      // but the drawer shows them dimmed with "Enable in 1 click" for
+      // discoverability: a user who never opens Settings → Plugins
+      // also has to see that Discord/Voicemod/etc. exist.
       try {
         const installed: any[] = typeof db.getPlugins === 'function' ? db.getPlugins() : [];
         const disabled = installed.filter((rec: any) => rec && !loadedIds.has(rec.id));
@@ -673,13 +673,13 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
               pid,
               { manifest, enabled: false, actions },
             ]);
-          } catch { /* un plugin con manifest roto no bloquea la lista */ }
+          } catch { /* a plugin with a broken manifest does not block the list */ }
         }
-      } catch { /* sin DB: solo cargados, como antes */ }
+      } catch { /* no DB: loaded only, as before */ }
 
-      // Locale-aware output: ?locale=es|en devuelve copias localizadas
-      // (locale -> en -> valor plano, ver plugin-i18n). Sin locale se
-      // devuelve el manifiesto crudo (compatibilidad).
+      // Locale-aware output: ?locale=es|en returns localized copies
+      // (locale -> en -> flat value, see plugin-i18n). With no locale it
+      // returns the raw manifest (compatibility).
       const locale = url.searchParams.get('locale');
       if (locale === 'es' || locale === 'en') {
         try {
@@ -688,7 +688,7 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
             { ...entry, manifest: localizeManifest(entry.manifest, locale) },
           ]);
           return jsonResponse(localized);
-        } catch { /* fallback al crudo */ }
+        } catch { /* fallback to raw */ }
       }
       return jsonResponse(pluginsWithActions);
     }

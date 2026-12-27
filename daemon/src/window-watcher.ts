@@ -11,11 +11,11 @@ interface WindowInfo {
 interface AutoSwitchRule {
   id: string
   profileId: string
-  // Formato legacy (compatibilidad): coincidencia exacta + filtro de título
+  // Legacy format (compatibility): exact match + title filter
   executablePath?: string
   processName?: string
   windowTitleFilter?: string
-  // Formato nuevo (cambio condicional de perfiles): objetivo + operador
+  // New format (conditional profile switching): target + operator
   target?: 'app' | 'title' | 'both'
   op?: 'contains' | 'exact' | 'starts' | 'regex'
   value?: string
@@ -53,7 +53,7 @@ function evalNewRule(rule: AutoSwitchRule, window: WindowInfo): boolean {
   if (target === 'title') {
     return matchStr(window.title, val, op)
   }
-  // both: app AND título
+  // both: app AND title
   const appOk = matchStr(window.processName, val, op) || matchStr(window.executablePath, val, op)
   return appOk && matchStr(window.title, rule.titleValue ?? '', (rule.titleOp || 'contains') as AutoOp)
 }
@@ -141,16 +141,16 @@ class WindowWatcher extends EventEmitter {
     return this.rules.find(rule => {
       if (!rule.enabled) return false
 
-      // Formato nuevo: target + operador (tiene prioridad si hay value)
+      // New format: target + operator (takes priority if there is a value)
       if (rule.target && (rule.value || rule.target === 'title' || rule.target === 'both')) {
         return evalNewRule(rule, window)
       }
-      // Si trae campos nuevos aunque target falte, evaluarlos también
+      // If it brings new fields even if target is missing, evaluate them too
       if (rule.value !== undefined && (rule.target || rule.op)) {
         return evalNewRule({ ...rule, target: rule.target || 'app' }, window)
       }
 
-      // Formato legacy: exacto en ejecutable/proceso + regex/subcadena en título
+      // Legacy format: exact on executable/process + regex/substring on title
       // Check executable path
       if (rule.executablePath && window.executablePath !== rule.executablePath) {
         return false
@@ -182,7 +182,7 @@ class WindowWatcher extends EventEmitter {
   }
 
   private async checkDefaultProfileSwitch(window: WindowInfo | null): Promise<void> {
-    // 1) Default explícito de la config (respaldo del modal de cambio automático)
+    // Explicit config default (fallback for the automatic-change modal)
     if (this.defaultProfileId) {
       if (this.defaultProfileId !== this.currentProfileId) {
         this.emit('profile-switch', this.defaultProfileId, window)
