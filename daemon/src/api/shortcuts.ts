@@ -8,7 +8,7 @@
  *   `shortcut.triggered` (topic `shortcuts`) so web clients apply the
  *   UI-only actions (panels, kiosk).
  *
- * Anti-double-execution rule ("el primero que captura gana"): window of
+ * Anti-double-execution rule ("the first one to capture wins"): window of
  * 800 ms per id; a second trigger with another `executionId` inside the
  * window is rejected with { deduped: true }. The same `executionId`
  * repeated (retry/echo) is also rejected. Web clients additionally ignore
