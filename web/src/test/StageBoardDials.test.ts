@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import StageBoard from '../components/bundeck/StageBoard.vue'
 
@@ -130,6 +132,15 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     // The dials continue (Studio): the Phase 2 board intact.
     expect(noStrip.find('[data-cy="bd-dial-0"]').exists()).toBe(true)
     noStrip.unmount()
+  })
+
+  it('dial CSS: card width follows the key size so the wheel cannot collapse to 0 (item 248)', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/bundeck.css'), 'utf8')
+    const dialRule = css.match(/\.bundeck \.bd-dial \{([^}]+)\}/)?.[1] ?? ''
+    expect(dialRule).toContain('width: var(--bd-ks')
+    const wheelRule = css.match(/\.bundeck \.bd-wheel \{([^}]+)\}/)?.[1] ?? ''
+    expect(wheelRule).toContain('width: 100%')
+    expect(wheelRule).toContain('repeating-linear-gradient')
   })
 
   it('dial seleccionado lleva aria-pressed', () => {
