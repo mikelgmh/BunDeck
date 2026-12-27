@@ -10,7 +10,7 @@ import { renderWaitingPage } from '../src/waiting';
 
 const TOKEN = 'test-relay-token';
 const CODE = 'testcode-abc123'; // 15 chars (>= 12)
-// Publish: SIN code (nuevo diseño post-aprobación).
+// Publish: WITHOUT code (new post-approval design).
 const LAN_PUBLISH = {
   ips: ['192.168.1.10'],
   port: 3002,
@@ -18,7 +18,7 @@ const LAN_PUBLISH = {
   fp: 'fp-test-123',
   dev: 'PC-Test',
 };
-// Bind: CON code (invite fresco, solo post-aprobación).
+// Bind: WITH code (fresh invite, post-approval only).
 const LAN_BIND = {
   code: 'ABCDEFGHIJKLMNOPQRSTUV', // 22 chars base64url
   ips: ['192.168.1.10'],
@@ -141,7 +141,7 @@ describe('bind guarda lan y status la devuelve UNA vez', () => {
       apiPort: 3001,
       fp: 'fp-test-123',
     });
-    // Sin dev en status (contrato fijo).
+    // No dev in status (fixed contract).
     expect('dev' in (s1.lan ?? {})).toBe(false);
     const s2 = state.status(CODE) as { status: string; lan?: unknown; sessionToken?: unknown };
     expect(s2.status).toBe('approved');
@@ -153,8 +153,8 @@ describe('bind guarda lan y status la devuelve UNA vez', () => {
     const { state, socket } = memState();
     state.publish(socket, CODE, Date.now() + 600_000, LAN_PUBLISH);
     expect(state.bind(CODE, TOK, Date.now() + 600_000, null, { code: 'x' })).toBe('bad-lan');
-    expect(state.bind(CODE, TOK, Date.now() + 600_000, null, LAN_PUBLISH)).toBe('bad-lan'); // sin code
-    // Sin lan: ok (compat).
+    expect(state.bind(CODE, TOK, Date.now() + 600_000, null, LAN_PUBLISH)).toBe('bad-lan'); // no code
+    // No lan: ok (compat).
     expect(state.bind(CODE, TOK, Date.now() + 600_000)).toBe('ok');
     const s = state.status(CODE) as { lan?: unknown };
     expect(s.lan).toBeUndefined();
@@ -194,13 +194,13 @@ describe('bind guarda lan y status la devuelve UNA vez', () => {
 });
 
 describe('waiting post-aprobación: sin code pre-aprobación', () => {
-  // Extrae el JSON de hints y el script de probe (el que menciona lan-hints).
+  // Extracts the hints JSON and the probe script (the one mentioning lan-hints).
   function extractProbe(html: string): { lanJson: string; probe: string; main: string } {
     const jsonM = html.match(/<script id="lan-hints" type="application\/json">([\s\S]*?)<\/script>/);
     expect(jsonM).not.toBeNull();
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '');
     const probe = scripts.find((s) => s.includes('lan-hints') || s.includes('bundeck:lanProbe') === false ? s.includes('lan-hints') : false);
-    // El probe es el bloque que menciona lan-hints; el principal es el del poll (STATUS_URL).
+    // The probe is the block mentioning lan-hints; the main one is the poll's (STATUS_URL).
     const probeScript = scripts.find((s) => s.includes('lan-hints')) ?? '';
     const mainScript = scripts.find((s) => s.includes('STATUS_URL')) ?? '';
     expect(probeScript).not.toBe('');
@@ -212,16 +212,16 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     const secret = 'ZZZSECRETCODE12345678';
     const html = renderWaitingPage('abc123', 'es', { ...LAN_PUBLISH, code: secret } as never);
     expect(html).not.toContain(secret);
-    // El JSON inyectado es solo alcanzabilidad.
+    // The injected JSON is reachability only.
     const m = html.match(/<script id="lan-hints" type="application\/json">([\s\S]*?)<\/script>/);
     expect(m).not.toBeNull();
     const parsed = JSON.parse(m![1] ?? '{}');
     expect('code' in parsed).toBe(false);
     expect(parsed.ips).toEqual(['192.168.1.10']);
-    // Sin bloque manual pre-aprobación con invite.
+    // No manual pre-approval block with an invite.
     expect(html).not.toContain('wait-lan-local');
     expect(html).not.toContain('lanRedirect:');
-    // Sin eval/handlers inline; escapa </.
+    // No eval/inline handlers; escapes </.
     expect(html).not.toContain('eval(');
   });
 
@@ -234,7 +234,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     expect(probe).not.toContain('invite=');
     expect(probe).toContain('bundeck:lanProbe');
     expect(probe).toContain('wait-lan-check');
-    // El flujo actual al túnel sigue intacto.
+    // The current tunnel flow is still intact.
     expect(main).toContain('location.replace');
     expect(main).toContain('/t/');
     expect(main).toContain('/s/');
@@ -242,17 +242,17 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
 
   test('bloque manual post-approval con href correcto + auto-redirect solo con probe-ok', () => {
     const html = renderWaitingPage('abc123', 'es', LAN_PUBLISH);
-    // Bloque oculto post-aprobación (se muestra vía JS cuando data.lan existe).
+    // Hidden post-approval block (shown via JS when data.lan exists).
     expect(html).toContain('id="wait-lan-direct"');
     expect(html).toContain('id="wait-lan-direct-link"');
     const { main } = extractProbe(html);
-    // Construye la URL directa post-aprobación con invite+kiosk+fallback.
+    // Builds the direct post-approval URL with invite+kiosk+fallback.
     expect(main).toContain('invite=');
     expect(main).toContain('kiosk=1');
     expect(main).toContain('relayFallback=');
     expect(main).toContain('wait-lan-direct-link');
     expect(main).toContain('bundeck:lanProbe');
-    // Frescura <10min y auto-redirect vía goUrl (mismo go() del túnel).
+    // Freshness <10min and auto-redirect via goUrl (the tunnel's own go()).
     expect(main).toContain('10*60*1000');
     expect(main).toContain('goUrl=lanUrl');
   });
@@ -264,7 +264,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     const en = renderWaitingPage('abc123', 'en', LAN_PUBLISH);
     expect(en).toContain('On the same network: open the direct version');
     expect(en).toContain('Open direct version');
-    // Ya no existen las claves viejas pre-aprobación.
+    // The old pre-approval keys no longer exist.
     expect(es).not.toContain('Abrir versión local');
     expect(en).not.toContain('Open local version');
   });
@@ -298,7 +298,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
         fetchMock,
       };
     }
-    // ok:true con fp coincidente
+    // ok:true with matching fp
     const sbOk = sandbox(async () => ({ ok: true, json: async () => ({ fp: 'fp-test-123' }) }));
     let hiddenFlag = false;
     const docOk = {
@@ -315,7 +315,7 @@ describe('waiting post-aprobación: sin code pre-aprobación', () => {
     expect(rawOk).toBeDefined();
     const pOk = JSON.parse(rawOk as string);
     expect(pOk).toMatchObject({ urlCode: 'abc123', tried: true, ok: true, ip: '192.168.1.10' });
-    // ko: todo falla → ok:false, sin ip
+    // ko: everything fails → ok:false, no ip
     const sbKo = sandbox(async () => ({ ok: false }));
     const fnKo = new Function('document', 'location', 'sessionStorage', 'fetch', probe);
     (fnKo as (...a: unknown[]) => void)(docOk, sbKo.location, sbKo.sessionStorage, sbKo.fetchMock);
@@ -356,7 +356,7 @@ describe('relay ui-publish/ui-bind con lan (WS)', () => {
     const hints = relay.tunnel.getLanHints(CODE);
     expect(hints?.code).toBeUndefined();
     expect(hints?.ips).toEqual(['192.168.1.10']);
-    // Bind legacy con invite.
+    // Legacy bind with invite.
     ws.send(JSON.stringify({ v: 1, kind: 'ui-bind', urlCode: CODE, sessionToken: TOK, exp: Date.now() + 600_000, lan: LAN_BIND }));
     await next((m) => m.kind === 'ui-bound');
     const base = `http://127.0.0.1:${relay.port}`;

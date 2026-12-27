@@ -6,10 +6,10 @@ import { DeviceStore } from '../src/store';
 import { PairingStore } from '../src/pairing';
 import { RelayServer } from '../src/relay';
 
-// Ítem 225 (b1/b6): un SQLITE_FULL en el registro no debe tumbar el proceso.
-// El `register` recibe `registered` igualmente (best-effort como persistSession),
-// el fallo queda observable (log acotado sin secretos + contador en /stats) y
-// las excepciones que escapen de otros handlers las contiene la barrera global.
+// Item 225 (b1/b6): a SQLITE_FULL in registration must not take the process down.
+// `register` still receives `registered` (best-effort like persistSession),
+// the failure stays observable (bounded secret-free log + /stats counter) and
+// exceptions escaping other handlers are contained by the global barrier.
 
 const TOKEN = 'test-relay-token';
 const PUBKEY_SENTINEL = 'PUBKEY-SENTINEL-do-not-log';
@@ -27,7 +27,7 @@ function connect(port: number): Promise<WebSocket> {
       try {
         (ws as any)._buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     ws.addEventListener('open', () => resolve(ws), { once: true });
@@ -92,7 +92,7 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     const store = failingUpsertStore();
     const relay = startRelayWith(store);
 
-    // Captura de logs para verificar redacción (nunca pubKey/token/name).
+    // Log capture to verify redaction (never pubKey/token/name).
     const lines: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -124,7 +124,7 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     const joined = lines.join('\n');
     expect(joined).toContain('store upsert failed');
     expect(joined).toContain('SQLITE_FULL');
-    expect(joined).not.toContain('database or disk is full'); // errLogInfo: solo code+nombre, sin message
+    expect(joined).not.toContain('database or disk is full'); // errLogInfo: code+name only, no message
     expect(joined).toContain('device=dev-fail');
     expect(joined).not.toContain(PUBKEY_SENTINEL);
     expect(joined).not.toContain('NAME-SENTINEL');
@@ -159,7 +159,7 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     const stats = (await (await fetch(`http://127.0.0.1:${relay.port}/stats`)).json()) as any;
     expect(stats.wsHandlerErrors).toBe(1);
 
-    // El proceso sigue vivo y acepta un registro normal en un socket nuevo.
+    // The process lives on and accepts a normal registration on a fresh socket.
     const ws2 = await connect(relay.port);
     listeners.push(() => { try { ws2.close(); } catch { /* noop */ } });
     ws2.send(wire('register', 'dev-ok', { payload: { deviceId: 'dev-ok', pubKey: 'pk-ok' } }));
@@ -167,8 +167,8 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     expect(ack.payload.deviceId).toBe('dev-ok');
   });
 
-  // Ítem 225 (B1): la barrera también envuelve close (handleSocketClose →
-  // tunnel.removeSocket): si lanza, el proceso sigue y otros sockets viven.
+  // Item 225 (B1): the barrier also wraps close (handleSocketClose →
+  // tunnel.removeSocket): if it throws, the process lives on and other sockets live.
   test('close: removeSocket que lanza queda contenido (wsHandlerErrors=1)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'relay-close-'));
     const store = new DeviceStore(dir);
@@ -189,7 +189,7 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     const stats = (await (await fetch(`http://127.0.0.1:${relay.port}/stats`)).json()) as any;
     expect(stats.wsHandlerErrors).toBe(1);
 
-    // El relay sigue vivo: un socket nuevo registra con normalidad.
+    // The relay is still alive: a fresh socket registers normally.
     const ws2 = await connect(relay.port);
     listeners.push(() => { try { ws2.close(); } catch { /* noop */ } });
     ws2.send(wire('register', 'dev-after', { payload: { deviceId: 'dev-after', pubKey: 'pk-after' } }));
@@ -197,8 +197,8 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     expect(ack.payload.deviceId).toBe('dev-after');
   });
 
-  // Ítem 225 (B3c+B4): redacción en upgrade/register/quick-close/barrera y
-  // muestreo de logUpgrade a 1 línea/min/IP.
+  // Item 225 (B3c+B4): redaction on upgrade/register/quick-close/barrier and
+  // logUpgrade sampling at 1 line/min/IP.
   test('redacción en todos los logs nuevos y muestreo de upgrade por IP', async () => {
     const TOKEN_SENTINEL = 'SENTINEL-TOKEN-xyz';
     const MSG_SENTINEL = 'SENTINEL-MSG-12345';
@@ -222,8 +222,8 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     console.log = (...a: any[]) => { lines.push(a.map(String).join(' ')); };
     console.error = (...a: any[]) => { lines.push(a.map(String).join(' ')); };
     try {
-      // Upgrade con token sentinel en la URL y UA reconocible; registro con
-      // pubKey/name sentinel; cierre rápido (quick-close).
+      // Upgrade with a sentinel token in the URL and a recognisable UA; registration with
+      // sentinel pubKey/name; fast close (quick-close).
       const ws = new WebSocket(`ws://127.0.0.1:${relay.port}/?token=${TOKEN_SENTINEL}`, { headers: { 'user-agent': 'BunTestUA/1.0' } } as any);
       listeners.push(() => { try { ws.close(); } catch { /* noop */ } });
       (ws as any)._buf = [] as any[];
@@ -240,13 +240,13 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
       ws.close();
       await new Promise((r) => setTimeout(r, 250));
 
-      // Segundo cliente: la barrera contiene la excepción de pairing.
+      // Second client: the barrier contains the pairing exception.
       const ws2 = await connect(relay.port);
       listeners.push(() => { try { ws2.close(); } catch { /* noop */ } });
       ws2.send(wire('request-pair', 'dev-redact-long-id', { payload: { code: '123456' } }));
       await new Promise((r) => setTimeout(r, 300));
 
-      // B4: 5 upgrades rápidos más desde la misma IP → sin líneas nuevas de upgrade.
+      // B4: 5 more fast upgrades from the same IP → no new upgrade lines.
       const extra: WebSocket[] = [];
       for (let i = 0; i < 5; i++) {
         const s = await connect(relay.port);
@@ -261,19 +261,19 @@ describe('store SQLITE_FULL en register (ítem 225 b1)', () => {
     }
 
     const joined = lines.join('\n');
-    // Presencias esperadas (acotadas).
+    // Expected occurrences (bounded).
     expect(joined).toContain('ua=BunTestUA/1.0');
     expect(joined).toContain('device=dev-reda');
     expect(joined).toContain('code=BOOM');
     expect(joined).toContain('error=Error');
     expect(joined).toContain('quick-close');
-    // Redacción: ningún sentinel completo en ninguna línea nueva.
+    // Redaction: no full sentinel on any new line.
     expect(joined).not.toContain(TOKEN_SENTINEL);
     expect(joined).not.toContain(PUBKEY_SENTINEL);
     expect(joined).not.toContain('NAME-SENTINEL');
     expect(joined).not.toContain(MSG_SENTINEL);
     expect(joined).not.toContain('dev-redact-long-id');
-    // B4: máx. 1 línea de upgrade por IP en la ventana (la del primer cliente).
+    // B4: max. 1 upgrade line per IP in the window (the first client's).
     const upgradeLines = lines.filter((l) => l.includes('[relay] ws upgrade'));
     expect(upgradeLines.length).toBe(1);
   });

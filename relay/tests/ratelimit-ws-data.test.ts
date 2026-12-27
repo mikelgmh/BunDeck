@@ -34,7 +34,7 @@ afterEach(async () => {
   await new Promise((r) => setTimeout(r, 25));
 });
 
-/** Daemon falso mínimo: registra, publica y auto-responde http-req. */
+/** Minimal fake daemon: registers, publishes and auto-replies to http-req. */
 class FakeDaemon {
   ws!: WebSocket;
   buf: any[] = [];
@@ -64,7 +64,7 @@ class FakeDaemon {
           );
         }
       } catch {
-        /* el test decide */
+        /* the test decides */
       }
     });
     await new Promise<void>((resolve, reject) => {
@@ -126,9 +126,9 @@ describe('rate-limit WS diferenciado control/datos', () => {
   test('ráfaga de http-res (20) pasa con el bucket de datos aunque el control sea estrecho', async () => {
     const relay = startRelay({ rateLimitWs: 10, rateLimitWsData: 600 });
     const { base } = await approvedSession(relay);
-    // register+publish+decision+bind = 4 de control (límite 10); los 20
-    // http-res van al bucket de datos (600). Con el limiter único viejo
-    // (10) la ráfaga se habría descartado a partir del 11º mensaje.
+    // register+publish+decision+bind = 4 control messages (limit 10); the 20
+    // http-res go to the data bucket (600). With the old single limiter
+    // (10) the burst would have been dropped from the 11th message onwards.
     for (let i = 0; i < 20; i++) {
       const r = await fetch(`${base}/t/${TOK}/asset-${i}.js`);
       expect(r.status).toBe(200);
@@ -143,7 +143,7 @@ describe('rate-limit WS diferenciado control/datos', () => {
     const d = await new FakeDaemon().connect(relay.port);
     d.send({ v: 1, kind: 'tunnel-register', deviceId: 'daemon-ctrl' });
     await d.next((m) => m.kind === 'tunnel-registered');
-    // register consume 1 de 3; solo 2 pings más pasan.
+    // register consumes 1 of 3; only 2 more pings get through.
     for (let i = 0; i < 5; i++) d.send({ v: 1, kind: 'tunnel-ping', ts: Date.now() });
     const err = await d.next((m) => m.kind === 'error' && m.error === 'rate-limited', 5000);
     expect(err.error).toBe('rate-limited');
@@ -154,18 +154,18 @@ describe('rate-limit WS diferenciado control/datos', () => {
   test('http-res descartado por rate-limit hace fail-fast 429 (no cuelga 30 s)', async () => {
     const relay = startRelay({ rateLimitWsData: 2, httpTimeoutMs: 15_000 });
     const { base } = await approvedSession(relay);
-    // 2 http-res consumen el bucket de datos…
+    // 2 http-res consume the data bucket…
     for (let i = 0; i < 2; i++) {
       const r = await fetch(`${base}/t/${TOK}/ok-${i}`);
       expect(r.status).toBe(200);
       await r.arrayBuffer();
     }
-    // …el 3º se descarta pero resuelve el httpPending con 429 inmediato.
+    // …the 3rd is dropped but resolves the httpPending with an immediate 429.
     const t0 = Date.now();
     const r = await fetch(`${base}/t/${TOK}/colgada`);
     const elapsed = Date.now() - t0;
     expect(r.status).toBe(429);
-    expect(elapsed).toBeLessThan(8000); // muy por debajo del httpTimeoutMs de 15 s
+    expect(elapsed).toBeLessThan(8000); // well below the 15 s httpTimeoutMs
     expect(await r.json()).toEqual({ error: 'rate-limited' });
     const stats = (await (await fetch(`${base}/stats`)).json()) as Record<string, unknown>;
     expect(Number(stats.rateLimitedWsData)).toBeGreaterThanOrEqual(1);

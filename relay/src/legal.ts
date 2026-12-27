@@ -1,6 +1,6 @@
-/** Textos legales del relay (GDPR/ePrivacy): fuente de render para GET /privacy y /terms.
- *  El canónico legible vive en docs/legal/*.md (ES controla); aquí va el HTML
- *  servido inline por el relay para informar en el punto de recogida (art. 13).
+/** Relay legal texts (GDPR/ePrivacy): render source for GET /privacy and /terms.
+ * The readable canonical version lives in docs/legal/*.md (ES is authoritative); here goes the HTML
+ * served inline by the relay to inform at the point of collection (art. 13).
  */
 import { pickLang, type LandingLang } from './landing';
 
@@ -97,7 +97,7 @@ export function renderTermsPage(req: Request): Response {
   });
 }
 
-/** Enlaces legales para footers (landing / waiting / gone pages). */
+/** Legal links for footers (landing / waiting / gone pages). */
 export function legalFooterLinks(lang: LandingLang): string {
   const p = lang === 'en' ? 'Privacy' : 'Privacidad';
   const t = lang === 'en' ? 'Terms' : 'Términos';

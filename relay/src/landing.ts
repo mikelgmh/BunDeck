@@ -1,11 +1,11 @@
-/** Landing pública del relay (GET /). Sin dependencias, CSS/JS inline. */
+/** Public relay landing page (GET /). No dependencies, inline CSS/JS. */
 
 export type LandingLang = 'es' | 'en';
 
 export function pickLang(req: Request): LandingLang {
   const raw = (req.headers.get('accept-language') ?? '').trim().toLowerCase();
   if (!raw) return 'es';
-  // Respeta orden/q: mira el primer tag con q > 0.
+  // Honours order/q: looks at the first tag with q > 0.
   for (const part of raw.split(',')) {
     const [tag, ...params] = part.trim().split(';');
     const t = tag.trim();
@@ -14,14 +14,14 @@ export function pickLang(req: Request): LandingLang {
     if (q && Number(q.slice(2).trim()) === 0) continue;
     if (t === 'en' || t.startsWith('en-')) return 'en';
     if (t === 'es' || t.startsWith('es-')) return 'es';
-    // Cualquier otro idioma: si es la primera preferencia y no es es/en,
-    // cae al default ES solo si no hay un 'en' después con peso.
+    // Any other language: if it is the first preference and is not es/en,
+    // falls back to the ES default only if no weighted 'en' follows.
     if (t && !t.startsWith('*')) return t.startsWith('en') ? 'en' : 'es';
   }
   return 'es';
 }
 
-/** Host público para mostrar la URL: RELAY_DOMAIN gana; si no, el Host del request. */
+/** Public host for showing the URL: RELAY_DOMAIN wins; otherwise the request Host. */
 export function publicHostname(req: Request, domain = ''): string {
   const d = domain.trim().replace(/\/+$/, '');
   if (d) return d.replace(/^wss?:\/\//, '').split('/')[0];
@@ -34,7 +34,7 @@ export function publicHostname(req: Request, domain = ''): string {
   }
 }
 
-/** URL wss:// lista para pegar como RELAY_URL (autodetecta host del request). */
+/** wss:// URL ready to paste as RELAY_URL (auto-detects the request host). */
 export function relayWsUrl(req: Request, domain = ''): string {
   return `wss://${publicHostname(req, domain)}`;
 }
@@ -169,7 +169,7 @@ const STR = {
 export function renderLanding(d: LandingData): string {
   const t = STR[d.lang];
   const ws = esc(d.wsUrl);
-  // Cadenas para el JS del escáner (JSON = comillas seguras; se escapa `</`).
+  // Strings for the scanner JS (JSON = safe quotes; escape `</`).
   const L = JSON.stringify({
     open: t.scanOpen,
     close: t.scanClose,

@@ -1,21 +1,21 @@
 /**
- * E2E del túnel UI con assets reales: reproduce lo que ve el móvil tras
- * aprobar la invitación (`/ui/<code>` → approve → `/t/<token>/`).
+ * E2E of the UI tunnel with real assets: reproduces what the phone sees after
+ * approving the invitation (`/ui/<code>` → approve → `/t/<token>/`).
  *
- * Cadena cubierta: RelayServer real + daemon falso que sirve ficheros con
- * las MISMAS reglas del daemon (`isAllowedTunnelPath`, `getContentType`) +
- * HTML inyectado por el relay (`injectBase`).
+ * Chain covered: real RelayServer + fake daemon serving files with
+ * the SAME rules as the daemon (`isAllowedTunnelPath`, `getContentType`) +
+ * HTML injected by the relay (`injectBase`).
  *
- * Regresión: el HTML de Astro usa `component-url`/`renderer-url` en
- * `<astro-island>` (además de `href`/`src`). Si el relay no los reescribe
- * al prefijo `/t/<token>/`, el móvil pide `/…` en la raíz del relay (401)
- * y la app queda sin JS (y, según el relay desplegado, sin CSS): se ve
- * "bundeck" pero todo sin estilos y sin hidratar.
+ * Regression: Astro HTML uses `component-url`/`renderer-url` on
+ * `<astro-island>` (besides `href`/`src`). If the relay does not rewrite them
+ * to the `/t/<token>/` prefix, the phone requests `/…` at the relay root (401)
+ * and the app is left with no JS (and, depending on the deployed relay, no CSS): it shows
+ * "bundeck" but everything unstyled and unhydrated.
  *
- * Desviación consciente respecto al daemon real: el daemon hace fallback
- * SPA a index.html cuando falta un fichero; aquí un asset ausente es 404
- * a propósito para que el test sea ruidoso (un CSS que devolviera HTML
- * es exactamente el "sin estilos" del bug).
+ * Deliberate deviation from the real daemon: the daemon falls back to SPA
+ * to index.html when a file is missing; here a missing asset is a 404
+ * on purpose so the test is loud (a CSS returning HTML
+ * is exactly the bug's "unstyled" look).
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { DeviceStore } from '../src/store';
 import { PairingStore } from '../src/pairing';
 import { RelayServer } from '../src/relay';
 import { injectBase, setUiPageHandler } from '../src/tunnel';
-// Reglas REALES del daemon (misma allowlist y mismos MIME que en prod).
+// The daemon's REAL rules (same allowlist and same MIMEs as in prod).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import { isAllowedTunnelPath } from '../../daemon/src/remote/tunnel';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,7 +60,7 @@ afterEach(async () => {
   await new Promise((r) => setTimeout(r, 25));
 });
 
-/** Daemon falso que sirve ficheros estáticos con las reglas del daemon real. */
+/** Fake daemon serving static files with the real daemon's rules. */
 class FileDaemon {
   ws!: WebSocket;
   buf: any[] = [];
@@ -80,7 +80,7 @@ class FileDaemon {
       try {
         if (m.kind === 'http-req') void this.onHttp(m);
       } catch {
-        /* el test decide */
+        /* the test decides */
       }
     });
     await new Promise<void>((resolve, reject) => {
@@ -135,7 +135,7 @@ class FileDaemon {
       respond(403, { 'content-type': 'application/json' }, JSON.stringify({ error: 'forbidden' }));
       return;
     }
-    // Como el handler del daemon: pathname sin query, `/` → `/index.html`.
+    // Like the daemon handler: pathname with no query, `/` → `/index.html`.
     const pathname = rawPath.split('?')[0].split('#')[0] || '/';
     const rel = normalize(pathname.replace(/^\/+/, '')).split(sep).join('/');
     if (rel.startsWith('..')) {
@@ -175,9 +175,9 @@ async function approvedSession(base: string, relay: RelayServer, daemon: FileDae
   return String(st.sessionToken);
 }
 
-/** Extrae refs de assets del HTML: attrs simples + entradas de srcset. */
+/** Extracts asset refs from the HTML: simple attrs + srcset entries. */
 function extractAssetRefs(html: string): Array<{ attr: string; url: string }> {
-  // `<base href>` no es un asset cargable: se excluye del fetch.
+  // `<base href>` is not a loadable asset: excluded from the fetch.
   const noBase = html.replace(/<base\b[^>]*>/gi, '');
   const out: Array<{ attr: string; url: string }> = [];
   const attrRe = /(href|src|action|poster|component-url|renderer-url|before-hydration-url)\s*=\s*(["'])(.*?)\2/gi;
@@ -202,7 +202,7 @@ function extractAssetRefs(html: string): Array<{ attr: string; url: string }> {
   });
 }
 
-/** Solo rutas absolutas del mismo origen (las que el relay debe reescribir). */
+/** Same-origin absolute paths only (the ones the relay must rewrite). */
 function absoluteSameOrigin(refs: string[]): string[] {
   return refs.filter((u) => u.startsWith('/') && !u.startsWith('//'));
 }
@@ -269,20 +269,20 @@ describe('túnel UI: la app aprobada carga con estilos y JS (e2e móvil)', () =>
     expect(page.status).toBe(200);
     expect(page.headers.get('content-type') ?? '').toContain('text/html');
     const html = await page.text();
-    // Base inyectada para que las relativas resuelvan bajo el túnel.
+    // Injected base so relatives resolve under the tunnel.
     expect(html).toContain(`<base href="/t/${sessionToken}/">`);
 
-    // NINGUNA ref absoluta del mismo origen puede quedar sin prefijo del
-    // túnel: en el móvil pediría `/…` en la raíz del relay (401) y la app
-    // quedaría sin estilos/JS (el bug reportado).
+    // NO same-origin absolute ref may be left without the tunnel prefix:
+    // on the phone it would request `/…` at the relay root (401) and the app
+    // would be left with no styles/JS (the reported bug).
     const refs = extractAssetRefs(html);
     const absolute = absoluteSameOrigin(refs.map((r) => r.url));
     const unprefixed = absolute.filter((u) => !u.startsWith(`/t/${sessionToken}/`) && !u.startsWith('/ui/'));
     expect(unprefixed).toEqual([]);
 
-    // Cada asset del HTML resuelve por el túnel con su MIME y su cuerpo
-    // (no un 401/404 ni el fallback SPA con HTML). `action` es un endpoint
-    // de formulario, no un asset cargable: solo se exige su reescritura.
+    // Every asset in the HTML resolves through the tunnel with its MIME and its body
+    // (not a 401/404 nor the SPA fallback with HTML). `action` is a form
+    // endpoint, not a loadable asset: only its rewrite is required.
     for (const { attr, url: ref } of refs) {
       if (!ref.startsWith(`/t/${sessionToken}/`) || attr === 'action') continue;
       const res = await fetch(`${base}${ref}`);
@@ -328,7 +328,7 @@ describe('túnel UI: la app aprobada carga con estilos y JS (e2e móvil)', () =>
     ]) {
       expect(out).toContain(want);
     }
-    // Lo que NO debe tocarse.
+    // What must NOT be touched.
     expect(out).toContain('href="/ui/abc"');
     expect(out).toContain('href="https://fonts.googleapis.com/css"');
     expect(out).toContain('src="data:image/png;base64,xx"');
@@ -355,7 +355,7 @@ describe('túnel UI: la app aprobada carga con estilos y JS (e2e móvil)', () =>
 
     const refs = extractAssetRefs(html);
     const absolute = absoluteSameOrigin(refs.map((r) => r.url));
-    // El build real referencia al menos su CSS y sus islands.
+    // The real build references at least its CSS and its islands.
     expect(absolute.length).toBeGreaterThan(0);
     const unprefixed = absolute.filter((u) => !u.startsWith(`/t/${sessionToken}/`) && !u.startsWith('/ui/'));
     expect(`sin reescribir: ${unprefixed.join(', ')}`).toBe('sin reescribir: ');
@@ -371,7 +371,7 @@ describe('túnel UI: la app aprobada carga con estilos y JS (e2e móvil)', () =>
         expect(body).not.toContain('<!doctype html>');
       }
     }
-    // Cordura: el CSS y los JS de islands del HTML existen de verdad.
+    // Sanity: the HTML's CSS and island JS really exist.
     void readdirSync;
   });
 });

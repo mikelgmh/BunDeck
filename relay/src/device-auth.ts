@@ -4,21 +4,21 @@ import { join } from 'node:path';
 import nacl from 'tweetnacl';
 
 /**
- * Auth por dispositivo (tokens auto-aprovisionados).
+ * Per-device auth (self-provisioned tokens).
  *
- * - El daemon pide un token con POST /api/device-claim (auth con
- *   RELAY_PROVISION_TOKEN) enviando {deviceId, pubKey} donde pubKey es la
- *   CLAVE PÚBLICA ed25519 de firma (dedicada, vía tweetnacl sign — NO la
- *   identidad X25519 de box; esa no puede firmar) en base64 de 32 B crudos.
- * - El token es 32 bytes aleatorios en hex (64 chars). En disco solo se
- *   guarda sha256(token) -> {deviceId, pubKeyB64, createdAt, lastSeen,
- *   revoked, replacedAt?}. El token plano NUNCA se persiste ni se loguea.
- * - Varios tokens por deviceId permitidos (cada claim emite uno nuevo).
- * - Rotación: el viejo sigue válido `rotateGraceMs` y luego muere.
- * - `tunnel-register` firmado: el socket ligado a un device token debe
- *   enviar {deviceId, ts, sig} con sig = hex minúsculas de
- *   nacl.sign.detached(UTF-8 `${deviceId}|${ts}`, secretKey), verificado
- *   con nacl.sign.detached.verify y |now-ts| <= 5 min.
+ * - The daemon asks for a token with POST /api/device-claim (auth with
+ *   RELAY_PROVISION_TOKEN) sending {deviceId, pubKey} where pubKey is the
+ *   ed25519 SIGNING PUBLIC KEY (dedicated, via tweetnacl sign — NOT the
+ *   X25519 box identity; that one cannot sign) as base64 of 32 raw bytes.
+ * - The token is 32 random bytes in hex (64 chars). On disk only
+ *   sha256(token) -> {deviceId, pubKeyB64, createdAt, lastSeen,
+ *   revoked, replacedAt?} is stored. The plain token is NEVER persisted or logged.
+ * - Several tokens per deviceId allowed (each claim issues a fresh one).
+ * - Rotation: the old one stays valid for `rotateGraceMs` and then dies.
+ * - Signed `tunnel-register`: the socket bound to a device token must
+ *   send {deviceId, ts, sig} with sig = lowercase hex of
+ *   nacl.sign.detached(UTF-8 `${deviceId}|${ts}`, secretKey), verified
+ *   with nacl.sign.detached.verify and |now-ts| <= 5 min.
  */
 
 export interface DeviceTokenEntry {
@@ -29,9 +29,9 @@ export interface DeviceTokenEntry {
   revoked: boolean;
   replacedAt?: number;
   /**
-   * Solo `rotate()` concede gracia: el token viejo sigue válido
-   * `rotateGraceMs`. Una revocación (`revokeToken`/`revokeDevice`) mata de
-   * inmediato aunque la entrada conserve `replacedAt` como apunte.
+   * Only `rotate()` grants grace: the old token stays valid for
+   * `rotateGraceMs`. A revocation (`revokeToken`/`revokeDevice`) kills it
+   * immediately even if the entry keeps `replacedAt` as a record.
    */
   grace?: boolean;
 }
@@ -39,16 +39,16 @@ export interface DeviceTokenEntry {
 export const DEVICE_TOKEN_BYTES = 32;
 export const DEVICE_TOKEN_RE = /^[0-9a-fA-F]{64}$/;
 export const DEVICE_REGISTER_SKEW_MS = 5 * 60_000;
-/** `verify()` solo reescribe el JSON si ha pasado este intervalo (lastSeen es informativo). */
+/** `verify()` only rewrites the JSON if this interval has elapsed (lastSeen is informational). */
 export const DEVICE_TOKENS_SAVE_THROTTLE_MS = 60_000;
 const SIG_HEX_RE = /^[0-9a-fA-F]{128}$/;
 
-/** sha256 hex de un token (clave del mapa; el token plano jamás se guarda). */
+/** Hex sha256 of a token (map key; the plain token is never stored). */
 export function hashDeviceToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-/** Comparación timing-safe de hashes hex. */
+/** Timing-safe comparison of hex hashes. */
 export function sameTokenHash(a: string, b: string): boolean {
   try {
     const ba = Buffer.from(a, 'utf8');
@@ -64,11 +64,11 @@ export function isValidDeviceTokenFormat(t: unknown): t is string {
 }
 
 /**
- * Verifica la firma de `tunnel-register` con ed25519 (tweetnacl sign).
- * - `sigHex`: hex (minúsculas o mayúsculas) de la firma cruda de 64 B sobre
+ * Verifies the `tunnel-register` signature with ed25519 (tweetnacl sign).
+ * - `sigHex`: hex (lowercase or uppercase) of the raw 64 B signature over
  *   UTF-8 `${deviceId}|${ts}`.
- * - `pubKeyB64`: base64 de la verify-key cruda de 32 B (la guardada en claim).
- * - `ts` debe estar a ±5 min de `now`.
+ * - `pubKeyB64`: base64 of the raw 32 B verify key (the one stored at claim time).
+ * - `ts` must be within ±5 min of `now`.
  */
 export function verifyDeviceRegisterSignature(args: {
   deviceId: string;
@@ -115,7 +115,7 @@ export class DeviceAuthStore {
   private readonly now: () => number;
   readonly rotateGraceMs: number;
   private readonly file: string | null;
-  /** Última escritura completa a disco (throttle de verify). */
+  /** Last full write to disk (verify throttle). */
   private lastSaveAt = 0;
 
   constructor(dataDir: string | null | undefined, opts: DeviceAuthStoreOptions = {}) {
@@ -128,7 +128,7 @@ export class DeviceAuthStore {
     }
   }
 
-  /** Borra `device-tokens.json.tmp.*` huérfanos de crashes a mitad de save(). Best-effort. */
+  /** Deletes orphan `device-tokens.json.tmp.*` files left by crashes mid-save(). Best-effort. */
   private cleanupTmpOrphans(): void {
     if (!this.file) return;
     try {
@@ -140,7 +140,7 @@ export class DeviceAuthStore {
         }
       }
     } catch {
-      /* sin dir legible: load() sigue su curso */
+      /* no readable dir: load() carries on regardless */
     }
   }
 
@@ -170,11 +170,11 @@ export class DeviceAuthStore {
         }
       }
     } catch {
-      /* sin fichero o corrupto: arranca vacío (no tumba el relay) */
+      /* no file or corrupt: starts empty (does not take the relay down) */
     }
   }
 
-  /** ¿La entrada revocada sigue en gracia de rotación? */
+  /** Is the revoked entry still within its rotation grace? */
   private inGrace(e: DeviceTokenEntry, now: number): boolean {
     return (
       e.revoked === true &&
@@ -194,17 +194,17 @@ export class DeviceAuthStore {
       renameSync(tmp, this.file);
       this.lastSaveAt = this.now();
     } catch {
-      /* persistencia best-effort: la memoria sigue mandando */
+      /* best-effort persistence: memory stays in charge */
     }
   }
 
-  /** Persistencia con throttle para caminos calientes (verify en cada upgrade WS). */
+  /** Throttled persistence for hot paths (verify on every WS upgrade). */
   private saveThrottled(): void {
     if (this.file && this.now() - this.lastSaveAt < DEVICE_TOKENS_SAVE_THROTTLE_MS) return;
     this.save();
   }
 
-  /** Emite un token nuevo para {deviceId, pubKeyB64}. Devuelve el token plano (una sola vez). */
+  /** Issues a fresh token for {deviceId, pubKeyB64}. Returns the plain token (only once). */
   issue(deviceId: string, pubKeyB64: string): string {
     const token = randomBytes(DEVICE_TOKEN_BYTES).toString('hex');
     const now = this.now();
@@ -220,8 +220,8 @@ export class DeviceAuthStore {
   }
 
   /**
-   * Valida un token (incluye gracia de rotación) y refresca lastSeen.
-   * Devuelve {deviceId, pubKeyB64, hash} o null. Nunca expone el token.
+   * Validates a token (including rotation grace) and refreshes lastSeen.
+   * Returns {deviceId, pubKeyB64, hash} or null. Never exposes the token.
    */
   verify(token: string): { deviceId: string; pubKeyB64: string; hash: string } | null {
     if (!isValidDeviceTokenFormat(token)) return null;
@@ -242,7 +242,7 @@ export class DeviceAuthStore {
     return { deviceId: e.deviceId, pubKeyB64: e.pubKeyB64, hash };
   }
 
-  /** Entrada por hash (para firmar tunnel-register sin refrescar lastSeen). Null si muerta. */
+  /** Entry by hash (to sign tunnel-register without refreshing lastSeen). Null if dead. */
   getByHash(hash: string): DeviceTokenEntry | null {
     const e = this.entries.get(hash);
     if (!e) return null;
@@ -251,8 +251,8 @@ export class DeviceAuthStore {
   }
 
   /**
-   * Revoca un token de inmediato (sin gracia: la gracia es solo de `rotate`).
-   * Si la entrada estaba en gracia de rotación, la gracia se cancela.
+   * Revokes a token immediately (no grace: grace belongs to `rotate` only).
+   * If the entry was within rotation grace, the grace is cancelled.
    */
   revokeToken(token: string): boolean {
     if (!isValidDeviceTokenFormat(token)) return false;
@@ -265,7 +265,7 @@ export class DeviceAuthStore {
     return true;
   }
 
-  /** Revoca TODOS los tokens de un deviceId, de inmediato y sin gracia. Devuelve nº afectado. */
+  /** Revokes ALL tokens of a deviceId, immediately and with no grace. Returns the affected count. */
   revokeDevice(deviceId: string): number {
     let n = 0;
     const now = this.now();
@@ -282,9 +282,9 @@ export class DeviceAuthStore {
   }
 
   /**
-   * Rota un token válido: revoca el viejo (con gracia `rotateGraceMs`) y emite
-   * uno nuevo para el mismo {deviceId, pubKey}. Rotar un token ya en gracia
-   * no extiende su gracia (conserva el `replacedAt` original).
+   * Rotates a valid token: revokes the old one (with `rotateGraceMs` grace) and issues
+   * a fresh one for the same {deviceId, pubKey}. Rotating a token already in grace
+   * does not extend its grace (keeps the original `replacedAt`).
    */
   rotate(oldToken: string): string | null {
     if (!isValidDeviceTokenFormat(oldToken)) return null;
@@ -311,7 +311,7 @@ export class DeviceAuthStore {
     return token;
   }
 
-  /** Limpieza: borra revocados fuera de gracia (acota el fichero). */
+  /** Cleanup: deletes revoked tokens out of grace (bounds the file size). */
   prune(now = this.now()): number {
     let n = 0;
     for (const [h, e] of [...this.entries]) {

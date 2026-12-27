@@ -24,7 +24,7 @@ describe('crypto E2E (tweetnacl box = X25519 + XSalsa20-Poly1305)', () => {
     const a = generateIdentity();
     const b = generateIdentity();
     const opaque = sealToOpaque('comando:press:3', b.publicKey, a.secretKey);
-    const pt = openFromOpaque(opaque, b.secretKey); // sin pasar pubkey de A
+    const pt = openFromOpaque(opaque, b.secretKey); // without passing A's pubkey
     expect(Buffer.from(pt!).toString('utf8')).toBe('comando:press:3');
   });
 
@@ -35,15 +35,15 @@ describe('crypto E2E (tweetnacl box = X25519 + XSalsa20-Poly1305)', () => {
     const secret = 'TOKEN_SUPER_SECRETO_123';
     const opaque = sealToOpaque(secret, b.publicKey, a.secretKey);
 
-    // El atacante (o el relay) no abre el sobre con su propia clave.
+    // The attacker (or the relay) cannot open the envelope with their own key.
     expect(openFromOpaque(opaque, attacker.secretKey, a.publicKey)).toBeNull();
-    // Ni aunque conozca la pubkey del emisor pero no la secreta del receptor.
+    // Not even if they know the sender's pubkey but not the receiver's secret.
     expect(openFromOpaque(opaque, attacker.secretKey)).toBeNull();
 
-    // El sobre opaco no filtra el plaintext en claro.
+    // The opaque envelope does not leak the plaintext.
     const raw = Buffer.from(opaque, 'base64').toString('utf8');
     expect(raw).not.toContain(secret);
-    // Pero el receptor legítimo sí abre.
+    // But the legitimate receiver does open it.
     expect(Buffer.from(openFromOpaque(opaque, b.secretKey)!).toString('utf8')).toBe(secret);
   });
 
@@ -61,7 +61,7 @@ describe('crypto E2E (tweetnacl box = X25519 + XSalsa20-Poly1305)', () => {
     const b = generateIdentity();
     const env = seal('datos', b.publicKey, a.secretKey);
     const tampered = { ...env, box: encodeOpaque(decodeOpaque(encodeOpaque(env))).slice(0, 0) || env.box };
-    // Corrompe un byte del box.
+    // Corrupts one byte of the box.
     const bytes = Buffer.from(tampered.box, 'base64');
     bytes[0] ^= 0xff;
     tampered.box = bytes.toString('base64');

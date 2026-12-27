@@ -14,9 +14,9 @@ import {
   sealToOpaque,
 } from '../src/crypto';
 
-// NOTA API: el protocolo real usa seal/sealToOpaque (cifra, "encryptTo") y
-// openEnvelope/openFromOpaque (descifra, "decryptFrom"). No existen funciones
-// llamadas encryptTo/decryptFrom en crypto.ts; este fichero fija el uso real.
+// API NOTE: the real protocol uses seal/sealToOpaque (encrypts, "encryptTo") and
+// openEnvelope/openFromOpaque (decrypts, "decryptFrom"). No functions named
+// encryptTo/decryptFrom exist in crypto.ts; this file pins down the real usage.
 
 const TOKEN = 'test-e2e-routing-token';
 const servers: RelayServer[] = [];
@@ -54,7 +54,7 @@ function connect(port: number, token = TOKEN): Promise<WebSocket> {
       try {
         (ws as any)._buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     ws.addEventListener('open', () => resolve(ws), { once: true });
@@ -118,7 +118,7 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
       const got = await delivered;
       expect(got.from).toBe('dev-a');
       expect(got.to).toBe('dev-b');
-      expect(got.payloadEncrypted).toBe(opaque); // intacto, byte-opaco
+      expect(got.payloadEncrypted).toBe(opaque); // intact, byte-opaque
       // decryptFrom == openFromOpaque(opaque, secB)
       const pt = openFromOpaque(got.payloadEncrypted, b.secretKey);
       expect(pt).not.toBeNull();
@@ -137,18 +137,18 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
       const opaque = sealToOpaque(plaintext, b.publicKey, a.secretKey);
       const delivered = nextOf(wsB, (m) => m.type === 'signal');
       const rawWire = JSON.stringify(baseMsg('signal', { to: 'dev-b', payloadEncrypted: opaque }));
-      // El cable hacia el relay tampoco lleva el claro (solo opaco).
+      // The wire to the relay does not carry the plaintext either (opaque only).
       expect(rawWire).not.toContain(plaintext);
       wsA.send(rawWire);
       const got = await delivered;
-      // Intercepta lo reenviado por el servidor: ni el JSON ni el envelope
-      // decodificado contienen el plaintext.
+      // Intercepts what the server forwards: neither the JSON nor the envelope
+      // decoded contain the plaintext.
       expect(JSON.stringify(got)).not.toContain(plaintext);
       const inner = Buffer.from(got.payloadEncrypted, 'base64').toString('utf8');
       expect(inner).not.toContain(plaintext);
       const env = decodeOpaque(got.payloadEncrypted);
       expect(Buffer.from(env.box, 'base64').toString('utf8')).not.toContain(plaintext);
-      // Y B sí lo recupera: el cifrado es E2E real, el relay es opaco.
+      // And B does recover it: the encryption is real E2E, the relay is opaque.
       expect(Buffer.from(openFromOpaque(got.payloadEncrypted, b.secretKey)!).toString('utf8')).toBe(
         plaintext,
       );
@@ -167,10 +167,10 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
       const delivered = nextOf(wsB, (m) => m.type === 'signal');
       wsA.send(JSON.stringify(baseMsg('signal', { to: 'dev-b', payloadEncrypted: opaque })));
       const got = await delivered;
-      // C intenta con su propia secreta (con y sin pubkey explícita del emisor).
+      // C tries with its own secret (with and without the sender's explicit pubkey).
       expect(openFromOpaque(got.payloadEncrypted, c.secretKey, a.publicKey)).toBeNull();
       expect(openFromOpaque(got.payloadEncrypted, c.secretKey)).toBeNull();
-      // B sí puede.
+      // B can.
       expect(
         Buffer.from(openFromOpaque(got.payloadEncrypted, b.secretKey)!).toString('utf8'),
       ).toBe('solo para B');
@@ -185,7 +185,7 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
     const b = generateIdentity();
     const env = seal('datos íntegros', b.publicKey, a.secretKey);
     const bytes = Buffer.from(env.box, 'base64');
-    bytes[0] ^= 0x01; // flip de 1 bit es suficiente para romper el MAC Poly1305
+    bytes[0] ^= 0x01; // a 1-bit flip is enough to break the Poly1305 MAC
     const tampered = { ...env, box: bytes.toString('base64') };
     expect(openEnvelope(tampered, b.secretKey, a.publicKey)).toBeNull();
   });
@@ -289,7 +289,7 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
       wsA.send(JSON.stringify(baseMsg('request-pair', { payload: { code } })));
       const paired = await nextOf(wsA, (m) => m.type === 'paired');
       expect(paired.payload).toMatchObject({ paired: true });
-      // Segundo uso del mismo código -> falla (un solo uso).
+      // Second use of the same code -> fails (single use).
       wsA.send(JSON.stringify(baseMsg('request-pair', { payload: { code } })));
       expect((await nextOf(wsA, (m) => m.type === 'error')).reason).toBe('invalid-code');
     } finally {
@@ -298,7 +298,7 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
   });
 
   test('7b. pairing E2E: code expirado falla por el protocolo real (TTL corto)', async () => {
-    const relay = startRelay(new PairingStore(80)); // TTL 80 ms solo para este test
+    const relay = startRelay(new PairingStore(80)); // 80 ms TTL just for this test
     const base = `http://127.0.0.1:${relay.port}`;
     const res = await fetch(`${base}/pair`, {
       method: 'POST',
@@ -306,7 +306,7 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
     });
     expect(res.status).toBe(200);
     const { code } = (await res.json()) as { code: string };
-    await new Promise((r) => setTimeout(r, 150)); // deja que expire el TTL
+    await new Promise((r) => setTimeout(r, 150)); // lets the TTL expire
 
     const a = generateIdentity();
     const wsA = await connect(relay.port);
@@ -324,15 +324,15 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
     let t = 1_000_000;
     const store = new PairingStore(5 * 60 * 1000, () => t);
     const { code } = store.create();
-    t += 5 * 60 * 1000 + 1; // pasado el TTL de 5 min
+    t += 5 * 60 * 1000 + 1; // past the 5 min TTL
     expect(store.consume(code)).toBeNull();
   });
 
   test('8. replay a nivel relay: el relay REENVÍA el mismo envelope dos veces (sin deduplicar); el anti-replay lo hace el cliente', async () => {
-    // CONTRATO FIJADO: el relay es un router opaco sin memoria de nonces:
-    // validate() solo comprueba forma/tamaño/exp, nunca recuerda nonces.
-    // Reenviar duplicados es el comportamiento esperado; detectar replays
-    // (nonce/counter por emisor) es responsabilidad del CLIENTE receptor.
+    // PINNED CONTRACT: the relay is an opaque router with no nonce memory:
+    // validate() only checks shape/size/exp, it never remembers nonces.
+    // Forwarding duplicates is the expected behaviour; detecting replays
+    // (nonce/counter per sender) is the receiving CLIENT's responsibility.
     const relay = startRelay();
     const { a, b, wsA, wsB } = await pair(relay);
     try {
@@ -345,10 +345,10 @@ describe('e2e-routing: cifrado y enrutado del relay', () => {
       wsA.send(wire);
       const got1 = await first;
       const second = nextOf(wsB, (m) => m.type === 'signal');
-      wsA.send(wire); // mismo envelope, mismo nonce: replay exacto
+      wsA.send(wire); // same envelope, same nonce: exact replay
       const got2 = await second;
       expect(got2.payloadEncrypted).toBe(got1.payloadEncrypted);
-      // Ambos descifran igual: el relay no filtra el duplicado.
+      // Both decrypt the same way: the relay does not filter the duplicate.
       expect(Buffer.from(openFromOpaque(got1.payloadEncrypted, b.secretKey)!).toString('utf8')).toBe(
         plaintext,
       );

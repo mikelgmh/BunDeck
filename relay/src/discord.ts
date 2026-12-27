@@ -1,33 +1,33 @@
 /**
- * Discord OAuth vía relay: callback https + proxy code→token.
+ * Discord OAuth via the relay: https callback + code→token proxy.
  *
- * Discord NO acepta esquemas personalizados (bundeck://…) en la lista de
- * redirects del portal: solo http/https. El patrón válido es el
+ * Discord does NOT accept custom schemes (bundeck://…) in the portal's
+ * redirect list: http/https only. The valid pattern is the
  * "intermediary server redirect":
  *
- * 1. En el portal de Discord se registra la https de este relay
- *    (`GET /api/discord/callback`) como redirect de la app.
- * 2. Tras el "Authorize", Discord redirige al navegador a esa https con
+ * 1. The relay's https (`GET /api/discord/callback`) is registered in the
+ *    Discord portal as the app's redirect.
+ * 2. After "Authorize", Discord redirects the browser to that https with
  *    `?code=…&state=…`.
- * 3. Esta página intenta `POST http://127.0.0.1:<apiPort>/api/v1/plugins/discord/token-capture`
- *    con `{ code }` (el navegador SÍ alcanza loopback aunque la página venga
- *    de https). El daemon canjea el code vía este mismo relay
- *    (`POST /api/discord/rpc-token`), que custodia el client_secret en env.
- * 4. Si el POST al daemon falla (daemon cerrado, puerto distinto…), la
- *    página muestra el code grande con botón de copiar para pegado manual
- *    (token-capture también acepta `{code}`).
+ * 3. This page tries `POST http://127.0.0.1:<apiPort>/api/v1/plugins/discord/token-capture`
+ *    with `{ code }` (the browser DOES reach loopback even when the page
+ *    comes from https). The daemon exchanges the code via this same relay
+ *    (`POST /api/discord/rpc-token`), which holds the client_secret in env.
+ * 4. If the POST to the daemon fails (daemon down, different port…), the
+ *    page shows the big code with a copy button for manual pasting
+ *    (token-capture also accepts `{code}`).
  *
- * El callback NO necesita secreto: solo reenvía el code al daemon local.
- * El canje real (con secret) ocurre únicamente en `POST /api/discord/rpc-token`,
- * que lee `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` del env del relay y
- * JAMÁS los expone al cliente.
+ * The callback needs NO secret: it only forwards the code to the local daemon.
+ * The real exchange (with secret) happens only at `POST /api/discord/rpc-token`,
+ * which reads `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` from the relay env and
+ * NEVER exposes them to the client.
  */
 
 export const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 export const DISCORD_CALLBACK_PATH = '/api/discord/callback';
 export const DISCORD_RPC_TOKEN_PATH = '/api/discord/rpc-token';
 
-/** URL https del callback para registrar en el portal: dominio público o Host del request. */
+/** https URL of the callback to register in the portal: public domain or request Host. */
 export function relayCallbackUrl(req: Request, publicHost = ''): string {
   const d = publicHost.trim().replace(/\/+$/, '');
   const host = d
@@ -91,8 +91,8 @@ function esc(s: string): string {
 }
 
 /**
- * Página mínima del callback. `defaultApiPort` se inyecta desde el servidor
- * (puerto API del daemon, 3001); el query `?api_port=` lo overridea.
+ * Minimal callback page. `defaultApiPort` is injected by the server
+ * (daemon API port, 3001); the `?api_port=` query overrides it.
  */
 export function renderDiscordCallbackPage(opts: { lang?: DiscordCallbackLang; defaultApiPort?: number } = {}): string {
   const lang = opts.lang === 'en' ? 'en' : 'es';
@@ -254,20 +254,20 @@ function proxyCorsHeaders(): Record<string, string> {
   return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 }
 
-/** Preflight CORS para el proxy (el daemon lo llama server-side, pero se deja abierto). */
+/** CORS preflight for the proxy (the daemon calls it server-side, but it is left open). */
 export function discordProxyPreflight(): Response {
   return new Response(null, { status: 204, headers: proxyCorsHeaders() });
 }
 
 /**
- * `POST /api/discord/rpc-token`: custodia del client_secret.
+ * `POST /api/discord/rpc-token`: custodian of the client_secret.
  *
  * - `{ code, redirect_uri }` → `grant_type=authorization_code`.
- * - `{ grant_type: 'refresh_token', refresh_token }` → renovación.
+ * - `{ grant_type: 'refresh_token', refresh_token }` → renewal.
  *
- * Propaga los errores de Discord tal cual (mismo status + `error` /
- * `error_description`) para que el daemon los muestre. El secret NUNCA sale
- * en las respuestas.
+ * Passes Discord's errors through as-is (same status + `error` /
+ * `error_description`) so the daemon can show them. The secret NEVER goes out
+ * in the responses.
  */
 export async function handleDiscordRpcToken(req: Request, env: DiscordProxyEnv): Promise<Response> {
   const headers = { 'Content-Type': 'application/json', ...proxyCorsHeaders() };

@@ -97,7 +97,7 @@ describe('revocación corta relay: tráfico + puente WS', () => {
       d.send({ v: 1, kind: 'http-res', id: m.id, status: 200, headers: { 'content-type': 'text/plain' }, bodyB64: Buffer.from('ok', 'utf8').toString('base64') });
     };
 
-    // Sesión viva: HTTP y WS funcionan.
+    // Live session: HTTP and WS work.
     const ok = await fetch(`${base}/t/${TOK}/hello`);
     expect(ok.status).toBe(200);
     const ws = new WebSocket(`ws://127.0.0.1:${relay.port}/t/${TOK}/ws`);
@@ -110,20 +110,20 @@ describe('revocación corta relay: tráfico + puente WS', () => {
       ws.addEventListener('error', () => reject(new Error('browser connect failed')), { once: true });
     });
 
-    // Revocar.
+    // Revoke.
     d.send({ v: 1, kind: 'ui-unbind', sessionToken: TOK });
     const ack = await d.next((m) => m.kind === 'ui-unbound');
     expect(ack.sessionToken).toBe(TOK);
 
-    // El puente abierto se cierra y el HTTP posterior da 401.
+    // The open bridge is closed and later HTTP gets 401.
     expect(await closed).toBe(1008);
     const gone = await fetch(`${base}/t/${TOK}/hello`);
     expect(gone.status).toBe(401);
     expect(await gone.json()).toEqual({ error: 'invalid-token' });
-    // El daemon recibió el aviso para limpiar su lado del puente.
+    // The daemon received the notice to clean up its side of the bridge.
     const wsClose = await d.next((m) => m.kind === 'ws-close');
     expect(typeof wsClose.id).toBe('string');
-    // Nuevo WS con el token revocado no abre.
+    // A fresh WS with the revoked token does not open.
     const ws2 = new WebSocket(`ws://127.0.0.1:${relay.port}/t/${TOK}/ws`);
     sockets.push(ws2);
     const code2 = await new Promise((resolve) => {
@@ -131,7 +131,7 @@ describe('revocación corta relay: tráfico + puente WS', () => {
       ws2.addEventListener('open', () => resolve(0));
     });
     expect(code2).not.toBe(0);
-    // Poll del código: expired (no vuelve a approved).
+    // Code poll: expired (does not go back to approved).
     const st = await (await fetch(`${base}/ui/${CODE}/status`)).json();
     expect(st.status).toBe('expired');
   });
@@ -140,8 +140,8 @@ describe('revocación corta relay: tráfico + puente WS', () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
     const d = await bindSession(relay.port);
-    // El daemon tarda en responder a propósito.
-    d.httpHandler = (_m) => { /* sin respuesta: queda en vuelo */ };
+    // The daemon is deliberately slow to reply.
+    d.httpHandler = (_m) => { /* no reply: stays in flight */ };
 
     const flight = fetch(`${base}/t/${TOK}/lento`);
     await new Promise((r) => setTimeout(r, 150));

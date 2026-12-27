@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
 /**
- * Smoke checks contra el relay en producción (MODO PRIVADO: con RELAY_TOKEN).
- * Solo 4 peticiones, sin reintentos agresivos. Si no hay red (DNS/fetch
- * falla), cada test hace skip silencioso (early return) en vez de fallar,
- * para no romper `bun test` en local/CI sin internet.
+ * Smoke checks against the production relay (PRIVATE MODE: with RELAY_TOKEN).
+ * Only 4 requests, no aggressive retries. With no network (DNS/fetch
+ * failure), each test silently skips (early return) instead of failing,
+ * so as not to break `bun test` locally/in CI without internet.
  *
- * Tras la rotación del token el relay exige auth: sin token el upgrade WS
- * se rechaza y POST /pair da 401. El modo con token se testea en local
- * en `auth.test.ts`.
+ * After the token rotation the relay requires auth: with no token the WS upgrade
+ * is rejected and POST /pair gives 401. The with-token mode is tested locally
+ * in `auth.test.ts`.
  */
 const PROD = (process.env.RELAY_PROD_URL ?? 'https://relay.bundeck.app').replace(/\/$/, '');
 
@@ -18,7 +18,7 @@ function toWsUrl(httpUrl: string): string {
   return httpUrl;
 }
 
-/** Abre un WS y resuelve 'open' si conecta, 'rejected' si lo cierran/rechazan, 'nored' si no hay red. */
+/** Opens a WS and resolves 'open' if it connects, 'rejected' if closed/rejected, 'nored' if there is no network. */
 function tryOpenWs(url: string, timeoutMs = 8000): Promise<'open' | 'rejected' | 'nored'> {
   return new Promise((resolve) => {
     let done = false;
@@ -54,7 +54,7 @@ describe('relay producción (deploy-check)', () => {
       res = await fetch(`${PROD}/health`, { signal: AbortSignal.timeout(8000) });
     } catch {
       console.warn('[deploy-check] sin red hasta PROD, skip /health');
-      return; // skip sin fallar
+      return; // skip without failing
     }
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
@@ -65,9 +65,9 @@ describe('relay producción (deploy-check)', () => {
     const outcome = await tryOpenWs(`${toWsUrl(PROD)}/`);
     if (outcome === 'nored') {
       console.warn('[deploy-check] sin red hasta PROD, skip WS');
-      return; // skip sin fallar
+      return; // skip without failing
     }
-    // Con RELAY_TOKEN el upgrade sin auth se rechaza.
+    // With RELAY_TOKEN, an unauthenticated upgrade is rejected.
     expect(outcome).toBe('rejected');
   });
 
@@ -77,7 +77,7 @@ describe('relay producción (deploy-check)', () => {
       console.warn('[deploy-check] sin red hasta PROD, skip register');
       return;
     }
-    // Sin upgrade no hay registro posible.
+    // With no upgrade there can be no registration.
     expect(outcome).toBe('rejected');
   });
 
@@ -87,7 +87,7 @@ describe('relay producción (deploy-check)', () => {
       res = await fetch(`${PROD}/pair`, { method: 'POST', signal: AbortSignal.timeout(8000) });
     } catch {
       console.warn('[deploy-check] sin red hasta PROD, skip /pair');
-      return; // skip sin fallar
+      return; // skip without failing
     }
     expect(res.status).toBe(401);
   });

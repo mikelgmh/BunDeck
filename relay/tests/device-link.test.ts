@@ -9,11 +9,11 @@ import { setUiPageHandler } from '../src/tunnel';
 import { renderWaitingPage, waitingLang, wantsJson } from '../src/waiting';
 
 /**
- * Enlazar dispositivo con el relay (modo internet del QR):
- * publish → escanear /ui/<code>?kiosk=1 → aprobar → sesión /t/<token>/.
- * Fija el contrato que rompió el cambio de dominio a relay.bundeck.app:
- * el QR lleva `https://<relay>/ui/<urlCode>?kiosk=1` y el relay debe
- * conocer el código (publicado por el daemon) y servir sala de espera.
+ * Binding a device with the relay (QR internet mode):
+ * publish → scan /ui/<code>?kiosk=1 → approve → /t/<token>/ session.
+ * Pins down the contract broken by the domain change to relay.bundeck.app:
+ * the QR carries `https://<relay>/ui/<urlCode>?kiosk=1` and the relay must
+ * know the code (published by the daemon) and serve the waiting room.
  */
 
 const TOKEN = 'test-device-link-token';
@@ -28,7 +28,7 @@ function startRelay(): RelayServer {
   const relay = new RelayServer({ token: TOKEN, store, pairing: new PairingStore() });
   relay.listen(0, '127.0.0.1');
   servers.push(relay);
-  // Igual que relay/src/index.ts en prod: la sala de espera real.
+  // Same as relay/src/index.ts in prod: the real waiting room.
   setUiPageHandler((urlCode: string, req: Request) => {
     if (wantsJson(req)) return Response.json({ page: 'ui-waiting', urlCode });
     return new Response(renderWaitingPage(urlCode, waitingLang(req)), {
@@ -63,7 +63,7 @@ class FakeDaemon {
       try {
         this.buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     await new Promise<void>((resolve, reject) => {
@@ -101,7 +101,7 @@ class FakeDaemon {
   }
 }
 
-// Código como los que genera el daemon: 12 chars base64url (puede llevar - y _).
+// Code like the daemon's: 12 base64url chars (may carry - and _).
 const CODE = 'PD_KzxK2_igD';
 const TOK = 'cd'.repeat(32); // 64 hex
 
@@ -118,11 +118,11 @@ describe('enlazar dispositivo con el relay (QR modo internet)', () => {
     const base = `http://127.0.0.1:${relay.port}`;
     const d = await registeredDaemon(relay.port);
 
-    // El daemon publica el código del QR.
+    // The daemon publishes the QR code.
     d.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
     await d.next((m) => m.kind === 'ui-published');
 
-    // El móvil escanea y abre https://<relay>/ui/<code>?kiosk=1 (navegador real).
+    // The phone scans and opens https://<relay>/ui/<code>?kiosk=1 (real browser).
     const page = await fetch(`${base}/ui/${CODE}?kiosk=1`, {
       headers: { accept: 'text/html', 'user-agent': 'Mobile/1.0' },
     });
@@ -132,34 +132,34 @@ describe('enlazar dispositivo con el relay (QR modo internet)', () => {
     expect(html).toContain(CODE);
     expect(html).toContain('status');
 
-    // La primera visita dispara UNA solicitud al daemon.
+    // The first visit triggers ONE request to the daemon.
     const req = await d.next((m) => m.kind === 'ui-request');
     expect(req.urlCode).toBe(CODE);
-    // Segunda visita (reintento del móvil): no duplica la solicitud.
+    // Second visit (phone retry): does not duplicate the request.
     const nBefore = d.buf.length;
     await fetch(`${base}/ui/${CODE}?kiosk=1`, { headers: { accept: 'text/html' } });
     await new Promise((r) => setTimeout(r, 200));
     expect(d.buf.filter((m) => m.kind === 'ui-request')).toHaveLength(0);
     expect(d.buf.length).toBe(nBefore);
 
-    // Estado: pendiente hasta aprobar.
+    // Status: pending until approval.
     expect(await (await fetch(`${base}/ui/${CODE}/status`)).json()).toEqual({ status: 'pending' });
 
-    // El dueño aprueba en el panel: decision + bind con token de sesión.
+    // The owner approves in the panel: decision + bind with a session token.
     d.send({ v: 1, kind: 'ui-decision', reqId: req.reqId, allow: true });
     await d.next((m) => m.kind === 'ui-decision-ack');
     d.send({ v: 1, kind: 'ui-bind', urlCode: CODE, sessionToken: TOK, exp: Date.now() + 600_000 });
     await d.next((m) => m.kind === 'ui-bound');
 
-    // El primer poll tras aprobar entrega el token UNA vez…
+    // The first poll after approval delivers the token ONCE…
     expect(await (await fetch(`${base}/ui/${CODE}/status`)).json()).toEqual({
       status: 'approved',
       sessionToken: TOK,
     });
-    // …el segundo ya no (el token no queda expuesto).
+    // …the second no longer does (the token is not left exposed).
     expect(await (await fetch(`${base}/ui/${CODE}/status`)).json()).toEqual({ status: 'approved' });
 
-    // …y un segundo móvil con el mismo QR ya no entra (un solo uso).
+    // …and a second phone with the same QR no longer gets in (single use).
     expect(await (await fetch(`${base}/ui/${CODE}/status`)).json()).toEqual({ status: 'approved' });
   });
 
@@ -168,13 +168,13 @@ describe('enlazar dispositivo con el relay (QR modo internet)', () => {
     const base = `http://127.0.0.1:${relay.port}`;
     const missing = 'ZZZnoexiste12';
 
-    // Llamante API (fetch/JSON): 404 con el motivo.
+    // API caller (fetch/JSON): 404 with the reason.
     const api = await fetch(`${base}/ui/${missing}`, { headers: { accept: 'application/json' } });
     expect(api.status).toBe(404);
     expect(await api.json()).toEqual({ error: 'unknown-code' });
 
-    // Navegador real (el móvil escaneando un QR viejo/revocado): 404 HTML
-    // explicando "enlace caducado o inválido", NUNCA JSON crudo.
+    // Real browser (phone scanning an old/revoked QR): 404 HTML
+    // explaining "Enlace caducado o inválido", NEVER raw JSON.
     const nav = await fetch(`${base}/ui/${missing}?kiosk=1`, {
       headers: { accept: 'text/html', 'user-agent': 'Mobile/1.0' },
     });
@@ -184,7 +184,7 @@ describe('enlazar dispositivo con el relay (QR modo internet)', () => {
     expect(html).not.toContain('unknown-code');
     expect(html).toContain('aducad');
 
-    // El poll de la sala de espera lo lee como expired.
+    // The waiting-room poll reads it as expired.
     expect(await (await fetch(`${base}/ui/${missing}/status`)).json()).toEqual({ status: 'expired' });
   });
 
@@ -194,7 +194,7 @@ describe('enlazar dispositivo con el relay (QR modo internet)', () => {
     const d = await registeredDaemon(relay.port);
     d.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
     await d.next((m) => m.kind === 'ui-published');
-    // El dueño regenera el QR (o revoca): el anterior muere.
+    // The owner regenerates the QR (or revokes it): the old one dies.
     d.send({ v: 1, kind: 'ui-unpublish', urlCode: CODE });
     await d.next((m) => m.kind === 'ui-unpublished');
 

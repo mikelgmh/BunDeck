@@ -31,29 +31,29 @@ const SCHEMA = `
 export type TunnelStorageMode = 'persistent' | 'fallback-tmp' | 'memory';
 
 /**
- * Persistencia mínima (convención daemon/src/db.ts: bun:sqlite,
- * columnas JSON/TEXT, upsert explícito). Solo identidad pública:
- * id + pubKey + name + lastSeen. JAMÁS claves privadas.
+ * Minimal persistence (daemon/src/db.ts convention: bun:sqlite,
+ * JSON/TEXT columns, explicit upsert). Public identity only:
+ * id + pubKey + name + lastSeen. NEVER private keys.
  *
- * DECISIÓN DE PERSISTENCIA (documentada aquí porque es el punto que
- * decide si un redespliegue mata las sesiones):
- * - Carga: 1 writer (el propio relay), tráfico modesto (devices +
- *   sesiones tunnel con upsert/prune esporádicos, sin lecturas calientes).
- * - SQLite en volumen persistente (/data) BASTA y es lo correcto: cero
- *   dependencias, backup = copiar relay.db, ACID local, sin concurrencia
- *   multi-réplica (el relay es single-instance tras el proxy).
- * - Postgres/Mongo solo si algún día hay multi-réplica real con writers
- *   concurrentes o >10k sesiones/s: hoy sería sobrediseño (operación,
- *   latencia de red y secretos extra a cambio de nada).
- * - Lo que SÍ es crítico: que DATA_DIR apunte a almacenamiento persistente.
- *   Con base efímera (tmpdir/:memory:) cada redespliegue pierde devices y
- *   sesiones aunque el código de restore/rebind sea correcto.
+ * PERSISTENCE DECISION (documented here because this is the point that
+ * decides whether a redeploy kills the sessions):
+ * - Load: 1 writer (the relay itself), modest traffic (devices +
+ *   tunnel sessions with sporadic upsert/prune, no hot reads).
+ * - SQLite on a persistent volume (/data) IS ENOUGH and is the right call: zero
+ *   dependencies, backup = copy relay.db, local ACID, no
+ *   multi-replica concurrency (the relay is single-instance behind the proxy).
+ * - Postgres/Mongo only if one day there is real multi-replica use with writers
+ *   concurrent or >10k sessions/s: today that would be overengineering (extra
+ *   operations, network latency and secrets in exchange for nothing).
+ * - What IS critical: DATA_DIR must point at persistent storage.
+ *   With an ephemeral base (tmpdir/:memory:) each redeploy loses devices and
+ *   sessions even if the restore/rebind code is correct.
  */
 export class DeviceStore {
   private db: Database;
-  /** Dónde vive realmente la BD (puede diferir de dataDir si hubo fallback). */
+  /** Where the DB actually lives (may differ from dataDir if there was a fallback). */
   readonly storageDir: string;
-  /** `persistent` = DATA_DIR escribible; otros = EFÍMERO (ver alerta en arranque). */
+  /** `persistent` = writable DATA_DIR; anything else = EPHEMERAL (see startup alert). */
   readonly storageMode: TunnelStorageMode;
 
   constructor(dataDir: string, filename = 'relay.db') {
@@ -68,7 +68,7 @@ export class DeviceStore {
         this.db.exec('ALTER TABLE tunnel_sessions ADD COLUMN secret_hash TEXT');
       }
     } catch {
-      /* best-effort: memoria sigue mandando */
+      /* best-effort: memory stays in charge */
     }
   }
 
@@ -100,9 +100,9 @@ export class DeviceStore {
   }
 
   /**
-   * Purga GDPR (minimización): borra dispositivos sin actividad desde hace
-   * `maxIdleMs` (def 90 días). Se llama desde el `prune()` periódico del
-   * relay. Devuelve filas borradas. Nunca lanza.
+   * GDPR purge (minimisation): deletes devices idle since
+   * `maxIdleMs` (default 90 days). Called from the relay's periodic `prune()`.
+   * Returns rows deleted. Never throws.
    */
   pruneIdleDevices(maxIdleMs = 90 * 24 * 60 * 60 * 1000): number {
     try {
@@ -114,10 +114,10 @@ export class DeviceStore {
     }
   }
 
-  // ---- Sesiones del túnel UI (supervivencia a reinicios del relay) ----
-  // Solo lo necesario para rehidratar `TunnelState.sessions`: token,
-  // deviceId, exp, urlCode y TURN (JSON). Para `/s/*` además `secret_hash`
-  // (sha256 del secreto; el secreto plano nunca se persiste).
+  // ---- UI tunnel sessions (survival across relay restarts) ----
+  // Only what is needed to rehydrate `TunnelState.sessions`: token,
+  // deviceId, exp, urlCode and TURN (JSON). For `/s/*` also `secret_hash`
+  // (sha256 of the secret; the plain secret is never persisted).
 
   saveTunnelSession(row: { token: string; deviceId: string; exp: number; urlCode: string; turnJson: string | null; secretHash?: string | null }): void {
     let hasSecretCol = true;
@@ -169,7 +169,7 @@ export class DeviceStore {
   }
 
   pruneTunnelSessions(now: number): number {
-    // `exp = 0` = sesión perenne: nunca se poda por caducidad.
+    // `exp = 0` = a perennial session: never pruned for expiry.
     const r = this.db.prepare('DELETE FROM tunnel_sessions WHERE exp != 0 AND exp <= ?').run(now);
     return Number(r?.changes ?? 0);
   }
@@ -180,17 +180,17 @@ export class DeviceStore {
 }
 
 /**
- * Abre la SQLite en dataDir; si el volumen no es escribible por el usuario
- * del contenedor (p.ej. /data montado como root con USER bun), cae a un
- * directorio temporal escribible en vez de tumbar el relay. El registro de
- * dispositivos es mínimo y se re-puebla con cada `register`, así que la
- * degradación es preferible al crash-loop. Nunca lanza.
+ * Opens the SQLite DB in dataDir; if the container user cannot write the volume
+ * (e.g. /data mounted as root with USER bun), it falls back to a
+ * writable temp directory instead of taking the relay down. The device
+ * registry is minimal and is repopulated with every `register`, so the
+ * degradation beats a crash-loop. Never throws.
  *
- * El fallback es EFÍMERO por diseño (tmpdir/:memory: no sobreviven al
- * redespliegue): quien arranca DEBE gritarlo (ver index.ts) y el operador
- * DEBE montar un volumen persistente en DATA_DIR (ver README "Despliegue
- * a prueba de pérdida"). El modo se expone en `storageMode`/`storageDir`
- * para logs, /health y tests.
+ * The fallback is EPHEMERAL by design (tmpdir/:memory: do not survive a
+ * redeploy): whoever boots it MUST shout it (see index.ts) and the operator
+ * MUST mount a persistent volume at DATA_DIR (see README "Despliegue
+ * a prueba de pérdida"). The mode is exposed via `storageMode`/`storageDir`
+ * for logs, /health and tests.
  */
 export function openDatabaseWithFallback(
   dataDir: string,
@@ -217,7 +217,7 @@ export function openDatabaseWithFallback(
     );
     return { db: fallback, dir: fallbackDir, mode: 'fallback-tmp' };
   }
-  // Último recurso: SQLite en memoria (sin persistencia entre reinicios).
+  // Last resort: in-memory SQLite (no persistence across restarts).
   console.error(
     '[relay][FATAL almacenamiento] sin directorio escribible, usando SQLite EN MEMORIA (efímera). ' +
       'Todo se perderá al reiniciar. Monta un volumen persistente en DATA_DIR.',

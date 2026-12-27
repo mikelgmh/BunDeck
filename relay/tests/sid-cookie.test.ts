@@ -132,30 +132,30 @@ describe('split-token /s/<sid>/ + cookie', () => {
     };
     const { sid, ticket } = await approveSid(d, base);
 
-    // Sin cookie: 401 (no revela nada).
+    // No cookie: 401 (reveals nothing).
     const denied = await fetch(`${base}/s/${sid}/api/v1/ping`);
     expect(denied.status).toBe(401);
 
-    // Claim con ticket: fija cookie HttpOnly con Path=/s/<sid>/.
+    // Ticket claim: sets the HttpOnly cookie with Path=/s/<sid>/.
     const claim = await fetch(`${base}/s/${sid}/claim?ticket=${ticket}`, { redirect: 'manual' });
     expect(claim.status).toBe(200);
     const setCookie = claim.headers.get('set-cookie') ?? '';
     expect(setCookie).toContain('bundeck_s=');
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain(`Path=/s/${sid}/`);
-    // exp numérico (bind a +600 s): Max-Age ≈ exp-now.
+    // Numeric exp (bind at +600 s): Max-Age ≈ exp-now.
     const maxAge = Number(/Max-Age=(\d+)/.exec(setCookie)?.[1] ?? NaN);
     expect(maxAge).toBeGreaterThan(590);
     expect(maxAge).toBeLessThanOrEqual(600);
     expect(setCookie).not.toContain(ticket);
     const cookie = setCookie.split(';')[0];
 
-    // Con cookie: proxy OK y la URL nunca contiene el secreto.
+    // With cookie: proxy OK and the URL never contains the secret.
     const ok = await fetch(`${base}/s/${sid}/api/v1/ping`, { headers: { cookie } });
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe('ok:/api/v1/ping');
 
-    // La cookie no se reenvía al daemon.
+    // The cookie is not forwarded to the daemon.
     let seenCookie: string | undefined;
     d.httpHandler = (m) => {
       seenCookie = (m.headers as Record<string, string>)?.cookie ?? (m.headers as Record<string, string>)?.Cookie;
@@ -178,16 +178,16 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0];
     expect(cookie).toContain('bundeck_s=');
 
-    // Reuso del mismo ticket: 401.
+    // Reuse of the same ticket: 401.
     const replay = await fetch(`${base}/s/${sid}/claim?ticket=${ticket}`);
     expect(replay.status).toBe(401);
 
-    // Ticket válido pero sid distinto: 401.
+    // Valid ticket but wrong sid: 401.
     const otherSid = 'ff'.repeat(16);
     const cross = await fetch(`${base}/s/${otherSid}/claim?ticket=${ticket}`);
     expect(cross.status).toBe(401);
 
-    // Cookie de otra sid no autoriza.
+    // Another sid's cookie does not authorise.
     const bad = await fetch(`${base}/s/${otherSid}/api/v1/p`, { headers: { cookie } });
     expect(bad.status).toBe(401);
   });
@@ -231,13 +231,13 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const setCookie = claim.headers.get('set-cookie') ?? '';
     const cookie = setCookie.split(';')[0];
     expect(cookie).toContain('bundeck_s=');
-    // La cookie del claim valida a nivel de estado (misma función que usa el upgrade WS).
+    // The claim cookie validates at state level (same function the WS upgrade uses).
     const secretFromCookie = decodeURIComponent(cookie.split('=').slice(1).join('='));
     expect(relay.tunnel.validateSid(SID, secretFromCookie)).toBe(true);
     expect(relay.tunnel.validateSid(SID, '00'.repeat(32))).toBe(false);
     expect(relay.tunnel.validateSid('ff'.repeat(16), secretFromCookie)).toBe(false);
 
-    // Sin cookie: el upgrade WS se rechaza (401 en vez de 101).
+    // No cookie: the WS upgrade is rejected (401 instead of 101).
     let failed = false;
     try {
       const bad = new WebSocket(`ws://127.0.0.1:${relay.port}/s/${SID}/ws`);
@@ -249,9 +249,9 @@ describe('split-token /s/<sid>/ + cookie', () => {
       });
     } catch { failed = true; }
     expect(failed).toBe(true);
-    // Nota: el cliente WS de Bun en tests no permite fijar `Cookie` a mano,
-    // pero el navegador real sí la envía sola en el handshake (mismo origen).
-    // El gate es el mismo `validateSid` ya probado arriba + el proxy HTTP con cookie.
+    // Note: Bun's WS client in tests cannot set `Cookie` by hand,
+    // but a real browser does send it on its own in the handshake (same origin).
+    // The gate is the same `validateSid` already tested above + the HTTP proxy with cookie.
   });
 
   test('unbind por sid revoca cookie y claim futuros', async () => {
@@ -304,8 +304,8 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const cookie = (claim.headers.get('set-cookie') ?? '').split(';')[0];
     expect(cookie).toContain('bundeck_s=');
 
-    // Puente /s/ con cookie válida: el upgrade abre y el relay NO lo cierra
-    // (antes: onTunnelBridgeOpen solo miraba sesiones legacy y cerraba con 4401 'expired').
+    // /s/ bridge with a valid cookie: the upgrade opens and the relay does NOT close it
+    // (before: onTunnelBridgeOpen only looked at legacy sessions and closed with 4401 'expired').
     const ws = new WebSocket(`ws://127.0.0.1:${relay.port}/s/${sid}/ws`, { headers: { cookie } } as any);
     sockets.push(ws);
     await new Promise<void>((resolve, reject) => {
@@ -313,14 +313,14 @@ describe('split-token /s/<sid>/ + cookie', () => {
       ws.addEventListener('error', () => reject(new Error('ws /s/ open failed')), { once: true });
       setTimeout(() => reject(new Error('ws /s/ open timeout')), 3000);
     });
-    // El daemon recibe el ws-open del puente.
+    // The daemon receives the bridge's ws-open.
     const opened = await d.next((m) => m.kind === 'ws-open');
     expect(typeof opened.id).toBe('string');
-    // Sigue abierto tras el handshake.
+    // Still open after the handshake.
     await new Promise((r) => setTimeout(r, 500));
     expect(ws.readyState).toBe(WebSocket.OPEN);
 
-    // Sid desconocido: el upgrade se rechaza (ni siquiera abre).
+    // Unknown sid: the upgrade is rejected (does not even open).
     let rejected = false;
     try {
       const bad = new WebSocket(`ws://127.0.0.1:${relay.port}/s/${'ff'.repeat(16)}/ws`, { headers: { cookie } } as any);
@@ -335,9 +335,9 @@ describe('split-token /s/<sid>/ + cookie', () => {
     expect(rejected).toBe(true);
   });
 
-  // Ítem 225 (b3+b4): sesión perenne exp=0 → cookie persistente (Max-Age
-  // 400d) y la sesión sobrevive a la caída del daemon (502, nunca 401)
-  // hasta revocación explícita (401 al instante).
+  // Item 225 (b3+b4): perennial exp=0 session → persistent cookie (Max-Age
+  // 400d) and the session survives the daemon going down (502, never 401)
+  // until explicit revocation (instant 401).
   test('exp=0: Max-Age perenne; caída del daemon = 502; reconexión+resync = 200; revocación = 401', async () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
@@ -366,29 +366,29 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const cookie = setCookie.split(';')[0];
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
 
-    // Cae el daemon: sesión conservada → 502 daemon-offline (no 401).
+    // Daemon goes down: session kept → 502 daemon-offline (not 401).
     d.ws.close();
     await new Promise((r) => setTimeout(r, 250));
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(502);
 
-    // Reconecta el daemon y re-anuncia (resync): la cookie vuelve a valer.
+    // Daemon reconnects and re-announces (resync): the cookie is valid again.
     const d2 = await registeredDaemon(relay.port, 'daemon-1');
     echo(d2);
     d2.send({ v: 1, kind: 'ui-rebind', sid: SID, secret: SECRET, exp: 0 });
     await d2.next((m) => m.kind === 'ui-rebound');
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
 
-    // Revocación: mata la sesión al instante (cookie incluida).
+    // Revocation: kills the session instantly (cookie included).
     d2.send({ v: 1, kind: 'ui-unbind', sid: SID, sessionToken: SID });
     await d2.next((m) => m.kind === 'ui-unbound');
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(401);
   });
 
-  // Ítem 225 (M1): revocar el dispositivo mata sus sesiones túnel al
-  // instante (401, fila fuera de SQLite), a diferencia de la caída normal
-  // del socket (502, cubierto arriba).
+  // Item 225 (M1): revoking the device kills its tunnel sessions
+  // instantly (401, row out of SQLite), unlike a normal drop
+  // of the socket (502, covered above).
   test('device-revoke: la cookie pasa a 401 y la fila sale de listTunnelSessions', async () => {
-    // Como en producción (index.ts): relay con persistencia de sesiones.
+    // As in production (index.ts): relay with session persistence.
     const dir = mkdtempSync(join(tmpdir(), 'relay-m1-'));
     const store = new DeviceStore(dir);
     stores.push(store);
@@ -427,9 +427,9 @@ describe('split-token /s/<sid>/ + cookie', () => {
     expect(store.listTunnelSessions().some((r) => r.token === sid)).toBe(false);
   });
 
-  // Ítem 225 (B2): secuencia real de onopen del daemon (tunnel-register →
-  // ui-publish → ui-rebind). El publish intermedio tumba la sesión (401
-  // documentado) y el rebind con secret la recrea (200 final).
+  // Item 225 (B2): the daemon's real onopen sequence (tunnel-register →
+  // ui-publish → ui-rebind). The intermediate publish sinks the session (401
+  // documented) and the rebind with secret recreates it (final 200).
   test('onopen real publish→rebind: 401 intermedio documentado y 200 final', async () => {
     const relay = startRelay();
     const base = `http://127.0.0.1:${relay.port}`;
@@ -453,17 +453,17 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const cookie = (claim.headers.get('set-cookie') ?? '').split(';')[0];
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(200);
 
-    // Cae el daemon: sesión conservada → 502 (b4).
+    // Daemon goes down: session kept → 502 (b4).
     d.ws.close();
     await new Promise((r) => setTimeout(r, 250));
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(502);
 
-    // Reconexión con la secuencia exacta del daemon: register, publish, rebind.
+    // Reconnect with the daemon's exact sequence: register, publish, rebind.
     const d2 = await registeredDaemon(relay.port, 'daemon-1');
     echo(d2);
     d2.send({ v: 1, kind: 'ui-publish', urlCode: CODE, exp: Date.now() + 600_000 });
     await d2.next((m) => m.kind === 'ui-published');
-    // dropCode del publish tumba la sesión: 401 intermedio (documentado).
+    // The publish's dropCode sinks the session: intermediate 401 (documented).
     expect((await fetch(`${base}/s/${SID}/p`, { headers: { cookie } })).status).toBe(401);
     d2.send({ v: 1, kind: 'ui-rebind', sid: SID, secret: SECRET, exp: 0 });
     await d2.next((m) => m.kind === 'ui-rebound');
@@ -476,14 +476,14 @@ describe('split-token /s/<sid>/ + cookie', () => {
     const d = await registeredDaemon(relay.port);
     await approveSid(d, base);
     const srv = relay as any;
-    // Sid vigente: no se cierra y el puente queda registrado.
+    // Live sid: not closed and the bridge stays registered.
     let closed: { code: number; reason: string } | null = null;
     srv.onTunnelBridgeOpen({ close: (c: number, r: string) => { closed = { code: c, reason: r }; } }, { id: 'ws-sid-1', token: SID, deviceId: 'daemon-1' });
     expect(closed).toBeNull();
     expect(srv.tunnel.getBridge('ws-sid-1')).toBeDefined();
-    // Sid desconocido: 4401 'invalid token' definitivo (gracia desactivada
-    // en tests; en producción con gracia activa sería 1013 reintentable).
-    // No cuelga ni registra el puente.
+    // Unknown sid: definitive 4401 'invalid token' (grace disabled
+    // in tests; in production with grace active it would be a retryable 1013).
+    // Does not hang and does not register the bridge.
     closed = null;
     srv.onTunnelBridgeOpen({ close: (c: number, r: string) => { closed = { code: c, reason: r }; } }, { id: 'ws-sid-2', token: 'ff'.repeat(16), deviceId: 'daemon-1' });
     expect(closed).toEqual({ code: 4401, reason: 'invalid token' });

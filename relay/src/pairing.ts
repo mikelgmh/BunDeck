@@ -10,10 +10,10 @@ export interface PairingCode {
 }
 
 /**
- * Códigos de emparejamiento de un solo uso, TTL 5 min, solo en memoria.
- * El servidor NUNCA guarda claves privadas: solo el código efímero.
- * (Persistencia opcional en SQLite: no necesaria para el MVP; los códigos
- *  mueren con el proceso por diseño.)
+ * Single-use pairing codes, 5 min TTL, in memory only.
+ * The server NEVER stores private keys: only the ephemeral code.
+ * (Optional SQLite persistence: not needed for the MVP; codes
+ *  die with the process by design.)
  */
 export class PairingStore {
   private codes = new Map<string, PairingCode>();
@@ -23,7 +23,7 @@ export class PairingStore {
     private now: () => number = Date.now,
   ) {}
 
-  /** Genera un código de 6 dígitos (crypto-seguro) de un solo uso. */
+  /** Generates a 6-digit, single-use code (crypto-secure). */
   create(): PairingCode {
     let code: string;
     do {
@@ -36,8 +36,8 @@ export class PairingStore {
   }
 
   /**
-   * Consume un código: lo elimina SIEMPRE (un solo uso) y devuelve la
-   * entrada solo si existe y no ha expirado. Null en caso contrario.
+   * Consumes a code: ALWAYS deletes it (single use) and returns the
+   * entry only if it exists and has not expired. Null otherwise.
    */
   consume(code: string): PairingCode | null {
     const entry = this.codes.get(String(code).trim());
@@ -47,7 +47,7 @@ export class PairingStore {
     return entry;
   }
 
-  /** Limpieza periódica de expirados (best-effort). */
+  /** Periodic cleanup of expired codes (best-effort). */
   prune(): number {
     const t = this.now();
     let n = 0;

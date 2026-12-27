@@ -16,7 +16,7 @@ function startRelay(): RelayServer {
   const store = new DeviceStore(dir);
   stores.push(store);
   const relay = new RelayServer({ token: TOKEN, store, pairing: new PairingStore() });
-  relay.listen(0, '127.0.0.1'); // puerto efímero
+  relay.listen(0, '127.0.0.1'); // ephemeral port
   servers.push(relay);
   return relay;
 }
@@ -38,14 +38,14 @@ const msg = (type: string, extra: Record<string, unknown> = {}) => ({
 function connect(port: number, token = TOKEN): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
-    // Buffer permanente desde la creación: ningún mensaje se pierde
-    // aunque llegue antes de enganchar el wait (evita races con 'connected').
+    // Permanent buffer from creation: no message is lost
+    // even if it arrives before the wait is hooked up (avoids races with 'connected').
     (ws as any)._buf = [] as any[];
     ws.addEventListener('message', (e) => {
       try {
         (ws as any)._buf.push(JSON.parse(String((e as MessageEvent).data)));
       } catch {
-        /* ignora no-JSON */
+        /* ignores non-JSON */
       }
     });
     ws.addEventListener('open', () => resolve(ws), { once: true });
@@ -91,7 +91,7 @@ describe('relay integration', () => {
     const wsA = await connect(relay.port);
     const wsB = await connect(relay.port);
     try {
-      // Consume el 'connected' inicial en ambos.
+      // Consumes the initial 'connected' on both.
       await Promise.all([
         nextOf(wsA, (m) => m.type === 'connected'),
         nextOf(wsB, (m) => m.type === 'connected'),
@@ -108,7 +108,7 @@ describe('relay integration', () => {
       const got = await delivered;
       expect(got.from).toBe('dev-a');
       expect(got.to).toBe('dev-b');
-      expect(got.payloadEncrypted).toBe(opaque); // el relay no tocó el cifrado
+      expect(got.payloadEncrypted).toBe(opaque); // the relay did not touch the encryption
       expect(Buffer.from(openFromOpaque(got.payloadEncrypted, b.secretKey)!).toString('utf8')).toBe(secret);
     } finally {
       wsA.close();
@@ -145,7 +145,7 @@ describe('relay integration', () => {
     expect(code).toMatch(/^\d{6}$/);
     expect(expiresIn).toBeLessThanOrEqual(300);
 
-    // Sin token no se puede generar.
+    // With no token it cannot be generated.
     const denied = await fetch(`${base}/pair`, { method: 'POST' });
     expect(denied.status).toBe(401);
 
@@ -157,7 +157,7 @@ describe('relay integration', () => {
       wsA.send(JSON.stringify(msg('request-pair', { payload: { code } })));
       const paired = await nextOf(wsA, (m) => m.type === 'paired');
       expect(paired.payload).toMatchObject({ paired: true });
-      // Reutilizar el mismo código falla.
+      // Reusing the same code fails.
       wsA.send(JSON.stringify(msg('request-pair', { payload: { code } })));
       const errm = await nextOf(wsA, (m) => m.type === 'error');
       expect(errm.reason).toBe('invalid-code');
@@ -174,7 +174,7 @@ describe('relay integration', () => {
       await nextOf(wsA, (m) => m.type === 'connected');
       await register(wsA, 'dev-a', a.publicKey);
 
-      // exp hace 10 min (> skew 5 min) -> expired.
+      // exp 10 min ago (> 5 min skew) -> expired.
       wsA.send(JSON.stringify({ ...msg('ping'), exp: Date.now() - 10 * 60_000 }));
       expect((await nextOf(wsA, (m) => m.type === 'error')).reason).toBe('expired');
 
@@ -203,8 +203,8 @@ describe('relay integration', () => {
       expect(stats.online).toBe(1);
       expect(stats.devices).toBe(1);
       const raw = JSON.stringify(stats);
-      expect(raw).not.toContain('dev-a'); // sin ids
-      expect(raw).not.toContain(a.publicKey); // sin pubkeys
+      expect(raw).not.toContain('dev-a'); // no ids
+      expect(raw).not.toContain(a.publicKey); // no pubkeys
     } finally {
       wsA.close();
     }

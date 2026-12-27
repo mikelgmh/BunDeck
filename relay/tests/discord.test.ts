@@ -68,7 +68,7 @@ describe('relay discord callback: diagnóstico de auto-entrega', () => {
     const html = renderDiscordCallbackPage({ lang: 'es' });
     expect(html).toContain('/api/v1/plugins/discord/token-capture');
     expect(html).toContain('/api/plugins/discord/token-capture');
-    // Cadena completa de intentos (ya no `lastErr` con solo el último).
+    // Full chain of attempts (no longer `lastErr` with only the last one).
     expect(html).toContain('attempts');
     expect(html).toContain("attempts.join(' | ')");
     expect(html).not.toContain('lastErr');
@@ -92,18 +92,18 @@ describe('relay discord callback: rpc tras token-capture (token ok + RPC aparte)
   test('distingue conectado de cerrado y expone re-sonda sin code', () => {
     const es = renderDiscordCallbackPage({ lang: 'es' });
     const en = renderDiscordCallbackPage({ lang: 'en' });
-    // Mensajes por valor de rpc.
+    // Messages by rpc value.
     expect(es).toContain('Discord quedó conectado');
     expect(es).toContain('Token guardado, pero Discord no responde');
     expect(es).toContain('No hace falta autorizar de nuevo');
     expect(en).toContain('Token saved, but Discord is not responding');
-    // Reintento sin consumir code nuevo: sonda de solo-lectura.
+    // Retry without consuming a fresh code: read-only probe.
     expect(es).toContain('/api/v1/plugins/discord/rpc-probe');
     expect(es).toContain('/api/v1/plugins/discord/key');
     expect(es).toContain('rpcOf');
-    // Aviso ámbar diferenciado del ✓ y del error de entrega.
+    // Amber notice, distinct from the ✓ and from the delivery error.
     expect(es).toContain('.warn');
-    // El ok sin campo rpc (daemon viejo) se conserva: deliver() cae a ok().
+    // The ok with no rpc field (old daemon) is kept: deliver() falls back to ok().
     expect(es).toContain('ok(); return');
   });
 
@@ -136,7 +136,7 @@ describe('relay discord proxy (POST /api/discord/rpc-token)', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0].url).toBe('https://discord.com/api/oauth2/token');
     expect(seen[0].body).toContain('client_secret=sec-1');
-    // El secret sale HACIA discord.com, pero NUNCA vuelve al cliente.
+    // The secret goes OUT to discord.com, but NEVER back to the client.
     expect(JSON.stringify(data)).not.toContain('sec-1');
   });
 
