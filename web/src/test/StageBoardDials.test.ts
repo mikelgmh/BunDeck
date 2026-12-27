@@ -141,6 +141,25 @@ describe('StageBoard diales (item 232): placa extendida solo con encoders', () =
     const wheelRule = css.match(/\.bundeck \.bd-wheel \{([^}]+)\}/)?.[1] ?? ''
     expect(wheelRule).toContain('width: 100%')
     expect(wheelRule).toContain('repeating-linear-gradient')
+    // Item 249: column count is model-driven, never auto-fit (which
+    // collapsed to 10px tracks in the shrink-to-fit container and
+    // stacked the cards on top of each other with 4 encoders).
+    const rowRule = css.match(/\.bundeck \.bd-dials-row \{([^}]+)\}/)?.[1] ?? ''
+    expect(rowRule).toContain('repeat(var(--bd-enc')
+    expect(rowRule).not.toContain('auto-fit')
+  })
+
+  it('dials row carries the encoder count as --bd-enc (1 row x N columns)', () => {
+    for (const n of [4, 2]) {
+      const wrapper = mount(StageBoard, {
+        props: { ...baseProps, layoutMode: 'classic', encoderCount: n, hasTouchStrip: false },
+      })
+      const row = wrapper.find('.bd-dials-row')
+      expect(row.exists()).toBe(true)
+      expect((row.element as HTMLElement).style.getPropertyValue('--bd-enc')).toBe(String(n))
+      expect(wrapper.findAll('.bd-dial')).toHaveLength(n)
+      wrapper.unmount()
+    }
   })
 
   it('dial seleccionado lleva aria-pressed', () => {
