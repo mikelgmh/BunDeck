@@ -170,30 +170,30 @@ import {
 } from '@mdi/js'
 
 /**
- * Iconos Material Design Icons (Pictogrammers, Apache-2.0) para la pestaña
- * «Material» del selector de iconos. El valor guardado es `mdi:<kebab>`
- * (p. ej. `mdi:home-assistant`), que resuelven tanto la web (este módulo +
- * useDynamicIcon) como el Stream Deck físico
+ * Material Design Icons (Pictogrammers, Apache-2.0) for the selector's
+ * «Material» tab. The stored value is `mdi:<kebab>`
+ * (e.g. `mdi:home-assistant`), resolved both by the web (this module +
+ * useDynamicIcon) and by the physical Stream Deck
  * (daemon/src/hw-driver/streamdeck-driver.ts).
  *
- * Subset curado para StreamDeck (~170 de los ~7500 de MDI): domótica,
- * multimedia, red y acciones genéricas. Se importan estáticos (paths) para
- * render instantáneo con títulos en español; el RESTO del catálogo MDI se
- * carga bajo demanda con `ensureFullMdiCatalog()` (chunk diferido, no entra
- * en el arranque) y vale igual en la web y en el Stream Deck físico
- * (el daemon resuelve cualquier `mdi:<kebab>` contra `@mdi/js`).
+ * Curated subset for StreamDeck (~170 of MDI's ~7500): home automation,
+ * multimedia, network and generic actions. Imported statically (paths) for
+ * instant rendering with Spanish titles; the REST of the MDI catalog loads
+ * on demand with `ensureFullMdiCatalog()` (deferred chunk, absent from
+ * startup) and works the same on the web and the physical Stream Deck
+ * (the daemon resolves any `mdi:<kebab>` against `@mdi/js`).
  *
- * MDI no trae marcas (las retiró hace años), así que no pisa a la pestaña
- * «Marcas» (Simple Icons): es el complemento de Lucide para glifos
- * rellenos de domótica/técnicos.
+ * MDI carries no brands (removed years ago), so it does not step on the
+ * «Marcas» tab (Simple Icons): it is Lucide's complement for filled
+ * home-automation/technical glyphs.
  */
 
 export interface MdiIconMark {
-  /** Valor guardado en `button.data.icon` (`mdi:<kebab>`). */
+  /** Stored value in `button.data.icon` (`mdi:<kebab>`). */
   name: string
-  /** Nombre legible para buscar en el diálogo. */
+  /** Readable name to search in the dialog. */
   title: string
-  /** Ruta SVG (glifo relleno 24×24). */
+  /** SVG path (24x24 filled glyph). */
   path: string
 }
 
@@ -354,23 +354,23 @@ const MARKS: MdiIconMark[] = [
   { name: 'mdi:broadcast', title: 'Retransmitir', path: mdiBroadcast },
 ].sort((a, b) => a.title.localeCompare(b.title, 'es'))
 
-/** Catálogo ordenado para la pestaña «Material» del diálogo. */
+/** Ordered catalog for the dialog's «Material» tab. */
 export const MDI_ICON_LIST: MdiIconMark[] = MARKS
 
 const byName = new Map<string, MdiIconMark>(MARKS.map((m) => [m.name, m]))
 const compCache = new Map<string, Component>()
 
-/* ---------- Catálogo completo (~7500) bajo demanda ---------- */
+/* ---------- Full catalog (~7500) on demand ---------- */
 
-/** Nombres→ruta del chunk diferido (curados + resto). */
+/** Names->path of the deferred chunk (curated + rest). */
 const fullByName = new Map<string, string>()
-/** Lista completa ordenada (null hasta que carga). */
+/** Full ordered list (null until loaded). */
 const fullCatalog = ref<MdiIconMark[] | null>(null)
-/** true cuando el chunk diferido ya está disponible. */
+/** true when the deferred chunk is already available. */
 const fullReady = ref(false)
 let fullPromise: Promise<MdiIconMark[]> | null = null
 
-/** `mdiLedStrip` → `led-strip` (inverso del daemon). */
+/** `mdiLedStrip` -> `led-strip` (daemon inverse). */
 function kebabOfMdiExport(key: string): string | null {
   if (!/^mdi[A-Za-z0-9]/.test(key)) return null
   return key
@@ -386,9 +386,9 @@ const prettifyKebab = (kebab: string): string =>
     .join(' ')
 
 /**
- * Carga el catálogo MDI completo (chunk diferido de `@mdi/js`, fuera del
- * arranque). Los curados conservan su título en español; el resto usa el
- * nombre legible. Reintentable si la primera carga falla.
+ * Loads the full MDI catalog (deferred `@mdi/js` chunk, outside
+ * startup). Curated ones keep their Spanish title; the rest uses the
+ * readable name. Retryable if the first load fails.
  */
 export function ensureFullMdiCatalog(): Promise<MdiIconMark[]> {
   if (fullCatalog.value) return Promise.resolve(fullCatalog.value)
@@ -420,14 +420,14 @@ export function ensureFullMdiCatalog(): Promise<MdiIconMark[]> {
   return fullPromise
 }
 
-/** Precarga en segundo plano tras el arranque (cacheada por el navegador). */
+/** Background preload after startup (browser-cached). */
 if (typeof window !== 'undefined') {
   const idle = (window as any).requestIdleCallback as ((cb: () => void) => void) | undefined
   if (typeof idle === 'function') idle(() => void ensureFullMdiCatalog())
   else setTimeout(() => void ensureFullMdiCatalog(), 2000)
 }
 
-/** `true` si el nombre es un icono MDI del catálogo (curado o ya cargado). */
+/** `true` if the name is an MDI catalog icon (curated or already loaded). */
 export function isMdiIconName(name: unknown): name is string {
   return (
     typeof name === 'string' &&
@@ -467,8 +467,8 @@ function cachedStatic(mark: MdiIconMark): Component {
 }
 
 /**
- * Componente que se autocorrige: si el glifo aún no está (chunk diferido en
- * camino), pinta un svg vacío y re-renderiza con el glifo al llegar.
+ * Self-correcting component: if the glyph is not there yet (deferred chunk on
+ * its way), it paints an empty svg and re-renders with the glyph on arrival.
  */
 function pendingIcon(name: string): Component {
   const key = `pending:${name}`
@@ -479,7 +479,7 @@ function pendingIcon(name: string): Component {
       props: { size: { type: [Number, String], default: 24 } },
       setup(props) {
         return () => {
-          // Suscripción reactiva: al cargar el chunk se re-renderiza.
+          // Reactive subscription: on chunk load it re-renders.
           const ready = fullReady.value
           void ready
           const path = fullByName.get(name)
@@ -493,13 +493,13 @@ function pendingIcon(name: string): Component {
 }
 
 /**
- * Componente Vue del glifo (tintado con `currentColor`, como Lucide vía
- * `textColor`). Acepta `size` como los iconos Lucide; el resto de attrs
- * (`stroke-width`, `aria-hidden`…) caen al `<svg>` y no molestan.
+ * Vue glyph component (tinted with `currentColor`, like Lucide via
+ * `textColor`). Accepts `size` like Lucide icons; the rest of the attrs
+ * (`stroke-width`, `aria-hidden`...) fall to the `<svg>` and do not bother.
  *
- * Resuelve el catálogo curado al instante y CUALQUIER otro icono MDI:
- * si el chunk diferido aún no llegó, devuelve un componente que pinta
- * el glifo en cuanto carga (y de paso dispara la carga).
+ * Resolves the curated catalog instantly and ANY other MDI icon:
+ * if the deferred chunk has not arrived, it returns a component painting
+ * the glyph as soon as it loads (and triggers the load in passing).
  */
 export function mdiIcon(name: unknown): Component | null {
   if (typeof name !== 'string' || !/^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) return null
@@ -524,7 +524,7 @@ export function mdiIcon(name: unknown): Component | null {
   return pendingIcon(name)
 }
 
-/** Lista completa para el diálogo (curada hasta que carga el chunk). */
+/** Full list for the dialog (curated until the chunk loads). */
 export function useFullMdiCatalog() {
   return { fullCatalog, fullReady, ensureFullMdiCatalog }
 }

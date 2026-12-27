@@ -1,6 +1,6 @@
 <template>
   <section class="soundboard" :aria-label="label || copy.title" data-cy="soundboard">
-    <!-- play exige `file`: sin él se pide configurar en vez de fallar. -->
+    <!-- play requires `file`: without it, ask to configure instead of failing. -->
     <NeedsConfig v-if="!isConfigured" :action-type="props.action.type" :position="position" />
     <div class="sb-main">
     <header class="sound-head">
@@ -13,7 +13,7 @@
       </button>
     </header>
 
-    <!-- XS: sonido actual rotando + reproducir/detener (2 botones). -->
+    <!-- XS: current sound rotating + play/stop (2 buttons). -->
     <div v-if="sounds.length" class="xs-hero" data-cy="soundboard-xs-hero" aria-live="polite">
       <Marquee :text="currentSoundName" />
       <div class="sound-actions xs-actions">
@@ -75,7 +75,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface) para NeedsConfig. */
+  /** Key position (forwarded by ControlSurface) for NeedsConfig. */
   position?: number | null
 }
 const props = withDefaults(defineProps<Props>(), { label: '', readonly: false, position: null })
@@ -124,7 +124,7 @@ const copy = computed(() => currentLocale.value.toLowerCase().startsWith('es') ?
   loadFailed: 'Soundboard could not be loaded.',
 })
 const params = computed(() => props.action.parameters ?? {})
-/** `play` exige `file`: sin él la tecla pide configuración. */
+/** `play` requires `file`: without it the key asks for configuration. */
 const isConfigured = computed(() => typeof params.value.file === 'string' && params.value.file.trim().length > 0)
 const carouselMs = computed(() => resolveCarouselMs(params.value))
 const sounds = ref<Array<{ name: string; size?: number }>>([])
@@ -135,7 +135,7 @@ const busyStop = ref(false)
 const listing = ref(false)
 const error = ref('')
 
-/** Carrusel XS: rota el sonido actual cuando hay varios. */
+/** XS carousel: rotates the current sound when there are several. */
 const { index: carouselIndex, goTo } = useAutoCarousel(
   computed(() => sounds.value.length),
   { intervalMs: carouselMs },
@@ -220,8 +220,8 @@ onMounted(() => { void loadSounds() })
   border-radius: 12px;
   background: color-mix(in srgb, #111 76%, transparent);
 }
-/* El layout vive en el hijo: la raíz es el contenedor y no puede
-   auto-aplicarse sus propias container queries. */
+/* The layout lives in the child: the root is the container and cannot
+   auto-apply its own container queries. */
 .sb-main {
   flex: 1;
   min-width: 0;
@@ -253,7 +253,7 @@ onMounted(() => { void loadSounds() })
   touch-action: manipulation;
 }
 .icon-button, .stop-button { width: 36px; min-width: 36px; padding: 0; }
-/* Héroe XS: oculto fuera de XS. */
+/* XS hero: hidden outside XS. */
 .xs-hero { display: none; min-width: 0; flex-direction: column; gap: 6px; font-size: clamp(12px, 9cqi, 15px); font-weight: 600; text-align: center; }
 .xs-actions { display: flex; gap: 6px; }
 .xs-actions .play-button { flex: 1; min-height: 44px; color: #17140f; border-color: #dda95c; background: #dda95c; }
@@ -295,7 +295,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .sr-only, .sr-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* XS (<200px): héroe + 2 iconos; sin select, volumen, refresh ni textos. */
+/* XS (<200px): hero + 2 icons; no select, volume, refresh or texts. */
 @container soundboard (max-width: 199px) {
   .sb-main { gap: 6px; justify-content: center; }
   .sound-head strong { font-size: clamp(11px, 9cqi, 13px); }
@@ -306,12 +306,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .empty-icon { display: inline; font-size: 16px; }
   .empty-short { display: inline; font-size: 10px; }
 }
-/* XS y baja (≤150px): cabe en 1×1 recortando cromo. */
+/* XS and low (<=150px): fits 1x1 by trimming chrome. */
 @container soundboard (max-width: 199px) and (max-height: 150px) {
   .sound-head .eyebrow { display: none; }
   .sb-main { gap: 4px; }
 }
-/* M (200–339px): select + acciones; refresh solo con holgura. */
+/* M (200-339px): select + actions; refresh only with room. */
 @container soundboard (min-width: 200px) {
   .xs-hero, .empty-icon, .empty-short { display: none; }
   .m-refresh { display: none; }
@@ -319,7 +319,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @container soundboard (min-width: 260px) {
   .m-refresh { display: inline-flex; }
 }
-/* Ancha: cabecera + select + acciones en fila. */
+/* Wide: header + select + actions in a row. */
 @container soundboard (min-aspect-ratio: 13/10) {  .sb-main { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 1.5fr) auto; grid-template-rows: auto auto 1fr auto; align-items: center; gap: 7px 12px; }
   .sound-head { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
   .sound-select-label { grid-column: 2; grid-row: 1; }
@@ -328,15 +328,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .volume-line { grid-column: 1 / -1; grid-row: 3; }
   .empty-note, .sound-count, .widget-error { grid-column: 1 / -1; grid-row: 4; }
 }
-/* Alta: columna compacta. */
+/* Tall: compact column. */
 @container soundboard (max-aspect-ratio: 77/100) {
   .sb-main { gap: 6px; }
   .sound-actions button { min-height: 32px; }
 }
 
-/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤150px): una sola fila
-   (cabecera compacta + select + reproducir/detener); sin volumen,
-   refresh, contador ni textos de error. Nada a medias. */
+/* Wide low strips (3x1, 4x1...: >=200px and <=150px): a single row
+   (compact header + select + play/stop); no volume,
+   refresh, counter or error texts. Nothing half-done. */
 @container soundboard (min-width: 200px) and (max-height: 150px) {
   .sb-main { flex-direction: row; align-items: center; gap: 8px; }
   .sound-head { flex: 0 1 auto; min-width: 0; }
@@ -353,8 +353,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .xs-hero { display: none; }
 }
 
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin cabecera; nombre (marquee) + reproducir/detener a 40px. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no header; name (marquee) + play/stop at 40px. */
 @container soundboard (max-width: 199px) and (max-height: 150px) {
   .sb-main { gap: 4px; padding: 6px; justify-content: center; }
   .sound-head { display: none; }

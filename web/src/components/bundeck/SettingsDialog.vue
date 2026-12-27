@@ -17,7 +17,7 @@
     </nav>
 
     <div class="bd-dbody" ref="bodyEl">
-      <!-- Resultados de búsqueda: filtra el menú y salta al ajuste concreto -->
+      <!-- Search results: filters the menu and jumps to the exact setting -->
       <template v-if="isSearching">
         <div class="bd-sec-head is-open">
           <div class="bd-sec-head__txt">
@@ -110,7 +110,7 @@
         </div>
       </template>
 
-      <!-- Dispositivos: hardware conectado y pantallas por dispositivo -->
+      <!-- Devices: connected hardware and per-device screens -->
       <template v-else-if="section === 'devices'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -147,22 +147,22 @@
           </div>
         </div>
 
-        <!-- Dispositivos: lista unificada (Stream Decks + keypads + detectados).
-             Los ajustes por dispositivo viven en DeviceSettingsDialog (rueda
-             de cada fila vinculada); la adopción solo vía wizard. -->
+        <!-- Devices: unified list (Stream Decks + keypads + detected).
+             Per-device settings live in DeviceSettingsDialog (gear
+             of each linked row); adoption only via the wizard. -->
         <KeypadsPane
           ref="keypadsPane"
           :api-base="apiBase()"
           @notify="(msg) => emit('notify', msg)"
         />
 
-        <!-- Simulador Virtual Deck dev (item 234): solo visible con
-             BUNDECK_VIRTUAL_DECK=1 en el daemon (el propio panel se
-             oculta si la feature está apagada). -->
+        <!-- Virtual Deck dev simulator (item 234): only visible with
+             BUNDECK_VIRTUAL_DECK=1 on the daemon (the panel hides itself
+             if the feature is off). -->
         <VirtualDeckDevPane :api-base="apiBase()" />
       </template>
 
-      <!-- Perfiles (cableado a datos reales) -->
+      <!-- Profiles (wired to real data) -->
       <template v-else-if="section === 'profiles'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -304,7 +304,7 @@
         </div>
       </template>
 
-      <!-- Exportación de la configuración -->
+      <!-- Configuration export -->
       <template v-else-if="section === 'backup'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -387,7 +387,7 @@
         />
       </template>
 
-      <!-- Apariencia (funcional) -->
+      <!-- Appearance (functional) -->
       <template v-else-if="section === 'appearance'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -490,7 +490,7 @@
         </div>
       </template>
 
-      <!-- Variables (globales: condiciones y textos {{}}) -->
+      <!-- Variables (global: conditions and {{}} texts) -->
       <template v-else-if="section === 'vars'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -686,7 +686,7 @@
         />
       </template>
 
-      <!-- Webhooks (solo LAN) -->
+      <!-- Webhooks (LAN only) -->
       <template v-else-if="section === 'webhooks'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -730,7 +730,7 @@
         />
       </template>
 
-      <!-- Acceso remoto E2E (el título vive en RemotePane: barra de herramientas) -->
+      <!-- Remote E2E access (the title lives in RemotePane: toolbar) -->
       <template v-else-if="section === 'remote'">
         <div class="bd-sec-head bd-sec-head--tool" :class="{ 'is-open': searchOpen || !!query }">
           <span class="bd-sp"></span>
@@ -766,7 +766,7 @@
         <RemotePane />
       </template>
 
-      <!-- Atajos (capturables, con listener global in-app) -->
+      <!-- Shortcuts (capturable, with in-app global listener) -->
       <template v-else-if="section === 'shortcuts'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -839,7 +839,7 @@
         </div>
       </template>
 
-      <!-- Avanzado -->
+      <!-- Advanced -->
       <template v-else-if="section === 'advanced'">
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -882,7 +882,7 @@
         />
       </template>
 
-      <!-- Registros: estado de servicios + logs del daemon (el título vive en DiagnosticsPane: barra de herramientas) -->
+      <!-- Logs: service state + daemon logs (the title lives in DiagnosticsPane: toolbar) -->
       <template v-else-if="section === 'logs'">
         <div class="bd-sec-head bd-sec-head--tool" :class="{ 'is-open': searchOpen || !!query }">
           <span class="bd-sp"></span>
@@ -923,7 +923,7 @@
         />
       </template>
 
-      <!-- Acerca de -->
+      <!-- About -->
       <template v-else>
         <div class="bd-sec-head" :class="{ 'is-open': searchOpen || !!query }">
           <div class="bd-sec-head__txt">
@@ -962,10 +962,10 @@
           <div><b>{{ t('bd.aboutTitle') }}</b><p>{{ t('bd.aboutText') }}</p></div>
           <div class="bd-ctl"><span class="bd-mono" data-cy="bd-version">{{ versionLine }}</span></div>
         </div>
-        <!-- Diagnóstico anti "1.33 instalada muestra 1.30": en uso (lo que
-          responde el daemon en :3001) vs instalada (active.json del launcher)
-          vs pendiente de aplicar. Si en uso ≠ instalada hay un zombie o un
-          exe sin reemplazar: se ve a simple vista. -->
+        <!-- Anti-mismatch diagnostic "1.33 installed shows 1.30": in use (what
+          the daemon answers on :3001) vs installed (launcher active.json)
+          vs pending to apply. If running != installed there is a zombie or an
+          exe not replaced: visible at a glance. -->
         <div class="bd-srow" data-setting="about-versions">
           <div><b>{{ t('bd.aboutVersionsTitle') }}</b><p>{{ t('bd.aboutVersionsHint') }}</p></div>
           <div class="bd-ctl">
@@ -1027,8 +1027,8 @@ import {
 import PluginsPane, { type PluginsTab } from './PluginsPane.vue'
 import FactoryResetSection from './FactoryResetSection.vue'
 import BackupHistory from './BackupHistory.vue'
-// Paneles secundarios: chunks diferidos. PluginsPane queda estático porque
-// show('plugins') necesita setTab de forma síncrona tras nextTick.
+// Secondary panels: deferred chunks. PluginsPane stays static because
+// show('plugins') needs setTab synchronously after nextTick.
 const McpPane = defineAsyncComponent(() => import('./McpPane.vue'))
 const WebhooksPane = defineAsyncComponent(() => import('./WebhooksPane.vue'))
 const RemotePane = defineAsyncComponent(() => import('./RemotePane.vue'))
@@ -1071,7 +1071,7 @@ interface Props {
   currentLocale: string
   showUpdates: boolean
   profiles: ProfileData[]
-  /** Perfil activo (para perfil siguiente/anterior por atajo). */
+  /** Active profile (for next/previous profile by shortcut). */
   activeProfileId?: string | null
   plugins?: any[]
   detailed?: any[]
@@ -1117,7 +1117,7 @@ interface Emits {
   (e: 'dismiss-install-progress'): void
   (e: 'open-welcome'): void
   (e: 'update-status-changed'): void
-  /** Reenvío: ajustes de un plugin (el shell abre el diálogo enfocado). */
+  /** Forwarding: plugin settings (the shell opens the focused dialog). */
   (e: 'open-plugin-settings', pluginId: string): void
 }
 
@@ -1147,10 +1147,10 @@ const navItems = computed(() => [
   { id: 'about' as const, label: t('bd.secAbout'), icon: Info }
 ])
 
-// Buscador: la lupa vive a la derecha de cada cabecera sticky de sección.
-// Al pulsarla, la parte superior se expande con animación mostrando la fila
-// del input; autofocus al expandir. Escape lo repliega y limpia; X limpia
-// primero y, si ya está vacío, repliega.
+// Search: the magnifier lives at the right of each sticky section header.
+// When pressed, the top expands with animation showing the input row
+// of the input; autofocus on expand. Escape folds it back and clears; X clears
+// first and, if already empty, folds back.
 const query = ref('')
 const searchOpen = ref(false)
 const searchInput = ref<HTMLInputElement | null>(null)
@@ -1163,8 +1163,8 @@ const closeSearch = () => {
   searchOpen.value = false
 }
 const onSearchEscape = (e: KeyboardEvent) => {
-  // Primer Esc: solo repliega la búsqueda (sin cerrar el diálogo). Si ya
-  // está replegada y vacía, burbujea al <dialog> y Esc cierra (cancel nativo).
+  // First Esc: only folds the search (without closing the dialog). If already
+  // folded and empty, it bubbles to the <dialog> and Esc closes (native cancel).
   if (query.value || searchOpen.value) {
     e.stopPropagation()
     closeSearch()
@@ -1194,16 +1194,16 @@ const searchIndex = computed<SearchEntry[]>(() => {
     sectionLabel: navItems.value.find((n) => n.id === sec)?.label ?? sec,
   })
   const entries: SearchEntry[] = [
-    // Secciones (para que "apariencia", "copias", "atajos"… lleven a su página)
+    // Sections (so "appearance", "copies", "shortcuts"... lead to their page)
     ...navItems.value.map((n) => L(n.id, `sec-${n.id}`, n.label)),
     // General
     L('general', 'autostart', t('bd.startWithSystem'), t('bd.startWithSystemHint')),
     L('general', 'start-minimized', t('bd.startMinimized'), t('bd.startMinimizedHint')),
     L('general', 'autoswitch', t('bd.autoSwitch'), t('bd.autoSwitchHint')),
-    // Dispositivos: la sección es la lista unificada (KeypadsPane); los
-    // ajustes finos (brillo, dim, idle, háptica…) viven en el diálogo por
-    // dispositivo (rueda de cada fila). Se conservan las entradas para no
-    // romper el buscador: al navegar, caen al inicio de la sección.
+    // Devices: the section is the unified list (KeypadsPane); the
+    // fine settings (brightness, dim, idle, haptics...) live in the per-device
+    // dialog (gear of each row). Entries are kept so as not to
+    // break the searcher: on navigation, they land at the section start.
     L('devices', 'device', t('bd.streamdeckDevice'), t('bd.streamdeckDeviceHint')),
     L('devices', 'hwbrightness', t('bd.hwBrightness'), t('bd.hwBrightnessHint')),
     L('devices', 'dim', t('bd.dimAfterMin'), t('bd.dimAfterMinHint')),
@@ -1215,12 +1215,12 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('devices', 'keypads', t('keypad.title'), t('keypad.intro')),
     L('devices', 'keypad-wizard', t('keypad.wizardTitle'), t('keypad.wizardSub', { name: '' })),
     L('devices', 'keypad-capture', t('keypad.captureMode'), t('keypad.captureHint')),
-    // Copias
+    // Copies
     L('backup', 'backup-export', t('bd.backupExportTitle'), t('bd.backupExportSub')),
     L('backup', 'backup-streamdeck', t('bd.sdImportTitle'), t('bd.sdFromBackup')),
-    // Perfiles
+    // Profiles
     L('profiles', 'streamdeck-import', t('bd.sdImportTitle'), t('bd.sdImportHint')),
-    // Apariencia (incluye el idioma movido desde General)
+    // Appearance (includes the language moved from General)
     L('appearance', 'language', t('bd.language'), t('bd.interfaceLang')),
     L('appearance', 'palette', t('bd.palette'), t('bd.paletteHint')),
     L('appearance', 'uibrightness', t('bd.uiBrightness'), t('bd.uiBrightnessHint')),
@@ -1228,7 +1228,7 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('appearance', 'rounding', t('bd.rounding'), t('bd.roundingHint')),
     L('appearance', 'labels', t('bd.keyLabels'), t('bd.keyLabelsHint')),
     L('appearance', 'animations', t('bd.animations'), t('bd.animationsHint')),
-    // Atajos
+    // Shortcuts
     L('shortcuts', 'shortcut-toggle-panels', t('bd.showHideWindow'), t('bd.shortcutGlobalHint')),
     L('shortcuts', 'shortcut-next-profile', t('bd.nextProfile')),
     L('shortcuts', 'shortcut-prev-profile', t('bd.prevProfile')),
@@ -1237,10 +1237,10 @@ const searchIndex = computed<SearchEntry[]>(() => {
     // Webhooks
     L('webhooks', 'webhook-new', t('bd.webhookNew'), t('bd.webhooksSub')),
     L('webhooks', 'webhook-list', t('bd.secWebhooks'), t('bd.webhooksLocalOnly')),
-    // Avanzado
+    // Advanced
     L('advanced', 'reset', t('bd.resetSettings'), t('bd.resetSettingsHint')),
   ]
-  // Sin duplicados sección+id (las entradas de sección usan `sec-*`)
+  // No section+id duplicates (section entries use `sec-*`)
   const seen = new Set<string>()
   return entries.filter((e) => {
     const k = `${e.section}:${e.id}`
@@ -1250,8 +1250,8 @@ const searchIndex = computed<SearchEntry[]>(() => {
   })
 })
 const isSearching = computed(() => query.value.trim().length > 0)
-// Cada cabecera monta su propio input: al pasar de sección a resultados (o
-// al revés) el foco se pierde; si la búsqueda sigue abierta, se recupera.
+// Each header mounts its own input: switching section <-> results (or
+// the other way) loses focus; if search is still open, regain it.
 watch(isSearching, () => {
   if (searchOpen.value) nextTick(() => searchInput.value?.focus())
 })
@@ -1290,13 +1290,13 @@ const palettes = computed(() => [
   { id: 'arena' as const, label: t('bd.palArena'), colors: ['#f0ebe2', '#f8f5ee', '#3a362e', '#5b7b38'] }
 ])
 
-// (Sin estado mock: todos los ajustes de este diálogo son reales —
-//  daemon, localStorage con clave propia o composables dedicados.)
+// (No mock state: every setting in this dialog is real -
+//  daemon, localStorage with its own key, or dedicated composables.)
 
-// ---- Atajos de teclado (Fase 1 in-app + registro para el launcher) ----
-// El estado vive aquí (el diálogo siempre está montado): combos + toggles,
-// listener keydown global, recaptura por botón y sincronización con el
-// daemon (`settings` → `shortcuts.config`, que el launcher Rust sondea).
+// ---- Keyboard shortcuts (Phase 1 in-app + registration for the launcher) ----
+// State lives here (the dialog is always mounted): combos + toggles,
+// global keydown listener, per-button recapture and sync with the
+// daemon (`settings` -> `shortcuts.config`, which the Rust launcher polls).
 const shortcutIds = SHORTCUT_IDS
 const shortcutsMap = ref<ShortcutMap>(loadShortcutsState())
 const capturingId = ref<ShortcutId | null>(null)
@@ -1321,7 +1321,7 @@ const syncShortcutsToDaemon = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: SHORTCUTS_CONFIG_KEY, value: serializeDaemonShortcutsConfig(shortcutsMap.value) }),
       }).catch(() => {})
-    } catch { /* sin daemon: el estado local sigue mandando */ }
+    } catch { /* no daemon: local state keeps ruling */ }
   }, 400)
 }
 const persistShortcuts = () => {
@@ -1337,7 +1337,7 @@ const loadShortcutsFromDaemon = async () => {
       shortcutsMap.value = parsed
       saveShortcutsState(parsed)
     }
-  } catch { /* sin daemon */ }
+  } catch { /* no daemon */ }
 }
 const setShortcutEnabled = (id: ShortcutId, on: boolean) => {
   shortcutsMap.value[id].enabled = on
@@ -1402,12 +1402,12 @@ const runShortcutLocal = async (id: ShortcutId): Promise<void> => {
   }
 }
 
-// Ejecuta un atajo con anti-doble-ejecución por `executionId`.
-// - local (tecla pulsada aquí): se ejecuta + se avisa al daemon en modo
-//   `notifyOnly` para que difunda a otros clientes sin re-ejecutar.
-// - remoto (`bundeck:shortcut` desde el broadcast del daemon, p. ej.
-//   hotkey global del launcher): el daemon ya aplicó las acciones de
-//   servidor; aquí solo se aplican las solo-UI (paneles, kiosco).
+// Runs a shortcut with anti-double-run by `executionId`.
+// - local (key pressed here): runs + notifies the daemon in
+//   `notifyOnly` mode so it broadcasts to other clients without re-running.
+// - remote (`bundeck:shortcut` from the daemon broadcast, e.g.
+// launcher global hotkey): the daemon already applied the server
+// actions; here only UI-only ones apply (panels, kiosk).
 const SERVER_SHORTCUTS: ShortcutId[] = ['next-profile', 'prev-profile', 'mute-all']
 const triggerShortcut = (id: ShortcutId, executionId: string, remote: boolean) => {
   if (seenShortcutExecutions.has(executionId)) return
@@ -1435,9 +1435,9 @@ const onRemoteShortcut = (ev: Event) => {
   triggerShortcut(d.id as ShortcutId, typeof d?.executionId === 'string' && d.executionId ? d.executionId : `remote-${Date.now()}`, true)
 }
 
-// Arranque con el sistema: setting real `system.autostart` del daemon
-// (ver daemon/src/system-autostart.ts). Lo aplica el launcher Rust en el
-// SO; aquí solo se lee/escribe la preferencia, con estado de carga y error.
+// Start with the system: real daemon setting `system.autostart`
+// (see daemon/src/system-autostart.ts). The Rust launcher applies it in the
+// OS; here the preference is only read/written, with loading and error state.
 const autostartEnabled = ref(false)
 const autostartLoading = ref(false)
 const autostartError = ref('')
@@ -1466,9 +1466,9 @@ const toggleAutostart = async (on: boolean) => {
   }
 }
 
-// Iniciar minimizado: setting real `system.start_minimized` del daemon
-// (default ON: el arranque automático no debe robar la ventana). Lo aplica
-// el launcher Rust registrando el flag `--minimized` en el SO.
+// Start minimized: real daemon setting `system.start_minimized`
+// (default ON: automatic startup must not steal the window). Applied by
+// the Rust launcher registering the `--minimized` flag in the OS.
 const startMinimizedEnabled = ref(true)
 const startMinimizedLoading = ref(false)
 const startMinimizedError = ref('')
@@ -1478,7 +1478,7 @@ const loadStartMinimizedState = async () => {
   try {
     startMinimizedEnabled.value = await loadStartMinimized(apiBase())
   } catch {
-    // Sin daemon: se mantiene el default ON (checked) y se avisa.
+    // No daemon: keep the ON default (checked) and warn.
     startMinimizedEnabled.value = true
     startMinimizedError.value = t('bd.startMinimizedError')
   } finally {
@@ -1499,7 +1499,7 @@ const toggleStartMinimized = async (on: boolean) => {
   }
 }
 
-// Cambio automático de perfil (real, persistido en el daemon vía settings)
+// Automatic profile switching (real, persisted on the daemon via settings)
 const { config: autoCfg, loadConfiguration: loadAutoCfg, persist: persistAutoCfg } = useAutoProfile()
 const autoActiveRules = computed(() => autoCfg.value.rules.filter((r) => r.enabled).length)
 const autoBadgeText = computed(() =>
@@ -1522,8 +1522,8 @@ onMounted(() => {
   )
   window.addEventListener('bundeck:shortcut', onRemoteShortcut)
   window.addEventListener('keydown', onCaptureKeydown, true)
-  // Toast "tecla sin asignar → asignar ahora": abre Ajustes en Dispositivos
-  // y delega el wizard a KeypadsPane (ya montado aunque la sección cambie).
+  // "unassigned key -> assign now" toast: opens Settings on Devices
+  // and delegates the wizard to KeypadsPane (already mounted even if the section changes).
   window.addEventListener('bundeck:open-keylearn', onOpenKeylearn as EventListener)
 })
 onUnmounted(() => {
@@ -1561,7 +1561,7 @@ const ruleCountLabel = (profileId: string) => {
 const autoDialog = ref<InstanceType<typeof AutoProfileDialog> | null>(null)
 const sysUpdateDialog = ref<InstanceType<typeof SystemUpdateDialog> | null>(null)
 const openSystemUpdate = () => {
-  // Async chunk: reintentar unos ticks si aún está cargando (igual que autoDialog).
+  // Async chunk: retry a few ticks if still loading (same as autoDialog).
   let tries = 5
   const attempt = () => {
     if (sysUpdateDialog.value?.show) {
@@ -1573,8 +1573,8 @@ const openSystemUpdate = () => {
   attempt()
 }
 const openAuto = (focusProfileId?: string) => {
-  // AutoProfileDialog es async: si su chunk aún está cargando, reintentar
-  // unos ticks antes de rendirse (evita el clic "muerto" en arranque frío).
+  // AutoProfileDialog is async: if its chunk is still loading, retry
+  // a few ticks before giving up (avoids the "dead" click on cold start).
   let tries = 5
   const attempt = () => {
     if (autoDialog.value?.show) {
@@ -1585,7 +1585,7 @@ const openAuto = (focusProfileId?: string) => {
   }
   attempt()
 }
-// Galería de plantillas demo (1 clic): mismo reintento que autoDialog.
+// Demo templates gallery (1 click): same retry as autoDialog.
 const galleryDialog = ref<InstanceType<typeof GalleryDialog> | null>(null)
 const openGallery = () => {
   let tries = 5
@@ -1599,12 +1599,12 @@ const openGallery = () => {
   attempt()
 }
 
-// Variables globales (intérprete propio; persisten en localStorage)
+// Global variables (own interpreter; persisted in localStorage)
 const varRows = vars
 const varErr = ref<Record<number, string>>({})
 const addVarRow = () => {
   const v = addVar()
-  // La crea también en el daemon (hardware + reglas la ven enseguida).
+  // It also creates it on the daemon (hardware + rules see it right away).
   pushVarToDaemon(v.n)
 }
 const renameVar = (i: number, name: string) => {
@@ -1637,12 +1637,12 @@ const delVar = (i: number) => {
   persistVars()
 }
 
-// (Los ajustes de dispositivo —Stream Deck y keypads— viven ahora en la
-// lista unificada de KeypadsPane + DeviceSettingsDialog; aquí solo queda
-// la versión para el diagnóstico "Acerca de".)
+// (Device settings -Stream Deck and keypads- now live in the
+// unified KeypadsPane + DeviceSettingsDialog list; only the
+// version remains here for the "Acerca de" diagnostic.)
 const versionLine = ref('')
-// Estado del update gestionado (mismo GET /api/v1/update/status que
-// SystemUpdateDialog): instalada (active.json) y pendiente de aplicar.
+// Managed update state (same GET /api/v1/update/status as
+// SystemUpdateDialog): installed (active.json) and pending to apply.
 const updateStatus = ref<{ managed: boolean; current?: string | null; active?: string | null; pending?: string | null; download?: { error?: string | null } | null } | null>(null)
 const exportingProfileId = ref<string | null>(null)
 const exportingBackup = ref(false)
@@ -1709,9 +1709,9 @@ const exportFullBackup = async () => {
   }
 }
 
-// Importar perfiles de Stream Deck (Elgato): detectados o .streamDeckProfile.
-// Siempre crea perfiles nuevos «(importado)»; al terminar se avisa al padre
-// para recargar la lista de perfiles.
+// Import Stream Deck (Elgato) profiles: detected or .streamDeckProfile.
+// Always creates new profiles «(importado)»; on finish, notify the parent
+// to reload the profile list.
 const sdProfiles = ref<DetectedSDProfile[]>([])
 const sdChecked = ref<string[]>([])
 const sdBusy = ref(false)
@@ -1802,7 +1802,7 @@ const syncApiPort = async () => {
       const cfg = await res.json()
       if (cfg.apiPort) apiPort.value = cfg.apiPort
     }
-  } catch { /* puerto por defecto */ }
+  } catch { /* default port */ }
 }
 const loadVersion = async () => {
   try {
@@ -1813,10 +1813,10 @@ const loadVersion = async () => {
     }
   } catch { /* noop */ }
 }
-// En uso / instalada / pendiente para el diagnóstico de versión.
-// `current` lo responde el daemon en 3001 (igual que /version);
-// `active` es active.json del launcher; si difieren hay zombie o exe
-// sin reemplazar (el caso "1.33 instalada muestra 1.30").
+// Running / installed / pending for the version diagnostic.
+// `current` is answered by the daemon on 3001 (same as /version);
+// `active` is the launcher's active.json; if they differ there is a zombie or exe
+// not replaced (the "1.33 installed shows 1.30" case).
 const loadUpdateStatus = async () => {
   try {
     const res = await fetch(`${apiBase()}/update/status`)
@@ -1843,13 +1843,13 @@ const pendingTag = computed(() => {
   return v ? `v${v}` : '—'
 })
 const updateUnmanaged = computed(() => updateStatus.value != null && updateStatus.value.managed === false)
-// Fail-loud del launcher (gate tras MAX_MISMATCH_RESPAWNS): el error de
-// update-status.json se enseña tal cual en vez de declarar éxito silencioso.
+// Launcher fail-loud (gate after MAX_MISMATCH_RESPAWNS): the
+// update-status.json error is shown as-is instead of declaring silent success.
 const staleError = computed(() => {
   const err = updateStatus.value?.download?.error
   return typeof err === 'string' && err.trim() !== '' ? err : null
 })
-// current≠active a simple vista: el diagnóstico del zombie/exe sin reemplazar.
+// current!=active at a glance: the zombie/unreplaced-exe diagnostic.
 const versionMismatch = computed(() => {
   if (!updateStatus.value?.managed) return false
   const running = plainVersion(updateStatus.value?.current) ?? plainVersion(versionLine.value)
@@ -1857,12 +1857,12 @@ const versionMismatch = computed(() => {
   return !!running && !!active && running !== active
 })
 const handleFactoryResetDone = () => {
-  // El daemon ya restauró la instalación fresca y se limpió el
-  // localStorage: recargar deja la UI en el estado por defecto.
+  // The daemon already restored the fresh install and cleared the
+  // localStorage: reloading leaves the UI in the default state.
   window.location.reload()
 }
 
-/** Toast "asignar ahora": abre la sección y el wizard con el usage preseleccionado. */
+/** "assign now" toast: opens the section and the wizard with the usage preselected. */
 const onOpenKeylearn = (ev: Event) => {
   const p = (ev as CustomEvent).detail ?? {}
   const id = typeof p.deviceId === 'string' ? p.deviceId : null
@@ -1872,7 +1872,7 @@ const onOpenKeylearn = (ev: Event) => {
     try {
       keypadsPane.value?.openById(id, usage)
     } catch {
-      /* el chunk aún carga: el usuario abre el asistente a mano */
+      /* the chunk still loads: the user opens the wizard by hand */
     }
   })
 }
@@ -1890,8 +1890,8 @@ const show = (at?: Section, pluginTab?: PluginsTab) => {
   bodyEl.value?.scrollTo(0, 0)
   dialog.value?.showModal()
   void syncApiPort().then(() => {
-    // Los dispositivos los carga la lista unificada (KeypadsPane.refresh):
-    // aquí solo quedan los toggles de arranque.
+    // Devices are loaded by the unified list (KeypadsPane.refresh):
+    // here only the boot toggles remain.
     loadAutostartState().catch(() => {})
     loadStartMinimizedState().catch(() => {})
   })

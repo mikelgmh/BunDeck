@@ -1,13 +1,13 @@
 /**
- * sessionRouting — helpers puros para sesiones por dispositivo/cliente.
+ * sessionRouting - pure helpers for per-device/client sessions.
  *
- * Cada browser/hardware/relay tiene un `deviceId` estable con vista propia
- * (profileId/pageId). Las navegaciones (`page.navigate`/`profile.navigate`)
- * pueden ser dirigidas (`targetDeviceId`/`target`/`deviceId`) o broadcast
- * globales (sin destino, compat con el daemon anterior).
+ * Each browser/hardware/relay has a stable `deviceId` with its own view
+ * (profileId/pageId). Navigations (`page.navigate`/`profile.navigate`)
+ * can be targeted (`targetDeviceId`/`target`/`deviceId`) or global
+ * broadcasts (no target, compat with the previous daemon).
  */
 
-/** Genera un deviceId estable (persistente en localStorage). */
+/** Generates a stable deviceId (persisted in localStorage). */
 export function getOrCreateDeviceId(storage?: Pick<Storage, 'getItem' | 'setItem'> | null): string {
   const KEY = 'bundeck_device_id'
   try {
@@ -18,7 +18,7 @@ export function getOrCreateDeviceId(storage?: Pick<Storage, 'getItem' | 'setItem
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-    try { s?.setItem(KEY, fresh) } catch { /* almacenamiento no disponible */ }
+    try { s?.setItem(KEY, fresh) } catch { /* storage unavailable */ }
     return fresh
   } catch {
     return `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -26,9 +26,9 @@ export function getOrCreateDeviceId(storage?: Pick<Storage, 'getItem' | 'setItem
 }
 
 /**
- * Familia del navegador actual (Chrome, Edge, Firefox, Safari, Brave…)
- * para identificar cada contexto en las listas de dispositivos.
- * Recibe `navigator` como parámetro para poder probarla sin DOM.
+ * Current-browser family (Chrome, Edge, Firefox, Safari, Brave...)
+ * to identify each context in device lists.
+ * Receives `navigator` as a parameter to test it with no DOM.
  */
 export function browserFamilyName(nav?: any | null): string {
   try {
@@ -37,11 +37,11 @@ export function browserFamilyName(nav?: any | null): string {
     const brands: Array<{ brand?: string }> = n?.userAgentData?.brands ?? []
     const b = brands.map((x) => String(x?.brand ?? '').toLowerCase()).join(' ')
     return browserFamilyFromUa(ua, b, !!(n as any)?.brave)
-  } catch { /* sin navigator: nombre genérico */ }
+  } catch { /* no navigator: generic name */ }
   return 'Navegador'
 }
 
-/** Núcleo puro de detección de navegador sobre un UA ya extraído. */
+/** Pure browser-detection core over an already-extracted UA. */
 function browserFamilyFromUa(ua: string, brandsLower: string, braveFlag: boolean): string {
   try {
     if (braveFlag || brandsLower.includes('brave')) return 'Brave'
@@ -55,23 +55,23 @@ function browserFamilyFromUa(ua: string, brandsLower: string, braveFlag: boolean
 }
 
 export interface ParsedDevice {
-  /** Modelo legible: iPad | iPhone | Android | Windows | macOS | Linux | '' */
+  /** Readable model: iPad | iPhone | Android | Windows | macOS | Linux | '' */
   model: string
-  /** Familia de navegador (igual que browserFamilyName). */
+  /** Browser family (same as browserFamilyName). */
   browser: string
 }
 
 /**
- * Modelo de dispositivo + navegador a partir de un UA crudo.
- * Sirve para sugerir el nombre al aprobar ("iPad Safari"): el diálogo del
- * anfitrión solo tiene el UA que vio el relay, sin objeto navigator.
+ * Device model + browser from a raw UA.
+ * Serves to suggest the name on approval ("iPad Safari"): the host dialog
+ * only has the UA the relay saw, with no navigator object.
  */
 export function parseDeviceUserAgent(ua: unknown): ParsedDevice {
   const s = String(ua ?? '')
   let model = ''
   if (/ipad/i.test(s)) model = 'iPad'
   else if (/iphone/i.test(s)) model = 'iPhone'
-  // iPadOS 13+: el UA finge ser de escritorio ("Macintosh") pero con Mobile.
+  // iPadOS 13+: the UA fakes desktop ("Macintosh") but with Mobile.
   else if (/macintosh/i.test(s) && /mobile/i.test(s)) model = 'iPad'
   else if (/android/i.test(s)) model = 'Android'
   else if (/windows nt/i.test(s)) model = 'Windows'
@@ -81,10 +81,10 @@ export function parseDeviceUserAgent(ua: unknown): ParsedDevice {
 }
 
 /**
- * Nombre por defecto para un dispositivo ("iPad Safari", "Windows Edge").
- * Sin UA usa el navegador propio (con detección Brave incluida); con UA
- * ajeno (p. ej. el que vio el relay) solo se puede inferir del texto, así
- * que un Brave en iOS se leerá como Chrome.
+ * Default name for a device ("iPad Safari", "Windows Edge").
+ * With no UA it uses the own browser (with Brave detection included); with a foreign
+ * UA (e.g. the one the relay saw) only text inference is possible, so
+ * a Brave on iOS will read as Chrome.
  */
 export function deviceDefaultName(ua?: string): string {
   const nav = typeof navigator !== 'undefined' ? navigator : null
@@ -92,8 +92,8 @@ export function deviceDefaultName(ua?: string): string {
   if (!raw.trim()) return 'Navegador'
   const brands: Array<{ brand?: string }> = (nav as any)?.userAgentData?.brands ?? []
   const b = ua === undefined ? brands.map((x) => String(x?.brand ?? '').toLowerCase()).join(' ') : ''
-  // Brave solo se detecta en el navegador propio (navigator.brave / brands);
-  // con un UA ajeno no hay forma de distinguirlo de Chrome.
+  // Brave is only detected on the own browser (navigator.brave / brands);
+  // with a foreign UA there is no way to tell it from Chrome.
   const brave = ua === undefined && (!!(nav as any)?.brave || b.includes('brave'))
   const { model } = parseDeviceUserAgent(raw)
   const browser = browserFamilyFromUa(raw, b, brave)
@@ -102,9 +102,9 @@ export function deviceDefaultName(ua?: string): string {
 }
 
 /**
- * ¿Debe este dispositivo aplicar una navegación recibida por WS?
- * - Sin destino (o 'all') → broadcast antiguo: aplica a todos (compat).
- * - Con destino → solo si coincide con el deviceId (o clientId) propio.
+ * Should this device apply a navigation received over WS?
+ * - No target (or 'all') -> legacy broadcast: applies to everyone (compat).
+ * - With target -> only if it matches the own deviceId (or clientId).
  */
 export function isNavigationForMe(
   payload: any,
@@ -115,7 +115,7 @@ export function isNavigationForMe(
   const t = p.targetDeviceId ?? p.target ?? p.deviceId ?? p.device_id ?? null
   const targets = Array.isArray(p.targets) ? p.targets : null
   if (targets) {
-    if (targets.length === 0) return true // sin destinos: broadcast (compat)
+    if (targets.length === 0) return true // no targets: broadcast (compat)
     return (
       targets.includes('all') ||
       targets.includes('*') ||
@@ -123,29 +123,29 @@ export function isNavigationForMe(
       (ownClientId ? targets.includes(ownClientId) : false)
     )
   }
-  if (t === null || t === undefined || t === '') return true // compat: broadcast antiguo
+  if (t === null || t === undefined || t === '') return true // compat: legacy broadcast
   if (t === 'all' || t === '*') return true
   if (t === ownDeviceId) return true
   if (ownClientId && (t === ownClientId || t === `client:${ownClientId}`)) return true
   return false
 }
 
-/** Extrae el destino de navegación de un payload (para tests y depuración). */
+/** Extracts the navigation target from a payload (for tests and debugging). */
 export function describeNavTarget(payload: any): string {
   const p = payload ?? {}
   const t = p.targetDeviceId ?? p.target ?? p.deviceId ?? p.device_id ?? null
   if (t) return String(t)
   if (Array.isArray(p.targets) && p.targets.length > 0) return p.targets.join(',')
   if (p.broadcast === true) return 'all'
-  return 'all' // sin destino: broadcast (compat)
+  return 'all' // no target: broadcast (compat)
 }
 
 /**
- * ¿Es una navegación GLOBAL (broadcast) y no dirigida?
- * Solo el broadcast debe tocar los settings globales `current.*` que lee
- * el HW físico y usan los arranques sin asignación. El reparto de pantallas
- * (destino concreto) nunca mueve al anfitrión: el daemon ya lo garantiza en
- * su lado y el frontend no debe deshacerlo con un POST directo a /settings.
+ * Is this a GLOBAL (broadcast) navigation rather than a targeted one?
+ * Only the broadcast must touch the global `current.*` settings the
+ * physical HW reads and unassigned startups use. Screen distribution
+ * (concrete target) never moves the host: the daemon already guarantees that
+ * on its side and the frontend must not undo it with a direct POST to /settings.
  */
 export function isBroadcastNav(payload: any): boolean {
   const p = payload ?? {}

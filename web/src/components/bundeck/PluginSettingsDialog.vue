@@ -286,18 +286,18 @@ const emit = defineEmits<{
 const dialog = ref<HTMLDialogElement | null>(null)
 const pluginId = ref('')
 const pluginName = ref('')
-/** El diálogo está abierto: el foco de ventana re-sonda (el token puede haber llegado por la pestaña del callback). */
+/** The dialog is open: window focus re-probes (the token may have arrived via the callback tab). */
 const isOpen = ref(false)
 const tab = ref<'settings' | 'instructions'>('settings')
 const schema = ref<any>(null)
 const instructions = ref('')
 const oauth = ref<any>(null)
 const configured = ref(false)
-/** Estado OAuth de Discord: bundle (`discordStatus`) + sonda en vivo (`discord.status`). */
+/** Discord OAuth state: bundle (`discordStatus`) + live probe (`discord.status`). */
 type DiscordState = 'connected' | 'discord-closed' | 'needs-auth' | 'not-configured' | 'token-expired' | 'authorized' | null
 const discordState = ref<DiscordState>(null)
 const discordChecking = ref(false)
-/** Reintento automático en segundo plano mientras el token existe pero Discord no responde (o caducó). */
+/** Automatic background retry while the token exists but Discord does not reply (or expired). */
 const discordAutoRetrying = ref(false)
 const discordDisconnecting = ref(false)
 const DISCORD_AUTO_RETRY_MS = 5000
@@ -308,13 +308,13 @@ const loginBusy = ref(false)
 const loginError = ref('')
 const loginAuthorizeUrl = ref('')
 let loginTimer: ReturnType<typeof setInterval> | null = null
-/** Generación del login en curso: cancelar/errar la invalida para que el poll huérfano no resuelva tarde. */
+/** Login generation in progress: cancelling/erroring invalidates it so the orphan poll does not resolve late. */
 let loginGen = 0
-/** Resolver del poll en curso (para liquidarlo al cancelar/cerrar). */
+/** Resolver of the in-progress poll (to settle it on cancel/close). */
 let loginResolve: (() => void) | null = null
 const form = ref<Record<string, any>>({})
 const revealed = ref<Record<string, boolean>>({})
-/** Vinculación Tuya por QR (sección propia, como el OAuth de Discord). */
+/** Tuya pairing by QR (own section, like Discord OAuth). */
 const tuyaStatus = ref<'linked' | 'needs-auth' | null>(null)
 const tuyaUid = ref<string | null>(null)
 const tuyaQrPayload = ref('')
@@ -323,7 +323,7 @@ const tuyaBusy = ref(false)
 const tuyaError = ref('')
 const isTuya = computed(() => (oauth.value as any)?.provider === 'tuya')
 const tuyaLinked = computed(() => tuyaStatus.value === 'linked')
-/** Campos secretos según el daemon (contrato v2.2); [] si el daemon es antiguo. */
+/** Secret fields per the daemon (v2.2 contract); [] if the daemon is old. */
 const secretFields = ref<string[]>([])
 const loadError = ref('')
 const saveError = ref('')
@@ -348,15 +348,15 @@ const localizedInstructions = computed(() => {
 const hasSettings = computed(() => !!schema.value?.properties && Object.keys(schema.value.properties).length > 0)
 const hasInstructions = computed(() => instructions.value.length > 0)
 
-/** OAuth genérico: Discord pide Client ID + popup explícito; Spotify usa el Web Player. */
+/** Generic OAuth: Discord asks for Client ID + explicit popup; Spotify uses the Web Player. */
 const isDiscordOauth = computed(() => oauth.value?.provider === 'discord')
-/** Baked-in del daemon (daemon/src/plugins/discord-rpc.ts): se muestran como placeholder; vacío = usar estos. */
+/** Daemon baked-in values (daemon/src/plugins/discord-rpc.ts): shown as placeholders; empty = use these. */
 const DISCORD_DEFAULTS = {
   clientId: '1575201215791497256',
   redirectUri: 'https://relay.bundeck.app/api/discord/callback',
   proxyUrl: 'https://relay.bundeck.app/api/discord/rpc-token',
 } as const
-/** Claves que edita la sección dedicada de Discord (no se duplican en el loop genérico). */
+/** Keys edited by the dedicated Discord section (not duplicated in the generic loop). */
 const DISCORD_MANAGED_KEYS = new Set(['mode', 'clientId', 'clientSecret', 'redirectUri', 'proxyUrl'])
 const oauthTitle = computed(() => (isDiscordOauth.value ? t('bd.discordConnectTitle') : t('bd.spotifyConnectTitle')))
 const oauthHint = computed(() => (isDiscordOauth.value ? t('bd.discordConnectHint') : t('bd.spotifyConnectHint')))
@@ -448,9 +448,9 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
       form.value[k] = prop?.type === 'number' || prop?.type === 'integer' ? Number(v) : prop?.type === 'boolean' ? v === 'true' : v
     }
     if (isDiscordOauth.value) {
-      // Estado real: el bundle trae `discordStatus` (needs-auth /
-      // token-expired / authorized sin token nunca miente); la sonda en
-      // vivo (`discord.status`, sin lanzar nada) distingue además
+      // Real state: the bundle carries `discordStatus` (needs-auth /
+      // token-expired / authorized with no token never lies); the live
+      // probe (`discord.status`, launching nothing) also distinguishes
       // connected vs discord-closed.
       const bundleStatus = (data as any)?.discordStatus
       discordState.value =
@@ -470,7 +470,7 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
   isOpen.value = true
   dialog.value?.showModal()
 }
-/** Al volver el foco a la ventana, el token puede haber llegado por la pestaña del callback: re-sondar. */
+/** On window refocus, the token may have arrived via the callback tab: re-probe. */
 const onWindowFocus = () => {
   if (!isOpen.value || !isDiscordOauth.value) return
   void refreshDiscordLive()
@@ -478,7 +478,7 @@ const onWindowFocus = () => {
 onMounted(() => {
   try {
     window.addEventListener('focus', onWindowFocus)
-  } catch { /* SSR/tests sin window */ }
+  } catch { /* SSR/tests with no window */ }
 })
 onUnmounted(() => {
   try {
@@ -486,7 +486,7 @@ onUnmounted(() => {
   } catch { /* noop */ }
   stopDiscordAutoRetry()
 })
-/** ¿Este estado merece reintento automático en segundo plano? Token guardado pero sin RPC útil. */
+/** Does this state deserve a background auto-retry? Saved token but no usable RPC. */
 const discordNeedsRetry = (st: DiscordState) => st === 'authorized' || st === 'discord-closed' || st === 'token-expired'
 const stopDiscordAutoRetry = () => {
   if (discordRetryTimer) {
@@ -496,7 +496,7 @@ const stopDiscordAutoRetry = () => {
   discordRetryCount = 0
   discordAutoRetrying.value = false
 }
-/** Tras cada sonda: si el token existe pero Discord no responde, re-sonda solo cada ~5s (máx ~6). */
+/** After each probe: if the token exists but Discord does not reply, re-probe itself every ~5s (max ~6). */
 const afterDiscordProbe = () => {
   if (!isOpen.value || !isDiscordOauth.value || !discordNeedsRetry(discordState.value)) {
     stopDiscordAutoRetry()
@@ -518,7 +518,7 @@ const afterDiscordProbe = () => {
     await refreshDiscordLive()
   }, DISCORD_AUTO_RETRY_MS)
 }
-/** Sonda en vivo del estado Discord (acción `status`, sin lanzar ni mutar nada). */
+/** Live probe of the Discord state (`status` action, launching/mutating nothing). */
 const refreshDiscordLive = async () => {
   if (!isDiscordOauth.value) return
   discordChecking.value = true
@@ -537,13 +537,13 @@ const refreshDiscordLive = async () => {
       if (st === 'needs-auth' || st === 'token-expired' || st === 'not-configured') configured.value = false
     }
   } catch {
-    /* sin red/sonda: se conserva el estado del bundle */
+    /* no network/probe: the bundle state is kept */
   } finally {
     discordChecking.value = false
     afterDiscordProbe()
   }
 }
-/** Desconectar: borra el token en local (`discord.disconnect`) y vuelve al estado "sin token". */
+/** Disconnect: deletes the local token (`discord.disconnect`) and returns to the "no token" state. */
 const disconnectDiscord = async () => {
   if (!isDiscordOauth.value || discordDisconnecting.value) return
   discordDisconnecting.value = true
@@ -571,7 +571,7 @@ const disconnectDiscord = async () => {
   }
 }
 
-/** Llama a una acción del plugin abierto vía POST .../key (con params). */
+/** Calls an action of the open plugin via POST .../key (with params). */
 const tuyaCall = async (action: string, params: Record<string, unknown> = {}): Promise<any> => {
   const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/key`, {
     method: 'POST',
@@ -585,7 +585,7 @@ const tuyaCall = async (action: string, params: Record<string, unknown> = {}): P
   return (data as any)?.result ?? data
 }
 
-/** Relee el bundle de ajustes (vale tras vincular/desvincular). */
+/** Re-reads the settings bundle (valid after linking/unlinking). */
 const refreshTuyaBundle = async (): Promise<void> => {
   try {
     const loc2 = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
@@ -603,7 +603,7 @@ const refreshTuyaBundle = async (): Promise<void> => {
       const prop = schema.value?.properties?.[k]
       form.value[k] = prop?.type === 'number' || prop?.type === 'integer' ? Number(v) : prop?.type === 'boolean' ? v === 'true' : v
     }
-  } catch { /* vista conserva el último estado conocido */ }
+  } catch { /* view keeps the last known state */ }
 }
 
 const tuyaMakeQr = async () => {
@@ -679,8 +679,8 @@ const close = () => {
   stopDiscordAutoRetry()
   loginBusy.value = false
   isOpen.value = false
-  // Si se cierra en mitad de un login, descartar el pending para que ni el
-  // host ni el launcher abran ventanas a posteriori.
+  // If it closes mid-login, discard the pending so neither the
+  // host nor the launcher open windows afterwards.
   if (wasLoggingIn && pid) {
     try {
       void fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/login-request`, {
@@ -693,7 +693,7 @@ const close = () => {
   dialog.value?.close()
 }
 
-/** Login OAuth sin Client ID: pide al host Electrobun que abra el Web Player. */
+/** OAuth login with no Client ID: asks the Electrobun host to open the Web Player. */
 const stopLoginPoll = () => {
   if (loginTimer) {
     clearInterval(loginTimer)
@@ -701,7 +701,7 @@ const stopLoginPoll = () => {
   }
 }
 
-/** Cancela un login pendiente: para el poll, avisa al daemon y re-habilita el botón. */
+/** Cancels a pending login: stops the poll, notifies the daemon and re-enables the button. */
 const cancelLogin = async () => {
   loginGen += 1
   stopLoginPoll()
@@ -714,7 +714,7 @@ const cancelLogin = async () => {
       method: 'DELETE',
     })
   } catch {
-    /* best-effort: el pending caduca solo por TTL */
+    /* best-effort: the pending expires on its own by TTL */
   }
 }
 
@@ -731,7 +731,7 @@ const connectOAuth = async () => {
       const d = await req.json().catch(() => ({}))
       throw new Error(d.error ?? `HTTP ${req.status}`)
     }
-    // Discord devuelve la URL de autorización: abrirla para el permiso explícito.
+    // Discord returns the authorization URL: open it for the explicit consent.
     try {
       const d = await req.json().catch(() => ({}))
       if (typeof d?.authorizeUrl === 'string' && d.authorizeUrl) {
@@ -739,16 +739,16 @@ const connectOAuth = async () => {
         try {
           window.open(d.authorizeUrl, '_blank', 'noopener')
         } catch {
-          /* popup bloqueado: queda el enlace visible */
+          /* popup blocked: the visible link stays */
         }
       }
     } catch {
-      /* sin authorizeUrl (Spotify): el host abre el Web Player */
+      /* no authorizeUrl (Spotify): the host opens the Web Player */
     }
-    // La ventana de login la abre el launcher (helper bundeck-spotify-auth,
-    // una vez por login-request). La web NO auto-abre pestañas: si el
-    // helper falta o el popup se bloquea, queda el enlace manual visible.
-    // Poll: el helper abre la ventana y el sniffer POSTea token-capture.
+    // The login window is opened by the launcher (bundeck-spotify-auth helper,
+    // once per login-request). The web does NOT auto-open tabs: if the
+    // helper is missing or the popup is blocked, the manual link stays visible.
+    // Poll: the helper opens the window and the sniffer POSTs token-capture.
     const started = Date.now()
     const gen = loginGen
     await new Promise<void>((resolve, reject) => {
@@ -775,7 +775,7 @@ const connectOAuth = async () => {
           if (data?.configured) {
             stopLoginPoll()
             loginResolve = null
-            // Refrescar el formulario con los valores capturados.
+            // Refreshes the form with the captured values.
             schema.value = data.schema ?? schema.value
             instructions.value = data.instructions ?? instructions.value
             oauth.value = data.oauth ?? oauth.value
@@ -786,12 +786,12 @@ const connectOAuth = async () => {
               const prop = schema.value?.properties?.[k]
               form.value[k] = prop?.type === 'number' || prop?.type === 'integer' ? Number(v) : prop?.type === 'boolean' ? v === 'true' : v
             }
-            // Confirmar en vivo (connected vs discord-closed) tras capturar.
+            // Live confirm (connected vs discord-closed) after capture.
             await refreshDiscordLive()
             resolve()
           }
         } catch {
-          /* reintentar */
+          /* retry */
         }
       }, 2000)
     })
@@ -810,9 +810,9 @@ const save = async () => {
   saveError.value = ''
   saving.value = true
   try {
-    // Normaliza: números vacíos → '' (borra), checkbox → boolean.
-    // Se guardan TODAS las claves del formulario (incluida la sección
-    // dedicada de Discord, que no pasa por el loop genérico de `fields`).
+    // Normalizes: empty numbers -> '' (deletes), checkbox -> boolean.
+    // ALL form keys are saved (including the dedicated
+    // Discord section, which does not go through the `fields` generic loop).
     const values: Record<string, any> = {}
     const fieldByKey = new Map(fields.value.map((f) => [f.key, f]))
     for (const [k, v] of Object.entries(form.value)) {

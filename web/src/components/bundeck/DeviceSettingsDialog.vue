@@ -14,7 +14,7 @@
       <button class="bd-ibtn" :aria-label="t('keypad.cancel')" data-cy="bd-device-close" @click="close()">✕</button>
     </div>
 
-    <!-- ===== Stream Deck: todo lo funcional de la antigua tarjeta ===== -->
+    <!-- ===== Stream Deck: everything functional from the old card ===== -->
     <template v-if="dev?.kind === 'deck'">
       <div class="bd-device-meta">
         <span class="bd-kp-tag" data-cy="bd-device-deck-tag">{{ deckSub }}</span>
@@ -97,7 +97,7 @@
       </div>
     </template>
 
-    <!-- ===== Keypad vinculado: captura + swallow + monitor + acceso al wizard (única vía de edición del layout) ===== -->
+    <!-- ===== Linked keypad: capture + swallow + monitor + wizard access (only layout editing path) ===== -->
     <template v-else-if="dev?.kind === 'keypad'">
       <div class="bd-device-meta">
         <span class="bd-kp-tag bd-kp-tag--ok" data-cy="bd-device-keypad-tag">{{ kpSize }} · {{ t('keypad.mappedCount', { n: mappedN, total: kpTotal }) }}</span>
@@ -210,7 +210,7 @@ const { t } = useI18nStore()
 
 export interface DeckDialogDevice {
   kind: 'deck'
-  /** path HID del Stream Deck (clave de los ajustes de pantalla). */
+  /** HID path of the Stream Deck (key for the screen settings). */
   path: string
   name: string
   model: string | null
@@ -246,7 +246,7 @@ const emit = defineEmits<{
 const dialog = ref<HTMLDialogElement | null>(null)
 const dev = ref<DialogDevice | null>(null)
 
-/* ---------- Stream Deck (pantalla HW por dispositivo) ---------- */
+/* ---------- Stream Deck (HW screen per device) ---------- */
 const hwBrightness = ref<number>(DEVICE_DISPLAY_DEFAULTS.brightness)
 const hwDimMin = ref<number>(Math.round(DEVICE_DISPLAY_DEFAULTS.dimAfterSec / 60))
 const hwIdleMin = ref<number>(DEVICE_DISPLAY_DEFAULTS.idleMinutes)
@@ -283,7 +283,7 @@ const loadHwDisplay = async () => {
     hwIdleAction.value = s.idleAction
     webIdleMinutes.value = s.idleMinutes
   } catch {
-    /* sin daemon o sin ajustes: se mantienen los defaults */
+    /* no daemon or no settings: defaults are kept */
   } finally {
     hwDisplayLoading.value = false
   }
@@ -334,7 +334,7 @@ const testDevice = async () => {
   } catch { /* noop */ }
 }
 
-/* ---------- Keypad vinculado ---------- */
+/* ---------- Linked keypad ---------- */
 const kp = computed(() => (dev.value?.kind === 'keypad' ? dev.value : null))
 /** Presence drives the Connected badge (defaults to connected when unknown). */
 const kpConnected = computed(() => {
@@ -415,7 +415,7 @@ const remove = async (): Promise<void> => {
   }
 }
 
-/* ---------- Monitor en vivo (WS input.key) ---------- */
+/* ---------- Live monitor (WS input.key) ---------- */
 const lastKey = ref<{ dev: string; usage: number } | null>(null)
 const liveText = computed(() => {
   if (dev.value?.kind !== 'keypad' || !lastKey.value) return ''
@@ -429,12 +429,12 @@ const onInputKey = (ev: Event) => {
   lastKey.value = { dev: String(p.dev ?? ''), usage: u }
 }
 
-/* ---------- Apertura ---------- */
+/* ---------- Opening ---------- */
 const show = (d: DialogDevice | LogicalDevice): void => {
-  // Acepta la fila lógica tal cual (kind deck/keypad, con `hw_path`) o el
-  // descriptor ya normalizado de la lista unificada (deck con `path`,
-  // keypad con `layout_map` directo): el diálogo solo necesita
-  // identificadores + geometría.
+  // Accepts the logical row as-is (kind deck/keypad, with `hw_path`) or the
+  // already-normalized descriptor from the unified list (deck with `path`,
+  // keypad with direct `layout_map`): the dialog only needs
+  // identifiers + geometry.
   const a = d as any
   if (a && (a.kind === 'deck' || a.kind === 'keypad') && !('hw_path' in a)) {
     dev.value = d as DialogDevice
@@ -480,7 +480,7 @@ const show = (d: DialogDevice | LogicalDevice): void => {
   if (typeof dialog.value?.showModal === 'function' && !dialog.value.open) {
     try {
       dialog.value.showModal()
-    } catch { /* ya abierto */ }
+    } catch { /* already open */ }
   }
   if (dev.value?.kind === 'deck') void loadHwDisplay()
 }
@@ -488,7 +488,7 @@ const show = (d: DialogDevice | LogicalDevice): void => {
 const close = () => {
   try {
     dialog.value?.close()
-  } catch { /* ya cerrado */ }
+  } catch { /* already closed */ }
 }
 
 const onClosed = () => {
@@ -512,8 +512,8 @@ defineExpose({ show, close })
 </script>
 
 <style scoped>
-/* DeviceSettingsDialog: mismo sistema que KeypadsPane/KeyLearnWizard
-   (card rounded-2xl, hints 11px, títulos 12-14px; primarios blancos). */
+/* DeviceSettingsDialog: same system as KeypadsPane/KeyLearnWizard
+   (card rounded-2xl, 11px hints, 12-14px titles; white primaries). */
 .bd-device-dlg {
   min-width: min(520px, 94vw);
   width: min(600px, 94vw);

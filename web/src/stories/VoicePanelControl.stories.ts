@@ -24,8 +24,8 @@ function framed(width: number, height: number) {
 }
 
 /**
- * Panel de voz en sus tres modos. El estado (RPC conectado, mute, voz
- * activa…) viene del mock de acciones, sin Discord ni Voicemod reales.
+ * Voice panel in its three modes. The state (connected RPC, mute, active
+ * voice...) comes from the action mock, with no real Discord or Voicemod.
  */
 const meta: Meta<typeof VoicePanelControl> = {
   title: 'Widgets/VoicePanelControl',

@@ -28,7 +28,7 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-/** URL de solo-uso: /use?layout=<id>. Sin editor, sin ajustes: el móvil solo pulsa. */
+/** Use-only URL: /use?layout=<id>. No editor, no settings: the phone only presses. */
 const url = computed(() => {
   const base = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.host}`

@@ -144,15 +144,15 @@
         </div>
       </template>
 
-      <!-- ACCIONES -->
+      <!-- ACTIONS -->
       <template v-else-if="tab === 'actions'">
         <h1 class="bd-ttl" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">{{ t('bd.inspectorTitle') }}</h1>
-        <!-- Subtabs por tipo de pulsación: cada tipo tiene su propia lista.
-             `click` equivale al `actions[]` legacy (espejo en lectura y
-             escritura). Las reglas `when: double/triple` conviven: se
-             ejecutan DESPUÉS de la lista del mismo tipo.
-             `press`/`release` son el pulsar/soltar físico (hold-to-mute):
-             el daemon los ejecuta como touch-start/touch-end. -->
+        <!-- Subtabs by press type: each type has its own list.
+             `click` equals the legacy `actions[]` (mirror on read and
+             write). `when: double/triple` rules coexist: they
+             run AFTER the same-type list.
+             `press`/`release` are the physical press/release (hold-to-mute):
+             the daemon runs them as touch-start/touch-end. -->
         <div class="bd-kinds" ref="kindsRoot" style="margin-bottom: 12px">
           <button
             type="button"
@@ -288,7 +288,7 @@
         <p class="bd-hint" style="margin-top: 12px">{{ t('bd.rulesHintShort') }}</p>
       </template>
 
-      <!-- REGLAS -->
+      <!-- RULES -->
       <template v-else-if="tab === 'rules'">
         <p class="bd-hint" style="margin: 0 0 16px">{{ t('bd.rulesHint') }}</p>
         <div v-for="(r, ri) in ruleList" :key="r.id ?? ri" class="bd-rl">
@@ -464,7 +464,7 @@
         </details>
       </template>
 
-      <!-- ASPECTO -->
+      <!-- APPEARANCE -->
       <template v-else-if="tab === 'appearance'">
         <section class="bd-sec" data-cy="bd-sec-text">
           <button
@@ -1086,11 +1086,11 @@ interface Props {
   availablePages: Array<{ id: string; name: string }>
   profileName?: string
   pageName?: string
-  /** Base de la API (puerto 3001): los assets `/assets/…` cuelgan de ahí. */
+  /** API base (port 3001): `/assets/...` assets hang from there. */
   apiBase?: string
-  /** Id del botón seleccionado (para las estadísticas de uso). */
+  /** Id of the selected button (for usage statistics). */
   buttonId?: string | null
-  /** Hay historia para deshacer/rehacer en la tecla seleccionada. */
+  /** There is undo/redo history for the selected key. */
   canUndo?: boolean
   canRedo?: boolean
 }
@@ -1103,7 +1103,7 @@ interface Emits {
   (e: 'focus-library'): void
   (e: 'open-palette', path: string): void
   (e: 'test'): void
-  /** Probar una sola fila (kind = pressTab o `r{i}.then|else`). */
+  /** Test a single row (kind = pressTab or `r{i}.then|else`). */
   (e: 'test-action', kind: string, index: number): void
   (e: 'clear'): void
   (e: 'export-key'): void
@@ -1127,17 +1127,17 @@ const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: ''
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
-/** Secciones plegables de la pestaña Aspecto (Variables conserva su interior). */
+/** Collapsible sections of the Appearance tab (Variables keeps its interior). */
 const sec = ref({ text: true, icon: true, vars: false, looks: true })
-/** Tamaño de fuente saneado (8–48). */
+/** Sanitized font size (8-48). */
 const clampFs = (n: unknown): number => {
   const x = Math.round(Number(n))
   return Number.isFinite(x) ? Math.min(48, Math.max(8, x)) : 14
 }
-/** Velocidad del marquee (2–30 s por vuelta; defecto 8). Solo aplica si el texto desborda. */
+/** Marquee speed (2-30 s per lap; default 8). Applies only if the text overflows. */
 const MARQUEE_DEFAULT = DEFAULT_MARQUEE_SPEED
 const clampMarquee = (n: unknown): number => clampMarqueeSpeed(n, MARQUEE_DEFAULT)
-/** Velocidad efectiva (con defecto) para pintar el control. */
+/** Effective speed (with default) for painting the control. */
 const marqueeSpeedVal = computed(() => {
   const v = Number((props.buttonConfig as any)?.marqueeSpeed)
   return Number.isFinite(v) ? clampMarquee(v) : MARQUEE_DEFAULT
@@ -1146,7 +1146,7 @@ const isMarqueeCustom = computed(() => {
   const v = (props.buttonConfig as any)?.marqueeSpeed
   return v !== undefined && v !== null && String(v) !== ''
 })
-// Subtab por tipo de pulsación dentro de Acciones.
+// Subtab by press type inside Actions.
 const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long', 'press', 'release']
 const pressKindLabel: Record<PressKind, string> = {
   click: 'bd.pressClick',
@@ -1317,9 +1317,9 @@ const onKindKey = (e: KeyboardEvent, kind: PressKind) => {
     if (btn instanceof HTMLElement) btn.focus()
   })
 }
-/** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
+/** Maintenance: disabled key without deletion (reversible dry-run). */
 const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
-/** Estadísticas de uso (press logs existentes): ayuda, no telemetría. */
+/** Usage statistics (existing press logs): help, not telemetry. */
 const keyStats = ref<ButtonStatSummary | null>(null)
 const loadKeyStats = async () => {
   keyStats.value = null
@@ -1349,22 +1349,22 @@ const statsText = computed(() => {
   return base
 })
 const pressTab = ref<PressKind>('click')
-/** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
+/** Normalized lists (click migrates from legacy `actions[]` on read). */
 const pressLists = computed(() => normalizePressActions(props.buttonConfig))
 const pressList = computed<any[]>(() =>
   pressTab.value === 'click' ? asList(props.buttonConfig?.actions) : pressLists.value[pressTab.value]
 )
 const pressCount = (k: PressKind): number =>
   k === 'click' ? asList(props.buttonConfig?.actions).length : pressLists.value[k].length
-/** Escribe la lista del subtab activo (click espeja a `actions[]`). */
+/** Writes the active subtab's list (click mirrors to `actions[]`). */
 const setPressList = (list: any[]) => {
   const next = setActionsForKind(props.buttonConfig, pressTab.value, list)
   emit('update-field', 'pressActions', next.pressActions)
   if (pressTab.value === 'click') emit('update-field', 'actions', next.actions)
 }
 const rmPressAction = (i: number) => setPressList(pressList.value.filter((_, j) => j !== i))
-/** On/off por fila (`enabled !== false`): se persiste en la acción y lo
- *  honran el motor web y el daemon al ejecutar (ver informe). */
+/** Per-row on/off (`enabled !== false`): persisted on the action and honored
+ *  by both the web engine and the daemon when running (see report). */
 const togglePressEnabled = (i: number) => {
   const list = [...pressList.value]
   if (!list[i]) return
@@ -1386,22 +1386,22 @@ const updPressParam = (i: number, k: string, v: any) => {
   list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), [k]: v } }
   setPressList(list)
 }
-/** Variante atómica (SchemaForm): aplica el objeto completo en una sola
- * escritura para no pisarse con lecturas rancias entre eventos. */
+/** Atomic variant (SchemaForm): applies the full object in a single
+ * write so as not to clash with stale reads between events. */
 const updPressParams = (i: number, params: Record<string, any>) => {
   const list = [...pressList.value]
   list[i] = { ...list[i], parameters: { ...(list[i]?.parameters ?? {}), ...(params ?? {}) } }
   setPressList(list)
 }
-// Sin tecla no hay reglas/aspecto que mostrar: volver a acciones evita
-// que las pestaÃ±as parezcan "no clicables" (mismo empty-state en todas).
+// No key means no rules/appearance to show: going back to actions avoids
+// the tabs looking "not clickable" (same empty-state everywhere).
 watch(
   () => props.hasButton,
   (v) => {
     if (!v) tab.value = 'actions'
   }
 )
-/** Lista segura para ramas entonces/si-no corruptas (no-array). */
+/** Safe list for corrupt then/else branches (non-array). */
 const asList = (v: unknown): any[] => (Array.isArray(v) ? v : [])
 const menuOpen = ref(false)
 const menuBtn = ref<HTMLElement | null>(null)
@@ -1422,16 +1422,16 @@ const lookList = computed<any[]>(() => {
   return Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []
 })
 const varList = computed(() => vars.value)
-/** Incorporadas de tiempo: solo entonces el badge depende del tick de 1 s. */
+/** Time built-ins: only then does the badge depend on the 1 s tick. */
 const BADGE_TIME_RE = /(^|[^\p{L}\p{N}_])(hora|minuto|segundo|dia)(?![\p{L}\p{N}_])/u
-/** Badge "condiciÃ³n ahora: â€¦" memoizado por (cond + valores de vars usadas + tick si usa tiempo).
- *  Sin cachÃ©, cada render reevaluaba ev() por cada regla y look, y el tick
- *  suscribÃ­a todo el inspector al temporizador aunque nada fuese dinÃ¡mico. */
+/** "condition now: ..." badge memoized by (cond + used var values + tick if it uses time).
+ *  Without cache, each render re-evaluated ev() per rule and look, and the tick
+ *  subscribed the whole inspector to the timer even if nothing was dynamic. */
 const badgeCache = new Map<string, string>()
 const badgeKeyOf = (s: string): string => {
   const used = usedVarNames(s, vars.value.map((v) => v.n))
-  // Leer el tick solo si hace falta: si no, este render no se suscribe al
-  // temporizador y el v-html no se recalcula cada segundo.
+  // Read the tick only if needed: otherwise this render does not subscribe to the
+  // timer and the v-html is not recomputed every second.
   let key = BADGE_TIME_RE.test(s) ? `${s}\n#${displayTick.value}\n` : `${s}\n#\n`
   for (const n of used) key += `${n}=${String(getVar(n)?.v ?? '')};`
   return key
@@ -1465,10 +1465,10 @@ const initSwapy = async () => {
   destroySwapy()
   if (tab.value !== 'actions') return
   if (!actionsList.value || !(props.buttonConfig?.actions?.length > 0)) return
-  // Import dinÃ¡mico: fuera del chunk inicial (ver StageBoard).
+  // Dynamic import: out of the initial chunk (see StageBoard).
   try {
     const { createSwapy } = await import('swapy')
-    // La pestaÃ±a o la lista pueden haber cambiado mientras se cargaba.
+    // The tab or the list may have changed while loading.
     if (tab.value !== 'actions' || !actionsList.value) return
     if (!(props.buttonConfig?.actions?.length > 0)) return
     swapyInstance = createSwapy(actionsList.value, { animation: 'dynamic' })
@@ -1596,7 +1596,7 @@ const toColorInput = (v: any, fallback = '#e8e9eb') => {
   if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v
   return fallback
 }
-/** Color libre `#rrggbb` en un look (frente a índice de paleta). */
+/** Free color `#rrggbb` in a look (versus palette index). */
 const lookHex = (v: unknown): string | null =>
   (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null)
 const lookCustomColor = (li: number): string => lookHex(lookList.value[li]?.c) ?? '#e8e9eb'
@@ -1611,7 +1611,7 @@ const iconKebab = computed(() => {
   return name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase()
 })
 
-/** Vista previa con apariencia condicional aplicada. */
+/** Preview with conditional appearance applied. */
 const preview = computed(() => {
   const rawStatic = props.buttonConfig ?? {}
   const rawLooks = Array.isArray(rawStatic.looks) ? rawStatic.looks : []
@@ -1619,8 +1619,8 @@ const preview = computed(() => {
     !rawLooks.some((l: any) => String(l?.cond ?? '').trim()) &&
     !/\{\{/.test(String(rawStatic.label ?? ''))
   try {
-    // Solo suscribirse al tick si hay looks con condiciÃ³n o {{}} en el tÃ­tulo;
-    // si no, la vista previa estÃ¡tica no se recalcula cada segundo.
+    // Subscribe to the tick only if there are looks with condition or {{}} in the title;
+    // otherwise, the static preview is not recomputed every second.
     if (!previewStatic) void displayTick.value
     const E = getEnv(props.profileName, props.pageName)
     const raw = props.buttonConfig ?? {}
@@ -1676,7 +1676,7 @@ const updRuleParam = (ri: number, side: 'then' | 'else', i: number, k: string, v
   next[ri] = { ...next[ri], [side]: list }
   setRules(next)
 }
-/** Variante atómica (SchemaForm): ver updPressParams. */
+/** Atomic variant (SchemaForm): see updPressParams. */
 const updRuleParams = (ri: number, side: 'then' | 'else', i: number, params: Record<string, any>) => {
   const next = [...ruleList.value]
   const cur = Array.isArray(next[ri]?.[side]) ? next[ri][side] : []
@@ -1700,7 +1700,7 @@ const setLook = (li: number, patch: Record<string, any>) => {
   next[li] = markLookManual({ ...next[li], ...patch })
   setLooks(next)
 }
-/** Tarjetas de apariencia plegables: estado local (no se persiste). */
+/** Collapsible appearance cards: local state (not persisted). */
 const lookOpen = ref<boolean[]>([])
 const isLookOpen = (li: number): boolean => lookOpen.value[li] ?? li === 0
 const toggleLook = (li: number) => {
@@ -1718,7 +1718,7 @@ const moveLook = (li: number, dir: -1 | 1) => {
   lookOpen.value = open
   setLooks(next)
 }
-/** Mini vista previa de la tarjeta: colores del look sobre la base. */
+/** Card mini preview: look colors over the base. */
 const lookMiniStyle = (li: number): Record<string, string> => {
   const l = lookList.value[li] as any
   const fg =
@@ -1741,14 +1741,14 @@ const delLook = (li: number) => {
   lookOpen.value = lookOpen.value.filter((_, i) => i !== li)
   setLooks(lookList.value.filter((_, i) => i !== li))
 }
-/** Tamaño de fuente del look: vacío = hereda la base. */
+/** Look font size: empty = inherits the base. */
 const setLookFs = (li: number, raw: unknown) => {
   const s = String(raw ?? '').trim()
   if (!s) { setLook(li, { fs: null }); return }
   const n = Math.min(48, Math.max(8, Math.round(Number(s))))
   setLook(li, { fs: Number.isFinite(n) ? n : null })
 }
-/** Relieve del look: '' = hereda, 'on'/'off' = override. */
+/** Look emboss: '' = inherits, 'on'/'off' = override. */
 const lookShVal = (li: number): string => {
   const v = (lookList.value[li] as any)?.sh
   return v === true ? 'on' : v === false ? 'off' : ''
@@ -1756,14 +1756,14 @@ const lookShVal = (li: number): string => {
 const setLookSh = (li: number, v: string) => {
   setLook(li, { sh: v === 'on' ? true : v === 'off' ? false : null })
 }
-/** Cláusula de condición (`nombre op valor`, unidas con `y`). */
+/** Condition clause (`name op value`, joined with `y`). */
 interface Clause { name: string; op: string; val: string }
-/** Parte `cond` en cláusulas simples; null si es compleja (se edita como texto). */
+/** `cond` part in simple clauses; null if complex (edited as text). */
 const parseCondClauses = (cond: unknown): Clause[] | null => {
   const s = String(cond ?? '')
   if (!s.trim()) return []
   if (/{{|}}/.test(s)) return null
-  // Corte por `y` de nivel superior (respeta comillas; paréntesis = complejo).
+  // Split on top-level `y` (respects quotes; parentheses = complex).
   const parts: string[] = []
   let cur = ''
   let q: string | null = null
@@ -1788,13 +1788,13 @@ const parseCondClauses = (cond: unknown): Clause[] | null => {
     let val = m[3] ?? ''
     const qm = /^(['"])([\s\S]*)\1$/.exec(val)
     if (qm) val = qm[2]
-    // El valor no puede esconder otra expresión.
+    // The value cannot hide another expression.
     if (/[()!]/.test(val) || /\s+o\s+/.test(val) || /\s+y\s+/.test(val) || /(==|!=|>=|<=|>|<)/.test(val)) return null
     out.push({ name: m[1], op: m[2], val })
   }
   return out
 }
-/** ¿El look usa constructor visual (condición vacía o simple)? */
+/** Does the look use the visual builder (empty or simple condition)? */
 const lookClauses = (li: number): Clause[] | null => parseCondClauses(lookList.value[li]?.cond)
 const fmtClauseVal = (val: unknown): string => {
   const s = String(val ?? '')
@@ -1822,7 +1822,7 @@ const setClause = (li: number, ci: number, patch: Partial<Clause>) => {
   const next = cls.map((c) => ({ ...c }))
   const name = patch.name ?? next[ci].name
   next[ci] = { ...next[ci], ...patch }
-  // Al cambiar de variable, operador/valor acordes a su tipo.
+  // On variable change, operator/value matching its type.
   if (patch.name !== undefined && patch.op === undefined && patch.val === undefined) {
     const t = condVarType(name)
     if (t === 'bool') { next[ci].op = '=='; next[ci].val = 'true' }
@@ -1848,7 +1848,7 @@ const delClause = (li: number, ci: number) => {
   if (!cls) return
   setLook(li, { cond: serializeClauses(cls.filter((_, i) => i !== ci)) })
 }
-/** ¿El look sustituye este aspecto sobre la base? (lo que no, se hereda). */
+/** Does the look override this aspect over the base? (what it does not, is inherited). */
 const lookHas = (li: number, k: string): boolean => {
   const l = lookList.value[li] as any
   switch (k) {
@@ -1862,7 +1862,7 @@ const lookHas = (li: number, k: string): boolean => {
     default: return false
   }
 }
-/** Activa el override (copia la base) o lo quita (vuelve a heredar). */
+/** Enables the override (copies the base) or removes it (inherits again). */
 const toggleLookOv = (li: number, k: string) => {
   if (lookHas(li, k)) {
     if (k === 'bg') { setLook(li, { bg: 0 }); return }
@@ -1890,21 +1890,21 @@ const lookIcon = (li: number) => {
   return (n ? dynamicIcon(n) : null) ?? Zap
 }
 
-/** Variables disponibles en Aspecto: las que exponen las acciones de esta
- *  tecla (contrato variables/exposed.ts, valor en vivo) + globales. */
+/** Variables available in Appearance: those exposed by this key's actions
+ *  (variables/exposed.ts contract, live value) + globals. */
 const availableVars = computed(() => availableVarsOf(props.buttonConfig))
-/** Pares on/off predefinidos para las variables de estado de esta tecla. */
+/** Preset on/off pairs for this key's state variables. */
 const varPresets = computed(() => presetsFor(props.buttonConfig))
-/** Añade un look predefinido (se omite si la condición ya existe). El look
- *  del estado por defecto hereda el icono del botón si el usuario ya lo
- *  personalizó (si no, usa el de la acción). */
+/** Adds a preset look (skipped if the condition already exists). The
+ *  default-state look inherits the button icon if the user already
+ *  customized it (otherwise it uses the action's). */
 const addPreset = (p: VarStatePreset, isOff: boolean) => {
   const resolved = resolvePresetLook(p, isOff, props.buttonConfig, t)
   if (lookList.value.some((l: any) => String(l?.cond ?? '').trim() === resolved.cond)) return
   lookOpen.value = [...lookOpen.value, true]
   setLooks([...lookList.value, resolved])
 }
-/** Añade una condición `variable` (bool) a la apariencia condicional. */
+/** Adds a `variable` (bool) condition to conditional appearance. */
 const useCondFromVar = (v: { name: string; type: string }) => {
   const cond = v.type === 'bool' ? v.name : `${v.name} == ${v.name}`
   if (lookList.value.some((l: any) => String(l?.cond ?? '').trim() === cond)) return
@@ -1912,15 +1912,15 @@ const useCondFromVar = (v: { name: string; type: string }) => {
   setLooks([...lookList.value, { cond, t: '', tt: undefined, tb: undefined, i: '', c: null, bg: 0, fs: null, sh: null }])
 }
 
-/** Variables en vivo (rejilla compacta): las de acción son de solo lectura
- *  (las controla la acción automáticamente); las globales se editan aquí. */
+/** Live variables (compact grid): action ones are read-only
+ *  (the action controls them automatically); globals are edited here. */
 const copiedVar = ref<string | null>(null)
 let copyTimer: ReturnType<typeof setTimeout> | null = null
 const copyVar = (name: string) => {
   const text = `{{${name}}}`
   try {
     void navigator.clipboard?.writeText(text)
-  } catch { /* portapapeles no disponible */ }
+  } catch { /* clipboard unavailable */ }
   copiedVar.value = name
   if (copyTimer) clearTimeout(copyTimer)
   copyTimer = setTimeout(() => { copiedVar.value = null }, 800)
@@ -1943,7 +1943,7 @@ const toggleGlobalVar = (name: string) => {
   if (cur.t === 'bool') setVarValue(name, !cur.v)
   else if (cur.t === 'num') setVarValue(name, cur.v ? 0 : 1)
   else setVarValue(name, cur.v ? '' : '1')
-  // El daemon debe enterarse (hardware + reglas): best-effort por WS.
+  // The daemon must hear about it (hardware + rules): best-effort over WS.
   pushVarToDaemon(name)
 }
 const setGlobalVar = (name: string, raw: any) => {
@@ -1959,8 +1959,8 @@ const setGlobalVar = (name: string, raw: any) => {
   }
   pushVarToDaemon(name)
 }
-/** Constructor visual de condiciones (una cláusula por look).
- *  Lee/escribe el mismo `cond` en texto: `nombre`, `nombre == valor`, etc. */
+/** Visual condition builder (one clause per look).
+ *  Reads/writes the same `cond` as text: `name`, `name == value`, etc. */
 const COND_OPS = [
   { v: '==', label: '=' },
   { v: '!=', label: '≠' },
@@ -2068,8 +2068,8 @@ const onMenuKey = (e: KeyboardEvent) => {
   }
 }
 
-// Menú contextual sobre filas de acción: un único item «Ver registros»
-// que emite la acción concreta (kind + índice + tipo) al contenedor.
+// Context menu on action rows: a single «Ver registros» item
+// emitting the specific action (kind + index + type) to the container.
 const actionMenu = ref({
   show: false,
   x: 0,

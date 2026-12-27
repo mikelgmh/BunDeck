@@ -49,10 +49,10 @@
     </button>
   </div>
 
-  <!-- Cuerpo plegable (el inspector lo pliega con 5+ acciones). -->
+  <!-- Collapsible body (the inspector collapses it with 5+ actions). -->
   <div v-show="open" class="bd-ab" data-cy="bd-action-body" :class="{ 'is-off': isOff }">
 
-  <!-- Acciones locales: controles propios -->
+  <!-- Local actions: built-in controls -->
   <template v-if="action.type === 'local.set-var'">
     <div class="bd-fld" style="margin: 8px 4px 0 0">
       <div class="bd-eq">
@@ -103,11 +103,11 @@
     </div>
   </template>
 
-  <!-- Parámetros: esquema del plugin si existe, controles nativos si no -->
-  <!-- update-params es ATÓMICO (objeto completo en un solo evento): emitir
-       un update-param por clave en el mismo tick pisa porque cada handler
-       relee props.buttonConfig antes del re-render del padre (el último
-       gana con datos rancios y revierte lo anterior). -->
+  <!-- Parameters: plugin schema if present, native controls otherwise -->
+  <!-- update-params is ATOMIC (full object in a single event): emitting
+       one update-param per key on the same tick clobbers, because each handler
+       re-reads props.buttonConfig before the parent re-renders (the last
+       one wins with stale data and reverts the previous ones). -->
   <ApiPollEditor
     v-else-if="action.type === 'http.api-poll'"
     :model-value="action.parameters ?? {}"
@@ -233,36 +233,36 @@ interface Props {
   index: number
   plugins: any[]
   availablePages: Array<{ id: string; name: string; disabled?: boolean; disabledReason?: string }>
-  /** Plegado inicial (el inspector lo activa con 5+ acciones). */
+  /** Initially collapsed (the inspector enables it with 5+ actions). */
   startCollapsed?: boolean
-  /** Base de la API para el Test fetch del editor de API poll. */
+  /** API base for the Test fetch of the API poll editor. */
   apiBase?: string
 }
 
 interface Emits {
   (e: 'update-param', index: number, paramKey: string, value: any): void
-  /** Actualización atómica de parámetros (SchemaForm): objeto completo. */
+  /** Atomic parameter update (SchemaForm): full object. */
   (e: 'update-params', index: number, params: Record<string, any>): void
   (e: 'remove', index: number): void
   (e: 'open-plugin-settings', pluginId: string): void
-  /** Probar solo esta fila (gesto explícito: se ejecuta aunque esté apagada). */
+  /** Test only this row (explicit gesture: runs even if disabled). */
   (e: 'test', index: number): void
-  /** On/off de la fila (lo honra el daemon al ejecutar; ver informe). */
+  /** Row on/off (honored by the daemon when running; see report). */
   (e: 'toggle-enabled', index: number): void
 }
 
 const props = withDefaults(defineProps<Props>(), { startCollapsed: false })
 const emit = defineEmits<Emits>()
 
-/** Cuerpo plegable: abierto por defecto salvo `startCollapsed`. */
+/** Collapsible body: open by default unless `startCollapsed`. */
 const open = ref(!props.startCollapsed)
 watch(() => props.startCollapsed, (v) => { open.value = !v })
 const toggleOpen = () => { open.value = !open.value }
-/** Apagada = `enabled === false` (ausente = habilitada, como las reglas). */
+/** Disabled = `enabled === false` (absent = enabled, like rules). */
 const isOff = computed(() => (props.action as any)?.enabled === false)
 
 const varList = computed(() => vars.value)
-/** Locales: sincrónicos (tree-shaken). Plugins: diferidos por nombre. */
+/** Locales: synchronous (tree-shaken). Plugins: deferred by name. */
 const localActionIcons: Record<string, any> = {
   'local.set-var': Variable,
   'local.toggle-var': ToggleLeft,
@@ -305,7 +305,7 @@ const actionIcon = (type: string) => {
   return dynamicIcon(name) ?? Settings
 }
 const actionSchema = (type: string) => findPluginAction(type)?.schema ?? null
-/** pluginId/actionId + optionsFrom para listas remotas en SchemaForm. */
+/** pluginId/actionId + optionsFrom for remote lists in SchemaForm. */
 const actionMeta = (type: string) => {
   const found = findPluginAction(type)
   if (!type.includes('.')) return {
@@ -346,7 +346,7 @@ const openPluginSettings = (type: string) => {
   const pluginId = actionMeta(type).pluginId
   if (pluginId) emit('open-plugin-settings', pluginId)
 }
-/** Clase de presentación (ejecución | dato | control) para el badge. */
+/** Presentation class (run | data | control) for the badge. */
 const actionSurface = (type: string) => actionSurfaceKind(findPluginAction(type))
 
 function actionParts(type: string): [string, string] {
@@ -403,7 +403,7 @@ const coerce = (raw: string, prev: any) => (typeof prev === 'number' ? +raw || 0
 .bd-action-config-note p {
   margin: 0;
 }
-/* Fila apagada: el cuerpo se atenúa (la cabecera sigue operable). */
+/* Disabled row: the body dims (the header stays usable). */
 .bd-ab.is-off {
   opacity: 0.55;
 }

@@ -21,9 +21,9 @@ const props = withDefaults(defineProps<{ status: RtcStatus; wsOk?: boolean }>(),
 
 const { t } = useI18nStore()
 
-/** Piloto de conexión en kiosco: idle = Conectando (gris), signaling =
- *  Probando P2P (azul), connected = P2P directo (verde), fallback con WS
- *  vivo = Relay (ámbar), fallback con WS caído = Desconectado (rojo). */
+/** Kiosk connection LED: idle = Connecting (grey), signaling =
+ *  Testing P2P (blue), connected = direct P2P (green), fallback with live WS
+ *  = Relay (amber), fallback with WS down = Disconnected (red). */
 const transport = computed(() => {
   if (props.status === 'connected') return 'p2p'
   if (props.status === 'fallback') return props.wsOk ? 'relay' : 'disconnected'

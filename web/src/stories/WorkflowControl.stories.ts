@@ -29,8 +29,8 @@ function framed(width: number, height: number) {
 }
 
 /**
- * Control de flujos en tres variantes. Los slots del portapapeles, el valor
- * de la variable y el envío OSC vienen del mock, sin daemon real.
+ * Flow control in three variants. Clipboard slots, the variable value
+ * and OSC sending come from the mock, with no real daemon.
  */
 const meta: Meta<typeof WorkflowControl> = {
   title: 'Widgets/WorkflowControl',

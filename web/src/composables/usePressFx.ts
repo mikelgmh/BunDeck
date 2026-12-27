@@ -1,12 +1,12 @@
 /**
- * Efectos visuales de pulsación (Fase A) — port fiel del prototipo con
- * prefijo `bd-` bajo el ámbito `.bundeck`.
+ * Press visual effects (Phase A) - faithful port of the prototype with
+ * the `bd-` prefix under the `.bundeck` scope.
  *
- * - fxLayer/playFx/clear + tapState (ventana 340 ms, máx 3) + hold timer.
- * - Respeta `data-anim` (vía `animationsEnabled()`) y
- *   `prefers-reduced-motion` como ya hace el proyecto.
- * - No toca `.bd-hit`: ese estado lo sigue poniendo el engine (executing).
- * - Limpiar con `destroy()` al desmontar (nodos kfx + timers).
+ * - fxLayer/playFx/clear + tapState (340 ms window, max 3) + hold timer.
+ * - Respects `data-anim` (via `animationsEnabled()`) and
+ *   `prefers-reduced-motion` as the project already does.
+ * - Does not touch `.bd-hit`: the engine still sets that state (executing).
+ * - Clear with `destroy()` on unmount (kfx nodes + timers).
  */
 
 import { TAP_WINDOW_MS, TAP_MAX, type PressKind } from './usePressActions'
@@ -36,7 +36,7 @@ export function playPressFx(
   if (!el || opts.animations === false || reducedMotion()) return
   clearHoldFx(el)
   el.classList.remove('bd-fx-click', 'bd-fx-dbl', 'bd-fx-tpl', 'bd-fx-long')
-  // Reinicia la animación aunque se pulse seguido.
+  // Restarts the animation even when pressed repeatedly.
   void el.offsetWidth
   const f = fxLayer(el)
   if (!f) return
@@ -108,7 +108,7 @@ export function startHoldFx(
 }
 
 export interface PressFxController {
-  /** Estado multi-tap por tecla (id → { n, t }). */
+  /** Multi-tap state per key (id -> { n, t }). */
   tapState: { id: unknown; n: number; t: number }
   onPressDown(el: HTMLElement | null, id: unknown, longMs: number, animations: boolean): void
   onPressUp(id: unknown): PressFxKind | null
@@ -117,9 +117,9 @@ export interface PressFxController {
 }
 
 /**
- * Controlador con estado: cuenta taps en la ventana de 340 ms (máx 3) y
- * devuelve el tipo de fx a reproducir al soltar. El hold visual lo pone
- * `onPressDown`; el timer de long lo gestiona quien lo usa (StageBoard).
+ * Stateful controller: counts taps in the 340 ms window (max 3) and
+ * returns the fx type to play on release. The visual hold is set by
+ * `onPressDown`; the long timer is managed by its user (StageBoard).
  */
 export function createPressFx(): PressFxController {
   const c: PressFxController = {

@@ -1,6 +1,6 @@
 <template>
-  <!-- Velo de inactividad (web/remotos): la opacidad crece con el tiempo sin
-    interactuar y el primer toque despierta (poke) sin atravesar. -->
+  <!-- Idle veil (web/remote): opacity grows with time without
+    interacting and the first touch wakes (poke) without passing through. -->
   <div
     v-if="veil.opacity.value > 0.01"
     class="bd-idle-veil"

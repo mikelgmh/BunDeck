@@ -96,10 +96,10 @@ const emit = defineEmits<Emits>()
 const isOpen = ref(false)
 const searchQuery = ref('')
 
-// Importar todos los iconos de lucide-vue-next
+// Import all lucide-vue-next icons
 const icons = LucideIcons as Record<string, any>
 
-// Lista de nombres de iconos (excluyendo componentes internos)
+// List of icon names (excluding internal components)
 const allIconNames = Object.keys(icons).filter(name => 
   name !== 'default' && 
   name !== 'createLucideIcon' &&
@@ -111,10 +111,10 @@ const allIconNames = Object.keys(icons).filter(name =>
   icons[name] !== undefined
 )
 
-// Iconos filtrados por búsqueda
+// Icons filtered by search
 const filteredIcons = computed(() => {
   if (!searchQuery.value) {
-    return allIconNames.slice(0, 200) // Mostrar solo primeros 200 por performance
+    return allIconNames.slice(0, 200) // Show only the first 200 for performance
   }
   
   const query = searchQuery.value.toLowerCase()
@@ -123,14 +123,14 @@ const filteredIcons = computed(() => {
     .slice(0, 200)
 })
 
-// Icono seleccionado actualmente
+// Currently selected icon
 const selectedIcon = computed(() => {
   if (!props.modelValue) return null
   return icons[props.modelValue] || null
 })
 
 const handleSearch = () => {
-  // La búsqueda es reactiva gracias al computed
+  // Search is reactive thanks to the computed
 }
 
 const selectIcon = (iconName: string) => {
@@ -146,5 +146,5 @@ const { X } = LucideIcons
 </script>
 
 <style scoped>
-/* Transiciones suaves para el modal */
+/* Smooth transitions for the modal */
 </style>

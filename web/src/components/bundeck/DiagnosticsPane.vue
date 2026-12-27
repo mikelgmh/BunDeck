@@ -153,9 +153,9 @@ const logsError = ref('')
 const level = ref('')
 const busy = ref(false)
 
-// Paginación en memoria sobre la ventana cargada: se trae una ventana
-// amplia de ambas fuentes (/logs + /press-logs, ya fusionadas y ordenadas)
-// y se pagina en el cliente con tamaño de página configurable.
+// In-memory pagination over the loaded window: a wide window
+// from both sources (/logs + /press-logs, already merged and sorted)
+// is fetched and paginated client-side with configurable page size.
 const FETCH_LIMIT = 500
 const CACHE_MAX = 1000
 const page = ref(0)
@@ -166,7 +166,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil(total.value / Math.max(1,
 const logs = computed(() =>
   allLogs.value.slice(page.value * pageSize.value, page.value * pageSize.value + pageSize.value)
 )
-/** Ventana de hasta 5 números de página alrededor de la actual. */
+/** Window of up to 5 page numbers around the current one. */
 const visiblePages = computed(() => {
   const count = pageCount.value
   const cur = Math.min(page.value, count - 1)
@@ -205,8 +205,8 @@ const apiFailed = computed(() => {
 const configUrl = computed(() => props.apiBase.replace(/\/api\/v1\/?$/, '/config'))
 
 const withTimeout = (ms = 8000): AbortSignal => {
-  // Por el túnel (internet) cada petición da varios saltos relay↔daemon:
-  // con 8 s Safari abortaba ("Fetch is aborted") en las respuestas pesadas.
+  // Through the tunnel (internet) each request makes several relay<->daemon hops:
+  // with 8 s Safari aborted ("Fetch is aborted") on heavy responses.
   const budget = isTunnelMode() ? Math.max(ms, 30000) : ms
   return AbortSignal.timeout(budget)
 }
@@ -334,9 +334,9 @@ async function loadLogs(): Promise<void> {
   logsError.value = ''
   try {
     const q = level.value ? `?limit=${FETCH_LIMIT}&level=${encodeURIComponent(level.value)}` : `?limit=${FETCH_LIMIT}`
-    // Registros clásicos + actividad por pulsación (la tabla button_press_logs
-    // es la que SÍ se escribe en ambas vías, web y HW): se fusionan para que
-    // el menú muestre actividad real aunque `logs` esté vacío.
+    // Classic logs + per-press activity (the button_press_logs table
+    // is the one written on both paths, web and HW): merged so the
+    // menu shows real activity even if `logs` is empty.
     const [logsRes, pressRows] = await Promise.all([
       (async () => {
         const { res } = await timedFetch(`${props.apiBase}/logs${q}`)
@@ -358,7 +358,7 @@ async function loadLogs(): Promise<void> {
   }
 }
 
-/** Una fila por (pulsación × acción): la actividad real de web y HW. */
+/** One row per (press x action): the real web and HW activity. */
 async function loadPressLogs(): Promise<LogRow[]> {
   try {
     const { res } = await timedFetch(`${props.apiBase}/press-logs?limit=${FETCH_LIMIT}`)
@@ -378,8 +378,8 @@ async function loadPressLogs(): Promise<LogRow[]> {
   }
 }
 
-// En vivo: el cliente principal está suscrito al tópico `logs` y reemite
-// cada `log.created` por ventana (ver useStreamDeck.ts).
+// Live: the main client is subscribed to the `logs` topic and re-emits
+// each `log.created` per window (see useStreamDeck.ts).
 const onLiveLog = (e: Event) => {
   const p = (e as CustomEvent).detail ?? {}
   const row: LogRow = {

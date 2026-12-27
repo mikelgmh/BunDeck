@@ -27,7 +27,7 @@
         </div>
       </div>
 
-      <!-- Local: misma red (solo con invitación) -->
+      <!-- Local: same network (invitation only) -->
       <template v-if="tab === 'local'">
         <p class="bd-hint" style="text-align: center">{{ t('bd.lanInviteTitle') }}</p>
         <div class="bd-qrbox" role="img" :aria-label="t('bd.qrTitle')">
@@ -36,8 +36,8 @@
           <p v-else-if="lanInviteError" class="bd-err" role="alert" style="text-align: center">{{ lanInviteError }}</p>
         </div>
         <p class="bd-hint" style="text-align: center">{{ t('bd.lanInviteHint') }}</p>
-        <!-- El enlace lleva LA MISMA invitación que el QR (un único sistema):
-          pegarlo en otro PC sin cámara equivale a escanear. -->
+        <!-- The link carries THE SAME invitation as the QR (a single system):
+          pasting it on another PC with no camera equals scanning. -->
         <template v-if="lanInvite">
           <div class="bd-lan-link-row">
             <label class="bd-sr" for="bd-lan-url">{{ t('bd.lanInviteLinkLabel') }}</label>
@@ -71,7 +71,7 @@
             </button>
           </div>
         </template>
-        <!-- Compatibilidad: daemon antiguo sin /lan-invite → URL directa clásica. -->
+        <!-- Compat: old daemon without /lan-invite -> classic direct URL. -->
         <template v-if="lanLegacyUrl">
           <div class="bd-r2">
             <label class="bd-sr" for="bd-qu">{{ t('bd.address') }}</label>
@@ -81,7 +81,7 @@
         </template>
       </template>
 
-      <!-- Internet: QR de acceso remoto (igual que Ajustes → Acceso remoto) -->
+      <!-- Internet: remote-access QR (same as Settings -> Remote access) -->
       <template v-else>
         <template v-if="uiUnsupported">
           <p class="bd-hint" style="text-align: center">{{ t('bd.remoteUiUpdate') }}</p>
@@ -160,7 +160,7 @@
           <p v-else-if="uiCode && uiExpired" class="bd-err" role="alert" style="text-align: center" data-cy="qr-internet-exp">
             {{ t('bd.remoteUiExpired') }}
           </p>
-          <!-- Sin cámara: pegar este enlace equivale a escanear el QR. -->
+          <!-- No camera: pasting this link equals scanning the QR. -->
           <div v-if="uiCode" class="bd-lan-link-row">
             <label class="bd-sr" for="bd-qr-internet-url">{{ t('bd.remoteUiUrlLabel') }}</label>
             <input type="text" id="bd-qr-internet-url" data-cy="qr-internet-url" class="bd-inp bd-mono" readonly :value="uiShareUrl" :title="t('bd.remoteUiUrlLabel')" @focus="($event.target as HTMLInputElement).select()" />
@@ -275,7 +275,7 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const tab = ref<'local' | 'internet'>('local')
 const networkUrl = ref('')
 const loading = ref(true)
-/** Consentimiento explícito del túnel en el diálogo QR (GDPR 6.1.a). */
+/** Explicit tunnel consent in the QR dialog (GDPR 6.1.a). */
 const qrPrivacyAccepted = ref(false)
 const qrPrivacyNeed = ref(false)
 const qrPrivacyUrl = computed(() => {
@@ -289,8 +289,8 @@ const qrPrivacyUrl = computed(() => {
 })
 const qrTermsUrl = computed(() => qrPrivacyUrl.value.replace(/\/privacy$/, '/terms'))
 
-// --- Invitación LAN (pestaña Local): el QR y el enlace copiable llevan la
-// MISMA URL con el MISMO ?invite= (un único sistema). ---
+// --- LAN invitation (Local tab): the QR and the copyable link carry the
+// SAME URL with the SAME ?invite= (a single system). ---
 const lanInvite = ref<{ code: string; url: string; expiresAt: number } | null>(null)
 const lanInviteLoading = ref(false)
 const lanInviteError = ref('')
@@ -301,7 +301,7 @@ const lanInviteSecsLeft = computed(() =>
   lanInvite.value ? Math.max(0, Math.ceil((lanInvite.value.expiresAt - now.value) / 1000)) : 0
 )
 const lanInviteExpired = computed(() => !!lanInvite.value && lanInviteSecsLeft.value <= 0)
-/** Lo que codifica el QR local: invitación si la hay, URL directa legacy si no. */
+/** What the local QR encodes: invitation if present, legacy direct URL otherwise. */
 const lanDisplayUrl = computed(() => lanInvite.value?.url || lanLegacyUrl.value || networkUrl.value)
 
 const lanApiBase = () => {
@@ -321,7 +321,7 @@ const requestLanInvite = async () => {
       body: JSON.stringify({}),
     })
     if (res.status === 404) {
-      // Daemon antiguo sin /lan-invite: URL directa clásica (compat).
+      // Old daemon without /lan-invite: classic direct URL (compat).
       lanLegacyUrl.value = networkUrl.value
       lanInvite.value = null
       return null
@@ -332,7 +332,7 @@ const requestLanInvite = async () => {
         const j = await res.json()
         detail = String((j as any)?.error ?? detail)
       } catch { /* noop */ }
-      // Gestión solo-anfitrión: el panel debe abrirse en localhost.
+      // Host-only management: the panel must open on localhost.
       lanInviteError.value = res.status === 403 ? t('bd.lanInviteHostOnly') : detail
       lanInvite.value = null
       return null
@@ -362,7 +362,7 @@ const revokeLanInvite = async () => {
   lanInviteLoading.value = true
   try {
     await fetch(`${lanApiBase()}/remote/lan-invite`, { method: 'DELETE' })
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
   finally {
     lanInviteLoading.value = false
   }
@@ -381,7 +381,7 @@ const copyLanLink = async () => {
   } catch { /* noop */ }
 }
 
-// --- Internet (acceso remoto) ---
+// --- Internet (remote access) ---
 const {
   uiEnabled,
   uiUnsupported,
@@ -420,9 +420,9 @@ const uiSecsLeft = computed(() =>
   uiCode.value ? Math.max(0, Math.ceil((uiCode.value.expiresAt - now.value) / 1000)) : 0
 )
 const uiExpired = computed(() => !!uiCode.value && uiSecsLeft.value <= 0)
-// Causa del aviso bajo el QR: el `auth` del relay manda sobre el túnel.
-// (Lógica espejo de `resolveRelayCause` en useRemote.ts; local para no
-// romper los mocks de `useRemote` en tests existentes.)
+// Cause of the warning under the QR: the relay `auth` rules over the tunnel.
+// (Mirror logic of `resolveRelayCause` in useRemote.ts; local so as not to
+// break the `useRemote` mocks in existing tests.)
 type RelayWarningCause = 'auth-required' | 'invalid-token' | 'rate-limited' | 'unreachable' | 'unsupported'
 const relayCause = computed<RelayWarningCause | null>(() => {
   const relay = (status.value as { relay?: { auth?: unknown } } | null)?.relay
@@ -437,9 +437,9 @@ const relayCause = computed<RelayWarningCause | null>(() => {
   return null
 })
 
-// Lo que codifica el QR y se copia: el enlace lleva ?kiosk=1 para que el
-// escaneo aterrice en kiosco. Mostrarlo en texto permite conectarse sin
-// cámara (igual que la pestaña Local).
+// What the QR encodes and gets copied: the link carries ?kiosk=1 so the
+// scan lands in kiosk. Showing it in text allows connecting with no
+// camera (same as the Local tab).
 const uiShareUrl = computed(() => (uiCode.value?.url ? withKioskParam(uiCode.value.url) : ''))
 
 const fmtMMSS = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`
@@ -459,11 +459,11 @@ const stopSecTick = () => {
 }
 
 const checkApprovedAndClose = () => {
-  // Con la vista de éxito visible el dueño está poniendo el nombre, y
-  // mientras el allow sigue en vuelo (approvingReqId) la sesión aún no
-  // existe: no cerrar por detrás (poll/otra pestaña) hasta que guarde o
-  // cancele. Sin esto, el poll de 5 s cerraba la modal antes de que el
-  // token volviera y la vista de éxito no llegaba a mostrarse.
+  // With the success view visible the owner is entering the name, and
+  // while allow is still in flight (approvingReqId) the session does not yet
+  // exist: do not close behind its back (poll/another tab) until it saves or
+  // cancels. Without this, the 5 s poll closed the modal before the
+  // token came back and the success view never showed.
   if (approvedSession.value || approvingReqId) return
   if (initialSessionCount < 0) return
   if (uiSessions.value.length > initialSessionCount) {
@@ -503,7 +503,7 @@ const ensureInternet = async () => {
   try {
     await refresh()
   } catch {
-    /* el error queda en uiError / aviso de actualización */
+    /* the error stays in uiError / update warning */
   }
   if (uiUnsupported.value) return
   if (!uiEnabled.value) return
@@ -514,7 +514,7 @@ const ensureInternet = async () => {
       now.value = Date.now()
       initialSessionCount = uiSessions.value.length
     } catch {
-      /* error expuesto en uiError */
+      /* error exposed in uiError */
       return
     }
   } else if (initialSessionCount < 0) {
@@ -530,7 +530,7 @@ const ensureLocal = async () => {
     loading.value = true
     try {
       const localIP = await getLocalIP()
-      // El escaneo local aterriza ya en kiosco (?kiosk=1).
+      // The local scan already lands in kiosk (?kiosk=1).
       networkUrl.value = withKioskParam(`${window.location.protocol}//${localIP}:${window.location.port}`)
     } catch {
       networkUrl.value = withKioskParam(window.location.origin)
@@ -538,8 +538,8 @@ const ensureLocal = async () => {
       loading.value = false
     }
   }
-  // La invitación LAN (QR + enlace copiable) es de un solo uso y 15 min:
-  // generar al abrir si no hay o caducó.
+  // The LAN invitation (QR + copyable link) is single-use and 15 min:
+  // generate on open if missing or expired.
   if (!lanInvite.value || lanInviteExpired.value) {
     await requestLanInvite()
   }
@@ -567,7 +567,7 @@ const onEnableInternet = async () => {
     await setUiEnabled(true, { accept: true, version: UI_PRIVACY_VERSION })
     await ensureInternet()
   } catch {
-    /* uiUnsupported muestra el aviso; el error queda en uiError */
+    /* uiUnsupported shows the warning; the error stays in uiError */
   }
 }
 
@@ -578,23 +578,23 @@ const onRegen = async () => {
     initialSessionCount = uiSessions.value.length
     startPoll()
   } catch {
-    /* noop: error visible en uiError */
+    /* noop: error shown in uiError */
   }
 }
 
-/** Reintento de vinculación: refresca el estado (el daemon auto-reclama). Nunca muestra tokens. */
+/** Relinking retry: refreshes the state (the daemon auto-claims). Never shows tokens. */
 const onRelayRetry = async () => {
   try {
     await refresh()
   } catch {
-    /* el error queda en el composable */
+    /* the error stays in the composable */
   }
 }
 
 const onCopyUiUrl = async () => {
   if (!uiShareUrl.value) return
   try {
-    // El enlace copiado también pide kiosco, como el QR.
+    // The copied link also requests kiosk, like the QR.
     await navigator.clipboard.writeText(uiShareUrl.value)
     urlCopied.value = true
     window.setTimeout(() => {
@@ -608,13 +608,13 @@ const onCopyUiUrl = async () => {
 const onApprove = async (reqId: string): Promise<string | undefined> => {
   try {
     const token = await allowPending(reqId)
-    // El URL aprobado es de un solo uso: sustituirlo de inmediato para que
-    // al reabrir no se muestre un QR ya consumido.
+    // The approved URL is single-use: replace it right away so that
+    // on reopen no already-consumed QR is shown.
     try {
       await requestUiCode()
       now.value = Date.now()
     } catch {
-      /* el error queda en uiError */
+      /* the error stays in uiError */
     }
     return typeof token === 'string' ? token : undefined
   } catch {
@@ -631,8 +631,8 @@ const onDeny = async (reqId: string) => {
   }
 }
 
-// Aviso de aprobación a pantalla completa, como en Ajustes → Acceso remoto:
-// modal propia (hermana dentro de .bundeck, sin Teleport para no perder estilos) en lugar de botones bajo el QR.
+// Full-screen approval notice, as in Settings -> Remote access:
+// own modal (sibling inside .bundeck, no Teleport to keep styles) instead of buttons under the QR.
 const approvalDialog = ref<HTMLDialogElement | null>(null)
 const seenApprovalRequests = new Set<string>()
 const approvalQueue = ref<string[]>([])
@@ -640,8 +640,8 @@ const activeApprovalId = ref('')
 const activeApproval = computed(
   () => uiPending.value.find((item) => item.reqId === activeApprovalId.value) ?? null
 )
-// Tras aprobar, el diálogo no se cierra: vista de éxito con input de nombre
-// (igual que Ajustes → Acceso remoto, sin chip de transporte/P2P).
+// After approving, the dialog does not close: success view with name input
+// (same as Settings -> Remote access, with no transport/P2P chip).
 const approvedSession = ref<{ prefix: string; ua: string } | null>(null)
 const deviceNameInput = ref('')
 let approvingReqId = ''
@@ -677,8 +677,8 @@ const dismissApproval = () => {
   }
 }
 
-// Nombre del dispositivo recién aceptado: el dueño lo confirma con Guardar.
-// Se envía a la sesión y luego se cierra como antes (close() + notify).
+// Name of the just-accepted device: the owner confirms it with Save.
+// It is sent to the session and then it closes as before (close() + notify).
 const onSaveDeviceName = async () => {
   const a = approvedSession.value
   const name = deviceNameInput.value.trim()
@@ -686,7 +686,7 @@ const onSaveDeviceName = async () => {
     try {
       await setSessionDeviceName(a.prefix, name)
     } catch {
-      /* best-effort: el cierre no depende del renombrado */
+      /* best-effort: closing does not depend on the rename */
     }
   }
   emit('notify', t('bd.qrInternetApproved'))
@@ -700,21 +700,21 @@ const resolveApproval = async (allow: boolean) => {
     dismissApproval()
     await nextTick()
     await onDeny(requestId)
-    // El QR denegado ya no vale (el relay conserva el denied y no vuelve
-    // a avisar): regenerar para no dejar un QR muerto a la vista.
+    // The denied QR no longer works (the relay keeps the denied and never
+    // warns again): regenerate so as not to leave a dead QR in view.
     try {
       await requestUiCode()
       now.value = Date.now()
     } catch {
-      /* el error queda en uiError; el poll reintentará */
+      /* the error stays in uiError; the poll will retry */
     }
-    // El contador cae a 0 sin esperar al poll de 5 s (y sin depender del
-    // refresco interno de useRemote): la vista ya no lista este reqId.
-    try { await loadUiPending() } catch { /* el poll lo reintentará */ }
+    // The counter drops to 0 without waiting for the 5 s poll (and without depending on the
+    // internal refresh of useRemote): the view no longer lists this reqId.
+    try { await loadUiPending() } catch { /* the poll will retry it */ }
     activateNextApproval()
     return
   }
-  // Aprobar sin cerrar: pasar a la vista de éxito con el nombre sugerido.
+  // Approve without closing: go to the success view with the suggested name.
   approvingReqId = requestId
   const ua = activeApproval.value?.ua ?? ''
   activeApprovalId.value = ''
@@ -726,12 +726,12 @@ const resolveApproval = async (allow: boolean) => {
   } else {
     dismissApproval()
   }
-  // Refresco explícito tras decidir: el contador baja a 0 de inmediato y la
-  // vista de éxito parte de sesiones vigentes (el guard de
-  // checkApprovedAndClose ya contempla approvedSession/approvingReqId).
-  try { await loadUiPending() } catch { /* el poll lo reintentará */ }
+  // Explicit refresh after deciding: the counter drops to 0 right away and the
+  // success view starts from current sessions (the guard of
+  // checkApprovedAndClose already covers approvedSession/approvingReqId).
+  try { await loadUiPending() } catch { /* the poll will retry it */ }
   if (approvedSession.value) {
-    try { await loadUiSessions() } catch { /* la vista de éxito ya es visible */ }
+    try { await loadUiSessions() } catch { /* the success view is already visible */ }
   }
   approvalQueue.value = approvalQueue.value.filter((id) => id !== requestId)
   activateNextApproval()
@@ -758,7 +758,7 @@ watch(activeApprovalId, async (requestId) => {
   const dlg = approvalDialog.value
   if (!dlg) return
   if (requestId) {
-    // Nueva solicitud: fuera la vista de éxito anterior.
+    // New request: out with the previous success view.
     approvedSession.value = null
     if (!dlg.open) {
       if (typeof dlg.showModal === 'function') dlg.showModal()
@@ -770,8 +770,8 @@ watch(activeApprovalId, async (requestId) => {
   }
 })
 
-// Si el QR de internet caduca con la modal abierta, regenerarlo para
-// que siempre haya un código vigente que escanear.
+// If the internet QR expires with the modal open, regenerate it so
+// there is always a current code to scan.
 watch(uiExpired, (expired) => {
   if (!expired) return
   if (tab.value !== 'internet' || !dialog.value?.open) return
@@ -783,8 +783,8 @@ watch(uiExpired, (expired) => {
   }, 1000)
 })
 
-// Si la invitación LAN caduca con la modal abierta, regenerarla para
-// que siempre haya un QR/enlace vigente.
+// If the LAN invitation expires with the modal open, regenerate it so
+// there is always a current QR/link.
 watch(lanInviteExpired, (expired) => {
   if (!expired) return
   if (tab.value !== 'local' || !dialog.value?.open) return
@@ -796,8 +796,8 @@ watch(lanInviteExpired, (expired) => {
   }, 1000)
 })
 
-// Por si la aprobación llega por otro cliente (p. ej. Ajustes abierto),
-// el aumento de sesiones cierra la modal.
+// In case approval arrives via another client (e.g. open Settings),
+// the session increase closes the modal.
 watch(
   () => uiSessions.value.length,
   () => checkApprovedAndClose()
@@ -831,8 +831,8 @@ const getLocalIP = () => {
         resolve(daemonIp)
         return
       }
-      // Sin WebRTC (jsdom/SSR): rechazar para que el llamador use el
-      // fallback (origen actual) en vez de dejar la promesa colgada.
+      // No WebRTC (jsdom/SSR): reject so the caller uses the
+      // fallback (current origin) instead of leaving the promise hanging.
       if (typeof RTCPeerConnection === 'undefined') {
         reject(new Error('Sin WebRTC: no se puede detectar la IP local'))
         return
@@ -862,7 +862,7 @@ const show = async () => {
   try {
     connectWs()
   } catch {
-    /* sin WS: el poll REST mantiene la lista */
+    /* no WS: the REST poll keeps the list */
   }
   try {
     if (typeof onRemoteEvent === 'function' && !uiUnsub) {
@@ -876,8 +876,8 @@ const show = async () => {
   }
   if (tab.value === 'local') {
     await ensureLocal()
-    // Precarga del estado remoto en segundo plano para que la pestaña
-    // Internet abra sin retardo.
+    // Remote-state preload in the background so the tab
+    // Internet opens with no delay.
     refresh().catch(() => {})
   } else {
     void ensureInternet()

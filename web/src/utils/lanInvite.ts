@@ -1,9 +1,9 @@
 /**
- * lanInvite — helpers puros para la invitación LAN (?invite=<código>).
+ * lanInvite - pure helpers for the LAN invitation (?invite=<code>).
  *
- * El QR local y el enlace copiable llevan la MISMA URL con el MISMO código
- * de un solo uso (un único sistema): el daemon la canjea por una sesión
- * (cookie `ld_lan` + token en memoria) al abrir el enlace o vía
+ * The local QR and the copyable link carry the SAME URL with the SAME
+ * single-use code (a single system): the daemon redeems it for a session
+ * (cookie `ld_lan` + in-memory token) on link open or via
  * POST /remote/lan-redeem.
  */
 
@@ -31,17 +31,17 @@ export function rankLanIps(ips: string[]): string[] {
   return [...(ips ?? [])].sort((a, b) => rankLanIp(a) - rankLanIp(b))
 }
 /**
- * Vía de escape al relay cuando el canje LAN falla (`?relayFallback=<urlCode>`).
- * Lo pone la waiting del relay al redirigir al fast-path LAN. Solo es un
- * CÓDIGO (nunca un dominio: la LAN no puede saber el dominio del relay, así
- * que jamás se construye una URL con él): se muestra + se copia, sin
- * redirigir jamás de vuelta solo (anti-bucle).
+ * Escape path to the relay when LAN redemption fails (`?relayFallback=<urlCode>`).
+ * Set by the relay waiting room when redirecting to the LAN fast-path. It is only a
+ * CODE (never a domain: the LAN cannot know the relay domain, so
+ * a URL is never built with it): it shows + copies, with no
+ * self-redirect back ever (anti-loop).
  */
 export const RELAY_FALLBACK_PARAM = 'relayFallback'
-/** urlCode válido: alfanumérico + `_-`, 4–64 chars (p. ej. `AbC123xYz`). */
+/** Valid urlCode: alphanumeric + `_-`, 4-64 chars (e.g. `AbC123xYz`). */
 const RELAY_FALLBACK_RE = /^[A-Za-z0-9_-]{4,64}$/
 
-/** Código de escape al relay en la URL (`?relayFallback=<urlCode>`), o null. */
+/** Relay escape code in the URL (`?relayFallback=<urlCode>`), or null. */
 export function parseRelayFallbackFromUrl(search?: string | null): string | null {
   try {
     const q = String(search ?? (typeof window !== 'undefined' ? window.location.search : ''))
@@ -54,7 +54,7 @@ export function parseRelayFallbackFromUrl(search?: string | null): string | null
   }
 }
 
-/** Código de invitación en la URL (`?invite=<código>`). */
+/** Invitation code in the URL (`?invite=<code>`). */
 export function parseLanInviteFromUrl(search?: string | null): string | null {
   try {
     const q = String(search ?? (typeof window !== 'undefined' ? window.location.search : ''))
@@ -68,9 +68,9 @@ export function parseLanInviteFromUrl(search?: string | null): string | null {
 }
 
 /**
- * URL de invitado: misma base + `?invite=<código>` (+ `kiosk=1` para que el
- * móvil aterrice en modo uso). Es lo que codifica el QR y lo que se copia
- * con el botón Copiar: un único enlace, sin segundo sistema.
+ * Guest URL: same base + `?invite=<code>` (+ `kiosk=1` so the
+ * phone lands in use mode). It is what the QR encodes and what copies
+ * with the Copy button: a single link, no second system.
  */
 export function buildLanInviteUrl(base: string, code: string, kiosk = true): string {
   const c = String(code ?? '').trim()
@@ -80,7 +80,7 @@ export function buildLanInviteUrl(base: string, code: string, kiosk = true): str
     u.searchParams.set(LAN_INVITE_PARAM, c)
     if (kiosk) u.searchParams.set('kiosk', '1')
     const s = u.toString()
-    // Base relativa → devolver relativa.
+    // Relative base -> return relative.
     if (!/^[a-z]+:\/\//i.test(String(base ?? ''))) return u.pathname + u.search + u.hash
     return s
   } catch {
@@ -89,7 +89,7 @@ export function buildLanInviteUrl(base: string, code: string, kiosk = true): str
   }
 }
 
-/** Quita `?invite=` de la URL (el código es de un solo uso: no reenviarlo). */
+/** Removes `?invite=` from the URL (the code is single-use: do not resend it). */
 export function stripLanInviteFromUrl(url: string): string {
   try {
     const u = new URL(String(url), 'http://localhost')
@@ -123,7 +123,7 @@ export function setStoredLanSession(
     const s = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null)
     if (String(token ?? '').trim()) s?.setItem(LAN_SESSION_KEY, String(token).trim())
   } catch {
-    /* almacenamiento no disponible */
+    /* storage unavailable */
   }
 }
 
@@ -140,7 +140,7 @@ export function clearStoredLanSession(
 
 export const LAN_PENDING_CODE = 'LAN_APPROVAL_PENDING'
 
-/** ¿Es un error de falta de invitación? (el que muestra "Sin permiso"). */
+/** Is this a missing-invitation error? (the one showing "Sin permiso"). */
 export function isLanDeniedError(input: unknown, status?: number): boolean {
   const code = (input as { code?: unknown } | null)?.code
   if (code === LAN_DENIED_CODE) return true
@@ -148,7 +148,7 @@ export function isLanDeniedError(input: unknown, status?: number): boolean {
   const msg = String((input as { message?: unknown } | null)?.message ?? input ?? '')
   if (msg.includes(LAN_PENDING_CODE)) return false
   if (msg.includes(LAN_DENIED_CODE)) return true
-  // Respuesta JSON del daemon: { error, code } con 401/403.
+  // Daemon JSON reply: { error, code } with 401/403.
   if ((status === 401 || status === 403) && /sin permiso|LAN_INVITE_REQUIRED/i.test(msg)) return true
   return false
 }

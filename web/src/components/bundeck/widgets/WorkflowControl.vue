@@ -35,7 +35,7 @@
     </p>
 
     <template v-if="kind === 'clipboard'">
-      <!-- XS: carrusel del slot actual (toque = pegar); sin lista ni formulario. -->
+      <!-- XS: current-slot carousel (tap = paste); no list or form. -->
       <AutoCarousel
         :count="slots.length"
         :interval-ms="carouselMs"
@@ -201,7 +201,7 @@
     </template>
 
     <template v-else-if="kind === 'layout'">
-      <!-- XS: carrusel del layout actual (toque = restaurar). -->
+      <!-- XS: current-layout carousel (tap = restore). -->
       <AutoCarousel
         :count="layouts.length"
         :interval-ms="carouselMs"
@@ -302,7 +302,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface; la usa NeedsConfig). */
+  /** Key position (forwarded by ControlSurface; used by NeedsConfig). */
   position?: number | null
 }
 
@@ -468,11 +468,11 @@ const headingIcon = computed(() => ({
 const supportsRefresh = computed(() => ['clipboard', 'profile', 'page', 'layout', 'flow'].includes(kind.value))
 
 /**
- * Condición "sin configurar" por acción (la pinta NeedsConfig):
- * - clipboard save/paste-slot: exige slot; list/history no exigen nada.
- * - flow.*: exige name. profile-auto.switch-profile y page.page exigen su id;
- *   status no exige nada. window-manager.layout-restore exige name;
- *   layout-list no exige nada. midi-osc.send-osc exige host/puerto/dirección.
+ * "not configured" condition per action (painted by NeedsConfig):
+ * - clipboard save/paste-slot: requires slot; list/history require nothing.
+ * - flow.*: requires name. profile-auto.switch-profile and page.page require their id;
+ *   status requires nothing. window-manager.layout-restore requires name;
+ *   layout-list requires nothing. midi-osc.send-osc requires host/port/address.
  */
 const isConfigured = computed(() => {
   const p = props.action.parameters ?? {}
@@ -520,12 +520,12 @@ const pages = ref<Array<{ id: string; name: string }>>([])
 const selectedPage = ref(String(props.action.parameters.pageId ?? ''))
 const layouts = ref<Array<{ name: string; note?: string; geometry?: any }>>([])
 
-/** Rotación del carrusel en pequeño (parámetro `carouselMs`; ausente=4000, <=0=off). */
+/** Small-size carousel rotation (`carouselMs` parameter; absent=4000, <=0=off). */
 const carouselMs = computed(() => resolveCarouselMs(props.action.parameters))
 
 /**
- * Listas sin scroll (slots/layouts): páginas que rotan con `carouselMs`
- * cuando no caben; lista entera cuando sí (ver useFitPager).
+ * Lists with no scroll (slots/layouts): pages rotating with `carouselMs`
+ * when they do not fit; whole list when they do (see useFitPager).
  */
 const slotListEl = ref<HTMLElement | null>(null)
 const layoutListEl = ref<HTMLElement | null>(null)
@@ -535,7 +535,7 @@ function measureLists() {
   slotPager.measure()
   layoutPager.measure()
 }
-/** Historial recortado sin scroll: las 4 primeras + indicación del resto. */
+/** Scroll-less trimmed history: the first 4 + an indication of the rest. */
 const visibleHistory = computed(() => history.value.slice(0, 4))
 const hiddenHistoryCount = computed(() => Math.max(0, history.value.length - visibleHistory.value.length))
 
@@ -824,7 +824,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .secondary-button { align-self: flex-start; }
 .hero-action { touch-action: manipulation; }
 
-/* Carrusel compacto (XS): un dato + Marquee + toque para actuar. */
+/* Compact carousel (XS): one datum + Marquee + tap to act. */
 .xs-carousel { display: none; min-height: 0; flex: 1 1 auto; }
 .carousel-slot {
   display: flex;
@@ -861,7 +861,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   gap: 5px;
   overflow: hidden;
 }
-/* Paginación del carrusel: dots + "página/total" (sin scroll). */
+/* Carousel pagination: dots + "page/total" (no scroll). */
 .pager { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; padding-top: 2px; }
 .pager-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: currentcolor; opacity: .3; cursor: pointer; }
 .pager-dot.is-active { width: 16px; opacity: .9; }
@@ -957,7 +957,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   touch-action: manipulation;
 }
 .readonly-note { margin-top: auto; text-align: right; font-size: 9px; }
-/* Blindaje: ningún descendiente puede abrir scrollbar (sin scroll). */
+/* Shielding: no descendant may open a scrollbar (no scroll). */
 .workflow-control *, .workflow-control *::before, .workflow-control *::after {
   scrollbar-width: none !important;
 }
@@ -967,8 +967,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .spinner { animation: none; }
 }
 
-/* XS (<200px ≈ 1×1): un dato + carrusel o botón esencial; sin refresh,
-   formularios, listas, errores largos ni notas. */
+/* XS (<200px ~1x1): one datum + carousel or essential button; no refresh,
+   forms, lists, long errors or notes. */
 @container workflow (max-width: 199px) {
   .wf-body { gap: 4px; padding: 6px; }
   .only-m-plus { display: none !important; }
@@ -988,12 +988,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .osc-pad { min-height: 40px; }
 }
 
-/* Alturas cortas: sin historial ni formularios secundarios; en flujo, solo valor + acción. */
+/* Short heights: no history or secondary forms; in flow, value + action only. */
 @container workflow (max-height: 270px) {
   .workflow-history { display: none; }
 }
-/* Filas bajas con anchura M+ (p. ej. 2×1/3×1): la lista paginada manda;
-   el formulario y el historial vuelven con más altura. */
+/* Low rows with M+ width (e.g. 2x1/3x1): the paginated list rules;
+   the form and history return with more height. */
 @container workflow (min-width: 200px) and (max-height: 150px) {
   .clipboard-form, .workflow-history, .workflow-feedback, .readonly-note { display: none !important; }
 }
@@ -1002,7 +1002,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .workflow-control[data-kind="flow"] .type-label { display: none; }
 }
 
-/* M (≥200px): dato + acción principal; la lista y el formulario vuelven. */
+/* M (>=200px): datum + main action; the list and form return. */
 @container workflow (min-width: 200px) {
   .workflow-error .err-short { display: none; }
   .xs-carousel { display: none; }
@@ -1037,9 +1037,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .clipboard-form .primary-button { min-height: 29px; }
 }
 
-/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤150px): una sola fila con
-   dato (marquee) + acción esencial; sin cabecera, listas ni formularios.
-   Nada a medias. */
+/* Wide low strips (3x1, 4x1...: >=200px and <=150px): a single row with
+   datum (marquee) + essential action; no header, lists or forms.
+   Nothing half-done. */
 @container workflow (min-width: 200px) and (max-height: 150px) {
   .workflow-head { display: none; }
   .wf-body { flex-direction: row; align-items: center; gap: 8px; }
@@ -1058,8 +1058,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .workflow-error .err-short { display: inline; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 }
 
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin cabecera ni dirección OSC; nombre (marquee) + acción a 34px. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no header or OSC address; name (marquee) + action at 34px. */
 @container workflow (max-width: 199px) and (max-height: 150px) {
   .wf-body { gap: 3px; padding: 4px; justify-content: center; }
   .workflow-head { display: none; }

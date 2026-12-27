@@ -2,13 +2,13 @@ import { onUnmounted } from 'vue'
 import { installFetchMock, json } from './fetchMock'
 
 /**
- * Mock de backend para widgets de modo libre.
- * - `execute(type, params)`: responde a POST /api/v1/actions/execute
- *   (vía executeWidgetAction). Si devuelve un objeto que ya trae `success`,
- *   se envía tal cual (permite simular errores con success:false);
- *   si no, se envuelve en { success: true, result }.
- * - `get(path)`: responde a GET /api/v1<path> (lo usa WorkflowControl para
- *   perfiles/páginas/ajustes).
+ * Backend mock for free-mode widgets.
+ * - `execute(type, params)`: answers POST /api/v1/actions/execute
+ *   (via executeWidgetAction). If it returns an object already carrying `success`,
+ *   it is sent as-is (allows simulating errors with success:false);
+ *   otherwise it is wrapped in { success: true, result }.
+ * - `get(path)`: answers GET /api/v1<path> (used by WorkflowControl for
+ *   profiles/pages/settings).
  */
 export function installActionMock(
   execute: (type: string, params: Record<string, any>) => unknown,
@@ -34,7 +34,7 @@ export function installActionMock(
   })
 }
 
-/** Decorador de story: instala el mock durante la vida de la story. */
+/** Story decorator: installs the mock for the story's lifetime. */
 export function withActionMock(
   execute: (type: string, params: Record<string, any>) => unknown,
   get?: (path: string) => unknown,
@@ -52,7 +52,7 @@ export function withActionMock(
   }
 }
 
-/** Respuestas listas para VoicePanelControl en modo Discord conectado. */
+/** Ready replies for VoicePanelControl in connected-Discord mode. */
 export function discordConnected() {
   return (type: string) => {
     if (type === 'discord.status') {
@@ -64,7 +64,7 @@ export function discordConnected() {
   }
 }
 
-/** Respuestas listas para VoicePanelControl en modo Voicemod. */
+/** Ready replies for VoicePanelControl in Voicemod mode. */
 export function voicemodReady() {
   return (type: string) => {
     if (type === 'voicemod.get-status') {
@@ -75,7 +75,7 @@ export function voicemodReady() {
   }
 }
 
-/** Respuestas listas para WorkflowControl en modo portapapeles. */
+/** Ready replies for WorkflowControl in clipboard mode. */
 export function clipboardFilled() {
   return (type: string) => {
     if (type === 'clipboard.list-slots') {

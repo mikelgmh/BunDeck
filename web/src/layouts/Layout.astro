@@ -26,8 +26,8 @@ const { title = 'BunDeck' } = Astro.props;
     />
     <title>{title}</title>
     <script is:inline>
-      // Corrige <html lang> al idioma efectivo antes de hidratar:
-      // guardado > detectado-soportado > inglés.
+      // Fixes <html lang> to the effective language before hydrating:
+      // saved > detected-supported > English.
       try {
         var saved = localStorage.getItem('locale');
         var nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';

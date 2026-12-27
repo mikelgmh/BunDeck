@@ -31,14 +31,14 @@ import { setVarPushSender } from './useVars'
 import { createRemoteBusy } from './useRemoteBusy'
 import type { ActionType, ButtonData, ProfileData, PageData, ButtonEntity } from '../types/streamdeck'
 
-/** Icono Lucide por defecto para teclas recién creadas (nombre PascalCase,
- *  como los que guarda el inspector: 'Zap', 'Play'...). */
+/** Default Lucide icon for newly created keys (PascalCase name,
+ *  like those the inspector stores: 'Zap', 'Play'...). */
 export const DEFAULT_KEY_ICON = 'Zap'
 
 /**
- * Garantiza icono visual al CREAR una tecla: si no hay icon ni iconImage ni
- * emoji, pone el predeterminado. Solo para creación (no para updates: un
- * vaciado explícito con icon:'' debe conservarse).
+ * Guarantees a visual icon when CREATING a key: if there is no icon, iconImage or
+ * emoji, it sets the default. Creation only (not updates: an
+ * explicit emptying with icon:'' must be kept).
  */
 export function ensureDefaultIcon<T extends Record<string, any>>(data: T): T {
   const d: any = data && typeof data === 'object' ? { ...data } : {}
@@ -50,8 +50,8 @@ export function ensureDefaultIcon<T extends Record<string, any>>(data: T): T {
   return d as T
 }
 
-// Fallback compartido (congelado) para teclas vacías: evita reconstruir el
-// objeto literal en cada llamada a getButtonData. Solo lectura.
+// Shared (frozen) fallback for empty keys: avoids rebuilding the
+// literal object on each getButtonData call. Read-only.
 const EMPTY_BUTTON_DATA = Object.freeze({
   label: '',
   textTop: '',
@@ -83,20 +83,20 @@ export function useStreamDeck() {
   const currentPages = ref<PageData[]>([])
   const currentButtons = ref<ButtonEntity[]>([])
   const plugins = ref<any[]>([])
-  // Gestor de plugins (detalle para instalar/activar/actualizar)
+  // Plugin manager (detail for install/enable/update)
   const pluginsDetailed = ref<any[]>([])
   const marketplace = ref<any[]>([])
   const marketplaceRegistry = ref<string | null>(null)
   const pluginsLoading = ref(false)
-  // Updates disponibles (chequeo manual + WS `plugin.update-available`).
-  // Cada entrada: { pluginId, current, latest, updateAvailable, compatible, origin, kind, reason }.
+  // Available updates (manual check + WS `plugin.update-available`).
+  // Each entry: { pluginId, current, latest, updateAvailable, compatible, origin, kind, reason }.
   const pluginUpdates = ref<any[]>([])
   const pluginUpdatesCheckedAt = ref<number | null>(null)
   const pluginUpdatesLoading = ref(false)
-  // Vuelo en curso de loadPlugins (dedupe entre arranque y dynamic polling).
+  // In-flight loadPlugins flight (dedupe between boot and dynamic polling).
   let pluginsInFlight: Promise<void> | null = null
 
-  // Progreso de instalación en vivo (lo emite el daemon por WS)
+  // Live install progress (emitted by the daemon over WS)
   const installProgress = ref<{ key: string; stage: string; message: string } | null>(null)
   let installProgressTimer: ReturnType<typeof setTimeout> | null = null
   const clearInstallProgress = () => {
@@ -112,16 +112,16 @@ export function useStreamDeck() {
   const gridRows = ref(3)
   const selectedButton = ref<number | null>(null)
   const executingButtons = ref<number[]>([])
-  // Ocupación remota (button-lock cruzado): flujos que otro dispositivo
-  // ejecuta en la página actual (vía eventos WS flow.started/finished).
+  // Remote occupation (cross-device button-lock): flows another device
+  // runs on the current page (via WS flow.started/finished events).
   const remoteBusy = createRemoteBusy(() => currentPage.value?.id ?? null)
 
   // Dynamic button values for real-time updates (any plugin with dynamic actions)
   const dynamicButtonValues = ref(new Map<number, any>())
 
-  // Polling centralizado de botones dinámicos: un solo temporizador recorre
-  // los botones dinámicos respetando su updateInterval individual, con
-  // concurrencia limitada (evita N setInterval y ráfagas de N POST).
+  // Centralized polling of dynamic buttons: a single timer walks
+  // the dynamic buttons respecting their individual updateInterval, with
+  // limited concurrency (avoids N setInterval calls and N-POST bursts).
   const DYNAMIC_TICK_MS = 500
   const DYNAMIC_MAX_IN_FLIGHT = 4
   let dynamicTimer: ReturnType<typeof setInterval> | null = null
@@ -149,20 +149,20 @@ export function useStreamDeck() {
     stateVar: ''
   })
 
-  // Contador ligero de ediciones locales del borrador (autosave): cada
-  // mutación local lo incrementa y la UI observa el contador en vez de
-  // comparar JSON.stringify del config en cada tecla. Los sets
-  // programáticos (selectButton/selectPage) no lo tocan.
+  // Light counter of local draft edits (autosave): each
+  // local mutation increments it and the UI observes the counter instead of
+  // comparing JSON.stringify of the config on each keystroke. Programmatic
+  // sets (selectButton/selectPage) do not touch it.
   const buttonConfigVersion = ref(0)
   const bumpConfigVersion = () => {
     buttonConfigVersion.value += 1
   }
 
-  // Snapshot del draft tras la última selección/guardado. El draft está
-  // NORMALIZADO (todas las claves) mientras la BD puede guardar `{}` o
-  // parciales: comparar contra la fila de BD siempre daba "dirty" y el
-  // cambio de selección borraba teclas vacías intactas (o reescribía sin
-  // motivo). El dirty-check real es contra este snapshot.
+  // Draft snapshot after the last selection/save. The draft is
+  // NORMALIZED (all keys) while the DB may store `{}` or
+  // partials: comparing against the DB row always gave "dirty" and the
+  // selection change deleted intact empty keys (or rewrote for no
+  // reason). The real dirty-check is against this snapshot.
   let savedConfigJson = ''
   const snapshotButtonConfig = () => {
     try {
@@ -181,28 +181,28 @@ export function useStreamDeck() {
 
   // WebSocket
   let ws: WebSocket | null = null
-  // Reintento del `hello`: si el mensaje se pierde en el puente del túnel
-  // (ws-msg huérfano en el daemon antes de crear el cliente virtual), el
-  // cliente quedaría sin sesión y sin presencia hasta recargar la página.
-  // Se reenvía hasta recibir `session.state` (máx. 3 intentos).
+  // Retry of the `hello`: if the message is lost in the tunnel bridge
+  // (orphan ws-msg on the daemon before creating the virtual client), the
+  // client would end up with no session and no presence until page reload.
+  // Resent until `session.state` arrives (max 3 attempts).
   let helloTimer: ReturnType<typeof setTimeout> | null = null
   let helloAttempts = 0
   let helloAcked = false
 
-  // Sesión propia del dispositivo: vista profile/page independiente por
-  // browser (el daemon la persiste y la restaura al reconectar).
+  // Device's own session: independent profile/page view per
+  // browser (the daemon persists and restores it on reconnect).
   const deviceId = ref(getOrCreateDeviceId())
-  /** Nombre propuesto por el dueño al aprobar (sesión UI remota). */
+  /** Name proposed by the owner on approval (remote UI session). */
   const tunnelDeviceName = ref<string | null>(null)
   const lastHelloName = ref('')
   const clientId = ref<string | null>(null)
   const sessionStartupProfileId = ref<string | null>(null)
-  // Clientes conectados y su vista actual (GET /sessions).
+  // Connected clients and their current view (GET /sessions).
   const sessions = ref<any[]>([])
 
-  // Invitación LAN (?invite= del QR/enlace): sesión portadora para el
-  // daemon cuando NO somos localhost. `lanDenied` muestra la pantalla
-  // "Sin permiso" (el anfitrión en localhost nunca la ve: está exento).
+  // LAN invitation (?invite= from the QR/link): bearer session for the
+  // daemon when we are NOT localhost. `lanDenied` shows the
+  // "Sin permiso" screen (the localhost host never sees it: exempt).
   const lanDenied = ref(false)
   const lanSession = ref<string | null>(getStoredLanSession())
   const lanRedeeming = ref(false)
@@ -212,19 +212,19 @@ export function useStreamDeck() {
   const lanApprovalPending = ref(false)
   const lanApprovalDenied = ref(false)
   const lanApprovalReqId = ref<string | null>(null)
-  // Vía de escape al relay (`?relayFallback=<urlCode>`): solo se MUESTRA
-  // (código + copiar) cuando el canje LAN falla; jamás redirige solo.
+  // Escape path to the relay (`?relayFallback=<urlCode>`): only SHOWS
+  // (code + copy) when LAN redemption fails; never redirects on its own.
   const lanRelayFallback = ref<string | null>(null)
 
-  // Túnel del relay (/t/<token>/…): si el relay responde invalid-token /
-  // expired / daemon-offline, la sesión no vale (reinicio, caducidad 24 h o
-  // daemon caído) y en vez de un grid vacío se muestra la tarjeta de
-  // "Sesión no válida". Se limpia al primer API ok.
+  // Relay tunnel (/t/<token>/...): if the relay answers invalid-token /
+  // expired / daemon-offline, the session is worthless (restart, 24h expiry or
+  // daemon down) and instead of an empty grid the
+  // "Sesión no válida" card shows. Clears on the first OK API call.
   type TunnelSessionInvalid = 'invalid-token' | 'expired' | 'daemon-offline' | null
   const tunnelSessionInvalid = ref<'invalid-token' | 'expired' | 'daemon-offline' | null>(null)
-  // Auto-reintento solo para daemon-offline (reintentable): poll con backoff
-  // a /config por el túnel y recarga sola al volver 200. expired/invalid-token
-  // son definitivos (pedir QR nuevo) y NO reintentan.
+  // Auto-retry only for daemon-offline (retryable): backoff poll
+  // to /config through the tunnel and self-reload on 200. expired/invalid-token
+  // are definitive (request a new QR) and do NOT retry.
   const tunnelRetryAttempts = ref(0)
   const tunnelRetrying = ref(false)
   let tunnelRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -255,25 +255,25 @@ export function useStreamDeck() {
         signal: AbortSignal.timeout(10000),
       })
       if (res.ok) {
-        // El daemon volvió (re-anunció con ui-rebind): recarga a la sesión.
+        // The daemon came back (re-announced with ui-rebind): reload to the session.
         stopTunnelRetry()
         tunnelSessionInvalid.value = null
         try {
           window.location.reload()
         } catch {
-          /* sin window: tests */
+          /* no window: tests */
         }
         return
       }
-      // 401 expired/invalid-token = definitivo: deja de reintentar y muestra
-      // la tarjeta de "pedir QR nuevo" en vez del spinner de reintento.
+      // 401 expired/invalid-token = definitive: stop retrying and show
+      // the "request a new QR" card instead of the retry spinner.
       if (res.status === 401) {
         let err = ''
         try {
           const j = (await res.json()) as any
           err = String(j?.error ?? '')
         } catch {
-          /* cuerpo no-JSON */
+          /* non-JSON body */
         }
         if (classifyTunnelError(res.status, err) === 'qr-new') {
           tunnelSessionInvalid.value = (err === 'expired' ? 'expired' : 'invalid-token') as NonNullable<TunnelSessionInvalid>
@@ -282,7 +282,7 @@ export function useStreamDeck() {
         }
       }
     } catch {
-      // Sin red / timeout: se sigue reintentando con backoff.
+      // No network / timeout: keep retrying with backoff.
     }
     const delay = tunnelRetryDelayMs(tunnelRetryAttempts.value + 1)
     tunnelRetryTimer = setTimeout(() => void tunnelRetryTick(), delay)
@@ -300,7 +300,7 @@ export function useStreamDeck() {
     if (!m) return
     const next = m[0] as NonNullable<TunnelSessionInvalid>
     tunnelSessionInvalid.value = next
-    // Solo daemon-offline auto-reintenta; el resto pide QR nuevo.
+    // Only daemon-offline auto-retries; the rest ask for a new QR.
     if (next === 'daemon-offline') startTunnelRetry()
     else stopTunnelRetry()
   }
@@ -311,18 +311,18 @@ export function useStreamDeck() {
   // Flag to prevent infinite loops when receiving profile change broadcasts
   const isRemoteProfileChange = ref(false)
 
-  // Get dynamic base URLs based on current host — puertos centralizados (API 3001, WS 3003, Frontend 3002, Astro 4321)
-  // En modo túnel (/t/<token>/…) el móvil está fuera de la LAN: API y WS van
-  // por el mismo origen bajo el prefijo del túnel (ver useTunnel).
+  // Get dynamic base URLs based on current host - centralized ports (API 3001, WS 3003, Frontend 3002, Astro 4321)
+  // In tunnel mode (/t/<token>/...) the phone is off-LAN: API and WS go
+  // over the same origin under the tunnel prefix (see useTunnel).
   const config = ref({ wsPort: 3003, apiPort: 3001, frontendPort: 3002 });
 
   const loadConfig = async () => {
     try {
       const tunnelToken = getTunnelToken()
-      // En modo dev, hacer fetch al daemon directamente (API 3001).
-      // OJO LAN: usar el hostname actual, NUNCA 'localhost' literal —
-      // desde una tablet/móvil 'localhost' es el propio dispositivo y el
-      // fetch falla → la app arranca sin perfiles/páginas/acciones.
+      // In dev mode, fetch the daemon directly (API 3001).
+      // NOTE LAN: use the current hostname, NEVER literal 'localhost' -
+      // from a tablet/phone 'localhost' is the device itself and the
+      // fetch fails -> the app starts with no profiles/pages/actions.
       const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost'
       const configUrl = tunnelToken
         ? tunnelConfigUrl(tunnelToken)
@@ -391,15 +391,15 @@ export function useStreamDeck() {
   const isSaving = ref(false)
   const isSwapping = ref(false)
 
-  // La tecla seleccionada se sigue por ID de botón, no solo por posición:
-  // si el botón se mueve (drag & drop) y luego se edita, la edición debe ir
-  // al botón que estamos editando (su id), no al que ocupaba esa posición.
+  // The selected key is tracked by button ID, not just by position:
+  // if the button moves (drag & drop) and is then edited, the edit must go
+  // to the button being edited (its id), not to whatever occupied that position.
   const selectedButtonId = ref<string | null>(null)
 
-  // Ecos propios por WebSocket: cada mutación lleva un mutationId que el
-  // daemon reenvía en el broadcast. Al recibir nuestro propio eco lo
-  // ignoramos (el estado local optimista ya está al día) en vez de recargar
-  // desde la BD y "rebotar" la tecla a su posición anterior.
+  // Own WebSocket echoes: each mutation carries a mutationId that the
+  // daemon resends in the broadcast. On receiving our own echo we
+  // ignore it (optimistic local state is already current) instead of reloading
+  // from the DB and "bouncing" the key back to its previous position.
   const pendingMutations = new Set<string>()
   const newMutationId = (): string =>
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -407,7 +407,7 @@ export function useStreamDeck() {
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
   const trackMutation = (id: string): string => {
     pendingMutations.add(id)
-    // TTL por si el eco nunca llega (desconexión a mitad): no crecer sin cota.
+    // TTL in case the echo never arrives (mid-disconnect): do not grow unbounded.
     setTimeout(() => pendingMutations.delete(id), 10000)
     return id
   }
@@ -420,9 +420,9 @@ export function useStreamDeck() {
     return false
   }
 
-  // Guarda de swaps/reorders en curso (contador, no timeout arbitrario):
-  // mientras haya persistencia de swaps encolada se ignoran los broadcasts
-  // (llegan también los ecos tardíos, cubiertos además por mutationId).
+  // Guard for in-flight swaps/reorders (a counter, no arbitrary timeout):
+  // while swap persistence is queued, broadcasts are ignored
+  // (late echoes also arrive, covered additionally by mutationId).
   let swapDepth = 0
   const enterSwap = () => {
     swapDepth += 1
@@ -433,35 +433,35 @@ export function useStreamDeck() {
     if (swapDepth === 0) isSwapping.value = false
   }
 
-  // Época de los botones (UI optimista): cada mutación local la incrementa.
-  // loadButtons descarta respuestas que empezaron antes de la última mutación:
-  // un GET viejo que resuelva tarde ya no puede "rebotar" el grid a sitios
-  // anteriores. Todo sigue siendo asíncrono, nada bloquea.
+  // Buttons epoch (optimistic UI): each local mutation increments it.
+  // loadButtons discards responses started before the last mutation:
+  // an old GET resolving late can no longer "bounce" the grid to previous
+  // spots. Everything stays asynchronous, nothing blocks.
   let buttonsEpoch = 0
   const bumpButtonsEpoch = () => {
     buttonsEpoch += 1
   }
 
-  // Recargas WS con debounce + coalescencia: una ráfaga de N broadcasts
-  // seguidos (p. ej. 5 button.updated) produce una sola recarga por kind.
-  // No cambia el protocolo WS, solo agrupa el trabajo local.
-  // En modo túnel todo comparte un único WS ordenado daemon↔relay: el
-  // debounce sube a ~1 s para no sumar GETs completos a la cola.
+  // WS reloads with debounce + coalescing: a burst of N consecutive broadcasts
+  // (e.g. 5 button.updated) produces a single reload per kind.
+  // The WS protocol does not change, only local work batches.
+  // In tunnel mode everything shares a single ordered daemon<->relay WS: the
+  // debounce rises to ~1 s so as not to add full GETs to the queue.
   const reloadDebounceMsForMode = () => reloadDebounceMs(!!getTunnelToken())
   const reloadPending = new Set<'buttons' | 'plugins' | 'profiles' | 'pages'>()
   let reloadTimer: ReturnType<typeof setTimeout> | null = null
   const flushReloads = () => {
     reloadTimer = null
     if (reloadPending.size === 0) return
-    // Durante swaps la UI optimista manda: se descarta (como antes).
+    // During swaps the optimistic UI rules: discard (as before).
     if (isSwapping.value) {
       reloadPending.clear()
       return
     }
     const kinds = [...reloadPending]
     reloadPending.clear()
-    // loadProfiles ya recarga perfil + páginas + botones + plugins: absorbe
-    // al resto de kinds pendientes en esta ventana.
+    // loadProfiles already reloads profile + pages + buttons + plugins: it absorbs
+    // the remaining pending kinds in this window.
     if (kinds.includes('profiles')) {
       void loadProfiles()
       return
@@ -478,9 +478,9 @@ export function useStreamDeck() {
   }
 
   /**
-   * Cancela una recarga pendiente de un kind: cuando el payload del evento
-   * ya se aplicó en local, el GET programado sobra (era lo que hacía
-   * refetchear tras cada pulsación/cambio de página por relay).
+   * Cancels a pending reload of a kind: when the event payload
+   * was already applied locally, the scheduled GET is redundant (it was what caused
+   * refetching after each press/page change via relay).
    */
   const cancelPendingReload = (kind: 'buttons' | 'plugins' | 'profiles' | 'pages') => {
     if (!reloadPending.has(kind)) return
@@ -492,11 +492,11 @@ export function useStreamDeck() {
   }
 
   /**
-   * Aplica `button.created/updated` con el objeto del evento (sin
-   * `GET /buttons`). Devuelve true si quedó manejado.
+   * Applies `button.created/updated` with the event object (no
+   * `GET /buttons`). Returns true if handled.
    */
   const applyRemoteButton = (payload: any): boolean => {
-    // Durante un swap la UI optimista manda (como hacía el debounce).
+    // During a swap the optimistic UI rules (as the debounce did).
     if (isSwapping.value || !currentPage.value) return false
     const { list, handled } = applyButtonPayload(
       currentButtons.value,
@@ -507,7 +507,7 @@ export function useStreamDeck() {
     currentButtons.value = list
     bumpButtonsEpoch()
     cancelPendingReload('buttons')
-    // La selección sigue al botón por ID tras aplicar el remoto.
+    // Selection follows the button by ID after applying the remote one.
     if (selectedButtonId.value) {
       const sel = currentButtons.value.find((b) => b.id === selectedButtonId.value)
       selectedButton.value = sel ? sel.position : null
@@ -516,7 +516,7 @@ export function useStreamDeck() {
     return true
   }
 
-  /** Aplica `button.deleted` con el id del evento (sin `GET /buttons`). */
+  /** Applies `button.deleted` with the event id (no `GET /buttons`). */
   const applyRemoteButtonDeleted = (payload: any): boolean => {
     if (isSwapping.value || !currentPage.value) return false
     const { list, handled } = applyButtonDeletedPayload(
@@ -540,8 +540,8 @@ export function useStreamDeck() {
   }
 
   /**
-   * Aplica `page.created/updated` con el objeto del evento (sin
-   * `GET /pages` completo). Sincroniza la página actual si es ella.
+   * Applies `page.created/updated` with the event object (no full
+   * `GET /pages`). Syncs the current page if it is that one.
    */
   const applyRemotePage = (payload: any): boolean => {
     if (isSwapping.value) return false
@@ -557,14 +557,14 @@ export function useStreamDeck() {
     return true
   }
 
-  /** Aplica `page.deleted` sin refetchear (salvo que fuera la actual). */
+  /** Applies `page.deleted` with no refetch (unless it was the current one). */
   const applyRemotePageDeleted = (payload: any): boolean => {
     if (isSwapping.value) return false
     const pageId = typeof payload?.pageId === 'string' ? payload.pageId : null
     if (!pageId) return false
     const { list, removed } = applyPageDeletedPayload(currentPages.value, pageId)
     if (!removed) {
-      // No la teníamos: nada que refetchear tampoco.
+      // We did not have it: nothing to refetch either.
       cancelPendingReload('pages')
       return true
     }
@@ -589,8 +589,8 @@ export function useStreamDeck() {
             (dynamicValue.description || 'N/A'),
         }
       }
-      // Sin copia: el objeto reactivo ya actualiza la vista; crear un spread
-      // por llamada invalidaba memoizaciones y re-renderizaba el grid.
+      // No copy: the reactive object already updates the view; creating a spread
+      // per call invalidated memoizations and re-rendered the grid.
       return buttonConfig.value
     }
     // Otherwise return saved data or shared empty fallback (no copies unless
@@ -631,8 +631,8 @@ export function useStreamDeck() {
   }
 
   const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
-    // Timeout de seguridad: ningún fetch debe colgarse para siempre
-    // (dejaría la UI bloqueada en estados de carga). 30 s es generoso.
+    // Safety timeout: no fetch may hang forever
+    // (it would leave the UI blocked in loading states). 30 s is generous.
     const { signal: callerSignal, ...rest } = options
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -653,8 +653,8 @@ export function useStreamDeck() {
         headers['Authorization'] = `Bearer ${sess}`
       }
     }
-    // P2P WebRTC primero cuando estamos en túnel y el DataChannel está listo:
-    // evita rate-limit del relay y baja latencia. Fallback a fetch si no.
+    // WebRTC P2P first when in tunnel and the DataChannel is ready:
+    // avoids the relay rate-limit and lowers latency. Fetch fallback otherwise.
     if (getTunnelToken()) {
       try {
         const rtcRes = await rtcFetchIfConnected(endpoint, { ...rest, headers })
@@ -673,16 +673,16 @@ export function useStreamDeck() {
           return rtcRes.json()
         }
       } catch (e) {
-        // Si el error viene de rtcFetchIfConnected con Response, ya lanzado arriba.
-        // Si es error de transporte, cae al fetch clásico.
+        // If the error came from rtcFetchIfConnected with a Response, already thrown above.
+        // If it is a transport error, fall back to the classic fetch.
         if (e instanceof Error && e.message.startsWith('API Error:')) throw e
       }
     }
     const response = await fetch(`${API_BASE.value}${endpoint}`, {
       ...rest,
       headers,
-      // Por el túnel (internet) las respuestas pesadas (plugins/acciones,
-      // perfiles) superan 30 s de ida y vuelta relay↔daemon: presupuesto mayor.
+      // Through the tunnel (internet) heavy responses (plugins/actions,
+      // profiles) exceed 30 s round-trip relay<->daemon: bigger budget.
       signal: callerSignal ?? AbortSignal.timeout(getTunnelToken() ? 60000 : 30000)
     })
 
@@ -778,8 +778,8 @@ export function useStreamDeck() {
   }
   const redeemLanInviteFromUrl = async (search?: string): Promise<boolean> => {
     if (getTunnelToken()) return true
-    // Capturar ANTES de limpiar la URL (el strip conserva relayFallback, pero
-    // la lectura explícita deja claro que nunca depende del canje).
+    // Capture BEFORE cleaning the URL (the strip keeps relayFallback, but
+    // the explicit read makes clear it never depends on redemption).
     lanRelayFallback.value = parseRelayFallbackFromUrl(search)
     const code = parseLanInviteFromUrl(search)
     if (code && !lanRedeeming.value) {
@@ -826,14 +826,14 @@ export function useStreamDeck() {
           }
         }
       } catch {
-        /* sin sesión nueva: se sigue con la previa/cookie si la hay */
+        /* no new session: continue with the previous/cookie one if any */
       } finally {
         lanRedeeming.value = false
         try {
           const clean = stripLanInviteFromUrl(window.location.href)
           if (clean !== window.location.href) window.history.replaceState(null, '', clean)
         } catch {
-          /* sin history */
+          /* no history */
         }
       }
     }
@@ -850,7 +850,7 @@ export function useStreamDeck() {
       }
     }
     if (lanSession.value) return true
-    // Sonda ligera: ¿nos deja pasar (cookie válida / localhost)?
+    // Light probe: do we get in (valid cookie / localhost)?
     try {
       await apiRequest('/profiles')
       lanDenied.value = false
@@ -862,7 +862,7 @@ export function useStreamDeck() {
         lanSession.value = null
         return false
       }
-      // Otro error (daemon caído): no es denegación, no mostrar "Sin permiso".
+      // Other error (daemon down): not a denial, do not show "Sin permiso".
       return true
     }
   }
@@ -874,19 +874,19 @@ export function useStreamDeck() {
       helloTimer = null
     }
   }
-  // Push web → daemon de variables (`variable.set`): las ediciones locales
-  // (rejilla del inspector, Ajustes) deben llegar al hardware y a las reglas
-  // del daemon. Se registra una vez por instancia (en prod hay una sola).
+  // Web -> daemon push of variables (`variable.set`): local edits
+  // (inspector grid, Settings) must reach the hardware and the daemon rules
+  // . Registered once per instance (in prod there is a single one).
   const sendVarPush = (message: unknown) => {
     if (!ws || ws.readyState !== 1) throw new Error('WS sin conexión')
     ws.send(JSON.stringify(message))
   }
   setVarPushSender(sendVarPush)
   /**
-   * Hidratación inicial desde el daemon (GET /variables?scope=global):
-   * al (re)conectar, el daemon es la fuente de la verdad (tipos y valores
-   * que la web aún no conoce, p. ej. discordMuted tras pulsar). Sin esto,
-   * las condiciones solo convergen con el próximo evento WS.
+   * Initial hydration from the daemon (GET /variables?scope=global):
+   * on (re)connect, the daemon is the source of truth (types and values
+   * the web does not know yet, e.g. discordMuted after pressing). Without this,
+   * conditions only converge with the next WS event.
    */
   const hydrateVarsFromDaemon = async () => {
     try {
@@ -899,15 +899,15 @@ export function useStreamDeck() {
         if (!n) continue
         upsertRemoteVar(n, item?.value, typeof item?.type === 'string' ? item.type : undefined)
       }
-    } catch { /* daemon antiguo o caído: se converge por WS */ }
+    } catch { /* old or down daemon: converge over WS */ }
   }
   const sendHello = () => {
     if (!ws || ws.readyState !== 1) return false
-    // Sesión propia: el daemon restaura nuestra vista (reconexión) o
-    // aplica el startup profile asignado, y responde `session.state`.
-    // Invitado LAN: la invitación viaja en `hello` (o ya en el query).
-    // Nombre visible: el propuesto por el dueño al aprobar (túnel) o el
-    // modelo + navegador ("iPad Safari") en vez del genérico.
+    // Own session: the daemon restores our view (reconnection) or
+    // applies the assigned startup profile, and answers `session.state`.
+    // LAN guest: the invitation travels in `hello` (or already in the query).
+    // Visible name: the owner-proposed one on approval (tunnel) or the
+    // model + browser ("iPad Safari") instead of the generic one.
     const helloName = tunnelDeviceName.value ?? deviceDefaultName()
     lastHelloName.value = helloName
     ws.send(JSON.stringify({
@@ -917,8 +917,8 @@ export function useStreamDeck() {
         kind: 'browser',
         name: helloName,
         ...(lanSession.value ? { invite: lanSession.value } : {}),
-        // UI remota (túnel): el token viaja en la URL (/t/...). Se
-        // reenvía para vincular deviceId ↔ sesión (revocar = ocultar).
+        // Remote UI (tunnel): the token travels in the URL (/t/...). It is
+        // resent to bind deviceId <-> session (revoke = hide).
         ...(getTunnelToken() ? { sessionToken: getTunnelToken() } : {}),
       }
     }))
@@ -939,10 +939,10 @@ export function useStreamDeck() {
       if (sendHello()) scheduleHelloRetry()
     }, 4000)
   }
-  // Nombre propuesto por el dueño al aprobar (solo ruta túnel): el daemon
-  // lo guarda en la sesión y este cliente lo adopta como nombre visible.
-  // Se pide en cada (re)conexión para converger aunque el dueño lo fije
-  // tarde; si difiere del último hello enviado, se reenvía.
+  // Owner-proposed name on approval (tunnel path only): the daemon
+  // stores it in the session and this client adopts it as the visible name.
+  // Requested on each (re)connection to converge even if the owner sets it
+  // late; if it differs from the last hello sent, it is resent.
   const loadTunnelDeviceName = async () => {
     const token = getTunnelToken()
     if (!token) return
@@ -956,15 +956,15 @@ export function useStreamDeck() {
       const name = typeof data?.deviceName === 'string' && data.deviceName.trim() ? data.deviceName.trim().slice(0, 80) : null
       tunnelDeviceName.value = name
       if (name && ws && ws.readyState === 1 && name !== lastHelloName.value) sendHello()
-    } catch { /* sin nombre propuesto: se queda el local */ }
+    } catch { /* no proposed name: keep the local one */ }
   }
   const connectWebSocket = () => {
     try {
       clearHelloTimer()
       helloAcked = false
       helloAttempts = 0
-      // En túnel, el nombre propuesto por el dueño llega en paralelo al
-      // hello (y lo corrige con un segundo hello si hace falta).
+      // In tunnel, the owner-proposed name arrives in parallel to the
+      // hello (and corrects it with a second hello if needed).
       void loadTunnelDeviceName()
       ws = new WebSocket(WS_URL.value)
 
@@ -993,8 +993,8 @@ export function useStreamDeck() {
         }
       }
 
-      // WebRTC P2P: los eventos que lleguen por DataChannel se procesan
-      // con el mismo handler que los del WS (fallback intacto).
+      // WebRTC P2P: events arriving over DataChannel are processed
+      // with the same handler as the WS ones (fallback intact).
       try {
         if (getTunnelToken()) {
           const rtc = getRtcSingleton()
@@ -1007,16 +1007,16 @@ export function useStreamDeck() {
           })
         }
       } catch {
-        /* RTC opcional: nunca rompe el WS clásico */
+        /* optional RTC: never break the classic WS */
       }
     } catch (error) {
       console.error('Failed to connect WebSocket:', error)
     }
   }
 
-  // Errores de acción → toast de la app (antes se descartaban en silencio).
-  // Se difunden por evento de ventana: el shell (BunDeckApp) los muestra y
-  // los tests pueden espiarlos sin montar toasts.
+  // Action errors -> app toast (before they were silently discarded).
+  // Broadcast via window event: the shell (BunDeckApp) shows them and
+  // tests can spy on them with no toasts mounted.
   const notifyActionError = (message: string, extra?: Record<string, any>) => {
     if (typeof window === 'undefined') return
     window.dispatchEvent(new CustomEvent('bundeck:action-error', {
@@ -1024,9 +1024,9 @@ export function useStreamDeck() {
     }))
   }
 
-  // Tecla por ejecución simple en curso (`actionId` → posición): el finished
-  // del daemon no siempre trae contexto, así que se recuerda del started.
-  // -1 = started sin posición conocida (se ignora al liberar).
+  // Key per in-flight simple run (`actionId` -> position): the daemon finished
+  // does not always carry context, so it is remembered from started.
+  // -1 = started with unknown position (ignored on release).
   const actionPos = new Map<string, number>()
   const releasePosition = (pos: number | null) => {
     if (pos === null || pos === undefined || pos < 0) return
@@ -1049,7 +1049,7 @@ export function useStreamDeck() {
   const handleWebSocketMessage = async (message: any) => {
     switch (message.type) {
       case 'error':
-        // Sin invitación el daemon deniega con LAN_INVITE_REQUIRED.
+        // With no invitation the daemon denies with LAN_INVITE_REQUIRED.
         if (message?.payload?.code === LAN_DENIED_CODE && !getTunnelToken()) {
           // A pending guest keeps waiting; only direct access shows denied.
           if (!lanApprovalPending.value) lanDenied.value = true
@@ -1062,26 +1062,26 @@ export function useStreamDeck() {
       case 'connected':
         console.log('🔗 WebSocket connected:', message.payload)
         if (message.payload?.clientId) clientId.value = message.payload.clientId
-        // Reconexión: los runs remotos previos son historia (sus finished ya
-        // no llegarán); se limpia el spinner cruzado.
+        // Reconnection: previous remote runs are history (their finished will no
+        // longer arrive); clear the cross spinner.
         remoteBusy.reset()
         if (message.payload?.lanAuthRequired && !getTunnelToken()) {
-          // El socket queda en cuarentena hasta un `hello` con invitación.
+          // The socket stays quarantined until a `hello` with invitation.
           console.warn('🔒 WS en cuarentena: falta invitación LAN (?invite= del QR)')
         }
         break
       case 'session.state':
         console.log('🪪 Session state:', message.payload)
-        // El `hello` llegó (carrera del túnel superada): no más reintentos.
-        // Refrescar dispositivos: al (re)conectar puede haber presencia nueva.
+        // The `hello` arrived (tunnel race overcome): no more retries.
+        // Refresh devices: on (re)connect there may be new presence.
         helloAcked = true
         clearHelloTimer()
-        // Fuente de la verdad de variables: hidrata tipos+valores del daemon
-        // (p. ej. discordMuted ya a true antes de abrir la página).
+        // Source of truth for variables: hydrates types+values from the daemon
+        // (e.g. discordMuted already true before opening the page).
         void hydrateVarsFromDaemon()
-        // Apariencia: al (re)conectar pueden haberse perdido broadcasts
-        // `settings.changed` (p. ej. el host cambió el tema durante el corte).
-        // Relee el snapshot (solo avanza si es más nuevo: sin bucles).
+        // Appearance: on (re)connect, `settings.changed` broadcasts may have been lost
+        // (e.g. the host changed the theme during the outage).
+        // Re-reads the snapshot (forward-only if newer: no loops).
         try {
           const { refreshAppearanceFromServer } = await import('./useBunDeckUi')
           void refreshAppearanceFromServer()
@@ -1093,7 +1093,7 @@ export function useStreamDeck() {
         }
         if (message.payload?.clientId) clientId.value = message.payload.clientId
         if (message.payload?.deviceId) deviceId.value = message.payload.deviceId
-        // Hola fresco: limpia el spinner cruzado (runs de la sesión anterior).
+        // Fresh hello: clears the cross spinner (runs from the previous session).
         remoteBusy.reset()
         if (message.payload?.lanSessionToken && typeof message.payload.lanSessionToken === 'string') {
           lanSession.value = message.payload.lanSessionToken
@@ -1114,18 +1114,18 @@ export function useStreamDeck() {
         break
       case 'page.updated':
       case 'page.created':
-        // El evento ya trae la página: se aplica en local sin
-        // `GET /pages` (por relay, cada refetch suma a la cola del túnel).
+        // The event already carries the page: apply locally with no
+        // `GET /pages` (via relay, each refetch adds to the tunnel queue).
         if (!applyRemotePage(message.payload)) scheduleReload('pages')
         break
       case 'page.deleted':
-        // Sin refetch salvo que fuera la actual (reloadPages la reubica).
+        // No refetch unless it was the current one (reloadPages relocates it).
         if (!applyRemotePageDeleted(message.payload)) scheduleReload('pages')
         break
       case 'button.created':
         if (isOwnEcho(message.payload)) break
-        // El evento ya trae el botón: se aplica en local sin
-        // `GET /buttons` (pulsar por relay no debe refetchear).
+        // The event already carries the button: apply locally with no
+        // `GET /buttons` (pressing via relay must not refetch).
         if (currentPage.value && !applyRemoteButton(message.payload)) {
           scheduleReload('buttons')
         }
@@ -1137,10 +1137,10 @@ export function useStreamDeck() {
         }
         break
       case 'buttons.reordered': {
-        // Reordenado atómico: si es el eco de nuestro propio swap (mutationId
-        // pendiente) se ignora — el estado local optimista ya está al día y
-        // recargar aquí es lo que hacía "rebotar" la tecla a su sitio viejo.
-        // Si viene de otro cliente, se aplica la lista del evento (sin GET).
+        // Atomic reorder: if it is the echo of our own swap (pending mutationId)
+        // it is ignored - optimistic local state is already current and
+        // reloading here is what "bounced" the key to its old spot.
+        // If it comes from another client, apply the event list (no GET).
         if (isOwnEcho(message.payload)) break
         const reorderedPageId = (message.payload as any)?.pageId
         if (currentPage.value && !isSwapping.value && reorderedPageId === currentPage.value.id) {
@@ -1166,8 +1166,8 @@ export function useStreamDeck() {
         }
         break
       case 'page.navigate':
-        // Dirigida: solo aplica si es para este dispositivo; los broadcasts
-        // antiguos (sin destino) aplican a todos (compat).
+        // Targeted: applies only if meant for this device; legacy broadcasts
+        // (no target) apply to everyone (compat).
         if (!isNavigationForMe(message.payload, deviceId.value, clientId.value)) {
           console.log('🧭 Page navigation ignored (for another device):', message.payload)
           break
@@ -1177,9 +1177,9 @@ export function useStreamDeck() {
         isRemotePageChange.value = true
         try {
           if (message.payload.pageId) {
-            // La asignación puede venir de otro perfil o de una página recién
-            // creada que aún no está en currentPages (carrera page.created vs
-            // page.navigate): cambiar de perfil y recargar antes de seleccionar.
+            // The assignment may come from another profile or a just-created page
+            // not yet in currentPages (page.created vs page.navigate race):
+            // switch profile and reload before selecting.
             const wantProfile = typeof message.payload.profileId === 'string' ? message.payload.profileId : null
             if (wantProfile && wantProfile !== selectedProfile.value) {
               selectedProfile.value = wantProfile
@@ -1193,11 +1193,11 @@ export function useStreamDeck() {
             } else {
               console.warn('🧭 Page navigation: página desconocida tras recargar:', message.payload.pageId)
             }
-            // Solo los broadcasts antiguos (sin destino) tocan el global
-            // `current.*` que lee el HW físico: una navegación DIRIGIDA
-            // (reparto de pantallas) nunca debe mover al anfitrión. El
-            // daemon ya mantiene esa invariante en su lado; aquí no se
-            // deshace con un POST directo.
+            // Only legacy broadcasts (no target) touch the global
+            // `current.*` the physical HW reads: a TARGETED navigation
+            // (screen distribution) must never move the host. The
+            // daemon already keeps that invariant on its side; here it is not
+            // undone with a direct POST.
             if (isBroadcastNav(message.payload)) {
               try {
                 await apiRequest('/settings', {
@@ -1212,9 +1212,9 @@ export function useStreamDeck() {
                 console.error('❌ Failed to save remote page change to database settings:', error)
               }
             }
-            // OJO: no se empuja la vista al HW. El Stream Deck físico sigue su
-            // propia sesión/asignación; solo cambia por acción o por el botón
-            // "dispositivos". (selectPage tampoco repinta el HW.)
+            // NOTE: the view is not pushed to the HW. The physical Stream Deck keeps its
+            // own session/assignment; it only changes by action or via the
+            // "devices" button. (selectPage does not repaint the HW either.)
           }
           console.log('✅ Page navigation completed')
         } catch (error) {
@@ -1233,15 +1233,15 @@ export function useStreamDeck() {
         if (message.payload.profileId) {
           selectedProfile.value = message.payload.profileId
           await loadProfile()
-          // El daemon adjunta la primera página del perfil: abrirla si no es
-          // la actual (loadProfile puede haber elegido la asignada/global).
+          // The daemon attaches the profile's first page: open it if not
+          // the current one (loadProfile may have picked the assigned/global one).
           try {
             const wantPage = typeof message.payload.pageId === 'string' ? message.payload.pageId : null
             if (wantPage && wantPage !== currentPage.value?.id && currentPages.value.some((p) => p.id === wantPage)) {
               await selectPage(wantPage)
             }
-          } catch { /* mejor esfuerzo: ya se cargó el perfil */ }
-          // Como en page.navigate: solo el broadcast mueve el global.
+          } catch { /* best effort: the profile already loaded */ }
+          // As in page.navigate: only the broadcast moves the global.
           if (isBroadcastNav(message.payload)) {
             try {
               await apiRequest('/settings', {
@@ -1260,10 +1260,10 @@ export function useStreamDeck() {
         isRemoteProfileChange.value = false
         break
       case 'action.started': {
-        // Marca la tecla en ejecución (spinner + bloqueo): el daemon emite
-        // un started por acción hoja con el contexto de la pulsación. Sin
-        // esto, "probar" (/actions/execute) y los pulsos remotos no daban
-        // feedback en el panel. Dedupe con el push local de executeButton.
+        // Marks the key as running (spinner + lock): the daemon emits
+        // one started per leaf action with the press context. Without
+        // this, "test" (/actions/execute) and remote presses gave no
+        // feedback in the panel. Dedupe with executeButton's local push.
         const p = (message.payload ?? {}) as any
         const ctx = (p?.context ?? {}) as any
         const raw = Number.isInteger(ctx?.position) ? ctx.position
@@ -1280,7 +1280,7 @@ export function useStreamDeck() {
         break
       }
       case 'action.finished': {
-        // Libera la tecla marcada en started (o por el push local).
+        // Releases the key marked at started (or by the local push).
         const p = (message.payload ?? {}) as any
         finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
         break
@@ -1288,13 +1288,13 @@ export function useStreamDeck() {
       case 'flow.started':
       case 'flow.finished':
       case 'flow.error':
-        // Spinner cruzado (button-lock): otro dispositivo ejecuta un flujo
-        // en la página actual → la tecla se marca ocupada (y bloqueada)
-        // hasta que el daemon emite finished/error.
+        // Cross spinner (button-lock): another device runs a flow
+        // on the current page -> the key marks busy (and locked)
+        // until the daemon emits finished/error.
         remoteBusy.onFlowEvent(message)
         break
       case 'action.error': {
-        // Error de ejecución (daemon): toast visible (antes se descartaba).
+        // Run error (daemon): visible toast (before it was discarded).
         const p = (message.payload ?? {}) as any
         const err = p?.error
         const msg = typeof err === 'string' && err
@@ -1317,21 +1317,21 @@ export function useStreamDeck() {
           position: Number.isInteger(p?.position) ? Number(p.position) : null,
           error: err ?? null,
         })
-        // El fallo también libera la tecla (ver started/finished).
+        // The failure also releases the key (see started/finished).
         finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
         break
       }
       case 'log.created': {
-        // Actividad en vivo para el menú Registros (DiagnosticsPane escucha).
+        // Live activity for the Logs menu (DiagnosticsPane listens).
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:log-created', { detail: message.payload }))
         }
         break
       }
-      // Entrada de keypads/numpads (ver useKeypads.ts): se reemiten por
-      // ventana para KeypadsPane (lista, permisos), KeyLearnWizard (grab +
-      // flash) y el toast de "tecla sin asignar" en BunDeckApp.
-      // TODO(daemon): eventos `input.key/input.devices/input.learn/input.perm`.
+      // Keypad/numpad input (see useKeypads.ts): re-emitted via window
+      // for KeypadsPane (list, permissions), KeyLearnWizard (grab +
+      // flash) and the "unassigned key" toast in BunDeckApp.
+      // TODO(daemon): `input.key/input.devices/input.learn/input.perm` events.
       case 'input.key': {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:input-key', { detail: message.payload }))
@@ -1357,9 +1357,9 @@ export function useStreamDeck() {
         break
       }
       case 'notification.show': {
-        // Mensaje del sistema (notify.show / local.toast desde hardware o
-        // remoto): el SO ya avisó; esto pinta además el toast in-app si el
-        // panel está abierto. Mismo desacople por evento que action-error.
+        // System message (notify.show / local.toast from hardware or
+        // remote): the OS already warned; this also paints the in-app toast if the
+        // panel is open. Same event decoupling as action-error.
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:notification', { detail: message.payload }))
         }
@@ -1367,10 +1367,10 @@ export function useStreamDeck() {
       }
       case 'variable.changed':
       case 'variable.deleted': {
-        // Valores en vivo del daemon (las acciones publican su estado tras
-        // ejecutar): se funden en el store local sin recargar la página.
-        // El payload trae `type` (text|numeric|bool|color): sin él, un bool
-        // llegaría como texto y `var == true` no matchearía nunca.
+        // Live daemon values (actions publish their state after
+        // running): merged into the local store with no page reload.
+        // The payload carries `type` (text|numeric|bool|color): without it, a bool
+        // would arrive as text and `var == true` would never match.
         try {
           const { upsertRemoteVar, removeVar, daemonTypeToLocal } = await import('./useVars')
           const p = (message.payload ?? {}) as any
@@ -1401,16 +1401,16 @@ export function useStreamDeck() {
           stage: String(message.payload?.stage ?? ''),
           message: String(message.payload?.message ?? '')
         }
-        // Limpia el cartel unos segundos después de terminar (el error se queda hasta descartarlo)
+        // Clears the notice a few seconds after finishing (the error stays until dismissed)
         if (installProgressTimer) clearTimeout(installProgressTimer)
         if (['done'].includes(installProgress.value.stage)) {
           installProgressTimer = setTimeout(() => { installProgress.value = null }, 6000)
         }
         break
       case 'plugin.status': {
-        // Red de seguridad: si el daemon emite error/éxito sin
-        // install-progress (p. ej. enable fallido), reflejarlo en el cartel
-        // para no quedarse colgado en "Arrancando…".
+        // Safety net: if the daemon emits error/success with no
+        // install-progress (e.g. failed enable), reflect it in the notice
+        // so as not to hang on "Arrancando…".
         const pid = String(message.payload?.pluginId ?? '')
         const st = String(message.payload?.status ?? '')
         if (pid && installProgress.value && installProgress.value.key === pid && !['done', 'error'].includes(installProgress.value.stage)) {
@@ -1426,8 +1426,8 @@ export function useStreamDeck() {
             installProgressTimer = setTimeout(() => { installProgress.value = null }, 6000)
           }
         }
-        // Con debounce como el resto de eventos de plugins (una ráfaga de
-        // status seguidos producía N recargas completas en serie).
+        // With debounce like the rest of plugin events (a burst of
+        // consecutive statuses produced N full reloads in series).
         scheduleReload('plugins')
         break
       }
@@ -1435,7 +1435,7 @@ export function useStreamDeck() {
       case 'plugin.uninstalled':
       case 'plugin.enabled':
       case 'plugin.settings':
-        // Algo cambió en los plugins: recarga listas y acciones (con debounce).
+        // Something changed in the plugins: reload lists and actions (debounced).
         scheduleReload('plugins')
         break
       case 'plugin.update-available':
@@ -1444,7 +1444,7 @@ export function useStreamDeck() {
       case 'plugin.updates-checked': {
         const avail = Array.isArray(message.payload?.available) ? message.payload.available : null
         if (Array.isArray(avail)) {
-          // El daemon solo manda ids: conservar el detalle ya conocido.
+          // The daemon only sends ids: keep the already-known detail.
           const known = new Map((pluginUpdates.value ?? []).map((u: any) => [u.pluginId, u]))
           pluginUpdates.value = avail.map((pid: string) => known.get(pid) ?? { pluginId: pid, updateAvailable: true }).filter(Boolean)
         }
@@ -1457,21 +1457,21 @@ export function useStreamDeck() {
       case 'device.online':
       case 'device.offline':
       case 'assignment.updated':
-        // Dispositivos/asignaciones: otro cliente cambió algo → recargar
+        // Devices/assignments: another client changed something -> reload
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:devices-changed'))
         }
         break
       case 'page.blocked': {
-        // El HW físico rechazó una navegación incompatible: avisar
+        // The physical HW rejected an incompatible navigation: warn
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:page-blocked', { detail: message.payload }))
         }
         break
       }
       case 'settings.changed': {
-        // Apariencia compartida host ↔ remotos (ver useBunDeckUi):
-        // otro cliente cambió el tema → aplicarlo en vivo.
+        // Shared appearance host <-> remotes (see useBunDeckUi):
+        // another client changed the theme -> apply it live.
         try {
           if ((message.payload as any)?.key === 'ui.appearance') {
             const { applyRemoteAppearance } = await import('./useBunDeckUi')
@@ -1483,18 +1483,18 @@ export function useStreamDeck() {
         break
       }
       case 'shortcut.triggered': {
-        // Atajo disparado en el daemon (launcher global u otro cliente):
-        // las acciones de servidor ya las aplicó el daemon; aquí solo se
-        // reenvían a la UI local (paneles/kiosco). El consumidor (Ajustes)
-        // ignora ecos con executionId ya visto.
+        // Shortcut fired on the daemon (launcher global or another client):
+        // server actions were already applied by the daemon; here they are only
+        // forwarded to the local UI (panels/kiosk). The consumer (Settings)
+        // ignores echoes with an already-seen executionId.
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:shortcut', { detail: message.payload }))
         }
         break
       }
       case 'hotkey.capture-result': {
-        // Resultado de la captura global (hook del launcher): lo consume
-        // SchemaForm si coincide la sesión (si no, era de otro diálogo).
+        // Result of the global capture (launcher hook): consumed by
+        // SchemaForm if the session matches (otherwise it was another dialog's).
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:hotkey-capture-result', { detail: message.payload }))
         }
@@ -1508,15 +1508,15 @@ export function useStreamDeck() {
     // Load config first
     await loadConfig();
 
-    // Las acciones no dependen del perfil/página: se cargan en segundo plano
-    // desde ya (antes eran el ÚLTIMO paso serie de la cascada). Con dedupe
-    // interno no hay doble fetch aunque otro camino las pida a la vez.
+    // Actions do not depend on profile/page: loaded in the background
+    // from the start (before they were the LAST serial cascade step). With internal
+    // dedupe there is no double fetch even if another path asks at once.
     const pluginsPromise = loadPlugins().catch((e) => {
       console.error('Background plugins load failed:', e)
     })
 
     try {
-      // Perfiles y perfil guardado son independientes: en paralelo.
+      // Profiles and the saved profile are independent: in parallel.
       const [profilesRes, profileSettingRes] = await Promise.all([
         apiRequest('/profiles'),
         apiRequest('/settings?key=current.profile_id').catch((error) => {
@@ -1556,10 +1556,10 @@ export function useStreamDeck() {
             data = {}
           }
         }
-        // Anti-corrupción (incidente 118 MB): si tras parsear sigue sin ser
-        // un objeto plano (p. ej. string doblemente codificado), el spread
-        // `{...data}` crearía claves numéricas y el payload explotaría.
-        // En ese caso se parte de {} y se preserva isDefault.
+        // Anti-corruption (118 MB incident): if after parsing it is still not
+        // a plain object (e.g. double-encoded string), the spread
+        // `{...data}` would create numeric keys and the payload would blow up.
+        // In that case start from {} and preserve isDefault.
         if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
         const updatedData = { ...data, isDefault: true }
 
@@ -1604,23 +1604,23 @@ export function useStreamDeck() {
       if (selectedProfile.value) {
         await loadProfile()
 
-        // OJO: al arrancar NO se empuja la página del editor al HW. El driver
-        // restaura su propia sesión (device_sessions) al conectar; el HW solo
-        // cambia por acción o por el botón "dispositivos".
+        // NOTE: at boot the editor page is NOT pushed to the HW. The driver
+        // restores its own session (device_sessions) on connect; the HW only
+        // changes by action or via the "devices" button.
         console.log('🔌 Profile loaded (sin empujar vista al StreamDeck).')
       }
     } catch (error) {
       console.error('Failed to load profiles:', error)
     }
 
-    // Las acciones ya vienen en vuelo desde el inicio; aquí solo se espera
-    // su fin (no bloqueó el perfil/página/botones, que ya están visibles).
+    // Actions are already in flight from the start; here we only await
+    // their end (they did not block profile/page/buttons, already visible).
     await pluginsPromise
   }
 
-  // El tamaño de grid es POR PÁGINA (`pages.grid_cols/grid_rows`; NULL =
-  // hereda del perfil). El perfil solo aporta el default. Centraliza la
-  // regla en resolvePageSize (espejo del daemon), igual que StageBoard.
+  // Grid size is PER PAGE (`pages.grid_cols/grid_rows`; NULL =
+  // inherits from the profile). The profile only provides the default. Centralizes the
+  // rule in resolvePageSize (daemon mirror), same as StageBoard.
   const parseProfileData = (d: any): Record<string, any> => {
     let cur: any = d
     if (typeof cur === 'string') {
@@ -1656,7 +1656,7 @@ export function useStreamDeck() {
     saveSelectedProfile(selectedProfile.value)
 
     try {
-      // Perfil, lista de páginas, página guardada y asignaciones son independientes: en paralelo.
+      // Profile, page list, saved page and assignments are independent: in parallel.
       const [profile, pages, pageSettingRes, assignRes] = await Promise.all([
         apiRequest(`/profiles/${selectedProfile.value}`),
         apiRequest(`/pages?profileId=${selectedProfile.value}`),
@@ -1680,8 +1680,8 @@ export function useStreamDeck() {
         }
       }
 
-      // Restore grid size: la página manda (grid_cols/grid_rows propios);
-      // el perfil solo es el default heredado (NULL = heredar).
+      // Restore grid size: the page rules (own grid_cols/grid_rows);
+      // the profile is only the inherited default (NULL = inherit).
       if (profileData?.gridCols) {
         gridCols.value = profileData.gridCols
         console.log('📐 Restored gridCols from profile:', gridCols.value)
@@ -1701,8 +1701,8 @@ export function useStreamDeck() {
       // Try to load saved page from database settings, fallback to first non-folder page
       let targetPage = null;
       {
-        // La pantalla asignada a este dispositivo manda sobre la global:
-        // al abrir (kiosco incluido) cada pantalla muestra SU página.
+        // The screen assigned to this device rules over the global one:
+        // on open (kiosk included) each screen shows ITS page.
         const mine = (assignRes as any)?.assignments?.[deviceId.value];
         if (mine) {
           const ap = pages.find(p => p.id === mine);
@@ -1738,7 +1738,7 @@ export function useStreamDeck() {
         // Start dynamic updates for PC Vitals buttons
         await startDynamicUpdates()
       } else {
-        // Create default page (tamaño propio en columnas, no en data)
+        // Create default page (own size in columns, not in data)
         currentPage.value = await apiRequest('/pages', {
           method: 'POST',
           body: JSON.stringify({
@@ -1760,9 +1760,9 @@ export function useStreamDeck() {
   }
 
   const loadPlugins = async () => {
-    // Dedupe de cargas concurrentes: loadProfiles la lanza en segundo plano
-    // y startDynamicUpdates la pide si el índice sigue vacío; sin esto habría
-    // dos GET /plugins/actions + /plugins en vuelo a la vez.
+    // Dedupe of concurrent loads: loadProfiles launches it in the background
+    // and startDynamicUpdates asks for it if the index is still empty; without this there would be
+    // two GET /plugins/actions + /plugins in flight at once.
     if (pluginsInFlight) {
       await pluginsInFlight
       return
@@ -1792,7 +1792,7 @@ export function useStreamDeck() {
     }
   }
 
-  /** Activa/desactiva un plugin (el estado gobierna la carga en el daemon). */
+  /** Enables/disables a plugin (the state governs loading on the daemon). */
   const setPluginEnabled = async (pluginId: string, enabled: boolean) => {
     await apiRequest(`/plugins/${encodeURIComponent(pluginId)}`, {
       method: 'PUT',
@@ -1821,19 +1821,19 @@ export function useStreamDeck() {
       method: 'POST',
       body: JSON.stringify(source)
     })
-    // Tras actualizar, el badge ya no aplica: quitar de la lista local.
+    // After updating, the badge no longer applies: remove from the local list.
     pluginUpdates.value = (pluginUpdates.value ?? []).filter((u: any) => u.pluginId !== pluginId)
     await loadPlugins()
   }
 
-  /** Chequeo manual contra el daemon (git tags o manifest/registry JSON). */
+  /** Manual check against the daemon (git tags or manifest/registry JSON). */
   const checkPluginUpdates = async () => {
     if (pluginUpdatesLoading.value) return { checkedAt: pluginUpdatesCheckedAt.value, updates: pluginUpdates.value }
     pluginUpdatesLoading.value = true
     try {
       const res: any = await apiRequest('/plugins/updates/check')
       const list = Array.isArray(res?.updates) ? res.updates : []
-      // Solo badges accionables: con versión mayor. Se guarda todo para debug.
+      // Actionable badges only: with a greater version. Everything is kept for debug.
       pluginUpdates.value = list.filter((u: any) => u?.updateAvailable)
       pluginUpdatesCheckedAt.value = typeof res?.checkedAt === 'number' ? res.checkedAt : Date.now()
       return { checkedAt: pluginUpdatesCheckedAt.value, updates: pluginUpdates.value, total: res?.total ?? list.length }
@@ -1886,7 +1886,7 @@ export function useStreamDeck() {
     }
   }
 
-  // ---- Servidor MCP (el daemon ES el servidor): tokens de acceso ----
+  // ---- MCP server (the daemon IS the server): access tokens ----
   const mcpTokens = ref<any[]>([])
   const mcpScopes = ref<Array<{ id: string; group: string }>>([])
   const loadMcpTokens = async () => {
@@ -1907,7 +1907,7 @@ export function useStreamDeck() {
       mcpScopes.value = []
     }
   }
-  /** Crea un token; devuelve { token, secret }. El secreto solo se muestra una vez. */
+  /** Creates a token; returns { token, secret }. The secret only shows once. */
   const createMcpToken = async (name: string, scopes?: string[]) => {
     const data = await apiRequest('/mcp/tokens', {
       method: 'POST',
@@ -1916,7 +1916,7 @@ export function useStreamDeck() {
     await loadMcpTokens()
     return data as { token: any; secret: string }
   }
-  /** Edita nombre y/o scopes de un token. */
+  /** Edits a token's name and/or scopes. */
   const updateMcpToken = async (id: string, patch: { name?: string; scopes?: string[] }) => {
     const data = await apiRequest(`/mcp/tokens/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -1941,19 +1941,19 @@ export function useStreamDeck() {
     try {
       const buttons = await apiRequest(`/buttons?pageId=${pageId}`)
       if (!opts?.force && epoch !== buttonsEpoch) {
-        // Respuesta stale: mientras volaba hubo mutaciones optimistas locales
-        // más nuevas. Aplicarla rebotaría el grid → se descarta (no bloquea).
+        // Stale response: while in flight there were newer local optimistic mutations
+        // . Applying it would bounce the grid -> discarded (non-blocking).
         console.log('🔄 Discarding stale buttons response (local optimistic state is newer)')
         return
       }
-      // La página pudo cambiar mientras volaba la petición
+      // The page may have changed while the request was in flight
       if (!currentPage.value || currentPage.value.id !== pageId) {
         console.log('🔄 Discarding buttons response (page changed meanwhile)')
         return
       }
       currentButtons.value = buttons
       console.log(`🔘 Loaded ${buttons.length} buttons for page ${currentPage.value.name}`)
-      // La selección sigue al botón por ID tras recargar
+      // Selection follows the button by ID after reloading
       if (selectedButtonId.value) {
         const sel = currentButtons.value.find((b) => b.id === selectedButtonId.value)
         selectedButton.value = sel ? sel.position : null
@@ -1965,16 +1965,16 @@ export function useStreamDeck() {
     }
   }
 
-  // Recarga la lista de páginas del perfil (para eventos WS con debounce).
-  // Si la página actual desapareció (borrada en otro cliente), reubica a
-  // otra página como hacía el handler inline de page.deleted.
+  // Reloads the profile's page list (for debounced WS events).
+  // If the current page vanished (deleted on another client), relocates to
+  // another page as page.deleted's inline handler did.
   const reloadPages = async () => {
     if (!selectedProfile.value) return
     try {
       const pages = await apiRequest(`/pages?profileId=${selectedProfile.value}`)
       currentPages.value = pages
-      // La página actual pudo cambiar de tamaño en otro cliente: refresca
-      // su fila y el grid (selectPage ya aplica el tamaño al reubicar).
+      // The current page may have changed size on another client: refresh
+      // its row and the grid (selectPage already applies the size on relocate).
       if (currentPage.value) {
         const fresh = pages.find((p: PageData) => p.id === currentPage.value?.id)
         if (fresh) {
@@ -1999,8 +1999,8 @@ export function useStreamDeck() {
   }
 
   // Button management functions
-  // La vista consulta varias propiedades por tecla en cada render. Indexar una
-  // vez evita recorrer el array de botones desde cada helper del tablero.
+  // The view queries several properties per key on each render. Indexing once
+  // avoids walking the buttons array from each board helper.
   const buttonsByPosition = computed(() => {
     const index = new Map<number, ButtonEntity>()
     for (const button of currentButtons.value) index.set(button.position, button)
@@ -2009,9 +2009,9 @@ export function useStreamDeck() {
   const getButton = (position: number): ButtonEntity | undefined =>
     buttonsByPosition.value.get(position)
 
-  // Índice de TODAS las acciones por tipo completo `${pluginId}.${actionId}`.
-  // Se reconstruye solo cuando plugins.value cambia (computed), no en cada
-  // tick/selección/render. Las consultas dinámicas son O(1).
+  // Index of ALL actions by full type `${pluginId}.${actionId}`.
+  // Rebuilt only when plugins.value changes (computed), not on each
+  // tick/selection/render. Dynamic queries are O(1).
   const actionTypeIndex = computed(() => {
     const index = new Map<string, { pluginId: string; dynamic: boolean; pollMs: number | null; disabled: boolean }>()
     for (const plugin of plugins.value) {
@@ -2029,8 +2029,8 @@ export function useStreamDeck() {
         const pollMs = Number(actionData?.pollMs)
         index.set(`${pid}.${actionId}`, {
           pluginId: pid,
-          // Un plugin desactivado no hace polling: el 1er clic lo activa.
-          // Se indexa igual para resolver nombres en teclas ya creadas.
+          // A disabled plugin does no polling: the 1st click enables it.
+          // Indexed anyway to resolve names on already-created keys.
           dynamic: !disabled && actionData?.dynamic === true && !hasControlSurface,
           pollMs: Number.isFinite(pollMs) && pollMs > 0 ? pollMs : null,
           disabled,
@@ -2040,26 +2040,26 @@ export function useStreamDeck() {
     return index
   })
 
-  // ¿Es dinámico este objeto de acción? O(1) vía índice.
+  // Is this action object dynamic? O(1) via the index.
   const isDynamicActionType = (action: any): boolean => {
     if (!action || typeof action.type !== 'string') return false
     const type: string = action.type
     if (type.includes('.')) return actionTypeIndex.value.get(type)?.dynamic === true
-    // Tipo simple sin prefijo: resuelve con pluginId explícito si lo hay.
+    // Simple type with no prefix: resolves with an explicit pluginId if any.
     if (action.pluginId && typeof action.pluginId === 'string') {
       return actionTypeIndex.value.get(`${action.pluginId}.${type}`)?.dynamic === true
     }
-    // Sin pluginId ni prefijo (legacy): barrido solo sobre el índice, no
-    // sobre plugins×acciones. El índice dinámico es pequeño.
+    // No pluginId nor prefix (legacy): sweep the index only, not
+    // pluginsxactions. The dynamic index is small.
     for (const [full, meta] of actionTypeIndex.value) {
       if (meta.dynamic && full.endsWith(`.${type}`)) return true
     }
     return false
   }
 
-  // ¿Pertenece este botón al borrador en edición? Solo entonces el draft
-  // (buttonConfig) cuenta para él. Antes el draft contaminaba a TODOS los
-  // botones (bastaba con tener algo seleccionado).
+  // Does this button belong to the draft being edited? Only then does the draft
+  // (buttonConfig) count for it. Before, the draft contaminated ALL buttons
+  // (merely having something selected sufficed).
   const isSelectedButton = (button: ButtonEntity | null | undefined): boolean =>
     !!button && (button.position === selectedButton.value ||
       (!!selectedButtonId.value && button.id === selectedButtonId.value))
@@ -2073,12 +2073,12 @@ export function useStreamDeck() {
       }
     }
 
-    // Save current button before switching (solo si el usuario editó el
-    // draft desde la última selección/guardado; comparar contra la fila de
-    // BD era inválido porque el draft está normalizado y la BD no).
-    // Incluye re-seleccionar la MISMA posición: el icono base ahora se
-    // guarda inmediato, pero si quedara un draft sucio (<800 ms) debe
-    // persistir también al re-clicar la tecla, no solo al cambiar.
+    // Save current button before switching (only if the user edited the
+    // draft since the last selection/save; comparing against the DB row
+    // was invalid because the draft is normalized and the DB is not).
+    // Includes re-selecting the SAME position: the base icon now saves
+    // immediately, but if a dirty draft remained (<800 ms) it must
+    // persist on re-clicking the key too, not only on switching.
     if (selectedButton.value !== null) {
       const currentButton = getButton(selectedButton.value)
       if (currentButton) {
@@ -2155,37 +2155,37 @@ export function useStreamDeck() {
         stateVar: ''
       })
     }
-    // El draft recién cargado es el punto limpio: no hay cambios pendientes.
+    // The just-loaded draft is the clean point: no pending changes.
     snapshotButtonConfig()
 
     // Restart dynamic updates to include/exclude the newly selected button.
-    // Sin bloquear: la selección debe ser instantánea aunque haya botones
-    // dinámicos (cada uno dispara un /actions/execute). Todo asíncrono.
+    // Non-blocking: selection must be instant even with dynamic buttons
+    // (each fires an /actions/execute). All asynchronous.
     void startDynamicUpdates()
 
-    // NOTA: no repintar el HW aquí. Seleccionar una tecla no cambia su
-    // contenido (el daemon ya repinta tras cada PUT/DELETE/reorder). Hacer
-    // un repintado completo (15-32 teclas con render+USB) en cada clic era
-    // lo que dejaba el StreamDeck "eterno" al moverse por el grid.
+    // NOTE: do not repaint the HW here. Selecting a key does not change its
+    // content (the daemon already repaints after each PUT/DELETE/reorder). Doing
+    // a full repaint (15-32 keys with render+USB) on each click was
+    // what left the StreamDeck "eternal" when moving across the grid.
   }
 
   const executeButton = async (position: number) => {
     const button = getButton(position)
     if (!button?.data?.actions?.length) return
-    // Bloqueo por tecla (igual que el engine): la re-pulsación se ignora.
+    // Per-key lock (same as the engine): re-pressing is ignored.
     if (executingButtons.value.includes(position)) return
     executingButtons.value.push(position)
 
-    // Un solo round-trip por botón (`POST /actions/execute-many`): por el
-    // túnel cada `POST /actions/execute` en serie sumaba su ida y vuelta a
-    // la cola ordenada del relay (trompicones). El daemon ejecuta en orden.
+    // A single round-trip per button (`POST /actions/execute-many`): through the
+    // tunnel each serial `POST /actions/execute` added its round-trip to
+    // the relay's ordered queue (stutters). The daemon runs in order.
     const baseContext = {
       buttonId: button.id,
       pageId: button.page_id,
       profileId: currentProfile.value?.id,
       position,
-      // Origen de la acción: la navegación que provoque (page.action)
-      // por defecto solo se aplica en este dispositivo.
+      // Origin of the action: navigation it triggers (page.action) by
+      // default only applies on this device.
       deviceId: deviceId.value
     }
     try {
@@ -2195,8 +2195,8 @@ export function useStreamDeck() {
           method: 'POST',
           body: JSON.stringify({ action: actions[0], context: baseContext })
         }) as any
-        // El daemon responde 200 con success:false en fallos de acción
-        // (no lanza): hay que mirar el cuerpo para avisar.
+        // The daemon answers 200 with success:false on action failures
+        // (it does not throw): the body must be checked to warn.
         if (res && res.success === false) {
           notifyActionError(`Error al ejecutar la acción: ${res.error ?? 'error desconocido'}`, { error: res.error ?? null })
         }
@@ -2216,7 +2216,7 @@ export function useStreamDeck() {
             notifyActionError(`Error al ejecutar la acción: ${failed.error ?? 'error desconocido'}`, { error: failed.error ?? null })
           }
         } catch (batchError) {
-          // Compat con daemons sin batch: serie clásica.
+          // Compat with batch-less daemons: classic serial.
           if (!isBatchUnsupported(batchError)) throw batchError
           for (const action of actions) {
             const res = await apiRequest('/actions/execute', {
@@ -2232,8 +2232,8 @@ export function useStreamDeck() {
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
-      // Evita el doble toast cuando ya se notificó el fallo (cuerpo 200):
-      // aquí solo llegan errores de transporte/HTTP 500 (excepciones).
+      // Avoids the double toast when the failure was already notified (200 body):
+      // here only transport/HTTP 500 errors arrive (exceptions).
       if (!/^Error al ejecutar la acción: /.test(msg)) {
         notifyActionError(`Error al ejecutar la acción: ${msg}`, { error: msg })
       }
@@ -2268,9 +2268,9 @@ export function useStreamDeck() {
         selectedButtonId.value = null
       }
 
-      // Sincronización local sin recargar: un loadButtons aquí pisaría
-      // swaps optimistas en vuelo y haría "rebotar" el grid. El eco propio
-      // por WS se ignora por mutationId; lo ajeno sí recarga.
+      // Local sync with no reload: a loadButtons here would clobber
+      // in-flight optimistic swaps and "bounce" the grid. The own WS echo
+      // is ignored by mutationId; others do reload.
       const index = currentButtons.value.findIndex(b => b.id === button.id)
       if (index > -1) {
         currentButtons.value.splice(index, 1)
@@ -2278,14 +2278,14 @@ export function useStreamDeck() {
       bumpButtonsEpoch()
     } catch (error) {
       console.error('❌ Failed to delete button:', error)
-      // Reconciliar con la BD si el borrado falló.
+      // Reconcile with the DB if the deletion failed.
       await loadButtons({ force: true })
     }
   }
 
-  // Resuelve el botón que se está editando POR ID, no por posición: si el
-  // botón se movió (drag & drop) después de seleccionarlo, la edición debe
-  // seguir al botón (su id), no quedarse en la posición vieja.
+  // Resolves the button being edited BY ID, not by position: if the
+  // button moved (drag & drop) after being selected, the edit must
+  // follow the button (its id), not stay at the old position.
   const getEditingButton = (): ButtonEntity | undefined => {
     if (selectedButtonId.value) {
       const byId = currentButtons.value.find((b) => b.id === selectedButtonId.value)
@@ -2296,13 +2296,13 @@ export function useStreamDeck() {
 
   // Button configuration functions
   const saveButtonConfig = async () => {
-    // Si hay un autosave pendiente y guardamos ahora (p.ej. Vaciar),
-    // cancelarlo: este guardado ya lleva la data más reciente.
+    // If a save is pending and we save now (e.g. Empty), cancel it:
+    // this save already carries the newest data.
     if (saveTimeout.value) {
       clearTimeout(saveTimeout.value)
       saveTimeout.value = null
     }
-    // Si ya hay un guardado en vuelo, reprogramar en vez de perder el cambio.
+    // If a save is already in flight, reschedule instead of losing the change.
     if (isSaving.value) {
       debouncedSave()
       return
@@ -2312,13 +2312,13 @@ export function useStreamDeck() {
     }
     isSaving.value = true
 
-    // Espejo actions[] <-> pressActions.click antes de persistir.
+    // actions[] <-> pressActions.click mirror before persisting.
     buttonConfig.value = ensurePressMirror(buttonConfig.value)
 
-    // Editar por ID: el botón seleccionado puede haberse movido de posición
-    // (drag & drop) después de seleccionarlo. Resolver por id garantiza que
-    // el PUT/DELETE va al botón que se está editando, no al ocupante actual
-    // de la posición vieja.
+    // Edit by ID: the selected button may have moved position
+    // (drag & drop) after being selected. Resolving by id guarantees the
+    // PUT/DELETE goes to the button being edited, not the current occupant
+    // of the old position.
     const position = selectedButton.value
     const existingButton = getEditingButton()
 
@@ -2353,7 +2353,7 @@ export function useStreamDeck() {
           snapshotButtonConfig()
           console.log('✅ Button updated successfully')
 
-          // La selección sigue al botón por si se movió (drag & drop).
+          // Selection follows the button in case it moved (drag & drop).
           selectedButtonId.value = existingButton.id
           selectedButton.value = existingButton.position
 
@@ -2379,10 +2379,10 @@ export function useStreamDeck() {
           console.log('✅ Button deleted successfully')
         }
       } else if (hasContent) {
-        // Create new button only if there's content (con icono por defecto
-        // si el usuario no eligió visual). El borrador se normaliza ANTES de
-        // enviar: si no, el autosave posterior reenviaba el draft sin icono
-        // y lo borraba de la BD recién creada.
+        // Create a new button only if there is content (with the default icon
+        // if the user chose no visual). The draft normalizes BEFORE sending:
+        // otherwise, the later autosave re-sent the draft without an icon
+        // and deleted it from the just-created DB row.
         buttonConfig.value = ensureDefaultIcon(buttonConfig.value)
         console.log('➕ Creating new button at position', position, 'with data:', buttonConfig.value)
         const mutationId = trackMutation(newMutationId())
@@ -2411,7 +2411,7 @@ export function useStreamDeck() {
       console.log('🧹 Cleared dynamic values for position', position, 'to force refresh')
 
       // Restart dynamic updates to include/exclude the newly saved button.
-      // Sin bloquear: el guardado ya terminó desde el punto de vista de la UI.
+      // Non-blocking: saving already finished from the UI's point of view.
       void startDynamicUpdates()
     } catch (error) {
       console.error('❌ Failed to save button:', error)
@@ -2421,16 +2421,16 @@ export function useStreamDeck() {
   }
 
   // Action management functions
-  // OJO: todas las escrituras de la lista de clic pasan por
-  // setActionsForKind (mantiene `actions[]` y `pressActions.click` como
-  // espejos). Escribir solo `actions[]` y normalizar con ensurePressMirror
-  // NO vale: el espejo prefiere `pressActions.click` cuando no está vacío y
-  // resucitaría la lista anterior, descartando la edición en silencio
-  // (añadir 2ª acción, borrar, reordenar o editar parámetros no hacía nada).
+  // NOTE: all click-list writes go through
+  // setActionsForKind (keeps `actions[]` and `pressActions.click` as
+  // mirrors). Writing only `actions[]` and normalizing with ensurePressMirror
+  // does NOT work: the mirror prefers `pressActions.click` when non-empty and
+  // would resurrect the previous list, discarding the edit silently
+  // (adding a 2nd action, deleting, reordering or editing parameters did nothing).
   const addAction = (type: string) => {
     const newAction = createAction(type)
 
-    // Crear nuevo objeto para disparar reactividad
+    // Creates a new object to trigger reactivity
     buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', [
       ...getActionsForKind(buttonConfig.value, 'click'),
       newAction
@@ -2439,7 +2439,7 @@ export function useStreamDeck() {
   }
 
   const removeAction = (index: number) => {
-    // Crear nuevo objeto para disparar reactividad
+    // Creates a new object to trigger reactivity
     buttonConfig.value = setActionsForKind(
       buttonConfig.value,
       'click',
@@ -2449,15 +2449,15 @@ export function useStreamDeck() {
   }
 
   const reorderActions = async (newOrderedActions: any[]) => {
-    // Bloquear recargas de WebSocket durante todo el proceso
+    // Blocks WebSocket reloads during the whole process
     enterSwap()
     console.log('🔒 isSwapping = true, blocking WebSocket reloads')
 
-    // NO actualizar buttonConfig local para evitar re-renders que rompan Swapy
-    // En su lugar, guardar directamente en la BD
+    // Do NOT update local buttonConfig to avoid re-renders breaking Swapy
+    // Instead, save directly to the DB
     console.log(`🔄 Reordering actions:`, newOrderedActions.map(a => a.type).join(' → '))
 
-    // Guardar directamente con el nuevo orden (por ID, no por posición)
+    // Saves directly with the new order (by ID, not by position)
     const button = getEditingButton()
     if (!button || !currentPage.value) {
       exitSwap()
@@ -2465,9 +2465,9 @@ export function useStreamDeck() {
     }
     const position = button.position
 
-    // Crear el config actualizado con las acciones reordenadas
-    // (setActionsForKind mantiene el espejo actions[]/pressActions.click;
-    // ver nota en addAction).
+    // Builds the updated config with the reordered actions
+    // (setActionsForKind keeps the actions[]/pressActions.click mirror;
+    // see note in addAction).
     const updatedConfig = setActionsForKind(buttonConfig.value, 'click', newOrderedActions)
 
     try {
@@ -2484,24 +2484,24 @@ export function useStreamDeck() {
 
       console.log('✅ Actions reordered and saved')
 
-      // Sincronizar el borrador local con lo guardado (si no, el siguiente
-      // autoguardado pisaría el nuevo orden con el viejo). El componente de
-      // acciones ya muestra newOrderedActions, así que no hay re-render
-      // disruptivo. El PUT posterior del autosave llevará lo mismo.
+      // Syncs the local draft with what was saved (otherwise the next
+      // autosave would clobber the new order with the old one). The actions
+      // component already shows newOrderedActions, so there is no disruptive
+      // re-render. The later autosave PUT will carry the same thing.
       buttonConfig.value = { ...updatedConfig }
       bumpConfigVersion()
       const localBtn = currentButtons.value.find((b) => b.id === button.id)
       if (localBtn) localBtn.data = { ...updatedConfig }
       bumpButtonsEpoch()
 
-      // Esperar antes de desbloquear para que Swapy complete su animación
+      // Waits before unlocking so Swapy completes its animation
       setTimeout(() => {
         exitSwap()
         console.log('🔓 isSwapping = false, allowing WebSocket reloads')
 
-        // Ahora sí, recargar desde la API para sincronizar (con guarda de
-        // época: si mientras tanto hubo swaps optimistas más nuevos, se
-        // descarta para no rebotar el grid).
+        // Now reload from the API to sync (with epoch guard:
+        // if meanwhile there were newer optimistic swaps, discard
+        // so as not to bounce the grid).
         loadButtons()
       }, 300)
     } catch (error) {
@@ -2519,8 +2519,8 @@ export function useStreamDeck() {
         [paramKey]: value
       }
     }
-    // Crear nuevo objeto para disparar reactividad (con espejo click
-    // sincronizado; ver nota en addAction).
+    // Creates a new object to trigger reactivity (with the click mirror
+    // synced; see note in addAction).
     buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
     bumpConfigVersion()
   }
@@ -2554,10 +2554,10 @@ export function useStreamDeck() {
     }
   }
 
-  /** Construye un objeto de acción con parámetros por defecto (para teclas y reglas). */
+  /** Builds an action object with default parameters (for keys and rules). */
   const createAction = (type: string) => {
-    // Resolución O(1) vía índice (con fallback legacy si el plugin no lista
-    // la acción pero el prefijo coincide con un plugin conocido).
+    // O(1) resolution via the index (with legacy fallback if the plugin does not list
+    // the action but the prefix matches a known plugin).
     let pluginId: string | null = null
     if (type.includes('.')) {
       pluginId = actionTypeIndex.value.get(type)?.pluginId ?? null
@@ -2593,7 +2593,7 @@ export function useStreamDeck() {
     }
   }
 
-  /** Ejecuta una sola acción remota (el motor de reglas la usa por acción). */
+  /** Runs a single remote action (the rules engine uses it per action). */
   const executeSingleAction = async (action: any, context: Record<string, any>) => {
     return apiRequest('/actions/execute', {
       method: 'POST',
@@ -2601,9 +2601,9 @@ export function useStreamDeck() {
     })
   }
 
-  // ---- Sesiones por dispositivo (vista profile/page propia por cliente) ----
+  // ---- Sessions per device (own profile/page view per client) ----
 
-  /** Lista clientes conectados y su vista actual (más sesiones persistidas). */
+  /** Lists connected clients and their current view (plus persisted sessions). */
   const loadSessions = async () => {
     try {
       sessions.value = await apiRequest('/sessions')
@@ -2614,8 +2614,8 @@ export function useStreamDeck() {
   }
 
   /**
-   * Navegación dirigida a otro dispositivo (o broadcast con target 'all'):
-   * fija su vista y le envía page/profile.navigate solo a él.
+   * Targeted navigation to another device (or broadcast with target 'all'):
+   * pins its view and sends page/profile.navigate to it alone.
    */
   const navigateSession = async (
     targetDeviceId: string,
@@ -2628,7 +2628,7 @@ export function useStreamDeck() {
     await loadSessions()
   }
 
-  /** Perfil de arranque asignable: se aplica al registrarse/reconectar. */
+  /** Assignable startup profile: applied on register/reconnect. */
   const setSessionStartupProfile = async (targetDeviceId: string, startupProfileId: string | null) => {
     await apiRequest(`/sessions/${encodeURIComponent(targetDeviceId)}`, {
       method: 'PUT',
@@ -2648,9 +2648,9 @@ export function useStreamDeck() {
     // Save selected profile to localStorage
     saveSelectedProfile(selectedProfile.value)
 
-    // Fuera del camino crítico: persistir el setting y repintar el HW no
-    // deben retrasar el cambio de perfil visible (fire-and-forget).
-    // OJO: si el cambio lo empujó otro dispositivo, no se toca el global.
+    // Off the critical path: persisting the setting and repainting the HW must not
+    // delay the visible profile change (fire-and-forget).
+    // NOTE: if another device pushed the change, do not touch the global.
     if (!isRemoteProfileChange.value) {
       void apiRequest('/settings', {
         method: 'POST',
@@ -2669,21 +2669,21 @@ export function useStreamDeck() {
     if (!isRemoteProfileChange.value) {
       ws?.send(JSON.stringify({
         type: 'profile.select',
-        // Cambio GLOBAL de perfil: se difunde a todas las pantallas y el
-        // daemon resuelve por dispositivo (cada una abre SU página asignada
-        // en el perfil nuevo, o la primera si no tiene). Sin esto, el
-        // `current.profile_id` global avanzaba pero el resto de pantallas
-        // se quedaba en el perfil viejo.
+        // GLOBAL profile change: broadcast to all screens and the
+        // daemon resolves per device (each opens ITS assigned page
+        // in the new profile, or the first one if none). Without this, the
+        // global `current.profile_id` advanced but the rest of the screens
+        // stayed on the old profile.
         payload: { profileId, target: 'all' }
       }))
     }
 
-    // OJO: al cambiar de perfil SÍ se empuja la vista al resto de pantallas
-    // (broadcast `profile.select` → el daemon reasigna por dispositivo y
-    // repinta el HW físico a su página asignada). Solo la navegación de
-    // PÁGINA dentro del editor (selectPage) sigue siendo local: el HW sigue
-    // su propia sesión/asignación y solo cambia de página por acción,
-    // por el botón "dispositivos" o por un cambio de perfil.
+    // NOTE: on profile change the view IS pushed to the rest of the screens
+    // (broadcast `profile.select` -> the daemon reassigns per device and
+    // repaints the physical HW to its assigned page). Only PAGE navigation
+    // inside the editor (selectPage) stays local: the HW keeps
+    // its own session/assignment and only changes page by action,
+    // via the "devices" button or by a profile change.
   }
   const createProfile = async (name: string) => {
     try {
@@ -2787,7 +2787,7 @@ export function useStreamDeck() {
             data = {}
           }
         }
-        // Anti-corrupción: ver comentario en loadProfiles (claves numéricas).
+        // Anti-corruption: see comment in loadProfiles (numeric keys).
         if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
         const updatedData = { ...data, isDefault: true }
 
@@ -2834,8 +2834,8 @@ export function useStreamDeck() {
     // Stop existing dynamic updates
     stopDynamicUpdates()
 
-    // Save current page's button config before switching (ver comentario
-    // en selectButton: el dirty-check es contra el snapshot, no la fila BD).
+    // Save current page's button config before switching (see comment
+    // in selectButton: the dirty-check is against the snapshot, not the DB row).
     if (selectedButton.value !== null && currentPage.value) {
       const currentButton = getButton(selectedButton.value)
       if (currentButton && isButtonConfigDirty()) {
@@ -2844,8 +2844,8 @@ export function useStreamDeck() {
     }
 
     currentPage.value = page
-    // El grid lo define la página (hereda del perfil si es NULL): al
-    // cambiar de página se restaura su tamaño, no se conserva el anterior.
+    // The grid is defined by the page (inherits from the profile if NULL): on
+    // page switch its size is restored, the previous one is not kept.
     applyGridForPage(page, parseProfileData(currentProfile.value?.data))
     selectedButton.value = null
     selectedButtonId.value = null
@@ -2869,17 +2869,17 @@ export function useStreamDeck() {
     })
     snapshotButtonConfig()
 
-    // Nueva época: invalida GETs en vuelo de la página anterior
+    // New epoch: invalidates in-flight GETs from the previous page
     bumpButtonsEpoch()
     await loadButtons({ force: true })
 
-    // Start dynamic updates for PC Vitals buttons (sin bloquear)
+    // Start dynamic updates for PC Vitals buttons (non-blocking)
     void startDynamicUpdates()
 
-    // Persistir el setting y repintar el HW fuera del camino crítico: la
-    // página ya está visible; esto no debe retrasar el cambio (fire-and-forget).
-    // OJO: si la navegación la empujó otro dispositivo (asignación), no se
-    // toca el global: cada pantalla sigue su propia vista.
+    // Persisting the setting and repainting the HW off the critical path: the
+    // page is already visible; this must not delay the change (fire-and-forget).
+    // NOTE: if another device pushed the navigation (assignment), do not
+    // touch the global: each screen keeps its own view.
     if (!isRemotePageChange.value) {
       void apiRequest('/settings', {
         method: 'POST',
@@ -2894,15 +2894,15 @@ export function useStreamDeck() {
       })
     }
 
-    // OJO: navegar en el editor NO repinta el Stream Deck físico (ver nota en
-    // updateStreamDeckButtons). El HW sigue su propia sesión/asignación.
+    // NOTE: navigating in the editor does NOT repaint the physical Stream Deck (see note in
+    // updateStreamDeckButtons). The HW keeps its own session/assignment.
 
     // Broadcast page change to other devices (only for local changes)
     if (!isRemotePageChange.value) {
       console.log('📤 Sending page.select message:', { pageId })
       ws?.send(JSON.stringify({
         type: 'page.select',
-        // Por defecto solo este dispositivo (ver comentario en selectProfile).
+        // By default only this device (see comment in selectProfile).
         payload: { pageId, deviceId: deviceId.value }
       }))
     } else {
@@ -2923,8 +2923,8 @@ export function useStreamDeck() {
           name: name.trim(),
           order_idx: currentPages.value.length,
           is_folder: isFolder ? 1 : 0,
-          // Tamaño propio en columnas (hereda la vista actual); el daemon
-          // ya no lo lee de `data`.
+          // Own size in columns (inherits the current view); the daemon
+          // no longer reads it from `data`.
           grid_cols: gridCols.value,
           grid_rows: gridRows.value,
           data: {}
@@ -3036,11 +3036,11 @@ export function useStreamDeck() {
           name: updates.name || page.name,
           order_idx: updates.order_idx || page.order_idx,
           is_folder: updates.is_folder !== undefined ? updates.is_folder : page.is_folder,
-          // Tamaño propio de la página (columnas reales, no `data`).
+          // Page's own size (real columns, not `data`).
           ...(updates.grid_cols !== undefined ? { grid_cols: updates.grid_cols } : {}),
           ...(updates.grid_rows !== undefined ? { grid_rows: updates.grid_rows } : {}),
-          // Normalizar: page.data llega como TEXT serializado del daemon;
-          // reenviarlo tal cual sumaba una capa de JSON.stringify por guardado.
+          // Normalize: page.data arrives as daemon-serialized TEXT;
+          // resending it as-is added a JSON.stringify layer per save.
           data: updates.data !== undefined ? updates.data : normalizePageData((page as any).data)
         })
       })
@@ -3058,7 +3058,7 @@ export function useStreamDeck() {
 
       console.log('✅ Page updated successfully')
     } catch (error: any) {
-      // Nombre duplicado: mensaje legible (como en createPage).
+      // Duplicate name: readable message (as in createPage).
       if (error.message?.includes('already exists')) {
         throw new Error(`Ya existe una página con el nombre "${updates.name || page.name}" en este perfil`)
       }
@@ -3073,13 +3073,13 @@ export function useStreamDeck() {
     }
   }
 
-  // Cola seriada de guardados de tamaño de rejilla: varios clics seguidos en
-  // +/- disparaban PUTs concurrentes con el objeto completo y ganaba el más
-  // lento (steppers, BD y F5 quedaban distintos). En cola, el último gana.
+  // Serialized queue of grid-size saves: several clicks in a row on
+  // +/- fired concurrent PUTs with the full object and the slowest won
+  // (steppers, DB and F5 ended up different). Queued, the last wins.
 
-  // Cola seriada de guardados de tamaño de rejilla: varios clics seguidos en
-  // +/- disparaban PUTs concurrentes con el objeto completo y ganaba el más
-  // lento (steppers, BD y F5 quedaban distintos). En cola, el último gana.
+  // Serialized queue of grid-size saves: several clicks in a row on
+  // +/- fired concurrent PUTs with the full object and the slowest won
+  // (steppers, DB and F5 ended up different). Queued, the last wins.
   let gridSaveChain: Promise<void> = Promise.resolve()
 
   // Grid management functions
@@ -3102,9 +3102,9 @@ export function useStreamDeck() {
       }
     }
 
-    // Save grid size to the CURRENT PAGE (serializado: el cuerpo del PUT
-    // se lee al enviar, no al pulsar, para no pisar clics en vuelo). El
-    // perfil no se toca: su grid es solo el default heredado.
+    // Save grid size to the CURRENT PAGE (serialized: the PUT body
+    // is read at send time, not at click time, so as not to clobber in-flight clicks). The
+    // profile is untouched: its grid is only the inherited default.
     if (changed && currentPage.value) {
       const pageId = currentPage.value.id
       const run = gridSaveChain.then(async () => {
@@ -3122,7 +3122,7 @@ export function useStreamDeck() {
 
           console.log('✅ Grid size saved successfully')
 
-          // Refleja la fila del daemon (fuente de verdad del tamaño).
+          // Reflects the daemon row (source of truth for the size).
           const index = currentPages.value.findIndex(p => p.id === pageId)
           if (index > -1) {
             currentPages.value[index] = updatedPage
@@ -3141,30 +3141,30 @@ export function useStreamDeck() {
 
   // Swap handling
   const notifySwapyResync = () => {
-    // Avisa a los grids (StreamDeckGrid / StageBoard) para que re-vinculen
-    // Swapy al DOM ya sincronizado con las nuevas posiciones.
+    // Notifies the grids (StreamDeckGrid / StageBoard) so they rebind
+    // Swapy to the DOM already synced with the new positions.
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('bundeck:swapy-resync'))
     }
   }
 
-  // Cola seriada de persistencia de swaps: los drag & drop rápidos se
-  // encolan en orden de inicio y se ejecutan de uno en uno. Sin esto, dos
-  // swaps del mismo botón en vuelo podían llegar al daemon desordenados y el
-  // último intent (el que ve el usuario) quedaba pisado por el anterior → al
-  // recargar, la tecla "volvía" a su posición vieja.
+  // Serialized swap-persistence queue: fast drag & drops queue
+  // in start order and run one by one. Without this, two swaps
+  // of the same button in flight could reach the daemon out of order and the
+  // last intent (the one the user sees) ended up clobbered by the previous one -> on
+  // reload, the key "snapped back" to its old position.
   let swapChain: Promise<void> = Promise.resolve()
 
   const handleSwap = (event: any) => {
-    // Get the new mapping after swap - onSwapEnd usa slotItemMap
+    // Get the new mapping after swap - onSwapEnd uses slotItemMap
     const newMap = event.slotItemMap?.asObject || event.newSlotItemMap?.asObject || event.map
 
     // Validate that newMap exists and is an object
     if (!newMap || typeof newMap !== 'object') {
       console.warn('❌ Invalid or missing map in swap event:', event)
-      // El DOM de Swapy puede haber quedado movido visualmente: recargar
-      // desde BD (fuente de verdad) y re-vincular Swapy. Sin bloquear.
-      // force: venimos de un estado desconocido, la BD manda.
+      // Swapy's DOM may have ended up visually moved: reload
+      // from DB (source of truth) and rebind Swapy. Non-blocking.
+      // force: we come from an unknown state, the DB rules.
       void (async () => {
         await loadButtons({ force: true })
         await nextTick()
@@ -3202,22 +3202,22 @@ export function useStreamDeck() {
       return
     }
 
-    // Optimista inmediato: el grid y la selección se actualizan SIN esperar
-    // a la red. Todo lo posterior es asíncrono y no bloquea la UI.
+    // Immediate optimistic: the grid and selection update WITHOUT waiting
+    // for the network. Everything after is asynchronous and non-blocking.
     for (const { button, newPosition } of positionUpdates) {
       button.position = newPosition
     }
     bumpButtonsEpoch()
-    // La selección sigue al botón por ID si fue uno de los movidos.
+    // Selection follows the button by ID if it was one of the moved ones.
     if (selectedButtonId.value) {
       const sel = currentButtons.value.find((b) => b.id === selectedButtonId.value)
       if (sel) selectedButton.value = sel.position
     }
-    // Sin resync explícito aquí: el watcher de firma del grid en StageBoard
-    // detecta el cambio de posiciones y re-vincula Swapy una sola vez.
+    // No explicit resync here: the grid-signature watcher in StageBoard
+    // detects the position change and rebinds Swapy exactly once.
 
-    // Persistencia seriada en el daemon (transacción atómica por swap).
-    // Si falla, la BD queda intacta y reconciliamos el estado local con ella.
+    // Serialized persistence on the daemon (atomic transaction per swap).
+    // If it fails, the DB stays intact and we reconcile local state with it.
     const pageId = currentPage.value.id
     const mutationId = trackMutation(newMutationId())
     const order = positionUpdates.map(({ button, newPosition }) => ({
@@ -3235,7 +3235,7 @@ export function useStreamDeck() {
       .catch(async (error) => {
         console.error('❌ Failed to save swap, reconciling with database:', error)
         await loadButtons({ force: true })
-        // Tras reconciliar, la selección vuelve a seguir al botón si existe.
+        // After reconciling, selection follows the button again if it exists.
         if (selectedButtonId.value) {
           const sel = currentButtons.value.find((b) => b.id === selectedButtonId.value)
           selectedButton.value = sel ? sel.position : null
@@ -3250,14 +3250,14 @@ export function useStreamDeck() {
   }
 
   // Auto-save with debouncing.
-  // FIX vaciado lento/colgado: antes se ponía isSaving=true al PROGRAMAR el
-  // guardado y el watcher bloqueaba por isSaving. Dos mutaciones seguidas
-  // (como las de onClearKey: onUpdateField + asignación) hacían:
-  // 1ª programa timeout, 2ª hace clearTimeout + early-return por isSaving
-  // → el guardado se cancelaba y nadie lo reprogramaba, isSaving quedaba
-  // en true para siempre y el autosave moría. Ahora programar no marca
-  // isSaving; lo gestiona saveButtonConfig durante la ejecución, y si llega
-  // un cambio mientras se guarda se reprograma en vez de perderse.
+  // FIX slow/hung emptying: before, isSaving=true was set when SCHEDULING the
+  // save and the watcher blocked on isSaving. Two mutations in a row
+  // (like onClearKey's: onUpdateField + assignment) did:
+  // 1st schedules a timeout, 2nd clearTimeout + early-return on isSaving
+  // -> the save was cancelled and nobody rescheduled it, isSaving stayed
+  // true forever and autosave died. Now scheduling does not mark
+  // isSaving; saveButtonConfig manages it during the run, and if a
+  // change arrives while saving it is rescheduled instead of lost.
   const debouncedSave = () => {
     if (saveTimeout.value) clearTimeout(saveTimeout.value)
     if (isChangingButton.value || isSwapping.value) return // Don't save while changing buttons or swapping
@@ -3265,7 +3265,7 @@ export function useStreamDeck() {
     saveTimeout.value = setTimeout(() => {
       saveTimeout.value = null
       saveButtonConfig()
-    }, 800) // 800ms para dar tiempo a escribir pero sentir rapidez
+    }, 800) // 800ms to give time to type but keep it snappy
   }
 
   // Cleanup function
@@ -3281,15 +3281,15 @@ export function useStreamDeck() {
     stopDynamicUpdates()
   }
 
-  // Dynamic button functions (generic for any plugin). Todas las consultas
-  // son O(1) vía actionTypeIndex; sin loops sobre plugins ni console.log.
+  // Dynamic button functions (generic for any plugin). All queries are
+  // O(1) via actionTypeIndex; no loops over plugins and no console.log.
   const savedActionsHaveDynamic = (actions: any): boolean =>
     Array.isArray(actions) && actions.some(isDynamicActionType)
 
-  // `pressActions.click` manda sobre `actions[]` al pulsar (espejo legacy
-  // en usePressActions): una tecla creada por API/MCP puede traer la acción
-  // dinámica SOLO en pressActions.click (sin espejo en actions[]), y el
-  // sondeo debe encontrarla igual, o el valor nunca se refresca en vivo.
+  // `pressActions.click` rules over `actions[]` on press (legacy mirror
+  // in usePressActions): a key created via API/MCP may carry the dynamic action
+  // ONLY in pressActions.click (no mirror in actions[]), and polling must
+  // find it the same way, or the value never refreshes live.
   const pressClickActions = (data: any): any[] =>
     Array.isArray(data?.pressActions?.click) ? data.pressActions.click : []
 
@@ -3297,8 +3297,8 @@ export function useStreamDeck() {
     // Check saved button data
     if (savedActionsHaveDynamic(button?.data?.actions)) return true
     if (savedActionsHaveDynamic(pressClickActions(button?.data))) return true
-    // Check current button config, pero solo si el botón consultado es el
-    // que se está editando (o no hay botón: pregunta por el borrador actual).
+    // Check current button config, but only if the queried button is the
+    // one being edited (or there is no button: ask the current draft).
     if ((!button && selectedButton.value !== null) || isSelectedButton(button)) {
       return savedActionsHaveDynamic(buttonConfig.value.actions) ||
         savedActionsHaveDynamic(pressClickActions(buttonConfig.value))
@@ -3307,15 +3307,15 @@ export function useStreamDeck() {
   }
 
   const getDynamicAction = (button: ButtonEntity | null | undefined) => {
-    // Check saved button data (actions[] primero; pressActions.click si la
-    // tecla solo trae la dinámica ahí).
+    // Check saved button data (actions[] first; pressActions.click if the
+    // key only carries the dynamic one there).
     for (const list of [button?.data?.actions, pressClickActions(button?.data)]) {
       if (Array.isArray(list)) {
         const found = (list as any[]).find(isDynamicActionType)
         if (found) return found
       }
     }
-    // Check current button config (solo para el botón en edición).
+    // Check current button config (only for the button being edited).
     if ((!button && selectedButton.value !== null) || isSelectedButton(button)) {
       for (const list of [buttonConfig.value.actions, pressClickActions(buttonConfig.value)]) {
         if (Array.isArray(list)) {
@@ -3347,8 +3347,8 @@ export function useStreamDeck() {
       dynamicActionsInFlight.add(actionKey)
     }
 
-    // Concurrencia limitada: el tick central ya la regula, pero el contador
-    // también cubre llamadas directas sin saturar el daemon.
+    // Limited concurrency: the central tick already regulates it, but the counter
+    // also covers direct calls without saturating the daemon.
     if (dynamicInFlight >= DYNAMIC_MAX_IN_FLIGHT) {
       if (ownsActionKey) dynamicActionsInFlight.delete(actionKey)
       return
@@ -3364,7 +3364,7 @@ export function useStreamDeck() {
             pageId: button.page_id,
             profileId: currentProfile.value?.id,
             position,
-            // Sondeo periódico (500 ms): sin logs en BD ni broadcasts WS.
+            // Periodic polling (500 ms): no DB logs or WS broadcasts.
             quiet: true
           }
         })
@@ -3374,18 +3374,18 @@ export function useStreamDeck() {
         dynamicButtonValues.value.set(position, response.result)
       }
     } catch {
-      // Silencioso a propósito: el polling no debe spamear la consola en
-      // cada tick si el daemon o el plugin fallan puntualmente.
+      // Silent on purpose: polling must not spam the console on
+      // each tick if the daemon or plugin fails punctually.
     } finally {
       dynamicInFlight -= 1
       if (ownsActionKey) dynamicActionsInFlight.delete(actionKey)
     }
   }
 
-  // Botones con polling activo ahora mismo (guardados con acción dinámica,
-  // incluyendo el seleccionado si es dinámico). Sin botón guardado no hay
-  // contexto de ejecución (buttonId/page_id), así que el borrador sin
-  // guardar no se sondea hasta su primer saveButtonConfig.
+  // Buttons with active polling right now (saved with a dynamic action,
+  // including the selected one if dynamic). With no saved button there is no
+  // run context (buttonId/page_id), so the unsaved draft is not
+  // polled until its first saveButtonConfig.
   const dynamicTargets = (): Array<{ position: number; button: ButtonEntity }> => {
     const out: Array<{ position: number; button: ButtonEntity }> = []
     for (const button of currentButtons.value) {
@@ -3395,12 +3395,12 @@ export function useStreamDeck() {
     return out
   }
 
-  // Un solo tick para todos los botones dinámicos: respeta el
-  // updateInterval individual de cada acción (vía lastRun) y lo resuelve
-  // en UN solo `POST /actions/execute-many` por tick de página (cada item
-  // lleva su contexto) en vez de N POST en ráfaga. En modo túnel el
-  // intervalo se multiplica ×4 y con la pestaña oculta se pausa (el
-  // sondeo en segundo plano sumaba ráfagas a la cola del túnel).
+  // A single tick for all dynamic buttons: respects each
+  // action's individual updateInterval (via lastRun) and resolves it
+  // in a SINGLE `POST /actions/execute-many` per page tick (each item
+  // carries its context) instead of N burst POSTs. In tunnel mode the
+  // interval multiplies x4 and with a hidden tab it pauses (background
+  // polling added bursts to the tunnel queue).
   const dynamicTick = () => {
     if (typeof document !== 'undefined' && document.hidden) return
     const isTunnel = !!getTunnelToken()
@@ -3431,8 +3431,8 @@ export function useStreamDeck() {
     if (due.length > 0) void updateDynamicButtonsBatch(due)
   }
 
-  // Lote de sondeo dinámico (1 round-trip por tick de página). Con daemon
-  // viejo sin batch cae al sondeo clásico por botón.
+  // Dynamic polling batch (1 round-trip per page tick). With an old
+  // batch-less daemon it falls back to classic per-button polling.
   const updateDynamicButtonsBatch = async (
     due: Array<{ position: number; button: ButtonEntity; action: any; actionKey: string }>
   ) => {
@@ -3459,7 +3459,7 @@ export function useStreamDeck() {
                 pageId: button.page_id,
                 profileId: currentProfile.value?.id,
                 position,
-                // Sondeo periódico: sin logs en BD ni broadcasts WS.
+                // Periodic polling: no DB logs or WS broadcasts.
                 quiet: true
               }
             }))
@@ -3474,8 +3474,8 @@ export function useStreamDeck() {
         batched = true
       } else shouldFallback = true
     } catch (batchError) {
-      // Daemon sin batch u otro fallo: si no es "endpoint desconocido" se
-      // deja pasar en silencio (el polling no spamea) sin fallback.
+      // Batch-less daemon or other failure: if not "unknown endpoint" it
+      // passes silently (polling does not spam) with no fallback.
       shouldFallback = isBatchUnsupported(batchError)
     } finally {
       dynamicInFlight -= 1
@@ -3508,8 +3508,8 @@ export function useStreamDeck() {
     stopDynamicTimer()
     dynamicLastRun.clear()
 
-    // Primera pasada inmediata (escalonada por concurrencia); el resto lo
-    // cubre el temporizador central.
+    // Immediate first pass (staggered by concurrency); the rest is covered
+    // by the central timer.
     dynamicTick()
     if (dynamicTargets().length === 0) return
     if (!dynamicTimer) {
@@ -3541,15 +3541,15 @@ export function useStreamDeck() {
   }
 
   /**
-   * Repintado MANUAL del HW (sin llamadas automáticas desde navegación:
-   * ni selectPage, ni selectProfile, ni page.navigate remoto lo invocan).
-   * El Stream Deck físico sigue su propia sesión/asignación; esta función
-   * solo existe para refresco explícito/depuración y el daemon decide qué
-   * página mostrar (la sesión del HW manda sobre el pageId pedido).
+   * MANUAL HW repaint (no automatic calls from navigation:
+   * neither selectPage, nor selectProfile, nor remote page.navigate invoke it).
+   * The physical Stream Deck keeps its own session/assignment; this function
+   * exists only for explicit refresh/debug and the daemon decides which
+   * page to show (the HW session rules over the requested pageId).
    */
   const updateStreamDeckButtons = async () => {
     try {
-      // Verificar si hay un StreamDeck conectado primero
+      // Check whether a StreamDeck is connected first
       const statusResponse = await fetch(`${API_BASE.value}/devices/streamdeck/status`);
       const status = await statusResponse.json();
 
@@ -3557,7 +3557,7 @@ export function useStreamDeck() {
         return;
       }
 
-      // Calcular qué posiciones tienen botones configurados
+      // Compute which positions have configured buttons
       const buttonStates = [];
       const totalButtons = gridCols.value * gridRows.value;
 
@@ -3582,7 +3582,7 @@ export function useStreamDeck() {
         buttonStates.push(hasContent);
       }
 
-      // Enviar al daemon
+      // Send to the daemon
       await apiRequest('/devices/streamdeck/update-buttons', {
         method: 'POST',
         body: JSON.stringify({ buttonStates, pageId: currentPage.value?.id })
@@ -3660,7 +3660,7 @@ export function useStreamDeck() {
     stopDynamicUpdates,
     stopDynamicUpdateForButton,
 
-    // Sesiones por dispositivo (vista propia + control dirigido)
+    // Sessions per device (own view + targeted control)
     deviceId,
     clientId,
     sessionStartupProfileId,
@@ -3669,7 +3669,7 @@ export function useStreamDeck() {
     navigateSession,
     setSessionStartupProfile,
 
-    // Invitación LAN (QR/enlace): "Sin permiso" para directos sin invitar
+    // LAN invitation (QR/link): "Sin permiso" for direct uninvited guests
     lanDenied,
     lanSession,
     lanRedeeming,
@@ -3677,12 +3677,12 @@ export function useStreamDeck() {
     lanApprovalDenied,
     lanApprovalReqId,
     redeemLanInviteFromUrl,
-    // Escape al relay cuando el canje LAN falla (solo display, sin redirect)
+    // Escape to the relay when LAN redemption fails (display only, no redirect)
     lanRelayFallback,
 
-    // Túnel del relay: sesión muerta (reinicio/caducidad/daemon caído)
+    // Relay tunnel: dead session (restart/expiry/daemon down)
     tunnelSessionInvalid,
-    // Auto-reintento de daemon-offline (poll a /config + recarga sola)
+    // daemon-offline auto-retry (poll /config + self-reload)
     tunnelRetrying,
     tunnelRetryAttempts,
 
@@ -3691,7 +3691,7 @@ export function useStreamDeck() {
     WS_URL,
     FRONTEND_URL,
 
-    // Plugin manager (instalación / marketplace / ciclo de vida)
+    // Plugin manager (install / marketplace / lifecycle)
     pluginsDetailed,
     marketplace,
     marketplaceRegistry,
@@ -3704,13 +3704,13 @@ export function useStreamDeck() {
     uploadPluginFile,
     installPluginFromUrl,
     loadMarketplace,
-    // Updates independientes (chequeo manual + WS)
+    // Independent updates (manual check + WS)
     pluginUpdates,
     pluginUpdatesCheckedAt,
     pluginUpdatesLoading,
     checkPluginUpdates,
 
-    // Servidor MCP propio (tokens)
+    // Own MCP server (tokens)
     mcpTokens,
     mcpScopes,
     loadMcpTokens,
@@ -3719,7 +3719,7 @@ export function useStreamDeck() {
     updateMcpToken,
     revokeMcpToken,
 
-    // Progreso de instalación en vivo (WS)
+    // Live install progress (WS)
     installProgress,
     clearInstallProgress,
 
@@ -3729,7 +3729,7 @@ export function useStreamDeck() {
     isSwapping,
     saveTimeout,
 
-    // Manejo de mensajes WS (expuesto para tests del toast de errores)
+    // WS message handling (exposed for error-toast tests)
     handleWebSocketMessage
   }
 }

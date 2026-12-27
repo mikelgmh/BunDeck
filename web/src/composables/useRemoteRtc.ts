@@ -1,10 +1,10 @@
 /**
- * useRemoteRtc — WebRTC P2P para modo túnel (/t/<token>/).
+ * useRemoteRtc - WebRTC P2P for tunnel mode (/t/<token>/).
  *
- * Intenta conexión directa con el daemon (DataChannel `bundeck-rpc`).
- * Señalización por el WS tuneleado existente (`rtc-offer/rtc-answer/rtc-ice`
- * como mensajes `type:` dentro del puente `ws-msg`).
- * Si P2P falla (8s) → fallback silencioso al transporte relay (HTTP+WS).
+ * Attempts a direct connection with the daemon (DataChannel `bundeck-rpc`).
+ * Signaling over the existing tunneled WS (`rtc-offer/rtc-answer/rtc-ice`
+ * as `type:` messages inside the `ws-msg` bridge).
+ * If P2P fails (8s) -> silent fallback to the relay transport (HTTP+WS).
  */
 import { ref } from 'vue'
 import { getTunnelToken, tunnelWsUrl } from './useTunnel'
@@ -32,7 +32,7 @@ function b64decodeText(b64: string): string {
 export function useRemoteRtc() {
   const status = ref<RtcStatus>('idle')
   const detail = ref<string>('')
-  // Historial de intentos (solo lectura para el diálogo del kiosco, cap 50).
+  // Attempt history (read-only for the kiosk dialog, cap 50).
   const log: Ref<ConnEntry[]> = ref([])
   const pushLog = (kind: ConnKind, detail?: string) => {
     try {
@@ -40,10 +40,10 @@ export function useRemoteRtc() {
         detail === undefined ? { ts: Date.now(), kind } : { ts: Date.now(), kind, detail }
       log.value = [...log.value.slice(-49), e]
     } catch {
-      /* el historial nunca rompe la conexión */
+      /* history never breaks the connection */
     }
   }
-  // Origen para los ms de answer/ok (se fija al iniciar cada connect).
+  // Origin for the answer/ok ms (fixed at each connect start).
   let connectT0 = 0
   let pc: RTCPeerConnection | null = null
   let dc: RTCDataChannel | null = null
@@ -77,8 +77,8 @@ export function useRemoteRtc() {
       console.debug('[rtc] connect omitido: ya hay RTCPeerConnection')
       return false
     }
-    // 64-hex (sessionToken) o urlCode 12 chars (/ui/<code>); se acepta
-    // alfanumérico-url-safe ≥8 para no quedarse en `idle` sin intentar nada.
+    // 64-hex (sessionToken) or 12-char urlCode (/ui/<code>); accept
+    // url-safe alphanumeric >=8 so as not to stay in `idle` trying nothing.
     if (!/^[A-Za-z0-9_-]{8,}$/.test(tok)) {
       console.debug('[rtc] connect omitido: token con formato inesperado')
       return false
@@ -99,7 +99,7 @@ export function useRemoteRtc() {
       status.value = 'connected'
       detail.value = 'p2p'
       pushLog('rtc-ok', JSON.stringify({ ms: Date.now() - connectT0 }))
-      // Suscribe eventos principales por el DataChannel (además del WS existente).
+      // Subscribes main events over the DataChannel (besides the existing WS).
       dcSubscribe(['profiles', 'pages', 'buttons', 'plugins', 'devices', 'remote', 'settings'])
       return true
     } catch (e) {
@@ -108,7 +108,7 @@ export function useRemoteRtc() {
       pushLog('rtc-fallback', reason)
       status.value = 'fallback'
       closePeer()
-      // Deja el WS de señalización cerrado; el transporte relay sigue intacto.
+      // Leaves the signaling WS closed; the relay transport stays intact.
       cleanupSignal()
       return false
     }
@@ -173,7 +173,7 @@ export function useRemoteRtc() {
               }
             }
           } catch {
-            /* mensajes del protocolo WS normal: ignorar en socket de señalización */
+            /* normal WS-protocol messages: ignore on the signaling socket */
           }
         }
         ws.onerror = () => {
@@ -219,7 +219,7 @@ export function useRemoteRtc() {
           }
           return
         }
-        // welcome/pong/subbed: ignorar (o log futuro)
+        // welcome/pong/subbed: ignore (or future log)
       } catch {
         /* noop */
       }
@@ -299,7 +299,7 @@ export function useRemoteRtc() {
     dcSend({ t: 'sub', topics })
   }
 
-  /** API por DataChannel si P2P está conectado; si no, null para que el caller haga fetch. */
+  /** API over DataChannel if P2P is connected; otherwise null so the caller fetches. */
   function rtcFetch(path: string, init?: RequestInit): Promise<Response | null> {
     if (status.value !== 'connected' || !dc || dc.readyState !== 'open' || !helloOk) {
       return Promise.resolve(null)
@@ -313,7 +313,7 @@ export function useRemoteRtc() {
     } catch {
       /* noop */
     }
-    // Body → base64 (límite 5MB como el túnel HTTP).
+    // Body -> base64 (5MB limit like the HTTP tunnel).
     const readBody = async (): Promise<string | null> => {
       const b = init?.body
       if (!b || method === 'GET' || method === 'HEAD') return null
@@ -331,7 +331,7 @@ export function useRemoteRtc() {
       return new Promise<Response | null>((resolve) => {
         const timer = setTimeout(() => {
           pending.delete(id)
-          resolve(null) // timeout → fallback a fetch
+          resolve(null) // timeout -> fetch fallback
         }, 8000)
         pending.set(id, {
           resolve: (r) => {
@@ -387,7 +387,7 @@ export function useRemoteRtc() {
   return { status, detail, log, connect, disconnect, rtcFetch, onEvent, dcSubscribe }
 }
 
-/** Singleton compartido para que apiRequest pueda usar P2P sin prop drilling. */
+/** Shared singleton so apiRequest can use P2P with no prop drilling. */
 let singleton: ReturnType<typeof useRemoteRtc> | null = null
 
 export function getRtcSingleton(): ReturnType<typeof useRemoteRtc> {
@@ -395,13 +395,13 @@ export function getRtcSingleton(): ReturnType<typeof useRemoteRtc> {
   return singleton
 }
 
-/** Intento P2P para un endpoint /api/v1/... si RTC está conectado; null si no. */
+/** P2P attempt for an /api/v1/... endpoint if RTC is connected; null otherwise. */
 export async function rtcFetchIfConnected(endpoint: string, options: RequestInit = {}): Promise<Response | null> {
   try {
     const rtc = getRtcSingleton()
     if (rtc.status.value !== 'connected') return null
-    // endpoint viene como `/profiles` etc. desde apiRequest; asegura `/api/v1` fuera.
-    // useStreamDeck llama con endpoint relativo; aquí recibimos path completo.
+    // endpoint arrives as `/profiles` etc. from apiRequest; ensure `/api/v1` outside.
+    // useStreamDeck calls with a relative endpoint; here we receive a full path.
     const path = endpoint.startsWith('/api/') ? endpoint : `/api/v1${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
     return await rtc.rtcFetch(path, options)
   } catch {

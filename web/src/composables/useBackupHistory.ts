@@ -1,16 +1,16 @@
 /**
- * Historial de instantáneas versionadas de backups.
+ * Versioned backup snapshots history.
  *
- * El daemon expone:
- * - GET    /api/v1/backups → { snapshots: [...] }
- * - POST   /api/v1/backups/snapshot { name? } → meta (201)
- * - GET    /api/v1/backups/:id/diff → { sections, pages }
- * - POST   /api/v1/backups/:id/restore { sections?, pages?, mode? } → resultado
- * - DELETE /api/v1/backups/:id → { deleted }
+ * The daemon exposes:
+ * - GET    /api/v1/backups -> { snapshots: [...] }
+ * - POST   /api/v1/backups/snapshot { name? } -> meta (201)
+ * - GET    /api/v1/backups/:id/diff -> { sections, pages }
+ * - POST   /api/v1/backups/:id/restore { sections?, pages?, mode? } -> result
+ * - DELETE /api/v1/backups/:id -> { deleted }
  *
- * El diff compara la instantánea con el estado actual (conteos por sección
- * + páginas added/removed/same/modified); el restore acepta alcance por
- * páginas (`pages: [ids]`) y modo merge/clean.
+ * The diff compares the snapshot with the current state (counts per section
+ * + pages added/removed/same/modified); restore accepts scope by
+ * pages (`pages: [ids]`) and merge/clean mode.
  */
 
 export interface SnapshotMeta {

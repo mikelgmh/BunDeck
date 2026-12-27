@@ -3,9 +3,9 @@ import { simpleIcon } from './useSimpleIcons'
 import { mdiIcon } from './useMdiIcons'
 
 /**
- * ¿Nombre ofrecible en la pestaña «Iconos» (Lucide)? El Stream Deck físico
- * solo dibuja el canónico: los alias `Lucide*` duplicados no
- * (`LucideActivity` cae al texto mientras `Activity` sí pinta).
+ * Is this name offerable in the «Iconos» tab (Lucide)? The physical Stream Deck
+ * only draws the canonical one: duplicate `Lucide*` aliases do not
+ * (`LucideActivity` falls back to text while `Activity` does paint).
  */
 export function isHwSafeLucideName(name: unknown): boolean {
   return (
@@ -16,25 +16,25 @@ export function isHwSafeLucideName(name: unknown): boolean {
 }
 
 /**
- * Iconos Lucide por nombre dinámico (el nombre viene de datos: tecla, plugin...).
+ * Lucide icons by dynamic name (the name comes from data: key, plugin...).
  *
- * Un `import * as LucideIcons from 'lucide-vue-next'` en un componente del
- * bundle inicial impide el tree-shaking y arrastra la librería entera
- * (~700KB) al chunk de arranque. Este helper resuelve cada icono con un
- * `import()` diferido (chunk `lucide-vue-next` separado, compartido por todos
- * los consumidores) y cachea el componente resultante.
+ * An `import * as LucideIcons from 'lucide-vue-next'` in a component of the
+ * initial bundle prevents tree-shaking and drags the whole library
+ * (~700KB) into the boot chunk. This helper resolves each icon with a
+ * deferred `import()` (separate `lucide-vue-next` chunk, shared by all
+ * consumers) and caches the resulting component.
  *
- * Los iconos estáticos del template siguen con imports nombrados, que sí
- * se podan en el build.
+ * Static template icons keep named imports, which do prune
+ * in the build.
  */
 const cache = new Map<string, Component>()
 
 export function dynamicIcon(name: unknown): Component | null {
   if (typeof name !== 'string' || !name) return null
-  // Marcas Simple Icons (`si:<slug>`, pestaña «Marcas» del selector).
+  // Simple Icons brands (`si:<slug>`, selector «Marcas» tab).
   const si = simpleIcon(name)
   if (si) return si
-  // Iconos Material Design Icons (`mdi:<kebab>`, pestaña «Material»).
+  // Material Design Icons icons (`mdi:<kebab>`, «Material» tab).
   const mdi = mdiIcon(name)
   if (mdi) return mdi
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return null
@@ -48,7 +48,7 @@ export function dynamicIcon(name: unknown): Component | null {
   return c
 }
 
-/** Solo para tests: vacía la caché de iconos resueltos. */
+/** Tests only: clears the resolved-icon cache. */
 export function clearDynamicIconCache(): void {
   cache.clear()
 }

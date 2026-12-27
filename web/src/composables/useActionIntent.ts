@@ -1,23 +1,23 @@
 /**
- * Búsqueda por intención (ES/EN) para la biblioteca de acciones.
+ * Intent search (ES/EN) for the action library.
  *
- * La biblioteca agrupa por plugin; quien escribe "quiero mutear" no sabe
- * que la acción vive en Discord o en el mezclador. Este índice traduce
- * intenciones en lenguaje natural a tipos de acción concretos y se usa
- * como criterio ADITIVO sobre `matchesActionQuery` (que sigue mandando
- * para nombre/tipo/grupo). Sin rediseño: las coincidencias por intención
- * se muestran como primer grupo ("Sugeridas").
+ * The library groups by plugin; whoever types "quiero mutear" does not know
+ * that the action lives in Discord or in the mixer. This index translates
+ * natural-language intents into concrete action types and is used
+ * as an ADDITIVE criterion over `matchesActionQuery` (which still rules
+ * for name/type/group). No redesign: intent matches
+ * show as the first group ("Sugeridas").
  *
- * Pregunta abierta (ver informe): ¿curar este índice a mano por plugin
- * o derivarlo del manifest (keywords por acción)? Hoy es manual y
- * deliberadamente corto; si un plugin renombra acciones hay que
- * actualizarlo a mano.
+ * Open question (see report): curate this index by hand per plugin
+ * or derive it from the manifest (per-action keywords)? Today it is manual and
+ * deliberately short; if a plugin renames actions it must be
+ * updated by hand.
  */
 
 export interface IntentEntry {
-  /** Patrones ES/EN en minúsculas (subcadenas, sin regex). */
+  /** ES/EN patterns in lowercase (substrings, no regex). */
   match: string[]
-  /** Tipos de acción (`pid.aid`) sugeridos, por orden de relevancia. */
+  /** Suggested action types (`pid.aid`), by relevance order. */
   types: string[]
 }
 
@@ -53,8 +53,8 @@ const norm = (s: unknown): string =>
   String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 /**
- * Tipos de acción sugeridos para una consulta en lenguaje natural.
- * Devuelve [] si no hay intención reconocible (búsqueda literal normal).
+ * Suggested action types for a natural-language query.
+ * Returns [] if there is no recognizable intent (normal literal search).
  */
 export function intentTypesFor(query: unknown): string[] {
   const q = norm(query).trim()
@@ -70,7 +70,7 @@ export function intentTypesFor(query: unknown): string[] {
   return out
 }
 
-/** ¿La consulta parece una intención ("quiero…", verbo + objeto)? */
+/** Does the query look like an intent ("quiero…", verb + object)? */
 export function looksLikeIntent(query: unknown): boolean {
   const q = norm(query).trim()
   if (!q) return false
@@ -79,8 +79,8 @@ export function looksLikeIntent(query: unknown): boolean {
 }
 
 /**
- * ¿Coincide la acción con la consulta, por texto (nombre/tipo/grupo) o por
- * intención (el tipo está en la lista sugerida para la consulta)?
+ * Does the action match the query, by text (name/type/group) or by
+ * intent (the type is in the suggested list for the query)?
  */
 export function matchesActionQueryWithIntent(
   action: { name?: unknown; type?: unknown; group?: unknown },

@@ -1,14 +1,14 @@
 /**
- * useFactoryReset — restablecimiento total a valores de fábrica.
+ * useFactoryReset - full reset to factory values.
  *
- * El botón vive en la sección Avanzado de SettingsDialog (vía
- * FactoryResetSection.vue). El daemon borra TODO (perfiles, páginas,
- * botones, variables, ajustes, sesiones…) y restaura la semilla por
- * defecto; aquí solo se limpia el estado local del navegador.
+ * The button lives in the Advanced section of SettingsDialog (via
+ * FactoryResetSection.vue). The daemon deletes EVERYTHING (profiles, pages,
+ * buttons, variables, settings, sessions...) and restores the default
+ * seed; here only the browser local state is cleared.
  */
 import { LAN_SESSION_KEY } from '../utils/lanInvite'
 
-/** Claves de localStorage que pertenecen a este navegador y deben limpiarse. */
+/** localStorage keys belonging to this browser that must be cleared. */
 export const FACTORY_RESET_STORAGE_KEYS = [
   'bundeck:ui',
   'bundeck:settings-mock',
@@ -18,7 +18,7 @@ export const FACTORY_RESET_STORAGE_KEYS = [
   LAN_SESSION_KEY,
 ]
 
-/** Borra las claves locales del reseteo. Devuelve las eliminadas. */
+/** Deletes the reset local keys. Returns the deleted ones. */
 export function clearFactoryResetLocalStorage(
   storage?: Pick<Storage, 'removeItem'> | null,
 ): string[] {
@@ -30,7 +30,7 @@ export function clearFactoryResetLocalStorage(
       s.removeItem(k)
       removed.push(k)
     } catch {
-      /* almacenamiento no disponible: seguir */
+      /* storage unavailable: continue */
     }
   }
   return removed
@@ -45,7 +45,7 @@ export interface FactoryResetSummary {
   plugins?: number
 }
 
-/** POST /api/v1/admin/reset con confirmación explícita. Lanza si falla. */
+/** POST /api/v1/admin/reset with explicit confirmation. Throws on failure. */
 export async function requestFactoryReset(apiBase: string): Promise<FactoryResetSummary> {
   const res = await fetch(`${apiBase}/admin/reset`, {
     method: 'POST',
@@ -59,7 +59,7 @@ export async function requestFactoryReset(apiBase: string): Promise<FactoryReset
   return body
 }
 
-/** Descarga la copia completa (GET /backups/export) antes de borrar. */
+/** Downloads the full copy (GET /backups/export) before deleting. */
 export async function downloadFullBackup(apiBase: string): Promise<void> {
   const res = await fetch(`${apiBase}/backups/export`)
   if (!res.ok) {

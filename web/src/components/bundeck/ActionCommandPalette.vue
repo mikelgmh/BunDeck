@@ -91,10 +91,10 @@ interface Props {
   plugins: any[]
   detailed?: any[]
   /**
-   * Paleta para un gesto de dial (item 232): filtra fuera las acciones
-   * de superficie control/data (widgets de modo libre, sin sentido en
-   * una lista de dial) y pone primero las multimedia (volumen/mute).
-   * La compatibilidad fina por manifiesto queda diferida (item 235).
+   * Palette for a dial gesture (item 232): filters out control/data surface
+   * actions (free-mode widgets, meaningless in a dial
+   * list) and puts multimedia ones first (volume/mute).
+   * Fine per-manifest compatibility stays deferred (item 235).
    */
   encoderMode?: boolean
 }
@@ -207,7 +207,7 @@ const flat = computed(() => {
   return all.value.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
 })
 
-/** Rescatadas por intención (ver ActionsPanel): grupo primero, sin duplicar. */
+/** Rescued by intent (see ActionsPanel): first group, no duplicates. */
 const intentOnly = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []

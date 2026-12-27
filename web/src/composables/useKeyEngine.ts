@@ -11,7 +11,7 @@ import {
   type PressKind,
 } from './usePressActions'
 
-/** Acciones locales (grupo «Lógica»): se ejecutan en el cliente, nunca en el daemon. */
+/** Local actions («Lógica» group): run on the client, never on the daemon. */
 export const LOCAL_ACTIONS = [
   { type: 'local.set-var', icon: 'Variable', nameKey: 'bd.varSet', defaults: { name: '', expr: '' } },
   { type: 'local.toggle-var', icon: 'ToggleLeft', nameKey: 'bd.varToggle', defaults: { name: '' } },
@@ -22,9 +22,9 @@ export type Trigger = 'press' | 'long' | 'double' | 'triple' | 'touch-start' | '
 
 export interface EngineDeps {
   getButton: (pos: number) => ButtonEntity | undefined
-  /** Datos a ejecutar: config editada si es la seleccionada, si no lo guardado. */
+  /** Data to run: edited config if selected, otherwise the saved one. */
   getExecData: (pos: number) => any | null
-  /** Ejecuta una acción remota contra el daemon. */
+  /** Runs a remote action against the daemon. */
   execRemote: (action: any, ctx: Record<string, any>) => Promise<any>
   toast: (msg: string) => void
   noActionsToast: () => void
@@ -33,15 +33,15 @@ export interface EngineDeps {
   pageId: () => string
   executing: { value: number[] }
   /**
-   * ¿La tecla está ocupada por OTRO dispositivo? (spinner cruzado vía WS).
-   * Si lo está, la pulsación local también se ignora.
+   * Is the key busy on ANOTHER device? (crossed spinner via WS).
+   * If so, the local press is ignored too.
    */
   isExternallyExecuting?: (pos: number) => boolean
   /**
-   * Reporte best-effort de acciones `local.*` al daemon (POST /press-logs):
-   * se ejecutan en el cliente y nunca llegan al daemon, pero también son
-   * actividad de la tecla y Registros no debe tener agujeros. Las remotas
-   * NO se reportan aquí (el daemon ya las registra al ejecutarlas).
+   * Best-effort report of `local.*` actions to the daemon (POST /press-logs):
+   * they run on the client and never reach the daemon, but they are also
+   * key activity and Logs must have no holes. Remote ones are
+   * NOT reported here (the daemon already logs them when running).
    */
   reportPress?: (info: {
     actionType: string
@@ -59,7 +59,7 @@ export function createKeyEngine(deps: EngineDeps) {
   const altIndex = new Map<string, number>()
   let depth = 0
 
-  /** Un solo Date por tick para todo el barrido de teclas (antes: uno por tecla). */
+  /** A single Date per tick for the whole key sweep (before: one per key). */
   let envTickSeen = -1
   let envSharedNow: Date | null = null
   const env = () => {
@@ -81,8 +81,8 @@ export function createKeyEngine(deps: EngineDeps) {
   }
 
   async function perform(o: any, ctx: Record<string, any>): Promise<void> {
-    // Fila apagada desde el inspector (`enabled: false`): se omite en la
-    // pulsación real. "Probar" la ejecuta igual (gesto explícito por fila).
+    // Row off from the inspector (`enabled: false`): skipped on the
+    // real press. "Probar" runs it anyway (explicit per-row gesture).
     if ((o as any)?.enabled === false) return
     const E = env()
     const t0 = Date.now()
@@ -98,7 +98,7 @@ export function createKeyEngine(deps: EngineDeps) {
           durationMs: Date.now() - t0,
           ctx,
         })
-      } catch { /* best-effort: el press ya se ejecutó */ }
+      } catch { /* best-effort: the press already ran */ }
     }
     try {
       switch (o?.type) {
@@ -205,9 +205,9 @@ export function createKeyEngine(deps: EngineDeps) {
         if (op === 'try-catch') {
           const attempt = Array.isArray(r?.then) ? r.then : []
           if (!attempt.length) return
-          // En web `perform` nunca lanza (toast + sigue): el try se
-          // considera cumplido y se ejecuta Entonces. El catch real vive
-          // en el daemon (executeButtonFlow), que sí ve los errores.
+          // On web `perform` never throws (toast + continue): the try counts as
+          // fulfilled and Then runs. The real catch lives
+          // on the daemon (executeButtonFlow), which does see errors.
           await runList(attempt, false, ctx)
           return
         }
@@ -232,8 +232,8 @@ export function createKeyEngine(deps: EngineDeps) {
       pageId: deps.pageId(),
       profileId: '',
       position: pos,
-      // pressType canónico para el daemon (`button_press_logs.press_type`):
-      // el trigger legado 'press' equivale a 'short'.
+      // Canonical pressType for the daemon (`button_press_logs.press_type`):
+      // the legacy 'press' trigger equals 'short'.
       pressType: !trigger || trigger === 'press' ? 'short' : trigger,
       deviceId: getOrCreateDeviceId(),
       source: 'web',
@@ -243,9 +243,9 @@ export function createKeyEngine(deps: EngineDeps) {
   async function execKey(pos: number, trigger: Trigger = 'press'): Promise<void> {
     const K = deps.getExecData(pos)
     if (!K) return
-    // Mantenimiento: la tecla en dry-run no ejecuta nada (ni local ni remoto).
+    // Maintenance: the dry-run key runs nothing (neither local nor remote).
     if ((K as any)?.disabled === true) return
-    // Un long consume el tap pendiente (no debe caer después un click).
+    // A long press consumes the pending tap (no click may land afterwards).
     if (trigger === 'long') cancelTap(pos)
     const rules = Array.isArray(K.rules) ? K.rules : []
     const kind: PressKind =
@@ -260,16 +260,16 @@ export function createKeyEngine(deps: EngineDeps) {
       deps.noActionsToast()
       return
     }
-    // Sin contenido en este gesto físico: no hacer nada (sin toast).
+    // No content for this physical gesture: do nothing (no toast).
     if ((kind === 'double' || kind === 'triple' || kind === 'long' || kind === 'press' || kind === 'release') && !hasKindContent(K, kind)) {
       return
     }
-    // Bloqueo por tecla: si ya hay una ejecución en curso (local o remota
-    // en otro dispositivo), la re-pulsación se ignora (no se encola).
-    // Evita ráfagas que lanzaban flujos en paralelo contra el daemon.
-    // Excepción: touch-start/touch-end (press/release para mantener) usan
-    // el mismo bloqueo por (tecla+gesto) que el daemon: un press en curso
-    // no bloquea su release (hold-to-mute) ni viceversa.
+    // Per-key lock: if a run is already in progress (local or remote
+    // on another device), re-pressing is ignored (not queued).
+    // Prevents bursts launching parallel flows against the daemon.
+    // Exception: touch-start/touch-end (hold press/release) use
+    // the same (key+gesture) lock as the daemon: an in-progress press
+    // does not block its release (hold-to-mute) nor vice versa.
     const isHoldGesture = trigger === 'touch-start' || trigger === 'touch-end'
     if (!isHoldGesture && (deps.executing.value.includes(pos) || deps.isExternallyExecuting?.(pos))) return
     if (!isHoldGesture) deps.executing.value.push(pos)
@@ -277,7 +277,7 @@ export function createKeyEngine(deps: EngineDeps) {
       const ctx = ctxFor(pos, trigger)
       if (acts.length) {
         if ((K.mode ?? 'seq') === 'par') await runList(acts, true, ctx)
-        // `alt` (rotar) solo aplica al click, igual que el daemon.
+        // `alt` (rotate) applies to click only, same as the daemon.
         else if (kind === 'click' && (K.mode ?? 'seq') === 'alt') {
           const key = `${deps.pageId()}:${pos}`
           const i = altIndex.get(key) ?? 0
@@ -286,16 +286,16 @@ export function createKeyEngine(deps: EngineDeps) {
           if (o) await perform(o, ctx)
         } else await runList(acts, false, ctx)
       }
-      // Reglas con op estructural (wait-until/loop/try-catch): el daemon las
-      // ejecuta como nodos de flujo; en web se evalúan aquí en el cliente.
+      // Rules with a structural op (wait-until/loop/try-catch): the daemon runs them
+      // as flow nodes; on web they evaluate here on the client.
       const when = trigger === 'press' ? 'press' : trigger
       for (const r of rules) {
         if (r?.on && r?.when === when) await runRule(K, r, ctx)
       }
     } finally {
-      // El bloqueo dura exactamente lo que dure la ejecución real (sin
-      // mínimo visual: una cola extra crearía una zona muerta que se traga
-      // dobles taps legítimos en acciones instantáneas).
+      // The lock lasts exactly as long as the real run (no
+      // visual minimum: an extra queue would create a dead zone swallowing
+      // legitimate double taps on instant actions).
       if (!isHoldGesture) {
         const i = deps.executing.value.indexOf(pos)
         if (i > -1) deps.executing.value.splice(i, 1)
@@ -303,10 +303,10 @@ export function createKeyEngine(deps: EngineDeps) {
     }
   }
 
-  // ---- Multi-tap con debounce (Fase B) ----
-  // El click simple espera TAP_WINDOW_MS solo si la tecla tiene contenido
-  // double/triple; sin él se ejecuta al instante (sin penalizar latencia).
-  // Documentado: el single-click tarda ~340 ms en teclas multi-tap.
+  // ---- Multi-tap with debounce (Phase B) ----
+  // The single click waits TAP_WINDOW_MS only if the key has
+  // double/triple content; without it, it runs instantly (no latency penalty).
+  // Documented: single-click takes ~340 ms on multi-tap keys.
   const tapState = new Map<number, { n: number; t: ReturnType<typeof setTimeout> | null }>()
 
   function fireTap(pos: number): void {
@@ -318,7 +318,7 @@ export function createKeyEngine(deps: EngineDeps) {
     void execKey(pos, trigger)
   }
 
-  /** Un toque corto: debounce a click/double/triple según la tecla. */
+  /** One short touch: debounced to click/double/triple per the key. */
   function tapKey(pos: number): void {
     const K = deps.getExecData(pos)
     if (!K) return
@@ -335,7 +335,7 @@ export function createKeyEngine(deps: EngineDeps) {
     })
   }
 
-  /** Cancela el tap pendiente (el long lo consume; también al desmontar). */
+  /** Cancels the pending tap (long consumes it; also on unmount). */
   function cancelTap(pos?: number): void {
     if (pos === undefined) {
       for (const [, st] of tapState) if (st.t) clearTimeout(st.t)
@@ -347,12 +347,12 @@ export function createKeyEngine(deps: EngineDeps) {
     tapState.delete(pos)
   }
 
-  /** Solo para tests: nº de toques acumulados pendientes. */
+  /** Tests only: number of accumulated pending touches. */
   function pendingTaps(pos: number): number {
     return tapState.get(pos)?.n ?? 0
   }
 
-  /** Reglas «load» de la página actual (tras abrirla). */
+  /** Current-page «load» rules (after opening it). */
   function runLoad(getPositions: () => number[]): void {
     if (depth > 2) return
     depth++
@@ -369,7 +369,7 @@ export function createKeyEngine(deps: EngineDeps) {
     }
   }
 
-  /** Tic de 1 s: temporizadores. Devuelve si algo cambió (para re-render). */
+  /** 1 s tick: timers. Returns whether anything changed (for re-render). */
   function onTick(getPositions: () => number[]): void {
     displayTick.value++
     for (const pos of getPositions()) {
@@ -384,7 +384,7 @@ export function createKeyEngine(deps: EngineDeps) {
     }
   }
 
-  /** Al cambiar una variable: reglas «var» que la observan. */
+  /** On variable change: «var» rules observing it. */
   function onVarChange(name: string, getPositions: () => number[]): void {
     if (depth >= 4) return
     depth++
@@ -401,14 +401,14 @@ export function createKeyEngine(deps: EngineDeps) {
     }
   }
 
-  /** Apariencia efectiva de una tecla (looks + {{vars}} en el título).
+  /** Effective appearance of a key (looks + {{vars}} in the title).
    *
-   *  Memoización por tecla: el template lee ~10 props por tecla y el tick
-   *  global re-dispara el render cada segundo. Para teclas estáticas (sin
-   *  conds en looks ni {{}} en textos) se reutiliza el último resultado sin
-   *  reevaluar nada. Para teclas dinámicas, la caché se invalida solo si
-   *  cambia el contenido, los valores de las vars que usa, o el tick cuando
-   *  usa incorporadas de tiempo (hora/minuto/segundo/dia).
+   *  Memoization per key: the template reads ~10 props per key and the global
+   *  tick re-fires the render every second. For static keys (no
+   *  conds in looks nor {{}} in texts) the last result is reused with no
+   *  re-evaluation. For dynamic keys, the cache invalidates only if
+   *  the content, the used-vars values, or the tick when it uses
+   *  time built-ins (hour/minute/second/day) changes.
    */
   interface DispEntry {
     sig: string
@@ -421,12 +421,12 @@ export function createKeyEngine(deps: EngineDeps) {
     vv: number
   }
   const dispCache = new Map<string, DispEntry>()
-  /** Igualdad de listas de dependencias (orden estable: el del store). */
+  /** Dependency-list equality (stable order: the store's). */
   const sameStrArr = (a: string[], b: string[]): boolean =>
     a.length === b.length && a.every((v, i) => v === b[i])
-  /** Incorporadas que cambian con el tiempo: solo entonces el tick invalida. */
+  /** Time-changing built-ins: only then does the tick invalidate. */
   const TIME_RE = /(^|[^\p{L}\p{N}_])(hora|minuto|segundo|dia)(?![\p{L}\p{N}_])/u
-  /** perfil/pagina también van al env: si cambian, la caché debe invalidar. */
+  /** perfil/pagina also go to the env: if they change, the cache must invalidate. */
   const SCOPE_RE = /(^|[^\p{L}\p{N}_])(perfil|pagina)(?![\p{L}\p{N}_])/u
 
   const dispTextOf = (raw: any): string => {
@@ -466,8 +466,8 @@ export function createKeyEngine(deps: EngineDeps) {
     const key = btn?.id ? `id:${btn.id}` : `pos:${pos}`
     const sig = rawSigOf(raw)
     const cached = dispCache.get(key)
-    // Suscribirse al tick y a la versión de vars: sin estas lecturas el
-    // computed padre no re-renderiza al pasar un segundo o cambiar una var.
+    // Subscribe to the tick and the vars version: without these reads the
+    // parent computed does not re-render when a second passes or a var changes.
     const tick = displayTick.value
     void varsVersion.value
 
@@ -477,25 +477,25 @@ export function createKeyEngine(deps: EngineDeps) {
       usedVars = cached.usedVars
       timeDep = cached.timeDep
       if (cached.vv !== varsVersion.value) {
-        // El set de variables cambió desde el último cálculo: reconstruir
-        // la lista de dependencias (una variable creada después del primer
-        // pintado —p. ej. por un sondeo http.api-poll— debe entrar en
-        // usedVars para que el título {{var}} y los looks la sigan en
-        // vivo). Si la lista y los valores no cambian, se conserva el
-        // objeto cacheado (memoización ante cambios ajenos).
+        // The variable set changed since the last compute: rebuild
+        // the dependency list (a variable created after the first paint
+        // -e.g. by an http.api-poll poll- must enter
+        // usedVars so the {{var}} title and looks follow it live
+        // ). If neither list nor values change, the cached object is kept
+        // (memoization against foreign changes).
         usedVars = usedVarNames(dispTextOf(raw), vars.value.map((v) => v.n))
       }
-      // Sin cambios relevantes: reutilizar sin reevaluar.
+      // No relevant changes: reuse with no re-evaluation.
       let envSig = timeDep ? `t${tick}\u0000` : ''
       for (const n of usedVars) envSig += String(getVar(n)?.v ?? '') + '\u0000'
       if (envSig === cached.envSig && sameStrArr(usedVars, cached.usedVars)) return cached.result
     } else {
       const text = dispTextOf(raw)
       const names = vars.value.map((v) => v.n)
-      // La lista de dependencias se recalcula cuando cambia CUALQUIER
-      // variable (vv): una variable creada después del primer pintado
-      // (p. ej. por un sondeo http.api-poll) debe entrar en usedVars para
-      // que el título {{var}} y los looks la sigan en vivo.
+      // The dependency list recomputes when ANY variable changes
+      // (vv): a variable created after the first paint
+      // (e.g. by an http.api-poll poll) must enter usedVars so
+      // the {{var}} title and looks follow it live.
       usedVars = usedVarNames(text, names)
       timeDep = TIME_RE.test(text) || SCOPE_RE.test(text)
     }
@@ -549,7 +549,7 @@ export function createKeyEngine(deps: EngineDeps) {
     return result
   }
 
-  /** Solo para tests: vacía la caché de apariencia. */
+  /** Tests only: clears the appearance cache. */
   function clearDisplayCache(): void {
     dispCache.clear()
   }
@@ -559,12 +559,12 @@ export function createKeyEngine(deps: EngineDeps) {
 
 export const COLORS = ['#e8e9eb', '#e8b04e', '#86cba5', '#82b4ea', '#ec8e7f', '#c7a6e0']
 const BGS: Array<string | undefined> = [undefined, '#5a2b2b', '#2b5a3a', '#2b3f5a', '#5a4a24', '#4b315e']
-/** Color libre `#rrggbb` en un look (frente a índice de paleta). */
+/** Free color `#rrggbb` in a look (versus palette index). */
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 const hexColor = (v: unknown): string | undefined =>
   (typeof v === 'string' && HEX_RE.test(v) ? v : undefined)
 
-/** Variables usadas por una tecla (acciones + reglas + looks) y sus páginas. */
+/** Variables used by a key (actions + rules + looks) and their pages. */
 export function keyUsedVars(key: any, pages: Array<{ buttons: Array<{ data: any }> }>, allNames: string[]): string[] {
   const parts: string[] = []
   const push = (a: any) => {

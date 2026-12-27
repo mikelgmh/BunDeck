@@ -1,15 +1,15 @@
 /**
- * useEncoders — forma de datos de un dial/encoder (item 232, Fase 2).
+ * useEncoders - dial/encoder data shape (item 232, Phase 2).
  *
- * Espejo web de `EncoderData` (daemon/src/db.ts, Fase 4): el contenido
- * de cada trigger vive en `data.triggers` como listas de acciones de
- * la UI (`{id, type, parameters}`), igual que `pressActions` en teclas;
- * el daemon las convierte a nodos al ejecutar (y también acepta nodos
- * de flow ya construidos). La tira táctil (item 233) suma las listas
- * planas `touch` (tap corto), `longTouch` (pulsación larga) y `swipe`
- * (barrido), y el bloque `feedback` pinta título+valor en el segmento.
+ * Web mirror of `EncoderData` (daemon/src/db.ts, Phase 4): each trigger's
+ * content lives in `data.triggers` as UI action lists
+ * (`{id, type, parameters}`), same as `pressActions` on keys;
+ * the daemon converts them to nodes when running (and also accepts already-built
+ * flow nodes). The touch strip (item 233) adds the flat `touch` lists
+ * (short tap), `longTouch` (long press) and `swipe`
+ * (sweep), and the `feedback` block paints title+value on the segment.
  *
- * Claves de subtab usadas por el inspector y la paleta:
+ * Subtab keys used by the inspector and the palette:
  *   'ccw' | 'cw' | 'push:short' | 'push:long' | 'push:double' | 'push:triple'
  *   | 'touch' | 'longTouch' | 'swipe'
  */
@@ -39,7 +39,7 @@ const asList = (v: unknown): any[] => (Array.isArray(v) ? v : [])
 const isRecord = (v: unknown): v is Record<string, any> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** Data de dial vacía con la forma persistida completa (push por tipo). */
+/** Empty dial data with the full persisted shape (push by type). */
 export function emptyEncoderData(): EncoderDataShape {
   return {
     triggers: {
@@ -53,7 +53,7 @@ export function emptyEncoderData(): EncoderDataShape {
   }
 }
 
-/** Normaliza un `data` crudo del daemon a la forma de trabajo (sin perder claves). */
+/** Normalizes a raw daemon `data` to the working shape (losing no keys). */
 export function normalizeEncoderData(data?: any): EncoderDataShape {
   const base = emptyEncoderData()
   if (!isRecord(data)) return base
@@ -78,7 +78,7 @@ export function normalizeEncoderData(data?: any): EncoderDataShape {
   }
 }
 
-/** Lista de acciones de un subtab. */
+/** Action list of a subtab. */
 export function encoderListFor(data: EncoderDataShape | undefined | null, key: EncoderTabKey): any[] {
   if (!isRecord(data)) return []
   const t = (data.triggers ?? {}) as any
@@ -87,7 +87,7 @@ export function encoderListFor(data: EncoderDataShape | undefined | null, key: E
   return asList(t.push?.[kind])
 }
 
-/** Devuelve un data NUEVO con la lista del subtab fijada (conserva el resto, incl. touch/swipe). */
+/** Returns a NEW data with the subtab list pinned (keeps the rest, incl. touch/swipe). */
 export function setEncoderList(
   data: EncoderDataShape | undefined | null,
   key: EncoderTabKey,
@@ -107,7 +107,7 @@ export function setEncoderList(
   return next
 }
 
-/** Path de paleta del inspector de dial → clave de subtab (null si no es de dial). */
+/** Dial-inspector palette path -> subtab key (null if not a dial one). */
 export function parseEncoderPalettePath(path: string): EncoderTabKey | null {
   if (path === 'encoder:cw' || path === 'encoder:ccw') return path.slice('encoder:'.length) as EncoderTabKey
   if (path === 'encoder:touch' || path === 'encoder:longTouch' || path === 'encoder:swipe') return path.slice('encoder:'.length) as EncoderTabKey
@@ -115,7 +115,7 @@ export function parseEncoderPalettePath(path: string): EncoderTabKey | null {
   return m ? (`push:${m[1]}` as EncoderTabKey) : null
 }
 
-/** Contexto de prueba "Probar" por subtab (mismo camino que el driver HW). */
+/** "Probar" test context per subtab (same path as the HW driver). */
 export function encoderTestContext(key: EncoderTabKey): {
   trigger: 'cw' | 'ccw' | 'push' | 'touch' | 'longTouch' | 'swipe'
   pressType?: EncoderPushKind
@@ -127,7 +127,7 @@ export function encoderTestContext(key: EncoderTabKey): {
 } {
   if (key === 'cw') return { trigger: 'cw', ticks: 1, pressed: false }
   if (key === 'ccw') return { trigger: 'ccw', ticks: -1, pressed: false }
-  // Tira táctil (item 233): posición dentro del segmento 200×100.
+  // Touch strip (item 233): position inside the 200x100 segment.
   if (key === 'touch') return { trigger: 'touch', ticks: 0, pressed: false, position: { x: 100, y: 50 } }
   if (key === 'longTouch') return { trigger: 'longTouch', ticks: 0, pressed: false, position: { x: 100, y: 50 } }
   if (key === 'swipe') {
@@ -136,7 +136,7 @@ export function encoderTestContext(key: EncoderTabKey): {
     return { trigger: 'swipe', ticks: 0, pressed: false, position: from, from, to }
   }
   const pressType = key.slice('push:'.length) as EncoderPushKind
-  // pressed según el subtipo: el long dispara con el dial aún pulsado;
-  // short/double/triple disparan tras soltar.
+  // pressed per subtype: long fires with the dial still held;
+  // short/double/triple fire after release.
   return { trigger: 'push', pressType, ticks: 0, pressed: pressType === 'long' }
 }

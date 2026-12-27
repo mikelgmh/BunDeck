@@ -3,15 +3,15 @@
   themes: dark --default;
 }
 
-/* BunDeck design system — unslop pass
-   Chrome quieto, un acento, rampa neutral tintada fría.
-   Momento de color: el propio grid de teclas. */
+/* BunDeck design system - unslop pass
+   Quiet chrome, one accent, a cold-tinted neutral ramp.
+   Color moment: the keys grid itself. */
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* — Rampa neutral (graphite azulado) — */
+  /* - Neutral ramp (bluish graphite) - */
   --ld-ground: #0e1216;
   --ld-surface: #151b21;
   --ld-raised: #1b232b;
@@ -19,17 +19,17 @@
   --ld-line: rgb(226 232 240 / 0.09);
   --ld-line-strong: rgb(226 232 240 / 0.14);
 
-  /* — Texto: 3 roles — */
+  /* - Text: 3 roles - */
   --ld-primary: #e8edf2;
   --ld-secondary: #9aa7b4;
   --ld-muted: #66727e;
 
-  /* — Un acento — */
+  /* - One accent - */
   --ld-accent: #4f8cff;
   --ld-accent-ink: #0b1526;
   --ld-accent-soft: rgb(79 140 255 / 0.12);
 
-  /* — Semánticos apagados — */
+  /* - Muted semantics - */
   --ld-ok: #3fb27f;
   --ld-warn: #c99a3f;
   --ld-danger: #d16a6a;
@@ -155,7 +155,7 @@
 }
 
 @layer components {
-  /* — Teclas del deck: el momento de color — */
+  /* - Deck keys: the color moment - */
   .deck-button {
     background: var(--ld-raised);
     border: 1px solid var(--ld-line);
@@ -204,7 +204,7 @@
     background: var(--ld-ok);
   }
 
-  /* — Controles quietos — */
+  /* - Quiet controls - */
   .ld-control {
     height: 32px;
     border-radius: var(--ld-radius-control);
@@ -214,7 +214,7 @@
     font-weight: 500;
   }
 
-  /* Selector Stream Deck: el path HID es larguísimo, no debe ensanchar el ajuste */
+  /* Stream Deck selector: the HID path is very long, it must not widen the setting */
   .ld-device-select {
     max-width: 100%;
     overflow: hidden;

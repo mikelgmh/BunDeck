@@ -1,28 +1,28 @@
 /**
- * useKioskWakeLock — mantener la pantalla encendida en modo kiosco.
+ * useKioskWakeLock - keep the screen on in kiosk mode.
  *
- * Dos vías, en este orden:
+ * Two paths, in this order:
  *  1. Screen Wake Lock API (`navigator.wakeLock.request('screen')`):
- *     Android/Chrome/Edge e iPadOS Safari 16.4+. Requiere contexto seguro
- *     (HTTPS o localhost); por LAN con `http://192.168.x.x` la mayoría de
- *     navegadores NO la exponen y se pasa a la vía 2.
- *  2. Fallback de vídeo (estilo NoSleep.js) para iPads antiguos / HTTP local:
- *     un `<video>` diminuto en silencio en reproducción continua evita que
- *     iOS suspenda la página. En iOS el `play()` debe nacer de un gesto del
- *     usuario, por eso se reintenta en `pointerdown`/`touchend`.
+ *     Android/Chrome/Edge and iPadOS Safari 16.4+. Requires a secure context
+ *     (HTTPS or localhost); over LAN with `http://192.168.x.x` most
+ *     browsers do NOT expose it and path 2 takes over.
+ *  2. Video fallback (NoSleep.js style) for old iPads / local HTTP:
+ *     a tiny silent <video> in continuous playback prevents
+ *     iOS from suspending the page. On iOS `play()` must be born from a user
+ *     gesture, hence the retry on `pointerdown`/`touchend`.
  *
- * Solo actúa mientras `kiosk` es true; al salir se libera todo.
+ * Only acts while `kiosk` is true; on exit everything is released.
  */
 import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 
 export type KioskWakeStatus = 'off' | 'wake-lock' | 'video' | 'unsupported'
 
-/** Vídeo silencioso mínimo (MP4 de NoSleep.js, MIT). Solo MP4: cubre el
- *  fallback de iOS sin cargar el WebM (mucho más pesado). */
+/** Minimal silent video (NoSleep.js MP4, MIT). MP4 only: covers the
+ *  iOS fallback without loading the much heavier WebM. */
 export const NO_SLEEP_MP4 =
   'data:video/mp4;base64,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'
 
-/** ¿Existe la Wake Lock API? Inyectable para tests. */
+/** Does the Wake Lock API exist? Injectable for tests. */
 export function isWakeLockSupported(nav?: unknown): boolean {
   try {
     const n =
@@ -40,8 +40,8 @@ export function isWakeLockSupported(nav?: unknown): boolean {
 const NO_SLEEP_VIDEO_ID = 'bd-nosleep-video'
 
 /**
- * Localiza o crea el vídeo invisible del fallback. No lanza: devuelve null
- * sin DOM (SSR/tests sin document).
+ * Locates or creates the fallback's invisible video. Never throws: returns null
+ * with no DOM (SSR/tests with no document).
  */
 export function ensureNoSleepVideo(doc?: Document): HTMLVideoElement | null {
   try {
@@ -52,8 +52,8 @@ export function ensureNoSleepVideo(doc?: Document): HTMLVideoElement | null {
     if (found) return found
     const video = d.createElement('video')
     video.id = NO_SLEEP_VIDEO_ID
-    // Visible de 1px y casi transparente: en iOS 15 el truco solo funciona
-    // con el vídeo "visible" y sin `muted` (el contenido ya es silencio).
+    // Visible at 1px and nearly transparent: on iOS 15 the trick only works
+    // with the video "visible" and with no `muted` (the content is already silence).
     video.setAttribute('playsinline', '')
     video.setAttribute('aria-hidden', 'true')
     ;(video as HTMLVideoElement & { muted?: boolean }).muted = false
@@ -63,8 +63,8 @@ export function ensureNoSleepVideo(doc?: Document): HTMLVideoElement | null {
     src.src = NO_SLEEP_MP4
     src.type = 'video/mp4'
     video.appendChild(src)
-    // Como NoSleep.js: con MP4 largo se rebobina en vez de `loop`
-    // (iOS 15 ignora el flag `loop` para no dormir).
+    // Like NoSleep.js: with a long MP4 it rewinds instead of `loop`
+    // (iOS 15 ignores the `loop` flag so as not to sleep).
     video.addEventListener('loadedmetadata', () => {
       try {
         if (video.duration <= 1) {
@@ -90,8 +90,8 @@ export function ensureNoSleepVideo(doc?: Document): HTMLVideoElement | null {
 }
 
 /**
- * Mantiene la pantalla encendida mientras `kiosk` sea true.
- * Devuelve el estado (para el puntito del kiosco) y control manual.
+ * Keeps the screen on while `kiosk` is true.
+ * Returns the state (for the kiosk LED) and manual control.
  */
 export function useKioskWakeLock(kiosk: Ref<boolean>) {
   const wakeStatus = ref<KioskWakeStatus>('off')
@@ -103,8 +103,8 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
   const onRelease = () => {
     sentinel = null
     if (dead) return
-    // Si el SO la suelta (ahorro de batería, etc.) y seguimos en kiosco
-    // visible, se reintenta una vez con retardo; si falla, cae al vídeo.
+    // If the OS releases it (battery saving, etc.) and we are still in kiosk
+    // visible, retry once with a delay; if it fails, fall back to video.
     if (wakeStatus.value !== 'off') wakeStatus.value = 'off'
     try {
       if (
@@ -129,7 +129,7 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
       try {
         wl.addEventListener?.('release', onRelease)
       } catch {
-        /* navegadores sin EventTarget en el sentinel */
+        /* browsers with no EventTarget on the sentinel */
       }
       wakeStatus.value = 'wake-lock'
       return true
@@ -165,7 +165,7 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
     }
   }
 
-  /** Pide lo mejor disponible. Nunca lanza. */
+  /** Requests the best available. Never throws. */
   const ensure = async (): Promise<KioskWakeStatus> => {
     if (dead || ensuring) return wakeStatus.value
     if (!kiosk.value) return wakeStatus.value
@@ -200,8 +200,8 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
     if (!dead) wakeStatus.value = 'off'
   }
 
-  // Al entrar/salir de kiosco. `enterKiosk` además llama a `ensure`
-  // directo para conservar el gesto del clic (iOS lo exige para el vídeo).
+  // On kiosk enter/exit. `enterKiosk` also calls `ensure`
+  // directly to keep the click gesture (iOS requires it for video).
   watch(kiosk, (v) => {
     if (v) void ensure()
     else release()
@@ -216,7 +216,7 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
       /* noop */
     }
   }
-  // Primer toque: habilita el fallback de vídeo (iOS bloquea play() sin gesto).
+  // First touch: enables the video fallback (iOS blocks play() with no gesture).
   const onGesture = () => {
     void ensure()
   }
@@ -228,7 +228,7 @@ export function useKioskWakeLock(kiosk: Ref<boolean>) {
       document.addEventListener('pointerdown', onGesture)
       document.addEventListener('touchend', onGesture)
     } catch {
-      /* sin document (SSR/tests): noop */
+      /* no document (SSR/tests): noop */
     }
     if (kiosk.value) void ensure()
   })

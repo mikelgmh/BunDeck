@@ -1,11 +1,11 @@
-// Conflicto con la app oficial de Elgato Stream Deck.
+// Conflict with the official Elgato Stream Deck app.
 //
-// La app oficial se queda el HID en exclusiva y BunDeck no puede abrir el
-// dispositivo. El daemon la detecta por nombre de proceso (allowlist) y lo
-// expone en `GET /api/v1/devices/streamdeck/status` → `conflict`.
-// Este composable sondea ese estado: muestra el diálogo bloqueante mientras
-// haya proceso oficial vivo (lo cierre el botón o el usuario a mano) y lo
-// oculta en cuanto desaparece.
+// The official app holds the HID exclusively and BunDeck cannot open the
+// device. The daemon detects it by process name (allowlist) and exposes it
+// in `GET /api/v1/devices/streamdeck/status` -> `conflict`.
+// This composable polls that state: shows the blocking dialog while
+// an official process lives (closed by the button or by hand) and hides it
+// as soon as it disappears.
 
 export interface ConflictProcessInfo {
   name: string
@@ -24,9 +24,9 @@ export interface StreamDeckStatusWithConflict {
   conflict?: Partial<StreamDeckConflict> | null
 }
 
-/** ¿Hay que mostrar el diálogo bloqueante? Solo cuando el daemon ve el
- *  proceso oficial vivo (no basta la pista HID: sin dispositivo también hay
- *  lista vacía). Versión pura y testeable. */
+/** Should the blocking dialog show? Only when the daemon sees the
+ *  official process alive (the HID hint alone is not enough: with no device there is also an
+ *  empty list). Pure, testable version. */
 export function shouldShowConflictDialog(
   status: StreamDeckStatusWithConflict | null | undefined
 ): boolean {
@@ -36,9 +36,9 @@ export function shouldShowConflictDialog(
   return Array.isArray(c.processes) && c.processes.length > 0
 }
 
-/** Aviso no bloqueante HID ocupado: sin proceso oficial pero el HID no
- *  enumera nada (USB aún no listo / app oficial recién cerrada). Puro y
- *  testeable. Excluye el caso con proceso (ese lo cubre el diálogo). */
+/** Non-blocking HID-busy warning: no official process but the HID enumerates
+ *  nothing (USB not ready yet / official app just closed). Pure and
+ *  testable. Excludes the process case (the dialog covers that). */
 export function shouldShowHidBusyNotice(
   status: StreamDeckStatusWithConflict | null | undefined
 ): boolean {
@@ -50,9 +50,9 @@ export function shouldShowHidBusyNotice(
   return (c as { hidBusyHint?: unknown }).hidBusyHint === true
 }
 
-/** Clasificación del estado de conflicto para la UI (pura y testeable):
- *  'process' → diálogo bloqueante; 'hid-busy' → aviso no bloqueante con
- *  reintento; 'both' → proceso + pista HID; 'none' → sin conflicto. */
+/** Conflict-state classification for the UI (pure and testable):
+ *  'process' -> blocking dialog; 'hid-busy' -> non-blocking warning with
+ *  retry; 'both' -> process + HID hint; 'none' -> no conflict. */
 export type ConflictKind = 'none' | 'process' | 'hid-busy' | 'both'
 export function conflictKind(
   status: StreamDeckStatusWithConflict | null | undefined
@@ -73,11 +73,11 @@ async function resolveApiBase(): Promise<string> {
     const token = getTunnelToken()
     if (token) return tunnelApiBase(token)
   } catch {
-    /* sin túnel: base directa */
+    /* no tunnel: direct base */
   }
   const hostname = window.location.hostname || 'localhost'
   const protocol = window.location.protocol || 'http:'
-  // Puerto del API: sale de /config (3001 por defecto).
+  // API port: comes from /config (3001 by default).
   let apiPort = 3001
   try {
     const configUrl =
@@ -91,7 +91,7 @@ async function resolveApiBase(): Promise<string> {
       if (Number.isFinite(p) && p > 0) apiPort = p
     }
   } catch {
-    /* puerto por defecto */
+    /* default port */
   }
   return `${protocol}//${hostname}:${apiPort}/api/v1`
 }
@@ -127,10 +127,10 @@ export async function requestCloseOfficialApp(): Promise<{
   }
 }
 
-/** Reintento de apertura del HID tras cerrar la app oficial o al arrancar:
- *  `POST /api/v1/devices/streamdeck/connect`. El daemon restaura la sesión
- *  del HW (asignación del perfil actual). No lanza si el daemon responde
- *  error de negocio: propaga el mensaje para el toast de la UI. */
+/** HID-open retry after closing the official app or at startup:
+ *  `POST /api/v1/devices/streamdeck/connect`. The daemon restores the HW session
+ *  (current-profile assignment). Does not throw on a business-error reply:
+ *  propagates the message for the UI toast. */
 export async function requestReconnectDevice(devicePath?: string): Promise<{
   success: boolean
   connectedDevice?: string | null

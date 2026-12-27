@@ -1,6 +1,6 @@
 <template>
   <dialog ref="dialog" class="bd-dlg bd-keylearn" :aria-label="t('keypad.wizardTitle')" data-cy="keypad-wizard" @close="onClosed">
-    <!-- Cabecera + stepper de 2 pasos -->
+    <!-- Header + 2-step stepper -->
     <div class="bd-keylearn-head">
       <div class="bd-keylearn-id">
         <span class="bd-keylearn-ico" aria-hidden="true">
@@ -18,7 +18,7 @@
       <li :class="pillClass(2)" data-cy="keypad-wizard-step-2"><span>2</span>{{ t('keypad.stepLayoutRecord') }}</li>
     </ol>
 
-    <!-- PASO 1: detectar pulsando cualquier tecla + nombre -->
+    <!-- STEP 1: detect by pressing any key + name -->
     <div v-if="step === 1" class="bd-keylearn-detect">
       <h3>{{ t('keypad.detectTitle') }}</h3>
       <p class="bd-hint bd-keylearn-detect__sub">{{ t('keypad.detectText') }}</p>
@@ -80,9 +80,9 @@
       <p v-if="notice" class="bd-keylearn-notice" data-cy="keypad-wizard-notice" role="alert">{{ notice }}</p>
     </div>
 
-    <!-- PASO 2: grid GridStack unificado (diseño) + grabación integrada -->
+    <!-- STEP 2: unified GridStack grid (design) + integrated recording -->
     <div v-else class="bd-keylearn-record">
-      <!-- Barra de dispositivo + nombre -->
+      <!-- Device bar + name -->
       <div class="bd-keylearn-devbar">
         <p v-if="detectKb || activeDeviceName" class="bd-keylearn-locked" data-cy="keypad-wizard-locked">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
@@ -104,7 +104,7 @@
         </label>
       </div>
 
-      <!-- Modos: grabar teclas / editar diseño -->
+      <!-- Modes: record keys / edit layout -->
       <div class="bd-keylearn-modes" role="group" :aria-label="t('keypad.stepLayoutRecord')">
         <div class="bd-keylearn-modes__toggle">
           <button
@@ -129,7 +129,7 @@
           </button>
         </div>
 
-        <!-- Controles contextuales: grabar -->
+        <!-- Contextual controls: record -->
         <div v-if="mode === 'record'" class="bd-keylearn-top">
           <span class="bd-keylearn-progress" data-cy="keypad-wizard-count">{{ mappedCount }}/{{ widgets.length }}</span>
           <span class="bd-keylearn-wait">{{ auto ? nextWaiting : t('keypad.pressHint') }}</span>
@@ -145,7 +145,7 @@
           </button>
         </div>
 
-        <!-- Controles contextuales: editar diseño -->
+        <!-- Contextual controls: edit layout -->
         <div v-else class="bd-keylearn-top bd-keylearn-top--edit">
           <div class="bd-keylearn-presets" role="group" :aria-label="t('keypad.layoutLabel')">
             <button
@@ -178,7 +178,7 @@
         </div>
       </div>
 
-      <!-- Banner de instrucción -->
+      <!-- Instruction banner -->
       <p v-if="mode === 'record'" class="bd-keylearn-banner" data-cy="keypad-wizard-banner">
         <span>{{ auto ? nextWaiting : t('keypad.pressHint') }}</span>
         <span class="bd-keylearn-banner__alt">{{ t('keypad.editSwitchHint') }}</span>
@@ -341,9 +341,9 @@ interface Props {
   cols: number
   rows: number
   initialMap: Record<string, number>
-  /** Usage preseleccionado (toast "tecla sin asignar → asignar ahora"). */
+  /** Preselected usage (unassigned key -> assign now toast). */
   preselectUsage: number | null
-  /** Teclados detectados (paso 1: lista manual + atribución de la tecla). */
+  /** Detected keyboards (step 1: manual list + key attribution). */
   keyboards?: InputKeyboard[]
 }
 
@@ -356,19 +356,19 @@ const emit = defineEmits<{
 }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
-/** Wizard de 2 pantallas (mockup GridStack): 1 = detectar+elegir hardware
- *  (+nombre), 2 = grid GridStack + grabación integrada (modos grabar/editar). */
+/** 2-screen wizard (GridStack mockup): 1 = detect + choose hardware
+ *  (+name), 2 = GridStack grid + integrated recording (record/edit modes). */
 const step = ref<1 | 2>(1)
-/** Modo de la pantalla 2: 'record' (click-asignar + mini-learn) o 'edit'
- *  (arrastrar/redimensionar/añadir/quitar con GridStack libre). */
+/** Screen-2 mode: 'record' (click-assign + mini-learn) or 'edit'
+ *  (drag/resize/add/remove with free GridStack). */
 const mode = ref<'record' | 'edit'>('record')
 
-/* ---- teclados detectados agrupados por aparato físico (misma regla que
-   la lista unificada: MI_00/MI_01 = un botón; la atribución por tecla usa
-   la lista plana, así llega input.key de cualquier interfaz del grupo) ---- */
+/* ---- detected keyboards grouped by physical device (same rule as
+   the unified list: MI_00/MI_01 = one button; per-key attribution uses
+   the flat list, so input.key arrives from any interface in the group) ---- */
 const kbGroups = computed<KeyboardGroup[]>(() => groupKeyboards(props.keyboards ?? []))
 
-/** Icono de la lista manual (paso 1): ratón o teclado (misma heurística). */
+/** Manual-list icon (step 1): mouse or keyboard (same heuristic). */
 const manualIsMouse = (g: KeyboardGroup): boolean =>
   isMouseDevice({
     name: g.rep?.name,
@@ -377,33 +377,33 @@ const manualIsMouse = (g: KeyboardGroup): boolean =>
     hasMouseSibling: g.rep?.hasMouseSibling,
   })
 
-/* ---- paso 1: detección ---- */
+/* ---- step 1: detection ---- */
 const detectKb = ref<InputKeyboard | null>(null)
 const lastDetectCode = ref<string | null>(null)
 const detectError = ref('')
 const detectSessionId = ref<string | null>(null)
 
-/* ---- paso 2: nombre + grid GridStack + grabación ---- */
+/* ---- step 2: name + GridStack grid + recording ---- */
 const setupName = ref('')
 const setupCols = ref(4)
 const setupRows = ref(5)
 const colsInput = ref(4)
 const adopting = ref(false)
-/** Fila lógica objetivo (adoptada en el paso 2 o la que se re-graba). */
+/** Target logical row (adopted in step 2 or the one being re-recorded). */
 const activeDeviceId = ref('')
 const activeDeviceName = ref('')
 
-/* ---- widgets del grid (una tecla física = un widget; el ancla
-   `y*cols+x` es la posición que se persiste en `layout_map`) ---- */
+/* ---- grid widgets (one physical key = one widget; the anchor
+   `y*cols+x` is the position persisted in `layout_map`) ---- */
 let widCounter = 0
 const widgets = ref<KeypadWidget[]>([])
 const skipped = ref<Set<string>>(new Set())
 const selectedId = ref<string | null>(null)
-/** Click explícito del usuario en una celda (modo record): esa celda queda
- *  fijada como objetivo del próximo bind aunque ya esté mapeada (re-grabar).
- *  Sin esto, el auto-next ignoraba el click en celdas mapeadas (currentFree
- *  null → target = next libre) y no se podía re-grabar la tecla. Se consume
- *  con el siguiente bind y se limpia al avanzar en auto. */
+/** Explicit user click on a cell (record mode): that cell stays
+ *  pinned as the next-bind target even if already mapped (re-record).
+ *  Without this, auto-next ignored clicks on mapped cells (currentFree
+ *  null -> target = next free) and the key could not be re-recorded. Consumed
+ *  with the next bind and cleared when advancing in auto. */
 const manualPick = ref(false)
 const auto = ref(true)
 const lastSeen = ref<number | null>(null)
@@ -423,7 +423,7 @@ let boxTimer: ReturnType<typeof setTimeout> | null = null
 let resolveShow: ((v: { map: Record<string, number>; deviceId: string } | null) => void) | null = null
 let wsOn = false
 
-/** Widgets ordenados (fila, columna): orden de grabación y numeración. */
+/** Sorted widgets (row, column): recording order and numbering. */
 const sortedWidgets = computed(() =>
   [...widgets.value].sort((a, b) => a.y - b.y || a.x - b.x),
 )
@@ -435,7 +435,7 @@ const widgetByUsage = (usage: number): KeypadWidget | null =>
   widgets.value.find((w) => w.usage === usage) || null
 const anchorOf = (w: KeypadWidget): number => w.y * setupCols.value + w.x
 
-/** Mapa derivado widgets → `layout_map` (claves `0x..`, formato del wizard). */
+/** Derived map widgets -> `layout_map` (`0x..` keys, wizard format). */
 const deriveMap = (): Record<string, number> => {
   const out: Record<string, number> = {}
   for (const w of sortedWidgets.value) {
@@ -447,7 +447,7 @@ const deriveMap = (): Record<string, number> => {
   return out
 }
 
-/** Vuelca un mapa sobre los widgets (por ancla; primer widget gana). */
+/** Dumps a map onto the widgets (by anchor; first widget wins). */
 const writeMapToWidgets = (map: Record<string, number>): void => {
   for (const w of widgets.value) w.usage = null
   for (const [k, pos] of Object.entries(map)) {
@@ -459,7 +459,7 @@ const writeMapToWidgets = (map: Record<string, number>): void => {
 }
 
 const mappedCount = computed(() => widgets.value.filter((w) => w.usage !== null).length)
-/** Primer widget libre (sin mapear y sin saltar); null si el grid está lleno. */
+/** First free widget (unmapped and not skipped); null if the grid is full. */
 const nextFreeId = computed(() => {
   const used = new Set(deriveMap() ? Object.values(deriveMap()) : [])
   for (const w of sortedWidgets.value) {
@@ -510,7 +510,7 @@ const stopWs = () => {
   }
 }
 
-/* ---------------- GridStack (pantalla 2) ---------------- */
+/* ---------------- GridStack (screen 2) ---------------- */
 
 const destroyGs = () => {
   try { gs?.destroy?.(false) } catch { /* noop */ }
@@ -621,12 +621,12 @@ const setWizardMode = (m: 'record' | 'edit') => {
   }
   try {
     gs?.setStatic?.(m === 'record')
-  } catch { /* sin grid todavía */ }
+  } catch { /* no grid yet */ }
 }
 
-/* ---------------- construcción del grid ---------------- */
+/* ---------------- grid construction ---------------- */
 
-/** Rejilla densa cols×rows (1×1): base por defecto y de re-grabación. */
+/** Dense colsxrows grid (1x1): default and re-recording base. */
 const buildDense = (cols: number, rows: number): KeypadWidget[] => {
   const out: KeypadWidget[] = []
   for (let y = 0; y < rows; y++) {
@@ -637,7 +637,7 @@ const buildDense = (cols: number, rows: number): KeypadWidget[] => {
   return out
 }
 
-/** Geometría del preset "numpad clásico" del mockup (teclas +, Enter y 0 anchas). */
+/** Geometry of the mockup's "classic numpad" preset (+, Enter and wide 0 keys). */
 const NUMPAD_SPANS = [
   { x: 0, y: 0, w: 1, h: 1 }, { x: 1, y: 0, w: 1, h: 1 }, { x: 2, y: 0, w: 1, h: 1 }, { x: 3, y: 0, w: 1, h: 1 },
   { x: 0, y: 1, w: 1, h: 1 }, { x: 1, y: 1, w: 1, h: 1 }, { x: 2, y: 1, w: 1, h: 1 }, { x: 3, y: 1, w: 1, h: 2 },
@@ -646,13 +646,13 @@ const NUMPAD_SPANS = [
   { x: 0, y: 4, w: 2, h: 1 }, { x: 2, y: 4, w: 1, h: 1 },
 ]
 
-/** Reconstruye los widgets conservando los usages en orden de lectura. */
+/** Rebuilds the widgets keeping usages in reading order. */
 const rebuildPreserving = (make: () => KeypadWidget[]): void => {
   const usages = sortedWidgets.value
     .map((w) => w.usage)
     .filter((u): u is number => u !== null)
   const fresh = make()
-  // Si caben menos celdas que usages, se conservan los primeros.
+  // If fewer cells than usages fit, the first ones are kept.
   const n = Math.min(usages.length, fresh.length)
   const ordered = [...fresh].sort((a, b) => a.y - b.y || a.x - b.x)
   for (let i = 0; i < n; i++) ordered[i].usage = usages[i]
@@ -728,13 +728,13 @@ const removeWidget = async (id: string) => {
   await ensureWidgetsMade()
 }
 
-/* ---------------- grabación sobre widgets ---------------- */
+/* ---------------- recording over widgets ---------------- */
 
 const bindWidgetUsage = (usage: number, target: KeypadWidget) => {
   const r = applyBinding(deriveMap(), usage, anchorOf(target))
   writeMapToWidgets(r.map)
   skipped.value.delete(target.id)
-  // El pick manual se consume con el bind: el auto-next vuelve a mandar.
+  // The manual pick is consumed by the bind: auto-next rules again.
   manualPick.value = false
   if (r.movedFrom !== null && r.movedFrom !== anchorOf(target)) {
     notice.value = t('keypad.reassigned', {
@@ -751,22 +751,22 @@ const bindWidgetUsage = (usage: number, target: KeypadWidget) => {
   } else {
     notice.value = ''
   }
-  // En auto, el siguiente widget sin mapear (ni saltado) queda iluminado.
+  // In auto, the next unmapped (and not skipped) widget lights up.
   if (auto.value) {
     selectedId.value = nextFreeId.value
   }
 }
 
-/** Evento WS `input.learn` {session, usage, code, dev[, down, ts]} → enlaza.
- *  Solo flanco de bajada: los `up` (down === false) se ignoran para no
- *  re-mover el binding al soltar (S+A y acordes). `down` ausente = down
- *  (compat con payloads antiguos sin flanco). `ts` solo para debug. */
+/** WS `input.learn` event {session, usage, code, dev[, down, ts]} -> bind.
+ *  Falling edge only: `up` events (down === false) are ignored so as not to
+ *  re-move the binding on release (S+A and chords). Missing `down` = down
+ *  (compat with old payloads with no edge). `ts` for debug only. */
 const onLearnWs = (ev: Event) => {
   if (step.value !== 2) return
   const p = (ev as CustomEvent).detail ?? {}
   if (p.down === false) return
   if (typeof p.ts === 'number' && Number.isFinite(p.ts)) {
-    // Diagnóstico de latencia helper→daemon→ws (misma máquina, relojes comparables).
+    // Latency diagnostic helper->daemon->ws (same machine, comparable clocks).
     console.debug(`[input-latency] learn usage=${p.usage ?? p.code} dt=${Date.now() - p.ts}ms`)
   }
   const usage = parseUsage(p.usage ?? p.code)
@@ -778,9 +778,9 @@ const onLearnWs = (ev: Event) => {
   const currentFree = current && current.usage === null && !skipped.value.has(current.id) ? current : null
   if (auto.value) {
     const nextId = nextFreeId.value
-    // Pick manual (click en cualquier celda, mapeada o no): esa celda es el
-    // objetivo del próximo bind y permite re-grabar (sobrescribir su usage).
-    // Sin pick manual, el auto-next manda (celda libre actual o next libre).
+    // Manual pick (click on any cell, mapped or not): that cell is the
+    // next bind's target and allows re-recording (overwriting its usage).
+    // With no manual pick, auto-next rules (current free cell or next free one).
     const target = (manualPick.value && current) ? current : (currentFree ?? widgetById(nextId))
     if (!target) {
       notice.value = t('keypad.mapFull')
@@ -788,24 +788,24 @@ const onLearnWs = (ev: Event) => {
     }
     const existing = widgetByUsage(usage)
     if (existing) {
-      // Ya grabada en otra celda…
+      // Already recorded in another cell...
       if (existing.id === target.id) {
-        // …o en la misma: solo flash de confirmación (test en vivo).
+        // ...or in the same one: confirmation flash only (live test).
         flashWidget(existing.id)
         manualPick.value = false
         return
       }
-      // Re-grab explícito: el usuario tocó una celda distinta de la
-      // siguiente libre (sea libre o ya mapeada con pick manual) → mover.
-      // Sin esto, el click-asignar del pending + el learn posterior de la
-      // misma tecla la movía de la celda 0 a la 1, una repetición de tecla
-      // la desplazaba a la siguiente libre y el click en una celda mapeada
-      // se ignoraba (target caía al next libre).
+      // Explicit re-record: the user touched a cell other than the
+      // next free one (free or already mapped with manual pick) -> move.
+      // Without this, the pending click-assign + the later learn of the
+      // same key moved it from cell 0 to 1, a repeated key press
+      // shifted it to the next free cell and click on a mapped cell
+      // was ignored (target fell to the next free one).
       if (manualPick.value || target.id !== nextId) {
         bindWidgetUsage(usage, target)
         return
       }
-      // Repetido o auto: solo flash de confirmación (test en vivo).
+      // Repeated or auto: confirmation flash only (live test).
       flashWidget(existing.id)
       return
     }
@@ -817,23 +817,23 @@ const onLearnWs = (ev: Event) => {
     }
     bindWidgetUsage(usage, current)
   } else {
-    // Manual sin celda: se guarda como pendiente hasta tocar una celda.
+    // Manual with no cell: saved as pending until a cell is touched.
     pendingUsage.value = usage
     notice.value = t('keypad.pickCellFirst', { code: describeUsage(usage).code })
   }
 }
 
-/** WS `input.key`: paso 1 = detección; paso 2 = monitor en vivo. */
+/** WS `input.key` event: step 1 = detection; step 2 = live monitor. */
 const onKeyWs = (ev: Event) => {
   const p = (ev as CustomEvent).detail ?? {}
   if (step.value === 1) {
     if (!p.down) return
     const dev = String(p.dev ?? '')
     if (!dev) return
-    // La lista puede estar rancia (los ids del helper rotan con `#handle:`
-    // al reconectar): si el id no está, se reconstruye la identidad desde
-    // el propio evento (el daemon adjunta vid/pid/serial/path) para no
-    // crear filas huérfanas que jamás grabarían.
+    // The list can be stale (helper ids rotate with `#handle:`
+    // on reconnect): if the id is missing, identity is rebuilt from
+    // the event itself (the daemon attaches vid/pid/serial/path) so as not to
+    // create orphan rows that would never record.
     const kb = props.keyboards.find((k) => k.id === dev) ?? {
       id: dev,
       vid: (p.vid ?? null) as InputKeyboard['vid'],
@@ -854,8 +854,8 @@ const onKeyWs = (ev: Event) => {
   }
   if (step.value !== 2) return
   if (p.dev && activeDeviceId.value && p.dev !== activeDeviceId.value) {
-    // `dev` del evento es el id del helper; no filtrar agresivo: el flash
-    // solo tiene sentido si la tecla ya está mapeada aquí.
+    // `dev` in the event is the helper id; do not filter aggressively: the flash
+    // only makes sense if the key is already mapped here.
   }
   const usage = parseUsage(p.usage ?? p.code)
   if (usage === null) return
@@ -878,8 +878,8 @@ const flashWidget = (id: string) => {
 const pickWidget = (id: string) => {
   if (mode.value === 'edit') return
   selectedId.value = id
-  // Fija la celda como objetivo del próximo bind (iluminada como
-  // seleccionada): permite re-grabar celdas ya mapeadas en auto.
+  // Pins the cell as the next bind's target (lit as
+  // selected): allows re-recording already-mapped cells in auto.
   manualPick.value = true
   if (pendingUsage.value !== null) {
     const u = pendingUsage.value
@@ -891,7 +891,7 @@ const pickWidget = (id: string) => {
   }
 }
 
-/** Marca la celda objetivo como saltada (teclas dobles como Enter o +). */
+/** Marks the target cell as skipped (double keys like Enter or +). */
 const skipWidget = () => {
   const target = widgetById(selectedId.value) ?? widgetById(nextFreeId.value)
   if (!target) {
@@ -926,7 +926,7 @@ const clearBindings = () => {
   notice.value = ''
 }
 
-/* ---------------- navegación entre pasos ---------------- */
+/* ---------------- navigation between steps ---------------- */
 
 const setStep = (n: 1 | 2) => {
   step.value = n
@@ -947,21 +947,21 @@ const startRecordTimer = () => {
   }, 1000)
 }
 
-/** Nombre vivo del aparato para precargar el friendly name (editable).
- *  Es el nombre de la lista de dispositivos (`GET /api/v1/input/keyboards`,
- *  p. ej. `Razer BlackWidow`), no el genérico: el usuario lo ajusta si
- *  quiere y se guarda como hasta ahora al crear el keypad. */
+/** Live device name to preload the friendly name (editable).
+ *  It is the device-list name (`GET /api/v1/input/keyboards`,
+ *  e.g. `Razer BlackWidow`), not the generic one: the user adjusts it if
+ *  they want and it saves as before on keypad creation. */
 const liveDefaultName = (kb: InputKeyboard | null | undefined): string => {
   const n = typeof kb?.name === 'string' ? kb.name.trim() : ''
   return n || t('keypad.newKeypadDefault')
 }
 
-/** Paso 1 → adopta la tecla pulsada y avanza al paso 2. */
+/** Step 1 -> adopts the pressed key and advances to step 2. */
 const selectDetected = (kb: InputKeyboard) => {
   if (step.value !== 1 || detectKb.value) return
-  // Sin identidad (ni vid+pid ni path) la fila resultante jamás matchearía
-  // ningún aparato: no se avanza (se evita una fila huérfana con grabación
-  // muerta) y se sigue escuchando por si llega el aparato identificado.
+  // With no identity (neither vid+pid nor path) the resulting row would never match
+  // any device: do not advance (avoid an orphan row with dead recording
+  // ) and keep listening in case the identified device arrives.
   if (!hasKbIdentity(kb)) {
     detectError.value = t('keypad.unknownDevice')
     return
@@ -999,15 +999,15 @@ const goBack = () => {
   }
 }
 
-/** Paso 1 → crea/actualiza la fila lógica y abre el grid con grabación.
- *  Idempotencia de adopt (doble-click, reapertura, reintento): si ya
- *  existe una fila vinculada al mismo vid/pid(+serie), PUT actualizar
- *  (nombre/geometría) en vez de POST crear. Si `learn/start` falla (fila
- *  huérfana sin hw, daemon caído), NO se entra al grid: sin sesión la
- *  grabación es muda y el timer acabaría autoguardando un mapa vacío. */
+/** Step 1 -> creates/updates the logical row and opens the grid with recording.
+ *  Adopt idempotency (double-click, reopen, retry): if a row already
+ *  exists linked to the same vid/pid(+serial), PUT update
+ *  (name/geometry) instead of POST create. If `learn/start` fails (orphan
+ *  row with no hw, daemon down), the grid is NOT entered: with no session
+ *  recording is mute and the timer would end up autosaving an empty map. */
 const enterStep2 = async () => {
-  // Guarda anti-doble-click: el CTA ya va `:disabled="adopting"`, pero el
-  // segundo click/tecla puede colarse antes del re-render.
+  // Anti-double-click guard: the CTA already goes `:disabled="adopting"`, but the
+  // second click/key can slip in before the re-render.
   if (adopting.value) return
   const name = setupName.value.trim()
   if (!name || (!detectKb.value && !activeDeviceId.value)) return
@@ -1029,7 +1029,7 @@ const enterStep2 = async () => {
       const geo = clampLayout(setupCols.value, setupRows.value)
       setupCols.value = geo.cols
       setupRows.value = geo.rows
-      // Idempotencia de adopt (doble-click, reapertura, reintento).
+      // Adopt idempotency (double-click, reopen, retry).
       let existingId: string | null = null
       try {
         const devs = await req('/devices')
@@ -1059,9 +1059,9 @@ const enterStep2 = async () => {
           cols: geo.cols,
           rows: geo.rows,
         })
-        // Segunda línea de defensa: el backend devuelve 200 + reused:true
-        // si la fila se creó entre el GET y el POST (carrera). Aplica
-        // nombre/geometría con PUT para no pisar su layout_map.
+        // Second line of defense: the backend returns 200 + reused:true
+        // if the row was created between the GET and the POST (race). Applies
+        // name/geometry with PUT so as not to clobber its layout_map.
         if (created && (created as { reused?: unknown }).reused === true && typeof created?.id === 'string') {
           await updateKeypad(req, created.id, {
             name,
@@ -1077,7 +1077,7 @@ const enterStep2 = async () => {
         emit('adopted', { id, name: activeDeviceName.value })
       }
     }
-    // La grabación necesita el grab real: learn/start sobre la fila adoptada.
+    // Recording needs the real grab: learn/start on the adopted row.
     let session: string | null = null
     let learnDetail = ''
     try {
@@ -1119,13 +1119,13 @@ export interface WizardOpen {
   preselect?: number | null
 }
 
-/** Abre el modal en la pantalla indicada; resuelve con el mapa al guardar. */
+/** Opens the modal on the indicated screen; resolves with the map on save. */
 const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<string, number>; deviceId: string } | null> => {
   const opts: WizardOpen = typeof open === 'number' ? { step: open } : (open ?? {})
-  // Compat: el antiguo paso 3 (grabación) ahora es la pantalla 2 (grid+grabación).
+  // Compat: the old step 3 (recording) is now screen 2 (grid+recording).
   const raw = opts.step ?? 1
   const target: 1 | 2 = raw >= 2 ? 2 : 1
-  // Estado base.
+  // Base state.
   step.value = target
   detectKb.value = opts.keyboard ?? null
   lastDetectCode.value = null
@@ -1156,7 +1156,7 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
   if (typeof dialog.value?.showModal === 'function' && !dialog.value.open) {
     try {
       dialog.value.showModal()
-    } catch { /* ya abierto */ }
+    } catch { /* already open */ }
   }
   if (typeof window !== 'undefined' && !wsOn) {
     wsOn = true
@@ -1164,8 +1164,8 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
     window.addEventListener('bundeck:input-key', onKeyWs as EventListener)
   }
   if (target === 1) {
-    // Adopción vía lista unificada: la fila detectada abre el paso 1 con
-    // ese dispositivo ya preseleccionado (se fija y avanza al paso 2).
+    // Adoption via the unified list: the detected row opens step 1 with
+    // that device already preselected (pinned, advancing to step 2).
     if (opts.keyboard) {
       detectKb.value = opts.keyboard
       setupName.value = liveDefaultName(opts.keyboard)
@@ -1189,7 +1189,7 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
         })
     }
   } else if (activeDeviceId.value) {
-    // Re-grabación directa en la pantalla 2 (grid + learn sobre la fila).
+    // Direct re-recording on screen 2 (grid + learn on the row).
     const pre = opts.preselect !== undefined ? opts.preselect : (opts.map !== undefined ? null : (props.preselectUsage ?? null))
     if (pre !== null && Number.isFinite(pre)) {
       lastSeen.value = pre
@@ -1198,8 +1198,8 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
         notice.value = t('keypad.preselected', { code: describeUsage(pre).code })
       }
     }
-    // Grabación real sobre la fila (se muestra el error: sin sesión el
-    // grid es mudo y el timer autoguardaría vacío).
+    // Real recording on the row (the error shows: with no session the
+    // grid is mute and the timer would autosave empty).
     void startLearnSession(req, activeDeviceId.value)
       .then((s) => {
         sessionId.value = s
@@ -1216,7 +1216,7 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
     startRecordTimer()
     queueInitGs()
   } else if (opts.keyboard) {
-    // Pantalla 2 con teclado preseleccionado pero sin fila: adoptar + grabar.
+    // Screen 2 with a preselected keyboard but no row: adopt + record.
     detectKb.value = opts.keyboard
     setupName.value = opts.deviceName ?? liveDefaultName(opts.keyboard)
     void enterStep2()
@@ -1226,7 +1226,7 @@ const show = (open?: WizardOpen | 1 | 2 | 3 | null): Promise<{ map: Record<strin
   })
 }
 
-/** Parche de persistencia del grid: mapa + geometría del bounding box + nombre. */
+/** Grid persistence patch: map + bounding-box geometry + name. */
 const buildSavePatch = (): Record<string, unknown> => {
   syncFromDom()
   const { map, cols: boxCols, rows: boxRows } = (() => {
@@ -1258,11 +1258,11 @@ const buildSavePatch = (): Record<string, unknown> => {
 }
 
 const close = async (save: boolean) => {
-  // Guardado con persistencia inline: el PUT va aquí (no en el padre) para
-  // que un 400 (p. ej. layout_map inválido) NO cierre el wizard: se muestra
-  // el error en `notice` y se conserva lo bindeado con tiempo extra para
-  // reintentar. Un mapa vacío nunca pisa el bueno: se cierra sin PUT (antes
-  // el timeout autoguardaba `{}` encima a los 30 s).
+  // Save with inline persistence: the PUT goes here (not in the parent) so
+  // that a 400 (e.g. invalid layout_map) does NOT close the wizard: the
+  // error shows in `notice` and what is bound is kept with extra time to
+  // retry. An empty map never clobbers the good one: it closes with no PUT (before,
+  // the timeout autosaved `{}` over it at 30 s).
   if (save && step.value === 2 && activeDeviceId.value) {
     const patch = buildSavePatch()
     if (Object.keys((patch.layout_map ?? {}) as Record<string, number>).length === 0) {
@@ -1277,7 +1277,7 @@ const close = async (save: boolean) => {
       saving.value = false
       notice.value = e instanceof Error ? e.message : String(e)
       emit('error', notice.value)
-      // Seguir abierto con lo bindeado intacto + 30 s extra.
+      // Stay open with what is bound intact + 30 extra seconds.
       startRecordTimer()
       return
     }
@@ -1288,7 +1288,7 @@ const close = async (save: boolean) => {
   finishClose(null)
 }
 
-/** Cierre real del diálogo + resolución (solo tras persistir o descartar). */
+/** Real dialog close + resolution (only after persisting or discarding). */
 const finishClose = (savedMap: Record<string, number> | null) => {
   stopTimer()
   stopWs()
@@ -1308,7 +1308,7 @@ const finishClose = (savedMap: Record<string, number> | null) => {
   try {
     dialog.value?.close()
   } catch {
-    /* ya cerrado (timeout) */
+    /* already closed (timeout) */
   }
   const r = resolveShow
   resolveShow = null
@@ -1322,9 +1322,9 @@ const finishClose = (savedMap: Record<string, number> | null) => {
 }
 
 const onClosed = () => {
-  // Cierre nativo (Escape): equivale a guardar lo grabado. Si el PUT falla,
-  // el diálogo ya está cerrado: se reabre para mostrar el error inline sin
-  // perder lo bindeado en vez de resolver en silencio.
+  // Native close (Escape): equals saving what was recorded. If the PUT fails,
+  // the dialog is already closed: it reopens to show the error inline without
+  // losing what is bound instead of resolving silently.
   if (!resolveShow) return
   if (step.value === 2 && activeDeviceId.value) {
     const patch = buildSavePatch()
@@ -1356,7 +1356,7 @@ const onClosed = () => {
           if (typeof dialog.value?.showModal === 'function' && !dialog.value.open) {
             dialog.value.showModal()
           }
-        } catch { /* ya abierto */ }
+        } catch { /* already open */ }
         startRecordTimer()
       },
     )
@@ -1381,10 +1381,10 @@ defineExpose({ show })
 </script>
 
 <style scoped>
-/* KeyLearnWizard: 2 pantallas (detectar / grid GridStack + grabación).
-   Fidelidad al mockup del ejemplo: radar con anillo, device bar, toggle de
-   modos grabar/editar, toolbars contextuales, canvas GridStack. Índigo solo
-   en no-botones; los .bd-btn.bd-pri (Continuar/Guardar) siguen blancos. */
+/* KeyLearnWizard: 2 screens (detect / GridStack grid + recording).
+   Fidelity to the example mockup: radar with ring, device bar, record/edit
+   mode toggle, contextual toolbars, GridStack canvas. Indigo only
+   on non-buttons; .bd-btn.bd-pri (Continue/Save) stay white. */
 .bd-keylearn {
   min-width: min(560px, 94vw);
   width: min(720px, 94vw);
@@ -1597,7 +1597,7 @@ defineExpose({ show })
   text-align: left;
 }
 .bd-keylearn-manual__go { color: var(--bd-kb-ac, #6366f1); font-weight: 700; }
-/* Pantalla 2: barra de dispositivo + nombre (como el ejemplo). */
+/* Screen 2: device bar + name (as in the example). */
 .bd-keylearn-devbar {
   display: flex;
   flex-direction: column;
@@ -1637,7 +1637,7 @@ defineExpose({ show })
   font-weight: 600;
 }
 .bd-keylearn-devbar__name .bd-inp { flex: 1 1 auto; min-width: 0; }
-/* Toggle de modos grabar/editar + toolbars contextuales. */
+/* Record/edit mode toggle + contextual toolbars. */
 .bd-keylearn-modes {
   display: flex;
   align-items: center;
@@ -1808,7 +1808,7 @@ defineExpose({ show })
   font-size: 12px;
   color: var(--bd-warn, #e8890c);
 }
-/* Canvas GridStack de la pantalla 2. */
+/* Screen-2 GridStack canvas. */
 .bd-keylearn-gridwrap {
   padding: 12px;
   border: 1px solid var(--bd-ln);

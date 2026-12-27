@@ -71,11 +71,11 @@
       </template>
     </dialog>
 
-    <!-- Estado -->
+    <!-- State -->
     <h2>{{ t('bd.secRemote') }}</h2>
     <p class="bd-sub">{{ t('bd.remoteSub') }}</p>
 
-    <!-- Relay público configurable -->
+    <!-- Configurable public relay -->
     <section class="bd-card bd-remote-card" data-cy="remote-relay-section" aria-labelledby="bd-remote-relay-title">
       <h3 id="bd-remote-relay-title" class="bd-remote-heading">
         <Globe :size="18" aria-hidden="true" />
@@ -177,7 +177,7 @@
       </div>
     </section>
 
-    <!-- Sección 1 — Red local (misma red): invitación + QR, vista inicial por defecto -->
+    <!-- Section 1 - Local network (same network): invitation + QR, default landing view -->
     <section class="bd-card bd-remote-card" data-cy="remote-lan-section" aria-labelledby="bd-remote-lan-title">
       <h3 id="bd-remote-lan-title" class="bd-remote-heading">
         <Globe :size="18" aria-hidden="true" />
@@ -331,7 +331,7 @@
       </ul>
     </section>
 
-    <!-- Sección 2 — Entrar desde internet (UI remota por túnel) -->
+    <!-- Section 2 - Enter from the internet (remote UI over tunnel) -->
     <section class="bd-card bd-remote-card" data-cy="remote-ui-section" aria-labelledby="bd-remote-ui-title">
       <h3 id="bd-remote-ui-title" class="bd-remote-heading">
         <Globe :size="18" aria-hidden="true" />
@@ -407,7 +407,7 @@
       </p>
 
       <template v-if="uiEnabled && !uiUnsupported">
-        <!-- Abrir en móvil: código + QR de la url -->
+        <!-- Open on mobile: code + QR of the url -->
         <div class="bd-srow bd-remote-open-row">
           <div>
             <b>{{ t('bd.remoteUiOpen') }}</b>
@@ -454,7 +454,7 @@
           </div>
         </div>
 
-        <!-- Pendientes -->
+        <!-- Pending -->
         <h4 class="bd-remote-subheading">{{ t('bd.remoteUiPending') }}</h4>
         <p v-if="!uiPending.length" class="bd-hint" data-cy="remote-ui-pending-empty">{{ t('bd.remoteUiNoPending') }}</p>
         <ul v-else class="bd-remote-list" data-cy="remote-ui-pending-list">
@@ -505,7 +505,7 @@
           </div>
         </div>
 
-        <!-- Sesiones -->
+        <!-- Sessions -->
         <h4 class="bd-remote-subheading">{{ t('bd.remoteUiSessions') }}</h4>
         <p v-if="!uiSessions.length" class="bd-hint" data-cy="remote-ui-sessions-empty">{{ t('bd.remoteUiNoSessions') }}</p>
         <ul v-else class="bd-remote-list" data-cy="remote-ui-sessions">
@@ -592,7 +592,7 @@
       </template>
     </section>
 
-    <!-- Sección 3 — Enlazar otro BunDeck (emparejamiento daemon-daemon E2E) -->
+    <!-- Section 3 - Link another BunDeck (daemon-to-daemon E2E pairing) -->
     <section class="bd-card bd-remote-card" data-cy="remote-pair-section" aria-labelledby="bd-remote-pair-title">
       <h3 id="bd-remote-pair-title" class="bd-remote-heading">
         <Link2 :size="18" aria-hidden="true" />
@@ -601,7 +601,7 @@
       <p class="bd-sub">{{ t('bd.remotePairSub') }}</p>
       <p class="bd-hint">{{ t('bd.remoteE2eNote') }}</p>
 
-    <!-- Generar código -->
+    <!-- Generate code -->
     <div class="bd-srow">
       <div>
         <b>{{ t('bd.remoteGenCode') }}</b>
@@ -618,7 +618,7 @@
       <span class="bd-mono">{{ pair.fingerprint }}</span>
     </div>
 
-    <!-- Emparejar por QR (host: mostrar) -->
+    <!-- Pair by QR (host: show) -->
     <div class="bd-srow">
       <div>
         <b>{{ t('bd.remoteQrTitle') }}</b>
@@ -660,7 +660,7 @@
     </div>
     <p v-else-if="qrShowError" class="bd-err" role="alert">{{ qrShowError }}</p>
 
-    <!-- Escanear QR (joiner: cámara o pegado manual) -->
+    <!-- Scan QR (joiner: camera or manual paste) -->
     <div class="bd-srow">
       <div>
         <b>{{ t('bd.remoteScan') }}</b>
@@ -705,7 +705,7 @@
     </div>
     <p v-if="scanError" class="bd-err" role="alert">{{ scanError }}</p>
 
-    <!-- Aceptar código -->
+    <!-- Accept code -->
     <div class="bd-srow bd-col">
       <div>
         <b>{{ t('bd.remoteAccept') }}</b>
@@ -750,7 +750,7 @@
       </div>
     </div>
 
-    <!-- Dispositivos -->
+    <!-- Devices -->
     <h3>{{ t('bd.remoteDevices') }}</h3>
     <p v-if="!devices.length" class="bd-hint">{{ t('bd.remoteNoDevices') }}</p>
     <div v-for="d in devices" :key="d.deviceId" class="bd-pr" data-cy="remote-device">
@@ -792,7 +792,7 @@
       </div>
     </div>
 
-    <!-- Rotar claves -->
+    <!-- Rotate keys -->
     <div class="bd-srow">
       <div>
         <b>{{ t('bd.remoteRotate') }}</b>
@@ -808,7 +808,7 @@
       <p class="bd-hint">{{ t('bd.remotePairNeedBoth') }}</p>
     </section>
 
-    <!-- Actividad -->
+    <!-- Activity -->
     <h3>{{ t('bd.remoteLog') }}</h3>
     <p v-if="!events.length" class="bd-hint">{{ t('bd.remoteNoLog') }}</p>
     <ul v-else class="bd-log" data-cy="remote-log">
@@ -844,15 +844,15 @@ const { status, devices, pair, events, loading, error, qr, qrDataUrl, qrUnsuppor
   apiBase, lanInvite, lanSessions, lanPending, lanLoading, lanError, requestLanInvite, revokeLanInvite, loadLanSessions, loadLanPending, allowLanPending, denyLanPending, revokeLanSession,
   unlinkRelay, rotateRelayToken, relayLinkLoading, relayLinkError } = useRemote()
 
-/** Relay público por defecto (espejo del daemon `DEFAULT_PUBLIC_RELAY_URL`). */
+/** Default public relay (mirror of the daemon `DEFAULT_PUBLIC_RELAY_URL`). */
 const DEFAULT_PUBLIC_RELAY_URL = 'wss://relay.bundeck.app'
 
-// --- Relay configurable (radios público/personalizado/desactivado + URL) ---
+// --- Configurable relay (public/custom/disabled radios + URL) ---
 const relayMode = ref<'public' | 'custom' | 'off'>('public')
 const relayInput = ref('')
 const relayFormError = ref('')
 
-/** Refleja la URL efectiva en el formulario (sin pisar lo que se edita). */
+/** Reflects the effective URL in the form (without clobbering what is being edited). */
 const syncRelayForm = (url?: string | null) => {
   const effective = typeof url === 'string' ? url : (relayUrl.value || status.value?.relay?.url || '')
   if (!effective) {
@@ -873,7 +873,7 @@ watch(() => status.value?.relay?.url, (url) => {
     const focused = typeof document !== 'undefined' ? document.activeElement : null
     if (focused && typeof (focused as Element).getAttribute === 'function' &&
       (focused as Element).getAttribute('data-cy') === 'remote-relay-url') return
-  } catch { /* sin DOM: sincronizar igualmente */ }
+  } catch { /* no DOM: sync anyway */ }
   syncRelayForm(url ?? undefined)
 })
 
@@ -908,9 +908,9 @@ const onResetRelay = async () => {
   }
 }
 
-// --- Vínculo con el relay (auth/deviceLinked del status) ---
-// Lógica espejo de `resolveRelayCause` en useRemote.ts (local para no
-// romper los mocks de `useRemote` en tests existentes).
+// --- Link with the relay (status auth/deviceLinked) ---
+// Mirror logic of `resolveRelayCause` in useRemote.ts (local so as not to
+// break the `useRemote` mocks in existing tests).
 type RelayWarningCause = 'auth-required' | 'invalid-token' | 'rate-limited' | 'unreachable' | 'unsupported'
 const relayCause = computed<RelayWarningCause | null>(() => {
   const relay = (status.value as { relay?: { auth?: unknown } } | null)?.relay
@@ -932,7 +932,7 @@ const onUnlinkRelay = async () => {
   try {
     await unlinkRelay()
   } catch {
-    /* el error queda en relayLinkError */
+    /* the error stays in relayLinkError */
   } finally {
     relayUnlinkArmed.value = false
   }
@@ -942,18 +942,18 @@ const onRotateRelayToken = async () => {
   try {
     await rotateRelayToken()
   } catch {
-    /* el error queda en relayLinkError */
+    /* the error stays in relayLinkError */
   } finally {
     relayRotateArmed.value = false
   }
 }
 
-/** Reintento de vinculación: refresca el estado (el daemon auto-reclama). Nunca muestra tokens. */
+/** Relinking retry: refreshes the state (the daemon auto-claims). Never shows tokens. */
 const onRelayRetry = async () => {
   try {
     await refresh()
   } catch {
-    /* el error queda en el composable */
+    /* the error stays in the composable */
   }
 }
 
@@ -961,8 +961,8 @@ const approvalDialog = ref<HTMLDialogElement | null>(null)
 const seenApprovalRequests = new Set<string>()
 const approvalQueue = ref<string[]>([])
 const activeApprovalId = ref('')
-// Transporte real por sesión (prefijo → 'p2p' | 'relay'). Por defecto relay:
-// todo el tráfico pasa por él hasta que el DataChannel P2P avisa.
+// Real transport per session (prefix -> 'p2p' | 'relay'). Relay by default:
+// all traffic goes through it until the P2P DataChannel notifies.
 const sessionTransports = ref<Record<string, 'p2p' | 'relay'>>({})
 const transportOf = (prefix: string): 'p2p' | 'relay' => sessionTransports.value[prefix] ?? 'relay'
 const transportLabel = (tr: 'p2p' | 'relay'): string =>
@@ -986,13 +986,13 @@ const isLanApprovalId = (reqId: string): boolean =>
 const activeApproval = computed<UiPendingItem | null>(() =>
   combinedPending.value.find((item) => item.reqId === activeApprovalId.value) ?? null
 )
-// Tras aprobar, el diálogo no se cierra: muestra la vista de éxito con el
-// transporte real en vivo (P2P cuando llega `remote.rtc-connected`, Relay si
-// pasan ~15 s sin P2P). El transporte no se conoce antes de aprobar porque
-// la negociación P2P la inicia el navegador ya en su sesión.
+// After approving, the dialog does not close: it shows the success view with the
+// live real transport (P2P when `remote.rtc-connected` arrives, Relay if
+// ~15 s pass with no P2P). Transport is unknown before approving because
+// the browser negotiates P2P already in its session.
 const approvedSession = ref<{ prefix: string; ua: string } | null>(null)
 const approvedAt = ref(0)
-/** Nombre propuesto para el dispositivo recién aceptado (editable). */
+/** Proposed name for the just-accepted device (editable). */
 const deviceNameInput = ref('')
 let approvingReqId = ''
 const APPROVED_RELAY_AFTER_MS = 15000
@@ -1038,7 +1038,7 @@ watch(activeApprovalId, async (requestId) => {
   const dialog = approvalDialog.value
   if (!dialog) return
   if (requestId) {
-    // Nueva solicitud: fuera la vista de éxito anterior.
+    // New request: out with the previous success view.
     approvedSession.value = null
     if (!dialog.open) {
       if (typeof dialog.showModal === 'function') dialog.showModal()
@@ -1056,7 +1056,7 @@ const accept = reactive({ code: '', deviceId: '', pubKey: '', name: '' })
 const acceptError = ref('')
 const drafts = reactive<Record<string, string[]>>({})
 
-// --- QR host (mostrar) ---
+// --- Host QR (show) ---
 const qrLoading = ref(false)
 const qrShowError = ref('')
 const now = ref(Date.now())
@@ -1085,7 +1085,7 @@ const onShowQr = async () => {
     now.value = Date.now()
     startQrTick()
   } catch (e) {
-    // 404 (daemon sin /qr): solo el aviso de actualización, sin ruido en el error global.
+    // 404 (daemon without /qr): only the update warning, no noise in the global error.
     if (!qrUnsupported.value) {
       qrShowError.value = qrError.value || (e instanceof Error ? e.message : String(e))
     }
@@ -1094,10 +1094,10 @@ const onShowQr = async () => {
   }
 }
 
-// --- UI remota vía relay ---
+// --- Remote UI via relay ---
 const urlCopied = ref(false)
 const tokenCopied = ref(false)
-// Enlace para el móvil con ?kiosk=1 (como el QR): el escaneo aterriza en kiosco.
+// Mobile link with ?kiosk=1 (like the QR): the scan lands in kiosk.
 const uiShareUrl = computed(() => (uiCode.value?.url ? withKioskParam(uiCode.value.url) : ''))
 let uiPollTimer: number | null = null
 let uiUnsub: (() => void) | null = null
@@ -1115,7 +1115,7 @@ const copyText = async (text: string) => {
       return true
     }
   } catch {
-    /* fallback abajo */
+    /* fallback below */
   }
   try {
     const ta = document.createElement('textarea')
@@ -1130,13 +1130,13 @@ const copyText = async (text: string) => {
   }
 }
 
-/** Consentimiento explícito del túnel (GDPR 6.1.a): el dueño debe marcarlo para activar. */
+/** Explicit tunnel consent (GDPR 6.1.a): the owner must tick it to enable. */
 const uiPrivacyAccepted = ref(false)
 const uiPrivacyNeed = ref(false)
 watch(uiPrivacy, (p) => {
   if (p && typeof p.version === 'string' && p.version === UI_PRIVACY_VERSION) uiPrivacyAccepted.value = true
 }, { immediate: true })
-/** Base https del relay efectivo para enlazar /privacy y /terms. */
+/** Effective relay https base to link /privacy and /terms. */
 const relayHttpBase = computed(() => {
   const raw = String(status.value?.relay?.url ?? relayUrl.value ?? '').trim()
   if (!raw) return 'https://relay.bundeck.app'
@@ -1166,12 +1166,12 @@ const onToggleUi = async (ev: Event) => {
       startQrTick()
       startUiPoll()
     } else {
-      // Revocable en 1 clic: apagar limpia código/pendientes/sesiones locales y avisa al daemon.
+      // Revocable in 1 click: turning off clears local code/pendings/sessions and notifies the daemon.
       await setUiEnabled(false)
       stopUiPoll()
     }
   } catch {
-    // 404 → uiUnsupported muestra el aviso; el error queda en uiError.
+    // 404 -> uiUnsupported shows the warning; the error stays in uiError.
     ;(ev.target as HTMLInputElement).checked = uiEnabled.value
   }
 }
@@ -1183,12 +1183,12 @@ const onOpenMobile = async () => {
     now.value = Date.now()
     startQrTick()
   } catch {
-    /* error expuesto en uiError / aviso de actualización */
+    /* error exposed in uiError / update warning */
   }
 }
 
 const onRevokeUiCode = async () => {
-  // Seguridad: confirmar antes de revocar el código vigente si hay pendientes.
+  // Security: confirm before revoking the current code if there are pendings.
   if (uiPending.value.length > 0) {
     try {
       const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
@@ -1196,7 +1196,7 @@ const onRevokeUiCode = async () => {
         : true
       if (!ok) return
     } catch {
-      /* sin confirm disponible: seguir revocando */
+      /* no confirm available: keep revoking */
     }
   }
   try {
@@ -1221,8 +1221,8 @@ const onAllow = async (reqId: string): Promise<string | undefined> => {
   }
   try {
     const token = await allowPending(reqId)
-    // El URL aprobado es de un solo uso. Sustituirlo de inmediato para que
-    // el siguiente móvil tenga un enlace vigente en el QR visible.
+    // The approved URL is single-use. Replace it right away so that
+    // the next phone has a current link in the visible QR.
     await requestUiCode()
     return typeof token === 'string' ? token : undefined
   } catch (e) {
@@ -1242,11 +1242,11 @@ const onDeny = async (reqId: string) => {
   }
   try {
     await denyPending(reqId)
-    // El QR denegado ya no vale: regenerar para no dejar un QR muerto.
+    // The denied QR no longer works: regenerate so as not to leave a dead QR.
     try {
       await requestUiCode()
     } catch {
-      /* el error queda en uiError */
+      /* the error stays in uiError */
     }
   } catch {
     /* noop */
@@ -1269,9 +1269,9 @@ const dismissApproval = () => {
   }
 }
 
-// Nombre del dispositivo recién aceptado: el dueño lo confirma con
-// Guardar (antes Cerrar). Se envía a la sesión (el móvil lo adopta al
-// arrancar) y se aplica de inmediato si el dispositivo ya conectó.
+// Name of the just-accepted device: the owner confirms it with
+// Save (before Close). It is sent to the session (the phone adopts it on
+// startup) and applies right away if the device already connected.
 const onSaveDeviceName = async () => {
   const a = approvedSession.value
   const name = deviceNameInput.value.trim()
@@ -1279,7 +1279,7 @@ const onSaveDeviceName = async () => {
     try {
       await setSessionDeviceName(a.prefix, name)
     } catch {
-      /* best-effort: el cierre no depende del renombrado */
+      /* best-effort: closing does not depend on the rename */
     }
   }
   dismissApproval()
@@ -1311,8 +1311,8 @@ const resolveApproval = async (allow: boolean) => {
     activateNextApproval()
     return
   }
-  // Aprobar sin cerrar: el diálogo pasa a la vista de éxito con el transporte
-  // real en vivo (el P2P se negocia después, desde la sesión del navegador).
+  // Approve without closing: the dialog moves to the success view with the
+  // live real transport (P2P negotiates afterwards, from the browser session).
   approvingReqId = requestId
   const ua = activeApproval.value?.ua ?? ''
   activeApprovalId.value = ''
@@ -1321,7 +1321,7 @@ const resolveApproval = async (allow: boolean) => {
   if (typeof token === 'string' && token) {
     approvedSession.value = { prefix: token.slice(0, 8), ua }
     approvedAt.value = Date.now()
-    // Sugerencia con modelo + navegador que vio el relay ("iPad Safari").
+    // Suggestion with model + browser the relay saw ("iPad Safari").
     try { deviceNameInput.value = deviceDefaultName(ua || '') } catch { deviceNameInput.value = '' }
     startQrTick()
   } else {
@@ -1343,9 +1343,9 @@ const onRevokeSession = async (prefix: string) => {
   }
 }
 
-// Renombrar dispositivo desde la fila de sesión (usa el mismo endpoint
-// que el nombrado al aprobar: renombra el dispositivo vinculado y guarda
-// el nombre en la sesión).
+// Rename a device from the session row (uses the same endpoint
+// as naming on approval: renames the linked device and saves
+// the name in the session).
 const renamingPrefix = ref<string | null>(null)
 const renamingName = ref('')
 const startRenameSession = (s: { tokenPrefix: string; deviceName?: string | null; ua: string }) => {
@@ -1366,7 +1366,7 @@ const onRenameSession = async (prefix: string) => {
   try {
     await setSessionDeviceName(prefix, name)
   } catch {
-    /* el error queda en uiError */
+    /* the error stays in uiError */
   }
   cancelRenameSession()
 }
@@ -1392,7 +1392,7 @@ const startUiPoll = () => {
     if (!uiEnabled.value || uiUnsupported.value) return
     try {
       await loadUiPending()
-    } catch { /* daemon antiguo o error transitorio */ }
+    } catch { /* old daemon or transient error */ }
     try {
       await loadUiSessions()
     } catch { /* noop */ }
@@ -1406,7 +1406,7 @@ const stopUiPoll = () => {
   }
 }
 
-// --- QR joiner (escanear / pegar) ---
+// --- QR joiner (scan / paste) ---
 const scanOpen = ref(false)
 const scanned = ref<RemoteQrPayload | null>(null)
 const scanError = ref('')
@@ -1468,7 +1468,7 @@ const onGenCode = async () => {
   try {
     await genCode()
   } catch (e) {
-    /* error ya expuesto en el composable */
+    /* error already exposed in the composable */
   }
 }
 
@@ -1498,7 +1498,7 @@ const onSavePolicy = async (d: { deviceId: string }) => {
     await savePolicy(d.deviceId, drafts[d.deviceId] ?? devices.value.find((x) => x.deviceId === d.deviceId)?.allowedActions ?? [])
     delete drafts[d.deviceId]
   } catch (e) {
-    /* error expuesto en el composable */
+    /* error exposed in the composable */
   }
 }
 
@@ -1519,7 +1519,7 @@ const onRotate = async () => {
   }
 }
 
-// --- Navegadores conocidos (gestión local: olvidar revoca y borra) ---
+// --- Known browsers (local management: forgetting revokes and deletes) ---
 const devStore = useDevices(apiBase)
 const ownDeviceId = getOrCreateDeviceId()
 const knownBrowsers = computed<LogicalDevice[]>(() =>
@@ -1532,7 +1532,7 @@ const browserKindLabel = (d: LogicalDevice) =>
 const loadBrowsers = async () => {
   try {
     await devStore.loadDevices()
-  } catch { /* sin daemon */ }
+  } catch { /* no daemon */ }
 }
 const onForgetBrowser = async (id: string) => {
   try {
@@ -1541,7 +1541,7 @@ const onForgetBrowser = async (id: string) => {
   } catch { /* noop */ }
 }
 
-// --- Invitación LAN (red local solo-por-invitación) ---
+// --- LAN invitation (invitation-only local network) ---
 const lanBase = ref('')
 const lanLinkCopied = ref(false)
 const lanLink = computed(() =>
@@ -1567,7 +1567,7 @@ const resolveLanBase = async (): Promise<string> => {
       const ranked = rankLanIps(ips)
       if (ranked.length > 0) return `${window.location.protocol}//${ranked[0]}:${window.location.port}`
     }
-  } catch { /* fallback abajo */ }
+  } catch { /* fallback below */ }
   return window.location.origin
 }
 
@@ -1580,7 +1580,7 @@ const onLanGenerate = async () => {
     startQrTick()
     await loadLanSessions()
   } catch {
-    /* error expuesto en lanError */
+    /* error exposed in lanError */
   }
 }
 
@@ -1622,13 +1622,13 @@ onMounted(() => {
   loadLanBind().catch(() => {})
   loadLanSessions().catch(() => {})
   loadLanPending().catch(() => {})
-  // LAN primero por defecto: generar la invitación al abrir para que el
-  // QR/enlace local sea lo visible sin clic extra (best-effort, sin romper
-  // el resto del panel si falla).
+  // LAN first by default: generate the invitation on open so the
+  // local QR/link is what shows with no extra click (best-effort, without breaking
+  // the rest of the panel if it fails).
   onLanGenerate().catch(() => {})
   loadBrowsers().catch(() => {})
   connectWs()
-  // En vivo: poll 5s + WS topic `remote` (si el composable lo soporta).
+  // Live: 5s poll + WS topic `remote` (if the composable supports it).
   startUiPoll()
   try {
     if (typeof onRemoteEvent === 'function') {
@@ -1659,7 +1659,7 @@ onMounted(() => {
       })
     }
   } catch {
-    /* sin WS: el poll REST mantiene la lista */
+    /* no WS: the REST poll keeps the list */
   }
 })
 

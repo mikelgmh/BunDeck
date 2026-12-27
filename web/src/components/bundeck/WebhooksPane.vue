@@ -25,7 +25,7 @@
     <p v-if="error" class="bd-err" role="alert">{{ error }}</p>
     <p v-if="loading" class="bd-hint">{{ t('bd.loading') }}</p>
 
-    <!-- Formulario crear/editar -->
+    <!-- Create/edit form -->
     <div v-if="draft" class="bd-mcp bd-wh-form" data-cy="bd-webhook-form">
       <div class="bd-wh-form-top">
         <label class="bd-sr" for="bd-wh-name">{{ t('bd.webhookName') }}</label>
@@ -87,7 +87,7 @@
       </div>
     </div>
 
-    <!-- Lista -->
+    <!-- List -->
     <div v-if="!webhooks.length && !loading" class="bd-drop" data-cy="bd-webhooks-empty">
       <Webhook :size="28" stroke-width="1.5" aria-hidden="true" />
       <p>{{ t('bd.webhookNoHooks') }}</p>
@@ -237,7 +237,7 @@ const hasParamsError = computed(() => {
   return draft.value.actions.some((_, i) => paramsError(i))
 })
 
-/** Base LAN para las URLs: primera IP del daemon (nunca localhost si hay LAN). */
+/** LAN base for the URLs: first daemon IP (never localhost if there is LAN). */
 const lanBase = computed(() => {
   try {
     const u = new URL(props.apiBase)
@@ -405,7 +405,7 @@ async function copyUrl(w: any): Promise<void> {
   try {
     await navigator.clipboard.writeText(url)
   } catch {
-    // Fallback: selecciona el input para copia manual.
+    // Fallback: selects the input for manual copy.
     try {
       const el = document.getElementById(`bd-wh-url-${w.id}`) as HTMLInputElement | null
       el?.focus()
@@ -424,31 +424,31 @@ defineExpose({ reload })
 </script>
 
 <style scoped>
-/* Aire entre bloques (warn, toolbar, form, lista) */
+/* Air between blocks (warn, toolbar, form, list) */
 .bd-wh { display: flex; flex-direction: column; gap: 16px; }
-/* Toolbar: buscador flexible + botón, con wrap en estrecho */
+/* Toolbar: flexible searcher + button, wraps when narrow */
 .bd-wh-toolbar { flex-wrap: wrap; }
 .bd-wh-search { flex: 1 1 220px; min-width: 0; }
-/* Lista de tarjetas con aire (antes: bordes pegados) */
+/* Card list with air (before: stuck-together borders) */
 .bd-wh-list { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .bd-wh-card { gap: 12px; }
-/* Cabecera: nombre destacado + meta secundaria + toggle */
+/* Header: prominent name + secondary meta + toggle */
 .bd-wh-head { display: flex; align-items: flex-start; gap: 12px; }
 .bd-wh-title { flex: 1; min-width: 0; }
 .bd-wh-name { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-wh-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 0; }
 .bd-wh-off { margin: 4px 0 0; }
 .bd-wh-head .bd-sw { flex: none; margin-top: 2px; }
-/* URL secundaria: input mono flexible + botón copiar fijo */
+/* Secondary URL: flexible mono input + fixed copy button */
 .bd-wh-urlrow { flex-wrap: wrap; }
 .bd-wh-url { font-size: 12px; }
-/* Acciones con wrap en móvil */
+/* Actions wrap on mobile */
 .bd-wh-actions { flex-wrap: wrap; row-gap: 8px; }
-/* Formulario: cabecera con wrap */
+/* Form: header with wrap */
 .bd-wh-form-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bd-wh-field-name { flex: 2 1 200px; min-width: 0; }
 .bd-wh-field-method { flex: 0 1 auto; }
-/* Acciones del borrador como sub-paneles con aire */
+/* Draft actions as airy sub-panels */
 .bd-wh-acts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .bd-wh-acts-head { display: flex; align-items: baseline; gap: 8px; }
 .bd-wh-acts-head .bd-hint { margin: 0; }

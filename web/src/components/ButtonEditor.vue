@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-4" data-cy="button-editor">
-    <!-- Contenido -->
+    <!-- Content -->
     <section aria-labelledby="be-content-title">
       <p id="be-content-title" class="mb-2 text-xs font-medium text-base-content/50">{{ t('buttonEditor.content') }}</p>
       <div class="space-y-3">
@@ -48,7 +48,7 @@
       </div>
     </section>
 
-    <!-- Estilo -->
+    <!-- Style -->
     <section aria-labelledby="be-style-title">
       <p id="be-style-title" class="mb-2 text-xs font-medium text-base-content/50">{{ t('buttonEditor.style') }}</p>
       <div class="space-y-3">
@@ -172,14 +172,14 @@ import { createSwapy } from 'swapy'
 const { t } = useI18nStore()
 
 /**
- * Filas plegables por defecto: con 5+ acciones la lista expandida deja de
- * ser operable (y rompe el arrastre Swapy a la vista). `collapsedIds` guarda
- * las plegadas; las nuevas entran plegadas salvo que la lista sea corta.
+ * Rows collapsed by default: with 5+ actions the expanded list stops
+ * being usable (and breaks the Swapy drag visually). `collapsedIds` stores
+ * the collapsed ones; new ones enter collapsed unless the list is short.
  */
 const explicitlyOpen = ref<Set<string>>(new Set())
 const isCollapsed = (id: string): boolean => {
   if (!id) return true
-  // Sin marca explícita: plegado por defecto.
+  // No explicit mark: collapsed by default.
   return !explicitlyOpen.value.has(id)
 }
 const toggleCollapsed = (id: string) => {
@@ -189,7 +189,7 @@ const toggleCollapsed = (id: string) => {
   else next.add(id)
   explicitlyOpen.value = next
 }
-/** On/off por acción: `enabled !== false` (ausente = habilitada). */
+/** Per-action on/off: `enabled !== false` (absent = enabled). */
 const isEnabled = (action: any): boolean => (action as any)?.enabled !== false
 const toggleEnabled = (index: number, action: any) => {
   emit('update-action-enabled', index, !isEnabled(action))
@@ -338,46 +338,46 @@ const initSwapy = async () => {
     
     swapyInstance.onSwapStart(() => {
       isSwapping = true
-      // Guardar el orden ANTES del swap
+      // Save the order BEFORE the swap
       orderBeforeSwap = props.buttonConfig.actions.map(a => a.id)
     })
 
     swapyInstance.onSwapEnd(async (event: any) => {
-      // Usar el slotItemMap de Swapy que contiene el nuevo orden
+      // Use Swapy's slotItemMap holding the new order
       if (!event.slotItemMap) {
         isSwapping = false
         return
       }
 
-      // Usar asObject que es un objeto {slotId: itemId}
+      // Use asObject which is an object {slotId: itemId}
       let newOrder: string[] = []
 
       if (event.slotItemMap.asObject) {
-        // asObject es un objeto donde las keys son slotIds y los valores son itemIds
-        // Como usamos action.id para ambos (slot e item), simplemente tomamos los valores
+        // asObject is an object where keys are slotIds and values are itemIds
+        // As we use action.id for both (slot and item), simply take the values
         newOrder = Object.values(event.slotItemMap.asObject).filter((id: any) => id)
       } else if (event.slotItemMap.asArray && Array.isArray(event.slotItemMap.asArray)) {
-        // asArray es un array de objetos {slotId, itemId}
+        // asArray is an array of {slotId, itemId} objects
         newOrder = event.slotItemMap.asArray
           .filter((item: any) => item && item.itemId)
           .map((item: any) => item.itemId)
       }
 
-      // Crear array de acciones en el nuevo orden
+      // Build the actions array in the new order
       const reorderedActions = newOrder
         .map(id => props.buttonConfig.actions.find(a => a.id === id))
         .filter(a => a !== undefined)
 
-      // Verificar si el orden cambió comparando con el orden ANTES del swap
+      // Check whether the order changed by comparing with the order BEFORE the swap
       const hasChanged = newOrder.length > 0 && newOrder.some((id, index) => id !== orderBeforeSwap[index])
 
       if (hasChanged && reorderedActions.length === props.buttonConfig.actions.length) {
-        // NO actualizamos el estado local, solo guardamos
-        // Swapy mantiene el orden visual correcto
+        // We do NOT update local state, we only save
+        // Swapy keeps the correct visual order
         emit('reorder-actions', reorderedActions)
       }
 
-      // Marcar como no-swapping DESPUÉS de un delay para permitir que se guarde
+      // Mark as not-swapping AFTER a delay to allow saving
       setTimeout(() => {
         isSwapping = false
         orderBeforeSwap = []

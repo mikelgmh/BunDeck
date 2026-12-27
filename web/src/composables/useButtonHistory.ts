@@ -1,13 +1,13 @@
 /**
- * Historial (deshacer/rehacer) + portapapeles (copiar/pegar/duplicar) de teclas.
+ * History (undo/redo) + clipboard (copy/paste/duplicate) for keys.
  *
- * - `ButtonHistory`: pila de snapshots del `data` de la tecla seleccionada
- *   (tope 50). El dueño la reinicia al cambiar de tecla y empuja cada
- *   edición confirmada; deshacer/rehacer devuelve el estado a aplicar.
- * - Portapapeles a nivel de módulo: sobrevive al cambio de tecla, página o
- *   perfil, así que pegar funciona entre páginas y perfiles. El clon
- *   regenera los `id` de acciones/reglas/looks para no colisionar con la
- *   tecla de origen (Swapy los usa como claves).
+ * - `ButtonHistory`: stack of snapshots of the selected key's `data`
+ *   (cap 50). The owner resets it when switching keys and pushes each
+ *   confirmed edit; undo/redo returns the state to apply.
+ * - Module-level clipboard: survives key, page or profile changes,
+ *   so pasting works across pages and profiles. The clone
+ *   regenerates action/rule/look `id`s so as not to collide with the
+ *   source key (Swapy uses them as keys).
  */
 
 export interface ClipboardEntry {
@@ -35,7 +35,7 @@ function freshIds(list: unknown): unknown {
   })
 }
 
-/** Clon profundo del `data` con ids de acciones/reglas/looks regenerados. */
+/** Deep clone of `data` with regenerated action/rule/look ids. */
 export function cloneButtonData(data: any): any {
   const out = clone(data ?? {})
   if (Array.isArray(out.actions)) out.actions = freshIds(out.actions)
@@ -86,7 +86,7 @@ export class ButtonHistory {
   }
 }
 
-// ---- Portapapeles (módulo: cruza teclas, páginas y perfiles) ----
+// ---- Clipboard (module: crosses keys, pages and profiles) ----
 
 let clipboard: ClipboardEntry | null = null
 
@@ -102,7 +102,7 @@ export function peekClipboard(): ClipboardEntry | null {
   return clipboard ? { ...clipboard, data: clone(clipboard.data) } : null
 }
 
-/** Saca una copia lista para pegar (con ids frescos en cada pegado). */
+/** Takes a copy ready to paste (fresh ids on each paste). */
 export function takeClipboardCopy(): any | null {
   if (!clipboard) return null
   return cloneButtonData(clipboard.data)

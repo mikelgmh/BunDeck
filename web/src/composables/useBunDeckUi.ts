@@ -13,7 +13,7 @@ interface BdToast {
 }
 
 const LS_KEY = 'bundeck:ui'
-/** Clave de ajustes en el daemon: fuente compartida host ↔ remotos. */
+/** Settings key on the daemon: shared source host <-> remotes. */
 export const UI_APPEARANCE_KEY = 'ui.appearance'
 
 function loadPrefs() {
@@ -24,7 +24,7 @@ function loadPrefs() {
   }
 }
 
-// Estado singleton (una sola app)
+// Singleton state (a single app)
 const prefs = loadPrefs()
 const wideEnough = typeof window !== 'undefined' && typeof window.innerWidth === 'number'
   ? window.innerWidth >= 1360
@@ -35,16 +35,16 @@ export const bdKeySize = ref<number>(prefs.keySize ?? 76)
 export const bdRadius = ref<number>(prefs.radius ?? 16)
 export const bdBrightness = ref<number>(prefs.brightness ?? 80)
 export const bdAnimations = ref<boolean>(prefs.animations ?? true)
-/** Sonido de clic al pulsar (Web Audio, sin assets). Defecto: apagado. */
+/** Click sound on press (Web Audio, no assets). Default: off. */
 export const bdClickSound = ref<boolean>(prefs.clickSound ?? false)
-/** Vibración al pulsar (navigator.vibrate, sobre todo móvil). Defecto: encendido. */
+/** Vibration on press (navigator.vibrate, mobile above all). Default: on. */
 export const bdHaptic = ref<boolean>(prefs.haptic ?? true)
-/** Tiempo de hold para la pulsación larga (ms). Antes 600 fijo en StageBoard. */
+/** Hold time for the long press (ms). Before, a fixed 600 in StageBoard. */
 export const bdLongPressMs = ref<number>(
   Number.isFinite(+prefs.longPressMs) ? Math.min(1200, Math.max(200, Math.round(+prefs.longPressMs))) : 500,
 )
-// En pantallas estrechas (<1360px) la biblioteca arranca plegada para que el grid respire.
-// OJO: los paneles son layout local de cada pantalla y NO se sincronizan.
+// On narrow screens (<1360px) the library starts collapsed so the grid can breathe.
+// NOTE: panels are per-screen local layout and are NOT synced.
 export const bdShowLeft = ref<boolean>(prefs.showLeft ?? wideEnough)
 export const bdShowRight = ref<boolean>(prefs.showRight ?? true)
 
@@ -54,20 +54,20 @@ const prefersLight =
     : null
 const systemLight = ref(prefersLight?.matches ?? false)
 /**
- * `systemLight` del HOST (llega por el servidor). Cuando la paleta es `auto`,
- * los remotos resuelven con este valor en vez del suyo propio: si el `auto`
- * del host cayó en oscuro, el iPad se queda en oscuro aunque su sistema esté
- * en claro. El host siempre usa su propio matchMedia.
+ * HOST `systemLight` (arrives via the server). When the palette is `auto`,
+ * remotes resolve with this value instead of their own: if the host's `auto`
+ * landed dark, the iPad stays dark even if its system is
+ * light. The host always uses its own matchMedia.
  */
 const hostSystemLight = ref<boolean | null>(
   typeof prefs.hostSystemLight === 'boolean' ? prefs.hostSystemLight : null
 )
-/** Marca de la última apariencia aplicada/enviada (evita ecos y pisados). */
+/** Stamp of the last applied/sent appearance (avoids echoes and clobbering). */
 let lastSyncAt = Number.isFinite(+prefs.updatedAt) ? +prefs.updatedAt : 0
-/** Mientras se aplica un cambio remoto no se re-emite al servidor. */
+/** While applying a remote change, do not re-emit to the server. */
 let applyingRemote = false
 
-/** ¿Somos el host? localhost (o sin ventana = SSR/tests → se trata como host local). */
+/** Are we the host? localhost (or no window = SSR/tests -> treated as local host). */
 export function isHostClient(): boolean {
   try {
     if (typeof window === 'undefined') return true
@@ -81,14 +81,14 @@ export function isHostClient(): boolean {
 
 prefersLight?.addEventListener('change', (e) => {
   systemLight.value = e.matches
-  // El host difunde también los cambios del SO: con `auto` el remoto debe
-  // seguir al host sin que nadie toque los ajustes.
+  // The host also broadcasts OS changes: with `auto` the remote must
+  // follow the host with nobody touching the settings.
   if (isHostClient()) schedulePush()
 })
 
 /**
- * Paleta resuelta: 'auto' → papel/grafito según el sistema.
- * En remotos con `auto`, manda el sistema del HOST (si se conoce).
+ * Resolved palette: 'auto' -> paper/graphite per the system.
+ * On remotes with `auto`, the HOST system rules (if known).
  */
 export const bdResolvedPalette = computed(() => {
   if (bdPalette.value !== 'auto') return bdPalette.value
@@ -124,7 +124,7 @@ function persist() {
   schedulePush()
 }
 
-/** Foto sincronizable (sin paneles: layout local de cada pantalla). */
+/** Syncable snapshot (no panels: per-screen local layout). */
 function snapshot(now: number) {
   return {
     palette: bdPalette.value,
@@ -136,8 +136,8 @@ function snapshot(now: number) {
     clickSound: bdClickSound.value,
     haptic: bdHaptic.value,
     longPressMs: bdLongPressMs.value,
-    // El sistema que manda con `auto` es el del HOST. Los remotos nunca
-    // pisan este campo con el suyo propio: lo preservan.
+    // The system ruling with `auto` is the HOST's. Remotes never
+    // clobber this field with their own: they preserve it.
     systemLight: isHostClient() ? systemLight.value : hostSystemLight.value,
     updatedAt: now,
     updatedBy: getOrCreateDeviceId(),
@@ -166,7 +166,7 @@ async function appearanceApiBase(): Promise<string> {
           if (Number.isFinite(+cfg?.apiPort)) cachedApiPort = +cfg.apiPort
         }
       } catch {
-        /* puerto por defecto */
+        /* default port */
       }
       return `${protocol}//${hostname}:${cachedApiPort ?? 3001}/api/v1`
     } catch {
@@ -184,14 +184,14 @@ function appearanceHeaders(): Record<string, string> {
       if (sess) h['Authorization'] = `Bearer ${sess}`
     }
   } catch {
-    /* sin sesión LAN */
+    /* no LAN session */
   }
   return h
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Emite la apariencia al daemon (debounced, best-effort). */
+/** Emits the appearance to the daemon (debounced, best-effort). */
 function schedulePush() {
   if (applyingRemote) return
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return
@@ -206,8 +206,8 @@ async function pushAppearance(): Promise<void> {
   if (applyingRemote) return
   try {
     const now = Date.now()
-    // Solo el host refresca `systemLight` con su matchMedia; el remoto
-    // preserva el que ya conoce para no pisar al host con su propio SO.
+    // Only the host refreshes `systemLight` with its matchMedia; the remote
+    // preserves the one it already knows so as not to clobber the host with its own OS.
     if (isHostClient()) hostSystemLight.value = systemLight.value
     const body = snapshot(now)
     lastSyncAt = now
@@ -220,7 +220,7 @@ async function pushAppearance(): Promise<void> {
       signal: AbortSignal.timeout(10000),
     }).catch(() => null)
   } catch {
-    /* best-effort: el tema local sigue funcionando */
+    /* best-effort: the local theme keeps working */
   }
 }
 
@@ -267,8 +267,8 @@ const num = (v: unknown, min: number, max: number, fb: number): number => {
 }
 
 /**
- * Aplica una apariencia llegada del servidor (boot o broadcast WS).
- * Solo avanza (updatedAt mayor): nunca pisa un cambio local más reciente.
+ * Applies an appearance arriving from the server (boot or WS broadcast).
+ * Forward-only (greater updatedAt): never clobbers a more recent local change.
  */
 export function applyRemoteAppearance(raw: unknown): boolean {
   const body = parseAppearance(raw)
@@ -301,16 +301,16 @@ let refreshInFlight: Promise<void> | null = null
 let lastRefreshAt = 0
 const RESYNC_MIN_INTERVAL_MS = 2000
 
-/** Solo tests: reinicia el throttle/dedupe del re-sync de apariencia. */
+/** Tests only: resets the appearance re-sync throttle/dedupe. */
 export function __resetAppearanceResyncForTests(): void {
   refreshInFlight = null
   lastRefreshAt = 0
 }
 
 /**
- * Sincronización inicial con el daemon: si el servidor ya tiene apariencia
- * (la del host), se adopta; si no, se publica la local para sembrar.
- * Llamar una vez al arrancar la app (BunDeckApp onMounted).
+ * Initial sync with the daemon: if the server already has an appearance
+ * (the host's), adopt it; otherwise publish the local one to seed.
+ * Call once at app start (BunDeckApp onMounted).
  */
 export async function initAppearanceSync(): Promise<void> {
   if (syncStarted) return
@@ -326,10 +326,10 @@ export async function initAppearanceSync(): Promise<void> {
     lastRefreshAt = Date.now()
     const applied = applyRemoteAppearance(data?.value)
     if (!applied && (data?.value == null || data?.value === '')) {
-      // Servidor virgen: sembrar con lo local (normalmente el host).
+      // Virgin server: seed with the local one (normally the host).
       if (isHostClient()) hostSystemLight.value = systemLight.value
       const now = Date.now()
-      // No pisar un updatedAt local más nuevo con el arranque.
+      // Do not clobber a newer local updatedAt with the boot value.
       if (now > lastSyncAt) {
         lastSyncAt = now
         persistLocal()
@@ -343,16 +343,16 @@ export async function initAppearanceSync(): Promise<void> {
       }
     }
   } catch {
-    /* sin daemon: tema local */
+    /* no daemon: local theme */
   }
 }
 
 /**
- * Relee el snapshot `ui.appearance` del daemon y lo aplica si es más nuevo.
- * Pensado para reconexión WS y vuelta de foco/visibilidad: los broadcasts
- * `settings.changed` perdidos durante el corte no se repiten, así que sin
- * este re-sync el tema se queda obsoleto hasta recargar la página.
- * Solo LEE (nunca emite): no puede formar bucles con schedulePush.
+ * Re-reads the daemon `ui.appearance` snapshot and applies it if newer.
+ * Meant for WS reconnection and focus/visibility returns: lost
+ * `settings.changed` broadcasts during the outage are not repeated, so without
+ * this re-sync the theme stays stale until the page reloads.
+ * Read-only (never emits): cannot loop with schedulePush.
  */
 export async function refreshAppearanceFromServer(): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return
@@ -367,9 +367,9 @@ export async function refreshAppearanceFromServer(): Promise<void> {
     return
   }
   lastRefreshAt = now
-  // Un push local encolado lleva la foto anterior al corte: tras reconectar
-  // el servidor manda y ese push obsoleto debe descartarse para no pisar
-  // el tema del host con un updatedAt más nuevo pero contenido viejo.
+  // A queued local push carries the pre-outage snapshot: after reconnecting
+  // the server rules and that stale push must be discarded so as not to clobber
+  // the host theme with a newer updatedAt but old content.
   if (pushTimer) {
     clearTimeout(pushTimer)
     pushTimer = null
@@ -385,7 +385,7 @@ export async function refreshAppearanceFromServer(): Promise<void> {
       const data = await res.json().catch(() => null)
       applyRemoteAppearance(data?.value)
     } catch {
-      /* best-effort: el tema local sigue funcionando */
+      /* best-effort: the local theme keeps working */
     }
   })()
   try {
@@ -434,13 +434,13 @@ export function bdSetLongPressMs(v: number) {
 export function bdSetPanels(l: boolean, r: boolean) {
   bdShowLeft.value = l
   bdShowRight.value = r
-  // Layout local de cada pantalla: NO se sincroniza ni debe empujar la
-  // apariencia al servidor (ese push con foto vieja pisaba el tema del host
-  // tras una reconexión). Solo persiste en localStorage.
+  // Per-screen local layout: NOT synced and must not push the
+  // appearance to the server (that push with an old snapshot clobbered the host theme
+  // after a reconnection). Only persisted in localStorage.
   persistLocal()
 }
 
-// Toast con Deshacer opcional
+// Toast with optional Undo
 const toastId = ref(0)
 export const bdToast = ref<BdToast | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | null = null

@@ -1,21 +1,21 @@
 /**
- * useLanBind — opt-in persistente de red local (anti-firewall).
+ * useLanBind - persistent local-network opt-in (anti-firewall).
  *
- * El daemon bindea loopback por defecto para no disparar el firewall de
- * Windows. Solo escucha en 0.0.0.0 cuando:
- *  - este setting `network.lan_enabled` es '1'/'true' (Ajustes → Acceso remoto), o
- *  - el env BUNDECK_BIND_LAN=1 / BUNDECK_BIND=0.0.0.0 (dev.sh / override).
+ * The daemon binds loopback by default so as not to trigger the Windows
+ * firewall. It only listens on 0.0.0.0 when:
+ *  - this `network.lan_enabled` setting is '1'/'true' (Settings -> Remote access), or
+ *  - the BUNDECK_BIND_LAN=1 / BUNDECK_BIND=0.0.0.0 env (dev.sh / override).
  *
- * Cambiarlo requiere reiniciar el daemon (el bind se decide al arrancar).
- * El shim estable `{app}\bundeck-daemon.exe` hace que la regla del firewall
- * sobreviva a los updates: se crea una vez (perfil privado) y listo.
+ * Changing it requires restarting the daemon (the bind is decided at startup).
+ * The stable `{app}\bundeck-daemon.exe` shim makes the firewall rule
+ * survive updates: created once (private profile) and done.
  */
 
 import { ref, type Ref } from 'vue'
 
 export const LAN_ENABLED_KEY = 'network.lan_enabled'
 
-/** Normaliza lo que devuelva el daemon a booleano (apagado por defecto). */
+/** Normalizes whatever the daemon returns to boolean (off by default). */
 export function parseLanEnabledSetting(raw: unknown): boolean {
   if (typeof raw === 'boolean') return raw
   if (typeof raw === 'number') return raw !== 0
@@ -26,7 +26,7 @@ export function parseLanEnabledSetting(raw: unknown): boolean {
   return false
 }
 
-/** Serialización canónica para el POST (siempre string '1'/'0'). */
+/** Canonical serialization for the POST (always the string '1'/'0'). */
 export function formatLanEnabledSetting(enabled: boolean): string {
   return enabled ? '1' : '0'
 }

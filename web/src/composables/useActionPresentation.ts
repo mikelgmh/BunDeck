@@ -1,19 +1,19 @@
 /**
- * Presentación que una acción aporta a la tecla.
+ * Presentation an action brings to the key.
  *
- * - `plain`: acción de ejecución. Hace algo al pulsar, no cambia lo que se ve.
- * - `data`: dato dinámico (`dynamic: true` en el manifest). Su valor se
- *   muestra DENTRO de la tecla estándar (icono/texto/imagen se conservan).
- *   Pueden coexistir varias; gana la primera (igual que el polling actual).
- * - `control`: control interactivo (`surface: 'control'` + `component`
- *   conocido). POSEE la superficie: reemplaza el contenido de la tecla por un
- *   componente propio. Solo cabe un control por tecla.
+ * - `plain`: run action. Does something on press, changes nothing visible.
+ * - `data`: dynamic datum (`dynamic: true` in the manifest). Its value is
+ *   shown INSIDE the standard key (icon/text/image are kept).
+ *   Several may coexist; the first wins (same as current polling).
+ * - `control`: interactive control (`surface: 'control'` + known
+ *   `component`). OWNS the surface: replaces the key's content with an
+ *   own component. Only one control per key fits.
  *
- * El render solo usa la lista cerrada CONTROL_ACTION_COMPONENTS (tipo de
- * acción → componente). El daemon nunca envía HTML/JS a renderizar.
+ * The render only uses the closed CONTROL_ACTION_COMPONENTS list (action
+ * type -> component). The daemon never sends HTML/JS to render.
  */
 
-/** Componentes visuales que la UI sabe renderizar para un control. */
+/** Visual components the UI knows how to render for a control. */
 export const CONTROL_COMPONENTS = [
   'volume-range',
   'audio-control',
@@ -34,10 +34,10 @@ export const CONTROL_COMPONENTS = [
 export type ControlComponent = (typeof CONTROL_COMPONENTS)[number]
 
 /**
- * ¿Coincide una acción con la búsqueda del usuario? Biblioteca y paleta usan
- * el MISMO criterio (nombre + tipo + grupo): antes la biblioteca miraba
- * nombre+tipo y la paleta nombre+grupo, así que `toast` daba 0 en paleta y
- * `home assistant` 0 en biblioteca aunque la acción existía.
+ * Does an action match the user's search? Library and palette use
+ * the SAME criterion (name + type + group): before, the library looked at
+ * name+type and the palette at name+group, so `toast` gave 0 in the palette and
+ * `home assistant` 0 in the library even though the action existed.
  */
 export function matchesActionQuery(
   action: { name?: unknown; type?: unknown; group?: unknown },
@@ -53,8 +53,8 @@ export function matchesActionQuery(
 }
 
 /**
- * Qué tipo de acción renderiza cada componente de control.
- * Fuente de verdad del render y de las reglas de compatibilidad.
+ * Which action type each control component renders.
+ * Source of truth for rendering and compatibility rules.
  */
 export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
   'audio-mixer.volume-control': 'volume-range',
@@ -165,7 +165,7 @@ export const CONTROL_ACTION_COMPONENTS: Record<string, ControlComponent> = {
 
 export type SurfaceKind = 'plain' | 'data' | 'control'
 
-/** Busca la definición (adata) de un tipo de acción en la lista de plugins. */
+/** Looks up the definition (adata) of an action type in the plugin list. */
 export function findActionAdata(plugins: any[] | undefined, type: string): any | null {
   if (!type || typeof type !== 'string') return null
   for (const entry of plugins ?? []) {
@@ -174,7 +174,7 @@ export function findActionAdata(plugins: any[] | undefined, type: string): any |
       if (`${pid}.${aid}` === type) return adata ?? null
     }
   }
-  // Tipo sin prefijo o legacy: coincide por sufijo.
+  // Type with no prefix or legacy: matches by suffix.
   for (const entry of plugins ?? []) {
     const [, pdata] = entry as [string, any]
     for (const [aid, adata] of pdata?.actions ?? []) {
@@ -184,7 +184,7 @@ export function findActionAdata(plugins: any[] | undefined, type: string): any |
   return null
 }
 
-/** Clase de presentación de una acción a partir de su adata de manifest. */
+/** Presentation class of an action from its manifest adata. */
 export function actionSurfaceKind(adata: any): SurfaceKind {
   if (!adata || typeof adata !== 'object') return 'plain'
   if (adata.surface === 'control' && typeof adata.component === 'string' &&
@@ -195,26 +195,26 @@ export function actionSurfaceKind(adata: any): SurfaceKind {
   return 'plain'
 }
 
-/** Clase de presentación de un tipo de acción (`pid.aid`). */
+/** Presentation class of an action type (`pid.aid`). */
 export function actionTypeSurfaceKind(plugins: any[] | undefined, type: string): SurfaceKind {
-  // Mapa cerrado primero: vale aunque el manifest aún no haya llegado.
+  // Closed map first: valid even if the manifest has not arrived yet.
   if (typeof type === 'string' && CONTROL_ACTION_COMPONENTS[type]) return 'control'
   return actionSurfaceKind(findActionAdata(plugins, type))
 }
 
-/** ¿Es este objeto de acción guardado un control de superficie? */
+/** Is this saved action object a surface control? */
 export function isControlAction(action: any): boolean {
   if (!action || typeof action.type !== 'string') return false
   return !!CONTROL_ACTION_COMPONENTS[action.type]
 }
 
-/** Primer control de superficie en una lista de acciones (o undefined). */
+/** First surface control in an action list (or undefined). */
 export function findControlAction(actions: any): any | undefined {
   if (!Array.isArray(actions)) return undefined
   return actions.find(isControlAction)
 }
 
-/** Componente que debe renderizar un tipo de acción de control (o null). */
+/** Component that should render a control action type (or null). */
 export function controlComponentOf(type: string): ControlComponent | null {
   return (typeof type === 'string' && CONTROL_ACTION_COMPONENTS[type]) || null
 }

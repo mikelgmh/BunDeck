@@ -1,12 +1,12 @@
 <template>
-  <!-- Cliente móvil de SOLO-USO: sin editor, sin inspector, sin biblioteca.
-       Se abre vía QR (?layout=<id>) y solo ejecuta widgets. -->
+  <!-- USE-ONLY mobile client: no editor, no inspector, no library.
+       Opens via QR (?layout=<id>) and only runs widgets. -->
   <div class="bundeck" data-cy="bd-mobile-use">
     <main class="bd-deck-use">
       <header class="bd-deck-use-head">
         <h1>{{ layout?.name ?? t('bd.deckLayouts') }}</h1>
-        <!-- Cambio de panel: el móvil/tablet al lado del PC salta entre
-             diseños sin pedir otro QR (modo cambio de página táctil). -->
+        <!-- Panel switching: the phone/tablet next to the PC jumps between
+             layouts with no new QR (touch page-switch mode). -->
         <nav
           v-if="layouts.length > 1"
           class="bd-mobile-bar"
@@ -75,7 +75,7 @@ const queryLayoutId = (): string | null => {
   }
 }
 
-/** Panel visible: el del QR, el elegido en el selector o el primero. */
+/** Visible panel: the QR one, the chosen one in the selector, or the first. */
 const layoutId = ref<string | null>(queryLayoutId())
 const layout = computed(() => {
   if (layoutId.value) {
@@ -102,13 +102,13 @@ const step = (dir: 1 | -1) => {
 }
 
 const onPress = async (widget: DeckWidget) => {
-  // Solo-uso: los widgets action ejecutan contra el daemon vía API/WS si hay
-  // posición enlazada; el resto (slider/clock/timer) es local.
+  // Use-only: action widgets run against the daemon via API/WS if there is
+  // a linked position; the rest (slider/clock/timer) is local.
   if (widget.kind !== 'action') return
   const pos = widget.buttonPosition
   if (pos === null || pos === undefined) return
-  // Bloqueo por widget: la re-pulsación se ignora hasta completar el POST
-  // (el daemon ejecuta el flujo entero antes de responder).
+  // Per-widget lock: re-pressing is ignored until the POST completes
+  // (the daemon runs the whole flow before replying).
   if (busyIds.value.includes(widget.id)) return
   busyIds.value.push(widget.id)
   pressFeedback('click')

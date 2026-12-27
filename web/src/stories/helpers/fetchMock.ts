@@ -1,7 +1,7 @@
 /**
- * Mock de `window.fetch` para stories: ningún componente necesita backend real.
- * Instálalo en el `setup()` del wrapper de la story (antes del `onMounted`
- * de los hijos) y restáuralo en `onUnmounted`.
+ * `window.fetch` mock for stories: no component needs a real backend.
+ * Install it in the story wrapper's `setup()` (before the children's
+ * `onMounted`) and restore it in `onUnmounted`.
  */
 export type FetchHandler = (
   url: string,
@@ -29,7 +29,7 @@ export function installFetchMock(handler: FetchHandler): () => void {
   }
 }
 
-/** Respuesta por defecto para `POST /api/v1/actions/execute` (widgets). */
+/** Default reply for `POST /api/v1/actions/execute` (widgets). */
 export function actionResult(result: unknown = {}) {
   return { success: true, result }
 }

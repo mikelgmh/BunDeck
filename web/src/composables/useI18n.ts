@@ -3,7 +3,7 @@ import { createI18n } from 'vue-i18n'
 import en from '../i18n/locales/en.json'
 import es from '../i18n/locales/es.json'
 
-/** Locales soportados por la web. Inglés por defecto y como fallback. */
+/** Locales supported by the web. English by default and as fallback. */
 export const SUPPORTED_LOCALES = ['en', 'es'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
 export const DEFAULT_LOCALE: SupportedLocale = 'en'
@@ -12,7 +12,7 @@ export const FALLBACK_LOCALE = 'en'
 const STORAGE_KEY = 'locale'
 const SETTING_KEY = 'ui.language'
 
-/** Normaliza un tag BCP-47 («es-ES» → «es») si está soportado. */
+/** Normalizes a BCP-47 tag («es-ES» -> «es») if supported. */
 export function normalizeLocale(raw: unknown): SupportedLocale | null {
   if (typeof raw !== 'string') return null
   const base = raw.split('-')[0]?.trim().toLowerCase()
@@ -21,7 +21,7 @@ export function normalizeLocale(raw: unknown): SupportedLocale | null {
     : null
 }
 
-/** Idioma del PC: primer candidato de navigator.languages (o language). */
+/** PC language: first navigator.languages candidate (or language). */
 export function detectLocale(): SupportedLocale {
   if (typeof navigator !== 'undefined') {
     const langs = Array.isArray(navigator.languages) && navigator.languages.length
@@ -35,7 +35,7 @@ export function detectLocale(): SupportedLocale {
   return DEFAULT_LOCALE
 }
 
-/** Idioma guardado en este navegador (localStorage). */
+/** Language saved in this browser (localStorage). */
 export function savedLocale(): SupportedLocale | null {
   if (typeof window !== 'undefined') {
     try {
@@ -53,7 +53,7 @@ function applyHtmlLang(locale: string) {
   }
 }
 
-// Singleton: una sola instancia de vue-i18n en toda la app.
+// Singleton: a single vue-i18n instance in the whole app.
 let i18nInstance: ReturnType<typeof createI18n> | null = null
 
 export function getI18n() {
@@ -62,8 +62,8 @@ export function getI18n() {
 
 function getI18nInstance() {
   if (!i18nInstance) {
-    // Prioridad inicial (síncrona, antes del primer render):
-    // guardado > detectado-soportado > inglés.
+    // Initial priority (synchronous, before the first render):
+    // saved > detected-supported > English.
     const initial = savedLocale() ?? detectLocale()
     i18nInstance = createI18n({
       legacy: false,
@@ -79,7 +79,7 @@ function getI18nInstance() {
   return i18nInstance
 }
 
-/** Persiste en el daemon (best-effort): POST /api/v1/settings { key: ui.language }. */
+/** Persists on the daemon (best-effort): POST /api/v1/settings { key: ui.language }. */
 function persistLocaleToDaemon(locale: SupportedLocale, apiBase?: string) {
   if (typeof window === 'undefined' || !apiBase) return
   try {
@@ -89,7 +89,7 @@ function persistLocaleToDaemon(locale: SupportedLocale, apiBase?: string) {
       body: JSON.stringify({ key: SETTING_KEY, value: locale })
     }).catch(() => {})
   } catch {
-    /* sin daemon: el estado local sigue mandando */
+    /* no daemon: local state keeps ruling */
   }
 }
 
@@ -105,25 +105,25 @@ export function useI18nStore() {
     if (!normalized) return
     locale.value = normalized
     applyHtmlLang(normalized)
-    // Guarda en localStorage Y en el daemon (para otros dispositivos).
+    // Saves in localStorage AND on the daemon (for other devices).
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(STORAGE_KEY, normalized)
       } catch {
-        /* almacenamiento no disponible */
+        /* storage unavailable */
       }
     }
     persistLocaleToDaemon(normalized, apiBase)
   }
 
   const loadSavedLocale = () => {
-    // Síncrono, antes del primer render: guardado > detectado > inglés.
+    // Synchronous, before the first render: saved > detected > English.
     const initial = savedLocale() ?? detectLocale()
     locale.value = initial
     applyHtmlLang(initial)
   }
 
-  /** Completa la prioridad con el valor guardado en el daemon (async). */
+  /** Completes the priority with the daemon-saved value (async). */
   const syncLocaleFromDaemon = async (apiBase?: string) => {
     if (typeof window !== 'undefined' && savedLocale()) return
     if (!apiBase) return
@@ -138,12 +138,12 @@ export function useI18nStore() {
           try {
             localStorage.setItem(STORAGE_KEY, normalized)
           } catch {
-            /* almacenamiento no disponible */
+            /* storage unavailable */
           }
         }
       }
     } catch {
-      /* sin daemon: se mantiene el idioma detectado */
+      /* no daemon: keep the detected language */
     }
   }
 

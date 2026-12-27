@@ -1,12 +1,12 @@
 import { computed, ref } from 'vue'
 
 /**
- * Checklist de incorporación (1. crea perfil, 2. añade botón, 3. prueba
- * desde el móvil, 4. instala plugin). Vive en el último paso del
- * WelcomeDialog y persiste en localStorage. Las marcas son manuales a
- * propósito: el diálogo no tiene acceso al estado de perfiles/botones y
- * una auto-detección acoplada rompería su aislamiento (pregunta abierta:
- * hidratar desde el estado real cuando el diálogo reciba props).
+ * Onboarding checklist (1. create profile, 2. add button, 3. test
+ * from the phone, 4. install plugin). Lives in the last
+ * WelcomeDialog step and persists in localStorage. Ticks are manual on
+ * purpose: the dialog has no access to profile/button state and
+ * coupled auto-detection would break its isolation (open question:
+ * hydrate from real state when the dialog receives props).
  */
 
 export type OnboardingId = 'profile' | 'button' | 'mobile' | 'plugin'
@@ -22,7 +22,7 @@ function load(): Record<OnboardingId, boolean> {
     if (!raw) return base
     const data = JSON.parse(raw) as Partial<Record<OnboardingId, boolean>>
     for (const id of ONBOARDING_IDS) base[id] = data[id] === true
-  } catch { /* sin storage: todo pendiente */ }
+  } catch { /* no storage: everything pending */ }
   return base
 }
 
@@ -31,7 +31,7 @@ const done = ref<Record<OnboardingId, boolean>>(load())
 function persist() {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(done.value))
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
 }
 
 export function useOnboardingChecklist() {

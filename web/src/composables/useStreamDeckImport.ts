@@ -1,11 +1,11 @@
 /**
- * Importar perfiles Stream Deck (Elgato) como perfiles nuevos de BunDeck.
+ * Import Stream Deck (Elgato) profiles as new BunDeck profiles.
  *
- * El daemon expone:
- * - GET  /api/v1/streamdeck/detect → { profiles: [{ uuid, name, deviceType, source, path, updatedAt }] }
- * - POST /api/v1/streamdeck/validate { uuid } → plan (dry-run, sin escribir)
- * - POST /api/v1/streamdeck/import { uuid?, dryRun? } o multipart `file`
- *   (.streamDeckProfile) → importa creando «{Nombre} (importado)»
+ * The daemon exposes:
+ * - GET  /api/v1/streamdeck/detect -> { profiles: [{ uuid, name, deviceType, source, path, updatedAt }] }
+ * - POST /api/v1/streamdeck/validate { uuid } -> plan (dry-run, no writes)
+ * - POST /api/v1/streamdeck/import { uuid?, dryRun? } or multipart `file`
+ *   (.streamDeckProfile) -> imports creating «{Nombre} (importado)»
  */
 
 export interface DetectedSDProfile {
@@ -38,7 +38,7 @@ export function isStreamDeckProfileFile(name: string): boolean {
   return /\.(streamdeckprofile|zip)$/i.test(name ?? '')
 }
 
-/** Ficheros .streamDeckProfile de un drop (ignora el resto). Testeable sin DOM. */
+/** .streamDeckProfile files of a drop (ignores the rest). Testable with no DOM. */
 export function extractProfileFiles(files: ArrayLike<File> | File[] | null | undefined): File[] {
   const out: File[] = []
   try {
@@ -50,7 +50,7 @@ export function extractProfileFiles(files: ArrayLike<File> | File[] | null | und
   return out
 }
 
-/** ¿El drag trae ficheros? (los drops de acciones usan application/json). */
+/** Does the drag carry files? (action drops use application/json). */
 export function hasFileDrag(e: { dataTransfer?: { types?: ArrayLike<string> } | null } | null): boolean {
   try {
     return Array.from(e?.dataTransfer?.types ?? []).includes('Files')
@@ -59,7 +59,7 @@ export function hasFileDrag(e: { dataTransfer?: { types?: ArrayLike<string> } | 
   }
 }
 
-/** Resumen legible del plan para la UI (nativo / bridge / pendientes). */
+/** Readable plan summary for the UI (native / bridge / pending). */
 export function summarizeImportPlan(result: Pick<SDImportResult, 'counts' | 'warnings'>): {
   total: number
   native: number

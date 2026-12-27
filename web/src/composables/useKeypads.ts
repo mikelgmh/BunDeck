@@ -1,28 +1,28 @@
 /**
- * useKeypads — Teclados/numpads externos ("Stream Deck sin pantallas").
+ * useKeypads - External keyboards/numpads ("screenless Stream Deck").
  *
- * Contrato congelado con el daemon (si algo no existe aún en dev, el
- * componente lo tolera y deja TODOs claros):
- * - GET /api/v1/input/keyboards → {keyboards:[{id,vid,pid,serial,name,path,transport,usages,parentName,mi,hasMouseSibling}], helper:{alive,version,caps}, permissions:{area:status}}
- * - POST /api/v1/input/learn/start {deviceId} → {ok, sessionId}
+ * Frozen contract with the daemon (if something does not exist yet in dev, the
+ * component tolerates it and leaves clear TODOs):
+ * - GET /api/v1/input/keyboards -> {keyboards:[{id,vid,pid,serial,name,path,transport,usages,parentName,mi,hasMouseSibling}], helper:{alive,version,caps}, permissions:{area:status}}
+ * - POST /api/v1/input/learn/start {deviceId} -> {ok, sessionId}
  * - POST /api/v1/input/learn/stop
- * - POST /api/v1/input/detect/start → {ok, sessionId} (paso 1 del wizard:
- *   monitor-grabs `swallow=false` inocuos; la selección ocurre en cliente)
+ * - POST /api/v1/input/detect/start -> {ok, sessionId} (wizard step 1:
+ *   harmless `swallow=false` monitor-grabs; selection happens client-side)
  * - POST /api/v1/input/detect/stop
  * - GET /api/v1/input/status
  * - WS: `input.key` {dev,usage,code,down,unassigned?,primary?,vid?,pid?,serial?,path?}, `input.devices` {list},
  *        `input.learn` {session,usage,code,dev}, `input.perm` {...}
- *   (`primary` llega tal cual del helper —siempre `false`, sin auto-marcado—;
- *   ausente en payloads viejos: se trata como no-primario, sin toast).
- *   (`vid/pid/serial/path` los adjunta el daemon desde el aparato: el wizard
- *   reconstruye la identidad aunque su lista esté rancia —los ids del helper
- *   rotan con `#handle:` al reconectar—; ausentes en payloads viejos.)
- * - Dispositivo lógico kind 'keypad' con hw_vid/hw_pid/hw_serial,
+ *   (`primary` arrives as-is from the helper -always `false`, no auto-mark-;
+ *   absent in old payloads: treated as non-primary, no toast).
+ *   (`vid/pid/serial/path` are attached by the daemon from the device: the wizard
+ *   rebuilds identity even if its list is stale -helper ids
+ *   rotate with `#handle:` on reconnect-; absent in old payloads.)
+ * - Logical device kind 'keypad' with hw_vid/hw_pid/hw_serial,
  *   capture_mode ('exclusive'|'shared'|'hotkey'), swallow (bool),
- *   layout_model + layout_map (JSON usage→posición).
+ *   layout_model + layout_map (JSON usage->position).
  *
- * Este fichero solo contiene tipos, constantes y funciones puras (+ wrappers
- * finos de fetch inyectando `req`) para que la lógica sea testeable en jsdom.
+ * This file only holds types, constants and pure functions (+ thin
+ * fetch wrappers injecting `req`) so the logic is testable in jsdom.
  */
 
 export type CaptureMode = 'exclusive' | 'shared' | 'hotkey'
@@ -37,11 +37,11 @@ export interface InputKeyboard {
   path: string | null
   transport: KeypadTransport | string
   usages: number[]
-  /** Friendly del compuesto padre (puede coincidir con `name`). */
+  /** Parent composite friendly name (may match `name`). */
   parentName: string | null
-  /** Nº de interfaz MI_xx (`null` si no aplica). */
+  /** MI_xx interface number (`null` if n/a). */
   mi: number | null
-  /** El mismo VID:PID expone colección de clase ratón. */
+  /** The same VID:PID exposes a mouse-class collection. */
   hasMouseSibling: boolean
 }
 
@@ -67,7 +67,7 @@ export interface KeypadPatch {
   layout_map?: Record<string, number> | null
 }
 
-/** Eventos WS del subsistema de entrada (nombres congelados). */
+/** Input subsystem WS events (frozen names). */
 export const INPUT_WS = {
   KEY: 'input.key',
   DEVICES: 'input.devices',
@@ -75,12 +75,12 @@ export const INPUT_WS = {
   PERM: 'input.perm',
 } as const
 
-/** Geometría por defecto al dar de alta un keypad: 4×5 (clásico). */
+/** Default geometry when creating a keypad: 4x5 (classic). */
 export const DEFAULT_KEYPAD_COLS = 4
 export const DEFAULT_KEYPAD_ROWS = 5
 export const DEFAULT_KEYPAD_MODEL = 'generic-17'
 
-/** Modelos conocidos del daemon (semilla `keypad_models`, migración 12). */
+/** Daemon known models (`keypad_models` seed, migration 12). */
 export const KEYPAD_MODEL_SIZES: Record<string, { cols: number; rows: number }> = {
   'generic-17': { cols: 4, rows: 5 },
   'generic-18': { cols: 3, rows: 6 },
@@ -89,7 +89,7 @@ export const KEYPAD_MODEL_SIZES: Record<string, { cols: number; rows: number }> 
   'fpad-12': { cols: 4, rows: 3 },
 }
 
-/** Modelo conocido para una geometría, o null (el tamaño lo mandan cols/rows). */
+/** Known model for a geometry, or null (size ruled by cols/rows). */
 export function modelForSize(cols: number, rows: number): string | null {
   for (const [id, s] of Object.entries(KEYPAD_MODEL_SIZES)) {
     if (s.cols === cols && s.rows === rows) return id
@@ -97,12 +97,12 @@ export function modelForSize(cols: number, rows: number): string | null {
   return null
 }
 
-/** timeout visible del asistente de grabación (ms). */
+/** Visible timeout of the recording wizard (ms). */
 export const LEARN_TIMEOUT_MS = 30_000
-/** timeout del modo detección (paso 1: escucha inocua hasta pulsar tecla). */
+/** Detection-mode timeout (step 1: harmless listening until a key is pressed). */
 export const DETECT_TIMEOUT_MS = 60_000
 
-/** Presets de geometría del paso 2 (mismo orden que el mockup). */
+/** Step-2 geometry presets (same order as the mockup). */
 export interface LayoutPreset {
   cols: number
   rows: number
@@ -114,7 +114,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   { cols: 6, rows: 3 },
 ]
 
-/** Sanea una geometría a los límites del wizard (1–12 cols, 1–8 filas). */
+/** Sanitizes a geometry to the wizard limits (1-12 cols, 1-8 rows). */
 export function clampLayout(cols: unknown, rows: unknown): { cols: number; rows: number } {
   const clean = (v: unknown, dflt: number, max: number): number => {
     if (v === null || v === undefined || v === '') return dflt
@@ -126,10 +126,10 @@ export function clampLayout(cols: unknown, rows: unknown): { cols: number; rows:
 }
 
 // ---------------------------------------------------------------------------
-// Usages HID (página 0x07): helpers puros
+// HID usages (page 0x07): pure helpers
 // ---------------------------------------------------------------------------
 
-/** "0x04" — forma canónica de las claves de layout_map. */
+/** "0x04" - canonical form of layout_map keys. */
 export function usageKey(u: number): string {
   const n = Math.trunc(Number(u))
   if (!Number.isFinite(n) || n < 0) return '0x00'
@@ -137,12 +137,12 @@ export function usageKey(u: number): string {
 }
 
 /**
- * Acepta "0x04", "0X4", "4" o número; null si no es un usage válido.
+ * Accepts "0x04", "0X4", "4" or a number; null if not a valid usage.
  *
- * El helper envía el usage COMPLETO de 32 bits (`0x07 << 16 | id`, p. ej.
- * `458841` = Numpad1), pero los mapas y el grab usan el id corto (89):
- * aquí se normaliza (`458841` → `89`, `"0x70059"` → `89`). Sin esto el
- * paso 3 ignoraba TODAS las teclas reales en silencio (`null` → return).
+ * The helper sends the FULL 32-bit usage (`0x07 << 16 | id`, e.g.
+ * `458841` = Numpad1), but maps and grab use the short id (89):
+ * normalization happens here (`458841` -> `89`, `"0x70059"` -> `89`). Without this,
+ * step 3 silently ignored ALL real keys (`null` -> return).
  */
 export function parseUsage(v: unknown): number | null {
   let n: number | null = null
@@ -158,7 +158,7 @@ export function parseUsage(v: unknown): number | null {
     return null
   }
   if (n < 0 || n > 0xffffffff) return null
-  // Página Keyboard/Keypad (0x07): quitar la página, quedarse el id.
+  // Keyboard/Keypad page (0x07): drop the page, keep the id.
   if (n > 0xffff) {
     if ((n >>> 16) === 0x07) return n & 0xffff
     return null
@@ -166,7 +166,7 @@ export function parseUsage(v: unknown): number | null {
   return n
 }
 
-/** Normaliza un layout_map crudo (claves a "0x..", valores a enteros). */
+/** Normalizes a raw layout_map (keys to "0x..", values to integers). */
 export function normalizeLayoutMap(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const out: Record<string, number> = {}
@@ -191,7 +191,7 @@ export function usageForPosition(map: Record<string, number>, pos: number): numb
   return null
 }
 
-/** Primera celda sin mapear (0..total-1); null si el mapa está completo. */
+/** First unmapped cell (0..total-1); null if the map is complete. */
 export function nextFreePosition(map: Record<string, number>, total: number): number | null {
   const used = new Set(Object.values(map))
   for (let i = 0; i < total; i++) {
@@ -202,16 +202,16 @@ export function nextFreePosition(map: Record<string, number>, total: number): nu
 
 export interface BindingResult {
   map: Record<string, number>
-  /** La tecla ya estaba enlazada en otra celda: se mueve (re-grab). */
+  /** The key was already linked in another cell: it moves (re-grab). */
   movedFrom: number | null
-  /** La celda ya tenía otra tecla: queda desalojada. */
+  /** The cell already had another key: it ends up evicted. */
   evictedUsage: number | null
 }
 
 /**
- * Enlaza `usage` → `pos` sobre una copia del mapa.
- * - Si el usage ya estaba en otra celda, se mueve (avisa, no duplica).
- * - Si la celda tenía otro usage, ese queda sin asignar (avisa).
+ * Links `usage` -> `pos` over a copy of the map.
+ * - If the usage was already in another cell, it moves (warns, no duplicate).
+ * - If the cell had another usage, that one becomes unassigned (warns).
  */
 export function applyBinding(
   map: Record<string, number>,
@@ -233,7 +233,7 @@ export function applyBinding(
   return { map: next, movedFrom, evictedUsage }
 }
 
-/** Quita el binding de una celda (si lo hay). Devuelve copia + usage liberado. */
+/** Removes a cell's binding (if any). Returns copy + freed usage. */
 export function clearPosition(
   map: Record<string, number>,
   pos: number,
@@ -250,10 +250,10 @@ export function clearPosition(
 }
 
 // ---------------------------------------------------------------------------
-// Plantilla genérica 17 teclas (numpad clásico)
+// Generic 17-key template (classic numpad)
 // ---------------------------------------------------------------------------
 
-/** Usages HID del numpad clásico, en orden de celda 0..16. */
+/** HID usages of the classic numpad, in cell order 0..16. */
 export const GENERIC_17_USAGES: number[] = [
   0x53, // Num Lock
   0x54, // /
@@ -274,7 +274,7 @@ export const GENERIC_17_USAGES: number[] = [
   0x63, // .
 ]
 
-/** Mapa usage→posición prefabricado para la plantilla de 17. */
+/** Prebuilt usage->position map for the 17 template. */
 export function defaultLayoutMap17(): Record<string, number> {
   const out: Record<string, number> = {}
   GENERIC_17_USAGES.forEach((u, i) => {
@@ -283,7 +283,7 @@ export function defaultLayoutMap17(): Record<string, number> {
   return out
 }
 
-/** Etiquetas legibles para usages conocidos (independientes del idioma). */
+/** Readable labels for known usages (language-independent). */
 const KNOWN_USAGE_NAMES: Record<number, string> = {
   0x28: 'Enter',
   0x29: 'Esc',
@@ -323,7 +323,7 @@ export interface UsageInfo {
   name: string | null
 }
 
-/** Describe un usage para la UI (los desconocidos muestran "Uso 0x.."). */
+/** Describes a usage for the UI (unknown ones show "Usage 0x.."). */
 export function describeUsage(usage: number): UsageInfo {
   const code = usageKey(usage)
   const name = KNOWN_USAGE_NAMES[usage] ?? null
@@ -331,7 +331,7 @@ export function describeUsage(usage: number): UsageInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Presentación / permisos
+// Presentation / permissions
 // ---------------------------------------------------------------------------
 
 export function formatVidPid(vid: unknown, pid: unknown): string | null {
@@ -360,7 +360,7 @@ export function transportKey(t: unknown): string {
   return 'unknown'
 }
 
-/** Tono del pill de permiso: 'ok' | 'warn' | 'err'. */
+/** Permission-pill tone: 'ok' | 'warn' | 'err'. */
 export function permTone(status: unknown): 'ok' | 'warn' | 'err' {
   const s = String(status ?? '').toLowerCase()
   if (s === 'granted' || s === 'ok' || s === 'allowed') return 'ok'
@@ -368,31 +368,31 @@ export function permTone(status: unknown): 'ok' | 'warn' | 'err' {
   return 'warn'
 }
 
-/** ¿Hay algún permiso pendiente de arreglo? */
+/** Is any permission pending a fix? */
 export function hasPermIssue(permissions: Record<string, unknown> | null | undefined): boolean {
   if (!permissions) return false
   return Object.values(permissions).some((s) => permTone(s) !== 'ok')
 }
 
 // ---------------------------------------------------------------------------
-// Agrupado de interfaces HID (un teclado físico = varias interfaces)
+// HID interface grouping (one physical keyboard = several interfaces)
 // ---------------------------------------------------------------------------
 
-/** Un teclado físico con todas sus interfaces HID detectadas. */
+/** A physical keyboard with all its detected HID interfaces. */
 export interface KeyboardGroup {
-  /** Clave de agrupado (vid+pid+serial+nombre+transporte normalizados). */
+  /** Grouping key (normalized vid+pid+serial+name+transport). */
   key: string
-  /** Todas las interfaces del grupo (para adoptar/grabar en cualquiera). */
+  /** All group interfaces (to adopt/record on any of them). */
   members: InputKeyboard[]
-  /** Representante para mostrar y adoptar (primera interfaz). */
+  /** Representative for showing and adopting (first interface). */
   rep: InputKeyboard
-  /** Nº de interfaces del grupo. */
+  /** Number of group interfaces. */
   count: number
 }
 
 const normGroupPart = (v: unknown): string => String(v ?? '').trim().toLowerCase()
 
-/** Clave de agrupado: mismo aparato aunque exponga MI_00/MI_01/…. */
+/** Grouping key: same device even exposing MI_00/MI_01/.... */
 export function groupKeyOf(kb: InputKeyboard): string {
   return [
     normGroupPart(kb.vid),
@@ -404,20 +404,20 @@ export function groupKeyOf(kb: InputKeyboard): string {
 }
 
 /**
- * Agrupa interfaces HID por dispositivo físico (mismo VID:PID + serie +
- * nombre + transporte). La adopción/grabado/learn siguen funcionando sobre
- * TODAS las interfaces del grupo: el wizard recibe la lista plana para
- * atribuir `input.key` venga de donde venga, y el daemon matchea por
- * vid/pid; aquí solo se fusiona lo visual.
+ * Groups HID interfaces by physical device (same VID:PID + serial +
+ * name + transport). Adoption/recording/learn keep working over
+ * ALL group interfaces: the wizard gets the flat list to
+ * attribute `input.key` from wherever it comes, and the daemon matches by
+ * vid/pid; here only the visual side merges.
  *
- * El representante es la interfaz con la MI más baja (MI_00 = función
- * principal del aparato; los botones macro de un ratón cuelgan de MI_01+).
- * Sin MI en ninguna (daemon viejo), la primera. Así el icono del grupo
- * refleja la interfaz principal: el Razer sale teclado aunque su MI_01
- * comparta grupo, y el G203 (una sola MI_01) sale ratón.
+ * The representative is the lowest-MI interface (MI_00 = main
+ * device function; a mouse's macro buttons hang from MI_01+).
+ * With no MI anywhere (old daemon), the first one. So the group icon
+ * reflects the main interface: the Razer shows keyboard even if its MI_01
+ * shares the group, and the G203 (a single MI_01) shows mouse.
  *
- * LIMITACIÓN CONOCIDA: dos teclados físicos gemelos (mismo modelo, sin
- * serie) no se distinguen y se fusionan visualmente en una sola fila.
+ * KNOWN LIMITATION: two twin physical keyboards (same model, no
+ * serial) are indistinguishable and merge visually into one row.
  */
 export function groupKeyboards(list: InputKeyboard[]): KeyboardGroup[] {
   const byKey = new Map<string, InputKeyboard[]>()
@@ -436,7 +436,7 @@ export function groupKeyboards(list: InputKeyboard[]): KeyboardGroup[] {
   }))
 }
 
-/** Representante del grupo: MI más baja (nulos al final), empate → primera. */
+/** Group representative: lowest MI (nulls last), tie -> first. */
 function pickGroupRep(members: InputKeyboard[]): InputKeyboard {
   const miOf = (kb: InputKeyboard): number | null =>
     Number.isInteger(kb.mi) && (kb.mi as number) >= 0 ? (kb.mi as number) : null
@@ -452,10 +452,10 @@ function pickGroupRep(members: InputKeyboard[]): InputKeyboard {
   return best
 }
 
-/** ¿Es un nombre auto-generado por el helper sin producto real?
- *  Solo el formato exacto `Teclado HID (vid:pid)` (lo que el helper pone
- *  cuando el SO no da nombre): los nombres de usuario o del wizard
- *  ("Numpad externo", "Teclado macro", …) NO son fallback.
+/** Is this a helper-auto-generated name with no real product?
+ *  Only the exact `Teclado HID (vid:pid)` format (what the helper puts
+ *  when the OS gives no name): user or wizard names
+ *  ("Numpad externo", "Teclado macro", ...) are NOT fallback.
  */
 export function isFallbackKeyboardName(name: unknown): boolean {
   if (typeof name !== 'string') return false
@@ -469,8 +469,8 @@ function numEq(a: unknown, b: unknown): boolean {
 }
 
 /**
- * Base del path HID sin sufijo volátil (`#handle:…` o `#<hex>` final).
- * El handle rota en cada reconexión; la base (MI_00) es estable.
+ * HID path base without the volatile suffix (`#handle:...` or trailing `#<hex>`).
+ * The handle rotates on each reconnection; the base (MI_00) is stable.
  */
 export function baseHwPath(p: unknown): string | null {
   if (typeof p !== 'string' || !p.trim()) return null
@@ -488,10 +488,10 @@ export function baseHwPath(p: unknown): string | null {
 }
 
 /**
- * ¿La fila lógica tiene algún enlace con el hardware? (vid, pid, serie o
- * path). Tras un unlink todos quedan nulos: la fila es huérfana (conserva
- * nombre/geometría/mapa) y NO debe contarse como vinculada —si no, la UI
- * la mostraría como Linked y a la vez el grupo físico como libre: duplicado.
+ * Does the logical row have any hardware link? (vid, pid, serial or
+ * path). After an unlink all turn null: the row is orphan (keeps
+ * name/geometry/map) and must NOT count as linked -otherwise the UI
+ * would show it as Linked while also showing the physical group as free: duplicate.
  */
 export function hasHwBinding(kp: {
   hw_vid?: unknown
@@ -514,12 +514,12 @@ export function hasHwBinding(kp: {
 }
 
 /**
- * Nombre a mostrar para una fila vinculada: si su nombre lógico es un
- * fallback congelado al adoptar (`Teclado HID (vid:pid)`, de cuando el
- * helper aún no resolvía) y el teclado detectado en vivo trae el producto
- * real, se muestra el vivo. No toca el nombre guardado (renombrable).
- * Si la fila es huérfana (sin vid/pid) se usa la base del `hw_path`
- * (sin `#handle:`) como fallback.
+ * Name to show for a linked row: if its logical name is a
+ * fallback frozen on adoption (`Teclado HID (vid:pid)`, from when the
+ * helper did not resolve yet) and the live-detected keyboard brings the real
+ * product, the live one shows. The saved name is untouched (renameable).
+ * If the row is orphan (no vid/pid) the `hw_path` base is used
+ * (without `#handle:`) as fallback.
  */
 export function liveNameForKeypad(
   kp: { name?: unknown; hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown; hw_path?: unknown },
@@ -537,8 +537,8 @@ export function liveNameForKeypad(
       return kb.name
     }
   }
-  // Fallback por path para filas huérfanas (hw_vid/hw_pid nulos): la base
-  // del hw_path (sin `#handle:`) enlaza con la interfaz viva del grupo.
+  // Path fallback for orphan rows (null hw_vid/hw_pid): the base
+  // of hw_path (without `#handle:`) links to the group's live interface.
   const kpBase = baseHwPath(kp.hw_path)
   if (kpBase) {
     for (const kb of keyboards ?? []) {
@@ -552,17 +552,17 @@ export function liveNameForKeypad(
 }
 
 /**
- * Heurística del icono de ratón (mantener sincronizada con
- * `is_mouse_keyboard_collection` en `launcher/src/input/naming.rs`):
+ * Mouse-icon heuristic (keep in sync with
+ * `is_mouse_keyboard_collection` in `launcher/src/input/naming.rs`):
  *
- * > icono de RATÓN si `parentName`/`name` ~ /mouse|rat[óo]n|maus|souris/i
- * > O (`hasMouseSibling && (mi ?? 0) > 0`); teclado en otro caso.
- * > Sin excepciones: no hay concepto de "teclado principal".
+ * > MOUSE icon if `parentName`/`name` ~ /mouse|rat[óo]n|maus|souris/i
+ * > OR (`hasMouseSibling && (mi ?? 0) > 0`); keyboard otherwise.
+ * > No exceptions: there is no "main keyboard" concept.
  *
- * Fundamento: los teclados reales suelen colgar la colección de teclado en
- * MI_00; los botones macro de un ratón (p. ej. G203) cuelgan de MI_01 o
- * superior del mismo compuesto. Gemelos idénticos sin serie se fusionan
- * visualmente (limitación ya aceptada del agrupado).
+ * Rationale: real keyboards usually hang the keyboard collection on
+ * MI_00; a mouse's macro buttons (e.g. G203) hang from MI_01 or
+ * higher on the same composite. Identical no-serial twins merge
+ * visually (already-accepted grouping limitation).
  */
 export function isMouseDevice(kb: {
   name?: unknown
@@ -592,7 +592,7 @@ function looksLikeMouse(v: unknown): boolean {
 export const CAPTURE_MODES: CaptureMode[] = ['exclusive', 'shared', 'hotkey']
 
 // ---------------------------------------------------------------------------
-// API (wrappers finos; `req` inyectado para tests)
+// API (thin wrappers; `req` injected for tests)
 // ---------------------------------------------------------------------------
 
 export type ReqFn = (path: string, init?: RequestInit) => Promise<any>
@@ -616,8 +616,8 @@ function asKeyboards(raw: unknown): InputKeyboard[] {
       path: k.path ?? null,
       transport: k.transport ?? 'unknown',
       usages: Array.isArray(k.usages) ? k.usages.filter((u: any) => Number.isFinite(u)) : [],
-      // Campos del helper para el icono ratón/teclado (contrato aditivo):
-      // el daemon viejo los omite → null/false (teclado por defecto).
+      // Helper fields for the mouse/keyboard icon (additive contract):
+      // an old daemon omits them -> null/false (keyboard by default).
       parentName: typeof k.parentName === 'string' && k.parentName ? k.parentName : null,
       mi: Number.isInteger(k.mi) && (k.mi as number) >= 0 ? (k.mi as number) : null,
       hasMouseSibling: k.hasMouseSibling === true,
@@ -625,7 +625,7 @@ function asKeyboards(raw: unknown): InputKeyboard[] {
     .filter((k) => k.id)
 }
 
-/** GET /api/v1/input/keyboards (tolerante: sin daemon → listas vacías). */
+/** GET /api/v1/input/keyboards (tolerant: no daemon -> empty lists). */
 export async function fetchKeyboards(req: ReqFn): Promise<KeyboardsResult> {
   const body = await req('/input/keyboards')
   const list = asKeyboards(body?.keyboards ?? body)
@@ -644,10 +644,10 @@ export async function fetchKeyboards(req: ReqFn): Promise<KeyboardsResult> {
 }
 
 /**
- * Busca la fila keypad ya vinculada al mismo aparato (idempotencia de adopt:
- * doble-click, reapertura o reintento no deben crear duplicados). Misma
- * prioridad que el daemon (`matchLogicalDevice`): serie exacta > vid+pid
- * sin serie > base del hw_path. Solo cuentan filas con enlace HW.
+ * Finds the keypad row already linked to the same device (adopt idempotency:
+ * double-click, reopen or retry must not create duplicates). Same
+ * priority as the daemon (`matchLogicalDevice`): exact serial > vid+pid
+ * with no serial > hw_path base. Only HW-linked rows count.
  */
 export function findKeypadIdForKeyboard(
   devices: Array<{ id?: unknown; kind?: unknown; hw_vid?: unknown; hw_pid?: unknown; hw_serial?: unknown; hw_path?: unknown }>,
@@ -704,14 +704,14 @@ export async function stopLearnSession(req: ReqFn): Promise<void> {
   try {
     await req('/input/learn/stop', { method: 'POST', body: JSON.stringify({}) })
   } catch {
-    /* best-effort: la sesión expira sola en el daemon */
+    /* best-effort: the session expires on its own on the daemon */
   }
 }
 
 /**
- * POST /api/v1/input/detect/start → sessionId (paso 1 del wizard).
- * El daemon abre monitor-grabs `swallow=false` inocuos en los teclados
- * sin vincular; la selección ocurre en el cliente con el primer `input.key`.
+ * POST /api/v1/input/detect/start -> sessionId (wizard step 1).
+ * The daemon opens harmless `swallow=false` monitor-grabs on unlinked
+ * keyboards; selection happens client-side with the first `input.key`.
  */
 export async function startDetectSession(req: ReqFn): Promise<string | null> {
   try {
@@ -722,19 +722,19 @@ export async function startDetectSession(req: ReqFn): Promise<string | null> {
   }
 }
 
-/** POST /api/v1/input/detect/stop (best-effort: suelta monitor-grabs). */
+/** POST /api/v1/input/detect/stop (best-effort: releases monitor-grabs). */
 export async function stopDetectSession(req: ReqFn): Promise<void> {
   try {
     await req('/input/detect/stop', { method: 'POST', body: JSON.stringify({}) })
   } catch {
-    /* best-effort: la sesión expira sola en el daemon */
+    /* best-effort: the session expires on its own on the daemon */
   }
 }
 
 /**
- * Da de alta un keypad enlazado a un teclado detectado (4×5 por defecto,
- * plantilla `generic-17` SIN mapa precargado: cada mando barato envía usages
- * distintos y hay que grabarlos con el asistente).
+ * Registers a keypad linked to a detected keyboard (4x5 by default,
+ * `generic-17` template with NO preloaded map: each cheap pad sends different usages
+ * and they must be recorded with the wizard).
  */
 export async function createKeypadForKeyboard(
   req: ReqFn,
@@ -761,7 +761,7 @@ export async function createKeypadForKeyboard(
   })
 }
 
-/** PUT /api/v1/devices/:id con parche de keypad. */
+/** PUT /api/v1/devices/:id with a keypad patch. */
 export async function updateKeypad(req: ReqFn, id: string, patch: KeypadPatch): Promise<any> {
   return req(`/devices/${encodeURIComponent(id)}`, {
     method: 'PUT',
@@ -770,32 +770,32 @@ export async function updateKeypad(req: ReqFn, id: string, patch: KeypadPatch): 
 }
 
 /**
- * Desvincula el hardware del keypad (conserva páginas y asignaciones).
- * Limpia también `hw_path`: si no, el path obsoleto resucita como
- * `present:true` en el siguiente `devices` del helper.
+ * Unlinks the keypad hardware (keeps pages and assignments).
+ * Also clears `hw_path`: otherwise the stale path resurrects as
+ * `present:true` in the helper's next `devices`.
  */
 export async function unlinkKeypad(req: ReqFn, id: string): Promise<any> {
   return updateKeypad(req, id, { hw_path: null, hw_vid: null, hw_pid: null, hw_serial: null })
 }
 
-/** Evento WS `input.key` (nombres congelados; `primary` lo añade el helper). */
+/** WS `input.key` event (frozen names; `primary` is added by the helper). */
 export interface InputKeyEvent {
   dev?: string | null
   usage?: number | null
   code?: number | string | null
   down?: boolean
-  /** El daemon lo pone a true cuando la tecla aún no abre nada. */
+  /** The daemon sets it true when the key still opens nothing. */
   unassigned?: boolean
   /**
-   * True = viene del teclado principal (sigue escribiendo igual; solo se
-   * interceptan las teclas ya mapeadas). Ausente/falsy = keypad dedicado
-   * (compat: los payloads viejos sin `primary` se tratan como no-primarios).
+   * True = comes from the main keyboard (keeps typing the same; only
+   * already-mapped keys are intercepted). Absent/falsy = dedicated keypad
+   * (compat: old payloads with no `primary` count as non-primary).
    */
   primary?: boolean
   /**
-   * Identidad del aparato (la adjunta el daemon; ausente en payloads
-   * viejos). El wizard la usa para no crear filas huérfanas cuando su
-   * lista de `keyboards` está rancia (ids con `#handle:` volátil).
+   * Device identity (attached by the daemon; absent in old
+   * payloads). The wizard uses it so as not to create orphan rows when its
+   * `keyboards` list is stale (ids with volatile `#handle:`).
    */
   vid?: number | string | null
   pid?: number | string | null
@@ -804,11 +804,11 @@ export interface InputKeyEvent {
 }
 
 /**
- * ¿El teclado trae identidad suficiente para crear una fila vinculada?
- * Sin vid+pid (distintos de 0 = desconocido para el helper) ni path, la
- * fila resultante jamás matchearía ningún aparato: grabar sobre ella es
- * un callejón sin salida (radar que nunca detecta). La serie sola no
- * basta: el daemon solo la usa como tercer factor (vid+pid+serie).
+ * Does the keyboard bring enough identity to create a linked row?
+ * With no vid+pid (nonzero = unknown to the helper) nor path, the
+ * resulting row would never match any device: recording on it is a
+ * dead end (a radar that never detects). Serial alone does not
+ * suffice: the daemon uses it only as third factor (vid+pid+serial).
  */
 export function hasKbIdentity(kb: {
   vid?: unknown
@@ -832,9 +832,9 @@ export function hasKbIdentity(kb: {
 }
 
 /**
- * ¿Debe mostrarse el toast "tecla sin asignar → asignar ahora"?
- * Solo `unassigned===true` Y `primary!==true` (el teclado principal nunca
- * lo dispara, aunque la tecla no esté mapeada).
+ * Should the "unassigned key -> assign now" toast show?
+ * Only `unassigned===true` AND `primary!==true` (the main keyboard never
+ * triggers it, even if the key is unmapped).
  */
 export function shouldShowUnassignedToast(p: InputKeyEvent | null | undefined): boolean {
   if (!p || p.unassigned !== true) return false
@@ -842,11 +842,11 @@ export function shouldShowUnassignedToast(p: InputKeyEvent | null | undefined): 
   return true
 }
 
-/** Clave de la preferencia "avisar al pulsar tecla sin asignar". */
+/** Key of the "warn on unassigned-key press" preference. */
 export const UNASSIGNED_TOAST_PREF = 'bundeck:keypad-unassigned-toast'
 
 export function loadUnassignedToastPref(): boolean {
-  // Apagado por defecto: solo avisa si el usuario lo activó alguna vez.
+  // Off by default: only warns if the user ever enabled it.
   try {
     const v = localStorage.getItem(UNASSIGNED_TOAST_PREF)
     return v === null ? false : v !== '0'
@@ -864,13 +864,13 @@ export function saveUnassignedToastPref(on: boolean): void {
 }
 
 // ---------------------------------------------------------------------------
-// Grid libre (GridStack): widgets ↔ layout_map
+// Free grid (GridStack): widgets <-> layout_map
 // ---------------------------------------------------------------------------
 
 /**
- * Widget del grid libre: una tecla física (con usage asignado o vacía).
- * `x/y/w/h` en celdas GridStack; el ancla (`y*cols+x`) es la posición que
- * se persiste en `layout_map`.
+ * Free-grid widget: one physical key (with an assigned usage or empty).
+ * `x/y/w/h` in GridStack cells; the anchor (`y*cols+x`) is the position
+ * persisted in `layout_map`.
  */
 export interface KeypadWidget {
   id: string
@@ -878,25 +878,25 @@ export interface KeypadWidget {
   y: number
   w: number
   h: number
-  /** Id corto HID (p. ej. 83) o null = celda vacía. */
+  /** Short HID id (e.g. 83) or null = empty cell. */
   usage: number | null
 }
 
 /**
- * Clave canónica de persistencia para un usage: id corto en decimal
- * (`"83"`). Es el formato que aceptan `validateKeypadLayout`,
- * `resolveKeypadPosition` y `usagesForGrab` del daemon (rango 1..1024 o
- * código canónico Numpad0-9/F13-F24). NO usar `0x..` en mayúsculas.
+ * Canonical persistence key for a usage: short decimal id
+ * (`"83"`). It is the format accepted by `validateKeypadLayout`,
+ * `resolveKeypadPosition` and `usagesForGrab` on the daemon (range 1..1024 or
+ * canonical code Numpad0-9/F13-F24). Do NOT use uppercase `0x..`.
  */
 export function canonicalLayoutKey(usage: number): string {
   return String(Math.trunc(usage))
 }
 
 /**
- * Anclas dispersas canónicas del 4×5 clásico (huecos 11/17/19 para las
- * teclas anchas). Es el formato del daemon (`DEFAULT_KEYPAD_USAGE_MAP`):
- * la plantilla densa del wizard (0..16 seguidos) migra aquí al abrir el
- * grid libre.
+ * Canonical sparse anchors of the classic 4x5 (gaps 11/17/19 for the
+ * wide keys). It is the daemon format (`DEFAULT_KEYPAD_USAGE_MAP`):
+ * the wizard's dense template (0..16 in a row) migrates here when opening the
+ * free grid.
  */
 const GENERIC_17_ANCHORS: Record<number, { pos: number; w: number; h: number }> = {
   83: { pos: 0, w: 1, h: 1 }, 84: { pos: 1, w: 1, h: 1 },
@@ -910,7 +910,7 @@ const GENERIC_17_ANCHORS: Record<number, { pos: number; w: number; h: number }> 
   98: { pos: 16, w: 2, h: 1 }, 99: { pos: 18, w: 1, h: 1 },
 }
 
-/** ¿El mapa contiene justo los 17 usages de la plantilla clásica? */
+/** Does the map hold exactly the classic template's 17 usages? */
 function isGeneric17Map(usages: number[]): boolean {
   if (usages.length !== GENERIC_17_USAGES.length) return false
   const set = new Set(usages)
@@ -918,12 +918,12 @@ function isGeneric17Map(usages: number[]): boolean {
 }
 
 /**
- * Migra un `layout_map` clásico (usage→posición en grid cols×rows) a
- * widgets del grid libre. La plantilla clásica 4×5 (`generic-17` o sin
- * modelo, con justo los 17 usages) migra a las anclas dispersas canónicas
- * con teclas anchas (Numpad0 w=2, + y Enter h=2), venga de la plantilla
- * densa del wizard (0..16) o de un mapa disperso ya grabado. Los mapas
- * grabados a mano quedan 1×1 en su ancla registrada.
+ * Migrates a classic `layout_map` (usage->position on a colsxrows grid) to
+ * free-grid widgets. The classic 4x5 template (`generic-17` or no
+ * model, with just the 17 usages) migrates to the canonical sparse anchors
+ * with wide keys (Numpad0 w=2, + and Enter h=2), whether from the wizard's
+ * dense template (0..16) or an already-recorded sparse map. Hand-recorded maps
+ * stay 1x1 at their recorded anchor.
  */
 export function layoutMapToWidgets(
   map: Record<string, number> | null | undefined,
@@ -951,7 +951,7 @@ export function layoutMapToWidgets(
     }
     return out
   }
-  // Orden estable: por posición, para ids deterministas.
+  // Stable order: by position, for deterministic ids.
   entries.sort((a, b) => a[1] - b[1])
   let n = 0
   for (const [u, p] of entries) {
@@ -967,7 +967,7 @@ export function layoutMapToWidgets(
   return out
 }
 
-/** Bounding box de los widgets → geometría cols×rows a persistir. */
+/** Widget bounding box -> colsxrows geometry to persist. */
 export function widgetsBoundingBox(widgets: KeypadWidget[]): { cols: number; rows: number } {
   let cols = 1
   let rows = 1
@@ -982,10 +982,10 @@ export function widgetsBoundingBox(widgets: KeypadWidget[]): { cols: number; row
 }
 
 /**
- * Convierte widgets a `layout_map` persistible (claves decimales
- * canónicas) + geometría del bounding box. Los choques de ancla se
- * resuelven quedándose con el primer widget (orden y,x); las celdas
- * vacías no se persisten.
+ * Converts widgets to a persistable `layout_map` (canonical
+ * decimal keys) + bounding-box geometry. Anchor clashes
+ * resolve by keeping the first widget (y,x order); empty
+ * cells are not persisted.
  */
 export function widgetsToLayoutMap(widgets: KeypadWidget[]): {
   map: Record<string, number>
@@ -1006,9 +1006,9 @@ export function widgetsToLayoutMap(widgets: KeypadWidget[]): {
   return { map, cols: box.cols, rows: box.rows }
 }
 
-/** Tecla inicial para clonar el layout del device en una página nueva
- *  ("add screen"): `position` es el ancla del `layout_map` (la usa el
- *  daemon para resolver pulsaciones) y `x/y/w/h` la geometría GridStack. */
+/** Initial key to clone the device layout onto a new page
+ *  ("add screen"): `position` is the `layout_map` anchor (used by the
+ *  daemon to resolve presses) and `x/y/w/h` the GridStack geometry. */
 export interface KeypadPageKey {
   position: number
   x: number
@@ -1018,18 +1018,18 @@ export interface KeypadPageKey {
 }
 
 /**
- * Clona 1:1 el layout grabado del device (`layout_map` + `layout_model`) a
- * la lista de teclas con la que se crea su página libre bloqueada:
- * mismo nº de botones, misma posición y mismo tamaño que el diseño elegido
- * en ajustes/wizard (p. ej. el 4×5 con Numpad0 ancho y +/Enter altos).
- * Sin mapa (vacío/nulo) devuelve `[]` y el llamador aplica el fallback de
- * rejilla completa. Las posiciones fuera de `cols*rows` se descartan (como
- * hacía el parseo anterior) y las anclas duplicadas se quedan con la
- * primera. A diferencia del parseo anterior (solo posiciones → todo 1×1),
- * aquí se conserva la geometría ancha: solo se aplica el span canónico
- * cuando el ancla grabada coincide con la del widget (un mapa denso 0..16
- * con los 17 usages se queda denso 1×1 para no romper la resolución de
- * pulsaciones del daemon, que usa los anclas grabados).
+ * 1:1 clones the device's recorded layout (`layout_map` + `layout_model`) to
+ * the key list its locked free page is created with:
+ * same number of buttons, same position and same size as the design chosen
+ * in settings/wizard (e.g. the 4x5 with wide Numpad0 and tall +/Enter).
+ * With no map (empty/null) it returns `[]` and the caller applies the full-grid
+ * fallback. Positions outside `cols*rows` are discarded (as the previous
+ * parsing did) and duplicated anchors keep the first one. Unlike the previous
+ * parsing (positions only -> all 1x1), wide geometry is preserved
+ * here: the canonical span applies only when the recorded anchor
+ * matches the widget's
+ * (a dense 0..16 map with the 17 usages stays dense 1x1 so as not to break the
+ * daemon's press resolution, which uses the recorded anchors).
  */
 export function keypadPageKeys(
   rawMap: unknown,
@@ -1051,7 +1051,7 @@ export function keypadPageKeys(
     }
   }
   if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return []
-  // Entradas con posición válida, ancla única (la primera gana).
+  // Entries with a valid position, unique anchor (first wins).
   const seen = new Set<number>()
   const entries: Array<{ key: string; pos: number }> = []
   for (const [k, v] of Object.entries(cur)) {
@@ -1062,7 +1062,7 @@ export function keypadPageKeys(
   }
   if (!entries.length) return []
   entries.sort((a, b) => a.pos - b.pos)
-  // Geometría canónica (anchas) para las entradas parseables.
+  // Canonical (wide) geometry for parseable entries.
   const norm: Record<string, number> = {}
   for (const e of entries) {
     const u = parseUsage(e.key)
@@ -1073,10 +1073,10 @@ export function keypadPageKeys(
   for (const w of layoutMapToWidgets(norm, c, r, layoutModel)) {
     if (w.usage !== null && !byUsage.has(w.usage)) byUsage.set(w.usage, w)
   }
-  // Decisión global: spans canónicos solo si TODAS las anclas grabadas
-  // coinciden con su widget (si no, p. ej. mapa denso 0..16, todo 1×1 en
-  // lo grabado para no solapar teclas ni romper pulsaciones). Mezclar
-  // spans con densas solapaba celdas y se perdían teclas.
+  // Global decision: canonical spans only if ALL recorded anchors
+  // match their widget (otherwise, e.g. a dense 0..16 map, everything 1x1 at
+  // what was recorded so as not to overlap keys or break presses). Mixing
+  // spans with dense ones overlapped cells and lost keys.
   const parseable = entries.filter((e) => parseUsage(e.key) !== null)
   const canonical =
     parseable.length > 0 &&
@@ -1104,8 +1104,8 @@ export function keypadPageKeys(
   }
   for (const e of entries) {
     if (parseUsage(e.key) !== null) continue
-    // Clave no parseable (p. ej. código canónico): se conserva la celda
-    // 1×1 salvo que pise una tecla ancha ya aceptada.
+    // Unparseable key (e.g. canonical code): keep the 1x1 cell
+    // unless it steps on an already-accepted wide key.
     const x = e.pos % c
     const y = Math.floor(e.pos / c)
     if (overlaps(x, y, 1, 1)) continue

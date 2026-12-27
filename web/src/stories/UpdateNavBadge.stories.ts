@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import UpdateNavBadge from './helpers/UpdateNavBadge.vue'
 
 /**
- * Badge de actualización del nav superior. Réplica 1:1 del botón de
+ * Top-nav update badge. 1:1 replica of the button in
  * src/components/bundeck/BunDeckApp.vue (data-cy="bd-update-badge"):
- * visible con staged pendiente de reinicio O versión nueva detectada.
+ * visible with staged pending restart OR a detected new version.
  */
 const meta: Meta<typeof UpdateNavBadge> = {
   title: 'BunDeck/NavUpdateBadge',

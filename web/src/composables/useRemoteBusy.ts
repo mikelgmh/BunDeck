@@ -1,17 +1,17 @@
 import { ref } from 'vue'
 
 /**
- * Ocupación remota de teclas (button-lock cruzado entre dispositivos).
+ * Remote key occupation (cross-device button-lock).
  *
- * El daemon emite `flow.started` / `flow.finished` / `flow.error` por WS a
- * TODOS los clientes (broadcast sin topic) con el `context` de la pulsación
- * (pageId + position). Este store marca esas posiciones como ocupadas para
- * que otro dispositivo muestre el mismo spinner y bloquee la re-pulsación
- * mientras el flujo corre en el daemon.
+ * The daemon emits `flow.started` / `flow.finished` / `flow.error` over WS to
+ * ALL clients (topic-less broadcast) with the press `context`
+ * (pageId + position). This store marks those positions as busy so
+ * another device shows the same spinner and blocks re-pressing
+ * while the flow runs on the daemon.
  *
- * Seguridad ante eventos perdidos: cada run arma un timeout de
- * `REMOTE_BUSY_MAX_MS` (el timeout global de flujos del daemon son 30 s) y
- * `reset()` se llama al (re)conectar.
+ * Safety against lost events: each run arms a timeout of
+ * `REMOTE_BUSY_MAX_MS` (the daemon's global flow timeout is 30 s) and
+ * `reset()` is called on (re)connect.
  */
 export const REMOTE_BUSY_MAX_MS = 35_000
 
@@ -21,9 +21,9 @@ export interface FlowWsMessage {
 }
 
 export function createRemoteBusy(getPageId: () => string | null) {
-  /** Posiciones ocupadas por flujos remotos en la página actual. */
+  /** Positions busy with remote flows on the current page. */
   const positions = ref<number[]>([])
-  /** runId -> posición (para liberar al terminar cada run). */
+  /** runId -> position (to release when each run ends). */
   const runPos = new Map<string, number>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -34,8 +34,8 @@ export function createRemoteBusy(getPageId: () => string | null) {
     const pos = runPos.get(runId)
     runPos.delete(runId)
     if (pos === undefined) return
-    // Otro run puede mantener la tecla ocupada: solo se libera cuando no
-    // queda ningún run referenciándola.
+    // Another run may keep the key busy: release only when no
+    // run references it anymore.
     for (const p of runPos.values()) {
       if (p === pos) return
     }
@@ -53,8 +53,8 @@ export function createRemoteBusy(getPageId: () => string | null) {
   }
 
   /**
-   * Procesa un mensaje WS de flujo. Devuelve true si era un evento de flujo
-   * con runId conocido o registrable (lo haya aplicado o no).
+   * Processes a flow WS message. Returns true if it was a flow event
+   * with a known or registrable runId (whether applied or not).
    */
   const onFlowEvent = (message: FlowWsMessage): boolean => {
     const { type, payload } = message ?? ({} as FlowWsMessage)
@@ -78,7 +78,7 @@ export function createRemoteBusy(getPageId: () => string | null) {
     return false
   }
 
-  /** Limpia todo el estado remoto (reconexión: los runs previos son historia). */
+  /** Clears all remote state (reconnection: previous runs are history). */
   const reset = (): void => {
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()

@@ -1,9 +1,9 @@
 /**
- * Expresiones de reglas y variables (intérprete propio, sin eval).
- * Operadores: + - * / % · == != < > <= >= · y/o/no (o && || !) · cond ? a : b
- * Funciones: abs min max round floor ceil aleatorio(n) longitud mayus minus
- *            contiene texto numero. Incorporadas: hora minuto segundo dia
- *            perfil pagina. En textos: {{variable}}.
+ * Rules and variables expressions (own interpreter, no eval).
+ * Operators: + - * / % · == != < > <= >= · y/o/no (or && || !) · cond ? a : b
+ * Functions: abs min max round floor ceil aleatorio(n) longitud mayus minus
+ *            contiene texto numero. Built-ins: hora minuto segundo dia
+ *            perfil pagina. In texts: {{variable}}.
  */
 
 export const IDRE = /^[\p{L}_][\p{L}\p{N}_]*$/u
@@ -167,7 +167,7 @@ export function baseEnv(vars: Array<{ n: string; v: any }>, perfil: string, pagi
 export const fmt = (v: any): string =>
   v === true ? 'verdadero' : v === false ? 'falso' : typeof v === 'string' ? `«${v}»` : String(v)
 
-/** Interpola {{expresion}} en textos. */
+/** Interpolates {{expresion}} in texts. */
 export const intp = (str: string, E: Env): string =>
   String(str ?? '').replace(/\{\{([^}]+)\}\}/g, (m, x) => {
     try {
@@ -179,7 +179,7 @@ export const intp = (str: string, E: Env): string =>
 export interface LookLike { cond?: string; t?: string; i?: string; c?: number | null; bg?: number }
 export interface KeyLike { t?: string; label?: string; i?: string; icon?: string; c?: number; textColor?: string; bg?: number; backgroundColor?: string; looks?: LookLike[] }
 
-/** Primera condición que se cumple; si no, valores base. */
+/** First fulfilled condition; otherwise, base values. */
 export function vis<K extends KeyLike>(K: K, E: Env): { t: string; i: string; c: number; bg: number } {
   const L = (K.looks || []).find((l) => l.cond && evb(l.cond, E))
   const baseT = K.t ?? K.label ?? ''
@@ -192,7 +192,7 @@ export function vis<K extends KeyLike>(K: K, E: Env): { t: string; i: string; c:
   }
 }
 
-/** Nombres de variables usadas en un texto JSON (para exportar solo las usadas). */
+/** Variable names used in a JSON text (to export only the used ones). */
 export function usedVarNames(text: string, names: string[]): string[] {
   return names.filter((n) => {
     try {

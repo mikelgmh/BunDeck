@@ -19,28 +19,28 @@ import { marqueeOverflows } from '../../../../composables/useKiosk'
 import { DEFAULT_MARQUEE_SPEED, clampMarqueeSpeed } from '../../../../composables/useMarquee'
 
 /**
- * Marquee reutilizable (mismo patrón que la barra inferior del modo kiosco:
- * `BunDeckApp.vue` + `marqueeOverflows` de `useKiosk.ts` + estilos de
+ * Reusable marquee (same pattern as the kiosk-mode bottom bar:
+ * `BunDeckApp.vue` + `marqueeOverflows` from `useKiosk.ts` + styles in
  * `bundeck.css` `.kmarquee`).
  *
- * - Solo anima cuando el texto desborda de verdad (medido con
- *   ResizeObserver: `span.scrollWidth` vs ancho visible; +1px de tolerancia
- *   anti-subpíxel en `marqueeOverflows`). Sin overflow: fijo y centrado.
- *   Se observa la caja Y el texto: así reacciona no solo a cambios de
- *   texto o de ancho disponible, sino también de fuente (tamaño, familia)
- *   que antes dejaban el marquee "enganchado" al encoger la letra.
- * - Velocidad vía CSS: `--bd-marquee-duration` (prop `speed`, segundos por
- *   vuelta completa; defecto 8, más rápido que los 22 del kiosco). Pausa en
- *   hover; sin animación con `prefers-reduced-motion`.
+ * - Animates only when the text truly overflows (measured with
+ *   ResizeObserver: `span.scrollWidth` vs visible width; +1px tolerance
+ *   against subpixel effects in `marqueeOverflows`). No overflow: fixed and centered.
+ *   Both the box AND the text are observed: it reacts not only to text
+ *   or available width changes, but also font changes (size, family)
+ *   that before left the marquee "stuck" when the font shrank.
+ * - Speed via CSS: `--bd-marquee-duration` (`speed` prop, seconds per
+ *   full lap; default 8, faster than the kiosk's 22). Pauses on
+ *   hover; no animation with `prefers-reduced-motion`.
  *
- * Uso: pensado para títulos/textos largos en teclas 1×1 y pequeñas donde no
- * cabe ellipsis + dato a la vez. No usar para el dato principal numérico.
+ * Usage: meant for long titles/texts on 1x1 and small keys where neither
+ * ellipsis + data fit at once. Do not use for the main numeric datum.
  */
 
 interface Props {
-  /** Texto a mostrar (una línea). */
+  /** Text to show (one line). */
   text: string
-  /** Segundos por vuelta completa del bucle. Defecto 8 (más rápido que el kiosco). */
+  /** Seconds per full loop lap. Default 8 (faster than kiosk). */
   speed?: number
 }
 
@@ -62,25 +62,25 @@ let ro: ResizeObserver | null = null
 
 const measure = () => {
   const el = box.value
-  // El texto, no el grupo: su padding-right de separación inflaría scrollWidth
-  // (misma trampa que el marquee del kiosco).
+  // The text, not the group: its padding-right separator would inflate scrollWidth
+  // (same gotcha as the kiosk marquee).
   const t = txt.value
   if (!el || !t) return
   scrolls.value = marqueeOverflows(t.scrollWidth, el.clientWidth)
 }
 
-/** Re-ata el observador a los nodos vivos (el span se re-monta con `:key`). */
+/** Rebinds the observer to the live nodes (the span remounts with `:key`). */
 const observeAll = () => {
   const b = box.value
   if (!ro || !b) return
   try {
     ro.disconnect()
     ro.observe(b)
-    // El contenido también: un cambio de fuente encoge/ensancha el texto sin
-    // tocar el ancho de la caja (clavada en su tope) y sin cambiar el texto.
+    // The content too: a font change shrinks/widens the text without
+    // touching the box width (pinned at its cap) and without changing the text.
     if (txt.value) ro.observe(txt.value)
   } catch {
-    /* sin RO: medida puntual */
+    /* no RO: one-off measure */
   }
 }
 
@@ -98,14 +98,14 @@ onMounted(() => {
       ro = new ResizeObserver(() => measure())
       observeAll()
     } catch {
-      /* sin RO: medida puntual */
+      /* no RO: one-off measure */
     }
   }
   nextTick(measure)
   try {
     void document.fonts?.ready.then(() => measure())
   } catch {
-    /* sin Font Loading API */
+    /* no Font Loading API */
   }
 })
 
@@ -123,14 +123,14 @@ onUnmounted(() => {
   overflow: hidden;
   white-space: nowrap;
 }
-/* Fundidos laterales solo cuando hay marquee real (overflow + animación):
-   con texto corto y fijo se ven los bordes limpios. */
+/* Side fades only with a real marquee (overflow + animation):
+   with short fixed text the edges look clean. */
 .bd-marquee:not(.is-static) {
   mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
   -webkit-mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
 }
-/* Marquee infinito de dos grupos idénticos: cada uno mide al menos el 100%
-   y se desplaza su propio ancho (-100%); el bucle es imperceptible. */
+/* Two-identical-group infinite marquee: each measures at least 100%
+   and shifts its own width (-100%); the loop is imperceptible. */
 .bd-marquee-group {
   flex-shrink: 0;
   min-width: 100%;
@@ -151,7 +151,7 @@ onUnmounted(() => {
 .bd-marquee:hover .bd-marquee-group {
   animation-play-state: paused;
 }
-/* Sin desborde no hay movimiento: un solo grupo fijo y centrado. */
+/* No overflow, no motion: a single fixed centered group. */
 .bd-marquee.is-static {
   justify-content: center;
 }

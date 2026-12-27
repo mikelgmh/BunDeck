@@ -1,18 +1,18 @@
 /**
- * middleware.ts — Veto LAN en el servidor de desarrollo (`:4321`).
+ * middleware.ts - LAN veto on the dev server (`:4321`).
  *
- * El veto real vive en el daemon (lan-guard: cada llamada API/WS valida la
- * sesión), pero el dev-server de Astro serviría la cáscara estática sin
- * pedir nada. Este middleware la veta igual que el frontend embebido de
- * producción (`:3002`):
- * - Loopback (desarrollo en el propio equipo) → siempre pasa.
- * - Petición con cookie de sesión (`ld_lan`) o con código de invitación
- *   (`?invite=` del QR/enlace) → pasa (la VALIDEZ la sigue comprobando el
- *   daemon en cada llamada; aquí solo se exige presencia).
- * - Resto desde LAN → 403 con la misma pantalla "Sin permiso" del daemon.
+ * The real veto lives on the daemon (lan-guard: each API/WS call validates the
+ * session), but the Astro dev-server would serve the static shell with no
+ * check. This middleware vetoes it like the production embedded frontend
+ * (`:3002`):
+ * - Loopback (dev on this machine) -> always passes.
+ * - Request with a session cookie (`ld_lan`) or an invitation code
+ *   (`?invite=` from the QR/link) -> passes (VALIDITY is still checked by the
+ *   daemon on each call; here only presence is required).
+ * - Rest from LAN -> 403 with the same "Sin permiso" screen as the daemon.
  *
- * Sin esto, una tablet en la red cargaba la UI de desarrollo sin invitación.
- * En producción este fichero no se usa (la UI la sirve el daemon).
+ * Without this, a tablet on the network loaded the dev UI with no invitation.
+ * In production this file is unused (the daemon serves the UI).
  */
 import type { MiddlewareHandler } from 'astro';
 

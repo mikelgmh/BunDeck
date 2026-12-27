@@ -26,9 +26,9 @@ function framed(width: number, height: number) {
 }
 
 /**
- * Transporte multimedia en celda de modo libre. El mock responde a
- * POST /api/v1/actions/execute; en `ErrorDeEnvio` el backend falla y el
- * error aparece al pulsar cualquier botón.
+ * Multimedia transport in a free-mode cell. The mock answers
+ * POST /api/v1/actions/execute; in `ErrorDeEnvio` the backend fails and the
+ * error shows on pressing any button.
  */
 const meta: Meta<typeof MediaTransportControl> = {
   title: 'Widgets/MediaTransportControl',

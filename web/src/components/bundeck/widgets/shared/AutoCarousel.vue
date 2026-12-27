@@ -8,10 +8,10 @@
     @focusout="resume"
   >
     <div class="bd-carousel-body">
-      <!-- `:key="index"`: cada rotación re-monta la vista y reproduce la
-        entrada suave (`.bd-carousel-view` en `widget-data-anim.css`); con
-        `prefers-reduced-motion` no hay movimiento. Pausa en hover/focus: no
-        roba el foco ni interrumpe la interacción. -->
+      <!-- `:key="index"`: each rotation remounts the view and plays the
+        smooth entry (`.bd-carousel-view` in `widget-data-anim.css`); with
+        `prefers-reduced-motion` there is no motion. Pause on hover/focus: steals
+        neither focus nor interaction. -->
       <div class="bd-carousel-view" :key="index">
         <slot :index="index" :count="total" :go-to="goTo" />
       </div>
@@ -38,26 +38,26 @@ import { computed } from 'vue'
 import { useAutoCarousel } from '../../../../composables/useAutoCarousel'
 
 /**
- * Carrusel automático presentacional para datos múltiples en teclas
- * pequeñas. Delega la temporización en `useAutoCarousel` (ver su contrato
- * de settings: campo `carouselMs` en `action.parameters`).
+ * Presentational auto-carousel for multiple data on small keys.
+ * Delegates timing to `useAutoCarousel` (see its settings contract:
+ * `carouselMs` field in `action.parameters`).
  *
- * - El widget pasa `:count` y `:interval-ms` (ya normalizado con
- *   `resolveCarouselMs`) y pinta `items[index]` en el slot por defecto.
- * - Pausa en hover/focus (no roba atención al interactuar).
- * - Dots opcionales (`showDots`): SOLO en tamaños con espacio (el widget los
- *   condiciona por container query o los oculta en XS). Sin dots en 1×1.
- * - `prefers-reduced-motion` / pestaña oculta: sin rotación (ver composable).
+ * - The widget passes `:count` and `:interval-ms` (already normalized with
+ *   `resolveCarouselMs`) and paints `items[index]` in the default slot.
+ * - Pauses on hover/focus (steals no attention while interacting).
+ * - Optional dots (`showDots`): ONLY at sizes with room (the widget
+ *   conditions them by container query or hides them in XS). No dots at 1x1.
+ * - `prefers-reduced-motion` / hidden tab: no rotation (see composable).
  */
 
 interface Props {
-  /** Nº de elementos a rotar. */
+  /** Number of items to rotate. */
   count: number
-  /** Ms entre cambios (0 = desactivado). Defecto 4000. */
+  /** Ms between changes (0 = disabled). Default 4000. */
   intervalMs?: number
-  /** Mostrar dots de navegación manual. Defecto false. */
+  /** Show manual-navigation dots. Default false. */
   showDots?: boolean
-  /** Etiqueta accesible del grupo de dots. */
+  /** Accessible label of the dots group. */
   dotsLabel?: string
 }
 
@@ -110,7 +110,7 @@ const { index, total, goTo, pause, resume } = useAutoCarousel(
 }
 .bd-carousel-dot.is-active {
   opacity: 0.9;
-  /* Pastilla en el activo para que se distinga sin color. */
+  /* Pill on the active one so it stands out without color. */
   width: 16px;
 }
 .bd-carousel-dot:focus-visible {

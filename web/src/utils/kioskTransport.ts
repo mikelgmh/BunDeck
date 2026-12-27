@@ -1,15 +1,15 @@
 /**
- * kioskTransport — mapeo honesto pilotito → clave i18n de la barra del kiosco.
+ * kioskTransport - honest LED -> kiosk-bar i18n-key mapping.
  *
- * El pilotito rojo (`disconnected`) mostraba el texto "P2P" porque la etiqueta
- * solo distinguía relay del resto. Cada estado muestra ahora su texto:
- * P2P solo en verde, Relay en ámbar, y el resto (probando/conectando/
- * desconectado) su propio texto.
+ * The red LED (`disconnected`) showed the "P2P" text because the label
+ * only distinguished relay from the rest. Each state now shows its text:
+ * P2P only in green, Relay in amber, and the rest (testing/connecting/
+ * disconnected) their own text.
  */
 
 export type KioskTransport = 'p2p' | 'relay' | 'disconnected' | 'probing' | 'connecting';
 
-/** Clave i18n de la etiqueta junto al pilotito (el componente aplica `t()`). */
+/** i18n key of the label next to the LED (the component applies `t()`). */
 export function kioskTransportLabelKey(transport: KioskTransport): string {
   switch (transport) {
     case 'relay':

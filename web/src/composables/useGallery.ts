@@ -1,13 +1,13 @@
 /**
- * Galería de plantillas demo (1 clic).
+ * Demo templates gallery (1 click).
  *
- * El daemon expone:
- * - GET  /api/v1/gallery → { templates: [...], locale }
- * - POST /api/v1/gallery/install { templateId } → { profileId, profileName, pages }
+ * The daemon exposes:
+ * - GET  /api/v1/gallery -> { templates: [...], locale }
+ * - POST /api/v1/gallery/install { templateId } -> { profileId, profileName, pages }
  *
- * Las plantillas salen de los specs semilla (`default-profile.ts`), en el
- * locale efectivo del daemon. La instalación crea siempre un perfil nuevo
- * (no pisa la semilla ni lo ya instalado).
+ * Templates come from the seed specs (`default-profile.ts`), in the
+ * daemon's effective locale. Installation always creates a new profile
+ * (never clobbers the seed or what is already installed).
  */
 
 export interface GalleryPage {

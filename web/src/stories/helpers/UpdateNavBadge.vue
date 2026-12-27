@@ -1,9 +1,9 @@
 <template>
   <!--
-    Réplica 1:1 del badge de actualización del nav superior.
-    Fuente: src/components/bundeck/BunDeckApp.vue (botón con
-    data-cy="bd-update-badge"). Se muestra cuando hay staged pendiente
-    de reinicio O versión nueva detectada.
+    1:1 replica of the top-nav update badge.
+    Source: src/components/bundeck/BunDeckApp.vue (button with
+    data-cy="bd-update-badge"). Shows when there is staged pending
+    restart OR a detected new version.
   -->
   <button
     v-if="pendingVersion || availableVersion"

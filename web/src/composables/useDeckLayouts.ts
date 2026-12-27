@@ -5,39 +5,39 @@ export type DeckWidgetKind = 'action' | 'slider' | 'clock' | 'timer'
 export interface DeckWidget {
   id: string
   kind: DeckWidgetKind
-  /** Posición en celdas del grid (origen 0,0). */
+  /** Position in grid cells (origin 0,0). */
   x: number
   y: number
-  /** Tamaño en celdas. */
+  /** Size in cells. */
   w: number
   h: number
-  /** Título visible. */
+  /** Visible title. */
   label?: string
-  /** Icono lucide (kebab o PascalCase). */
+  /** Lucide icon (kebab or PascalCase). */
   icon?: string
-  /** Color de texto / acento. */
+  /** Text / accent color. */
   color?: string
-  /** Fondo propio. */
+  /** Own background. */
   bg?: string
-  /** Tamaño de letra de la tecla de acción (px, 8–48; como StageBoard). */
+  /** Action-key font size (px, 8-48; same as StageBoard). */
   fontSize?: number
-  /** action: posición de tecla legacy o id de botón; slider: variable enlazada. */
+  /** action: legacy key position or button id; slider: linked variable. */
   buttonPosition?: number | null
   varName?: string
   min?: number
   max?: number
   step?: number
-  /** timer: segundos iniciales / modo. */
+  /** timer: initial seconds / mode. */
   seconds?: number
   timerMode?: 'countdown' | 'stopwatch'
-  /** clock: formato. */
+  /** clock: format. */
   clockFormat?: 'HH:MM' | 'HH:MM:SS'
 }
 
 export interface DeckLayout {
   id: string
   name: string
-  /** Página legacy de la que migra (opcional). */
+  /** Legacy page it migrates from (optional). */
   pageId?: string | null
   profileId?: string | null
   cols: number
@@ -49,14 +49,14 @@ export const DECK_COLS_DEFAULT = 6
 export const DECK_ROWS_DEFAULT = 4
 export const DECK_COLS_MAX = 12
 export const DECK_ROWS_MAX = 12
-/** Límites duros de los steppers de filas/columnas (UI y `changeGridSize`). */
+/** Hard limits of the row/column steppers (UI and `changeGridSize`). */
 export const GRID_COLS_MIN = 3
 export const GRID_COLS_MAX = 8
 export const GRID_ROWS_MIN = 2
 export const GRID_ROWS_MAX = 6
 
-/** ¿Caben todas las posiciones clásicas en cols×rows?
- *  Reducir el grid no puede dejar teclas fuera (se volverían invisibles). */
+/** Do all classic positions fit in colsxrows?
+ *  Shrinking the grid cannot leave keys outside (they would turn invisible). */
 export function classicPositionsFit(positions: Array<unknown>, cols: number, rows: number): boolean {
   const c = Math.max(1, Math.floor(Number(cols)) || 1)
   const r = Math.max(1, Math.floor(Number(rows)) || 1)
@@ -69,15 +69,15 @@ export function classicPositionsFit(positions: Array<unknown>, cols: number, row
   return true
 }
 
-/** Extensión mínima del grid libre para no dejar widgets fuera.
- *  Sin geometría (tecla clásica) deriva de position con `cols`, igual que
- *  el render (`gsItems` en StageBoard): al reducir columnas, esas teclas se
- *  re-envuelven, así que el límite siempre se calcula con las columnas
- *  candidatas.
- *  OJO: a diferencia del render, aquí NO se acota por arriba: un widget con
- *  x/y fuera del candidato es justo lo que debe bloquear el encogido (el
- *  render/GridStack lo reubicarían, pero el usuario pidió no encoger en ese
- *  caso en vez de reordenar a sus espaldas). */
+/** Minimum free-grid extent so as not to leave widgets outside.
+ *  With no geometry (classic key) it derives from position with `cols`, like
+ *  the render (`gsItems` in StageBoard): when shrinking columns, those keys
+ *  re-wrap, so the limit is always computed with the candidate
+ *  columns.
+ *  NOTE: unlike the render, here there is NO upper clamp: a widget with
+ *  x/y outside the candidate is exactly what must block shrinking (the
+ *  render/GridStack would relocate it, but the user asked not to shrink in that
+ *  case instead of rearranging behind their back). */
 export function freeContentBounds(
   buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
   cols: number,
@@ -116,9 +116,9 @@ export function rectsOverlap(a: DeckWidget, b: DeckWidget): boolean {
 }
 
 /**
- * Duplica un widget (Ctrl+D en el grid): copia con id nuevo, desplazada una
- * celda a la derecha (o debajo si no cabe) dentro del layout. Puede
- * solaparse: el usuario la reubica (igual que el drop nuevo sobre hueco).
+ * Duplicates a widget (Ctrl+D in the grid): copy with a new id, shifted one
+ * cell right (or below if it does not fit) within the layout. May
+ * overlap: the user relocates it (same as a new drop over a slot).
  */
 export function duplicateWidget(layout: DeckLayout, id: string): DeckLayout {
   const w = layout.widgets.find((x) => x.id === id)
@@ -128,17 +128,17 @@ export function duplicateWidget(layout: DeckLayout, id: string): DeckLayout {
   const others = layout.widgets.filter((o) => o.id !== id)
   const right = clampWidget({ ...w, id: uid('w'), x: w.x + w.w }, cols, rows)
   const blocked = others.some((o) => rectsOverlap(right, o))
-  // Bloqueada a la derecha: debajo si cabe; si no, se solapa (el usuario
-  // la reubica, igual que el drop nuevo sobre hueco ocupado).
+  // Blocked right: below if it fits; otherwise overlaps (the user
+  // relocates it, same as a new drop over an occupied slot).
   const copy = blocked && w.y + 2 * w.h <= rows
     ? clampWidget({ ...right, y: w.y + w.h }, cols, rows)
     : right
   return { ...layout, widgets: [...layout.widgets, copy] }
 }
 
-/** ¿Cabe el contenido actual en cols×rows tras un resize?
- *  Punto único para steppers, `onGridSizeChange` y tests: en clásico mandan
- *  las posiciones; en libre, la geometría (derivando de position si falta). */
+/** Does the current content fit in colsxrows after a resize?
+ *  Single point for steppers, `onGridSizeChange` and tests: in classic the
+ *  positions rule; in free, the geometry (deriving from position if missing). */
 export function gridResizeFits(
   layoutMode: 'classic' | 'gridstack',
   classicPositions: Array<unknown>,
@@ -153,10 +153,10 @@ export function gridResizeFits(
   }
   return classicPositionsFit(classicPositions, cols, rows)
 }
-/** ¿Cabe el widget en (x,y) sin solapar a otros? */
+/** Does the widget fit at (x,y) with no overlap with others? */
 export function canPlace(widgets: DeckWidget[], candidate: DeckWidget, cols: number, rows: number, ignoreId?: string): boolean {
   const c = clampWidget(candidate, cols, rows)
-  // El clamp puede moverlo: si cambió la posición pedida, no cabe ahí.
+  // The clamp may move it: if the requested position changed, it does not fit there.
   if (c.x !== candidate.x || c.y !== candidate.y) return false
   for (const w of widgets) {
     if (w.id === (ignoreId ?? candidate.id)) continue
@@ -165,7 +165,7 @@ export function canPlace(widgets: DeckWidget[], candidate: DeckWidget, cols: num
   return true
 }
 
-/** Primera posición libre para un widget de wxh (barrido por filas). */
+/** First free position for a wxh widget (row sweep). */
 export function firstFreeSpot(widgets: DeckWidget[], cols: number, rows: number, ww = 1, wh = 1): { x: number; y: number } | null {
   for (let y = 0; y <= rows - wh; y++) {
     for (let x = 0; x <= cols - ww; x++) {
@@ -180,26 +180,26 @@ export function firstFreeSpot(widgets: DeckWidget[], cols: number, rows: number,
   return null
 }
 
-/** Plan de celda para "Añadir tecla" en modo Libre (1×1).
+/** Cell plan for "Añadir tecla" in Free mode (1x1).
  *
- *  OJO: solo cuenta la ocupación GEOMÉTRICA (x/y/w/h). `position` es un
- *  orden legacy que queda stale al arrastrar widgets en libre (al mover solo
- *  se persiste x/y/w/h), así que no debe bloquear celdas: si no, un hueco
- *  visible se salta y la tecla cae debajo de la cuadrícula (o el POST choca
- *  con 409 por UNIQUE(page_id, position)).
- *  `position` devuelta es la celda si su slot está libre, o max+1 si el slot
- *  lo retiene un widget movido (siempre única → sin 409). null = sin hueco
- *  en `rows + maxExtraRows` filas.
+ *  NOTE: only GEOMETRIC occupancy counts (x/y/w/h). `position` is a
+ *  legacy order that goes stale when dragging widgets in free mode (moving
+ *  only persists x/y/w/h), so it must not block cells: otherwise a visible
+ *  slot is skipped and the key lands below the grid (or the POST hits
+ *  409 by UNIQUE(page_id, position)).
+ *  Returned `position` is the cell if its slot is free, or max+1 if the slot
+ *  is held by a moved widget (always unique -> no 409). null = no slot
+ *  in `rows + maxExtraRows` rows.
  */
 export interface FreeCellPlan { x: number; y: number; position: number }
 
-/** Recorta una celda de drop a la cuadrícula visible.
+/** Trims a drop cell to the visible grid.
  *
- *  Un drop debajo/fuera de la placa (o coordenadas flotantes) daba `y`
- *  enormes que se persistían y el grid libre crecía a decenas de filas con
- *  el stepper marcando 3: los drops apuntan a celdas visibles, así que se
- *  acotan a [0, cols-1] × [0, rows-1]. La extensión bajo el grid sigue
- *  siendo cosa de planFreeCell, no de un drop suelto. */
+ *  A drop below/outside the board (or floating coordinates) gave huge `y`
+ *  values that persisted and the free grid grew to dozens of rows with
+ *  the stepper showing 3: drops target visible cells, so they are
+ *  clamped to [0, cols-1] x [0, rows-1]. Extension below the grid stays
+ *  planFreeCell's business, not a loose drop's. */
 export function clampDropCell(x: unknown, y: unknown, cols: number, rows: number): { x: number; y: number } {
   const c = Math.max(1, Math.floor(Number(cols)) || 1)
   const r = Math.max(1, Math.floor(Number(rows)) || 1)
@@ -229,7 +229,7 @@ export function planFreeCell(
       if (pos > maxPos) maxPos = pos
     }
     const w = Math.min(c, Math.max(1, Math.round(Number((b as any)?.w) || 1)))
-    // Sin geometría (tecla clásica): deriva de position, como el render.
+    // No geometry (classic key): derive from position, like the render.
     const rawX = Number.isFinite((b as any)?.x) ? Number((b as any).x) : (Number.isInteger(pos) ? pos % c : 0)
     const rawY = Number.isFinite((b as any)?.y) ? Number((b as any).y) : (Number.isInteger(pos) ? Math.floor(pos / c) : 0)
     const bx = Math.min(Math.max(0, Math.floor(rawX)), c - w)
@@ -251,7 +251,7 @@ export function planFreeCell(
   return null
 }
 
-/** Migración suave: el grid fijo legacy (cols×rows, N teclas) se convierte en un layout. */
+/** Smooth migration: the legacy fixed grid (colsxrows, N keys) becomes a layout. */
 export function migrateLegacyGrid(opts: {
   name: string
   cols: number
@@ -289,7 +289,7 @@ function persist(layouts: DeckLayout[]) {
   } catch { /* noop */ }
 }
 
-/** Store singleton: layouts por perfil/página, flag de UI nueva. */
+/** Singleton store: layouts per profile/page, new-UI flag. */
 export function useDeckLayouts() {
   const layouts = ref<DeckLayout[]>(load())
   const save = () => persist(layouts.value)
@@ -347,7 +347,7 @@ export function useDeckLayouts() {
     l.cols = Math.min(Math.max(1, cols), DECK_COLS_MAX)
     l.rows = Math.min(Math.max(1, rows), DECK_ROWS_MAX)
     l.widgets = l.widgets.map((w) => clampWidget(w, l.cols, l.rows))
-    // Si el clamp genera solapes, se conservan (el editor los marca); no se pierde nada.
+    // If the clamp creates overlaps, keep them (the editor marks them); nothing is lost.
     save()
   }
 
@@ -368,7 +368,7 @@ export function useDeckLayouts() {
       ...patch,
       id: patch?.id ?? uid('w')
     } as DeckWidget, l.cols, l.rows)
-    // Re-clavar origen al hueco encontrado (ya validado para ww×wh).
+    // Re-pin the origin to the found slot (already validated for wwxwh).
     widget.x = spot.x
     widget.y = spot.y
     l.widgets.push(widget)
@@ -407,7 +407,7 @@ export function useDeckLayouts() {
     const widget = l.widgets.find((x) => x.id === widgetId)
     if (!widget) return false
     const cand = clampWidget({ ...widget, w, h }, l.cols, l.rows)
-    // El tamaño pide más de lo que cabe: rechazar si el clamp lo recorta.
+    // The size asks for more than fits: reject if the clamp trims it.
     if (cand.w !== Math.max(1, Math.round(w)) || cand.h !== Math.max(1, Math.round(h))) return false
     if (!canPlace(l.widgets, cand, l.cols, l.rows, widget.id)) return false
     widget.w = cand.w
@@ -450,7 +450,7 @@ export function useDeckLayouts() {
   }
 }
 
-/** Flag de la UI nueva: 'legacy' (grid fijo) o 'layouts'. Migración suave, sin romper el editor. */
+/** New-UI flag: 'legacy' (fixed grid) or 'layouts'. Smooth migration, editor unbroken. */
 const DECK_UI_KEY = 'bundeck:deck-ui'
 export function getDeckUiMode(): 'legacy' | 'layouts' {
   try {

@@ -2,33 +2,33 @@ import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useAutoCarousel, type MaybeRefOrGetter } from './useAutoCarousel'
 
 /**
- * useFitPager — paginación por carrusel sin scroll para listas en teclas.
+ * useFitPager - scroll-less carousel pagination for lists on keys.
  *
- * PROHIBIDO el scroll en el modo libre: cuando los elementos no caben en el
- * contenedor, se muestran por páginas que rotan con `carouselMs` (mismo
- * contrato que `useAutoCarousel`: ausente=4000, <=0=off) en lugar de abrir
- * scrollbar. Cuando todo cabe, la lista se pinta entera (sin paginador).
+ * Scroll is FORBIDDEN in free mode: when items do not fit in the
+ * container, they show in pages rotating with `carouselMs` (same
+ * contract as `useAutoCarousel`: absent=4000, <=0=off) instead of opening a
+ * scrollbar. When everything fits, the list paints whole (no pager).
  *
- * - El contenedor debe tener altura acotada (`flex: 1; min-height: 0` dentro
- *   de una columna con altura fija) y `overflow: hidden`.
- * - Cada elemento paginable lleva `data-page-item` como hijo directo. El
- *   paginador (dots) vive FUERA del contenedor medido.
- * - Medición sin parpadeo: se muestra todo, se mide con reflow forzado y se
- *   recorta en el mismo tick (sin paint intermedio).
- * - Pausa la rotación en hover/focus (como `AutoCarousel`).
+ * - The container must have bounded height (`flex: 1; min-height: 0` inside
+ *   a fixed-height column) and `overflow: hidden`.
+ * - Each pageable item carries `data-page-item` as a direct child. The
+ *   pager (dots) lives OUTSIDE the measured container.
+ * - Flicker-free measurement: show everything, measure with a forced reflow and
+ *   trim in the same tick (no intermediate paint).
+ * - Pauses rotation on hover/focus (like `AutoCarousel`).
  */
 export function useFitPager(
   container: Ref<HTMLElement | null>,
   options: {
-    /** Ms entre páginas (número, Ref o getter; 0 = sin rotación). */
+    /** Ms between pages (number, Ref or getter; 0 = no rotation). */
     intervalMs?: MaybeRefOrGetter<number>
-    /** Separación entre elementos para el cálculo de ajuste. */
+    /** Gap between items for the fitting calculation. */
     gap?: number
   } = {},
 ) {
   const total = ref(0)
   const pageSize = ref(1)
-  /** Altura reservada para el paginador (se mide cuando existe; 20 por defecto). */
+  /** Height reserved for the pager (measured when present; 20 by default). */
   const pagerReserve = ref(20)
   const numPages = computed(() => Math.max(0, Math.ceil(total.value / Math.max(1, pageSize.value))))
   const paged = computed(() => numPages.value > 1)
@@ -38,9 +38,9 @@ export function useFitPager(
     const root = container.value
     if (!root) return []
     return (Array.from(root.querySelectorAll(':scope > [data-page-item]')) as HTMLElement[]).filter(
-      // Incluye los ocultos por el propio paginador (marca dataset; su
-      // offsetParent pasa a null); excluye los ocultos por container queries
-      // (p. ej. grupos only-l fuera de L).
+      // Includes those hidden by the pager itself (dataset mark; its
+      // offsetParent becomes null); excludes those hidden by container queries
+      // (e.g. only-l groups outside L).
       (el) => el.dataset.pagedHidden === '1' || el.offsetParent !== null,
     )
   }
@@ -70,7 +70,7 @@ export function useFitPager(
     })
   }
 
-  /** Paginador hermano (clase `fit-pager`): se descuenta su altura al medir. */
+  /** Sibling pager (class `fit-pager`): its height is deducted when measuring. */
   function pagerEl(): HTMLElement | null {
     const root = container.value
     const parent = root?.parentElement
@@ -105,8 +105,8 @@ export function useFitPager(
       apply()
       return
     }
-    // Punto fijo: el paginador quita espacio solo cuando hay >1 página.
-    // Se itera (máx. 4) hasta estabilizar páginas y reserva.
+    // Fixed point: the pager removes space only when there is >1 page.
+    // It iterates (max 4) until pages and reserve stabilize.
     let size = 1
     let pages = 1
     for (let k = 0; k < 4; k++) {
@@ -134,11 +134,11 @@ export function useFitPager(
       ro = new ResizeObserver(() => measure())
       ro.observe(container.value)
     }
-    // Las fuentes web cambian las alturas tras el primer pintado.
+    // Web fonts change heights after the first paint.
     try {
       void document.fonts?.ready.then(() => measure())
     } catch {
-      /* sin Font Loading API */
+      /* no Font Loading API */
     }
     container.value?.addEventListener('mouseenter', onEnter)
     container.value?.addEventListener('mouseleave', onLeave)

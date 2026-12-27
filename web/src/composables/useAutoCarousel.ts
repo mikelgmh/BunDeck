@@ -1,34 +1,34 @@
 import { computed, onMounted, onUnmounted, ref, toValue, watch, type Ref } from 'vue'
 
 /**
- * useAutoCarousel — rotación automática de N elementos para datos múltiples
- * en teclas pequeñas (varios eventos, sensores, escenas, snapshots…).
+ * useAutoCarousel - automatic rotation of N items for multiple data
+ * on small keys (several events, sensors, scenes, snapshots...).
  *
- * CONTRATO DE SETTING (drawer derecho, ajustes de la acción):
- * - Campo: `carouselMs` dentro de `action.parameters` (número, milisegundos
- *   entre cambios).
- * - Semántica: `> 0` = intervalo; `0`/ausente-inválido = ver §defecto.
- *   Sin límite superior; el mínimo efectivo se satura a `MIN_CAROUSEL_MS`.
- * - Para que el campo aparezca editable en el drawer, el manifiesto del
- *   plugin (daemon) debe exponer `carouselMs` en su `settingsSchema`;
- *   la parte web lo lee igual aunque el schema aún no lo declare.
- * - Cableado por widget:
+ * SETTING CONTRACT (right drawer, action settings):
+ * - Field: `carouselMs` inside `action.parameters` (number, milliseconds
+ *   between changes).
+ * - Semantics: `> 0` = interval; `0`/absent-invalid = see default section.
+ *   No upper bound; the effective minimum saturates at `MIN_CAROUSEL_MS`.
+ * - For the field to appear editable in the drawer, the plugin manifest
+ *   (daemon) must expose `carouselMs` in its `settingsSchema`;
+ *   the web part reads it the same way even if the schema does not declare it yet.
+ * - Widget wiring:
  *   ```ts
- *   const items = computed(() => [...]) // datos múltiples del widget
+ *   const items = computed(() => [...]) // multiple widget data
  *   const intervalMs = computed(() => resolveCarouselMs(props.action.parameters))
  *   const { index, goTo, pause, resume } = useAutoCarousel(itemsLength, { intervalMs })
  *   ```
- *   y pintar `items[index]` (o usar `AutoCarousel.vue`, que ya lo hace).
+ *   and paint `items[index]` (or use `AutoCarousel.vue`, which already does it).
  */
 
 export const DEFAULT_CAROUSEL_MS = 4000
 export const MIN_CAROUSEL_MS = 1000
 
 /**
- * Normaliza `parameters.carouselMs` a milisegundos efectivos.
- * - `undefined`/`NaN`/no-numérico → `fallback` (defecto 4000).
- * - `<= 0` → `0` (carrusel desactivado: se muestra el primer elemento).
- * - `0 < n < MIN` → `MIN_CAROUSEL_MS` (1000 ms, anti-parpadeo).
+ * Normalizes `parameters.carouselMs` to effective milliseconds.
+ * - `undefined`/`NaN`/non-numeric -> `fallback` (default 4000).
+ * - `<= 0` -> `0` (carousel disabled: the first item shows).
+ * - `0 < n < MIN` -> `MIN_CAROUSEL_MS` (1000 ms, anti-flicker).
  */
 export function resolveCarouselMs(
   parameters: Record<string, any> | undefined | null,
@@ -44,18 +44,18 @@ export function resolveCarouselMs(
 
 export interface AutoCarouselOptions {
   /**
-   * Intervalo en ms (número, Ref o getter reactivo, p. ej. `() =>
-   * resolveCarouselMs(params)`). `0` = sin rotación automática.
+   * Interval in ms (number, Ref or reactive getter, e.g. `() =>
+   * resolveCarouselMs(params)`). `0` = no automatic rotation.
    */
   intervalMs?: MaybeRefOrGetter<number>
-  /** Apagado maestro (p. ej. `readonly` no lo apaga: solo lectura también rota). */
+  /** Master off (e.g. `readonly` does not turn it off: read-only also rotates). */
   enabled?: MaybeRefOrGetter<boolean>
 }
 
-/** Acepta valor, Ref o getter (p. ej. `computed`). */
+/** Accepts value, Ref or getter (e.g. `computed`). */
 export type MaybeRefOrGetter<T> = T | Ref<T> | (() => T)
 
-/** ¿Pide el usuario no-animación? (SSR-safe). */
+/** Does the user request no-animation? (SSR-safe). */
 export function prefersReducedMotion(): boolean {
   try {
     return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -79,7 +79,7 @@ export function useAutoCarousel(
   })
   const enabled = computed(() => toValue(options.enabled as any ?? true))
 
-  /** Rotación efectiva: ≥2 elementos, habilitada, con intervalo y sin pausa. */
+  /** Effective rotation: >=2 items, enabled, with interval and no pause. */
   const running = computed(
     () =>
       enabled.value &&
@@ -125,7 +125,7 @@ export function useAutoCarousel(
     try {
       document.addEventListener('visibilitychange', onVisibility)
     } catch {
-      /* sin document */
+      /* no document */
     }
   })
   onUnmounted(() => {
@@ -133,7 +133,7 @@ export function useAutoCarousel(
     try {
       document.removeEventListener('visibilitychange', onVisibility)
     } catch {
-      /* sin document */
+      /* no document */
     }
   })
 

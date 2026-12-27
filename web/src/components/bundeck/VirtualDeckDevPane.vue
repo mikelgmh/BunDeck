@@ -43,7 +43,7 @@
     </div>
 
     <template v-if="state.connected && state.grid">
-      <!-- Teclas LCD: imagen capturada del último pintado en cada celda -->
+      <!-- LCD keys: image captured from the last paint in each cell -->
       <div
         class="bd-vdeck-keys"
         :style="{ gridTemplateColumns: `repeat(${state.grid.cols}, 1fr)` }"
@@ -70,7 +70,7 @@
         </button>
       </div>
 
-      <!-- Tira táctil por segmentos (uno por encoder) -->
+      <!-- Touch strip by segments (one per encoder) -->
       <div class="bd-vdeck-strip" data-cy="bd-virtual-deck-strip">
         <div
           v-for="seg in state.segments"
@@ -93,8 +93,8 @@
       </div>
       <p class="bd-hint">{{ t('bd.virtualDeckStripHint') }}</p>
 
-      <!-- Diales: rueda (arriba = horario +1 por muesca de 100 uds.),
-           botones de precisión y clic en el centro (push del dial) -->
+      <!-- Dials: wheel (up = clockwise +1 per 100-unit notch),
+           precision buttons and center click (dial push) -->
       <div class="bd-vdeck-dials" data-cy="bd-virtual-deck-dials">
         <div
           v-for="d in state.numEncoders"
@@ -125,7 +125,7 @@
       <p class="bd-hint">{{ t('bd.virtualDeckWheelHint') }}</p>
     </template>
 
-    <!-- Log en vivo: eventos emitidos + gesto/pressType resuelto por el driver -->
+    <!-- Live log: emitted events + gesture/pressType resolved by the driver -->
     <div class="bd-vdeck-log" data-cy="bd-virtual-deck-log">
       <h4>{{ t('bd.virtualDeckEvents') }}</h4>
       <p v-if="!mergedEvents.length" class="bd-hint">{{ t('bd.virtualDeckNoEvents') }}</p>
@@ -193,7 +193,7 @@ const mergedEvents = computed(() => {
   return rows.slice(0, 40)
 })
 
-// ---- Capturas pintadas en la propia placa ---------------------------------
+// ---- Captures painted on the board itself ---------------------------------
 
 const keyCanvases = new Map<number, HTMLCanvasElement>()
 const segCanvases = new Map<number, HTMLCanvasElement>()
@@ -227,7 +227,7 @@ function drawRgb(canvas: HTMLCanvasElement, w: number, h: number, rgb: Uint8Arra
     canvas.width = w
     canvas.height = h
     ctx.putImageData(new ImageData(rgba, w, h), 0, 0)
-  } catch { /* jsdom sin canvas 2d: la placa sigue usable sin imagen */ }
+  } catch { /* jsdom with no 2d canvas: the board stays usable with no image */ }
 }
 
 async function refreshCaptures() {
@@ -269,7 +269,7 @@ async function refreshCaptures() {
       if (!canvas || !data.data) continue
       const rgb = decodeRgbBase64(data.data)
       if (data.fullWindow && data.windowWidth && data.windowHeight) {
-        // Ventana completa: decodificar y recortar el segmento.
+        // Full window: decode and crop the segment.
         try {
           const tmp = document.createElement('canvas')
           tmp.width = data.windowWidth
@@ -289,7 +289,7 @@ async function refreshCaptures() {
   }
 }
 
-// ---- Estado / acciones ------------------------------------------------------
+// ---- State / actions ------------------------------------------------------
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -320,7 +320,7 @@ async function postAction(path: string, body?: unknown): Promise<void> {
       throw new Error(msg)
     }
     error.value = ''
-    // Recargar capturas desde cero tras (re)conectar: firmas nuevas.
+    // Reload captures from scratch after (re)connecting: new signatures.
     drawnKeySigs.clear()
     drawnSegSigs.clear()
     await loadState()
@@ -356,7 +356,7 @@ async function inject(event: Record<string, unknown>): Promise<void> {
   }
 }
 
-// ---- Teclas -----------------------------------------------------------------
+// ---- Keys -----------------------------------------------------------------
 
 const keysDown = new Set<number>()
 function onKeyDown(idx: number, _e: PointerEvent) {
@@ -369,10 +369,10 @@ function onKeyUp(idx: number, _e: PointerEvent) {
   void inject({ type: 'buttonUp', index: idx })
 }
 
-// ---- Diales (rueda → ticks) --------------------------------------------------
-// Convención: rueda ARRIBA (deltaY<0) = horario (+1); ABAJO = antihorario
-// (-1). Se acumulan 100 unidades de deltaY por tick (una muesca típica),
-// para que trackpads de alta resolución no disparen cientos de ticks.
+// ---- Dials (wheel -> ticks) --------------------------------------------------
+// Convention: wheel UP (deltaY<0) = clockwise (+1); DOWN = counterclockwise
+// (-1). 100 deltaY units accumulate per tick (one typical notch),
+// so high-resolution trackpads do not fire hundreds of ticks.
 
 const wheelAcc = new Map<number, number>()
 function onDialWheel(idx: number, e: WheelEvent) {
@@ -388,11 +388,11 @@ function onDialWheel(idx: number, e: WheelEvent) {
   wheelAcc.set(idx, acc)
 }
 
-// ---- Tira táctil -------------------------------------------------------------
-// pointerdown fija inicio; a los 500 ms se emite lcdLongPress si sigue
-// pulsado; al soltar: arrastre >40px de ventana = lcdSwipe, si no hubo
-// long = lcdShortPress en la posición de soltado. Posiciones siempre en
-// píxeles de la ventana (800×100 / 1200×100 según modelo).
+// ---- Touch strip -------------------------------------------------------------
+// pointerdown pins the start; at 500 ms lcdLongPress emits if still
+// held; on release: drag >40px window = lcdSwipe, with no long
+// = lcdShortPress at the release position. Positions always in
+// window pixels (800x100 / 1200x100 per model).
 
 interface StripGesture { seg: number; startX: number; startY: number; longFired: boolean; timer: ReturnType<typeof setTimeout> | null }
 const stripGestures = new Map<number, StripGesture>()
@@ -411,7 +411,7 @@ function windowPos(seg: number, e: PointerEvent): { x: number; y: number } {
       lx = seg * segW + ((e.clientX - rect.left) / rect.width) * segW
       ly = ((e.clientY - rect.top) / rect.height) * winH
     }
-  } catch { /* jsdom: rect a cero, se usa el inicio del segmento */ }
+  } catch { /* jsdom: zero rect, the segment start is used */ }
   return { x: Math.round(Math.max(0, lx)), y: Math.round(Math.max(0, Math.min(winH, ly))) }
 }
 
@@ -428,7 +428,7 @@ function onStripDown(seg: number, e: PointerEvent) {
 }
 
 function onStripMove(_seg: number, _e: PointerEvent) {
-  // El gesto se resuelve al soltar (inicio→fin): sin emisión intermedia.
+  // The gesture resolves on release (start->end): no intermediate emission.
 }
 
 function endStripGesture(seg: number, e: PointerEvent, cancelled: boolean) {

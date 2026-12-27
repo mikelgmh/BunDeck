@@ -1,23 +1,23 @@
 /**
- * Acciones por tipo de pulsación.
+ * Actions per press type.
  *
- * Modelo: `pressActions?: { click, double, triple, long }` dentro del `data`
- * de la tecla. `actions[]` legacy equivale a `click` y se migra en lectura
- * (nunca se borra al guardar: se conserva como espejo de `click` para que
- * versiones viejas / el daemon sin actualizar sigan ejecutando el click).
+ * Model: `pressActions?: { click, double, triple, long }` inside the key's
+ * `data`. Legacy `actions[]` equals `click` and migrates on read
+ * (never deleted on save: kept as a `click` mirror so older
+ * versions / an un-updated daemon keep running the click).
  *
- * Las reglas `when: double|triple` conviven con estas listas: la lista del
- * subtab es la acción directa de ese tipo de pulsación (azúcar sobre
- * `actions` para click); las reglas con el mismo `when` se ejecutan DESPUÉS
- * de la lista, igual que `when: press/long` lo hacen hoy tras `actions`.
- * No hay doble semántica: lista primero, reglas después.
+ * `when: double|triple` rules coexist with these lists: the subtab list
+ * is that press type's direct action (sugar over
+ * `actions` for click); same-`when` rules run AFTER
+ * the list, just like `when: press/long` do today after `actions`.
+ * No double semantics: list first, rules after.
  */
 
 export type PressKind = 'click' | 'double' | 'triple' | 'long' | 'press' | 'release'
 
 export const PRESS_KINDS: PressKind[] = ['click', 'double', 'triple', 'long', 'press', 'release']
 
-/** Ventana multi-tap del prototipo (340 ms, máx 3 toques). */
+/** Prototype multi-tap window (340 ms, max 3 touches). */
 export const TAP_WINDOW_MS = 340
 export const TAP_MAX = 3
 
@@ -26,9 +26,9 @@ export interface PressActions {
   double?: any[]
   triple?: any[]
   long?: any[]
-  /** Al pulsar físico (press, para mantener): el daemon lo lee como touch-start. */
+  /** On physical press (press, hold): the daemon reads it as touch-start. */
   press?: any[]
-  /** Al soltar físico (release, para mantener): el daemon lo lee como touch-end. */
+  /** On physical release (release, hold): the daemon reads it as touch-end. */
   release?: any[]
 }
 
@@ -38,7 +38,7 @@ function cleanList(l: unknown, cap = 32): any[] {
   return asList(l).slice(0, cap).filter((a) => a && typeof a === 'object')
 }
 
-/** Normaliza `pressActions` migrando `actions[]` legacy a `click`. */
+/** Normalizes `pressActions` migrating legacy `actions[]` to `click`. */
 export function normalizePressActions(data: any): Record<PressKind, any[]> {
   const legacy = cleanList(data?.actions)
   const pa = (data?.pressActions ?? {}) as PressActions
@@ -52,12 +52,12 @@ export function normalizePressActions(data: any): Record<PressKind, any[]> {
   }
 }
 
-/** Lista de acciones directas para un tipo de pulsación. */
+/** Direct-action list for a press type. */
 export function getActionsForKind(data: any, kind: PressKind): any[] {
   if (!data) return []
-  // El click efectivo es pressActions.click si tiene contenido, si no
-  // actions[] (espejo legacy; ver ensurePressMirror). Las teclas creadas
-  // fuera del editor (API/MCP/imports) pueden no traer el espejo.
+  // The effective click is pressActions.click if it has content, otherwise
+  // actions[] (legacy mirror; see ensurePressMirror). Keys created
+  // outside the editor (API/MCP/imports) may lack the mirror.
   if (kind === 'click') {
     const pa = cleanList((data as any)?.pressActions?.click)
     if (pa.length) return pa
@@ -67,14 +67,14 @@ export function getActionsForKind(data: any, kind: PressKind): any[] {
   return cleanList(pa[kind])
 }
 
-/** Fija la lista de un tipo; mantiene `actions[]` como espejo de `click`. */
+/** Pins a type's list; keeps `actions[]` as the `click` mirror. */
 export function setActionsForKind(data: any, kind: PressKind, list: any[]): any {
   const base = data && typeof data === 'object' ? { ...data } : {}
   const lists = normalizePressActions(base)
   lists[kind] = cleanList(list)
   const next: any = { ...base, pressActions: { ...lists } }
   if (kind === 'click') next.actions = cleanList(list)
-  // `actions[]` legacy siempre espeja `click` (compat versiones viejas).
+  // Legacy `actions[]` always mirrors `click` (old-version compat).
   if (kind !== 'click' && !cleanList(next.actions).length && lists.click.length) {
     next.actions = lists.click.slice()
   }
@@ -82,7 +82,7 @@ export function setActionsForKind(data: any, kind: PressKind, list: any[]): any 
   return next
 }
 
-/** ¿La tecla tiene algo que distinga doble/triple (lista o regla)? */export function hasMultiTapContent(data: any): boolean {
+/** Does the key have anything distinguishing double/triple (list or rule)? */export function hasMultiTapContent(data: any): boolean {
   if (!data) return false
   const pa = (data?.pressActions ?? {}) as PressActions
   if (cleanList(pa.double).length || cleanList(pa.triple).length) return true
@@ -90,7 +90,7 @@ export function setActionsForKind(data: any, kind: PressKind, list: any[]): any 
   return rules.some((r: any) => r?.on !== false && (r?.when === 'double' || r?.when === 'triple'))
 }
 
-/** ¿La tecla tiene algo ejecutable para un tipo (lista o regla)? */
+/** Does the key have anything runnable for a type (list or rule)? */
 export function hasKindContent(data: any, kind: PressKind): boolean {
   if (!data) return false
   if (getActionsForKind(data, kind).length) return true
@@ -98,7 +98,7 @@ export function hasKindContent(data: any, kind: PressKind): boolean {
   return asList(data?.rules).some((r: any) => r?.on !== false && (r?.when ?? 'press') === when)
 }
 
-/** ¿La tecla tiene reglas `long` (para el hold)? Incluye lista long. */
+/** Does the key have `long` rules (for the hold)? Includes the long list. */
 export function hasLongContent(data: any): boolean {
   if (!data) return false
   if (getActionsForKind(data, 'long').length) return true
@@ -106,10 +106,10 @@ export function hasLongContent(data: any): boolean {
 }
 
 /**
- * Mantiene `actions[]` y `pressActions.click` como espejos (compat hacia
- * atrás: lectores viejos y el daemon sin actualizar solo ven `actions[]`).
- * El click efectivo es `pressActions.click` si tiene contenido, si no
- * `actions[]`; tras normalizar ambos quedan iguales.
+ * Keeps `actions[]` and `pressActions.click` as mirrors (backward
+ * compat: old readers and an un-updated daemon only see `actions[]`).
+ * The effective click is `pressActions.click` if it has content, otherwise
+ * `actions[]`; after normalizing both end up equal.
  */
 export function ensurePressMirror(data: any): any {
   if (!data || typeof data !== 'object') return data
@@ -131,7 +131,7 @@ export function ensurePressMirror(data: any): any {
   }
 }
 
-/** Nº de acciones en listas distintas de click (para hasContent). */
+/** Number of actions in lists other than click (for hasContent). */
 export function pressExtraCount(data: any): number {
   const raw = data?.pressActions
   if (!raw || typeof raw !== 'object') return 0

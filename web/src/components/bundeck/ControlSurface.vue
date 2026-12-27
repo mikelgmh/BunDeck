@@ -43,7 +43,7 @@ const props = withDefaults(defineProps<{
   label?: string
   readonly?: boolean
   legacyApp?: string | null
-  /** Posición de la tecla: la reenvía a los widgets (p. ej. NeedsConfig). */
+  /** Key position: forwards it to the widgets (e.g. NeedsConfig). */
   position?: number | null
 }>(), {
   apiBase: '',
@@ -74,12 +74,12 @@ const componentName = computed(() => controlComponentOf(props.action?.type ?? ''
 const component = computed(() => components[componentName.value] ?? null)
 
 /**
- * La superficie detiene clic/pointerdown SOLO en uso (`readonly=false`):
- * interactuar con el control no debe disparar ni seleccionar la tecla
- * (causa A: superficies que tragaban clicks). En edición (`readonly=true`)
- * los widgets son inertes (deshabilitados) y los eventos burbujean a la
- * tecla `.bd-key-vol`: el clic selecciona y abre el inspector, y el
- * pointerdown llega al handle de GridStack para poder arrastrar.
+ * The surface stops click/pointerdown ONLY in use (`readonly=false`):
+ * interacting with the control must neither fire nor select the key
+ * (cause A: surfaces that swallowed clicks). In editing (`readonly=true`)
+ * widgets are inert (disabled) and events bubble to the
+ * `.bd-key-vol` key: the click selects and opens the inspector, and
+ * pointerdown reaches the GridStack handle for dragging.
  */
 const onSurfaceEvent = (e: Event) => {
   if (!props.readonly) e.stopPropagation()

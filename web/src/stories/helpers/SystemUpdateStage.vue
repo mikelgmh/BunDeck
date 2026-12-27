@@ -1,8 +1,8 @@
 <template>
   <!--
-    Monta el SystemUpdateDialog REAL (sin réplica) y lo abre con `show()`.
-    El backend se sustituye por respuestas fijas según `scenario`, así cada
-    estado se fuerza sin daemon ni launcher.
+    Mounts the REAL SystemUpdateDialog (no replica) and opens it with `show()`.
+    The backend is replaced by fixed replies per `scenario`, so each
+    state is forced with no daemon or launcher.
   -->
   <SystemUpdateDialog ref="dialogRef" :api-base="API_BASE" :auto-reload="false" />
 </template>
@@ -55,7 +55,7 @@ function statusFor(scenario: UpdateScenario, postApply: boolean) {
         logTail: LOG,
       }
     case 'applying':
-      // Tras el apply el daemon cae: el diálogo muestra "reconectando".
+      // After the apply the daemon drops: the dialog shows "reconectando".
       if (postApply) throw new Error('Failed to fetch')
       return {
         managed: true, current: '1.2.0', active: '1.2.0', pending: '1.3.0',
@@ -114,8 +114,8 @@ onMounted(() => {
 
   void dialogRef.value?.show()
 
-  // Escenarios applying/done: pulsan "Reiniciar para actualizar" solos para
-  // llegar al estado final sin interacción manual.
+  // applying/done scenarios: press "Reiniciar para actualizar" by themselves to
+  // reach the final state with no manual interaction.
   if (props.scenario === 'applying' || props.scenario === 'done') {
     let clicked = false
     for (let i = 0; i < 25 && !clicked; i++) {
@@ -141,7 +141,7 @@ onUnmounted(() => {
   try {
     dialogRef.value?.close()
   } catch {
-    /* diálogo ya cerrado */
+    /* dialog already closed */
   }
   restore?.()
   restore = null

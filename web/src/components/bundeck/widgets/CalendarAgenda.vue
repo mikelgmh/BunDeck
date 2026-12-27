@@ -1,6 +1,6 @@
 <template>
   <section class="agenda" :aria-label="copy.ariaLabel" data-cy="widget-calendar-agenda">
-    <!-- Sin fuente de calendario (ni parámetro ni carga previa con éxito) → badge de ajustes. -->
+    <!-- No calendar source (neither parameter nor successful previous load) -> settings badge. -->
     <NeedsConfig
       v-if="!isConfigured"
       :action-type="props.action.type"
@@ -60,7 +60,7 @@ const props = withDefaults(defineProps<{
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface): la usa NeedsConfig. */
+  /** Key position (forwarded by ControlSurface): used by NeedsConfig. */
   position?: number | null
 }>(), { label: '', readonly: false, position: null })
 const { currentLocale } = useI18nStore()
@@ -73,7 +73,7 @@ const event = ref<any>(null)
 const busy = ref(false)
 const loaded = ref(false)
 const error = ref('')
-/** La fuente funciona (llegó respuesta, haya o no eventos). */
+/** The source works (a reply arrived, events or not). */
 const sourceOk = ref(false)
 const now = ref(Date.now())
 let pollTimer: ReturnType<typeof setInterval> | undefined
@@ -83,10 +83,10 @@ const params = computed(() => props.action?.parameters ?? {})
 const hasIcsParam = computed(() => typeof params.value.icsPath === 'string' && params.value.icsPath.trim().length > 0)
 
 /**
- * Condición "sin configurar" (ver shared/README §2): el ICS puede venir en
- * los parámetros o en los ajustes del plugin (Google/API key). Como los
- * ajustes no son visibles desde la superficie, el badge se oculta tras la
- * primera carga con éxito o mientras se está cargando.
+ * "not configured" condition (see shared/README section 2): the ICS may come in
+ * the parameters or in the plugin settings (Google/API key). As the
+ * settings are not visible from the surface, the badge hides after the
+ * first successful load or while loading.
  */
 const isConfigured = computed(() => hasIcsParam.value || sourceOk.value || busy.value)
 
@@ -175,7 +175,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .state p { margin: 0; overflow-wrap: anywhere; }
 .empty { color: var(--bd-mu, #999da5); }
 .error { color: var(--bd-danger, #e56b6f); }
-/* XS: icono + texto corto (el largo vive en `title`); M+: error completo + reintentar. */
+/* XS: icon + short text (the long one lives in `title`); M+: full error + retry. */
 .err-full, .state .quiet, .m-plus { display: none; }
 .inline-error { display: none; margin: 0; overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
 @container calendar-agenda (min-width: 200px) and (min-height: 140px) {
@@ -187,8 +187,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .inline-error.m-plus { display: block; }
 }
 .spin { animation: spin 1s linear infinite; }
-/* Tiras bajas (≤150px, cualquier ancho: 1×1, 2×1, 3×1…): sin cabecera;
-   título (marquee) + cuenta atrás. Nada a medias. */
+/* Low strips (<=150px, any width: 1x1, 2x1, 3x1...): no header;
+   title (marquee) + countdown. Nothing half-done. */
 @container calendar-agenda (max-height: 150px) {
   .head { display: none; }
   .event { gap: 4px; justify-content: center; }

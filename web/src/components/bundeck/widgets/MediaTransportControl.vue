@@ -1,7 +1,7 @@
 <template>
   <section class="media-transport" :aria-label="label || copy.rootLabel" data-cy="media-transport">
-    <!-- Sin parámetros obligatorios (la acción se envía por botón);
-         siempre configurado (NeedsConfig estructural). -->
+    <!-- No required parameters (the action is sent per button);
+         always configured (structural NeedsConfig). -->
     <NeedsConfig v-if="!isConfigured" :action-type="props.action.type" :position="position" />
     <div class="mt-main">
     <div class="transport-heading">
@@ -51,7 +51,7 @@ interface Props {
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla (la reenvía ControlSurface) para NeedsConfig. */
+  /** Key position (forwarded by ControlSurface) for NeedsConfig. */
   position?: number | null
 }
 
@@ -90,7 +90,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   nowPlaying: 'Now playing',
   paused: 'Paused',
 })
-/** Sin parámetros obligatorios: cada botón envía su propia acción. */
+/** No required parameters: each button sends its own action. */
 const isConfigured = computed(() => true)
 const busy = ref(false)
 const message = ref('')
@@ -163,8 +163,8 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
   overflow: hidden;
   color: inherit;
 }
-/* El layout vive en el hijo: la raíz es el contenedor y no puede
-   auto-aplicarse sus propias container queries. */
+/* The layout lives in the child: the root is the container and cannot
+   auto-apply its own container queries. */
 .mt-main {
   flex: 1;
   min-width: 0;
@@ -222,7 +222,7 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2s; } }
 
-/* XS (<200px): 1–2 botones esenciales (play/pausa + siguiente), sin textos. */
+/* XS (<200px): 1-2 essential buttons (play/pause + next), no texts. */
 @container media-transport (max-width: 199px) {
   .mt-main { gap: 8px; align-items: center; }
   .transport-heading small { display: none; }
@@ -238,26 +238,26 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
   .error { position: static; width: auto; height: auto; clip: auto; }
   .error .err-text { display: none; }
 }
-/* Ancha: fila compacta cabecera + botones. */
+/* Wide: compact header + buttons row. */
 @container media-transport (min-aspect-ratio: 13/10) {
   .mt-main { flex-direction: row; align-items: center; }
   .transport-heading { flex: 1; min-width: 0; }
   .transport-actions { flex: 2; }
 }
-/* 1×1 y tiras bajas estrechas (<200px y ≤150px ≈ 72px de alto útil):
-   sin cabecera; solo play/pausa + siguiente a 42px. Nada a medias. */
+/* 1x1 and narrow low strips (<200px and <=150px ~72px usable height):
+   no header; play/pause + next only at 42px. Nothing half-done. */
 @container media-transport (max-width: 199px) and (max-height: 150px) {
   .mt-main { gap: 6px; padding: 6px; justify-content: center; }
   .transport-heading { display: none; }
   .transport-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: none; }
   .transport-actions button { min-height: 42px; }
 }
-/* Alta: botones más altos. */
+/* Tall: taller buttons. */
 @container media-transport (max-aspect-ratio: 77/100) {
   .transport-actions { grid-template-columns: repeat(2, minmax(40px, 1fr)); }
   .transport-actions button { min-height: 46px; }
 }
-/* Alta y ancha (≥200px): 4 botones en fila. */
+/* Tall and wide (>=200px): 4 buttons in a row. */
 @container media-transport (max-aspect-ratio: 77/100) and (min-width: 200px) {
   .transport-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .transport-actions .xs-hide { display: grid; }

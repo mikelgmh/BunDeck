@@ -1,25 +1,25 @@
 /**
- * Nombres/descripciones de acciones de plugin según el idioma efectivo,
- * más campos de schema (title/description/placeholder/options) y
- * manifiestos. Toda la UI de plugins localiza aquí (único punto de
- * verdad en web; la fuente es el dict `i18n` del manifiesto, ver
+ * Plugin action names/descriptions per the effective language,
+ * plus schema fields (title/description/placeholder/options) and
+ * manifests. The whole plugin UI localizes here (single point of
+ * truth in web; the source is the manifest `i18n` dict, see
  * daemon/src/plugins/plugin-i18n.ts).
  *
- * Cada acción puede traer `i18n: { es: { name, description }, en: ... }`.
- * Cada propiedad de schema: `i18n: { es: { title, description,
+ * Each action may carry `i18n: { es: { name, description }, en: ... }`.
+ * Each schema property: `i18n: { es: { title, description,
  * placeholder, options: { value: label } }, en: ... }`.
- * Cada opción: `{ value, label, i18n: { es: { label }, en: ... } }`.
- * Cada variable/state: `{ ..., label, i18n: { es: { label }, en: ... } }`.
- * Cada manifiesto: `i18n: { es: { name, description, instructions },
+ * Each option: `{ value, label, i18n: { es: { label }, en: ... } }`.
+ * Each variable/state: `{ ..., label, i18n: { es: { label }, en: ... } }`.
+ * Each manifest: `i18n: { es: { name, description, instructions },
  * en: ... }`.
  *
- * Cadena de fallback (por campo): locale → en → valor actual.
+ * Fallback chain (per field): locale -> en -> current value.
  */
 import { ref } from 'vue'
 import { useI18nStore } from './useI18n'
 
-/** Duplicado local de DEFAULT_LOCALE: no se importa de useI18n para
- *  no romper los mocks parciales de tests (solo mockean useI18nStore). */
+/** Local duplicate of DEFAULT_LOCALE: not imported from useI18n so as
+ *  not to break partial test mocks (they only mock useI18nStore). */
 const DEFAULT_PLUGIN_LOCALE = 'en'
 
 export type PluginLocale = 'en' | 'es'
@@ -48,7 +48,7 @@ function asText(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
-/** Resuelve un campo genérico de un dict: locale → en → valor plano. */
+/** Resolves a generic field from a dict: locale -> en -> plain value. */
 export function localizeTextValue(
   entry: any,
   field: string,
@@ -68,7 +68,7 @@ export function localizeTextValue(
   return asText(entry?.[field]) ?? fallback
 }
 
-/** Label del dict propio de la opción (sin fallback a plano). */
+/** Label from the option's own dict (no plain fallback). */
 export function localizeOwnOptionLabel(option: any, locale: string): string | undefined {
   if (!option || typeof option !== 'object') return undefined
   const dict = option?.i18n
@@ -82,13 +82,13 @@ export function localizeOwnOptionLabel(option: any, locale: string): string | un
   return undefined
 }
 
-/** Label localizado de una opción `{ value, label, i18n? }`. */
+/** Localized label of an option `{ value, label, i18n? }`. */
 export function localizeOptionLabel(option: any, locale: string, fallback = ''): string {
   if (!option) return fallback
   return localizeOwnOptionLabel(option, locale) ?? asText(option.label) ?? asText(option.value) ?? fallback
 }
 
-/** Lista de opciones localizada (sin mutar la original). */
+/** Localized option list (original unmutated). */
 export function localizeOptions<T extends { value?: unknown; label?: unknown; i18n?: unknown }>(
   options: T[] | null | undefined,
   locale: string
@@ -97,8 +97,8 @@ export function localizeOptions<T extends { value?: unknown; label?: unknown; i1
   return options.map((o) => ({ ...o, label: localizeOptionLabel(o, locale, String((o as any)?.label ?? (o as any)?.value ?? '')) }))
 }
 
-/** Label localizado dentro del dict `options` de la propiedad
- *  (`i18n.{locale}.options` como mapa valor→label o como array). */
+/** Localized label inside the property's `options` dict
+ *  (`i18n.{locale}.options` as a value->label map or as an array). */
 function optionLabelFromPropDict(prop: any, value: unknown, locale: string): string | undefined {
   const dict = (prop?.i18n ?? {}) as Record<string, unknown>
   for (const lang of [locale, ...(locale === 'en' ? [] : ['en'])]) {
@@ -124,10 +124,10 @@ export interface LocalizedSchemaProp {
 }
 
 /**
- * Propiedad de schema localizada (title → description → placeholder →
- * labels de options). Fallback por campo: locale → en → valor plano.
- * Las opciones se resuelven por opción (`i18n.label`), por dict de la
- * propiedad (`i18n.{locale}.options`) y por último valor plano.
+ * Localized schema property (title -> description -> placeholder ->
+ * option labels). Fallback per field: locale -> en -> plain value.
+ * Options resolve per option (`i18n.label`), by the property dict
+ * (`i18n.{locale}.options`) and finally the plain value.
  */
 export function localizeProp(prop: any, locale: string): LocalizedSchemaProp {
   if (!prop || typeof prop !== 'object') return { title: '', description: '', placeholder: '', options: [] }
@@ -140,9 +140,9 @@ export function localizeProp(prop: any, locale: string): LocalizedSchemaProp {
     ? prop.ui.options
     : []
   const options = rawOptions.map((o) => {
-    // Prioridad: dict propio de la opción → dict options de la prop →
-    // etiqueta plana → value. (El plano NO puede ir antes del dict de la
-    // prop: ocultaría la traducción del idioma efectivo.)
+    // Priority: option's own dict -> prop options dict ->
+    // plain label -> value. (The plain value must NOT go before the prop
+    // dict: it would hide the effective-language translation.)
     const own = localizeOwnOptionLabel(o, locale)
     if (own) return { value: o.value, label: own }
     const fromProp = optionLabelFromPropDict(prop, o.value, locale)
@@ -152,7 +152,7 @@ export function localizeProp(prop: any, locale: string): LocalizedSchemaProp {
   return { title, description, placeholder, options }
 }
 
-/** Label localizado de un state/variable (`{ label, i18n? }`). */
+/** Localized label of a state/variable (`{ label, i18n? }`). */
 export function localizeLabeledItem(item: any, locale: string, fallback = ''): string {
   if (!item) return fallback
   const hit = localizeTextValue(item, 'label', locale, '')
@@ -160,7 +160,7 @@ export function localizeLabeledItem(item: any, locale: string, fallback = ''): s
   return asText(item.label) ?? fallback
 }
 
-/** Campo de manifiesto localizado (name/description/instructions). */
+/** Localized manifest field (name/description/instructions). */
 export function localizeManifestField(
   manifest: any,
   field: 'name' | 'description' | 'instructions',
@@ -171,8 +171,8 @@ export function localizeManifestField(
 }
 
 export function usePluginLocale() {
-  // Tolerante con los mocks de tests (solo `t`): sin currentLocale se
-  // usa el idioma por defecto sin reactividad.
+  // Tolerant with test mocks (only `t`): with no currentLocale the
+  // default language is used with no reactivity.
   let currentLocale: { value: string };
   try {
     const store = useI18nStore() as unknown as { currentLocale?: { value: string } };
@@ -187,15 +187,15 @@ export function usePluginLocale() {
   const actionDescription = (adata: any, fallback = ''): string =>
     localizeActionField(adata, 'description', currentLocale.value, fallback)
 
-  /** Propiedad de schema localizada con el idioma efectivo. */
+  /** Schema property localized with the effective language. */
   const schemaProp = (prop: any): LocalizedSchemaProp =>
     localizeProp(prop, currentLocale.value)
 
-  /** Opciones localizadas con el idioma efectivo. */
+  /** Options localized with the effective language. */
   const schemaOptions = <T extends { value?: unknown; label?: unknown; i18n?: unknown }>(options: T[]) =>
     localizeOptions(options, currentLocale.value)
 
-  /** Campo de manifiesto localizado con el idioma efectivo. */
+  /** Manifest field localized with the effective language. */
   const manifestField = (
     manifest: any,
     field: 'name' | 'description' | 'instructions',

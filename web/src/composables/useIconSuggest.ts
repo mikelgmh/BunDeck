@@ -1,22 +1,22 @@
 /**
- * IconPicker: recents, búsqueda ES/EN por palabra clave y auto-sugerencia
- * por tipo de acción.
+ * IconPicker: recents, ES/EN keyword search and auto-suggestion
+ * by action type.
  *
- * - `suggestIconsForAction`: iconos Lucide (PascalCase, como los que guarda
- *   la tecla) según el tipo de acción que se está configurando.
- * - `ICON_SEARCH_ALIASES`: la búsqueda del diálogo entiende ES/EN
- *   ("microfono" → Mic/MicOff, "luz" → Lightbulb…), no solo el nombre
- *   inglés del icono.
- * - Recents en localStorage (`bundeck:icon-recents-v1`, máx 12).
+ * - `suggestIconsForAction`: Lucide icons (PascalCase, like those the key
+ *   stores) per the action type being configured.
+ * - `ICON_SEARCH_ALIASES`: the dialog search understands ES/EN
+ *   ("microfono" -> Mic/MicOff, "luz" -> Lightbulb...), not only the
+ *   icon's English name.
+ * - Recents in localStorage (`bundeck:icon-recents-v1`, max 12).
  *
- * Pregunta abierta (ver informe): ¿curar sugerencias por plugin desde el
- * manifest (p. ej. `iconHints` por acción) en vez de esta tabla manual?
+ * Open question (see report): curate suggestions per plugin from the
+ * manifest (e.g. `iconHints` per action) instead of this manual table?
  */
 
 export interface IconHint {
-  /** Subcadenas del tipo (`pid`, `aid` o `pid.aid`, minúsculas). */
+  /** Substrings of the type (`pid`, `aid` or `pid.aid`, lowercase). */
   match: string[]
-  /** Nombres Lucide PascalCase por orden de relevancia. */
+  /** PascalCase Lucide names by relevance order. */
   icons: string[]
 }
 
@@ -57,7 +57,7 @@ export const ICON_ACTION_HINTS: IconHint[] = [
 const norm = (s: unknown): string =>
   String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
-/** Iconos sugeridos para un tipo de acción (`pid.aid`). Máx `limit`. */
+/** Icons suggested for an action type (`pid.aid`). Max `limit`. */
 export function suggestIconsForAction(type: unknown, limit = 8): string[] {
   const t = norm(type)
   if (!t) return []
@@ -74,8 +74,8 @@ export function suggestIconsForAction(type: unknown, limit = 8): string[] {
 }
 
 /**
- * Alias ES/EN para la búsqueda: palabra escrita → nombres que también
- * valen. Se suma a la coincidencia literal (kebab del icono o título).
+ * ES/EN aliases for search: typed word -> names that also
+ * count. Added to the literal match (icon kebab or title).
  */
 export const ICON_SEARCH_ALIASES: Record<string, string[]> = {
   microfono: ['Mic', 'MicOff', 'Headset'],
@@ -111,7 +111,7 @@ export const ICON_SEARCH_ALIASES: Record<string, string[]> = {
   carpeta: ['Folder'],
   campana: ['Bell'],
   aviso: ['Bell', 'Megaphone'],
-  // EN → iconos con nombre poco obvio
+  // EN -> icons with an unobvious name
   mic: ['Mic'],
   camera: ['Camera'],
   bulb: ['Lightbulb'],
@@ -122,7 +122,7 @@ export const ICON_SEARCH_ALIASES: Record<string, string[]> = {
   link: ['Link'],
 }
 
-/** Agujas de búsqueda: la literal + alias ES/EN (normalizadas). */
+/** Search needles: the literal + ES/EN aliases (normalized). */
 export function expandIconQuery(query: unknown): string[] {
   const q = norm(query).trim()
   if (!q) return []
@@ -135,8 +135,8 @@ export function expandIconQuery(query: unknown): string[] {
 }
 
 /**
- * ¿Coincide el icono con alguna aguja? `name` en PascalCase (se compara
- * también su kebab), `title` opcional (marcas/MDI).
+ * Does the icon match any needle? `name` in PascalCase (its kebab is compared
+ * too), optional `title` (brands/MDI).
  */
 export function iconMatchesNeedles(name: unknown, title: unknown, needles: string[]): boolean {
   if (!needles.length) return true
@@ -145,7 +145,7 @@ export function iconMatchesNeedles(name: unknown, title: unknown, needles: strin
   return needles.some((n) => n && hay.includes(n))
 }
 
-/* ---------- Recientes ---------- */
+/* ---------- Recents ---------- */
 
 const RECENTS_KEY = 'bundeck:icon-recents-v1'
 const RECENTS_MAX = 12
@@ -166,6 +166,6 @@ export function pushIconRecent(name: string): string[] {
   const next = [clean, ...loadIconRecents().filter((x) => x !== clean)].slice(0, RECENTS_MAX)
   try {
     localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
   return next
 }

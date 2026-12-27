@@ -1,11 +1,11 @@
-/* Transiciones suaves en cambios de datos de teclas y widgets (polling,
- * carrusel, marquee): fundido + leve desplazamiento vertical al montar el
- * nodo. Los templates re-montan el nodo con `:key="<valor>"`, así la entrada
- * solo se reproduce cuando el dato cambia de verdad (misma key = sin
- * animación). Sin librerías: solo CSS + reactividad de Vue.
+/* Smooth transitions on key/widget data changes (polling,
+ * carousel, marquee): fade + slight vertical shift on mount of the
+ * node. Templates remount the node with `:key="<value>"`, so entry
+ * only plays when the data truly changes (same key = no
+ * animation). No libraries: CSS + Vue reactivity only.
  *
- * Convención de `widgets/shared/README.md §4`: toda animación nueva trae su
- * `@media (prefers-reduced-motion: reduce)` que la desactiva.
+ * Convention of `widgets/shared/README.md section 4`: every new animation brings its
+ * `@media (prefers-reduced-motion: reduce)` disabling it.
  */
 
 @keyframes bd-data-in {
@@ -19,13 +19,13 @@
   }
 }
 
-/* Nodo de dato que cambia por polling/carrusel (`:key` + esta clase). */
+/* Data node changing by polling/carousel (`:key` + this class). */
 .bd-data-swap {
   animation: bd-data-in 0.28s ease;
 }
 
-/* Vista del carrusel compartido: cada rotación re-monta (`:key="index"`)
- * y entra con un fundido + deslizamiento lateral leve. */
+/* Shared carousel view: each rotation remounts (`:key="index"`)
+ * and enters with a fade + slight side slide. */
 .bd-carousel-view {
   flex: 1;
   min-width: 0;
@@ -34,15 +34,15 @@
   animation: bd-data-in 0.3s ease;
 }
 
-/* Texto del marquee: al cambiar (`:key="text"`) entra fundido sin tocar la
- * animación de desplazamiento de los grupos (está en los padres). */
+/* Marquee text: on change (`:key="text"`) it fades in without touching the
+ * groups' shift animation (it lives on the parents). */
 .bd-mq-text {
   display: inline-block;
   animation: bd-data-in 0.3s ease;
 }
 
-/* Barras/medidores que cambian por polling: el ancho ya se pinta inline;
- * la transición lo suaviza en vez de saltar. */
+/* Bars/meters changing by polling: width is already painted inline;
+ * the transition smooths it instead of jumping. */
 .bd-meter-fill {
   transition: width 0.35s ease;
 }

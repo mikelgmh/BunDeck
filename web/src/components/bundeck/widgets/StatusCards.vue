@@ -423,7 +423,7 @@ const props = withDefaults(defineProps<{
   apiBase: string
   label?: string
   readonly?: boolean
-  /** Posición de la tecla: la reenvía a NeedsConfig para abrir el drawer. */
+  /** Key position: forwards it to NeedsConfig to open the drawer. */
   position?: number | null
 }>(), { label: '', readonly: false, position: null })
 const { currentLocale } = useI18nStore()
@@ -505,14 +505,14 @@ const sideEffectOnly = computed(() =>
 const canRefresh = computed(() => !sideEffectOnly.value)
 
 /**
- * Condición "sin configurar" por acción (solo parámetros propios; los
- * ajustes globales del plugin pueden aportar el resto y la acción cargará
- * igual: el badge solo molesta en la esquina hasta configurarlo).
- * - monitor: component+metric son required por schema.
- * - weather: place o latitud+longitud (o ajustes globales).
+ * "not configured" condition per action (own parameters only; the
+ * plugin's global settings may provide the rest and the action will load
+ * anyway: the badge only bothers in the corner until configured).
+ * - monitor: component+metric required by schema.
+ * - weather: place or latitude+longitude (or global settings).
  * - slack.open-channel/open-dm, minecraft.*: channel/user/host required.
  * - steam.server-status: appId required.
- * - Resto: sin required (token/provider/url caen a ajustes) → configurado.
+ * - Rest: no required fields (token/provider/url fall back to settings) -> configured.
  */
 const isConfigured = computed(() => {
   const p = parameters.value
@@ -544,7 +544,7 @@ const fanItems = computed(() => (data.value?.fans ?? []).filter((f: any) => f &&
 const processItems = computed(() => data.value?.processes ?? [])
 const forecastItems = computed(() => data.value?.daysForecast ?? [])
 
-/** Elementos del carrusel en pequeño: un dato por pantalla (main + sub). */
+/** Small carousel items: one datum per screen (main + sub). */
 const carouselItems = computed(() => {
   if (kind.value === 'pc' && isSummary.value) {
     return summaryMetrics.value.map(m => ({ key: `m-${m.name}`, main: metricText(m), sub: m.name }))
@@ -576,13 +576,13 @@ const carouselItems = computed(() => {
   }
   return []
 })
-/** Intervalo del carrusel: setting `carouselMs` (ausente=4000, <=0=off). */
+/** Carousel interval: `carouselMs` setting (absent=4000, <=0=off). */
 const carouselMs = computed(() => resolveCarouselMs(parameters.value))
 const carousel = useAutoCarousel(computed(() => carouselItems.value.length), { intervalMs: carouselMs })
 
 /**
- * Listas M+ sin scroll: páginas que rotan con `carouselMs` cuando no caben
- * (mismo mecanismo en métricas, ventiladores, procesos y pronóstico).
+ * M+ lists with no scroll: pages rotating with `carouselMs` when they do not fit
+ * (same mechanism in metrics, fans, processes and forecast).
  */
 const metricsEl = ref<HTMLElement | null>(null)
 const fansEl = ref<HTMLElement | null>(null)
@@ -602,7 +602,7 @@ watch([summaryMetrics, fanItems, processItems, forecastItems], () => {
   void nextTick().then(measureLists)
 })
 
-/** Línea compacta "Sin leer · N" para email.unread en pequeño. */
+/** Compact "Unread - N" line for email.unread when small. */
 const unreadLine = computed(() => {
   const label = copy.value.unread
   const head = label ? label.charAt(0).toUpperCase() + label.slice(1) : ''
@@ -773,7 +773,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .sc-body { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 10px; min-height: 0; overflow: hidden; }
 .sc-state { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 0; color: var(--bd-mu, #999da5); text-align: center; font-size: 12px; }
 .sc-state .err-full { max-width: 100%; overflow-wrap: anywhere; }
-/* XS: aviso corto en tono neutro (nada de rojo con texto largo). M+: mensaje completo en danger. */
+/* XS: short notice in neutral tone (no red with long text). M+: full message in danger. */
 .sc-err { color: var(--bd-danger, #e56b6f); }
 .err-short { display: none; }
 .sc-inline-err { display: flex; align-items: center; gap: 6px; margin: 0; overflow: hidden; font-size: 11px; }
@@ -782,7 +782,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .sc-retry:hover:not(:disabled), .action-button:hover:not(:disabled), .sc-iconbtn:hover:not(:disabled) { border-color: var(--bd-ac, #e4b85e); }
 .action-button { align-self: flex-start; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-/* Bloques solo-pequeño: ocultos por defecto (jsdom/sin queries = layout completo). */
+/* Small-only blocks: hidden by default (jsdom/no queries = full layout). */
 .xs-only { display: none; }
 .xs-carousel, .xs-hero { flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; text-align: center; }
 .xs-hero strong, .xs-carousel strong { max-width: 100%; overflow: hidden; font-size: clamp(22px, 22cqi, 44px); line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -857,41 +857,41 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
-/* XS (< 200px, ≈1×1): solo dato relevante + Marquee/AutoCarousel. Sin
-   cabecera, sin refresh, sin acciones secundarias, sin errores rojos. */
+/* XS (< 200px, ~1x1): relevant datum only + Marquee/AutoCarousel. No
+   header, no refresh, no secondary actions, no red errors. */
 @container status-cards (max-width: 199px) {
   .status-cards { padding: 8px; gap: 6px; }
   .xs-only { display: flex; }
   .status-cards .hide-xs { display: none; }
   .status-cards .sc-head { display: none; }
-  /* El icono decorativo junto al botón duplica el del propio botón y a
-     1×1 lo empuja fuera ( Overflow horizontal): el botón lo conserva. */
+  /* The decorative icon next to the button duplicates the button's own and at
+     1x1 pushes it out (horizontal Overflow): the button keeps it. */
   .xs-action > svg { display: none; }
   .sc-err { color: var(--bd-mu, #999da5); }
   .sc-err .err-short { display: inline; }
   .sc-err .err-full { display: none; }
   .sc-dots { display: none; }
 }
-/* Tiras bajas anchas (3×1, 4×1…: ≥200px y ≤129px): reutilizar el compacto
-   XS (héroe + marquee + 1 acción); sin cabecera. Nada a medias. */
+/* Wide low strips (3x1, 4x1...: >=200px and <=129px): reuse the compact
+   XS (hero + marquee + 1 action); no header. Nothing half-done. */
 @container status-cards (min-width: 200px) and (max-height: 129px) {
   .status-cards .xs-only { display: flex; }
   .status-cards .hide-xs { display: none; }
 }
-/* Dots del carrusel solo con altura suficiente (nunca en 1×1 bajo). */
+/* Carousel dots only with enough height (never on a low 1x1). */
 @container status-cards (max-width: 199px) and (min-height: 140px) {
   .sc-dots { display: flex; }
 }
-/* M (≥ 200px): dato + acción principal; aviso corto oculto. */
+/* M (>= 200px): datum + main action; short notice hidden. */
 @container status-cards (min-width: 200px) {
   .sc-err .err-short { display: none; }
 }
-/* Refresh manual solo cuando cabe (≥ ~260px). */
+/* Manual refresh only when it fits (>= ~260px). */
 @container status-cards (max-width: 259px) {
   .status-cards .sc-refresh { display: none; }
 }
-/* Baja altura (≤150px, p. ej. filas 2×1/3×1): héroes compactos; las listas
-   que no caben rotan por páginas (ver useFitPager), nunca scroll. */
+/* Low height (<=150px, e.g. 2x1/3x1 rows): compact heroes; lists
+   that do not fit rotate in pages (see useFitPager), never scroll. */
 @container status-cards (max-height: 150px) {
   .status-cards { padding: 8px; gap: 6px; }
   .count strong { font-size: clamp(22px, 26cqb, 34px); }
@@ -901,16 +901,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .xs-hero strong, .xs-carousel strong { font-size: clamp(18px, 30cqb, 30px); }
   .metrics, .list, .forecast { min-height: 0; overflow: hidden; }
 }
-/* Blindaje: ningún descendiente puede abrir scrollbar (sin scroll). */
+/* Shielding: no descendant may open a scrollbar (no scroll). */
 .status-cards *, .status-cards *::before, .status-cards *::after {
   scrollbar-width: none !important;
 }
 .status-cards *::-webkit-scrollbar { display: none !important; }
-/* Muy baja (≤129px): la cabecera cede su sitio al dato + acción. */
+/* Very low (<=129px): the header yields its place to datum + action. */
 @container status-cards (max-height: 129px) {
   .status-cards .sc-head { display: none; }
 }
-/* Ancha: héroes en fila; alta: todo apilado (defecto columna). */
+/* Wide: heroes in a row; tall: all stacked (column default). */
 @container status-cards (min-aspect-ratio: 13/10) {
   .xs-hero, .xs-carousel { flex-direction: row; align-items: baseline; gap: 8px; }
   .xs-hero strong, .xs-carousel strong { font-size: clamp(20px, 14cqi, 36px); }
