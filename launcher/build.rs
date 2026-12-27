@@ -18,8 +18,8 @@ fn main() {
     if let Some(v) = ver {
         println!("cargo:rustc-env=BUNDECK_VERSION={v}");
     }
-    // Pubkey ed25519 para verificar bundles: env gana, si no el fichero
-    // commiteado launcher/UPDATE_PUBKEY (ver scripts/gen-update-keys.mjs).
+    // Ed25519 pubkey to verify bundles: env wins, otherwise the committed
+    // launcher/UPDATE_PUBKEY file (see scripts/gen-update-keys.mjs).
     let pubkey = std::env::var("BUNDECK_UPDATE_PUBKEY").ok().or_else(|| {
         std::fs::read_to_string("UPDATE_PUBKEY")
             .ok()
