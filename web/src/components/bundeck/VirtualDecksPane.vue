@@ -180,7 +180,15 @@ const req = async (path: string, init?: RequestInit): Promise<any> => {
 }
 
 const applyList = (list: VirtualDeckDefinition[]) => {
-  decks.value = Array.isArray(list) ? list : []
+  // One block per deck, always: collapse repeated ids defensively so a
+  // duplicated API payload can never render identical settings twice.
+  const seen = new Set<string>()
+  decks.value = (Array.isArray(list) ? list : []).filter((d) => {
+    const id = String((d as any)?.id ?? '')
+    if (!id || seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
   for (const d of decks.value) nameDraft.value[d.id] = d.name
 }
 

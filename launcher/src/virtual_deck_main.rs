@@ -40,6 +40,12 @@
 //! process per definition, Hide == stop (no hidden mode), Show ==
 //! spawn. A targeted `virtualdeck.test` message flashes the keys in
 //! sequence (web "Probar" while online).
+//!
+//! The window is borderless on every OS (`titlebar: None` + client
+//! decorations): no title bar, no close/minimize buttons, no grab
+//! band. Its client rect is exactly the deck (grid for keys; strip +
+//! dial cards + grid for Plus). Moving it uses a 3 px perimeter drag
+//! border; closing/hiding is the tray/supervisor or Esc.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -51,8 +57,9 @@ use base64::Engine as _;
 use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Render, ScrollDelta, ScrollEvent, SharedString, Task, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, img, point,
-    prelude::*, px, rgb, size, ImageSource, RenderImage, Role,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowKind, WindowOptions, div,
+    img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba, size, ImageSource,
+    RenderImage, Role,
 };
 use gpui_platform::application;
 
@@ -62,10 +69,28 @@ const VERSION: &str = match option_env!("BUNDECK_VERSION") {
 };
 /// Source of the presses this binary executes (REST context).
 const PRESS_SOURCE: &str = "bundeck-virtual-deck";
+/// Key cell size (keys model) and inter-cell gap. The gap mirrors the
+/// web plate (`.bd-plate { gap: 12px }` in `bundeck.css`); the window
+/// has NO outer padding: its client rect is exactly the deck grid
+/// (plus, for Plus, the strip and dial rows above it).
 const KEY_PX: f32 = 72.0;
-const GAP_PX: f32 = 8.0;
-const PAD_PX: f32 = 8.0;
-const GRAB_H_PX: f32 = 30.0;
+const GAP_PX: f32 = 12.0;
+/// Thin drag border around the content (window-move hit area). It
+/// overlays only the outermost 3 px of the edge cells, so key/dial/
+/// strip clicks are never stolen beyond that sliver.
+pub const DRAG_BORDER_PX: f32 = 3.0;
+/// Web plate palette (default BunDeck theme, `bundeck.css` tokens):
+/// plate gradient `--bd-p1 -> --bd-p2`, key face `--bd-k1 -> --bd-k2`.
+const PLATE_TOP: u32 = 0x212328;
+const PLATE_BOTTOM: u32 = 0x17181b;
+const KEY_FACE_TOP: u32 = 0x2d3036;
+const KEY_FACE_BOTTOM: u32 = 0x202226;
+/// Empty key border: white at 14% (`.bd-key.bd-empty` dashed border).
+const EMPTY_BORDER: u32 = 0xffffff24;
+/// Dial label color (`--bd-kt`) and strip segment standby background
+/// (the daemon strip composition's own background, `strip-image.ts`).
+const DIAL_TEXT: u32 = 0xc5c8cc;
+const STRIP_EMPTY_BG: u32 = 0x10131a;
 /// Plus model (item 240): fixed geometry matching `DECK_MODELS.plus`
 /// (4x2 keys of 120 px, 4 dials, 800x100 strip in 200x100 segments).
 pub const PLUS_COLS: u32 = 4;
@@ -78,14 +103,13 @@ const PLUS_KEY_PX: f32 = 120.0;
 /// strip aligns with the 4 key columns (same total width).
 const PLUS_SEG_W_PX: f32 = 120.0;
 const PLUS_SEG_H_PX: f32 = 60.0;
-/// Dial row height and drawn circle diameter (display px).
-const DIAL_ROW_H_PX: f32 = 92.0;
-const DIAL_CIRCLE_PX: f32 = 76.0;
+/// Dial card height (display px): the web plate dial card
+/// (`.bd-dial { padding: 8px 10px; border-radius: 12px }` with an 11 px
+/// label) rendered at this window's scale. No drawn wheel: the card
+/// itself is the dial (push = press, wheel/drag = rotation).
+const DIAL_CARD_H_PX: f32 = 40.0;
 /// Push centre radius: inside it a press is the dial push, not a drag.
 const DIAL_CENTER_R_PX: f32 = 19.0;
-/// -/+ step button zones at the dial cell sides (display px).
-const STEP_BTN_W_PX: f32 = 24.0;
-const STEP_BTN_H_PX: f32 = 28.0;
 /// Model-space strip segment size (what the daemon paints and what the
 /// gesture coordinates use: window 800x100, segments of 200x100).
 pub const STRIP_SEG_W: f32 = 200.0;
@@ -629,22 +653,30 @@ pub fn clamp_origin(
     fallback
 }
 
+/// Window size for the keys model: exactly the grid — `cols`×`rows`
+/// cells of `KEY_PX` separated by the web plate gap, with NO outer
+/// padding and NO grab band. GPUI window bounds are client-rect
+/// bounds, so the visible content area is exactly this size (on
+/// Windows the platform compensates the frame via its measured
+/// border offset; for the PopUp kind the offset is zero).
 pub fn window_size(cols: u32, rows: u32) -> (f32, f32) {
-    let w = PAD_PX * 2.0 + cols as f32 * KEY_PX + (cols.saturating_sub(1)) as f32 * GAP_PX;
-    let h = GRAB_H_PX + PAD_PX + rows as f32 * KEY_PX + (rows.saturating_sub(1)) as f32 * GAP_PX + PAD_PX;
+    let cols = cols.max(1);
+    let rows = rows.max(1);
+    let w = cols as f32 * KEY_PX + (cols - 1) as f32 * GAP_PX;
+    let h = rows as f32 * KEY_PX + (rows - 1) as f32 * GAP_PX;
     (w, h)
 }
 
 /// Linux input-region cells (UNVERIFIED without Linux HW): rects
-/// (x, y, w, h) of the grab band + each cell, in window-local logical
-/// pixels. The gaps (padding/gaps) stay outside.
-pub fn linux_input_cells(cols: u32, rows: u32, win_w: f32) -> Vec<(f32, f32, f32, f32)> {
-    let mut out = vec![(0.0, 0.0, win_w, GRAB_H_PX)];
+/// (x, y, w, h) of each key cell, in window-local logical pixels.
+/// Inter-cell gaps stay outside the region.
+pub fn linux_input_cells(cols: u32, rows: u32) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
             out.push((
-                PAD_PX + c as f32 * (KEY_PX + GAP_PX),
-                GRAB_H_PX + PAD_PX + r as f32 * (KEY_PX + GAP_PX),
+                c as f32 * (KEY_PX + GAP_PX),
+                r as f32 * (KEY_PX + GAP_PX),
                 KEY_PX,
                 KEY_PX,
             ));
@@ -653,17 +685,51 @@ pub fn linux_input_cells(cols: u32, rows: u32, win_w: f32) -> Vec<(f32, f32, f32
     out
 }
 
-/// Window size for the effective model (Plus: grab + strip + dial row +
-/// 4x2 keys at 120 px; keys-only: the item-239 formula).
+/// Window size for the effective model (Plus: strip row + dial card
+/// row + 4x2 keys at 120 px, zones separated by the plate gap and
+/// nothing else; keys-only: the exact grid of `window_size`).
 pub fn window_size_for(model: Option<&str>, cols: u32, rows: u32) -> (f32, f32) {
     if model == Some("plus") {
-        let w = PAD_PX * 2.0 + PLUS_COLS as f32 * PLUS_KEY_PX + (PLUS_COLS - 1) as f32 * GAP_PX;
+        let w = PLUS_COLS as f32 * PLUS_KEY_PX + (PLUS_COLS - 1) as f32 * GAP_PX;
         let keys_h = PLUS_ROWS as f32 * PLUS_KEY_PX + (PLUS_ROWS - 1) as f32 * GAP_PX;
-        let h = GRAB_H_PX + PAD_PX + PLUS_SEG_H_PX + GAP_PX + DIAL_ROW_H_PX + GAP_PX + keys_h + PAD_PX;
+        let h = PLUS_SEG_H_PX + GAP_PX + DIAL_CARD_H_PX + GAP_PX + keys_h;
         (w, h)
     } else {
         window_size(cols, rows)
     }
+}
+
+/// Drag edge under a window-local point (unscaled logical px), if the
+/// point lies on the thin perimeter border used to move the window.
+/// Key/dial/strip centres are never on an edge (pure; testable).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+pub fn drag_edge_at(x: f32, y: f32, win_w: f32, win_h: f32) -> Option<DragEdge> {
+    if !x.is_finite() || !y.is_finite() || win_w <= 0.0 || win_h <= 0.0 {
+        return None;
+    }
+    if x < 0.0 || y < 0.0 || x >= win_w || y >= win_h {
+        return None;
+    }
+    if y < DRAG_BORDER_PX {
+        return Some(DragEdge::Top);
+    }
+    if y >= win_h - DRAG_BORDER_PX {
+        return Some(DragEdge::Bottom);
+    }
+    if x < DRAG_BORDER_PX {
+        return Some(DragEdge::Left);
+    }
+    if x >= win_w - DRAG_BORDER_PX {
+        return Some(DragEdge::Right);
+    }
+    None
 }
 
 /// Window size at a UI scale factor (item 241: S/M/L multiply the
@@ -674,25 +740,26 @@ pub fn window_size_for_scaled(model: Option<&str>, cols: u32, rows: u32, factor:
     (w * f, h * f)
 }
 
-/// Top-left corner (window-local logical px) of the Plus strip row.
+/// Top-left corner (window-local logical px) of the Plus strip row:
+/// the window top-left corner (no outer padding, no grab band).
 pub fn plus_strip_origin() -> (f32, f32) {
-    (PAD_PX, GRAB_H_PX + PAD_PX)
+    (0.0, 0.0)
 }
 
-/// Top-left corner of dial cell `idx` and its centre (window-local px).
+/// Top-left corner of dial card `idx` and its centre (window-local px).
 pub fn plus_dial_center(idx: u32) -> (f32, f32) {
     let (ox, oy) = plus_strip_origin();
     let x = ox + idx as f32 * (PLUS_KEY_PX + GAP_PX) + PLUS_KEY_PX / 2.0;
-    let y = oy + PLUS_SEG_H_PX + GAP_PX + DIAL_ROW_H_PX / 2.0;
+    let y = oy + PLUS_SEG_H_PX + GAP_PX + DIAL_CARD_H_PX / 2.0;
     (x, y)
 }
 
-/// Hit zone of a point over the dial row (window-local px), if any.
-/// Priority: step buttons (cell sides) > push centre > rotation ring.
+/// Hit zone of a point over a dial card (window-local px), if any.
+/// The card is the whole dial surface (web plate `.bd-dial`): inside
+/// the push-centre radius a press is the dial push; anywhere else on
+/// the card a drag rotates (circular drag around the card centre).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DialZone {
-    StepMinus(u32),
-    StepPlus(u32),
     Center(u32),
     Ring(u32),
 }
@@ -700,7 +767,7 @@ pub enum DialZone {
 impl DialZone {
     pub fn encoder_index(&self) -> u32 {
         match self {
-            DialZone::StepMinus(i) | DialZone::StepPlus(i) | DialZone::Center(i) | DialZone::Ring(i) => *i,
+            DialZone::Center(i) | DialZone::Ring(i) => *i,
         }
     }
 }
@@ -711,7 +778,7 @@ pub fn dial_zone_at(x: f32, y: f32) -> Option<DialZone> {
     }
     let (ox, oy) = plus_strip_origin();
     let row_top = oy + PLUS_SEG_H_PX + GAP_PX;
-    if y < row_top || y >= row_top + DIAL_ROW_H_PX {
+    if y < row_top || y >= row_top + DIAL_CARD_H_PX {
         return None;
     }
     let rel = x - ox;
@@ -725,28 +792,16 @@ pub fn dial_zone_at(x: f32, y: f32) -> Option<DialZone> {
     }
     let cell_left = ox + idx as f32 * cell;
     if x < cell_left || x >= cell_left + PLUS_KEY_PX {
-        return None; // gap between cells
+        return None; // gap between cards
     }
     let (cx, cy) = plus_dial_center(idx);
-    let half_btn_h = STEP_BTN_H_PX / 2.0;
-    if y >= cy - half_btn_h && y <= cy + half_btn_h {
-        if x >= cell_left && x < cell_left + STEP_BTN_W_PX {
-            return Some(DialZone::StepMinus(idx));
-        }
-        if x >= cell_left + PLUS_KEY_PX - STEP_BTN_W_PX && x < cell_left + PLUS_KEY_PX {
-            return Some(DialZone::StepPlus(idx));
-        }
-    }
     let dx = x - cx;
     let dy = y - cy;
     let r = (dx * dx + dy * dy).sqrt();
     if r <= DIAL_CENTER_R_PX {
         return Some(DialZone::Center(idx));
     }
-    if r <= DIAL_CIRCLE_PX / 2.0 {
-        return Some(DialZone::Ring(idx));
-    }
-    None
+    Some(DialZone::Ring(idx))
 }
 
 /// Dial index under a point anywhere in the dial row (for wheel events,
@@ -758,7 +813,7 @@ pub fn dial_index_at(x: f32, y: f32) -> Option<u32> {
         }
         let (ox, oy) = plus_strip_origin();
         let row_top = oy + PLUS_SEG_H_PX + GAP_PX;
-        if y < row_top || y >= row_top + DIAL_ROW_H_PX || x < ox {
+        if y < row_top || y >= row_top + DIAL_CARD_H_PX || x < ox {
             return None;
         }
         let idx = ((x - ox) / (PLUS_KEY_PX + GAP_PX)) as u32;
@@ -805,19 +860,19 @@ pub fn strip_model_pos_clamped(x: f32, y: f32) -> (f32, f32) {
     (idx as f32 * STRIP_SEG_W + local_x, model_y)
 }
 
-/// Linux input-region cells for the Plus window: grab band + strip cells
-/// + dial cells + key cells (window-local logical px).
-pub fn linux_input_cells_plus(win_w: f32) -> Vec<(f32, f32, f32, f32)> {
-    let mut out = vec![(0.0, 0.0, win_w, GRAB_H_PX)];
+/// Linux input-region cells for the Plus window: strip cells + dial
+/// cards + key cells (window-local logical px).
+pub fn linux_input_cells_plus() -> Vec<(f32, f32, f32, f32)> {
+    let mut out = Vec::new();
     let (ox, oy) = plus_strip_origin();
     for i in 0..PLUS_NUM_ENCODERS {
         out.push((ox + i as f32 * (PLUS_SEG_W_PX + GAP_PX), oy, PLUS_SEG_W_PX, PLUS_SEG_H_PX));
     }
     let dial_top = oy + PLUS_SEG_H_PX + GAP_PX;
     for i in 0..PLUS_NUM_ENCODERS {
-        out.push((ox + i as f32 * (PLUS_KEY_PX + GAP_PX), dial_top, PLUS_KEY_PX, DIAL_ROW_H_PX));
+        out.push((ox + i as f32 * (PLUS_KEY_PX + GAP_PX), dial_top, PLUS_KEY_PX, DIAL_CARD_H_PX));
     }
-    let keys_top = dial_top + DIAL_ROW_H_PX + GAP_PX;
+    let keys_top = dial_top + DIAL_CARD_H_PX + GAP_PX;
     for r in 0..PLUS_ROWS {
         for c in 0..PLUS_COLS {
             out.push((
@@ -1731,7 +1786,6 @@ struct VirtualDeck {
     dial_wheels: [WheelTicks; PLUS_NUM_ENCODERS as usize],
     dial_drag: Option<(u32, DialDragTracker)>,
     dial_center_down: Option<u32>,
-    hovered_dial: Option<u32>,
     strip_tracker: StripGestureTracker,
     tracker: PressTracker,
     pressed_key: Option<u32>,
@@ -1784,7 +1838,6 @@ impl VirtualDeck {
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
             dial_drag: None,
             dial_center_down: None,
-            hovered_dial: None,
             strip_tracker: StripGestureTracker::new(STRIP_LONG_MS, PLUS_NUM_ENCODERS),
             tracker: PressTracker::new(500, 350),
             pressed_key: None,
@@ -2178,8 +2231,6 @@ impl VirtualDeck {
         }
         let (x, y) = self.cfg.unscale(x, y);
         match dial_zone_at(x, y) {
-            Some(DialZone::StepMinus(idx)) => self.execute_dial_ticks(idx, -1),
-            Some(DialZone::StepPlus(idx)) => self.execute_dial_ticks(idx, 1),
             Some(DialZone::Center(idx)) => {
                 self.dial_center_down = Some(idx);
                 let events = self.tracker.down(DIAL_TRACKER_BASE + idx, self.now_ms());
@@ -2210,9 +2261,6 @@ impl VirtualDeck {
     /// and positions are idempotent under duplicate delivery).
     fn on_pointer_move(&mut self, x: f32, y: f32) {
         let (x, y) = self.cfg.unscale(x, y);
-        if self.cfg.is_plus() {
-            self.hovered_dial = dial_index_at(x, y);
-        }
         let mut pending: Option<(u32, i32)> = None;
         if let Some((idx, tracker)) = self.dial_drag.as_mut() {
             let center = plus_dial_center(*idx);
@@ -2361,8 +2409,6 @@ impl Render for VirtualDeck {
             1.0
         };
         let gap_px = GAP_PX * s;
-        let pad_px = PAD_PX * s;
-        let grab_h_px = GRAB_H_PX * s;
 
         // Linux/X11 (UNVERIFIED without hardware): input region set to the
         // cells when not hovered; full region on entry. Wayland: the API
@@ -2375,9 +2421,9 @@ impl Render for VirtualDeck {
                 self.region_applied = want_region;
                 if want_region {
                     let cells = if self.cfg.is_plus() {
-                        linux_input_cells_plus(b.size.width.as_f32() / s)
+                        linux_input_cells_plus()
                     } else {
-                        linux_input_cells(self.cfg.cols, self.cfg.rows, b.size.width.as_f32() / s)
+                        linux_input_cells(self.cfg.cols, self.cfg.rows)
                     };
                     let region: Vec<Bounds<Pixels>> = cells
                         .iter()
@@ -2406,12 +2452,18 @@ impl Render for VirtualDeck {
                 let idx = r * cols + c;
                 let state = self.keys.get(&idx);
                 let label: SharedString = format!("key {}", idx + 1).into();
+                // Web plate key (`.bd-key`, radius `--bd-rk` = 16 px =
+                // `rounded_2xl`): the daemon RGB buffer fills the whole
+                // cell (clipped to the radius), no letterbox, no card
+                // chrome of our own. Pressed mirrors the plate's
+                // `:active` translateY(2px).
                 let mut cell = div()
                     .id(("key", idx))
                     .w(px(key_px))
                     .h(px(key_px))
                     .flex_none()
-                    .rounded_md()
+                    .rounded_2xl()
+                    .overflow_hidden()
                     .role(Role::Button)
                     .aria_label(label)
                     .on_mouse_down(
@@ -2429,6 +2481,9 @@ impl Render for VirtualDeck {
                         }),
                     );
                 let flashed = test_idx == Some(idx);
+                if self.pressed_key == Some(idx) {
+                    cell = cell.relative().top(px(2.0 * s));
+                }
                 cell = match state.and_then(|st| st.image.clone()) {
                     Some(image) => cell.child(
                         img(ImageSource::Render(image))
@@ -2437,7 +2492,12 @@ impl Render for VirtualDeck {
                             .flex_none()
                             .opacity(if flashed { 0.55 } else { 1.0 }),
                     ),
-                    None => cell.bg(if flashed { rgb(0xb58900) } else { rgb(0x2d3036) }),
+                    // No assigned key: the plate's `.bd-empty` (transparent
+                    // face, dashed 14%-white border), not an invented card.
+                    None => {
+                        let empty = cell.border_1().border_dashed().border_color(rgba(EMPTY_BORDER));
+                        if flashed { empty.bg(rgb(0xb58900)) } else { empty }
+                    }
                 };
                 row = row.child(cell);
             }
@@ -2473,7 +2533,8 @@ impl Render for VirtualDeck {
                     .w(px(PLUS_SEG_W_PX * s))
                     .h(px(PLUS_SEG_H_PX * s))
                     .flex_none()
-                    .rounded_md();
+                    .rounded_md()
+                    .overflow_hidden();
                 seg = match self.strip_images.get(&i) {
                     Some(image) => seg.child(
                         img(ImageSource::Render(image.clone()))
@@ -2481,7 +2542,9 @@ impl Render for VirtualDeck {
                             .h(px(PLUS_SEG_H_PX * s))
                             .flex_none(),
                     ),
-                    None => seg.bg(rgb(0x10131a)),
+                    // Standby segment: the strip composition's own
+                    // background (`#10131a`, `strip-image.ts`).
+                    None => seg.bg(rgb(STRIP_EMPTY_BG)),
                 };
                 strip_row = strip_row.child(seg);
             }
@@ -2492,7 +2555,7 @@ impl Render for VirtualDeck {
                 .flex()
                 .flex_row()
                 .gap(px(gap_px))
-                .h(px(DIAL_ROW_H_PX * s))
+                .h(px(DIAL_CARD_H_PX * s))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
@@ -2518,54 +2581,34 @@ impl Render for VirtualDeck {
                     cx.notify();
                 }));
             for idx in 0..PLUS_NUM_ENCODERS {
+                // Web plate dial card (`.bd-dial`): key-face gradient,
+                // 12 px radius (`rounded_xl`), centred label. The label
+                // is the encoder number — the plate's own fallback when
+                // the encoder has no label (the strip protocol carries
+                // no label text, the segment buffer does the talking).
+                // Rotation is wheel / circular drag on the card; push
+                // is a press on the card centre (see `dial_zone_at`).
                 let pressed = self.dial_center_down == Some(idx);
+                let face = linear_gradient(
+                    180.0,
+                    linear_color_stop(rgb(KEY_FACE_TOP), 0.0),
+                    linear_color_stop(rgb(KEY_FACE_BOTTOM), 1.0),
+                );
                 let mut cell = div()
                     .id(("dial", idx))
-                    .relative()
                     .w(px(key_px))
-                    .h(px(DIAL_ROW_H_PX * s))
+                    .h(px(DIAL_CARD_H_PX * s))
                     .flex_none()
+                    .rounded_xl()
+                    .bg(face)
+                    .text_color(rgb(DIAL_TEXT))
+                    .text_xs()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
-                        div()
-                            .w(px(DIAL_CIRCLE_PX * s))
-                            .h(px(DIAL_CIRCLE_PX * s))
-                            .rounded_full()
-                            .bg(if pressed { rgb(0x454b54) } else { rgb(0x2d3036) })
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .w(px(28.0 * s))
-                                    .h(px(28.0 * s))
-                                    .rounded_full()
-                                    .bg(rgb(0x1a1d22)),
-                            ),
-                    );
-                if self.hovered_dial == Some(idx) {
-                    let btn_top = (DIAL_ROW_H_PX - STEP_BTN_H_PX) / 2.0 * s;
-                    let step = |left: f32, label: &'static str| {
-                        div()
-                            .absolute()
-                            .left(px(left))
-                            .top(px(btn_top))
-                            .w(px(STEP_BTN_W_PX * s))
-                            .h(px(STEP_BTN_H_PX * s))
-                            .rounded_md()
-                            .bg(rgb(0x3a3f47))
-                            .text_color(rgb(0xffffff))
-                            .text_xs()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(label)
-                    };
-                    cell = cell
-                        .child(step(2.0 * s, "-"))
-                        .child(step(key_px - STEP_BTN_W_PX * s - 2.0 * s, "+"));
+                    .child(SharedString::from(format!("{}", idx + 1)));
+                if pressed {
+                    cell = cell.relative().top(px(2.0 * s));
                 }
                 dial_row = dial_row.child(cell);
             }
@@ -2573,19 +2616,30 @@ impl Render for VirtualDeck {
         }
         sections.push(div().flex().flex_col().gap(px(gap_px)).children(grid_rows).into_any_element());
 
-        let status: SharedString = if self.connected {
-            if self.cfg.is_plus() { "BunDeck Virtual Deck Plus".into() } else { "BunDeck Virtual Deck".into() }
-        } else if self.cfg.is_plus() {
-            "BunDeck Virtual Deck Plus — offline".into()
-        } else {
-            "BunDeck Virtual Deck — offline".into()
-        };
         // Without a daemon: last images dimmed (and clicks discarded).
         let eff_opacity = (self.opacity * if self.connected { 1.0 } else { 0.55 }).clamp(0.0, 1.0);
+        // Window-move drag edges: a 3 px perimeter border (scaled) on
+        // top of the content. Dragging starts only there, so no band
+        // steals clicks from keys/dials/strip. The pure hit-test twin
+        // is `drag_edge_at` (same extents, unscaled space).
+        let drag_px = DRAG_BORDER_PX * s;
+        let drag_edge = |id: &'static str| {
+            div()
+                .id(id)
+                .cursor_grab()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_this, _ev: &MouseDownEvent, window, cx| {
+                        window.start_window_move();
+                        cx.notify();
+                    }),
+                )
+        };
 
         div()
             .id("root")
             .track_focus(&self.focus_handle)
+            .relative()
             .size_full()
             .on_key_down(cx.listener(|_this, ev: &KeyDownEvent, _w, cx| {
                 if ev.keystroke.key == "escape" {
@@ -2616,34 +2670,54 @@ impl Render for VirtualDeck {
                     .flex_col()
                     .size_full()
                     .opacity(eff_opacity)
-                    .child(
-                        div()
-                            .id("grab")
-                            .h(px(grab_h_px))
-                            .w_full()
-                            .bg(rgb(0x222222))
-                            .text_color(rgb(0xffffff))
-                            .text_xs()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_grab()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|_this, _ev: &MouseDownEvent, window, cx| {
-                                    window.start_window_move();
-                                    cx.notify();
-                                }),
-                            )
-                            .child(status),
-                    )
+                    // The plate itself: same gradient as `.bd-plate`
+                    // (`--bd-p1 -> --bd-p2`), filling the exact window
+                    // (the gaps between cells show it). No grab band,
+                    // no outer padding, no status text.
+                    .bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(rgb(PLATE_TOP), 0.0),
+                        linear_color_stop(rgb(PLATE_BOTTOM), 1.0),
+                    ))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(gap_px))
-                            .p(px(pad_px))
                             .children(sections),
+                    )
+                    // Drag edges over the perimeter (see `drag_px`).
+                    .child(
+                        drag_edge("drag-top")
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .h(px(drag_px)),
+                    )
+                    .child(
+                        drag_edge("drag-bottom")
+                            .absolute()
+                            .bottom(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .h(px(drag_px)),
+                    )
+                    .child(
+                        drag_edge("drag-left")
+                            .absolute()
+                            .left(px(0.0))
+                            .top(px(0.0))
+                            .bottom(px(0.0))
+                            .w(px(drag_px)),
+                    )
+                    .child(
+                        drag_edge("drag-right")
+                            .absolute()
+                            .right(px(0.0))
+                            .top(px(0.0))
+                            .bottom(px(0.0))
+                            .w(px(drag_px)),
                     ),
             )
     }
@@ -2795,6 +2869,17 @@ fn main() {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_background: WindowBackgroundAppearance::Transparent,
+                // Borderless on every OS: no title bar, no close/
+                // minimize buttons from the operating system. Hiding
+                // closes the window via the tray/supervisor (or Esc);
+                // the `kind` still drives always-on-top/taskbar
+                // presence (PopUp/toolwindow on Windows). GPUI treats
+                // `window_bounds` as CLIENT-rect bounds (its border
+                // offset compensation makes the client area exactly
+                // the requested size; zero offset for PopUp), so the
+                // visible deck is exactly `window_size_for_scaled`.
+                titlebar: None,
+                window_decorations: Some(WindowDecorations::Client),
                 kind,
                 display_id,
                 focus: false,
@@ -3032,11 +3117,15 @@ mod tests {
     }
 
     #[test]
-    fn linux_region_covers_grab_and_cells_only() {
-        let cells = linux_input_cells(5, 3, 408.0);
-        assert_eq!(cells.len(), 1 + 15);
-        assert_eq!(cells[0], (0.0, 0.0, 408.0, GRAB_H_PX));
-        assert_eq!(cells[1].0, PAD_PX);
+    fn linux_region_covers_cells_only() {
+        let cells = linux_input_cells(5, 3);
+        assert_eq!(cells.len(), 15, "keys only: no grab band, no padding");
+        assert_eq!(cells[0], (0.0, 0.0, KEY_PX, KEY_PX), "first cell at the window origin");
+        assert_eq!(cells[1].0, KEY_PX + GAP_PX);
+        // The last cell ends exactly at the window size (exact grid).
+        let (w, h) = window_size(5, 3);
+        let last = cells[14];
+        assert!((last.0 + last.2 - w).abs() < 0.01 && (last.1 + last.3 - h).abs() < 0.01);
     }
 
     // ---- Item 240: Plus gestures (wheel/drag/step/strip), protocol ----
@@ -3087,14 +3176,15 @@ mod tests {
     }
 
     #[test]
-    fn dial_zones_classify_centre_ring_and_step_sides() {
+    fn dial_zones_classify_centre_and_card_ring() {
         let (cx, cy) = plus_dial_center(0);
         assert_eq!(dial_zone_at(cx, cy), Some(DialZone::Center(0)));
-        assert_eq!(dial_zone_at(cx, cy - 30.0), Some(DialZone::Ring(0)));
-        assert_eq!(dial_zone_at(PAD_PX + 2.0, cy), Some(DialZone::StepMinus(0)));
+        assert_eq!(dial_zone_at(cx + 40.0, cy), Some(DialZone::Ring(0)), "off-centre on the card rotates");
+        assert_eq!(dial_zone_at(2.0, cy), Some(DialZone::Ring(0)), "card edge is the ring (no step buttons)");
         let (cx3, _) = plus_dial_center(3);
-        assert_eq!(dial_zone_at(cx3 + PLUS_KEY_PX / 2.0 - 2.0, cy), Some(DialZone::StepPlus(3)));
-        assert_eq!(dial_zone_at(cx, 10.0), None, "grab bar is not a dial zone");
+        assert_eq!(dial_zone_at(cx3 + PLUS_KEY_PX / 2.0 - 2.0, cy), Some(DialZone::Ring(3)));
+        assert_eq!(dial_zone_at(cx, 10.0), None, "the strip row is not a dial zone");
+        assert_eq!(dial_zone_at(cx, cy - DIAL_CARD_H_PX), None, "above the card row");
         assert_eq!(dial_zone_at(f32::NAN, cy), None);
         assert_eq!(dial_index_at(cx, cy), Some(0));
         assert_eq!(dial_index_at(cx3, cy), Some(3));
@@ -3244,10 +3334,36 @@ mod tests {
 
     #[test]
     fn window_sizes_plus_and_keys_only() {
-        assert_eq!(window_size_for(None, 5, 3), (408.0, 278.0));
-        assert_eq!(window_size_for(Some("plus"), 9, 4), (520.0, 462.0));
-        let cells = linux_input_cells_plus(520.0);
-        assert_eq!(cells.len(), 1 + 4 + 4 + 8, "grab + strip + dials + keys");
+        // Exact grid: 5x3 cells of 72 px with the 12 px plate gap.
+        assert_eq!(window_size_for(None, 5, 3), (408.0, 240.0));
+        assert_eq!(window_size(1, 1), (KEY_PX, KEY_PX), "single cell: no gap, no padding");
+        // Plus: strip 60 + gap 12 + dial card 40 + gap 12 + keys 252.
+        assert_eq!(window_size_for(Some("plus"), 9, 4), (516.0, 376.0));
+        let cells = linux_input_cells_plus();
+        assert_eq!(cells.len(), 4 + 4 + 8, "strip + dials + keys (no grab band)");
+        assert_eq!(cells[0], (0.0, 0.0, PLUS_SEG_W_PX, PLUS_SEG_H_PX), "strip starts at the origin");
+    }
+
+    #[test]
+    fn drag_edge_only_on_the_perimeter_never_on_content() {
+        let (w, h) = window_size(5, 3);
+        assert_eq!(drag_edge_at(1.0, 100.0, w, h), Some(DragEdge::Left));
+        assert_eq!(drag_edge_at(w - 1.0, 100.0, w, h), Some(DragEdge::Right));
+        assert_eq!(drag_edge_at(100.0, 1.0, w, h), Some(DragEdge::Top));
+        assert_eq!(drag_edge_at(100.0, h - 1.0, w, h), Some(DragEdge::Bottom));
+        // Key centres (first, middle, last) are content, never drag.
+        for (x, y) in [(KEY_PX / 2.0, KEY_PX / 2.0), (200.0, 120.0), (w - KEY_PX / 2.0, h - KEY_PX / 2.0)] {
+            assert_eq!(drag_edge_at(x, y, w, h), None, "content at ({x}, {y}) must not drag");
+        }
+        // Plus dial centre is content too.
+        let (pw, ph) = window_size_for(Some("plus"), 4, 2);
+        let (dcx, dcy) = plus_dial_center(1);
+        assert_eq!(drag_edge_at(dcx, dcy, pw, ph), None);
+        // Outside / degenerate inputs never drag.
+        assert_eq!(drag_edge_at(-1.0, 10.0, w, h), None);
+        assert_eq!(drag_edge_at(w, 10.0, w, h), None);
+        assert_eq!(drag_edge_at(10.0, 10.0, 0.0, h), None);
+        assert_eq!(drag_edge_at(f32::NAN, 10.0, w, h), None);
     }
 
     #[test]
@@ -3309,9 +3425,9 @@ mod tests {
         assert_eq!(cfg.unscale(250.0, 125.0), (200.0, 100.0));
         // Scaled window size is the unscaled size times the factor.
         let (w, h) = window_size_for_scaled(None, 5, 3, 1.25);
-        assert!((w - 510.0).abs() < 0.01 && (h - 347.5).abs() < 0.01);
+        assert!((w - 510.0).abs() < 0.01 && (h - 300.0).abs() < 0.01);
         let (pw, ph) = window_size_for_scaled(Some("plus"), 4, 2, 0.75);
-        assert!((pw - 390.0).abs() < 0.01 && (ph - 346.5).abs() < 0.01);
+        assert!((pw - 387.0).abs() < 0.01 && (ph - 282.0).abs() < 0.01);
     }
 
     #[test]

@@ -155,6 +155,21 @@ describe('virtual-decks: list, rename, settings persistence', () => {
     expect(sim.status).toBe(404);
   });
 
+  it('excludes legacy browser-kind hello artifacts from the definitions list (one block per deck)', async () => {
+    // Stale artifacts of throwaway Phase 1/2 binary runs: product ids
+    // provisioned as `browser` before the deck-kind hello path. They
+    // must not render as definitions (nor spawn windows), but stay
+    // deletable by id for cleanup.
+    db.createDevice({ id: 'virtual-deck-stale-browser', name: 'Virtual Deck', kind: 'browser', model: 'mk2', cols: 5, rows: 3, hw_path: null });
+    const { body: list } = await call('GET', '/api/v1/virtual-decks');
+    const ids = list.map((d: any) => d.id);
+    expect(ids).not.toContain('virtual-deck-stale-browser');
+    expect(new Set(ids).size).toBe(ids.length, 'each definition lists exactly once');
+    const del = await call('DELETE', '/api/v1/virtual-decks/virtual-deck-stale-browser');
+    expect(del.status).toBe(200);
+    expect(db.getDevice('virtual-deck-stale-browser')).toBeNull();
+  });
+
   it('renames and persists settings through PUT', async () => {
     const { body: def } = await call('POST', '/api/v1/virtual-decks', { name: 'Antes' });
     const put = await call('PUT', `/api/v1/virtual-decks/${def.id}`, {
