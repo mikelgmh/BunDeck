@@ -19,7 +19,7 @@ import {
   resolveKeypadSize,
   pickHwDeckForRepaint,
   diagnoseHwPickMiss,
-  guessDeckModel,
+  resolveLiveDeckModelId,
   isHardwareDeviceId,
   isKeypadCaptureMode,
   pageLockedBy,
@@ -110,6 +110,11 @@ function ensureHardwareRow(db: any): void {
  * ni fuerza un modelo ante mismatch: solo evita que el filtro descarte
  * una asignación válida por model:null (mk2 5×3 por defecto). No rompe
  * multi-deck (solo toca la fila del HW físico).
+ *
+ * El modelo se rellena desde el `modelInfo.id` REAL de la librería
+ * cuando existe (mapeado a catálogo BunDeck); `guessDeckModel` por
+ * rejilla queda solo como fallback sin modelInfo (un + 4×2 ya no se
+ * etiqueta Neo si hay modelInfo).
  */
 export function alignHardwareRowWithLiveGeometry(db: any): void {
   try {
@@ -117,21 +122,25 @@ export function alignHardwareRowWithLiveGeometry(db: any): void {
     if (!row) return;
     let grid: { cols: number; rows: number } | null = null;
     let connectedPath: string | null = null;
+    let libModelId: string | null = null;
     try {
       grid = streamDeckDriver.getGridGeometry();
     } catch { grid = null; }
     try {
       connectedPath = streamDeckDriver.getConnectedDevice?.() ?? null;
     } catch { connectedPath = null; }
-    if (!grid && !connectedPath) return;
+    try {
+      libModelId = streamDeckDriver.getModelId?.() ?? null;
+    } catch { libModelId = null; }
+    if (!grid && !connectedPath && !libModelId) return;
     const patch: Record<string, unknown> = {};
     if (grid && (row.cols == null || row.rows == null)) {
       patch.cols = grid.cols;
       patch.rows = grid.rows;
-      if (row.model == null) {
-        const guess = guessDeckModel(grid);
-        if (guess) patch.model = guess;
-      }
+    }
+    if (row.model == null) {
+      const live = resolveLiveDeckModelId(libModelId, grid);
+      if (live) patch.model = live;
     }
     if (connectedPath && (row as any).hw_path == null) patch.hw_path = connectedPath;
     if (Object.keys(patch).length > 0) {

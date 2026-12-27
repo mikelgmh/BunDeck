@@ -82,8 +82,11 @@ describe('useDevices: compatibilidad pagina-dispositivo', () => {
 
   it('guessDeckModel y catalogo DPRE', () => {
     expect(guessDeckModel({ cols: 5, rows: 3 })).toBe('mk2')
+    expect(guessDeckModel({ cols: 9, rows: 4 })).toBe('plus-xl')
     expect(guessDeckModel({ cols: 9, rows: 9 })).toBeNull()
-    expect(DECK_MODELS.map((m) => m.id).sort()).toEqual(['mini', 'mk2', 'neo', 'xl'])
+    expect(DECK_MODELS.map((m) => m.id).sort()).toEqual([
+      'galleon-k100', 'mini', 'mk2', 'neo', 'plus', 'plus-xl', 'studio', 'xl',
+    ])
   })
 
   it('firstCompatibleRoot solo propone raices compatibles', () => {
