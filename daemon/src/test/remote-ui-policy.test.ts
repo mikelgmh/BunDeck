@@ -1,12 +1,12 @@
 /**
- * remote-ui-policy.test.ts — Política de acceso a la UI remota.
+ * remote-ui-policy.test.ts — Remote UI access policy.
  *
- * Cubre: default deshabilitado (403), enable → code+url (https derivada de
- * wss), pending vacío/lleno, allow (token una sola vez + consume urlCode),
- * deny, sessions sin token completo, revoke, expiración de sesión y logs.
+ * Covers: default disabled (403), enable → code+url (https derived from
+ * wss), empty/full pending, allow (token exactly once + consumes urlCode),
+ * deny, sessions with no full token, revoke, session expiry and logs.
  *
- * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
- * remote-api.test.ts).
+ * Isolation: per-test temporary BUNDECK_DATA_DIR (the
+ * remote-api.test.ts pattern).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ async function remoteCall(p: string, method: string, body?: any) {
   const res = await handleRemote(req, {
     url,
     method,
-    // Como en producción (routes.ts): solo el pathname, sin query.
+    // As in production (routes.ts): pathname only, no query.
     path: url.pathname,
     db,
     services,
@@ -66,14 +66,14 @@ beforeEach(async () => {
   process.env.BUNDECK_DATA_DIR = dir;
   await initDatabase();
   db = new DatabaseService();
-  // Aislamiento: en suite completa `action-runner.test.ts` instala un
-  // mock global de `../db` con un Map compartido (ver su cabecera), así que
-  // la DB "fresca" no basta: se purgan las claves del módulo.
+  // Isolation: in the full suite `action-runner.test.ts` installs a
+  // global `../db` mock with a shared Map (see its header), so a
+  // "fresh" DB is not enough: the module keys are purged.
   try {
     for (const k of Object.keys(db.getAllSettings())) {
       if (k.startsWith('remote.ui.') || k === 'remote.relay.url') db.deleteSetting(k);
     }
-  } catch { /* sin getAllSettings: nada que purgar */ }
+  } catch { /* no getAllSettings: nothing to purge */ }
   try { delete process.env.RELAY_URL; } catch { /* noop */ }
   broadcasts = [];
   services = makeServices();
@@ -193,8 +193,8 @@ describe('remote-ui: pendientes + aprobación', () => {
     expect(a.body.sessionToken).toMatch(/^[0-9a-f]{64}$/);
     expect(validateUiSession(db, a.body.sessionToken).ok).toBe(true);
 
-    // El mismo reqId ya no existe (404) y el urlCode quedó consumido:
-    // un segundo navegador con el mismo código es denegado/expirado.
+    // The same reqId no longer exists (404) and the urlCode was consumed:
+    // a second browser with the same code is denied/expired.
     const again = await remoteCall(`/api/v1/remote/ui-pending/${q.reqId}/allow`, 'POST', {});
     expect(again.status).toBe(404);
     expect(() => enqueueUiRequest(db, { urlCode: c.body.urlCode, ua: 'u2', ip: '5.6.7.8' }))
@@ -211,7 +211,7 @@ describe('remote-ui: pendientes + aprobación', () => {
 
     const s = await remoteCall('/api/v1/remote/ui-sessions', 'GET');
     expect(s.body.sessions).toEqual([]);
-    // deny de reqId inexistente → 404
+    // deny of a missing reqId → 404
     expect((await remoteCall('/api/v1/remote/ui-pending/nope/deny', 'POST', {})).status).toBe(404);
   });
 
@@ -247,7 +247,7 @@ describe('remote-ui: nombre de dispositivo en la sesión', () => {
     const got = await remoteCall(`/api/v1/remote/ui-session/device-name?token=${token}`, 'GET');
     expect(got.status).toBe(200);
     expect(got.body).toEqual({ deviceName: 'iPad Safari' });
-    // Sin nombre → null.
+    // No name → null.
     const { token: t2, prefix: p2 } = await approvedSession();
     void p2;
     const got2 = await remoteCall(`/api/v1/remote/ui-session/device-name?token=${t2}`, 'GET');
@@ -318,11 +318,11 @@ describe('remote-ui: delegación al TunnelClient', () => {
     enableUi();
     const c = await remoteCall('/api/v1/remote/ui-code', 'POST', {});
     const tunnel = fakeTunnel(c.body.urlCode);
-    // El ui-code recién creado se publicó en el relay al generarse.
+    // The freshly created ui-code was published to the relay when generated.
     (globalThis as any).__bundeckRemote = { tunnel };
     tunnel.published.push({ urlCode: c.body.urlCode, exp: c.body.expiresAt });
 
-    // El pendiente del túnel sale en el listado (receivedAt → createdAt).
+    // The tunnel's pending entry shows in the listing (receivedAt → createdAt).
     const p = await remoteCall('/api/v1/remote/ui-pending', 'GET');
     expect(p.body.pending).toEqual([
       { reqId: 'tun-1', urlCode: c.body.urlCode, ua: 'TunUA', ip: '7.7.7.7', createdAt: expect.any(Number) },
@@ -330,25 +330,25 @@ describe('remote-ui: delegación al TunnelClient', () => {
 
     const a = await remoteCall('/api/v1/remote/ui-pending/tun-1/allow', 'POST', {});
     expect(a.body).toMatchObject({ ok: true, sessionToken: TUN_TOKEN });
-    // La API al host NUNCA expone secretos: solo {ok, sessionToken}
-    // (sin `secret` del split-token ni `lan` con el invite).
+    // The host API NEVER exposes secrets: only {ok, sessionToken}
+    // (no split-token `secret` nor `lan` with the invite).
     expect('secret' in a.body).toBe(false);
     expect('lan' in a.body).toBe(false);
     expect(JSON.stringify(a.body)).not.toMatch(/secret/i);
     expect(tunnel.decisions).toContainEqual({ reqId: 'tun-1', allow: true, urlCode: c.body.urlCode });
-    // REGRESIÓN BUG3: tras aprobar, el pendiente desaparece del listado
-    // (el contador "Solicitudes pendientes" baja a 0).
+    // REGRESSION BUG3: after approving, the pending entry vanishes from the listing
+    // (the "Solicitudes pendientes" counter drops to 0).
     expect((await remoteCall('/api/v1/remote/ui-pending', 'GET')).body.pending).toEqual([]);
-    // Sesión persistida en settings (visible para /ui-sessions y validate).
+    // Session persisted in settings (visible to /ui-sessions and validate).
     expect(validateUiSession(db, TUN_TOKEN)).toMatchObject({ ok: true });
 
-    // Se elimina del registro de republicación, pero no se retira del relay:
-    // el móvil aún necesita consultar /status para recibir el token.
+    // It leaves the republish registry, but is not withdrawn from the relay:
+    // the phone still needs to poll /status to receive the token.
     expect(db.getSetting('remote.ui.code')).toBeNull();
     expect(tunnel.published.some((x: any) => x.urlCode === c.body.urlCode)).toBe(false);
     expect(tunnel.unpublished).not.toContain(c.body.urlCode);
 
-    // Revocar por prefijo pide unbind al túnel con el token completo.
+    // Revoking by prefix asks the tunnel to unbind with the full token.
     const del = await remoteCall(`/api/v1/remote/ui-sessions/${TUN_TOKEN.slice(0, 8)}`, 'DELETE');
     expect(del.body).toMatchObject({ ok: true });
     expect(tunnel.revoked).toEqual([TUN_TOKEN]);
@@ -364,7 +364,7 @@ describe('remote-ui: delegación al TunnelClient', () => {
     const d = await remoteCall('/api/v1/remote/ui-pending/tun-1/deny', 'POST', {});
     expect(d.body).toMatchObject({ ok: true });
     expect(tunnel.decisions).toContainEqual({ reqId: 'tun-1', allow: false, urlCode: c.body.urlCode });
-    // REGRESIÓN BUG3 (deny): el pendiente también desaparece del listado.
+    // REGRESSION BUG3 (deny): the pending entry also vanishes from the listing.
     expect((await remoteCall('/api/v1/remote/ui-pending', 'GET')).body.pending).toEqual([]);
     const s = await remoteCall('/api/v1/remote/ui-sessions', 'GET');
     expect(s.body.sessions).toEqual([]);
@@ -425,7 +425,7 @@ describe('remote-ui: sesiones perennes (exp 0 = sin caducidad)', () => {
   it('list incluye exp 0 y poda solo caducadas reales (legacy con exp pasado)', async () => {
     enableUi();
     const { token: perennial } = createUiSession(db, { ua: 'p', ip: '3.3.3.3' });
-    // Sesión legacy con exp numérico futuro: vale hasta su exp.
+    // Legacy session with a future numeric exp: valid until its exp.
     const legacyTok = 'ef'.repeat(32);
     db.setSetting(`remote.ui.session.${legacyTok}`, JSON.stringify({
       createdAt: Date.now(), exp: Date.now() + 3600_000, ua: 'l', ip: '4.4.4.4', revoked: false,
@@ -434,7 +434,7 @@ describe('remote-ui: sesiones perennes (exp 0 = sin caducidad)', () => {
     expect(rows.map((s) => s.tokenPrefix).sort()).toEqual(
       [perennial.slice(0, 8), legacyTok.slice(0, 8)].sort(),
     );
-    // La legacy caduca → se poda; la perenne sigue.
+    // The legacy one expires → pruned; the perpetual one survives.
     const raw = JSON.parse(db.getSetting(`remote.ui.session.${legacyTok}`)!);
     raw.exp = Date.now() - 1000;
     db.setSetting(`remote.ui.session.${legacyTok}`, JSON.stringify(raw));
@@ -448,7 +448,7 @@ describe('remote-ui: sesiones perennes (exp 0 = sin caducidad)', () => {
     queueUiUnbind(db, tok, 0);
     const pending = listUiUnbindPending(db);
     expect(pending).toContainEqual({ token: tok, exp: 0 });
-    // Sigue vigente tras el tiempo (no se poda como los tombstones con exp).
+    // Still valid after the time passes (not pruned like exp-bearing tombstones).
     expect(listUiUnbindPending(db)).toContainEqual({ token: tok, exp: 0 });
   });
 });
@@ -471,10 +471,10 @@ describe('remote-ui: sesiones', () => {
     expect(del.body).toMatchObject({ ok: true, revoked: row.tokenPrefix });
     expect(validateUiSession(db, token).ok).toBe(false);
 
-    // Revocada = desaparece de la lista (no queda fila "revocada").
+    // Revoked = gone from the list (no "revoked" row remains).
     const s2 = await remoteCall('/api/v1/remote/ui-sessions', 'GET');
     expect(s2.body.sessions).toEqual([]);
-    // prefijo desconocido → 404
+    // unknown prefix → 404
     expect((await remoteCall('/api/v1/remote/ui-sessions/deadbeef', 'DELETE')).status).toBe(404);
   });
 
@@ -489,7 +489,7 @@ describe('remote-ui: sesiones', () => {
     let s = await remoteCall('/api/v1/remote/ui-sessions', 'GET');
     expect(s.body.sessions).toHaveLength(1);
     expect(s.body.sessions[0]).toMatchObject({ tokenPrefix: prefix, deviceName: 'iPad Salón', revoked: false });
-    // Caducada → la lista la poda y desaparece.
+    // Expired → the list prunes it and it disappears.
     const raw = JSON.parse(db.getSetting(`remote.ui.session.${token}`)!);
     raw.exp = Date.now() - 1000;
     db.setSetting(`remote.ui.session.${token}`, JSON.stringify(raw));

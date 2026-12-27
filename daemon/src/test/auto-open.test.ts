@@ -1,10 +1,10 @@
 /**
- * auto-open.test.ts — el daemon no abre el navegador solo cuando lo
- * gestiona el launcher.
+ * auto-open.test.ts — the daemon does not open the browser on its own when
+ * the launcher manages it.
  *
- * Regresión: cada `ensure_daemon_spawned` del apply abría una pestaña
- * (`cmd /c start http://localhost:FRONTEND`), y tras Salir/actualizar el
- * usuario veía "el front levantado" aunque el stack ya hubiera caído.
+ * Regression: every `ensure_daemon_spawned` from apply opened a tab
+ * (`cmd /c start http://localhost:FRONTEND`), and after Exit/update the
+ * user saw "the front up" even though the stack had already gone down.
  */
 import { describe, it, expect } from 'bun:test';
 import { shouldAutoOpenBrowser } from '../server';

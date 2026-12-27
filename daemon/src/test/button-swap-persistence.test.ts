@@ -1,23 +1,23 @@
 import { describe, it, expect } from 'bun:test';
 
-// T1: button-swap persistence — puro, sin imports de db/action-runner/plugin-loader
-// Replica: web handleSwap (useStreamDeck.ts) hace PUT /buttons/:id {data, position}
-// por cada botón movido (Promise.allSettled) pero NUNCA actualiza currentButtons local,
-// y durante el swap isSwapping=true ignora broadcasts WS button.updated.
-// La BD persiste (ORDER BY position en getButtonsByPage, daemon/src/db.ts).
+// T1: button-swap persistence — pure, no db/action-runner/plugin-loader imports
+// Replica: web handleSwap (useStreamDeck.ts) issues PUT /buttons/:id {data, position}
+// per moved button (Promise.allSettled) but NEVER updates the local currentButtons,
+// and during the swap isSwapping=true ignores WS button.updated broadcasts.
+// The DB persists it (ORDER BY position in getButtonsByPage, daemon/src/db.ts).
 
 type Row = { id: string; position: number };
 
 function makeDb(initial: Row[]) {
   let rows: Row[] = initial.map((r) => ({ ...r }));
   return {
-    // Replica PUT /buttons/:id { position } -> UPDATE buttons SET position
+    // Replica of PUT /buttons/:id { position } -> UPDATE buttons SET position
     putPosition(id: string, newPos: number) {
       const row = rows.find((r) => r.id === id);
       if (!row) throw new Error(`button not found: ${id}`);
       row.position = newPos;
     },
-    // Replica GET buttons ORDER BY position (getButtonsByPage)
+    // Replica of GET buttons ORDER BY position (getButtonsByPage)
     reload(): Row[] {
       return [...rows].sort((a, b) => a.position - b.position);
     },
@@ -27,9 +27,9 @@ function makeDb(initial: Row[]) {
   };
 }
 
-// Replica el algoritmo de handleSwap: dado slotItemMap {slot-N: item-<id>}
-// y estado local stale [{id, position}], calcula positionUpdates comparando
-// la posición derivada del slot contra la posición del estado local.
+// Replica of the handleSwap algorithm: given slotItemMap {slot-N: item-<id>}
+// and stale local state [{id, position}], computes positionUpdates by comparing
+// the slot-derived position against the local-state position.
 function computePositionUpdates(
   slotItemMap: Record<string, string>,
   localState: Row[],
@@ -44,7 +44,7 @@ function computePositionUpdates(
   return updates;
 }
 
-// Replica Promise.allSettled de PUTs + NO tocar estado local (el bug).
+// Replica of Promise.allSettled PUTs + NOT touching local state (the bug).
 async function handleSwapLike(
   db: ReturnType<typeof makeDb>,
   updates: Array<{ id: string; newPos: number }>,
@@ -56,7 +56,7 @@ async function handleSwapLike(
       db.putPosition(u.id, u.newPos);
     }),
   );
-  // Intencionado: NO se toca el estado local (replica el bug web).
+  // Deliberate: local state is NOT touched (replicates the web bug).
 }
 
 describe('button-swap persistence (T1)', () => {
@@ -71,7 +71,7 @@ describe('button-swap persistence (T1)', () => {
       { id: 'B', position: 1 },
       { id: 'C', position: 2 },
     ];
-    // Tras drag: slot-0 <- B, slot-1 <- A
+    // After drag: slot-0 <- B, slot-1 <- A
     const slotItemMap = { 'slot-0': 'item-B', 'slot-1': 'item-A', 'slot-2': 'item-C' };
     const updates = computePositionUpdates(slotItemMap, localStale);
     expect(updates).toHaveLength(2);
@@ -94,13 +94,13 @@ describe('button-swap persistence (T1)', () => {
     const slotItemMap = { 'slot-0': 'item-B', 'slot-1': 'item-A' };
     const updates = computePositionUpdates(slotItemMap, localStale);
     await handleSwapLike(db, updates);
-    // BD actualizada...
+    // DB updated...
     expect(db.reload().map((r) => r.id)).toEqual(['B', 'A']);
-    // ...pero el estado local nunca se tocó: documenta el bug
-    // (handleSwap no actualiza currentButtons + isSwapping ignora WS).
+    // ...but local state was never touched: documents the bug
+    // (handleSwap does not update currentButtons + isSwapping ignores WS).
     expect(localStale.find((b) => b.id === 'A')!.position).toBe(0);
     expect(localStale.find((b) => b.id === 'B')!.position).toBe(1);
-    // Un re-render desde localStale mostraría el orden viejo:
+    // A re-render from localStale would show the old order:
     const localOrder = [...localStale].sort((a, b) => a.position - b.position);
     expect(localOrder.map((b) => b.id)).toEqual(['A', 'B']);
   });
@@ -117,13 +117,13 @@ describe('button-swap persistence (T1)', () => {
     const slotItemMap = { 'slot-0': 'item-B', 'slot-1': 'item-A' };
     const updates = computePositionUpdates(slotItemMap, localStale);
     expect(updates).toHaveLength(2);
-    // Falla el PUT de A: solo B se mueve a 0 -> posiciones duplicadas (0,0)
+    // A's PUT fails: only B moves to 0 -> duplicated positions (0,0)
     await handleSwapLike(db, updates, 'A');
     const snap = db.snapshot();
     const positions = snap.map((r) => r.position).sort();
     const inconsistent =
-      new Set(positions).size !== positions.length || // duplicadas
-      snap.find((r) => r.id === 'A')!.position === 0; // A sin mover
+      new Set(positions).size !== positions.length || // duplicated
+      snap.find((r) => r.id === 'A')!.position === 0; // A not moved
     expect(inconsistent).toBe(true);
   });
 
@@ -138,7 +138,7 @@ describe('button-swap persistence (T1)', () => {
       { id: 'B', position: 1 },
       { id: 'C', position: 2 },
     ];
-    // Ciclo: A->slot1, B->slot2, C->slot0
+    // Cycle: A->slot1, B->slot2, C->slot0
     const slotItemMap = { 'slot-0': 'item-C', 'slot-1': 'item-A', 'slot-2': 'item-B' };
     const updates = computePositionUpdates(slotItemMap, localStale);
     expect(updates).toHaveLength(3);

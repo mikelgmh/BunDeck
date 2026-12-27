@@ -1,11 +1,11 @@
 /**
- * Tests del motor de flujos persistente (daemon/src/flow/* + ActionRunner).
+ * Tests for the persistent flow engine (daemon/src/flow/* + ActionRunner).
  *
- * Cubre: expresiones, migración de reglas KeyInspector/useKeyEngine, bloques
- * (secuencia/wait/If/Switch/Repeat/paralelo), timeout, cancelación, scripts
- * con inputs y variables propias, automatizaciones (timer/var/evento/load),
- * triggers short/long/double/touch, errores, persistencia tras reinicio y
- * eventos WS action.started/finished/error + flow.*.
+ * Covers: expressions, KeyInspector/useKeyEngine rule migration, blocks
+ * (sequence/wait/If/Switch/Repeat/parallel), timeout, cancellation, scripts
+ * with their own inputs and variables, automations (timer/var/event/load),
+ * short/long/double/touch triggers, errors, persistence across restarts and
+ * WS action.started/finished/error + flow.* events.
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
@@ -20,7 +20,7 @@ import { AutomationManager } from '../flow/automations';
 import type { FlowNode, FlowScript, FlowVar } from '../flow/types';
 
 // ---------------------------------------------------------------------------
-// Ayudas
+// Helpers
 // ---------------------------------------------------------------------------
 
 function makeVars(initial: Record<string, any> = {}): { vars: Map<string, FlowVar>; deps: EngineDeps; calls: any[]; emitted: Array<{ event: string; payload: any }> } {
@@ -56,7 +56,7 @@ function makeVars(initial: Record<string, any> = {}): { vars: Map<string, FlowVa
 const ctx = (extra: any = {}) => ({ timestamp: Date.now(), ...extra });
 
 // ---------------------------------------------------------------------------
-// Expresiones (paridad con el cliente)
+// Expressions (parity with the client)
 // ---------------------------------------------------------------------------
 
 describe('flow expressions', () => {
@@ -86,7 +86,7 @@ describe('flow expressions', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Migración de reglas heredadas
+// Migration of legacy rules
 // ---------------------------------------------------------------------------
 
 describe('migrate legacy key config', () => {
@@ -159,7 +159,7 @@ describe('migrate legacy key config', () => {
     });
     expect(macro).toMatchObject({ kind: 'sequence' });
     expect((macro as any).nodes).toHaveLength(2);
-    // stopOnError:false → todos siguen aunque fallen
+    // stopOnError:false → all keep going even if they fail
     expect((macro as any).nodes.every((n: any) => n.continueOnError === true)).toBe(true);
   });
 
@@ -205,7 +205,7 @@ describe('migrate legacy key config', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Motor: bloques
+// Engine: blocks
 // ---------------------------------------------------------------------------
 
 describe('FlowEngine blocks', () => {
@@ -258,7 +258,7 @@ describe('FlowEngine blocks', () => {
     await engine.execute([node], ctx());
     expect(calls.map((c) => c.type)).toEqual(['a-noche']);
     calls.length = 0;
-    // Con otro valor que no casa con ningún case ni cond → default.
+    // With another value matching no case nor cond → default.
     await engine.execute([{ kind: 'set-var', name: 'modo', expr: '"tarde"' }], ctx());
     await engine.execute([node], ctx());
     expect(calls.map((c) => c.type)).toEqual(['a-otro']);
@@ -350,11 +350,11 @@ describe('FlowEngine blocks', () => {
       ctx(),
     );
     expect(res.success).toBe(true);
-    // `tmp` no existe en globales: queda en ámbito local, no contamina.
+    // `tmp` does not exist in globals: stays in local scope, does not contaminate.
     expect(vars.has('tmp')).toBe(false);
-    // outputVar copia el resultado al global.
+    // outputVar copies the result to the global.
     expect(deps.getVar('saludo')).toBeDefined();
-    // La interpolación usó el input local, no el global.
+    // Interpolation used the local input, not the global.
     expect(calls[0].parameters.msg).toBe('mundo');
     expect(deps.getVar('quien')?.value).toBe('GLOBAL');
   });
@@ -396,10 +396,10 @@ describe('FlowEngine blocks', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Persistencia: store + reinicio
+// Persistence: store + restart
 // ---------------------------------------------------------------------------
 
-/** Adaptador de fichero JSON: simula la persistencia en disco entre reinicios. */
+/** JSON file adapter: simulates on-disk persistence across restarts. */
 function fileAdapter(path: string) {
   const load = () => {
     try { return JSON.parse(readFileSync(path, 'utf8')); }
@@ -435,7 +435,7 @@ describe('FlowStore persistence', () => {
     a.setVar({ name: 'contador', type: 'num', value: 7 });
     a.createRun({ id: 'r1', kind: 'button', label: 'b', status: 'running', started_at: 1 });
 
-    // "Reinicio": nueva instancia sobre el mismo fichero.
+    // "Restart": a new instance over the same file.
     const b = new FlowStore(fileAdapter(path));
     expect(b.getScript('s1')?.name).toBe('S');
     expect(b.getAutomation('a1')?.trigger).toMatchObject({ kind: 'timer' });
@@ -454,7 +454,7 @@ describe('FlowStore persistence', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Automatizaciones
+// Automations
 // ---------------------------------------------------------------------------
 
 describe('AutomationManager', () => {
@@ -488,7 +488,7 @@ describe('AutomationManager', () => {
     mgr.syncButtons([
       { id: 'b1', page_id: 'p1', position: 0, data: { actions: [], rules: [{ on: true, when: 'timer', every: 1, cond: '', then: [], else: [] }] } },
     ]);
-    // load de la página no debe fallar aunque no haya reglas load.
+    // The page load must not fail even when there are no load rules.
     mgr.handlePageLoad('p1');
     await new Promise((r) => setTimeout(r, 1200));
     mgr.stopAll();

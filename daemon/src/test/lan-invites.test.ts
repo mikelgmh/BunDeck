@@ -1,21 +1,21 @@
 /**
- * lan-invites.test.ts — Control de acceso LAN solo-por-invitación.
+ * lan-invites.test.ts — invite-only LAN access control.
  *
- * Cubre:
- * - Invitación: crear (anfitrión), canje de un solo uso, reutilización
- *   denegada, caducidad denegada, revocación de invitación.
- * - Sesiones: validez (header/cookie/query), caducidad, revocación por
- *   prefijo, listado sin token completo.
- * - Guard HTTP: directo sin token → 401 (API) / 403 HTML "sin permiso" (UI);
- *   localhost exento; túnel exento; públicas abiertas (health/config/ips);
- *   gestión solo-loopback (invitado válido → 403).
- * - Rate-limit de canje: 11º intento en la ventana → 429.
- * - WS: cuarentena hasta `hello` (subscribe → error LAN_INVITE_REQUIRED),
- *   `hello` sin nada → error, `hello` con código → session.state con
- *   lanAuthed, `hello` con sesión → OK; localhost exento.
+ * Covers:
+ * - Invites: create (host), single-use redemption, denied
+ *   reuse, denied expiry, invite revocation.
+ * - Sessions: validity (header/cookie/query), expiry, revocation by
+ *   prefix, listing without the full token.
+ * - HTTP guard: direct with no token → 401 (API) / 403 HTML "sin permiso" (UI);
+ *   localhost exempt; tunnel exempt; public endpoints open (health/config/ips);
+ *   management loopback-only (valid guest → 403).
+ * - Redemption rate-limit: the 11th attempt in the window → 429.
+ * - WS: quarantine until `hello` (subscribe → LAN_INVITE_REQUIRED error),
+ *   `hello` with nothing → error, `hello` with a code → session.state with
+ *   lanAuthed, `hello` with a session → OK; localhost exempt.
  *
- * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
- * remote-ui-policy.test.ts) + purga de claves `remote.lan.*`.
+ * Isolation: per-test temporary BUNDECK_DATA_DIR (the
+ * remote-ui-policy.test.ts pattern) + purge of the `remote.lan.*` keys.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -73,8 +73,8 @@ async function remoteCall(p: string, method: string, body?: any) {
   const init: RequestInit = { method, headers: { 'content-type': 'application/json' } };
   if (body !== undefined) init.body = JSON.stringify(body);
   const req = new Request(`http://127.0.0.1:3001${p}`, init);
-  // El handler HTTP marca el contexto antes de rutear: aquí se simula
-  // (loopback → anfitrión).
+  // The HTTP handler marks the context before routing: simulated here
+  // (loopback → host).
   const { markLanContext } = await import('../http/lan-guard');
   markLanContext(req, { via: 'loopback', peerIp: '127.0.0.1' });
   const res = await handleRemote(req, {
@@ -128,7 +128,7 @@ describe('lan-invites: ciclo de invitación', () => {
     expect(r.ok).toBe(true);
     expect(r.token!.length).toBe(64);
     expect(validateLanSession(db, r.token!).ok).toBe(true);
-    // Invitación consumida: ya no hay vigente.
+    // Invite consumed: no live one remains.
     expect(getLanInviteMeta(db).present).toBe(false);
   });
 
@@ -177,11 +177,11 @@ describe('lan-invites: sesiones', () => {
     expect(JSON.stringify(list)).not.toContain(token);
     expect(list[0].ua).toBe('Móvil');
     expect(list[0].label).toBe('pepe');
-    // Caducada.
+    // Expired.
     const raw = db.getSetting(`remote.lan.session.${token}`)!;
     db.setSetting(`remote.lan.session.${token}`, JSON.stringify({ ...JSON.parse(raw), exp: Date.now() - 1000 }));
     expect(validateLanSession(db, token).ok).toBe(false);
-    // Revocada.
+    // Revoked.
     const inv2 = createLanInvite(db);
     const r2 = redeemLanInvite(db, inv2.code);
     expect(validateLanSession(db, r2.token!).ok).toBe(true);
@@ -250,13 +250,13 @@ describe('lan-guard: HTTP', () => {
     expect(hasValidLanSession(db, lanReq('/api/v1/profiles', { token }))).toBe(true);
     expect(evaluateLanAccess(db, lanReq('/api/v1/actions/execute', { method: 'POST', token }), '192.168.1.20'))
       .toMatchObject({ ok: true, via: 'invite' });
-    // Cookie (la que fija el canje para el navegador).
+    // Cookie (the one redemption sets for the browser).
     expect(evaluateLanAccess(db, lanReq('/index.html', { cookie: `ld_lan=${token}` }), '192.168.1.20'))
       .toMatchObject({ ok: true, via: 'invite' });
-    // Sesión por query (carga inicial).
+    // Session by query (initial load).
     expect(evaluateLanAccess(db, lanReq('/', { token }), '192.168.1.20'))
       .toMatchObject({ ok: true, via: 'invite' });
-    // Revocada → denegada.
+    // Revoked → denied.
     revokeLanSessionByPrefix(db, token.slice(0, 8));
     expect(evaluateLanAccess(db, lanReq('/api/v1/profiles', { token }), '192.168.1.20').ok).toBe(false);
   });
@@ -480,18 +480,18 @@ describe('lan API: endpoints remote', () => {
   });
 });
 
-// ---- WS en cuarentena (puerto efímero) ----
+// ---- WS in quarantine (ephemeral port) ----
 
 let wsMgr: WebSocketManager | null = null;
 let wsPort = 0;
 
 async function startWs(): Promise<number> {
-  // El test de cuarentena conecta por la IP LAN además de por loopback:
-  // el servidor efímero debe escuchar en todas las interfaces (el bind
-  // efectivo del daemon en prod es loopback salvo opt-in, pero este test
-  // prueba la lógica de cuarentena, no el bind).
+  // The quarantine test connects over the LAN IP as well as loopback:
+  // the ephemeral server must listen on all interfaces (the daemon's
+  // effective prod bind is loopback unless opted in, but this test
+  // exercises the quarantine logic, not the bind).
   wsMgr = new WebSocketManager(0, '0.0.0.0');
-  // Bun.serve con puerto 0 asigna uno efímero.
+  // Bun.serve with port 0 assigns an ephemeral one.
   await new Promise((r) => setTimeout(r, 50));
   wsPort = (wsMgr as any)?.server?.port ?? 0;
   expect(wsPort).toBeGreaterThan(0);
@@ -518,8 +518,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
   let inviteCode: string;
   let sessionToken: string;
 
-  // Todas las IPv4 no internas (la primera puede ser una interfaz virtual
-  // VPN como NetBird sin hairpin local: no sirve para autoconectar).
+  // All non-internal IPv4s (the first may be a virtual interface
+  // VPN like NetBird with no local hairpin: useless for autoconnect).
   function lanIps(): string[] {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -535,9 +535,9 @@ describe('lan-guard: WebSocket en cuarentena', () => {
     return [];
   }
 
-  // Conecta por la primera interfaz LAN autoconexe (con timeout por
-  // candidata: una VPN puede tragar el SYN sin responder). null = sin
-  // interfaz útil (CI/VPN): se cubre vía evaluateLanAccess.
+  // Connects over the first autoconnectable LAN interface (with a per-
+  // candidate timeout: a VPN may swallow the SYN without answering). null = no
+  // useful interface (CI/VPN): covered via evaluateLanAccess.
   function lanConnect(extra?: string): Promise<WebSocket | null> {
     return new Promise((resolve) => {
       const ips = lanIps();
@@ -556,8 +556,8 @@ describe('lan-guard: WebSocket en cuarentena', () => {
 
   beforeEach(async () => {
     if (!wsMgr) await startWs();
-    // OJO: solo hay UNA invitación vigente: primero se canjea la de la
-    // sesión y DESPUÉS se crea la del código (crear sustituye).
+    // NOTE: there is only ONE live invite: redeem the session's
+    // first and create the code's invite AFTERWARDS (creating replaces).
     sessionToken = redeemLanInvite(db, createLanInvite(db, 'ws-sess').code).token!;
     inviteCode = createLanInvite(db, 'ws-test').code;
   });
@@ -586,7 +586,7 @@ describe('lan-guard: WebSocket en cuarentena', () => {
 
   it('por LAN sin invitación: subscribe → error, hello vacío → error', async () => {
     const ws = await lanConnect();
-    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
+    if (!ws) return; // no autoconnectable LAN interface (CI/VPN): covered via evaluateLanAccess
     try {
       const connected = await wsNext(ws);
       expect(connected.payload.lanAuthRequired).toBe(true);
@@ -598,7 +598,7 @@ describe('lan-guard: WebSocket en cuarentena', () => {
       const deniedHello = await wsNext(ws);
       expect(deniedHello.type).toBe('error');
       expect(deniedHello.payload.code).toBe(LAN_DENIED_CODE);
-      // El invitado denegado no deja rastro: ni sesión ni fila de dispositivo.
+      // The denied guest leaves no trace: neither a session nor a device row.
       expect(db.getDeviceSession('d-guest')).toBeNull();
       expect(db.getDevice('d-guest')).toBeNull();
     } finally {
@@ -608,7 +608,7 @@ describe('lan-guard: WebSocket en cuarentena', () => {
 
   it('por LAN con código en hello → pending approval (no direct entry); approve grants control', async () => {
     const ws = await lanConnect();
-    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
+    if (!ws) return; // no autoconnectable LAN interface (CI/VPN): covered via evaluateLanAccess
     try {
       await wsNext(ws); // connected
       ws.send(JSON.stringify({ type: 'hello', payload: { deviceId: 'd-guest2', invite: inviteCode } }));
@@ -635,7 +635,7 @@ describe('lan-guard: WebSocket en cuarentena', () => {
 
   it('por LAN con sesión en query (?invite=) nace autorizado', async () => {
     const ws = await lanConnect(`?invite=${encodeURIComponent(sessionToken)}`);
-    if (!ws) return; // sin interfaz LAN autoconexe (CI/VPN): se cubre vía evaluateLanAccess
+    if (!ws) return; // no autoconnectable LAN interface (CI/VPN): covered via evaluateLanAccess
     try {
       const connected = await wsNext(ws);
       expect(connected.payload.lanAuthed).toBe(true);

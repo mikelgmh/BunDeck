@@ -1,6 +1,6 @@
 /**
- * plugin-install.test.ts — instalación de plugins (ZIP, directorio, git,
- * autodetección Elgato) con progreso y broadcast WS.
+ * plugin-install.test.ts — plugin installation (ZIP, directory, git,
+ * Elgato autodetection) with progress and WS broadcast.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
 
-// Aislamiento del data-dir entre ficheros (ver helpers/test-data-dir.ts).
+// Data-dir isolation between files (see helpers/test-data-dir.ts).
 const CLAIM = claimDataDir('ld-install-test-');
 const TMP = CLAIM.dir;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
@@ -93,7 +93,7 @@ describe('Instalación de plugins', () => {
     expect(id).toBe('zipok');
     expect(loader.getPlugin('zipok')).toBeDefined();
     expect(await (loader.getExternalHandler('zipok.ping') as Function)({}, {})).toBe('pong-zip');
-    // Progreso por callback y por WS
+    // Progress via callback and via WS
     for (const want of ['extract', 'validate', 'activate', 'load', 'done']) {
       expect(stages).toContain(want);
     }
@@ -149,7 +149,7 @@ describe('Instalación de plugins', () => {
     const st = loader.getStatus('com.auto.demo');
     expect(st.status).toBe('needs-manual');
     expect(st.enabled).toBe(false);
-    // Deshabilitado: no carga handlers reales
+    // Disabled: real handlers are not loaded
     expect(loader.getPlugin('com.auto.demo')).toBeUndefined();
     await loader.uninstallPlugin('com.auto.demo');
   });

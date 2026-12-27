@@ -1,6 +1,6 @@
 /**
- * system-autostart.test.ts — el setting `system.autostart` persiste y se
- * normaliza (web ↔ daemon ↔ launcher Rust; ver system-autostart.ts).
+ * system-autostart.test.ts — the `system.autostart` setting persists and is
+ * normalized (web ↔ daemon ↔ Rust launcher; see system-autostart.ts).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -27,8 +27,8 @@ import {
 let db: DatabaseService;
 
 beforeAll(async () => {
-  // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
-  // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
+  // bun imports ALL files before running: re-pin the data dir
+  // here (the rest of the suite's pattern) instead of inheriting another file's.
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
@@ -67,9 +67,9 @@ describe('system.autostart: parseo tolerante', () => {
 
 describe('system.autostart: persistencia en settings', () => {
   it('la semilla por defecto es false (o ausente bajo el mock de suite)', () => {
-    // DB fresca real (initDatabase): INSERT con 'false'. Bajo el mock
-    // in-memory compartido de la suite completa no hay semilla: en ambos
-    // casos la lectura debe ser false (nunca arrancar por defecto).
+    // Fresh real DB (initDatabase): INSERT with 'false'. Under the shared
+    // in-memory mock of the full suite there is no seed: in both
+    // cases the read must be false (never start by default).
     const raw = db.getSetting(AUTOSTART_KEY);
     expect(raw === null || raw === 'false').toBe(true);
     expect(readAutostart(db)).toBe(false);
@@ -90,7 +90,7 @@ describe('system.autostart: persistencia en settings', () => {
     expect(readAutostart(db)).toBe(true);
     db.setSetting(AUTOSTART_KEY, 'basura');
     expect(readAutostart(db)).toBe(false);
-    // Dejar la DB como estaba.
+    // Leaves the DB as it was.
     writeAutostart(db, false);
   });
 });
@@ -99,7 +99,7 @@ describe('system.start_minimized: persistencia en settings', () => {
   it('la semilla por defecto es true (o ausente bajo el mock de suite → true)', () => {
     const raw = db.getSetting(START_MINIMIZED_KEY);
     expect(raw === null || raw === 'true').toBe(true);
-    // Con semilla presente la lectura es true.
+    // With the seed present the read is true.
     db.setSetting(START_MINIMIZED_KEY, 'true');
     expect(readStartMinimized(db)).toBe(true);
   });
@@ -120,7 +120,7 @@ describe('system.start_minimized: persistencia en settings', () => {
     expect(readStartMinimized(db)).toBe(true);
     db.setSetting(START_MINIMIZED_KEY, 'false');
     expect(readStartMinimized(db)).toBe(false);
-    // Dejar la DB como estaba (default ON).
+    // Leaves the DB as it was (default ON).
     writeStartMinimized(db, true);
   });
 

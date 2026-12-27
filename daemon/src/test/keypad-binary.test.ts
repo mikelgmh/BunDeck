@@ -29,9 +29,9 @@ describe('helperBinaryCandidates', () => {
   })
 
   it('incluye el dir versionado del layout gestionado (shim en raíz)', () => {
-    // Regresión del shim estable anti-firewall: bundeck-input solo se
-    // instala en versions/<ver>/; sin este candidato los keypads externos
-    // no arrancaban tras actualizar.
+    // Regression of the stable anti-firewall shim: bundeck-input only
+    // installs into versions/<ver>/; without this candidate external keypads
+    // would not start after updating.
     delete process.env.BUNDECK_INPUT_BIN
     const root = mkdtempSync(join(tmpdir(), 'bundeck-input-managed-'))
     try {

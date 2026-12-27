@@ -1,12 +1,12 @@
 /**
- * backup-versions.test.ts — instantáneas versionadas + diff + restore
- * selectivo por páginas.
+ * backup-versions.test.ts — versioned snapshots + diff + per-page
+ * selective restore.
  *
- * Cubre: saveSnapshot (nombres únicos, nunca sobrescribe), listSnapshots
- * (orden y corruptos omitidos), loadSnapshot (id inválido y corrupto),
- * deleteSnapshot, diffBackup (added/removed/same/modified), restoreBackup
- * con `pages` (merge y clean solo reemplazan esas páginas) y las rutas
- * HTTP (list/snapshot/diff/restore/delete).
+ * Covers: saveSnapshot (unique names, never overwrites), listSnapshots
+ * (order and corrupt entries skipped), loadSnapshot (invalid and corrupt
+ * id), deleteSnapshot, diffBackup (added/removed/same/modified), restoreBackup
+ * with `pages` (merge and clean only replace those pages) and the HTTP
+ * routes (list/snapshot/diff/restore/delete).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -82,7 +82,7 @@ describe('instantáneas versionadas', () => {
     expect(() => loadSnapshot('no-existe.json')).toThrow();
     expect(deleteSnapshot(b.id)).toBe(true);
     expect(listSnapshots().length).toBe(1);
-    expect(deleteSnapshot(b.id)).toBe(true); // idempotente
+    expect(deleteSnapshot(b.id)).toBe(true); // idempotent
   });
 
   it('ficheros corruptos se omiten en el listado', () => {
@@ -99,7 +99,7 @@ describe('instantáneas versionadas', () => {
     expect(d0.pages.filter((p) => p.status === 'same').length).toBeGreaterThan(0);
     expect(d0.pages.some((p) => p.status !== 'same')).toBe(false);
     expect(d0.sections.find((s) => s.section === 'pages')!.snapshot).toBeGreaterThan(0);
-    // Cambios: renombrar una, borrar otra, añadir una nueva.
+    // Changes: rename one, delete another, add a new one.
     db.updatePage(`pg-s1-1`, { name: 'P1-renombrada' });
     db.deletePage(`pg-s1-2`);
     db.createPage({ id: 'pg-nueva', profile_id: 'pv-s1', name: 'Nueva', order_idx: 5, is_folder: 0, data: {} } as any);
@@ -113,7 +113,7 @@ describe('instantáneas versionadas', () => {
   it('restore con pages solo toca esas páginas (merge)', () => {
     seed('s2');
     const full = buildBackup(db);
-    // Vacío total y restauro solo una página.
+    // Fully empty and restore only one page.
     db.deletePage('pg-s2-1');
     db.deletePage('pg-s2-2');
     expect(db.getPage('pg-s2-1')).toBeNull();
@@ -132,7 +132,7 @@ describe('instantáneas versionadas', () => {
     const r = restoreBackup(db, full, { sections: ['pages', 'buttons'], pages: ['pg-s2-1'], mode: 'clean' });
     expect(r.success).toBe(true);
     expect(db.getPage('pg-s2-1')!.name).toBe('Cambiada');
-    // La página extra (fuera del alcance) sobrevive al clean.
+    // The extra page (out of scope) survives the clean.
     expect(db.getPage('pg-s2-x')).not.toBeNull();
   });
 });

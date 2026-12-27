@@ -1,10 +1,10 @@
 /**
- * webhooks.test.ts — webhooks LAN:
- * - CRUD de gestión (crear/listar/obtener/editar/regenerar/borrar)
- * - El disparo por token ejecuta las acciones vía ActionRunner
- * - Origen túnel/relay → 403 (gestión y disparo)
- * - Token inválido → 404; método distinto → 405; deshabilitado → 404
- * - Broadcasts WS `webhook.*` (topic `webhooks`)
+ * webhooks.test.ts — LAN webhooks:
+ * - Management CRUD (create/list/get/edit/regenerate/delete)
+ * - Token firing runs the actions via ActionRunner
+ * - Tunnel/relay origin → 403 (management and firing)
+ * - Invalid token → 404; wrong method → 405; disabled → 404
+ * - WS `webhook.*` broadcasts (topic `webhooks`)
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ function req(path: string, method: string, body?: any) {
   });
 }
 
-/** Marca la petición como llegada por el túnel/relay. */
+/** Marks the request as arriving via tunnel/relay. */
 function tunnelReq(path: string, method: string, body?: any) {
   const r = req(path, method, body);
   markLanContext(r, { via: 'tunnel', peerIp: null });
@@ -139,7 +139,7 @@ describe('webhooks: veto en túnel/relay (defensa en profundidad)', () => {
   it('isAllowedTunnelPath deniega gestión y disparo', () => {
     expect(isAllowedTunnelPath('/api/v1/webhooks')).toBe(false);
     expect(isAllowedTunnelPath('/api/v1/webhooks/abc123')).toBe(false);
-    // El resto de la API sigue pasando por el túnel.
+    // The rest of the API keeps going through the tunnel.
     expect(isAllowedTunnelPath('/api/v1/profiles')).toBe(true);
     expect(isAllowedTunnelPath('/api/v1/actions/execute')).toBe(true);
   });

@@ -1,11 +1,11 @@
 /**
- * button-reorder-atomic.test.ts — regresión del fix de reordenado.
- * Réplica pura (sin imports de db/action-runner/plugin-loader) del algoritmo
- * de DatabaseService.reorderButtons (daemon/src/db.ts):
- *  - validación previa (ids existentes, misma página, destinos únicos y >= 0)
- *  - dos fases con posiciones temporales negativas (evita colisiones UNIQUE
- *    en swaps 0<->1 y ciclos 0->1->2->0)
- *  - rollback total si algo falla (la BD queda intacta)
+ * button-reorder-atomic.test.ts — regression test for the reorder fix.
+ * Pure replica (no db/action-runner/plugin-loader imports) of the
+ * DatabaseService.reorderButtons algorithm (daemon/src/db.ts):
+ *  - up-front validation (existing ids, same page, unique destinations >= 0)
+ *  - two phases with negative temporary positions (avoids UNIQUE collisions
+ *    on 0<->1 swaps and 0->1->2->0 cycles)
+ *  - full rollback if anything fails (the DB stays intact)
  */
 import { describe, it, expect } from 'bun:test'
 
@@ -17,8 +17,8 @@ function makeDb(seed: Row[]) {
   const byPage = (pageId: string) =>
     rows.filter(r => r.pageId === pageId).sort((a, b) => a.position - b.position)
 
-  // Implementación ingenua (la antigua: N PUTs secuenciales directos).
-  // Lanza a mitad si colisiona con UNIQUE(page_id, position).
+  // Naive implementation (the old one: N direct sequential PUTs).
+  // Throws midway if it collides with UNIQUE(page_id, position).
   function naiveSequential(pageId: string, orders: Array<{ id: string; position: number }>) {
     const occupied = new Map(rows.filter(r => r.pageId === pageId).map(r => [r.position, r.id] as const))
     for (const o of orders) {
@@ -34,7 +34,7 @@ function makeDb(seed: Row[]) {
     }
   }
 
-  // Réplica de reorderButtons: valida todo, luego dos fases atómicas.
+  // Replica of reorderButtons: validates everything, then two atomic phases.
   function reorderAtomic(pageId: string, orders: Array<{ id: string; position: number }>): Row[] {
     if (!Array.isArray(orders) || orders.length === 0) throw new Error('order vacío: nada que reordenar')
     const seen = new Set<number>()
@@ -52,7 +52,7 @@ function makeDb(seed: Row[]) {
         if (!row) throw new Error(`Botón no encontrado: ${o.id}`)
         if (row.pageId !== pageId) throw new Error(`Botón ${o.id} no pertenece a la página ${pageId}`)
       }
-      // Colisión con botones estacionarios (no incluidos en orders)
+      // Collision with stationary buttons (not included in orders)
       const stationary = new Set(
         rows.filter(r => r.pageId === pageId && !orders.some(o => o.id === r.id)).map(r => r.position)
       )
@@ -96,22 +96,22 @@ describe('button reorder atómico (fix)', () => {
       { id: 'b', position: 2 },
       { id: 'c', position: 0 },
     ]
-    // La vía ingenua (PUTs secuenciales directos) choca en la PRIMERA op:
-    // a->1 colisiona con b, que aún no se ha movido. Por eso el swap necesita
-    // endpoint atómico con posiciones temporales.
+    // The naive path (direct sequential PUTs) collides on the FIRST op:
+    // a->1 collides with b, which has not moved yet. That is why the swap needs
+    // an atomic endpoint with temporary positions.
     const naive = makeDb(seed)
     expect(() => naive.naiveSequential('p1', orders)).toThrow(/UNIQUE constraint/)
     expect(naive.snapshot()).toEqual(seed)
 
-    // La atómica (dos fases con temporales negativos) sí lo resuelve.
+    // The atomic path (two phases with negative temporaries) does solve it.
     const fixed = makeDb(seed)
     fixed.reorderAtomic('p1', orders)
     expect(fixed.byPage('p1').map(r => `${r.id}@${r.position}`)).toEqual(['c@0', 'a@1', 'b@2'])
   })
 
   it('2b. fallo a mitad de la vía antigua (allSettled sin transacción) deja el swap a medias', () => {
-    // Réplica del bug T1: con N PUTs independientes, si el 2º falla (red, 500…),
-    // el 1º ya se aplicó -> posiciones duplicadas / swap incompleto.
+    // Replica of the T1 bug: with N independent PUTs, if the 2nd fails (network, 500…),
+    // the 1st already landed -> duplicated positions / incomplete swap.
     const rows: Row[] = [
       { id: 'a', pageId: 'p1', position: 0 },
       { id: 'b', pageId: 'p1', position: 1 },
@@ -120,15 +120,15 @@ describe('button reorder atómico (fix)', () => {
       if (fail) throw new Error('network error')
       rows.find(r => r.id === id)!.position = position
     }
-    // swap 0<->1 con allSettled donde el 2º PUT falla
+    // 0<->1 swap with allSettled where the 2nd PUT fails
     const results: boolean[] = []
     try { put('a', 1, false); results.push(true) } catch { results.push(false) }
     try { put('b', 0, true); results.push(true) } catch { results.push(false) }
     expect(results).toEqual([true, false])
-    // a@1 aplicado, b sigue en @1 -> DUPLICADO (sin UNIQUE nada lo impide)
+    // a@1 applied, b still at @1 -> DUPLICATE (nothing prevents it without UNIQUE)
     expect(rows.filter(r => r.position === 1).map(r => r.id).sort()).toEqual(['a', 'b'])
 
-    // Con la atómica, ese mismo escenario haría rollback: todo o nada.
+    // With the atomic path, that same scenario would roll back: all or nothing.
     const db = makeDb([
       { id: 'a', pageId: 'p1', position: 0 },
       { id: 'b', pageId: 'p1', position: 1 },

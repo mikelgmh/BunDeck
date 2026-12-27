@@ -1,27 +1,27 @@
 /**
- * hw-repaint-scheduling.test.ts — regresión del bug "Vaciar / mover teclas
- * tarda una eternidad en el StreamDeck físico".
+ * hw-repaint-scheduling.test.ts — regression for the bug "Emptying / moving keys
+ * takes forever on the physical StreamDeck".
  *
- * Causa (daemon/src/hw-driver/streamdeck-driver.ts + api/routes.ts):
- *  - Cada PUT/POST/DELETE/reorder hacía `await updateFromPage(pageId)` ANTES
- *    de responder: repintado COMPLETO (15-32 teclas, render canvas + USB
- *    secuencial) bloqueando la respuesta HTTP → la UI parecía congelada y el
- *    vaciado "no terminaba nunca".
- *  - updateButtonsWithData hacía un fetch a /api/v1/system/metrics
- *    (PowerShell, ~s) POR CADA tecla dinámica, secuencial.
- *  - El frontend llamaba a updateStreamDeckButtons() hasta al SELECCIONAR
- *    una tecla (cada clic = repintado completo).
+ * Cause (daemon/src/hw-driver/streamdeck-driver.ts + api/routes.ts):
+ *  - Every PUT/POST/DELETE/reorder did `await updateFromPage(pageId)` BEFORE
+ *    responding: a FULL repaint (15-32 keys, canvas render + sequential
+ *    USB) blocking the HTTP response → the UI looked frozen and emptying
+ *    "never finished".
+ *  - updateButtonsWithData fetched /api/v1/system/metrics
+ *    (PowerShell, ~s) FOR EACH dynamic key, sequentially.
+ *  - The frontend called updateStreamDeckButtons() even when SELECTING
+ *    a key (each click = a full repaint).
  *
- * Fix (réplicas puras aquí, sin HID):
- *  1. routes responden primero y repintan con scheduleUpdateFromPage()
- *     (debounce 150 ms, coalescado).
- *  2. updateFromPage coalesca repintados concurrentes (in-flight + queued).
- *  3. updateButtonsWithData obtiene métricas UNA vez por repintado.
+ * Fix (pure replicas here, no HID):
+ *  1. routes respond first and repaint via scheduleUpdateFromPage()
+ *     (150 ms debounce, coalesced).
+ *  2. updateFromPage coalesces concurrent repaints (in-flight + queued).
+ *  3. updateButtonsWithData fetches metrics ONCE per repaint.
  */
 
 import { describe, it, expect } from 'bun:test';
 
-// --- Réplica de scheduleUpdateFromPage (debounce + coalescado) ---
+// --- Replica of scheduleUpdateFromPage (debounce + coalesced) ---
 function makeScheduler(execute: (pageId: string) => Promise<void>, delayMs = 20) {
   let pending: { pageId: string; timer: ReturnType<typeof setTimeout> } | null = null;
   const schedule = (pageId: string) => {
@@ -38,7 +38,7 @@ function makeScheduler(execute: (pageId: string) => Promise<void>, delayMs = 20)
   return { schedule, pendingPage };
 }
 
-// --- Réplica de updateFromPage con guard in-flight + queued ---
+// --- Replica of updateFromPage with an in-flight + queued guard ---
 function makeCoalescedUpdater(render: (pageId: string) => Promise<void>) {
   let inFlight = false;
   let queued: string | null = null;
@@ -72,12 +72,12 @@ describe('hw repaint scheduling (fix vaciar/reorder lento)', () => {
       executions += 1;
       lastPage = pageId;
     }, 20);
-    // Vaciar + mover + editar en ráfaga (como hace la UI al arrastrar)
+    // Emptying + moving + editing in a burst (as the UI does when dragging)
     schedule('p1');
     schedule('p1');
     schedule('p1');
     schedule('p1');
-    // La respuesta HTTP ya habría vuelto: nada ejecutado aún (no bloquea)
+    // The HTTP response would already be back: nothing ran yet (non-blocking)
     expect(executions).toBe(0);
     await sleep(60);
     expect(executions).toBe(1);
@@ -104,11 +104,11 @@ describe('hw repaint scheduling (fix vaciar/reorder lento)', () => {
       order.push(`end:${pageId}`);
     });
     const a = update('p1');
-    // Durante el vuelo llega otro cambio (reorder justo tras vaciar)
+    // Another change arrives mid-flight (reorder right after emptying)
     await sleep(5);
     await update('p1');
     await a;
-    // Dos renders secuenciales, nunca solapados: start,end,start,end
+    // Two sequential renders, never overlapping: start,end,start,end
     expect(order).toEqual(['start:p1', 'end:p1', 'start:p1', 'end:p1']);
     expect(calls()).toBe(2);
   });
@@ -120,13 +120,13 @@ describe('hw repaint scheduling (fix vaciar/reorder lento)', () => {
       await sleep(5);
       return { cpu: { usage: 42 } };
     };
-    // Réplica del loop ANTIGUO: fetch por tecla dinámica
+    // Replica of the OLD loop: a fetch per dynamic key
     const oldRepaint = async (dynamicCount: number) => {
       fetches = 0;
       for (let i = 0; i < dynamicCount; i++) await fetchMetrics();
       return fetches;
     };
-    // Réplica del loop NUEVO: un fetch reutilizado por todas
+    // Replica of the NEW loop: one fetch reused by all
     const newRepaint = async (dynamicCount: number) => {
       fetches = 0;
       const metrics = dynamicCount > 0 ? await fetchMetrics() : null;
@@ -135,22 +135,22 @@ describe('hw repaint scheduling (fix vaciar/reorder lento)', () => {
       }
       return fetches;
     };
-    expect(await oldRepaint(8)).toBe(8); // el bug: 8 PowerShell secuenciales
-    expect(await newRepaint(8)).toBe(1); // el fix: 1 solo
-    expect(await newRepaint(0)).toBe(0); // sin dinámicas: 0 fetches
+    expect(await oldRepaint(8)).toBe(8); // the bug: 8 sequential PowerShell calls
+    expect(await newRepaint(8)).toBe(1); // the fix: just 1
+    expect(await newRepaint(0)).toBe(0); // no dynamics: 0 fetches
   });
 
   it('5. DELETE/vaciar responde sin esperar al repintado (no bloquea)', async () => {
-    // Réplica del handler ANTIGUO: await updateFromPage antes de responder
+    // Replica of the OLD handler: await updateFromPage before responding
     const oldDelete = async (repaint: () => Promise<void>) => {
       const t0 = Date.now();
-      await repaint(); // bloquea
+      await repaint(); // blocks
       return Date.now() - t0;
     };
-    // Réplica del handler NUEVO: schedule + respuesta inmediata
+    // Replica of the NEW handler: schedule + immediate response
     const newDelete = async (scheduleFn: () => void) => {
       const t0 = Date.now();
-      scheduleFn(); // no bloquea
+      scheduleFn(); // does not block
       return Date.now() - t0;
     };
     const slowRepaint = () => sleep(80);
@@ -160,8 +160,8 @@ describe('hw repaint scheduling (fix vaciar/reorder lento)', () => {
       scheduled = true;
       void slowRepaint();
     });
-    expect(oldMs).toBeGreaterThanOrEqual(70); // bloqueaba ~80 ms (en real: segundos)
-    expect(newMs).toBeLessThan(30); // responde al instante
-    expect(scheduled).toBe(true); // pero el repintado sí se programó
+    expect(oldMs).toBeGreaterThanOrEqual(70); // blocked ~80 ms (in reality: seconds)
+    expect(newMs).toBeLessThan(30); // responds instantly
+    expect(scheduled).toBe(true); // but the repaint was scheduled
   });
 });

@@ -18,7 +18,7 @@ interface RecordedRequest {
     body: any
 }
 
-/** Levanta un HA falso en 127.0.0.1 con puerto efímero. */
+/** Brings up a fake HA on 127.0.0.1 with an ephemeral port. */
 function startFakeHA(handler: (req: Request) => Response | Promise<Response>) {
     const requests: RecordedRequest[] = []
     const server = Bun.serve({
@@ -61,8 +61,8 @@ describe('HomeAssistantPlugin manifest', () => {
         const ids = manifest.actions.map((a: any) => a.id).sort()
         expect(ids).toEqual(['automation-trigger', 'climate-set', 'cover-control', 'entity', 'entity-list', 'get-state', 'light', 'scene', 'scene-activate', 'sensor-value', 'switch'])
 
-        // Solo «entity» es visible en la biblioteca; el resto son alias heredados ocultos
-        // más entity-list (fuente de opciones, la llama la UI).
+        // Only «entity» is visible in the library; the rest are hidden legacy aliases
+        // plus entity-list (options source, called by the UI).
         const visible = manifest.actions.filter((a: any) => a.hidden !== true)
         expect(visible.map((a: any) => a.id)).toEqual(['entity'])
         for (const legacy of ['light', 'scene', 'switch', 'scene-activate', 'automation-trigger', 'cover-control', 'climate-set', 'sensor-value', 'get-state', 'entity-list']) {
@@ -73,8 +73,8 @@ describe('HomeAssistantPlugin manifest', () => {
             expect(action.schema).toBeDefined()
             expect(action.schema.type).toBe('object')
             expect(Array.isArray(action.schema.required)).toBe(true)
-            // baseUrl/token viven en los ajustes del plugin (⋯) con fallback:
-            // ninguna acción los exige.
+            // baseUrl/token live in the plugin settings (⋯) with fallback:
+            // no action requires them.
             expect(action.schema.required).not.toContain('baseUrl')
             expect(action.schema.required).not.toContain('token')
         }
@@ -82,7 +82,7 @@ describe('HomeAssistantPlugin manifest', () => {
             expect(manifest.actions.find((a: any) => a.id === id).schema.required).toContain('entityId')
         }
 
-        // Ajustes generales del plugin: baseUrl + token requeridos + instrucciones
+        // General plugin settings: baseUrl + token required + instructions
         expect(manifest.settingsSchema).toBeDefined()
         expect(manifest.settingsSchema.required).toEqual(
             expect.arrayContaining(['baseUrl', 'token'])
@@ -101,7 +101,7 @@ describe('HomeAssistantPlugin manifest', () => {
         expect(entity.schema.properties.hvacMode).toBeDefined()
         expect(entity.dynamic).toBe(true)
 
-        // Descubrimiento de entidades: optionsFrom válido hacia entity-list.
+        // Entity discovery: valid optionsFrom towards entity-list.
         expect(entity.optionsFrom).toMatchObject({ field: 'entityId', sourceAction: 'entity-list' })
         expect(entity.schema.properties[entity.optionsFrom.field]).toBeDefined()
         expect(manifest.actions.some((a: any) => a.id === entity.optionsFrom.sourceAction)).toBe(true)
@@ -149,11 +149,11 @@ describe('HomeAssistantPlugin manifest', () => {
             expect(Object.keys(action.schema.properties)).not.toContain('baseUrl')
             expect(Object.keys(action.schema.properties)).not.toContain('token')
         }
-        // Los ajustes del plugin conservan ambos como obligatorios.
+        // Plugin settings keep both as required.
         expect(manifest.settingsSchema.required).toEqual(
             expect.arrayContaining(['baseUrl', 'token'])
         )
-        // entity-list se alimenta de los ajustes del servidor: nada que reenviar.
+        // entity-list feeds off the server settings: nothing to forward.
         const entity = manifest.actions.find((a: any) => a.id === 'entity')
         expect(entity.optionsFrom.forwardParams ?? []).toEqual([])
     })
@@ -169,8 +169,8 @@ describe('HomeAssistantPlugin manifest', () => {
         })
         expect(HA_DOMAIN_FIELDS.sensor).toEqual([])
         expect(HA_DOMAIN_FIELDS.button).toEqual([])
-        // Dominios sin parámetros propios (switch, etc.): existen en la tabla
-        // con [] para NO caer en el fallback de "mostrar todo".
+        // Domains with no own parameters (switch, etc.): exist in the table
+        // with [] so as NOT to fall into the "show everything" fallback.
         expect(HA_DOMAIN_FIELDS.switch).toEqual([])
         expect(HA_DOMAIN_FIELDS.vacuum).toEqual([])
         expect(HA_DOMAIN_FIELDS.timer).toEqual([])
@@ -180,7 +180,7 @@ describe('HomeAssistantPlugin manifest', () => {
         expect(visibleFieldsForDomain('sensor.t')).toEqual([])
         expect(visibleFieldsForDomain('button.x')).toEqual([])
         expect(visibleFieldsForDomain('switch.cafetera')).toEqual([])
-        // Fallback sensato: dominios desconocidos o sin entidad muestran todo.
+        // Sensible fallback: unknown domains or no entity show everything.
         expect(visibleFieldsForDomain('cafemaker.x')).toBeNull()
         expect(visibleFieldsForDomain('')).toBeNull()
         const { plugin } = makePlugin()
@@ -217,7 +217,7 @@ describe('HomeAssistantPlugin manifest', () => {
             expect(result.success).toBe(true)
             const call = requests.find((r) => r.path === '/api/services/light/toggle')
             expect(call?.auth).toBe('Bearer tok-settings')
-            // Sin credenciales en ningun sitio: error que lleva a ajustes del plugin.
+            // No credentials anywhere: an error that leads to plugin settings.
             const bare = makePlugin().plugin
             await expect(
                 bare.getActionHandlers().get('entity')!({ entityId: 'light.salon' }, {})
@@ -283,7 +283,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(paths).toContain('/api/services/switch/turn_off')
             const sensor = await h({ ...creds, entityId: 'sensor.t', action: 'read' }, {})
             expect(sensor.state).toBe('on')
-            // sensor-value solo lee: no POSTea a services con sensor
+            // sensor-value only reads: it does not POST to services with sensor
             expect(paths.filter((p) => p.startsWith('/api/services') && p.includes('sensor'))).toEqual([])
         } finally {
             server.stop()
@@ -329,7 +329,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(paths).toContain('/api/services/cover/open_cover')
             expect(paths).toContain('/api/services/climate/set_temperature')
             expect(paths).toContain('/api/services/automation/trigger')
-            // cover-control con acción inválida sigue dando error legible
+            // cover-control with an invalid action still gives a readable error
             await expect(h.get('cover-control')!({ ...creds, entityId: 'cover.s', action: 'volar' }, {})).rejects.toThrow(/no válida/)
         } finally {
             server.stop()
@@ -361,7 +361,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(opened.discreteState).toBe('on')
             const closed = await h({ ...creds, entityId: 'cover.cerrada', action: 'close' }, {})
             expect(closed.discreteState).toBe('off')
-            // Sin lectura (entidad sin estado): set-position decide por la posición pedida.
+            // No readback (entity has no state): set-position decides by the requested position.
             const posHigh = await h({ ...creds, entityId: 'cover.fantasma', action: 'set-position', position: 80 }, {})
             expect(posHigh.discreteState).toBe('on')
             const posZero = await h({ ...creds, entityId: 'cover.fantasma', action: 'set-position', position: 0 }, {})
@@ -407,7 +407,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(byId['automation.x'].actions).toEqual(['trigger', 'on', 'off', 'toggle', 'read'])
             expect(byId['sensor.t'].state).toBe('21.5')
             expect(byId['sensor.t'].actions).toEqual(['read'])
-            // Ordenadas por entity_id y sin token en logs.
+            // Ordered by entity_id and no token in logs.
             expect(result.options.map((o: any) => o.value)).toEqual([...result.options.map((o: any) => o.value)].sort())
             expect(JSON.stringify(logs)).not.toContain('tok-abc')
             const listCall = requests.find((r) => r.path === '/api/states')
@@ -533,7 +533,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(result.success).toBe(true)
             expect(result.service).toBe('button.press')
             expect(requests.find((r) => r.path === '/api/services/button/press')).toBeDefined()
-            // on/off en un botón: error dirigido, no 400 de HA.
+            // on/off on a button: targeted error, not an HA 400.
             await expect(h({ ...creds, entityId: 'button.timbre', action: 'on' }, {})).rejects.toThrow(/no vale|button|press/i)
             await expect(h({ ...creds, entityId: 'input_button.x', action: 'toggle' }, {})).rejects.toThrow(/press/i)
         } finally {
@@ -578,7 +578,7 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             expect(paths).toContain('/api/services/alarm_control_panel/alarm_disarm')
             const vol = requests.find((r) => r.path === '/api/services/media_player/volume_set')
             expect(vol!.body).toMatchObject({ volume_level: 0.4 })
-            // Volumen fuera de rango: error antes de llamar a HA.
+            // Volume out of range: error before calling HA.
             await expect(h({ ...creds, entityId: 'media_player.salon', action: 'media-volume', volume: 500 }, {})).rejects.toThrow(/volumen/i)
         } finally {
             server.stop()
@@ -591,13 +591,13 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             const { plugin } = makePlugin()
             const h = plugin.getActionHandlers().get('entity')!
             const creds = { baseUrl, token: 'tok' }
-            // Brillo en un botón: antes era un 400 críptico de HA.
+            // Brightness on a button: it used to be a cryptic HA 400.
             await expect(h({ ...creds, entityId: 'button.timbre', action: 'press', brightness: 200 }, {})).rejects.toThrow(/brillo/i)
-            // Posición fuera de cover/set-position.
+            // Position outside cover/set-position.
             await expect(h({ ...creds, entityId: 'light.salon', action: 'on', position: 50 }, {})).rejects.toThrow(/posición/i)
-            // Tilt sin set-tilt.
+            // Tilt without set-tilt.
             await expect(h({ ...creds, entityId: 'cover.salon', action: 'open', tilt: 10 }, {})).rejects.toThrow(/inclinación/i)
-            // Color con formato inválido.
+            // Color with an invalid format.
             await expect(h({ ...creds, entityId: 'light.salon', action: 'on', color: 'rojo' }, {})).rejects.toThrow(/hexadecimal/i)
         } finally {
             server.stop()

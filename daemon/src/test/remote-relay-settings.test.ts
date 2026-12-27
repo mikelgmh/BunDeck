@@ -1,14 +1,14 @@
 /**
- * remote-relay-settings.test.ts — URL del relay configurable desde Ajustes.
+ * remote-relay-settings.test.ts — relay URL configurable from Settings.
  *
- * Contrato:
- * - Default: relay público (`DEFAULT_PUBLIC_RELAY_URL`).
- * - `RELAY_URL` en env tiene prioridad sobre el setting.
- * - Setting válido (`ws(s)://`, o `http(s)://` normalizado) → efectivo.
- * - Inválido (`''`, otros esquemas, basura) → 400 y no persiste.
- * - Centinela ('off'/'none'/'disabled') → desactivado ('' efectivo).
- * - `url: null` → borra el setting → vuelve al default.
- * - `GET /status` expone `relay.envOverride`.
+ * Contract:
+ * - Default: public relay (`DEFAULT_PUBLIC_RELAY_URL`).
+ * - A `RELAY_URL` env var takes priority over the setting.
+ * - Valid setting (`ws(s)://`, or normalized `http(s)://`) → effective.
+ * - Invalid (`''`, other schemes, garbage) → 400 and nothing persists.
+ * - Sentinel ('off'/'none'/'disabled') → disabled (effective '').
+ * - `url: null` → deletes the setting → back to the default.
+ * - `GET /status` exposes `relay.envOverride`.
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -74,7 +74,7 @@ beforeEach(async () => {
     for (const k of Object.keys(db.getAllSettings())) {
       if (k.startsWith('remote.')) db.deleteSetting(k);
     }
-  } catch { /* sin getAllSettings: nada que purgar */ }
+  } catch { /* no getAllSettings: nothing to purge */ }
   services = makeServices();
   try { delete (globalThis as any).__bundeckRemote; } catch { /* noop */ }
 });

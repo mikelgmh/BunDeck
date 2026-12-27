@@ -1,11 +1,11 @@
 /**
  * cors-private-network.test.ts — Private Network Access (Chrome).
  *
- * La página de callback del relay (`https://relay.bundeck.app`, red pública)
- * hace fetch a `http://127.0.0.1:<apiPort>` (red privada). Chrome exige
- * `Access-Control-Allow-Private-Network: true` en el preflight y en la
- * respuesta; sin él bloquea la petición antes de llegar a la API y la
- * auto-entrega del code de Discord falla con "Failed to fetch".
+ * The relay callback page (`https://relay.bundeck.app`, public network)
+ * fetches `http://127.0.0.1:<apiPort>` (private network). Chrome requires
+ * `Access-Control-Allow-Private-Network: true` on the preflight and in the
+ * response; without it the request is blocked before reaching the API and
+ * Discord's code auto-delivery fails with "Failed to fetch".
  */
 import { describe, expect, test } from 'bun:test';
 import { buildCorsHeaders, isLocalOrigin, preflightResponse, withCors } from '../http/cors';

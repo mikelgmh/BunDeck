@@ -1,13 +1,13 @@
 /**
  * creative-gaming-domotica.test.ts
- * Manifiests en español + degradación sin credenciales de los plugins
- * creativos (photoshop/premiere/davinci/blender), MIDI/OSC, gaming
- * (steam/minecraft), domótica extra (hue-extra/govee) y las extensiones
- * de pc-vitals y homeassistant.
+ * Spanish-language manifests + credential-less degradation of the creative
+ * plugins (photoshop/premiere/davinci/blender), MIDI/OSC, gaming
+ * (steam/minecraft), extra smart-home (hue-extra/govee) and the extensions
+ * of pc-vitals and homeassistant.
  *
- * Sin hardware real: los fallos usan puertos cerrados de localhost con
- * timeouts cortos, y los hotkeys solo se validan en sus errores de
- * parámetros (sin pulsar teclas).
+ * No real hardware: failures use closed localhost ports with
+ * short timeouts, and hotkeys are only validated via their parameter
+ * errors (no key presses).
  */
 import { describe, it, expect } from 'bun:test'
 import { createServer } from 'node:net'
@@ -25,7 +25,7 @@ import { HomeAssistantPlugin } from '../plugins/homeassistant.plugin'
 
 const noop = { log: (_l: string, _m: string, _meta?: any) => {} }
 
-/** Puerto localhost garantizado como cerrado (bindeado y liberado). */
+/** Localhost port guaranteed closed (bound and released). */
 async function closedPort(): Promise<number> {
     return new Promise((resolve, reject) => {
         const server = createServer()
@@ -38,7 +38,7 @@ async function closedPort(): Promise<number> {
     })
 }
 
-/** Servidor HTTP falso para HA/Hue/Govee/Steam/Minecraft vía apiBase. */
+/** Fake HTTP server for HA/Hue/Govee/Steam/Minecraft via apiBase. */
 function startFakeHttp(handler: (req: Request) => Response | Promise<Response>) {
     const requests: Array<{ method: string; path: string; body: any }> = []
     const server = Bun.serve({

@@ -1,7 +1,7 @@
 /**
- * mcp-gaps.test.ts — tools MCP nuevas: aspecto/badges, controles, webhooks,
- * press-logs paginados, display, preferencias, catálogo/Elgato, atajos,
- * sesiones, contexto de página y variables extra.
+ * mcp-gaps.test.ts — new MCP tools: appearance/badges, controls, webhooks,
+ * paginated press-logs, display, preferences, catalog/Elgato, shortcuts,
+ * sessions, page context and extra variables.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -169,11 +169,11 @@ describe('MCP gaps: aspecto de botones', () => {
     expect(typeof resolved.resolved).toBe('object');
     expect(resolved.resolved.badge).toBe('3');
 
-    // looks sin cond → error
+    // looks with no cond → error
     const bad = await call('set_button_appearance', { id, looks: [{ t: 'x' }] });
     expect(isErr(bad)).toBe(true);
 
-    // undo restaura data previa
+    // undo restores the previous data
     const undo = text(await call('undo_last', {}));
     expect(undo.success).toBe(true);
     const after = text(await call('get_button_appearance', { id }));
@@ -253,7 +253,7 @@ describe('MCP gaps: webhooks LAN', () => {
     const regen = text(await call('regenerate_webhook_token', { id }));
     expect(regen.webhook.token).not.toBe(created.webhook.token);
 
-    // delete exige confirm
+    // delete requires confirm
     const noConfirm = await call('delete_webhook', { id });
     expect(isErr(noConfirm)).toBe(true);
     expect(errText(noConfirm)).toMatch(/confirm/);
@@ -262,7 +262,7 @@ describe('MCP gaps: webhooks LAN', () => {
     expect(del.success).toBe(true);
     expect(isErr(await call('get_webhook', { id }))).toBe(true);
 
-    // undo restaura el webhook
+    // undo restores the webhook
     const undo = text(await call('undo_last', {}));
     expect(undo.success).toBe(true);
     expect(isErr(await call('get_webhook', { id }))).toBe(false);

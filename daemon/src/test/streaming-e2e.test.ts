@@ -1,20 +1,20 @@
 /**
- * streaming-e2e.test.ts — E2E de plugins de streaming vía ActionRunner real.
+ * streaming-e2e.test.ts — streaming-plugin E2E via the real ActionRunner.
  *
- * Solo cubre lo que NO cubren los plugin-*.test.ts (que ya testean manifests
- * y validaciones unitarias directas): aquí todo pasa por
- * `ActionRunner.executeAction("<plugin>.<accion>", ...)` con stubs
- * (fetch mockeado, Bun.spawn fake, servidores locales falsos).
- * Sin red real ni hardware.
+ * Only covers what the plugin-*.test.ts files do NOT (they already test manifests
+ * and direct unit validations): here everything goes through
+ * `ActionRunner.executeAction("<plugin>.<action>", ...)` with stubs
+ * (mocked fetch, fake Bun.spawn, fake local servers).
+ * No real network, no hardware.
  *
- * Contratos de degradación fijados (ver asserts):
- * - Twitch sin credenciales → error ES que pide Client ID/token/broadcaster.
- * - YouTube start/stop sin OAuth → error ES que pide token OAuth.
- * - Soundboard stop sin reproducción → { stopped:false } (ok degradado).
- * - Voicemod con API caída → error ES "No se pudo contactar con Voicemod… abierto…".
- * - VoiceMeeter/ShadowPlay fuera de Windows → error "solo existe en Windows".
- * - Webcam snapshot sin ffmpeg → error con instrucciones de instalación.
- * - OBS auth errónea → error "contraseña incorrecta".
+ * Pinned degradation contracts (see asserts):
+ * - Twitch with no credentials → an ES error asking for Client ID/token/broadcaster.
+ * - YouTube start/stop with no OAuth → an ES error asking for an OAuth token.
+ * - Soundboard stop with no playback → { stopped:false } (degraded OK).
+ * - Voicemod with the API down → ES error "No se pudo contactar con Voicemod… abierto…".
+ * - VoiceMeeter/ShadowPlay outside Windows → error "solo existe en Windows".
+ * - Webcam snapshot with no ffmpeg → an error with install instructions.
+ * - OBS wrong auth → error "contraseña incorrecta".
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from 'bun:test'
 import { join } from 'node:path'
@@ -24,10 +24,10 @@ import { createServer } from 'node:net'
 import { claimDataDir, setDataDir } from './helpers/test-data-dir'
 import { obsComputeAuth } from '../plugins/obs-watcher'
 
-// Aislar la DB real del daemon en un dir temporal PROPIO (ActionRunner usa
-// DatabaseService real). Propio y con AMBAS vars: heredar el dir de otro
-// fichero (`??=`) o dejar BUNDECK_DATA_DIR ajeno mezclaba DB y sonidos con
-// otro tmpdir (flakes solo-CI según orden de ficheros del SO).
+// Isolates the real daemon DB in its OWN temp dir (ActionRunner uses the
+// real DatabaseService). Its own, with BOTH vars: inheriting another
+// file's dir (`??=`) or leaving a foreign BUNDECK_DATA_DIR mixed DBs and sounds with
+// another tmpdir (CI-only flakes by OS file order).
 const CLAIM = claimDataDir(`bundeck-e2e-`)
 const TMP_E2E = CLAIM.dir
 setDataDir(TMP_E2E)
@@ -57,7 +57,7 @@ async function run(type: string, parameters: Record<string, any> = {}) {
     )
 }
 
-// ---------- helpers de stubs ----------
+// ---------- stub helpers ----------
 const realFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = realFetch; restoreSpawn(); restorePlatform() })
 
@@ -234,10 +234,10 @@ describe('E2E YouTube vía ActionRunner', () => {
 })
 
 // ---------- 3. Discord ----------
-// `SKIP_DISCORD_E2E=1` los omite (útil con Discord apagado / sin RPC local).
-// Además son herméticos: otro fichero (discord-retry.test.ts) deja un token
-// caducado en la DB compartida del proceso y, sin limpiar, withRpc ve
-// token-expired y estos tests de fallback hotkey solo fallan en suite completa.
+// `SKIP_DISCORD_E2E=1` skips them (useful with Discord off / no local RPC).
+// They are also hermetic: another file (discord-retry.test.ts) leaves an
+// expired token in the process-shared DB and, uncleaned, withRpc sees
+// token-expired and these hotkey-fallback tests only fail in the full suite.
 const discordDescribe = process.env.SKIP_DISCORD_E2E === '1' ? describe.skip : describe
 discordDescribe('E2E Discord vía ActionRunner (spawn fake)', () => {
     beforeEach(async () => {
@@ -247,9 +247,9 @@ discordDescribe('E2E Discord vía ActionRunner (spawn fake)', () => {
             for (const k of ['plugin.discord.accessToken', 'plugin.discord.refreshToken', 'plugin.discord.tokenExpiresAt']) {
                 try { db.deleteSetting(k) } catch { /* noop */ }
             }
-            // Fuerza el fallback hotkey: con modo hotkey withRpc ni mira el RPC.
+            // Forces the hotkey fallback: in hotkey mode withRpc does not even look at the RPC.
             try { db.setSetting('plugin.discord.mode', 'hotkey') } catch { /* noop */ }
-        } catch { /* sin DB: los tests ya fallarán por sí solos */ }
+        } catch { /* no DB: the tests will fail on their own anyway */ }
     })
     it('toggle-mute envía el hotkey', async () => {
         installSpawn(() => ({ stdout: '', exitCode: 0 }))
@@ -348,12 +348,12 @@ describe('E2E Voicemod vía ActionRunner', () => {
     })
 })
 
-// ---------- 6. VoiceMeeter: contrato no-Windows ----------
+// ---------- 6. VoiceMeeter: non-Windows contract ----------
 describe('E2E VoiceMeeter fuera de Windows degrada sin lanzar', () => {
     it('device-info en linux informa que solo existe en Windows', async () => {
         setPlatform('linux')
         installSpawn(() => { throw new Error('no debería lanzarse nada') })
-        const r = await run('voicemod.get-status', {}) // calienta runner; ignorar
+        const r = await run('voicemod.get-status', {}) // warms up the runner; ignore
         void r
         restoreSpawn()
         installSpawn((cmd) => { throw new Error(`spawn inesperado: ${cmd.join(' ')}`) })
@@ -401,7 +401,7 @@ describe('E2E ShadowPlay vía ActionRunner', () => {
     })
 
     it('hotkey personalizado se propaga (Share en ejecución simulado)', async () => {
-        if (process.platform !== 'win32') return // contrato no-Windows ya fijado arriba
+        if (process.platform !== 'win32') return // non-Windows contract already pinned above
         installSpawn((cmd) => {
             if (cmd[0] === 'tasklist') return { stdout: '"Image Name","PID"\n"nvidia share.exe","123"\n', exitCode: 0 }
             return { stdout: '', exitCode: 0 }
@@ -418,7 +418,7 @@ describe('E2E ShadowPlay vía ActionRunner', () => {
 // ---------- 8. Webcam ----------
 describe('E2E Webcam vía ActionRunner', () => {
     it('list-cameras no lanza: devuelve lista', async () => {
-        restoreSpawn() // llamada real al sistema, como el plugin-*.test
+        restoreSpawn() // real call to the system, like the plugin-*.test files
         const r = await run('webcam.list-cameras', {})
         expect(r.success).toBe(true)
         expect(Array.isArray(r.result.cameras)).toBe(true)
@@ -436,7 +436,7 @@ describe('E2E Webcam vía ActionRunner', () => {
     })
 })
 
-// ---------- 9. OBS contra obs-websocket falso ----------
+// ---------- 9. OBS against a fake obs-websocket ----------
 // The fake server below validates client auth with the production
 // obsComputeAuth challenge-response builder, so the wire format is exercised
 // without duplicating protocol crypto in test code.

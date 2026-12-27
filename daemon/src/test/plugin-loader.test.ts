@@ -1,23 +1,23 @@
 /**
- * plugin-loader.test.ts — FASE 2 a nivel PluginLoader/ActionRunner.
+ * plugin-loader.test.ts — PHASE 2 at the PluginLoader/ActionRunner level.
  *
- * Cubre:
- *  (d) reload limpio tras cambiar `main.js` (nuevo worker, sin fuga de
- *      módulos: el handler antiguo deja de usarse y el nuevo responde).
- *  (e) un plugin de ejemplo con el API histórico `register(api)`/`onAction`
- *      sigue funcionando end-to-end vía ActionRunner, y `emitEvent` propaga
- *      al broadcaster inyectado (antes era no-op).
- *  Extra: un plugin que crashea en register no tumba el loader.
+ * Covers:
+ *  (d) clean reload after changing `main.js` (new worker, no module
+ *      leak: the old handler stops being used and the new one replies).
+ *  (e) a sample plugin with the historical `register(api)`/`onAction` API
+ *      keeps working end-to-end via ActionRunner, and `emitEvent` propagates
+ *      to the injected broadcaster (it used to be a no-op).
+ *  Extra: a plugin that crashes in register does not bring the loader down.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
 
-// Aislamiento del data-dir entre ficheros (ver helpers/test-data-dir.ts):
-// `process.env` es global al proceso de `bun test`. Fijar solo la var
-// en un fichero hacía que otro fichero redirigiera getPluginsDir() a SU tmpdir mientras este test escribía
-// en el propio → "Plugin manifest not found" solo en CI.
+// Data-dir isolation between files (see helpers/test-data-dir.ts):
+// `process.env` is global to the `bun test` process. Pinning only the var
+// in one file made another file redirect getPluginsDir() to ITS tmpdir while this test wrote
+// into its own → "Plugin manifest not found" on CI only.
 const CLAIM = claimDataDir('ld-loader-test-');
 const TMP = CLAIM.dir;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
@@ -31,8 +31,8 @@ let loader: PluginLoader;
 let runner: ActionRunner;
 
 function writePlugin(id: string, manifest: any, mainJs: string): void {
-  // Reclamar el data-dir propio: otro fichero puede haberlo cambiado tras
-  // los imports (orden de descubrimiento dependiente del SO en CI).
+  // Reclaims its own data-dir: another file may have changed it after
+  // the imports (OS-dependent discovery order on CI).
   setDataDir(TMP);
   const dir = path.join(getPluginsDir(), id);
   fs.mkdirSync(dir, { recursive: true });
@@ -45,8 +45,8 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
   await initDatabase();
   loader = new PluginLoader();
-  // Cerrar el watcher de chokidar: los tests hacen reload explícito y así
-  // se evita que el watcher dispare reloads concurrentes al escribir fixtures.
+  // Closing the chokidar watcher: tests do an explicit reload, so
+  // the watcher is stopped from firing concurrent reloads while fixtures are written.
   const anyLoader = loader as any;
   try { await anyLoader.watcher?.close(); } catch {}
   anyLoader.watcher = undefined;
@@ -60,7 +60,7 @@ afterAll(() => {
   CLAIM.cleanup();
 });
 
-// Por si otro fichero reclama el data-dir entre tests del mismo fichero.
+// In case another file reclaims the data-dir between tests of the same file.
 beforeEach(() => {
   setDataDir(TMP);
 });
@@ -82,7 +82,7 @@ describe('PluginLoader sobre Workers', () => {
     expect(h1).toBeDefined();
     expect(await (h1 as Function)({ v: 'a' }, {})).toBe('v1:a');
 
-    // Cambiar el código y recargar: debe responder el nuevo worker.
+    // Changing the code and reloading: the new worker must reply.
     writePlugin('replug', manifest, [
       'export function register(api) {',
       "  api.onAction('eco', async (params) => 'v2:' + params.v);",
@@ -92,7 +92,7 @@ describe('PluginLoader sobre Workers', () => {
     expect(loader.getPluginError('replug')).toBeNull();
     const h2 = loader.getExternalHandler('replug.eco');
     expect(h2).toBeDefined();
-    expect(h2).not.toBe(h1); // handler nuevo = worker nuevo, sin fuga de módulos
+    expect(h2).not.toBe(h1); // new handler = new worker, no module leak
     expect(await (h2 as Function)({ v: 'b' }, {})).toBe('v2:b');
 
     loader.unloadPlugin('replug');
@@ -106,7 +106,7 @@ describe('PluginLoader sobre Workers', () => {
         broadcasted.push({ eventType, payload, topic });
       },
     });
-    // Mismo API que el plugin de ejemplo de dev.sh (permiso legacy 'emitEvent').
+    // Same API as the dev.sh sample plugin (legacy 'emitEvent' permission).
     const manifest = {
       id: 'com.bundeck.ejemplo', name: 'Plugin de Ejemplo', version: '1.0.0',
       description: 'Plugin de demostración', author: 'BunDeck Team',
@@ -154,13 +154,13 @@ describe('PluginLoader sobre Workers', () => {
     expect(await loader.loadPlugin('crasher')).toBe(false);
     expect(loader.getPluginError('crasher')).toMatch(/pum/);
 
-    // El índice sigue completo y el resto del loader funciona.
+    // The index stays complete and the rest of the loader works.
     expect(loader.getAction('crasher.x')).toBeDefined();
     const err = await (loader.getExternalHandler('crasher.x') as Function)({}, {})
       .then(() => null, (e: Error) => e);
     expect(err!.message).toMatch(/en error/);
 
-    // Otro plugin carga con normalidad después del crash.
+    // Another plugin loads normally after the crash.
     const okManifest = {
       id: 'tras-crash', name: 'Ok', version: '1.0.0', permissions: [],
       actions: [{ id: 'ping', name: 'Ping' }],

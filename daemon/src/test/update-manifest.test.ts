@@ -1,6 +1,6 @@
 /**
- * update-manifest.test.ts — genera el manifiesto desde bundles falsos:
- * sha256, tamaños, URLs y firma ed25519 (con clave efímera de test).
+ * update-manifest.test.ts — builds the manifest from fake bundles:
+ * sha256, sizes, URLs and an ed25519 signature (with an ephemeral test key).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';

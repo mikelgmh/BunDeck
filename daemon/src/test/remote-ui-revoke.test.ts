@@ -1,15 +1,15 @@
 /**
- * remote-ui-revoke.test.ts — REGRESIÓN: revocar una sesión UI debe
- * prohibir + ocultar el dispositivo y cortar el acceso.
+ * remote-ui-revoke.test.ts — REGRESSION: revoking a UI session must
+ * ban + hide the device and cut off access.
  *
- * Cubre:
- * - DELETE /ui-sessions/:prefix → validateUiSession deniega,
- *   devicesForTokenPrefix vacío, tombstone unbind-pending creado,
- *   closeRtcForToken invocado, forgetDeviceEverywhere borra fila+sesión.
- * - buildUnifiedDevices ya no lista el dispositivo tras revocar+refrescar.
- * - Un `hello` posterior por el túnel con el token revocado NO resucita
- *   fila ni sesión (se rechaza con UI_TOKEN_REQUIRED).
- * - resyncUiState re-emite el ui-unbind pendiente (revocar con relay caído).
+ * Covers:
+ * - DELETE /ui-sessions/:prefix → validateUiSession denies,
+ *   devicesForTokenPrefix empty, unbind-pending tombstone created,
+ *   closeRtcForToken invoked, forgetDeviceEverywhere deletes row+session.
+ * - buildUnifiedDevices no longer lists the device after revoke+refresh.
+ * - A later `hello` through the tunnel with the revoked token does NOT resurrect
+ *   the row or the session (rejected with UI_TOKEN_REQUIRED).
+ * - resyncUiState re-emits the pending ui-unbind (revoking with the relay down).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -104,7 +104,7 @@ async function approvedSession(deviceId = 'tablet-1') {
   expect(a.status).toBe(200);
   const token = String(a.body.sessionToken);
   const prefix = token.slice(0, 8);
-  // Simula el hello del móvil: enlace + fila + sesión persistida.
+  // Simulates the phone's hello: link + row + persisted session.
   bindDeviceToToken(db, 'ui', deviceId, token);
   db.createDevice({ id: deviceId, name: 'Tablet', kind: 'browser', model: null, cols: null, rows: null, hw_path: null });
   db.upsertDeviceSession({ device_id: deviceId, name: 'Tablet', kind: 'browser' });
@@ -129,13 +129,13 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
     expect(del.body).toMatchObject({ ok: true });
     expect(validateUiSession(db, token).ok).toBe(false);
     expect(devicesForTokenPrefix(db, 'ui', prefix)).toEqual([]);
-    // Tombstone durable para resync (revocar con el relay caído).
+    // Durable tombstone for resync (revoking with the relay down).
     expect(listUiUnbindPending(db).some((e) => e.token === token)).toBe(true);
     expect(closedRtc).toEqual([token]);
-    // Dispositivo olvidado: sin fila ni sesión ni enlace.
+    // Forgotten device: no row, no session, no link.
     expect(db.getDevice('tablet-revoke-1')).toBeNull();
     expect(db.getDeviceSession('tablet-revoke-1')).toBeFalsy();
-    // Lista local ya no lo muestra tras refrescar.
+    // The local listing no longer shows it after refreshing.
     const list = buildUnifiedDevices(db, services);
     expect(list.some((d: any) => String(d.id) === 'tablet-revoke-1')).toBe(false);
     expect(broadcasts.some((b) => b.event === 'device.deleted')).toBe(true);
@@ -143,7 +143,7 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
 
   it('hello por túnel con token revocado NO resucita fila ni sesión', async () => {
     const { token } = await approvedSession('tablet-revive-1');
-    // Revoca directamente (como el handler) y olvida el dispositivo.
+    // Revokes directly (like the handler) and forgets the device.
     const { revokeUiSessionByPrefix } = await import('../remote/ui-policy');
     const found = revokeUiSessionByPrefix(db, token.slice(0, 8));
     expect(found).not.toBeNull();
@@ -151,7 +151,7 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
     forgetDeviceEverywhere(db, services, 'tablet-revive-1', { revokeTokens: false });
     expect(db.getDevice('tablet-revive-1')).toBeNull();
 
-    // El móvil reintenta hello por el puente del túnel con el token viejo.
+    // The phone retries hello over the tunnel bridge with the old token.
     const mgr = makeTunnelManager();
     const inbox: any[] = [];
     const clientId = 'tunnel:bridge-1';
@@ -176,7 +176,7 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
     });
     const err = inbox.find((m) => m.type === 'error');
     expect(err?.payload?.code).toBe('UI_TOKEN_REQUIRED');
-    // Nada resucitado: sin fila, sin sesión, sin enlace.
+    // Nothing resurrected: no row, no session, no link.
     expect(db.getDevice('tablet-revive-1')).toBeNull();
     expect(db.getDeviceSession('tablet-revive-1')).toBeFalsy();
     expect(devicesForTokenPrefix(db, 'ui', token.slice(0, 8))).toEqual([]);
@@ -200,7 +200,7 @@ describe('remote-ui revoke: prohibir + ocultar', () => {
   });
 
   it('sesión vigente con ui-rebind legítimo sigue funcionando (no se rompe)', async () => {
-    // Una sesión NO revocada debe re-anunciarse como ui-rebind (persistencia).
+    // A NON-revoked session must re-announce itself as ui-rebind (persistence).
     const liveTok = 'cd'.repeat(32);
     const liveExp = Date.now() + 3600_000;
     db.setSetting(`remote.ui.session.${liveTok}`, JSON.stringify({ createdAt: Date.now(), exp: liveExp, ua: 't', ip: '1', revoked: false }));

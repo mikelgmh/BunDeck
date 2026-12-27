@@ -1,16 +1,16 @@
 /**
- * streamdeck-boot-assignment.test.ts — el HW abre con SU página asignada.
+ * streamdeck-boot-assignment.test.ts — the HW opens with ITS assigned page.
  *
- * Regresión: al abrir la app (boot / POST connect) el daemon nunca leía
- * `profile_assignments` para 'streamdeck-local', y el PUT assignments
- * saltaba el repintado en silencio cuando `pickHwDeckForRepaint`
- * devolvía null. Cubre:
- * - `resolveAssignedPageForDevice`: asignada válida vs fallback.
- * - `diagnoseHwPickMiss`: motivo del pick nulo (sin silencio).
- * - `applyProfileAssignment` (boot/connect): resuelve la asignación del
- *   perfil actual y fija la sesión del driver.
- * - PUT assignments: aunque el pick falle, repinta 'streamdeck-local'
- *     (fallback con warn) y sigue respondiendo 200 + guardado.
+ * Regression: when opening the app (boot / POST connect) the daemon never read
+ * `profile_assignments` for 'streamdeck-local', and the PUT assignments
+ * silently skipped the repaint when `pickHwDeckForRepaint`
+ * returned null. Covers:
+ * - `resolveAssignedPageForDevice`: valid assignment vs fallback.
+ * - `diagnoseHwPickMiss`: the reason for a null pick (no silence).
+ * - `applyProfileAssignment` (boot/connect): resolves the current profile's
+ *   assignment and pins the driver session.
+ * - PUT assignments: even if the pick fails, it repaints 'streamdeck-local'
+ *     (warn fallback) and keeps answering 200 + saved.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -66,10 +66,10 @@ beforeAll(async () => {
   otherProfId = other.id;
   otherPage = uid('page');
   db.createPage({ id: otherPage, profile_id: otherProfId, name: 'O', order_idx: 0, is_folder: 0, data: {} });
-  // Fila del HW físico (la que escucha el deck real).
+  // Physical HW row (the one the real deck listens on).
   try {
     db.createDevice({ id: 'streamdeck-local', name: 'Stream Deck', kind: 'deck', model: null, cols: null, rows: null, hw_path: null } as any);
-  } catch { /* ya existe */ }
+  } catch { /* already exists */ }
   db.setCurrentProfile(profId);
 });
 
@@ -136,7 +136,7 @@ describe('diagnoseHwPickMiss', () => {
     const devices = [
       { id: 'streamdeck-local', name: 'HW', kind: 'deck' as const, model: null, cols: null, rows: null, hw_path: null },
     ];
-    // model:null → mk2 5×3 por defecto; HW real XL 8×4 → sin candidato.
+    // model:null → mk2 5×3 by default; a real XL 8×4 HW → no candidate.
     expect(pickHwDeckForRepaint({
       devices, changedDeckIds: ['streamdeck-local'], connectedPath: null, hwGrid: { cols: 8, rows: 4 },
     })).toBeNull();
@@ -153,7 +153,7 @@ describe('boot: applyProfileAssignment', () => {
     try {
       db.setCurrentProfile(profId);
       db.setAssignment(profId, 'streamdeck-local', pageB);
-      // Sesión vieja (p. ej. de otro arranque): el boot debe corregirla.
+      // Old session (e.g. from another boot): boot must fix it.
       await streamDeckDriver.setSessionView({ profileId: profId, pageId: pageA });
       expect(streamDeckDriver.getSessionView().pageId).toBe(pageA);
 
@@ -169,7 +169,7 @@ describe('boot: applyProfileAssignment', () => {
           (streamDeckDriver as any).sessionProfileId = prev.profileId;
           (streamDeckDriver as any).sessionPageId = prev.pageId;
         }
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     }
   });
 
@@ -190,7 +190,7 @@ describe('boot: applyProfileAssignment', () => {
           (streamDeckDriver as any).sessionProfileId = prev.profileId;
           (streamDeckDriver as any).sessionPageId = prev.pageId;
         }
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     }
   });
 
@@ -212,7 +212,7 @@ describe('PUT assignments: fallback con warn cuando el pick falla', () => {
     const prev = streamDeckDriver.getSessionView();
     const mgr = makeManager();
     try {
-      // Deck lógico extra con hw_path a otro path: bloquea el pick clásico.
+      // Extra logical deck with hw_path to another path: blocks the classic pick.
       try {
         db.createDevice({ id: 'deck-extra', name: 'Extra', kind: 'deck', model: 'mk2', cols: 5, rows: 3, hw_path: '/dev/other' } as any);
       } catch {
@@ -230,7 +230,7 @@ describe('PUT assignments: fallback con warn cuando el pick falla', () => {
       });
       expect(res!.status).toBe(200);
       expect(db.getAssignments(profId)['streamdeck-local']).toBe(pageB);
-      // Sin el fallback, la sesión se quedaba clavada en A (pick null).
+      // Without the fallback, the session stayed pinned to A (null pick).
       expect(streamDeckDriver.getSessionView()).toEqual({ profileId: profId, pageId: pageB });
     } finally {
       try { db.deleteDevice('deck-extra'); } catch { /* noop */ }
@@ -242,7 +242,7 @@ describe('PUT assignments: fallback con warn cuando el pick falla', () => {
           (streamDeckDriver as any).sessionProfileId = prev.profileId;
           (streamDeckDriver as any).sessionPageId = prev.pageId;
         }
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best effort */ }
     }
   });
 

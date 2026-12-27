@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 
-// T3 puro: routing press físico (driver lee BD) vs web (getButton lee estado local).
-// Sin imports de '../db', '../action-runner' ni '../plugin-loader'.
+// Pure T3: physical press routing (driver reads the DB) vs web (getButton reads local state).
+// No imports of '../db', '../action-runner' or '../plugin-loader'.
 
 type Action = { type: string; cmd: string };
 type Button = { id: string; position: number; actions: Action[] };
@@ -14,15 +14,15 @@ function makeDb(): Button[] {
   ];
 }
 
-// Replica daemon/src/hw-driver/streamdeck-driver.ts handleButtonPress:
-// db.getButtonsByPage(page).find(b => b.position === keyIndex) → ejecuta SUS acciones.
+// Replica of daemon/src/hw-driver/streamdeck-driver.ts handleButtonPress:
+// db.getButtonsByPage(page).find(b => b.position === keyIndex) → runs ITS actions.
 function pressPhysical(keyIndex: number, dbState: Button[]): Action[] {
   const btn = dbState.find((b) => b.position === keyIndex);
   return btn?.actions ?? [];
 }
 
-// Replica web/src/composables/useStreamDeck.ts executeButton/getButton:
-// currentButtons.find(b => b.position === position) sobre estado local (stale tras swap).
+// Replica of web/src/composables/useStreamDeck.ts executeButton/getButton:
+// currentButtons.find(b => b.position === position) over local state (stale after a swap).
 function pressWeb(position: number, localState: Button[]): Action[] {
   const btn = localState.find((b) => b.position === position);
   return btn?.actions ?? [];
@@ -39,13 +39,13 @@ describe('button press routing: fisico (BD) vs web (estado local)', () => {
   it('tras swap 0<->1 (BD actualizada, local stale): divergen', () => {
     const db = makeDb();
     const local = structuredClone(db);
-    // Swap solo en BD: A pasa a position 1, B a position 0.
+    // Swap in the DB only: A moves to position 1, B to position 0.
     db.find((b) => b.id === 'btn-a')!.position = 1;
     db.find((b) => b.id === 'btn-b')!.position = 0;
 
     const physical = pressPhysical(0, db);
     const web = pressWeb(0, local);
-    // Fisico ejecuta B (nuevo ocupante del slot 0), web ejecuta A (stale).
+    // The physical side runs B (slot 0's new occupant), the web side runs A (stale).
     expect(physical).toEqual([{ type: 'shell', cmd: 'B' }]);
     expect(web).toEqual([{ type: 'shell', cmd: 'A' }]);
     expect(web).not.toEqual(physical);

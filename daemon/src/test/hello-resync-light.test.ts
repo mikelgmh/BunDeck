@@ -1,14 +1,14 @@
 /**
- * hello-resync-light.test.ts — hello/resync ligero del WS manager.
+ * hello-resync-light.test.ts — lightweight WS-manager hello/resync.
  *
- * La tormenta de hellos tras cada micro-corte hacía ~10 ops SQLite por
- * hello (getProfile/getPage/getPagesByProfile/getAssignments…). Ahora
- * perfil/páginas/asignaciones van cacheados (TTL corto + invalidación en
- * cada broadcast que los muta):
- * - El 2º hello seguido (reconexión) NO relee perfil/páginas/asignaciones.
- * - Un `page.updated` invalida la caché: el siguiente hello relee.
- * - `device.online` solo se emite si no había otra conexión viva del
- *   mismo dispositivo (2ª pestaña / re-hello no spamea presencia).
+ * The hello storm after every micro-drop used to cost ~10 SQLite ops per
+ * hello (getProfile/getPage/getPagesByProfile/getAssignments…). Now
+ * profile/pages/assignments are cached (short TTL + invalidation on
+ * every broadcast that mutates them):
+ * - The 2nd hello in a row (reconnection) does NOT re-read profile/pages/assignments.
+ * - A `page.updated` invalidates the cache: the next hello re-reads.
+ * - `device.online` is only emitted when no other live connection of the
+ *   same device existed (a 2nd tab / re-hello does not spam presence).
  */
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ async function startMgr(): Promise<number> {
   await new Promise((r) => setTimeout(r, 50));
   const port = (mgr as any)?.server?.port ?? 0;
   expect(port).toBeGreaterThan(0);
-  // La caché es por instancia: empieza vacía en cada test.
+  // The cache is per-instance: starts empty in each test.
   return port;
 }
 
@@ -73,8 +73,8 @@ async function hello(ws: WebSocket, deviceId: string): Promise<any> {
   await nextMsg(ws); // connected
   (ws as any).send(JSON.stringify({
     type: 'hello',
-    // Vista explícita: ambos hellos recorren la misma ruta de validación
-    // (perfil/página/asignaciones) para medir la caché en igualdad.
+    // Explicit view: both hellos walk the same validation path
+    // (profile/page/assignments) to measure the cache on equal footing.
     payload: { deviceId, kind: 'browser', name: `n-${deviceId}`, profileId, pageId },
   }));
   for (let i = 0; i < 20; i++) {
@@ -112,7 +112,7 @@ describe('hello ligero', () => {
         const first = { ...counts };
         expect(first.getProfile + first.getPagesByProfile + first.getAssignments).toBeGreaterThan(0);
 
-        // Reconexión inmediata (tormenta tras micro-corte): todo cacheado.
+        // Immediate reconnection (storm after a micro-drop): everything cached.
         const b = await connect(port);
         try {
           await hello(b, 'dev-cache-1');
@@ -146,8 +146,8 @@ describe('hello ligero', () => {
         } finally {
           try { b.close(); } catch { /* noop */ }
         }
-        // `page.updated` invalida páginas/asignaciones (no perfiles): el
-        // hello relee la página.
+        // `page.updated` invalidates pages/assignments (not profiles): the
+        // hello re-reads the page.
         expect(counts.getPage).toBeGreaterThan(first.getPage);
       } finally {
         try { a.close(); } catch { /* noop */ }
@@ -171,7 +171,7 @@ describe('hello ligero', () => {
       try {
         await hello(a, 'dev-dup-1');
         expect(online).toBe(1);
-        // Segunda pestaña / re-hello del mismo dispositivo: ya estaba online.
+        // Second tab / re-hello of the same device: already online.
         const b = await connect(port);
         try {
           await hello(b, 'dev-dup-1');
@@ -179,7 +179,7 @@ describe('hello ligero', () => {
         } finally {
           try { b.close(); } catch { /* noop */ }
         }
-        // Otro dispositivo sí avisa.
+        // Another device does notify.
         const c = await connect(port);
         try {
           await hello(c, 'dev-dup-2');

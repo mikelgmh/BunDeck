@@ -1,11 +1,11 @@
 /**
- * default-profile-icons.test.ts — seeds y migración de marcas a Simple Icons.
+ * default-profile-icons.test.ts — seeds and brand migration to Simple Icons.
  *
- * - Los seeds nuevos usan `si:youtube` / `si:twitch` / `si:spotify` (Lucide
- *   eliminó las marcas y el HW las pintaba como texto).
- * - La migración (`default.brandicons_si_v1`, una sola vez) convierte los
- *   botones con la firma exacta del seed antiguo y respeta cualquier
- *   personalización del usuario (etiqueta o icono distintos).
+ * - New seeds use `si:youtube` / `si:twitch` / `si:spotify` (Lucide
+ *   dropped brand icons and the HW painted them as text).
+ * - The migration (`default.brandicons_si_v1`, run once) converts
+ *   buttons with the exact old-seed signature and respects any
+ *   user customization (a different label or icon).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -21,8 +21,8 @@ import {
   DEFAULT_BRANDICONS_MIGRATION_KEY,
 } from '../default-profile';
 
-// Como en phase1-model.test.ts: action-runner.test.ts sustituye '../db' por
-// un mock global en la run completa; la parte física solo corre con la real.
+// As in phase1-model.test.ts: action-runner.test.ts replaces '../db' with
+// a global mock in the full run; the physical part only runs with the real DB.
 const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
 const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
 
@@ -55,7 +55,7 @@ describe('default profile: marcas Simple Icons', () => {
     const btns = db.getButtonsByPage(deck);
     const byPos = new Map(btns.map((b) => [b.position, b]));
 
-    // Simula seeds antiguos + dos personalizaciones del usuario.
+    // Simulates old seeds + two user customizations.
     db.updateButton(byPos.get(6)!.id, { ...byPos.get(6)!.data, icon: 'Youtube' });
     db.updateButton(byPos.get(8)!.id, { ...byPos.get(8)!.data, icon: 'Twitch' });
     db.updateButton(byPos.get(7)!.id, { ...byPos.get(7)!.data, label: 'Mi música', icon: 'Music' });
@@ -66,12 +66,12 @@ describe('default profile: marcas Simple Icons', () => {
     expect(out!.seeded).toBe(true);
     expect(iconByPosition(deck, 6)).toBe('si:youtube');
     expect(iconByPosition(deck, 8)).toBe('si:twitch');
-    // Personalizados intactos: otra etiqueta / otro icono no se tocan.
+    // Customizations intact: a different label / a different icon are untouched.
     const seven = db.getButtonsByPage(deck).find((b) => b.position === 7);
     expect((seven?.data as any)?.icon).toBe('Music');
     expect((seven?.data as any)?.label).toBe('Mi música');
     expect(iconByPosition(deck, 5)).toBe('Play');
-    // Idempotente: segunda pasada con el ajuste marcado no cambia nada.
+    // Idempotent: a second pass with the setting flagged changes nothing.
     db.updateButton(byPos.get(6)!.id, { ...db.getButton(byPos.get(6)!.id)!.data, icon: 'si:youtube' });
     ensureDefaultProfile(db);
     expect(iconByPosition(deck, 6)).toBe('si:youtube');

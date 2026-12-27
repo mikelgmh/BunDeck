@@ -1,15 +1,15 @@
 /**
- * variable-store-singleton.test.ts — runner, API y WS comparten UN SOLO
- * VariableStore (misma caché en memoria).
+ * variable-store-singleton.test.ts — runner, API and WS share ONE SINGLE
+ * VariableStore (same in-memory cache).
  *
- * Regresión real: ActionRunner construía su propio `new VariableStore(db)`
- * con caché independiente del singleton (`setVariableStore` del server).
- * Tras una escritura del runner, `GET /variables/:name` (singleton) servía
- * el valor rancio de SU caché indefinidamente; y si el valor coincidía con
- * la caché rancia, el `set` posterior calculaba changed=false y se perdía
- * hasta el broadcast `variable.changed` por WS (el icono remoto no cambiaba).
+ * Real regression: ActionRunner built its own `new VariableStore(db)`
+ * with a cache independent from the singleton (`setVariableStore` in the server).
+ * After a runner write, `GET /variables/:name` (singleton) served
+ * the stale value from ITS cache indefinitely; and if the value matched
+ * the stale cache, the later `set` computed changed=false and was lost
+ * until the `variable.changed` WS broadcast (the remote icon did not change).
  *
- * Corre aislada (BD real en tmp) y en suite completa (mock compartido).
+ * It runs isolated (real DB in tmp) and in the full suite (shared mock).
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import { join } from 'path';
@@ -47,7 +47,7 @@ beforeAll(async () => {
   try {
     process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-varsingleton-${process.pid}`);
     await initDatabase();
-  } catch { /* suite completa: rige el mock compartido */ }
+  } catch { /* full suite: the shared mock governs */ }
 });
 
 beforeEach(() => {
@@ -70,7 +70,7 @@ describe('store único compartido', () => {
         ctx,
       );
       expect(r.success).toBe(true);
-      // Lectura "de API" (singleton): debe ver el true del runner.
+      // "API" read (singleton): must see the runner's true.
       expect(getVariableStore().get('vsShared')?.value).toBe(true);
       const changed = cap.sent.filter(([e]) => e === 'variable.changed');
       expect(changed.length).toBe(1);
@@ -85,16 +85,16 @@ describe('store único compartido', () => {
     const runner = new ActionRunner(makeFakeLoader());
     const api = getVariableStore();
     api.define({ name: 'vsPing', type: 'bool', value: false });
-    // La API lee primero (rellena SU caché con false).
+    // The API reads first (fills ITS cache with false).
     expect(api.get('vsPing')?.value).toBe(false);
-    // El runner cambia a true...
+    // The runner changes to true...
     await runner.executeAction(
       { id: 'x2', type: 'local.toggle-var', parameters: { name: 'vsPing' } } as any,
       ctx,
     );
-    // ...y la API debe ver true, no el false rancio de antes.
+    // ...and the API must see true, not the old stale false.
     expect(getVariableStore().get('vsPing')?.value).toBe(true);
-    // Y al revés: la API escribe y el runner lee lo nuevo.
+    // And vice versa: the API writes and the runner reads the new value.
     api.set('vsPing', false, { source: 'test' });
     await runner.executeAction(
       { id: 'x3', type: 'local.toggle-var', parameters: { name: 'vsPing' } } as any,

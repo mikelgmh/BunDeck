@@ -1,14 +1,14 @@
 /**
- * plugin-worker.test.ts — FASE 2: aislamiento real de plugins externos.
+ * plugin-worker.test.ts — PHASE 2: real isolation of external plugins.
  *
- * Cubre:
- *  (a) timeout REAL: el worker colgado se termina (prueba: deja de escribir
- *      en disco) y la acción falla con error de timeout; el worker
- *      re-spawneado sigue sirviendo acciones.
- *  (b) permiso no declarado => denegado (http/fs); localhost exige `system`.
- *  (c) crash del plugin (throw en handler y en register) no tumba el loader:
- *      el worker queda en error/log y otros plugins siguen funcionando.
- *  Extra: settings/log/emit-event/fs mediados por el padre.
+ * Covers:
+ *  (a) REAL timeout: the hung worker is terminated (proof: it stops writing
+ *      to disk) and the action fails with a timeout error; the
+ *      re-spawned worker keeps serving actions.
+ *  (b) undeclared permission => denied (http/fs); localhost requires `system`.
+ *  (c) a plugin crash (throw in handler and in register) does not bring the loader down:
+ *      the worker lands in error/log and other plugins keep working.
+ *  Extra: settings/log/emit-event/fs mediated by the parent.
  */
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -91,15 +91,15 @@ describe('ExternalPluginWorker — timeout real', () => {
     expect(err!.message).toMatch(/Timeout 300ms/);
     expect(Date.now() - t0).toBeLessThan(2000);
 
-    // Prueba de kill REAL (no Promise.race): el bucle del worker deja de escribir.
+    // REAL kill proof (not Promise.race): the worker loop stops writing.
     await new Promise(r => setTimeout(r, 150));
     const size1 = fs.existsSync(marker) ? fs.statSync(marker).size : 0;
-    expect(size1).toBeGreaterThan(0); // el loop escribió antes del timeout
+    expect(size1).toBeGreaterThan(0); // the loop wrote before the timeout
     await new Promise(r => setTimeout(r, 400));
     const size2 = fs.statSync(marker).size;
-    expect(size2).toBe(size1); // tras terminate, nada más escribe
+    expect(size2).toBe(size1); // after terminate, nothing else writes
 
-    // El worker re-spawneado sirve nuevas invocaciones.
+    // The re-spawned worker serves new invocations.
     expect(await w.invoke('quick', {}, {})).toBe('ok');
     expect(w.getStatus()).toBe('ok');
     expect(w.getRespawnCount()).toBeGreaterThanOrEqual(1);
@@ -142,7 +142,7 @@ describe('ExternalPluginWorker — permisos enforced en el padre', () => {
     const w2 = track(new ExternalPluginWorker(mSys, makePluginDir('t-local', mSys, mainJs), { handshakeTimeoutMs: 4000 }));
     await w2.start();
     const err2 = await w2.invoke('go', {}, {}).then(() => null, (e: Error) => e);
-    // Puerto 9 cerrado: debe fallar por conexión, NO por permiso.
+    // Closed port 9: must fail on connection, NOT on permission.
     expect(err2).toBeInstanceOf(Error);
     expect(err2!.message).not.toMatch(/permiso|localhost/i);
   });
@@ -175,7 +175,7 @@ describe('ExternalPluginWorker — permisos enforced en el padre', () => {
     const w2 = track(new ExternalPluginWorker(mOk, makePluginDir('t-fs', mOk, mainJsOk), { handshakeTimeoutMs: 4000 }));
     await w2.start();
     expect(await w2.invoke('go', {}, {})).toBe('hola worker:true');
-    // Traversal bloqueado aunque haya permiso.
+    // Traversal blocked even with permission.
     const mainJsTrav = [
       'export function register(api) {',
       "  api.onAction('go', async () => {",
@@ -238,7 +238,7 @@ describe('ExternalPluginWorker — crash no tumba al padre', () => {
     expect(wBad.getStatus()).toBe('error');
     expect(wBad.getLastError()).toMatch(/boom-register/);
 
-    // El "loader" (proceso padre) sigue vivo: otro plugin arranca sin problema.
+    // The "loader" (parent process) stays alive: another plugin starts with no problem.
     const good = manifestFor('t-good', [{ id: 'ok', name: 'Ok' }], []);
     const wGood = track(new ExternalPluginWorker(
       good, makePluginDir('t-good', good, "export function register(api) { api.onAction('ok', async () => 42); }"),

@@ -1,8 +1,8 @@
 /**
- * files-select.test.ts — GET /api/v1/files/select + wiring de open-app/app-list.
- * - El diálogo nativo solo existe en sesión local: por túnel → 501 honesto.
- * - El manifest de open-app declara optionsFrom válido (field en schema,
- *   sourceAction existente) y app-list viaja solo con `q` (forwardParams).
+ * files-select.test.ts — GET /api/v1/files/select + open-app/app-list wiring.
+ * - The native dialog only exists in a local session: over a tunnel → an honest 501.
+ * - The open-app manifest declares a valid optionsFrom (field in schema,
+ *   existing sourceAction) and app-list travels with `q` only (forwardParams).
  */
 import { describe, it, expect } from 'bun:test'
 import { handleFiles } from '../api/files'
@@ -55,7 +55,7 @@ describe('GET /api/v1/files/select', () => {
       expect(r.status).toBe(501)
       expect(r.body?.success).toBe(false)
     } else {
-      // En Windows abriría el diálogo real: no llamar al handler aquí.
+      // On Windows it would open the real dialog: do not call the handler here.
       expect(true).toBe(true)
     }
   })

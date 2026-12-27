@@ -30,10 +30,10 @@ afterEach(() => {
     ;(Bun as any).spawn = realSpawn
 })
 
-// Los handlers nuevos (cpu-temp/fan-speed/sensors) prueban CLIs del SO
-// (nvidia-smi, powershell WMI) antes de degradarse: en Windows el spawn
-// real de powershell tarda segundos y hace flaky el test. Se stubbea para
-// que las vías CLI fallen rápido y se ejercite el degradado honesto.
+// The new handlers (cpu-temp/fan-speed/sensors) probe OS CLIs
+// (nvidia-smi, powershell WMI) before degrading: on Windows the real
+// powershell spawn takes seconds and makes the test flaky. Stubbed so
+// the CLI paths fail fast and the honest degradation is exercised.
 function stubSpawnFailFast() {
     ;(Bun as any).spawn = ((_opts: any) => ({
         exitCode: 1,
@@ -63,13 +63,13 @@ describe('PCVitalsPlugin', () => {
         expect(byId.monitor.schema.properties.component.enum).toEqual(['cpu', 'ram', 'gpu'])
         expect(byId.monitor.schema.properties.metric.enum).toEqual(['usage', 'temperature'])
         expect(JSON.parse(JSON.stringify(byId.monitor.schema))).toEqual(byId.monitor.schema)
-        // Picker: monitor + summary + no duplicados (fan-speed/sensors sí son propios)
+        // Picker: monitor + summary + no duplicates (fan-speed/sensors are their own)
         for (const id of ['monitor', 'summary', 'fan-speed', 'sensors', 'disk-usage', 'net-speed', 'uptime', 'process-top']) {
             expect(byId[id], `acción ${id} registrada`).toBeDefined()
             expect(byId[id].schema?.type).toBe('object')
             expect(Array.isArray(byId[id].schema?.required)).toBe(true)
         }
-        // gpu-temp/cpu-temp/gpu-usage NO están en el picker: los cubre monitor
+        // gpu-temp/cpu-temp/gpu-usage are NOT in the picker: monitor covers them
         for (const id of ['gpu-temp', 'cpu-temp', 'gpu-usage']) {
             expect(byId[id], `acción ${id} no debe estar en el picker`).toBeUndefined()
         }
@@ -81,7 +81,7 @@ describe('PCVitalsPlugin', () => {
         for (const id of ['fan-speed', 'sensors', 'disk-usage', 'net-speed', 'uptime', 'process-top']) {
             expect(plugin.getActionHandlers().has(id)).toBe(true)
         }
-        // Aliases ocultos del picker pero funcionales para botones ya guardados
+        // Picker-hidden aliases but functional for already-saved buttons
         for (const id of ['gpu-temp', 'cpu-temp', 'gpu-usage']) {
             expect(plugin.getActionHandlers().has(id)).toBe(true)
         }
@@ -140,7 +140,7 @@ describe('PCVitalsPlugin', () => {
         stubSpawnFailFast()
         stubFetchMetrics({ cpu: { usage: 20, temperature: null }, ram: { usage: 10 }, gpu: {}, fans: [], voltages: [] })
         const res = await plugin.getActionHandlers().get('cpu-temp')!({}, {})
-        // En Linux sin sysfs/sensors puede degradarse; en cualquier caso nunca lanza
+        // On Linux with no sysfs/sensors it may degrade; in any case it never throws
         expect(typeof res.monitored).toBe('boolean')
         if (!res.monitored) {
             expect(res.degraded).toBe(true)
@@ -164,10 +164,10 @@ describe('PCVitalsPlugin', () => {
         stubSpawnFailFast()
         stubFetchMetrics({ cpu: { usage: 95.2 }, ram: { usage: 10 }, gpu: { usage: 20, temperature: 55 }, sources: {} })
         const res = await plugin.getActionHandlers().get('summary')!({}, {})
-        // Compat: forma anterior intacta
+        // Compat: previous shape intact
         expect(res).toMatchObject({ action: 'summary', state: 'crit', cpu: 95.2, ram: 10, monitored: true })
         expect(res.widget).toMatchObject({ kind: 'gauge' })
-        // Nuevo: GPU + disco + uptime en la misma llamada
+        // New: GPU + disk + uptime in the same call
         expect(res.gpu).toMatchObject({ usage: 20, temperature: 55 })
         expect(res.uptime?.monitored ?? res.uptime?.human).toBeDefined()
         expect(res.disk === null || typeof res.disk.value === 'number').toBe(true)

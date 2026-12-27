@@ -1,15 +1,15 @@
 /**
- * seed-profiles.test.ts — los 3 perfiles predeterminados (`default`, `work`,
+ * seed-profiles.test.ts — the 3 default profiles (`default`, `work`,
  * `gaming`).
  *
- * - Primer arranque: crea los 3 perfiles con 5 pantallas cada uno
- *   (Deck 5x3, Mini 3x2, Neo 4x2, XL 8x4, Panel libre) con sus tamaños.
- * - Cada perfil usa su paleta (neutra / sobria / neón) y botones propios.
- * - Todos los `type` de acción del seed existen en los manifiestos
- *   (`pluginId.actionId`): no hay tipos inventados.
- * - Veto por perfil: borrar `work` marca `work.dismissed` y no se recrea
- *   solo; el factory reset (o recrearlo a mano) lo trae de vuelta.
- * - Idempotente: no pisa ediciones del usuario ni duplica botones.
+ * - First boot: creates the 3 profiles with 5 screens each
+ *   (Deck 5x3, Mini 3x2, Neo 4x2, XL 8x4, Panel libre) with their sizes.
+ * - Each profile uses its own palette (neutral / sober / neon) and buttons.
+ * - Every seed action `type` exists in the manifests
+ *   (`pluginId.actionId`): no invented types.
+ * - Per-profile veto: deleting `work` marks `work.dismissed` and it is not recreated
+ *   on its own; a factory reset (or recreating it by hand) brings it back.
+ * - Idempotent: it does not stomp user edits nor duplicate buttons.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -28,8 +28,8 @@ import {
 } from '../default-profile';
 import { getNativeManifests } from '../plugins/index';
 
-// Como en default-profile-icons.test.ts: con el mock global la parte física
-// solo corre con la DB real.
+// As in default-profile-icons.test.ts: with the global mock the physical part
+// only runs with the real DB.
 const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
 const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
 
@@ -39,8 +39,8 @@ beforeAll(async () => {
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
-  // Locale fijado: los nombres/labels del seed dependen de `ui.language`
-  // (ver seed-i18n.test.ts para ES/EN); aquí se afirma el contenido español.
+  // Pinned locale: seed names/labels depend on `ui.language`
+  // (see seed-i18n.test.ts for ES/EN); the Spanish content is asserted here.
   try { db.setSetting('ui.language', 'es'); } catch { /* mock: noop */ }
 }, 120_000);
 
@@ -74,7 +74,7 @@ describe('perfiles semilla', () => {
         expect(pg.grid_cols, `${pid}/${name} cols`).toBe(cols);
         expect(pg.grid_rows, `${pid}/${name} rows`).toBe(rows);
       }
-      // Todas las pantallas traen botones.
+      // Every screen comes with buttons.
       for (const pg of pages) {
         expect(db.getButtonsByPage(pg.id).length, `${pid}/${pg.name}`).toBeGreaterThan(0);
       }
@@ -116,7 +116,7 @@ describe('perfiles semilla', () => {
           const actions = (b.data as any)?.actions ?? [];
           for (const a of actions) {
             check(a.type, a.pluginId, `${pid}/${pg.name}#${b.position}`);
-            // multiaction anidada: también se valida.
+            // nested multiaction: also validated.
             if (a.type === 'multiaction.run-sequence') {
               for (const s of a.parameters?.actions ?? []) {
                 const t = s.type ?? `${s.pluginId}.${s.actionId}`;
@@ -137,7 +137,7 @@ describe('perfiles semilla', () => {
     const r = ensureDefaultProfile(db)!;
     expect(r.profileIds.sort()).toEqual(['default', 'gaming']);
     expect(db.getProfile(WORK_PROFILE_ID)).toBeNull();
-    // Traerlo de vuelta levanta el veto.
+    // Bringing it back lifts the veto.
     db.deleteSetting(WORK_DISMISSED_KEY);
     const r2 = ensureDefaultProfile(db)!;
     expect(r2.profileIds.sort()).toEqual(['default', 'gaming', 'work']);
@@ -155,7 +155,7 @@ describe('perfiles semilla', () => {
     expect(db.getButtonsByPage(deck.id)).toHaveLength(before);
     const after = db.getButtonsByPage(deck.id).find((b) => b.position === 0)!;
     expect((after.data as any).label).toBe('Mi escena');
-    // Limpieza: devuelve el label semilla para no contaminar otros tests.
+    // Cleanup: returns the seed label so other tests are not contaminated.
     db.updateButton(first.id, { ...(after.data as any), label: 'Escena Juego' });
     expect(db.getSetting(DEFAULT_DISMISSED_KEY)).toBeNull();
     expect(db.getSetting(GAMING_DISMISSED_KEY)).toBeNull();

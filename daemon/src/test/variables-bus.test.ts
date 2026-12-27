@@ -1,12 +1,12 @@
 /**
- * variables-bus.test.ts — servicio daemon de variables + bus de eventos.
+ * variables-bus.test.ts — daemon variables service + event bus.
  *
- * Cubre: persistencia, scopes, tipos, plantillas con filtros,
- * concurrencia, eventos que disparan flujos, compat local.set-var/
- * local.toggle-var, REST /api/v1/variables y notificaciones WS.
+ * Covers: persistence, scopes, types, templates with filters,
+ * concurrency, events firing flows, local.set-var/
+ * local.toggle-var compat, REST /api/v1/variables and WS notifications.
  *
- * Funciona con la BD real (corrida aislada: initDatabase en tmp) y con el
- * mock compartido de action-runner.test.ts (suite completa).
+ * Works with the real DB (isolated run: initDatabase in tmp) and with the
+ * shared action-runner.test.ts mock (full suite).
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import { join } from 'path';
@@ -40,11 +40,11 @@ async function api(path: string, method: string, body?: any): Promise<{ status: 
 }
 
 beforeAll(async () => {
-  // Corrida aislada (sin el mock global): BD real en un directorio temporal.
+  // Isolated run (no global mock): real DB in a temporary directory.
   try {
     process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-vars-${process.pid}`);
     await initDatabase();
-  } catch { /* suite completa: rige el mock compartido */ }
+  } catch { /* full suite: the shared mock governs */ }
 });
 
 beforeEach(() => {
@@ -57,7 +57,7 @@ describe('variables: persistencia', () => {
     a.store.define({ name: `${P}persist`, type: 'numeric', value: 41 });
     await a.store.set(`${P}persist`, 42, { source: 'test' });
 
-    const b = makeStore(); // caché vacía, misma BD (mock o real)
+    const b = makeStore(); // empty cache, same DB (mock or real)
     const def = b.store.get(`${P}persist`);
     expect(def).not.toBeNull();
     expect(def!.value).toBe(42);
@@ -85,18 +85,18 @@ describe('variables: scopes', () => {
 
     expect(store.get(`${P}scope`)!.value).toBe('global');
     expect(store.get(`${P}scope`, 'widget', 'w1')!.value).toBe('widget');
-    // Otro widget sin valor propio hereda el global
+    // Another widget with no own value inherits the global
     expect(store.get(`${P}scope`, 'widget', 'w2')!.value).toBe('global');
-    // Automation sin valor propio hereda el global
+    // An automation with no own value inherits the global
     expect(store.get(`${P}scope`, 'automation', 'a9')!.value).toBe('global');
-    // Sin global no hay fallback
+    // With no global there is no fallback
     expect(store.get(`${P}scoped_only`)).toBeNull();
     expect(store.get(`${P}scoped_only`, 'script', 's1')!.value).toBe(7);
 
     const resolved = store.resolved('widget', 'w1').filter((d) => d.name.startsWith(P));
     const names = resolved.map((d) => d.name);
     expect(names).toContain(`${P}scope`);
-    // La propia gana al global en resolved()
+    // Its own wins over the global in resolved()
     expect(resolved.find((d) => d.name === `${P}scope`)!.value).toBe('widget');
   });
 
@@ -136,7 +136,7 @@ describe('variables: tipos', () => {
     await store.setUnavailable(`${P}tb`, true);
     const def = store.require(`${P}tb`);
     expect(def.unavailable).toBe(true);
-    expect(def.value).toBe(true); // conserva el último valor
+    expect(def.value).toBe(true); // keeps the last value
     expect(store.render(`A[{{vars.${P}tb}}]B`)).toBe('A[]B');
     expect(store.render(`A[{{vars.${P}tb | default("?")}}]B`)).toBe('A[?]B');
   });
@@ -208,7 +208,7 @@ describe('bus de eventos', () => {
     expect(typeof seen[0].ts).toBe('number');
     expect(mine.length).toBe(1);
 
-    // Sin cambio de valor no re-emite
+    // No value change → no re-emit
     await store.set(`${P}ev`, 5, { source: 'test' });
     expect(seen.length).toBe(1);
   });
@@ -278,7 +278,7 @@ describe('variables: bindings lectura/escritura', () => {
     expect(changed.length).toBe(1);
     expect(changed[0].source).toBe('integration:ha');
 
-    // Otra entidad no toca nada
+    // Another entity touches nothing
     expect(await store.syncFromIntegration('ha.light.otro', 'on')).toEqual([]);
     expect(varToJSON(store.require(`${P}bind`)).bindings).toEqual({ read: 'ha.light.salon', write: ['dash.label'] });
   });
@@ -302,7 +302,7 @@ describe('eventos que disparan flujos', () => {
     });
     engine.start();
 
-    // No coincide equals → solo flow2
+    // No equals match → only flow2
     calls.length = 0;
     store.define({ name: `${P}trig`, value: '' });
     const p1 = bus.waitFor('flow.executed', (p) => p.flowId === `${P}flow2`);
@@ -311,7 +311,7 @@ describe('eventos que disparan flujos', () => {
     expect(calls.length).toBe(1);
     expect(calls[0][1]).toMatchObject({ trigger: 'variable-changed', flowId: `${P}flow2` });
 
-    // Coincide equals → ambos
+    // Equals match → both
     calls.length = 0;
     const p2 = bus.waitFor('flow.executed', (p) => p.flowId === `${P}flow1`);
     const p3 = bus.waitFor('flow.executed', (p) => p.flowId === `${P}flow2`);
@@ -320,7 +320,7 @@ describe('eventos que disparan flujos', () => {
     await p3;
     expect(calls.length).toBe(2);
 
-    // Deshabilitado no dispara
+    // Disabled does not fire
     engine.upsert({ id: `${P}flow2`, enabled: false, on: { event: 'variable-changed', var: `${P}trig` }, actions: [] });
     calls.length = 0;
     await store.set(`${P}trig`, 'otra');
@@ -367,7 +367,7 @@ describe('compat local.set-var / local.toggle-var', () => {
     expect(r2.success).toBe(true);
     expect(r2.result.value).toBe(true);
 
-    // Variable desconocida → error (como el motor web)
+    // Unknown variable → error (like the web engine)
     const r3 = await runner.executeAction(
       { type: 'local.set-var', parameters: { name: `${P}noexiste`, expr: '1' } },
       { timestamp: Date.now() },
@@ -406,11 +406,11 @@ describe('REST /api/v1/variables', () => {
     expect(r.status).toBe(201);
     expect(r.json.variable).toMatchObject({ name: `${P}rest`, type: 'numeric', value: 1, scope: 'global' });
 
-    // duplicado → 409
+    // duplicate → 409
     r = await api('/api/v1/variables', 'POST', { name: `${P}rest` });
     expect(r.status).toBe(409);
 
-    // nombre inválido → 400
+    // invalid name → 400
     r = await api('/api/v1/variables', 'POST', { name: 'mal nombre' });
     expect(r.status).toBe(400);
 
@@ -419,27 +419,27 @@ describe('REST /api/v1/variables', () => {
     expect(r.status).toBe(200);
     expect(r.json.variable.value).toBe(1);
 
-    // inexistente → 404
+    // missing → 404
     r = await api(`/api/v1/variables/${P}rest_missing`, 'GET');
     expect(r.status).toBe(404);
 
-    // put valor
+    // put value
     r = await api(`/api/v1/variables/${P}rest`, 'PUT', { value: 7 });
     expect(r.status).toBe(200);
     expect(r.json.variable.value).toBe(7);
 
-    // put retype a text
+    // put retype to text
     r = await api(`/api/v1/variables/${P}rest`, 'PUT', { type: 'text' });
     expect(r.status).toBe(200);
     expect(r.json.variable.type).toBe('text');
     expect(r.json.variable.value).toBe('7');
 
-    // lista contiene la variable
+    // list contains the variable
     r = await api('/api/v1/variables', 'GET');
     expect(r.status).toBe(200);
     expect(r.json.variables.some((v: any) => v.name === `${P}rest`)).toBe(true);
 
-    // toggle numérico: '7' → truthy → 0
+    // numeric toggle: '7' → truthy → 0
     r = await api(`/api/v1/variables/${P}rest`, 'PUT', { type: 'numeric', value: 5 });
     expect(r.json.variable.value).toBe(5);
     r = await api(`/api/v1/variables/${P}rest/toggle`, 'POST', {});

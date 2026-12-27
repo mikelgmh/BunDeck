@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'bun:test';
 
-// T5 puro: replica la lógica REAL de web/src/composables/useStreamDeck.ts
+// Pure T5: replicates the REAL logic of web/src/composables/useStreamDeck.ts
 // (addAction / getDefaultActionParameters / saveButtonConfig / hasContent)
-// y del driver/API (press ejecuta acciones del botón en orden;
-// POST /buttons no tiene constraint UNIQUE -> duplicados posibles).
-// Sin imports de '../db', '../action-runner' ni '../plugin-loader'.
+// and of the driver/API (press runs the button's actions in order;
+// POST /buttons has no UNIQUE constraint -> duplicates possible).
+// No imports of '../db', '../action-runner' or '../plugin-loader'.
 
-// --- Réplicas exactas del frontend (useStreamDeck.ts) ---
+// --- Exact frontend replicas (useStreamDeck.ts) ---
 
 function getDefaultActionParameters(type: string) {
   switch (type) {
@@ -31,7 +31,7 @@ function getDefaultActionParameters(type: string) {
 
 type PluginEntry = [string, { actions: [string, unknown][] }];
 
-// Búsqueda idéntica a addAction(type) en useStreamDeck.ts
+// Lookup identical to addAction(type) in useStreamDeck.ts
 function resolvePluginId(type: string, plugins: PluginEntry[]): string | null {
   let pluginId: string | null = null;
   for (const plugin of plugins) {
@@ -65,7 +65,7 @@ function emptyConfig(): ButtonConfig {
   return { label: '', textTop: '', textBottom: '', emoji: '', icon: '', actions: [] };
 }
 
-// Condición idéntica a saveButtonConfig (y selectButton/driver):
+// Condition identical to saveButtonConfig (and selectButton/driver):
 // label||textTop||textBottom||emoji||icon||actions.length>0
 function hasContent(cfg: ButtonConfig): boolean {
   return Boolean(
@@ -78,7 +78,7 @@ function hasContent(cfg: ButtonConfig): boolean {
   );
 }
 
-// addAction(type) real: resuelve pluginId + parámetros por defecto
+// Real addAction(type): resolves pluginId + default parameters
 function addAction(cfg: ButtonConfig, type: string, plugins: PluginEntry[]): ButtonConfig {
   const pluginId = resolvePluginId(type, plugins);
   const newAction = {
@@ -94,7 +94,7 @@ function removeAction(cfg: ButtonConfig, index: number): ButtonConfig {
   return { ...cfg, actions: cfg.actions.filter((_, i) => i !== index) };
 }
 
-// Decisión de saveButtonConfig real:
+// Real saveButtonConfig decision:
 // existing ? (hasContent ? update : delete) : (hasContent ? create : noop)
 function decideSave(existing: boolean, cfg: ButtonConfig): 'create' | 'update' | 'delete' | 'noop' {
   const hc = hasContent(cfg);
@@ -102,7 +102,7 @@ function decideSave(existing: boolean, cfg: ButtonConfig): 'create' | 'update' |
   return hc ? 'create' : 'noop';
 }
 
-// --- Réplicas del backend/driver (in-memory, sin UNIQUE en position) ---
+// --- Backend/driver replicas (in-memory, no UNIQUE on position) ---
 
 interface StoredButton {
   id: string;
@@ -111,8 +111,8 @@ interface StoredButton {
   data: ButtonConfig;
 }
 
-// POST /api/v1/buttons: crea fila con position explícita, sin chequear duplicados
-// (schema daemon/src/db.ts: buttons sin UNIQUE sobre (page_id, position)).
+// POST /api/v1/buttons: creates a row with an explicit position, without checking duplicates
+// (daemon/src/db.ts schema: buttons without UNIQUE on (page_id, position)).
 function createButtonRow(store: StoredButton[], row: StoredButton): StoredButton {
   store.push(row);
   return row;
@@ -122,8 +122,8 @@ function findByPosition(store: StoredButton[], position: number): StoredButton |
   return store.find((b) => b.position === position);
 }
 
-// executeButton real (frontend) / press del driver: ejecuta en orden las
-// acciones del botón de esa posición, secuencialmente con await.
+// Real executeButton (frontend) / driver press: runs, in order, the
+// actions of the button at that position, sequentially with await.
 async function pressPosition(
   store: StoredButton[],
   position: number,
@@ -136,7 +136,7 @@ async function pressPosition(
   }
 }
 
-// Fixture de plugins con el formato real de GET /api/v1/plugins/actions:
+// Plugin fixture in the real GET /api/v1/plugins/actions format:
 // [ [pluginId, { actions: [[shortId, def], ...] }], ... ]
 const pluginsFixture: PluginEntry[] = [
   ['shell', { actions: [['shell', {}]] }],
@@ -195,7 +195,7 @@ describe('T5 button add actions (puro)', () => {
     for (let pos = 0; pos < 15; pos++) {
       let cfg = emptyConfig();
       cfg = addAction(cfg, 'shell', pluginsFixture);
-      // Marcar cada acción con su posición para distinguirlas
+      // Tag each action with its position to tell them apart
       cfg.actions[0] = { ...cfg.actions[0], parameters: { command: `cmd-${pos}` } };
       createButtonRow(store, { id: `btn-${pos}`, page_id: 'page-1', position: pos, data: cfg });
     }
@@ -231,10 +231,10 @@ describe('T5 button add actions (puro)', () => {
     createButtonRow(store, { id: 'btn-first', page_id: 'page-1', position: 3, data: cfg1 });
     createButtonRow(store, { id: 'btn-second', page_id: 'page-1', position: 3, data: cfg2 });
 
-    // La BD lo permite: hay 2 filas con position=3 (sin constraint UNIQUE en schema).
+    // The DB allows it: 2 rows at position=3 (no UNIQUE constraint in the schema).
     expect(store.filter((b) => b.position === 3)).toHaveLength(2);
 
-    // El lookup por posición (getButton/find) solo ve el primero: el segundo es invisible/huérfano.
+    // The by-position lookup (getButton/find) only sees the first: the second is invisible/an orphan.
     const found = findByPosition(store, 3);
     expect(found?.id).toBe('btn-first');
     const orphan = store.find((b) => b.id === 'btn-second');

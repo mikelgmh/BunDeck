@@ -1,10 +1,10 @@
 /**
- * mcp-sysbackup.test.ts — MCP backups + assets + sistema (solo lectura salvo restore).
+ * mcp-sysbackup.test.ts — MCP backups + assets + system (read-only except restore).
  *
- * Cubre: export/validate/restore de backups (confirm obligatorio, sin undo,
- * denegado en batch), delete_asset (confirm, sin undo, no batch),
- * list_assets, get_version, get_system_metrics (degradado honesto),
- * get_network_ips, list_jobs/cancel_job y scopes (lector .read no restaura).
+ * Covers: backup export/validate/restore (mandatory confirm, no undo,
+ * denied in batch), delete_asset (confirm, no undo, no batch),
+ * list_assets, get_version, get_system_metrics (honest degradation),
+ * get_network_ips, list_jobs/cancel_job and scopes (a .read reader cannot restore).
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -145,7 +145,7 @@ describe('MCP backups', () => {
     expect(isErr(ok)).toBe(false);
     expect(text(ok).success).toBe(true);
 
-    // Sin undo: el restore no registra inversa en el historial propio.
+    // No undo: restore records no inverse in its own history.
     const hist = text(await call('get_history', {}));
     expect(hist.history.some((e: any) => e.tool === 'restore_backup')).toBe(false);
 

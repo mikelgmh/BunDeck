@@ -1,7 +1,7 @@
 /**
- * tapo.test.ts — Plugin nativo Tapo (control local LAN, como `tplink` de HA).
- * Sin red real: el transporte `tp-link-tapo-connect` se inyecta simulado
- * vía `TapoDeps` (cloudLogin/loginByIp/loginDevice falsos).
+ * tapo.test.ts — Native Tapo plugin (local LAN control, like HA's `tplink`).
+ * No real network: the `tp-link-tapo-connect` transport is injected faked
+ * via `TapoDeps` (fake cloudLogin/loginByIp/loginDevice).
  */
 import { describe, it, expect } from 'bun:test'
 import { validateManifest } from '../plugin-system/validator'
@@ -19,7 +19,7 @@ function ctxWithSettings(initial: Record<string, string> = {}) {
     return { ctx, store, logs }
 }
 
-/** Handle falso que registra llamadas y simula una bombilla encendida al 50%. */
+/** Fake handle recording calls and simulating a bulb lit at 50%. */
 function fakeDevice(overrides: Record<string, any> = {}) {
     const calls: Array<{ fn: string; args: any[] }> = []
     let on = overrides.device_on ?? true

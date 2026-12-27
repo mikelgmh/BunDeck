@@ -1,7 +1,7 @@
 /**
- * version-flag.test.ts — gate `--version` del daemon (anti "1.33 que dice 1.30").
- * Solo testea el parseo y getVersion: nunca arranca el server ni toca la DB
- * (importar server.ts ejecutaría el entrypoint solo con import.meta.main).
+ * version-flag.test.ts — the daemon's `--version` gate (anti "1.33 that says 1.30").
+ * Only tests parsing and getVersion: it never boots the server nor touches the DB
+ * (importing server.ts would run the entrypoint, guarded by import.meta.main only).
  */
 import { describe, it, expect } from 'bun:test';
 import { isVersionFlag, formatVersionLine, getVersion, getUpdateChannel } from '../version';

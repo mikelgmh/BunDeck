@@ -133,8 +133,8 @@ describe('ObsPlugin validación de parámetros (sin conexión)', () => {
         expect(byId['scene-preview'].dynamic).toBe(true)
         expect(byId['scene-preview'].pollMs).toBe(10000)
         expect(byId['scene-preview'].surface).toBeUndefined()
-        // El render a stream-studio vive en el mapa cerrado web
-        // (useActionPresentation), igual que obs.screenshot → status-cards.
+        // The stream-studio render lives in the closed web map
+        // (useActionPresentation), same as obs.screenshot → status-cards.
         const surfaces = manifest.actions.filter((a: any) => a.surface === 'control')
         expect(surfaces.map((a: any) => a.id)).toEqual(['status'])
     })
@@ -181,7 +181,7 @@ describe('ObsPlugin sin OBS disponible', () => {
             expect(error, `${key} debería fallar sin OBS disponible`).toBeDefined()
             expect(String((error as Error)?.message), `${key} debe mencionar OBS`).toMatch(/OBS/)
         }
-        // 14 llamadas con timeoutMs=1500: muy por debajo del límite si no hay cuelgues.
+        // 14 calls with timeoutMs=1500: well under the limit if there are no hangs.
         expect(Date.now() - started).toBeLessThan(30000)
     }, 40000)
 

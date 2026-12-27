@@ -1,25 +1,25 @@
 /**
- * strip-segments.test.ts — Fase 3 (item 233): tira táctil por segmentos.
+ * strip-segments.test.ts — Phase 3 (item 233): segmented touch strip.
  *
- * Cubre, con mocks de eventos Julusian como en Fases 1-2 (sin hardware):
- * - lcdShortPress/lcdLongPress/lcdSwipe ejecutan UNA vez el flujo
- *   touch/longTouch/swipe del encoder del segmento (contexto con
- *   encoderIndex, trigger, position y from/to en swipe).
- * - Resolución de segmento por x en los bordes (primero/último/fuera
- *   de rango); sin flujo configurado = no-op.
- * - Contenido del segmento: titleTemplate > label > resumen de
- *   trigger; valueVar crudo o percent con mini-barra (clamp 0..100).
- * - Pintado: fillLcdRegion solo del segmento afectado; caché por
- *   firma (sin cambio = sin write); ráfaga dentro de la ventana de
- *   coalescing = una sola escritura con el último valor; cambio de
- *   página = repintado de todos los segmentos.
- * - Modelos sin tira (sin lcd / pantalla no-tira): ni pintan ni
- *   ejecutan.
- * - API /encoders/press y runner para triggers de tira.
+ * Covers, with Julusian event mocks as in Phases 1-2 (no hardware):
+ * - lcdShortPress/lcdLongPress/lcdSwipe run ONCE the segment encoder's
+ *   touch/longTouch/swipe flow (context with
+ *   encoderIndex, trigger, position and from/to on swipe).
+ * - Segment resolution by x at the edges (first/last/out
+ *   of range); no configured flow = no-op.
+ * - Segment content: titleTemplate > label > trigger
+ *   summary; raw valueVar or percent with a mini-bar (clamp 0..100).
+ * - Painting: fillLcdRegion for the affected segment only; signature
+ *   cache (no change = no write); a burst inside the coalescing window
+ *   = a single write with the latest value; a page
+ *   change = a repaint of every segment.
+ * - Strip-less models (no lcd / non-strip screen): neither paint nor
+ *   run.
+ * - The /encoders/press API and the runner for strip triggers.
  *
- * `generateStripSegmentImage` se sustituye en la instancia por un
- * buffer RGB del tamaño correcto (la composición canvas real se
- * prueba aparte vía renderStripSegmentCanvas con canvas falso).
+ * `generateStripSegmentImage` is replaced on the instance with an
+ * RGB buffer of the right size (the real canvas composition is
+ * tested separately via renderStripSegmentCanvas with a fake canvas).
  */
 import { describe, it, expect, beforeAll, afterAll, mock } from 'bun:test';
 import fs from 'node:fs';
@@ -53,7 +53,7 @@ const prev: any = {};
 
 const act = (type: string) => ({ type, parameters: {} });
 
-/** Controles reales (lib 7.9) de un Stream Deck +: 8 botones, 4 encoders, 1 lcd. */
+/** Real controls (lib 7.9) of a Stream Deck +: 8 buttons, 4 encoders, 1 lcd. */
 function plusControls(): any[] {
   const btns = Array.from({ length: 8 }, (_, i) => ({
     type: 'button', index: i, column: i % 4, row: Math.floor(i / 4),
@@ -125,7 +125,7 @@ function seed() {
       feedback: { valueVar: 'vol', format: 'raw' },
     },
   });
-  // Página 2: encoders distintos para el repintado completo.
+  // Page 2: different encoders for the full repaint.
   for (let i = 0; i < 4; i++) {
     db.upsertEncoder({
       page_id: PAGE2, encoder_index: i,
@@ -154,7 +154,7 @@ beforeAll(async () => {
       device_id: 'streamdeck-local', name: 'StreamDeck', kind: 'hardware',
       profile_id: PROF, page_id: PAGE,
     } as any);
-  } catch { /* manda la memoria del driver */ }
+  } catch { /* the driver's memory rules */ }
   d.noteHwActivity = async () => {};
   d.stripCoalesceMs = 50;
   d.postEncoderTrigger = async (target: any, trigger: string, extra: any) => {
@@ -168,7 +168,7 @@ beforeAll(async () => {
       ticks: extra?.ticks,
     });
   };
-  // Render sustituido: buffer correcto sin depender de canvas nativo.
+  // Replaced render: correct buffer with no dependence on native canvas.
   d.generateStripSegmentImage = async (content: any, w: number, h: number) => {
     renderedContents.push(content);
     return Buffer.alloc(w * h * 3, 7);
@@ -346,17 +346,17 @@ describe('pintado por segmento: región, firma y coalescing', () => {
   });
 
   it('cambios rápidos dentro de la ventana: UNA escritura con el último valor', async () => {
-    // Pinta enc0 una vez (fija lastStripPaintAt), luego ráfaga de vars:
-    // las peticiones colapsan y al disparar se resuelve el último valor.
+    // Paints enc0 once (pins lastStripPaintAt), then a vars burst:
+    // requests collapse and the latest value resolves when it fires.
     await d.paintStripSegment(0);
     const before0 = lcdRegionCalls.filter((c: any) => c.x === 0).length;
     renderedContents.length = 0;
     getVariableStore().setSync('vol', 60, {});
     getVariableStore().setSync('vol', 61, {});
     getVariableStore().setSync('vol', 62, {});
-    await sleep(140); // > coalesce (50 ms) + margen
-    // enc0 escribe UNA vez pese a la ráfaga (enc1 también referencia
-    // `vol` en crudo y escribe la suya: x=200 no se cuenta aquí).
+    await sleep(140); // > coalesce (50 ms) + margin
+    // enc0 writes ONCE despite the burst (enc1 also references
+    // `vol` raw and writes its own: x=200 is not counted here).
     expect(lcdRegionCalls.filter((c: any) => c.x === 0).length).toBe(before0 + 1);
     const lastEnc0 = [...renderedContents].reverse().find((c: any) => String(c.title).startsWith('Volumen'));
     expect(lastEnc0.valueText).toBe('62');
@@ -369,7 +369,7 @@ describe('pintado por segmento: región, firma y coalescing', () => {
     getVariableStore().setSync('vol', 63, {});
     await sleep(140);
     const news = lcdRegionCalls.slice(before);
-    // enc0 (titleTemplate) y enc1 (valueVar raw) referencian `vol`.
+    // enc0 (titleTemplate) and enc1 (raw valueVar) reference `vol`.
     expect(news.map((c) => c.x).sort()).toEqual([0, 200]);
   });
 
@@ -378,7 +378,7 @@ describe('pintado por segmento: región, firma y coalescing', () => {
     await d.updateFromPage(PAGE2);
     const xs = lcdRegionCalls.map((c) => c.x).sort((a: number, b: number) => a - b);
     expect(xs).toEqual([0, 200, 400, 600]);
-    // Restaurar la sesión a PAGE sin repintar (para el resto de suites).
+    // Restores the session to PAGE without repainting (for the rest of the suites).
     d.sessionPageId = PAGE;
     d.sessionProfileId = PROF;
     try {
@@ -538,9 +538,9 @@ describe('POST /encoders/press y runner para la tira', () => {
         getContext: () => ctx,
       }),
     };
-    // renderStripSegmentCanvas es privado: se ejerce vía generateStripSegmentImage
-    // sustituyendo el módulo canvas solo si está disponible; la composición
-    // en sí se valida llamando al método privado con el canvas falso.
+    // renderStripSegmentCanvas is private: exercised via generateStripSegmentImage
+    // by substituting the canvas module only if available; the composition
+    // itself is validated by calling the private method with the fake canvas.
     const canvas = d.renderStripSegmentCanvas(fakeCanvasLib, {
       title: 'Volumen 42', valueText: '42', percent: 0.42, sig: 'x',
     }, 200, 100);

@@ -1,6 +1,6 @@
 /**
- * webcam.plugin.test.ts — tests del plugin nativo Webcam.
- * Solo lectura del sistema (listar cámaras); sin capturas reales.
+ * webcam.plugin.test.ts — tests for the native Webcam plugin.
+ * Read-only system access (list cameras); no real captures.
  */
 import { describe, it, expect } from 'bun:test'
 import { WebcamPlugin } from '../plugins/webcam.plugin'

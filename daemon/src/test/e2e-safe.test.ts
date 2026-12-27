@@ -1,11 +1,11 @@
 /**
- * Modo seguro E2E (`../e2e-safe.ts` + filtro en `ActionRunner.executeAction`).
+ * E2E safe mode (`../e2e-safe.ts` + filter in `ActionRunner.executeAction`).
  *
- * - Las acciones con efectos fuera de la app (shell, ventanas, hotkeys…)
- *   son no-ops con `skipped:'e2e-safe-mode'` cuando el modo está activo.
- * - Las internas (`local.*`, `page.*`, `flow.*`, `utility.*`, …) siguen
- *   ejecutándose (los specs e2e de Probar/kiosco/reglas dependen de ello).
- * - Sin modo seguro, todo ejecuta con normalidad (flujo dev intacto).
+ * - Actions with effects outside the app (shell, windows, hotkeys…)
+ *   are no-ops with `skipped:'e2e-safe-mode'` when the mode is on.
+ * - Internal ones (`local.*`, `page.*`, `flow.*`, `utility.*`, …) keep
+ *   running (the Test/kiosk/rules e2e specs depend on it).
+ * - With no safe mode, everything runs normally (dev flow intact).
  */
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test';
 
@@ -17,7 +17,7 @@ function makeFakeLoader(): PluginLoader {
   return { setActionCallbacks: () => {} } as unknown as PluginLoader;
 }
 
-/** Igual que en flow-runner.test.ts: funciona aislado y en suite completa. */
+/** Same as in flow-runner.test.ts: works isolated and in the full suite. */
 async function ensureDb(): Promise<void> {
   const dbMod: any = await import('../db');
   try {

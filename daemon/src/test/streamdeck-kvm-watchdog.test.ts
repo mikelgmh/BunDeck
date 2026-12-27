@@ -1,12 +1,12 @@
 /**
- * streamdeck-kvm-watchdog.test.ts — reconexión automática tras KVM.
+ * streamdeck-kvm-watchdog.test.ts — automatic reconnection after a KVM switch.
  *
- * Cubre el fix de "cambio de PC con KVM y al volver no se detecta sin
- * re-asignar o reiniciar":
- * - `hwWatchMs` (server.ts): intervalo del watchdog con HW conectado.
- * - `checkHwPresenceAndReconnect` (driver): cierra el handle muerto cuando
- *   el USB desaparece (KVM al otro PC), reabre cuando vuelve (aunque cambie
- *   el path) y reabre ante HID muerto con el mismo path.
+ * Covers the fix for "PC swap with a KVM and on return it is not detected without
+ * re-assigning or restarting":
+ * - `hwWatchMs` (server.ts): watchdog interval with the HW connected.
+ * - `checkHwPresenceAndReconnect` (driver): closes the dead handle when
+ *   the USB disappears (KVM to the other PC), reopens when it returns (even if the
+ *   path changed) and reopens on a dead HID with the same path.
  */
 
 import { describe, it, expect, beforeEach } from 'bun:test';

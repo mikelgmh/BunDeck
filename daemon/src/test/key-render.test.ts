@@ -1,7 +1,7 @@
 /**
- * key-render.test.ts — el renderer HW replica la web: fondo + icono tintado
- * + texto conviviendo, orientación top-down y tamaño nativo del modelo.
- * Sin HID: solo canvas. BD aislada en tmp (getDaemonDisplayEnv la toca).
+ * key-render.test.ts — the HW renderer replicates the web: background + tinted icon
+ * + coexisting text, top-down orientation and the model's native size.
+ * No HID: canvas only. Isolated DB in tmp (getDaemonDisplayEnv touches it).
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import os from 'node:os';
@@ -38,7 +38,7 @@ describe('generateButtonImage', () => {
     const d = new StreamDeckDriver();
     const buf = await d.generateButtonImage({ backgroundColor: '#7c3aed' }, 72);
     expect(buf.length).toBe(72 * 72 * 3);
-    // #7c3aed = (124, 58, 237) en RGB top-down (antes salía cruzado BGR).
+    // #7c3aed = (124, 58, 237) in top-down RGB (used to come out BGR-swapped).
     expect(px(buf, 72, 0, 0)).toEqual([124, 58, 237]);
     expect(px(buf, 72, 71, 71)).toEqual([124, 58, 237]);
   });
@@ -49,7 +49,7 @@ describe('generateButtonImage', () => {
       { label: 'Micro', icon: 'Mic', backgroundColor: '#101010', textColor: '#facc15' },
       72,
     );
-    // #facc15 = (250, 204, 21): el icono debe tener píxeles amarillentos.
+    // #facc15 = (250, 204, 21): the icon must have yellowish pixels.
     let yellowish = 0;
     for (let y = 14; y < 50; y++) {
       for (let x = 14; x < 58; x++) {
@@ -58,7 +58,7 @@ describe('generateButtonImage', () => {
       }
     }
     expect(yellowish).toBeGreaterThan(20);
-    // Texto abajo: última franja con píxeles distintos del fondo.
+    // Text at the bottom: last strip with pixels different from the background.
     const inkBottom = countNonBg(buf, 72, 72, [16, 16, 16], 0, 56);
     expect(inkBottom).toBeGreaterThan(10);
   });
@@ -95,8 +95,8 @@ describe('generateButtonImage', () => {
       { icon: 'si:youtube', backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
       72,
     );
-    // Sin label ni textos: si el glifo se dibuja hay tinta en el centro;
-    // si cayera al fallback de texto no habría nada que pintar.
+    // No label nor texts: if the glyph is drawn there is ink in the center;
+    // if it fell to the text fallback there would be nothing to paint.
     expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
   });
 
@@ -106,8 +106,8 @@ describe('generateButtonImage', () => {
       { icon: 'mdi:home-assistant', backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
       72,
     );
-    // Sin label ni textos: si el glifo se dibuja hay tinta en el centro;
-    // si cayera al fallback de texto no habría nada que pintar.
+    // No label nor texts: if the glyph is drawn there is ink in the center;
+    // if it fell to the text fallback there would be nothing to paint.
     expect(countNonBg(buf, 72, 72, [16, 16, 16], 14, 14, 58, 58)).toBeGreaterThan(20);
   });
 
@@ -135,8 +135,8 @@ describe('generateButtonImage', () => {
 
   it('marcas PascalCase de la pestaña Iconos se dibujan vía slug/título', async () => {
     const d = new StreamDeckDriver();
-    // Slug directo (facebook), título exacto (Instagram) y palabra del
-    // título (Chrome -> Google Chrome).
+    // Direct slug (facebook), exact title (Instagram) and the title's word
+    // (Chrome -> Google Chrome).
     for (const icon of ['Facebook', 'Instagram', 'Chrome']) {
       const buf = await d.generateButtonImage(
         { icon, backgroundColor: '#101010', textColor: '#ffffff', showTitle: false },
@@ -161,7 +161,7 @@ describe('generateButtonImage', () => {
       { label: 'Correo', icon: 'Mail', badge: '5', backgroundColor: '#101010', textColor: '#ffffff' },
       72,
     );
-    // #d43d3d = (212, 61, 61): píxeles rojizos solo en la esquina superior derecha.
+    // #d43d3d = (212, 61, 61): reddish pixels only in the top-right corner.
     const redIn = (x0: number, y0: number, x1: number, y1: number): number => {
       let n = 0;
       for (let y = y0; y < y1; y++) {
@@ -173,7 +173,7 @@ describe('generateButtonImage', () => {
       return n;
     };
     expect(redIn(44, 2, 70, 26)).toBeGreaterThan(10);
-    // Sin badge no hay tinta roja en esa esquina.
+    // With no badge there is no red ink in that corner.
     const plain = await d.generateButtonImage(
       { label: 'Correo', icon: 'Mail', backgroundColor: '#101010', textColor: '#ffffff' },
       72,

@@ -1,24 +1,24 @@
 /**
  * virtual-deck-simulator.test.ts — item 234: multi-deck + Virtual Deck dev.
  *
- * Cubre:
- * - Coexistencia físico (mock) + virtual: pulsación/giro/tap en cada uno
- *   resuelve SU página/sesión (deviceId en el contexto de ejecución) y
- *   el pintado solo ocurre en SU conexión (fake físico vs captura virtual).
- * - Aislamiento de páginas entre sesiones: navegar el virtual (ws.ts)
- *   no mueve la sesión del físico, y viceversa por asignación.
- * - Flag apagado: sin virtual (estado deshabilitado, connect 404,
- *   limpieza de restos, fila fuera de la home unificada).
- * - Captura fillKeyBuffer/fillLcdRegion/fillKeyColor (firmas, contenido
- *   mínimo, segmento correcto) y geometría plus/plus-xl desde CONTROLS.
- * - Guion determinista ×2: misma secuencia de ejecuciones (fetch a los
- *   endpoints canónicos capturado) y de pintados capturados.
- * - Guarda LAN: invitado `invite` recibe 403 en las rutas dev.
+ * Covers:
+ * - Physical (mock) + virtual coexistence: a press/rotation/tap on each
+ *   resolves ITS page/session (deviceId in the execution context) and
+ *   painting only happens on ITS connection (physical fake vs virtual capture).
+ * - Page isolation between sessions: navigating the virtual one (ws.ts)
+ *   does not move the physical session, and vice versa by assignment.
+ * - Flag off: no virtual deck (disabled state, connect 404,
+ *   leftover cleanup, row out of the unified home).
+ * - fillKeyBuffer/fillLcdRegion/fillKeyColor capture (signatures,
+ *   minimal content, correct segment) and plus/plus-xl geometry from CONTROLS.
+ * - Deterministic script ×2: the same sequence of executions (fetch to the
+ *   canonical endpoints captured) and of captured paintings.
+ * - LAN guard: an `invite` guest gets 403 on the dev routes.
  *
- * El camino ejecutado es el REAL (driver → PressTracker → postPress/
- * postEncoderTrigger → fetch canónico, capturado por stub global de
- * fetch; el render canvas se sustituye por buffers del tamaño correcto
- * en la instancia virtual, mismo seam que strip-segments.test.ts).
+ * The executed path is the REAL one (driver → PressTracker → postPress/
+ * postEncoderTrigger → canonical fetch, captured by a global fetch
+ * stub; the canvas render is replaced with right-sized buffers
+ * on the virtual instance, same seam as strip-segments.test.ts).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -171,12 +171,12 @@ beforeAll(async () => {
   await initDatabase();
   db = new DatabaseService();
   seed();
-  // Estado previo del singleton físico (se restaura al final).
+  // Previous state of the physical singleton (restored at the end).
   prevState.streamDeck = phys.streamDeck;
   prevState.connectedDevice = phys.connectedDevice;
   prevState.profileId = phys.sessionProfileId;
   prevState.pageId = phys.sessionPageId;
-  // Fetch canónico capturado (postPress/postEncoderTrigger reales).
+  // Captured canonical fetch (real postPress/postEncoderTrigger).
   prevFetch = (globalThis as any).fetch;
   (globalThis as any).fetch = async (url: string, init: any) => {
     let parsed: any = null;
@@ -206,7 +206,7 @@ afterAll(async () => {
 async function setupCoexistence() {
   process.env.BUNDECK_VIRTUAL_DECK = '1';
   expect(virtualDeckEnabled()).toBe(true);
-  // Físico: fake inyectado en la primaria (patrón Fase 1-3).
+  // Physical: fake injected into the primary (Phase 1-3 pattern).
   const fake = makePhysFake();
   phys.streamDeck = fake;
   phys.connectedDevice = 'fake-phys234-path';
@@ -226,7 +226,7 @@ async function setupCoexistence() {
     } as any);
   } catch { /* noop */ }
   phys.setupEventHandlers();
-  // Virtual: manager real con flag; render sustituido por buffers.
+  // Virtual: real manager with the flag; render replaced with buffers.
   await virtualDeckManager.disconnect().catch(() => {});
   await virtualDeckManager.connect('plus');
   const vdrv: any = virtualDeckManager.getDriver();
@@ -264,7 +264,7 @@ describe('flag apagado: sin virtual', () => {
 
   it('restos stale se limpian y la home unificada no muestra el virtual sin flag', async () => {
     delete process.env.BUNDECK_VIRTUAL_DECK;
-    try { db.createDevice({ id: 'virtual-plus-1', name: 'Virtual Deck + (dev)', kind: 'deck', model: 'plus', cols: 4, rows: 2, hw_path: null } as any); } catch { /* ya existe */ }
+    try { db.createDevice({ id: 'virtual-plus-1', name: 'Virtual Deck + (dev)', kind: 'deck', model: 'plus', cols: 4, rows: 2, hw_path: null } as any); } catch { /* already exists */ }
     db.upsertDeviceSession({ device_id: 'virtual-plus-1', name: 'Virtual Deck + (dev)', kind: 'virtual', profile_id: PROF, page_id: PAGE_VIRT } as any);
     const unified = buildUnifiedDevices(db, { wsManager: { getSessions: () => [] } } as any);
     expect(unified.some((d: any) => d.id === 'virtual-plus-1')).toBe(false);
@@ -367,7 +367,7 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
     fetchCalls.length = 0;
     physFills.keys = 0;
     physFills.segments = 0;
-    // Sin timers de feedback residual entre tests (restaurarían pintando).
+    // No leftover feedback timers between tests (they would repaint on firing).
     try { phys.__resetHwPaintStateForTests(); } catch { /* noop */ }
     phys.sessionProfileId = PROF;
     phys.sessionPageId = PAGE_PHYS;
@@ -381,7 +381,7 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
     expect(phys.sessionPageId).toBe(PAGE_PHYS);
     expect(db.getDeviceSession('virtual-plus-1')?.page_id).toBe(PAGE_VIRT);
     expect(db.getDeviceSession('streamdeck-local')?.page_id).toBe(PAGE_PHYS);
-    // La fila virtual existe SOLO con la feature activa y marcada dev.
+    // The virtual row exists ONLY with the feature on and marked dev.
     const unified = buildUnifiedDevices(db, { wsManager: { getSessions: () => [] } } as any);
     const vrow = unified.find((d: any) => d.id === 'virtual-plus-1');
     expect(vrow).toBeTruthy();
@@ -392,14 +392,14 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
   it('pulsación en cada deck ejecuta SU página; el pintado no cruza conexiones', async () => {
     const { fake, vdeck } = ctx;
     const physKeysBefore = physFills.keys;
-    // Físico: button 0 down/up → short en PAGE_PHYS. (sleep entre down/up:
-    // el handler de tecla registra el tracker tras un await, como en HW
-    // real hay tiempo físico entre ambos eventos.)
+    // Physical: button 0 down/up → short on PAGE_PHYS. (sleep between down/up:
+    // the key handler registers the tracker after an await, as in real HW
+    // there is physical time between both events.)
     fake.handlers.get('down')({ type: 'button', index: 0 });
     await sleep(10);
     fake.handlers.get('up')({ type: 'button', index: 0 });
     await sleep(30);
-    // Virtual: button 1 down/up → short en PAGE_VIRT (posición distinta).
+    // Virtual: button 1 down/up → short on PAGE_VIRT (different position).
     vdeck.buttonDown(1);
     await sleep(10);
     vdeck.buttonUp(1);
@@ -409,8 +409,8 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
       expect.objectContaining({ kind: 'button', pageId: PAGE_PHYS, deviceId: 'streamdeck-local', position: 0 }),
       expect.objectContaining({ kind: 'button', pageId: PAGE_VIRT, deviceId: 'virtual-plus-1', position: 1 }),
     ]);
-    // El virtual capturó su pintado (feedback de pulsación); el físico
-    // solo recibió SU feedback (1 tecla), nada del virtual.
+    // The virtual one captured its painting (press feedback); the physical one
+    // only received ITS feedback (1 key), nothing from the virtual one.
     expect(vdeck.getCapturedKey(1)!.writes).toBeGreaterThan(0);
     expect(physFills.keys).toBeGreaterThanOrEqual(physKeysBefore + 1);
     expect(physFills.keys).toBeLessThanOrEqual(physKeysBefore + 2);
@@ -420,10 +420,10 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
     const { fake, vdeck } = ctx;
     fake.handlers.get('rotate')({ type: 'encoder', index: 0 }, 2);
     fake.handlers.get('lcdShortPress')({ type: 'lcd-segment', index: 0 }, { x: 50, y: 40 });
-    await sleep(250); // drena el coalescing (30 ms) de la tira FÍSICA
+    await sleep(250); // drains the physical strip coalescing (30 ms)
     const physSegAfterOwn = physFills.segments;
     vdeck.rotate(0, -1);
-    vdeck.lcdShortPress({ x: 250, y: 40 }); // segmento 1 de PAGE_VIRT
+    vdeck.lcdShortPress({ x: 250, y: 40 }); // PAGE_VIRT segment 1
     await sleep(40);
     expect(execSummary()).toEqual([
       expect.objectContaining({ kind: 'encoder', trigger: 'cw', ticks: 2, pageId: PAGE_PHYS, deviceId: 'streamdeck-local' }),
@@ -431,13 +431,13 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
       expect.objectContaining({ kind: 'encoder', trigger: 'ccw', ticks: -1, pageId: PAGE_VIRT, deviceId: 'virtual-plus-1' }),
       expect.objectContaining({ kind: 'encoder', trigger: 'touch', encoderIndex: 1, pageId: PAGE_VIRT, position: { x: 250, y: 40 } }),
     ]);
-    await sleep(250); // coalescing de la tira virtual (30 ms) + margen
-    // La tira del virtual se pintó SOLO en su captura (segmento del ccw/touch).
+    await sleep(250); // virtual strip coalescing (30 ms) + margin
+    // The virtual strip painted ONLY in its capture (ccw/touch segment).
     const seg0 = vdeck.getCapturedSegment(0)!;
     expect(seg0.writes).toBeGreaterThan(0);
     expect(seg0.len).toBe(200 * 100 * 3);
     expect(seg0.buffer![0]).toBe(7);
-    // Los eventos del virtual no añadieron fills al físico.
+    // The virtual events added no fills to the physical one.
     expect(physFills.segments).toBe(physSegAfterOwn);
   });
 
@@ -458,7 +458,7 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
     expect(ctx.vdrv.getSessionView().pageId).toBe(PAGE_VIRT2);
     expect(phys.sessionPageId).toBe(PAGE_PHYS);
     expect(db.getDeviceSession('virtual-plus-1')?.page_id).toBe(PAGE_VIRT2);
-    // Y al revés: navegar el físico no mueve al virtual.
+    // And vice versa: navigating the physical one does not move the virtual one.
     const res2 = mgr.navigatePageTo({
       pageId: PAGE_PHYS,
       targets: { kind: 'devices', ids: ['streamdeck-local'] },
@@ -468,7 +468,7 @@ describe('coexistencia físico + virtual (multi-deck)', () => {
     await sleep(30);
     expect(phys.sessionPageId).toBe(PAGE_PHYS);
     expect(ctx.vdrv.getSessionView().pageId).toBe(PAGE_VIRT2);
-    // Restaurar la vista ambiente del resto de la suite.
+    // Restores the ambient view of the rest of the suite.
     await ctx.vdrv.setSessionView({ profileId: PROF, pageId: PAGE_VIRT });
   });
 });
@@ -491,7 +491,7 @@ describe('guion determinista ×2 (rotate + press + tap)', () => {
       vdrv.__resetHwPaintStateForTests();
       await vdrv.setSessionView({ profileId: PROF, pageId: PAGE_VIRT });
       await virtualDeckManager.runScript(script);
-      await sleep(250); // short del push (inmediato) + coalescing de tira (30 ms)
+      await sleep(250); // push short (immediate) + strip coalescing (30 ms)
       const execs = execSummary();
       const resolved = vdeck.getResolvedLog().map((r) => ({
         control: r.control, index: r.index, trigger: r.trigger ?? null,
@@ -510,8 +510,8 @@ describe('guion determinista ×2 (rotate + press + tap)', () => {
     function ctxRun() {
       const vdrv2: any = virtualDeckManager.getDriver();
       const vdeck2 = virtualDeckManager.getDeck()!;
-      // El describe anterior pudo dejar la sesión en PAGE_VIRT2: se fija
-      // en runOnce vía setSessionView antes de cada pasada.
+      // The previous describe may have left the session on PAGE_VIRT2: pinned
+      // in runOnce via setSessionView before each pass.
       return { vdrv: vdrv2, vdeck: vdeck2 };
     }
 

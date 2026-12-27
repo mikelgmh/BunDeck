@@ -1,11 +1,11 @@
 /**
- * keypad-maps.test.ts — Mapas y compatibilidad de keypads (todo puro).
+ * keypad-maps.test.ts — Keypad maps and compatibility (all pure).
  *
- * - DeviceKind 'keypad' tratado como deck (classic + tamaño exacto).
- * - resolveKeypadSize: override > layout_model > defecto 4×5.
- * - Mapa por defecto del numpad genérico de 17 teclas en grid 4×5.
- * - validateKeypadLayout: claves, rango y duplicados.
- * - resolveKeypadPosition: layout_map del dispositivo > defecto.
+ * - DeviceKind 'keypad' treated as a deck (classic + exact size).
+ * - resolveKeypadSize: override > layout_model > 4×5 default.
+ * - Default map of the generic 17-key numpad on a 4×5 grid.
+ * - validateKeypadLayout: keys, range and duplicates.
+ * - resolveKeypadPosition: device layout_map > default.
  */
 import { describe, it, expect } from 'bun:test';
 import {
@@ -101,7 +101,7 @@ describe('mapa por defecto del numpad de 17 teclas', () => {
     }
   });
   it('Numpad1..0 y Enter caen en posiciones de numpad real', () => {
-    // Fila 7-8-9, 4-5-6, 1-2-3, 0 ancho + Enter lateral.
+    // Row 7-8-9, 4-5-6, 1-2-3, wide 0 + side Enter.
     expect(DEFAULT_KEYPAD_USAGE_MAP['95']).toBe(4); // Numpad7
     expect(DEFAULT_KEYPAD_USAGE_MAP['89']).toBe(12); // Numpad1
     expect(DEFAULT_KEYPAD_USAGE_MAP['98']).toBe(16); // Numpad0
@@ -129,7 +129,7 @@ describe('resolveKeypadPosition', () => {
     const kp = keypad({ layout_map: { '89': 3, F13: 7 } });
     expect(resolveKeypadPosition(kp, 89, 'Numpad1')).toBe(3);
     expect(resolveKeypadPosition(kp, 104, 'F13')).toBe(7);
-    // El resto sigue al defecto.
+    // The rest stays at the default.
     expect(resolveKeypadPosition(kp, 90, 'Numpad2')).toBe(13);
   });
   it('layout_map serializado (JSON-as-TEXT) también vale', () => {
@@ -158,10 +158,10 @@ describe('hidFromUsageId (escala helper → id corto)', () => {
     expect(hidFromUsageId('0x5E')).toBe(94);
   });
   it('usages completos del helper (0x07<<16|id) curan al id', () => {
-    expect(hidFromUsageId(0x070059)).toBe(89); // 458841, Numpad1 real del log
+    expect(hidFromUsageId(0x070059)).toBe(89); // 458841, real Numpad1 from the log
     expect(hidFromUsageId('458841')).toBe(89);
-    expect(hidFromUsageId('0x70059')).toBe(89); // clave vieja del bug de escala
-    expect(hidFromUsageId(458759)).toBe(7); // tecla 'd' del log vivo
+    expect(hidFromUsageId('0x70059')).toBe(89); // old key from the scale bug
+    expect(hidFromUsageId(458759)).toBe(7); // 'd' key from the live log
   });
   it('códigos canónicos y basura → null (no son usages)', () => {
     expect(hidFromUsageId('Numpad1')).toBeNull();
@@ -170,7 +170,7 @@ describe('hidFromUsageId (escala helper → id corto)', () => {
     expect(hidFromUsageId('')).toBeNull();
     expect(hidFromUsageId(-1)).toBeNull();
     expect(hidFromUsageId('zz')).toBeNull();
-    expect(hidFromUsageId(0x0c0066)).toBeNull(); // otra página: no inventar
+    expect(hidFromUsageId(0x0c0066)).toBeNull(); // another page: never invent
   });
 });
 
@@ -219,8 +219,8 @@ describe('validateKeypadLayout', () => {
     expect(r.errors[0].problem).toMatch(/duplicada/);
   });
   it('acepta hex 0x.. en cualquier caja y usages completos (los normaliza al id corto)', () => {
-    // El wizard bindea con `usageKey` en mayúsculas (`0x59`); antes el PUT
-    // lo rechazaba y el wizard se cerraba con error sin guardar.
+    // The wizard binds with `usageKey` in uppercase (`0x59`); before, the PUT
+    // rejected it and the wizard closed with an error, unsaved.
     const size = { cols: 4, rows: 5 };
     expect(validateKeypadLayout({ '0x59': 0 } as any, size)).toEqual({
       ok: true, errors: [], parsed: { '89': 0 },
@@ -229,11 +229,11 @@ describe('validateKeypadLayout', () => {
     expect(validateKeypadLayout({ '0x70059': 3 } as any, size).parsed).toEqual({ '89': 3 });
     expect(validateKeypadLayout({ '458841': 3 } as any, size).parsed).toEqual({ '89': 3 });
     expect(validateKeypadLayout({ '89': 3 }, size).parsed).toEqual({ '89': 3 });
-    // Misma tecla en dos formatos = clave duplicada.
+    // Same key in two formats = duplicate key.
     const dup = validateKeypadLayout({ '89': 3, '0x59': 4 } as any, size);
     expect(dup.ok).toBe(false);
     expect(dup.errors[0].problem).toMatch(/duplicada/);
-    // Fuera de rango o basura sigue rechazado.
+    // Out of range or garbage still rejected.
     expect(validateKeypadLayout({ '0x00': 3 } as any, size).ok).toBe(false);
     expect(validateKeypadLayout({ '0x0C0066': 3 } as any, size).ok).toBe(false);
   });

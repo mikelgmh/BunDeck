@@ -1,9 +1,9 @@
 /**
- * update-endpoints.test.ts — endpoints del update gestionado:
- *  - GET /api/v1/version incluye { version, channel: 'beta', buildDate }
- *    (channel configurable vía BUNDECK_UPDATE_CHANNEL)
- *  - POST /api/v1/admin/prepare-update responde { ok: true } (best-effort)
- *  - Rutas legacy de update siguen en 501 Gone.
+ * update-endpoints.test.ts — managed update endpoints:
+ *  - GET /api/v1/version includes { version, channel: 'beta', buildDate }
+ *    (channel configurable via BUNDECK_UPDATE_CHANNEL)
+ *  - POST /api/v1/admin/prepare-update answers { ok: true } (best-effort)
+ *  - Legacy update routes stay at 501 Gone.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';

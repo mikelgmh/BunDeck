@@ -1,23 +1,23 @@
 /**
- * elgato-handshake.test.ts — handshake HW contra @elgato-stream-deck/node 7.x
- * (+ node-lib 7.x con jpeg-turbo 3.x como backend de encodeJPEG).
+ * elgato-handshake.test.ts — HW handshake against @elgato-stream-deck/node 7.x
+ * (+ node-lib 7.x with jpeg-turbo 3.x as the encodeJPEG backend).
  *
- * Contexto: subida 7.6.3 → 7.9.0 (oleada 2). Sin HID físico en CI, el
- * handshake se prueba con el módulo Elgato mockeado y un deck falso:
- *  1. listDevices() ve el deck anunciado por listStreamDecks.
- *  2. connect(path) abre el deck (openStreamDeck), registra handlers
- *     down/up/error, inicializa las teclas y devuelve true.
- *  3. Sin decks anunciados, connect() devuelve false sin tumbar nada
- *     (ruta "sin hardware" del driver).
- *  4. node-lib encodeJPEG usa jpeg-turbo 3.x: el JPEG resultante es válido
- *     (magia FFD8) y el roundtrip contra renders reales del driver
- *     (generateButtonImage, canvas+lucide) conserva dimensiones y color
- *     medio (tolerancia lossy).
+ * Context: 7.6.3 → 7.9.0 upgrade (wave 2). With no physical HID in CI, the
+ * handshake is tested with the Elgato module mocked and a fake deck:
+ *  1. listDevices() sees the deck announced by listStreamDecks.
+ *  2. connect(path) opens the deck (openStreamDeck), registers handlers
+ *     down/up/error, initializes the keys and returns true.
+ *  3. With no decks announced, connect() returns false without breaking anything
+ *     (the driver's "sin hardware" path).
+ *  4. node-lib encodeJPEG uses jpeg-turbo 3.x: the resulting JPEG is valid
+ *     (FFD8 magic) and the roundtrip against real driver renders
+ *     (generateButtonImage, canvas+lucide) preserves dimensions and average
+ *     color (lossy tolerance).
  *
- * Nota de suite: mock.module es global al proceso; ningún otro fichero de
- * test importa '@elgato-stream-deck/node' en runtime (el driver lo carga de
- * forma perezosa y solo estos tests ejercitan esa ruta), así que el mock
- * no contamina al resto.
+ * Suite note: mock.module is process-global; no other test
+ * file imports '@elgato-stream-deck/node' at runtime (the driver loads it
+ * lazily and only these tests exercise that path), so the mock
+ * does not contaminate the rest.
  */
 import { describe, it, expect, beforeAll, afterAll, mock } from 'bun:test';
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ process.env.BUNDECK_DATA_DIR = TMP;
 process.env.BUNDECK_DATA_DIR = TMP;
 fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 
-/** Deck falso de 6 teclas con registro de handlers y writes. */
+/** Fake 6-key deck with handler and write recording. */
 function makeFakeDeck() {
   return {
     CONTROLS: Array.from({ length: 6 }, (_, i) => ({
@@ -89,13 +89,13 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     await streamDeckDriver.disconnect();
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
   streamDeckDriver.__resetHwPaintStateForTests();
   (streamDeckDriver as any).streamDeck = prevStreamDeck ?? null;
   (streamDeckDriver as any).connectedDevice = prevDevice ?? null;
   try {
     await streamDeckDriver.setSessionView(prevView);
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
 });
 
 describe('handshake Elgato (mock HID)', () => {
@@ -111,11 +111,11 @@ describe('handshake Elgato (mock HID)', () => {
     const ok = await streamDeckDriver.connect();
     expect(ok).toBe(true);
     expect(fake.openedWith).toBe('fake-deck-0');
-    // Handlers down/up/error registrados (handshake de eventos 7.x).
+    // down/up/error handlers registered (7.x event handshake).
     expect(fake.handlers.has('down')).toBe(true);
     expect(fake.handlers.has('up')).toBe(true);
     expect(fake.handlers.has('error')).toBe(true);
-    // initializeButtons: 1 fillKeyColor por tecla (6).
+    // initializeButtons: 1 fillKeyColor per key (6).
     expect(fake.colorFills).toBe(6);
     expect(streamDeckDriver.getKeyCount()).toBe(6);
     expect(streamDeckDriver.getGridGeometry()).toEqual({ cols: 3, rows: 2 });
@@ -130,8 +130,8 @@ describe('handshake Elgato (mock HID)', () => {
 });
 
 describe('jpeg-turbo 3.x (vía node-lib encodeJPEG)', () => {
-  // generateButtonImage devuelve RGB top-down; encodeJPEG con jpeg-turbo
-  // exige RGBA (si no, cae a jpeg-js). Conversión explícita.
+  // generateButtonImage returns top-down RGB; encodeJPEG with jpeg-turbo
+  // requires RGBA (otherwise it falls back to jpeg-js). Explicit conversion.
   function rgbToRgba(rgb: Buffer): Buffer {
     const n = rgb.length / 3;
     const out = Buffer.alloc(n * 4);
@@ -144,11 +144,11 @@ describe('jpeg-turbo 3.x (vía node-lib encodeJPEG)', () => {
     return out;
   }
 
-  // El binario turbo no carga dentro de `bun test` (pkg-prebuilds choca con
-  // el global `jest` del runner: `jest.requireActual is not a function`).
-  // Fuera del runner carga bien (daemon real), así que el roundtrip con el
-  // codec nativo 3.1.0 se ejecuta en un proceso `bun` hijo limpio: el padre
-  // renderiza (canvas+lucide) y el hijo codifica+decodifica con turbo.
+  // The turbo binary does not load inside `bun test` (pkg-prebuilds collides with
+  // the runner's global `jest`: `jest.requireActual is not a function`).
+  // Outside the runner it loads fine (real daemon), so the roundtrip with the
+  // native 3.1.0 codec runs in a clean child `bun` process: the parent
+  // renders (canvas+lucide) and the child encodes+decodes with turbo.
   async function jpegRoundtripInChild(
     raw: Buffer,
   ): Promise<{ magic: number[]; len: number; w: number; h: number; mae: number; turbo: boolean }> {
@@ -185,7 +185,7 @@ describe('jpeg-turbo 3.x (vía node-lib encodeJPEG)', () => {
       }));
     `;
     const bunBin = Bun.which('bun') ?? 'bun';
-    // cwd = dir del daemon (resuelve node_modules con node-lib + turbo).
+    // cwd = daemon dir (resolves node_modules with node-lib + turbo).
     const proc = Bun.spawnSync([bunBin, '-e', script, rawPath, outPath], {
       cwd: process.cwd(),
       timeout: 60000,
@@ -220,14 +220,14 @@ describe('jpeg-turbo 3.x (vía node-lib encodeJPEG)', () => {
       const raw = await (d as any).generateButtonImage(ref, 72);
       expect(raw.length).toBe(72 * 72 * 3);
       const rt = await jpegRoundtripInChild(raw);
-      // El hijo debe usar el backend nativo turbo (no el fallback jpeg-js).
+      // The child must use the native turbo backend (not the jpeg-js fallback).
       expect(rt.turbo).toBe(true);
       expect(rt.magic).toEqual([255, 216]);
       expect(rt.len).toBeGreaterThan(100);
       expect(rt.len).toBeLessThan(72 * 72 * 4);
       expect(rt.w).toBe(72);
       expect(rt.h).toBe(72);
-      // Calidad 95 + SAMP_444: el error medio por canal debe ser mínimo.
+      // Quality 95 + SAMP_444: the mean per-channel error must be minimal.
       expect(rt.mae).toBeLessThan(12);
     }
   });

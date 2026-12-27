@@ -1,7 +1,7 @@
 ﻿/**
- * tuya.test.ts — Plugin nativo Tuya (Device Sharing por QR, como HA).
- * Sin red real: gateway + API móvil simulados, verificando firma y
- * cifrado AES-GCM con la misma derivación que el SDK oficial.
+ * tuya.test.ts — Native Tuya plugin (QR Device Sharing, like HA).
+ * No real network: faked gateway + mobile API, verifying signature and
+ * AES-GCM encryption with the same derivation as the official SDK.
  */
 import { describe, it, expect, afterEach } from 'bun:test'
 import { createHash, createHmac, createCipheriv, createDecipheriv } from 'node:crypto'
@@ -14,7 +14,7 @@ afterEach(() => {
     delete process.env.TUYA_API_BASE
 })
 
-// --- Réplica mínima del cifrado del SDK para el mock ---
+// --- Minimal replica of the SDK encryption for the mock ---
 
 function tHashKey(rid: string, refreshToken: string): string {
     return createHash('md5').update(`${rid}${refreshToken}`, 'utf8').digest('hex')
@@ -53,7 +53,7 @@ function fakeSharing(opts: { homes?: any[]; devices?: any[]; spec?: any; loginOk
         const query = u.includes('?') ? u.slice(u.indexOf('?') + 1) : ''
         const method = String(init?.method ?? 'GET')
 
-        // Gateway QR (sin cifrar).
+        // QR gateway (unencrypted).
         if (path.endsWith('/qrcode/tokens') && method === 'POST') {
             return Response.json({ success: true, result: { qrcode: 'QRTOKEN123' } })
         }
@@ -71,7 +71,7 @@ function fakeSharing(opts: { homes?: any[]; devices?: any[]; spec?: any; loginOk
             })
         }
 
-        // API móvil cifrada.
+        // Encrypted mobile API.
         const headers = (init?.headers ?? {}) as Record<string, string>
         const rid = String(headers['X-requestId'] ?? '')
         const secret = tSecret(rid, tHashKey(rid, REFRESH))
@@ -153,7 +153,7 @@ describe('tuya sharing: manifest y contrato', () => {
         const device = m.actions.find((a: any) => a.id === 'device')
         expect(device.surface).toBe('control')
         expect(device.component).toBe('smart-home')
-        // El login vive en el dialogo de ajustes: acciones ocultas, sin superficie.
+        // Login lives in the settings dialog: hidden actions, no surface.
         for (const id of ['login-qr', 'login-confirm', 'login-unlink']) {
             const a = m.actions.find((x: any) => x.id === id)
             expect(a.hidden).toBe(true)
@@ -215,7 +215,7 @@ describe('tuya sharing: dispositivos y comandos cifrados', () => {
         expect(on).toMatchObject({ success: true, state: 'on' })
         const cmds = fake.seen.filter((s) => s.path.includes('/commands'))
         expect(cmds).toHaveLength(1)
-        // El mock ya descifró el body: el comando llegó intacto.
+        // The mock already decrypted the body: the command arrived intact.
         expect(cmds[0].decrypted).toEqual({ commands: [{ code: 'switch_led', value: true }] })
     })
 
@@ -225,7 +225,7 @@ describe('tuya sharing: dispositivos y comandos cifrados', () => {
         const { ctx } = ctxWithSettings({ ...LOGGED, endpoint: 'https://fake-ep.tuya' })
         const h = new TuyaPlugin(ctx).getActionHandlers()
         const t = await h.get('device')!({ deviceId: 'dev1', action: 'toggle' }, {})
-        expect(t).toMatchObject({ success: true, state: 'off' }) // estaba on
+        expect(t).toMatchObject({ success: true, state: 'off' }) // was on
         const b = await h.get('device')!({ deviceId: 'dev1', action: 'brightness', brightness: 80 }, {})
         expect(b).toMatchObject({ success: true, tuyaValue: 802 })
         const cmds = fake.seen.filter((s) => s.path.includes('/commands'))

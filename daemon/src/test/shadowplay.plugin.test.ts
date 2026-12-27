@@ -1,6 +1,6 @@
 /**
- * shadowplay.plugin.test.ts — tests del plugin nativo ShadowPlay.
- * Sin NVIDIA real: manifest y comportamiento por plataforma.
+ * shadowplay.plugin.test.ts — tests for the native ShadowPlay plugin.
+ * No real NVIDIA: manifest and per-platform behavior.
  */
 import { describe, it, expect } from 'bun:test'
 import { ShadowplayPlugin } from '../plugins/shadowplay.plugin'

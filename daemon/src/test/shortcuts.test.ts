@@ -1,11 +1,11 @@
 /**
- * shortcuts.test.ts — endpoint de atajos globales:
- *  - GET /api/v1/shortcuts lista ids conocidos (uiOnly + firstWinsMs)
- *  - POST /api/v1/shortcuts/trigger valida el id (400 si desconocido)
- *  - next-profile navega al siguiente perfil (wrap) vía wsManager
- *  - mute-all ejecuta app-volume (master mute) vía actionRunner
- *  - toggle-panels es solo-UI: difunde sin ejecutar en servidor
- *  - anti-doble-ejecución: mismo executionId → echo; otro id en <800ms → first-wins
+ * shortcuts.test.ts — global shortcuts endpoint:
+ *  - GET /api/v1/shortcuts lists known ids (uiOnly + firstWinsMs)
+ *  - POST /api/v1/shortcuts/trigger validates the id (400 if unknown)
+ *  - next-profile navigates to the next profile (wrap) via wsManager
+ *  - mute-all runs app-volume (master mute) via actionRunner
+ *  - toggle-panels is UI-only: broadcasts without executing server-side
+ *  - anti-double-execution: same executionId → echo; another id within <800ms → first-wins
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -61,8 +61,8 @@ function post(body: any) {
 }
 
 beforeAll(async () => {
-  // bun importa TODOS los ficheros antes de ejecutar: re-fijar el data dir
-  // aquí (patrón del resto de la suite) para no heredar el de otro fichero.
+  // bun imports ALL files before running: re-pin the data dir
+  // here (the rest of the suite's pattern) instead of inheriting another file's.
   process.env.BUNDECK_DATA_DIR = TMP;
   await initDatabase();
   db = new DatabaseService();
@@ -104,8 +104,8 @@ describe('POST /api/v1/shortcuts/trigger', () => {
   it('next-profile navega p1 → p2 (orden de getProfiles)', async () => {
     broadcasts.length = 0;
     navigations.length = 0;
-    // getProfiles ordena por updated_at DESC: el último creado va primero.
-    // Solo se exige que navegue a un perfil distinto del actual.
+    // getProfiles orders by updated_at DESC: the newest creation goes first.
+    // Only required: it navigates to a profile different from the current one.
     const res = await handleShortcuts(
       post({ id: 'next-profile', source: 'test', executionId: 't-next-1' }),
       ctx('/api/v1/shortcuts/trigger', 'POST'),

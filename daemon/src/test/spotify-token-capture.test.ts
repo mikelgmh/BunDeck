@@ -57,7 +57,7 @@ describe('isSpotifyStoredTokenExpired', () => {
     it('token caducado (con margen de 60s) sí lo está', () => {
         const now = 1_700_000_000_000
         expect(isSpotifyStoredTokenExpired({ tokenExpiresAt: String(now - 1000) }, now)).toBe(true)
-        // Dentro del margen también se considera caducado (renovar antes).
+        // Inside the margin it also counts as expired (renew beforehand).
         expect(
             isSpotifyStoredTokenExpired({ tokenExpiresAt: String(now + SPOTIFY_EXPIRY_SKEW_MS - 1000) }, now)
         ).toBe(true)

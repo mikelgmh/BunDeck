@@ -1,12 +1,12 @@
 /**
- * remote-api.test.ts — REST remoto E2E (handlers directos, DB real temporal).
+ * remote-api.test.ts — Remote REST E2E (direct handlers, real temp DB).
  *
- * Cubre: pair-code/pair-accept, devices/revoke, rotate, policy,
- * matriz allowlist vía POST /inbox, replay/exp/seq y flujo E2E dos
- * daemons lógicos (A→B vía POST /send + entrega manual en /inbox).
+ * Covers: pair-code/pair-accept, devices/revoke, rotate, policy,
+ * allowlist matrix via POST /inbox, replay/exp/seq and the two-logical-daemons
+ * E2E flow (A→B via POST /send + manual delivery into /inbox).
  *
- * Aislamiento: BUNDECK_DATA_DIR temporal por test (patrón
- * elgato-host.test.ts) + replay store en memoria fresco por test.
+ * Isolation: per-test temporary BUNDECK_DATA_DIR (the
+ * elgato-host.test.ts pattern) + fresh in-memory replay store per test.
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -32,7 +32,7 @@ import { DEFAULT_POLICY } from '../remote/remote-actions';
 let db: DatabaseService;
 let services: any;
 let uidCounter = 0;
-/** Sufijo único por test: evita colisiones aunque dos tests compartan DB. */
+/** Unique suffix per test: avoids collisions even when two tests share a DB. */
 function uid(prefix: string): string {
   uidCounter += 1;
   return `${prefix}-${uidCounter}-${Math.random().toString(36).slice(2, 8)}`;
@@ -122,7 +122,7 @@ describe('remote-api: pair-code / pair-accept', () => {
     });
     expect(acc.status).toBe(200);
     expect(acc.body.ok).toBe(true);
-    // Pending consumido (un solo uso)
+    // Consumed pending (single-use)
     expect(db.getSetting(`remote.pending.${code}`)).toBeNull();
 
     const devs = await remoteCall(db, services, '/api/v1/remote/devices', 'GET');
@@ -229,20 +229,20 @@ describe('remote-api: devices / rotate / policy', () => {
     expect(row.revoked).toBe(true);
     expect(row.pubKeyPrefix).toBe('');
 
-    // send posterior falla
+    // later send fails
     const send = await remoteCall(db, services, '/api/v1/remote/send', 'POST', {
       to: peer.id, type: 'page.select', params: { pageId: 'p1' },
     });
     expect(send.status).toBe(400);
     expect(String(send.body.error)).toMatch(/no emparejado/i);
 
-    // inbox posterior denegado
+    // later inbox denied
     const env = encryptTo(me.publicKeyB64, peer.priv, peer.id, me.deviceId, { type: 'page.select', params: { pageId: 'p1' } });
     const inbox = await remoteCall(db, services, '/api/v1/remote/inbox', 'POST', { envelope: env });
     expect(inbox.status).toBe(400);
     expect(String(inbox.body.error)).toMatch(/no emparejado|revocado/i);
 
-    // DELETE de desconocido → 404
+    // DELETE of unknown → 404
     const missing = await remoteCall(db, services, '/api/v1/remote/devices/nope', 'DELETE');
     expect(missing.status).toBe(404);
   });
@@ -256,7 +256,7 @@ describe('remote-api: devices / rotate / policy', () => {
     db.createPage({ id: page, profile_id: prof, name: uid('Main'), order_idx: 0, is_folder: 0, data: {} });
     db.setSetting(seqKey, '5');
 
-    // Sobre válido con la clave vieja (se entrega tras rotar → debe fallar al abrir)
+    // Valid envelope with the old key (delivered after rotating → must fail to open)
     const oldEnv = encryptTo(before.publicKeyB64, peer.priv, peer.id, before.deviceId, {
       type: 'page.select', params: { pageId: page },
     });
@@ -266,13 +266,13 @@ describe('remote-api: devices / rotate / policy', () => {
     expect(r.body.publicKey).not.toBe(before.publicKeyB64);
     expect(r.body.deviceId).toBe(before.deviceId);
     expect(r.body.fingerprint).not.toBe(before.fingerprint);
-    // Contadores antiguos purgados
+    // Old counters purged
     expect(db.getSetting(seqKey)).toBeNull();
 
     const inboxOld = await remoteCall(db, services, '/api/v1/remote/inbox', 'POST', { envelope: oldEnv });
     expect(inboxOld.body.ok ?? false).toBe(false);
 
-    // Con la clave nueva sí funciona (el peer re-cifra a la nueva pub)
+    // With the new key it works (the peer re-encrypts to the new pub)
     const after = getIdentity(db);
     expect(after.publicKeyB64).toBe(r.body.publicKey);
     resetLocalSeq();
@@ -286,21 +286,21 @@ describe('remote-api: devices / rotate / policy', () => {
 
   it('PUT /policy restringe allowedActions; send fuera de política → denegado', async () => {
     const peer = peerKeys();
-    trustPeerDirect(db, peer.id, peer.pub); // DEFAULT_POLICY completa
+    trustPeerDirect(db, peer.id, peer.pub); // Full DEFAULT_POLICY
     const put = await remoteCall(db, services, '/api/v1/remote/policy', 'PUT', {
       deviceId: peer.id, allowedActions: ['page.select'],
     });
     expect(put.status).toBe(200);
     expect(put.body.allowedActions).toEqual(['page.select']);
 
-    // send con acción fuera de política → 403
+    // send with an out-of-policy action → 403
     const send = await remoteCall(db, services, '/api/v1/remote/send', 'POST', {
       to: peer.id, type: 'button.press', params: { buttonId: 'b1' },
     });
     expect(send.status).toBe(403);
     expect(String(send.body.error)).toMatch(/política/i);
 
-    // inbox con acción fuera de política → ok:false
+    // inbox with an out-of-policy action → ok:false
     const me = getIdentity(db);
     const env = encryptTo(me.publicKeyB64, peer.priv, peer.id, me.deviceId, {
       type: 'button.press', params: { buttonId: 'b1' },
@@ -309,7 +309,7 @@ describe('remote-api: devices / rotate / policy', () => {
     expect(inbox.body.ok).toBe(false);
     expect(String(inbox.body.error ?? '')).toMatch(/política/i);
 
-    // PUT con acción no allowlist → 400
+    // PUT with a non-allowlist action → 400
     const bad = await remoteCall(db, services, '/api/v1/remote/policy', 'PUT', {
       deviceId: peer.id, allowedActions: ['shell.exec'],
     });
@@ -317,7 +317,7 @@ describe('remote-api: devices / rotate / policy', () => {
   });
 });
 
-// ---------- 5. matriz allowlist vía /inbox ----------
+// ---------- 5. allowlist matrix via /inbox ----------
 
 describe('remote-api: matriz allowlist vía /inbox', () => {
   function seedPageProfileButton() {
@@ -348,7 +348,7 @@ describe('remote-api: matriz allowlist vía /inbox', () => {
 
   it('bloqueadas por defecto → mensaje claro (shell/http/open-app/browser/hotkey/type-text)', async () => {
     const peer = peerKeys();
-    // Registro directo con política que pide bloqueadas: el motor las deniega igual.
+    // Direct registration with a policy asking for blocked ones: the engine denies them anyway.
     trustPeerDirect(db, peer.id, peer.pub, [
       'shell.exec', 'http.request', 'open-app.open', 'browser.open', 'hotkey.press', 'type-text.type', 'page.select',
     ]);
@@ -358,7 +358,7 @@ describe('remote-api: matriz allowlist vía /inbox', () => {
       expect(r.body.ok).toBe(false);
       expect(String(r.body.error ?? '')).toMatch(/bloqueada|no permitida/i);
     }
-    // También /send las rechaza antes de cifrar
+    // /send rejects them before encrypting too
     const s = await remoteCall(db, services, '/api/v1/remote/send', 'POST', { to: peer.id, type: 'shell.exec', params: {} });
     expect(s.status).toBe(400);
   });
@@ -430,7 +430,7 @@ describe('remote-api: replay / exp / seq', () => {
   });
 });
 
-// ---------- 7. E2E dos daemons lógicos ----------
+// ---------- 7. E2E two logical daemons ----------
 
 describe('remote-api: E2E dos daemons (A→B sin relay)', () => {
   it('pair-code en A, pair-accept en B, send A→B, inbox en B ejecuta page.select real', async () => {
@@ -453,29 +453,29 @@ describe('remote-api: E2E dos daemons (A→B sin relay)', () => {
     const svcA = makeServices();
     const svcB = makeServices();
 
-    // pair-code en A (REST real)
+    // pair-code on A (real REST)
     const pc = await remoteCall(dbA, svcA, '/api/v1/remote/pair-code', 'POST', {});
     expect(pc.body.code).toMatch(/^\d{6}$/);
 
-    // pair-accept en B con la identidad de A (canal out-of-band: QR)
+    // pair-accept on B with A's identity (out-of-band channel: QR)
     const accB = await remoteCall(dbB, svcB, '/api/v1/remote/pair-accept', 'POST', {
       code: pc.body.code, remoteDeviceId: idA.deviceId, remotePubKey: idA.publicKeyB64, name: 'DaemonA',
     });
     expect(accB.body.ok).toBe(true);
 
-    // A confía en B para poder cifrar hacia él
+    // A trusts B so it can encrypt towards it
     const accA = await remoteCall(dbA, svcA, '/api/v1/remote/pair-accept', 'POST', {
       code: '123456', remoteDeviceId: idB.deviceId, remotePubKey: idB.publicKeyB64, name: 'DaemonB',
     });
     expect(accA.body.ok).toBe(true);
 
-    // Página real en B
+    // Real page on B
     const e2ePage = uid('page');
     dbB.createProfile({ id: uid('prof'), name: 'E2E', data: {} });
     const e2eProf = dbB.getProfiles().find((p) => p.name === 'E2E')!;
     dbB.createPage({ id: e2ePage, profile_id: e2eProf.id, name: uid('Main'), order_idx: 0, is_folder: 0, data: {} });
 
-    // send A→B (sin relay: devuelve envelope)
+    // send A→B (no relay: it returns an envelope)
     const send = await remoteCall(dbA, svcA, '/api/v1/remote/send', 'POST', {
       to: idB.deviceId, type: 'page.select', params: { pageId: e2ePage },
     });
@@ -483,7 +483,7 @@ describe('remote-api: E2E dos daemons (A→B sin relay)', () => {
     expect(send.body.sent).toBe(false);
     expect(send.body.envelope?.ciphertext).toBeTruthy();
 
-    // entrega manual en B
+    // manual delivery into B
     const inbox = await remoteCall(dbB, svcB, '/api/v1/remote/inbox', 'POST', { envelope: send.body.envelope });
     expect(inbox.body.ok).toBe(true);
     expect(dbB.getSetting('current.page_id')).toBe(e2ePage);

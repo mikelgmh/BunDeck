@@ -1,6 +1,6 @@
 /**
- * key-images.test.ts — subida de imágenes de tecla.
- * Sin DB real (stub) y con dataDir temporal.
+ * key-images.test.ts — key image upload.
+ * No real DB (stub) and a temporary dataDir.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import path from 'path';
@@ -13,7 +13,7 @@ import {
   KEY_IMAGE_MAX_BYTES,
 } from '../http/key-images';
 
-// PNG 1x1 (base64) y GIF 1x1 (base64) como fixtures mínimos.
+// 1x1 PNG (base64) and 1x1 GIF (base64) as minimal fixtures.
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64'
@@ -56,7 +56,7 @@ describe('classifyKeyImageUpload', () => {
       ['a.webp', 'image/webp'],
       ['a.gif', 'image/gif'],
       ['a.svg', 'image/svg+xml'],
-      ['a.png', ''], // curl sin mime también vale
+      ['a.png', ''], // curl with no mime works too
     ];
     for (const [n, m] of cases) {
       const r = classifyKeyImageUpload(n, m, 100);
@@ -83,7 +83,7 @@ describe('normalizeKeyImage (Bun.Image)', () => {
     expect(out.ext).toBe('png');
     expect(out.mime).toBe('image/png');
     expect(out.bytes.byteLength).toBeGreaterThan(0);
-    // PNG mágico
+    // Magic PNG
     expect(out.bytes[0]).toBe(0x89);
     expect(out.bytes[1]).toBe(0x50);
   });
@@ -124,7 +124,7 @@ describe('handleKeyImageUpload (handler)', () => {
     const body: any = await res.json();
     expect(body.url).toMatch(/\.gif$/);
     expect(body.animated).toBe(true);
-    // Bytes idénticos: no se re-comprime la animación
+    // Identical bytes: the animation is not re-compressed
     const saved = new Uint8Array(await Bun.file(path.join(tmpDir, body.name)).arrayBuffer());
     expect(saved.byteLength).toBe(GIF_1X1.byteLength);
   });

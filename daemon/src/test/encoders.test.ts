@@ -1,12 +1,12 @@
 /**
- * encoders.test.ts — Persistencia de encoders por página (item 231, Fase 4).
+ * encoders.test.ts — Encoder persistence per page (item 231, Phase 4).
  *
- * Cubre: migración idempotente desde una DB sin tabla `encoders` (conserva
- * páginas/botones), DB nueva con la tabla de salida, CRUD + upsert por
- * (page_id, encoder_index) en DatabaseService, API /api/v1/encoders
- * (400/404/409, 201/200), modelos plus/plus-xl/studio/galleon-k100
- * persistibles (POST /devices + alignHardwareRowWithLiveGeometry) y
- * backup/restore con encoders (merge, clean y buildProfileBackup).
+ * Covers: idempotent migration from a DB without an `encoders` table (preserves
+ * pages/buttons), fresh DB with the output table, CRUD + upsert by
+ * (page_id, encoder_index) in DatabaseService, the /api/v1/encoders API
+ * (400/404/409, 201/200), persistable plus/plus-xl/studio/galleon-k100
+ * models (POST /devices + alignHardwareRowWithLiveGeometry) and
+ * backup/restore with encoders (merge, clean and buildProfileBackup).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -27,10 +27,10 @@ import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
 let db: DatabaseService;
 
 /**
- * Sonda mock-vs-real (mismo patrón que admin-reset.test.ts): en la suite
- * completa rige el mock in-memory global de action-runner.test.ts (sin
- * sqlite de verdad, la migración no se puede probar) y estos tests se
- * saltan; aislados corren contra una DB temporal real.
+ * Mock-vs-real probe (same pattern as admin-reset.test.ts): in the full
+ * suite the global in-memory mock from action-runner.test.ts governs (no
+ * real sqlite, so the migration cannot be tested) and these tests are
+ * skipped; isolated, they run against a real temp DB.
  */
 let hasRealDb = false;
 try {
@@ -59,7 +59,7 @@ const ENC_DATA = {
   feedback: { titleTemplate: 'Volumen {{value}}%', valueVar: 'vol', format: 'pct' },
 };
 
-/** Crea una DB con el schema anterior a item 231 (sin encoders, sin cols Fase 1). */
+/** Creates a DB with the pre-item-231 schema (no encoders, no Phase 1 cols). */
 function seedOldDatabase(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
   const raw = new Database(path.join(dir, 'db.sqlite'));
@@ -89,7 +89,7 @@ describe('migración 14: DB sin encoders', () => {
     expect(buttons.map((b) => b.id)).toEqual(['old-btn']);
     expect(buttons[0].position).toBe(2);
     expect(buttons[0].data).toEqual({ label: 'Legacy' });
-    // Tabla nueva y vacía pero utilizable.
+    // New, empty but usable table.
     expect(db.getEncodersByPage('old-page')).toEqual([]);
   });
 
@@ -99,7 +99,7 @@ describe('migración 14: DB sin encoders', () => {
     db = new DatabaseService();
     expect(db.getButtonsByPage('old-page').map((b) => b.id)).toEqual(['old-btn']);
     expect(db.getEncodersByPage('old-page')).toEqual([]);
-    // Y la tabla sigue aceptando filas tras la segunda pasada.
+    // And the table still accepts rows after the second pass.
     db.upsertEncoder({ page_id: 'old-page', encoder_index: 0, data: { label: 'Tras re-migrar' } });
     expect(db.getEncodersByPage('old-page')[0].data.label).toBe('Tras re-migrar');
   });
@@ -140,7 +140,7 @@ describe('DatabaseService: encoders CRUD + upsert', () => {
     expect(created.data).toEqual(ENC_DATA);
     db.upsertEncoder({ page_id: pageA, encoder_index: 0, data: { label: 'Zero' } });
     const list = db.getEncodersByPage(pageA);
-    // Ordenados por encoder_index.
+    // Ordered by encoder_index.
     expect(list.map((e) => e.encoder_index)).toEqual([0, 1]);
     expect(db.getEncoder(created.id)?.data).toEqual(ENC_DATA);
     expect(db.getEncoderByIndex(pageA, 1)?.id).toBe(created.id);
@@ -173,7 +173,7 @@ describe('DatabaseService: encoders CRUD + upsert', () => {
     expect(() => db.upsertEncoder({ page_id: pageA, encoder_index: 3, data: 'no-json{' })).toThrow(/inválida/i);
     expect(() => db.upsertEncoder({ page_id: pageA, encoder_index: 3, data: { triggers: [] } as any })).toThrow(/inválida/i);
     expect(() => db.upsertEncoder({ page_id: pageA, encoder_index: 3, data: { triggers: { push: 7 } } as any })).toThrow(/inválida/i);
-    // data ya serializada (una capa) se acepta y se guarda como objeto.
+    // data already serialized (one layer) is accepted and stored as an object.
     const ok = db.upsertEncoder({ page_id: pageA, encoder_index: 3, data: JSON.stringify({ label: 'Str' }) as any });
     expect(ok.data).toEqual({ label: 'Str' });
     db.deleteEncoder(ok.id);
@@ -197,7 +197,7 @@ describe('DatabaseService: encoders CRUD + upsert', () => {
     db.upsertEncoder({ page_id: tmpPage, encoder_index: 0, data: { label: 'X' } });
     db.deletePage(tmpPage);
     expect(db.getEncodersByPage(tmpPage)).toEqual([]);
-    // Regresión: los botones de pageA no se han tocado con todo lo anterior.
+    // Regression: pageA's buttons were not touched by all of the above.
     expect(db.getButtonsByPage(pageA).map((b) => [b.id, b.position, b.data.label])).toEqual([['enc-btn-a', 0, 'Tecla']]);
   });
 });
@@ -294,7 +294,7 @@ describe('devices: modelos con diales persistibles', () => {
       const created = await res!.json();
       expect(created.model).toBe(model);
       expect({ cols: created.cols, rows: created.rows }).toEqual(size);
-      // Persistido tal cual en la fila (la columna model es TEXT sin enum).
+      // Persisted as-is in the row (the model column is TEXT with no enum).
       expect(db.getDevice(created.id)?.model).toBe(model);
     }
     const bad = await callDev('/api/v1/devices', json({ method: 'POST', body: { name: 'X', kind: 'deck', model: 'inventado' } }));
@@ -343,7 +343,7 @@ describe('backup/restore con encoders', () => {
     expect(v.errors.some((e) => e.includes('duplicado'))).toBe(true);
 
     const profileBackup = buildProfileBackup(db, 'enc-prof')!;
-    // El perfil tiene dos páginas: A (idx 0,1) y B (idx 1 del test de unicidad).
+    // The profile has two pages: A (idx 0,1) and B (idx 1 of the uniqueness test).
     expect(profileBackup.data.encoders.map((e: any) => `${e.page_id}:${e.encoder_index}`).sort())
       .toEqual(['enc-page-a:0', 'enc-page-a:1', 'enc-page-b:1']);
     expect(validateBackup(profileBackup).valid).toBe(true);
@@ -421,14 +421,14 @@ describe('backup/restore con encoders', () => {
     expect(encs.map((e) => e.id)).toEqual(['bkp-clean-enc']);
     expect(encs[0].encoder_index).toBe(2);
     expect(encs[0].data.label).toBe('Dial');
-    // Lo anterior (enc-page-a y su encoder) ya no existe tras el clean.
+    // The above (enc-page-a and its encoder) no longer exists after the clean.
     expect(db.getPage('enc-page-a')).toBeNull();
     expect(db.getEncodersByPage('enc-page-a')).toEqual([]);
   });
 
   it.skipIf(!hasRealDb)('retrocompat: restore clean de un backup SIN sección encoders los elimina', () => {
-    // Tras el clean anterior queda bkp-clean-page con su encoder: el backup
-    // viejo (sin clave encoders) en modo clean debe dejar la tabla vacía.
+    // After the previous clean bkp-clean-page remains with its encoder: the backup
+    // old backup (no encoders key) in clean mode must leave the table empty.
     expect(db.getEncodersByPage('bkp-clean-page')).toHaveLength(1);
     const old: any = {
       format: BACKUP_FORMAT,

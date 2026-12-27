@@ -1,11 +1,11 @@
 /**
- * lan-bind.test.ts — loopback por defecto, LAN solo con opt-in explícito.
+ * lan-bind.test.ts — loopback by default, LAN only with an explicit opt-in.
  *
- * Regresión firewall Windows: cada update instalaba en `versions/<ver>/`
- * (ruta+hash nuevos) escuchando en 0.0.0.0 → Windows volvía a preguntar.
- * Ahora el bind efectivo es loopback salvo opt-in (`network.lan_enabled=1`
- * en DB o env BUNDECK_BIND_LAN=1 / BUNDECK_BIND=0.0.0.0), y el WS usa el
- * mismo hostname que API/frontend.
+ * Windows firewall regression: each update installed into `versions/<ver>/`
+ * (new path+hash) listening on 0.0.0.0 → Windows asked again.
+ * The effective bind is now loopback unless opted in (`network.lan_enabled=1`
+ * in the DB or env BUNDECK_BIND_LAN=1 / BUNDECK_BIND=0.0.0.0), and the WS uses the
+ * same hostname as the API/frontend.
  */
 import { describe, it, expect } from 'bun:test';
 import { effectiveBindHost, parseLanEnabled, LAN_ENABLED_SETTING_KEY } from '../config';

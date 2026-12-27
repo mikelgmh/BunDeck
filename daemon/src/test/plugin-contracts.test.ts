@@ -1,13 +1,13 @@
 /**
- * plugin-contracts.test.ts — Contrato público de plugins v2.2.
+ * plugin-contracts.test.ts — Public plugin contract v2.2.
  *
- * Cubre sin DB ni red (salvo fetch stubbed):
- *  (a) tipos: secretos, redactado, estados de botón, helpers de contrato.
+ * Covers, with no DB and no network (except fetch stubbed):
+ *  (a) types: secrets, redaction, button states, contract helpers.
  *  (b) validator: states/optionsFrom/widgets/category/os/apiVersion.
- *  (c) permissions: localhost, metadatos cloud, denylist de shell.
- *  (d) catálogo: instalación versionada (pickBestTag) + campos de contrato.
- *  (e) plugins: weather/email puros, today-count, summary, viewer states.
- *  Sin `eval` en el daemon: el sandbox solo transporta eventos validados.
+ *  (c) permissions: localhost, cloud metadata, shell denylist.
+ *  (d) catalog: versioned install (pickBestTag) + contract fields.
+ *  (e) plugins: pure weather/email, today-count, summary, viewer states.
+ *  No `eval` in the daemon: the sandbox only carries validated events.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
 import {
@@ -246,8 +246,8 @@ describe('contrato v2.2: integraciones robustecidas', () => {
   });
 
   it('calendar today-count cuenta eventos de hoy (ICS temporal)', async () => {
-    // Anclado al mediodía LOCAL de hoy: un offset fijo (+1h) caería en mañana
-    // si el run es 23:00-00:00 UTC y el test fallaría una hora al día.
+    // Anchored to LOCAL noon today: a fixed offset (+1h) would land tomorrow
+    // if the run is 23:00-00:00 UTC and the test would fail one hour a day.
     const noon = new Date();
     noon.setHours(12, 0, 0, 0);
     const stamp = noon.toISOString().replace(/[-:]/g, '').split('.')[0];

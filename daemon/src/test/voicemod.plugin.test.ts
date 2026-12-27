@@ -1,6 +1,6 @@
 /**
- * voicemod.plugin.test.ts — tests del plugin nativo Voicemod.
- * Sin Voicemod real: manifest, validación y error amigable contra puerto cerrado.
+ * voicemod.plugin.test.ts — tests for the native Voicemod plugin.
+ * No real Voicemod: manifest, validation and a friendly error against a closed port.
  */
 import { describe, it, expect } from 'bun:test'
 import { createServer } from 'node:net'

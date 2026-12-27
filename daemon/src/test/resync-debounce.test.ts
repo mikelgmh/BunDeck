@@ -1,12 +1,12 @@
 /**
- * resync-debounce.test.ts — el camino caliente de botones (POST/PUT/DELETE/
- * reorder) NO debe reescanear la BD de forma síncrona en cada escritura.
+ * resync-debounce.test.ts — the buttons hot path (POST/PUT/DELETE/
+ * reorder) must NOT rescan the DB synchronously on every write.
  *
- * `scheduleResyncButtonAutomations` coalesca una ráfaga de N ediciones
- * (arrastrar acción al grid, mover/resize en libre, swaps rápidos) en un
- * solo reescaneo diferido, así la respuesta HTTP vuelve al instante.
- * `resyncButtonAutomations` síncrono se conserva para arranque y resync
- * explícito.
+ * `scheduleResyncButtonAutomations` coalesces a burst of N edits
+ * (dragging an action onto the grid, moving/resizing in free mode, fast swaps) into
+ * a single deferred rescan, so the HTTP response comes back instantly.
+ * The synchronous `resyncButtonAutomations` is kept for startup and explicit
+ * resync.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -29,9 +29,9 @@ beforeAll(async () => {
   await initDatabase();
   runner = new ActionRunner({} as any);
 
-  // Datos para que el reescaneo tenga algo que recorrer (2 perfiles ×
-  // 2 páginas × 3 botones, uno con regla timer). Sufijo único: en suite
-  // completa los stores del mock de action-runner.test.ts son compartidos.
+  // Data so the rescan has something to walk (2 profiles ×
+  // 2 pages × 3 buttons, one with a timer rule). Unique suffix: in the full
+  // suite the action-runner.test.ts mock stores are shared.
   const suffix = Math.random().toString(36).slice(2, 8);
   const db = new DatabaseService();
   for (const p of [`p1-${suffix}`, `p2-${suffix}`]) {
@@ -60,12 +60,12 @@ describe('scheduleResyncButtonAutomations', () => {
     (runner as any).resyncButtonAutomations = () => { calls++; return orig(); };
     try {
       for (let i = 0; i < 5; i++) runner.scheduleResyncButtonAutomations(50);
-      // Diferido: vuelve al instante, sin reescanear en el acto.
+      // Deferred: returns instantly, no rescan on the spot.
       expect(calls).toBe(0);
       await sleep(300);
       expect(calls).toBe(1);
 
-      // Una segunda oleada tras el flush programa exactamente otra.
+      // A second wave after the flush schedules exactly one more.
       runner.scheduleResyncButtonAutomations(50);
       runner.scheduleResyncButtonAutomations(50);
       await sleep(300);

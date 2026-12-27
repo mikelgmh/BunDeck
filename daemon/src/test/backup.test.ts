@@ -1,10 +1,10 @@
 /**
- * backup.test.ts — backups completos y restore (selectivo / limpio).
+ * backup.test.ts — full backups and restore (selective / clean).
  *
- * Cubre: buildBackup (formato versionado + secciones), validateBackup
- * (válido e inválidos), restore merge, restore selectivo por secciones,
- * restore a instalación limpia (mode 'clean'), rechazo pre-restore y
- * progreso (started → progress* → done).
+ * Covers: buildBackup (versioned format + sections), validateBackup
+ * (valid and invalid cases), merge restore, per-section selective restore,
+ * restore to a clean install (mode 'clean'), pre-restore rejection and
+ * progress (started → progress* → done).
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -56,7 +56,7 @@ describe('backups: formato y validación', () => {
     expect(b.data.flows.some((f: any) => f.id === 'flow-base')).toBe(true);
     expect(b.data.automations.some((a: any) => a.id === 'auto-base')).toBe(true);
     expect(b.data.variables.some((v: any) => v.name === 'var_base')).toBe(true);
-    // Carpetas viajan dentro de pages (is_folder=1).
+    // Folders travel inside pages (is_folder=1).
     expect(b.data.pages.some((p: any) => p.id === 'fold-base' && p.is_folder === 1)).toBe(true);
   });
 
@@ -71,7 +71,7 @@ describe('backups: formato y validación', () => {
     expect(validateBackup({}).valid).toBe(false);
     expect(validateBackup({ ...good, format: 'otro' }).valid).toBe(false);
     expect(validateBackup({ ...good, version: 999 }).valid).toBe(false);
-    // Versión vieja: válida con aviso.
+    // Old version: valid with a warning.
     const oldV = validateBackup({ ...good, version: 0 });
     expect(oldV.valid).toBe(true);
     expect(oldV.warnings.length).toBeGreaterThan(0);
@@ -91,7 +91,7 @@ describe('backups: formato y validación', () => {
   });
 
   it('buildBackup respeta sections y assets embeben contenido', () => {
-    // Asset con fichero real.
+    // Asset with a real file.
     const dir = getAssetsDir();
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'logo.txt'), 'hola-assets');
@@ -175,7 +175,7 @@ describe('backups: restore', () => {
     expect(r.mode).toBe('merge');
     expect(db.getProfile('prof-merge')?.name).toBe('P merge RENOMBRADO');
     expect(db.getVariable('var_nueva')?.value).toBe('nueva');
-    // Lo previo sigue ahí.
+    // The previous content is still there.
     expect(db.getProfile('prof-base')).not.toBeNull();
     expect(stages[0]).toBe('started');
     expect(stages[stages.length - 1]).toBe('done');

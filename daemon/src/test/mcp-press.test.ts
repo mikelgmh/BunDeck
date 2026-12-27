@@ -1,12 +1,12 @@
 /**
- * mcp-press.test.ts — press_button canónico con pressType (FASE 3).
+ * mcp-press.test.ts — canonical press_button with pressType (PHASE 3).
  *
- * Cubre: press por defecto short, press long, pressType inválido,
- * confirm para acciones sensibles, botón inexistente y side-effects
- * de navegación (navigate_to_page → ws.navigatePageTo).
+ * Covers: default short press, long press, invalid pressType,
+ * confirmation for sensitive actions, missing button and navigation
+ * side-effects (navigate_to_page → ws.navigatePageTo).
  *
- * Robusto al mock.module('../db') GLOBAL de action-runner.test.ts:
- * solo aserciones vía tools, tokenIds únicos y reset de historial.
+ * Robust against the GLOBAL mock.module('../db') from action-runner.test.ts:
+ * assertions only via tools, unique tokenIds and history reset.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ import { __resetHistoryForTests } from '../mcp/history';
 
 let db: DatabaseService;
 
-// Registros del runner/nav mocks (se limpian en beforeEach).
+// Runner/nav mock logs (cleared in beforeEach).
 const flowCalls: Array<{ button: any; context: any }> = [];
 const navCalls: Array<{ kind: string; opts: any }> = [];
 let nextResult: any = null;
@@ -69,7 +69,7 @@ const stubCtx: any = {
     {
       get: (t: any, p: string) => {
         if (p in t) return (t as any)[p];
-        // No-op para el resto de broadcasts/sesiones del WS real.
+        // No-op for the rest of the real WS's broadcasts/sessions.
         return (..._a: any[]) => ({ ok: true });
       },
     },

@@ -1,7 +1,7 @@
 /**
- * timer-pomodoro.test.ts — Pomodoro real: pausa/reanudar/alternar/reiniciar,
- * estados discretos + progreso en el snapshot y auto-cambio de página al
- * terminar (finishPageId vía executor).
+ * timer-pomodoro.test.ts — Real Pomodoro: pause/resume/toggle/restart,
+ * discrete states + progress in the snapshot and automatic page switch on
+ * finish (finishPageId via the executor).
  */
 import { describe, it, expect } from 'bun:test'
 import { TimerPlugin } from '../plugins/timer.plugin'
@@ -87,7 +87,7 @@ describe('TimerPlugin pomodoro', () => {
     it('al terminar navega a finishPageId (auto page-switch)', async () => {
         const { plugin, handlers, ran } = makePlugin()
         await handlers.get('start')!({ mode: 'custom', minutes: 1, finishPageId: 'descanso', finishNotify: false }, {})
-        // Forzar el fin sin esperar 60 s.
+        // Forces the finish without waiting 60 s.
         plugin.tick(Date.now() + 61_000)
         const status: any = await handlers.get('status')!({}, {})
         expect(status.state).toBe('finished')

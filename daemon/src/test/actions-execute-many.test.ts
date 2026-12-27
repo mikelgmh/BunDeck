@@ -1,10 +1,10 @@
 /**
  * actions-execute-many.test.ts — `POST /api/v1/actions/execute-many`.
  *
- * - 1 round-trip por botón (pulsación) / por tick de página (sondeo) en vez
- *   de N `POST /actions/execute` en serie: ejecuta en orden y devuelve el
- *   array de resultados.
- * - El singular sigue intacto (mismo orden, mismos códigos, 500 al lanzar).
+ * - 1 round-trip per button (press) / per page tick (poll) instead of
+ *   N serial `POST /actions/execute` calls: runs in order and returns the
+ *   results array.
+ * - The singular endpoint stays intact (same order, same codes, 500 on throw).
  */
 import { describe, it, expect } from 'bun:test';
 import { handleActions } from '../api/actions';
@@ -74,7 +74,7 @@ describe('POST /api/v1/actions/execute-many', () => {
     expect(body.results).toHaveLength(2);
     expect(body.results[0]).toMatchObject({ success: true, result: { echo: 'a' } });
     expect(body.results[1]).toMatchObject({ success: true, result: { echo: 'b' } });
-    // quiet: sin broadcasts.
+    // quiet: no broadcasts.
     expect(services.wsManager.started).toBe(0);
     expect(services.wsManager.finished).toBe(0);
   });
@@ -94,7 +94,7 @@ describe('POST /api/v1/actions/execute-many', () => {
     const body = (await res!.json()) as any;
     expect(order).toEqual(['x', 'y']);
     expect(body.results[1]).toMatchObject({ success: true, result: { echo: 'y', btn: 'b9' } });
-    // No quiet: broadcasts por item (mismo comportamiento que el singular).
+    // Non-quiet: per-item broadcasts (same behavior as the singular endpoint).
     expect(services.wsManager.started).toBe(2);
     expect(services.wsManager.finished).toBe(2);
   });
@@ -113,10 +113,10 @@ describe('POST /api/v1/actions/execute-many', () => {
     expect(order).toEqual(['ok', 'boom']);
     expect(body.results).toHaveLength(2);
     expect(body.results[0].success).toBe(true);
-    // La excepción del runner se reporta como item fallido, no como 500.
+    // A runner exception is reported as a failed item, not as a 500.
     expect(body.results[1].success).toBe(false);
-    // Las ejecuciones quiet son polling de fondo: sus errores se leen en la
-    // respuesta del caller, no se convierten en toasts globales por WS.
+    // Quiet executions are background polling: their errors are read in the
+    // caller's response, not turned into global WS toasts.
     expect(services.wsManager.errors).toBe(0);
   });
 

@@ -1,6 +1,6 @@
 /**
- * elgato.test.ts — conversor Elgato (Fase 0): análisis, conversión y rechazo.
- * Fixture con la forma real del manifest de DeckCal (com.ewels.deckcal).
+ * elgato.test.ts — Elgato converter (Phase 0): analysis, conversion and rejection.
+ * Fixture with the real DeckCal manifest shape (com.ewels.deckcal).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -28,7 +28,7 @@ afterAll(() => {
   CLAIM.cleanup();
 });
 
-// Forma real (campos relevantes) del manifest de DeckCal
+// Real shape (relevant fields) of the DeckCal manifest
 function deckCalManifest() {
   return {
     Name: 'DeckCal',
@@ -143,7 +143,7 @@ describe('importElgatoPlugin (local)', () => {
     expect(fs.existsSync(path.join(folder, 'manifest.json'))).toBe(true);
     expect(fs.existsSync(path.join(folder, 'elgato-manifest.json'))).toBe(true);
     expect(fs.existsSync(path.join(folder, 'elgato', 'bin', 'plugin.js'))).toBe(true);
-    // Shim: bridge + SDK en-Worker, sin stub main.js legacy ni procesos node.
+    // Shim: in-Worker bridge + SDK, no legacy stub main.js nor node processes.
     expect(fs.existsSync(path.join(folder, 'shim-bridge.js'))).toBe(true);
     expect(fs.existsSync(path.join(folder, 'elgato-shim-sdk.js'))).toBe(true);
     expect(fs.existsSync(path.join(folder, 'elgato', 'node_modules', '@elgato', 'streamdeck', 'index.js'))).toBe(true);
@@ -170,7 +170,7 @@ describe('importElgatoPlugin (local)', () => {
         Controllers: ['Keypad'], Icon: 'imgs/icon',
       }],
     }));
-    // Sin bin/plugin.js en disco: compatible pero sin fichero ejecutable.
+    // No bin/plugin.js on disk: compatible but with no executable file.
     const res = await importElgatoPlugin(db, { dir }, {});
     expect(res.installed).toBe(true);
     const rec = db.getPlugin('com.ejemplo.falta') as any;

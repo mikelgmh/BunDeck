@@ -1,6 +1,6 @@
 /**
- * system-plugins.test.ts — plugins de sistema + macros + perfiles.
- * Manifiestos, validación, lógica pura y cableado con ActionRunner.
+ * system-plugins.test.ts — system plugins + macros + profiles.
+ * Manifests, validation, pure logic and ActionRunner wiring.
  */
 import { describe, test, expect, beforeAll } from 'bun:test'
 import fs from 'node:fs'
@@ -43,7 +43,7 @@ beforeAll(async () => {
     await initDatabase()
 })
 
-// ---------- manifiestos ----------
+// ---------- manifests ----------
 
 describe('manifiestos de sistema', () => {
     test('los 9 plugins exponen id + acciones + handlers coherentes', async () => {
@@ -105,7 +105,7 @@ describe('cableado con ActionRunner', () => {
             ]) {
                 expect((runner as any).actionHandlers.has(type)).toBe(true)
             }
-            // E2E: multiaction -> utility.delay (usa el ActionRunner existente)
+            // E2E: multiaction -> utility.delay (uses the existing ActionRunner)
             const out = await runner.executeAction(
                 { type: 'multiaction.run-sequence', parameters: { actions: [{ pluginId: 'utility', actionId: 'delay', params: { duration: 5 } }] } },
                 { timestamp: Date.now() }
@@ -311,7 +311,7 @@ describe('timer', () => {
             const stopped = await h.get('stop')!({}, {})
             expect(stopped.stopped).toBe(true)
             expect(stopped.status).toBe('paused')
-            // Reanuda y fuerza el fin
+            // Resumes and forces the end
             await h.get('start')!({ mode: 'custom', minutes: 1 }, {})
             plugin.tick(Date.now() + 61_000)
             const fin = await h.get('status')!({}, {})
@@ -346,7 +346,7 @@ describe('clipboard', () => {
         const list = await h.get('list-slots')!({}, {})
         expect(list.count).toBe(1)
         expect(list.slots[0].preview).toContain('Saludos')
-        // paste con stub (no toca el sistema)
+        // paste with a stub (does not touch the system)
         let pasted = ''
         ;(plugin as any).writeSystemClipboard = async (t: string) => { pasted = t }
         const p = await h.get('paste-slot')!({ slot: 'firma' }, {})
@@ -458,7 +458,7 @@ describe('profile-auto', () => {
         expect(added).toMatchObject({ added: true, total: 1 })
         await h.get('add-rule')!({ app: 'OBS', profileId: 'p2', op: 'exact' }, {})
         const list = await h.get('list-rules')!({}, {})
-        expect(list.count).toBe(1) // upsert por app
+        expect(list.count).toBe(1) // upsert by app
         expect(list.rules[0]).toMatchObject({ app: 'OBS', profileId: 'p2', op: 'exact' })
         await expect(h.get('remove-rule')!({ app: 'chrome' }, {})).rejects.toThrow(/Ninguna regla|No hay/)
         const removed = await h.get('remove-rule')!({ app: 'obs' }, {})

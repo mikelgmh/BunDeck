@@ -1,8 +1,8 @@
 /**
- * discord-bundle-status.test.ts — el bundle de ajustes de Discord reporta
- * estado REAL (Bug 2): sin token → needs-auth; token vigente → authorized;
- * caducado → token-expired; sin Client ID resoluble → not-configured.
- * El contrato genérico para otros plugins (Spotify) queda intacto.
+ * discord-bundle-status.test.ts — the Discord settings bundle reports
+ * REAL state (Bug 2): no token → needs-auth; live token → authorized;
+ * expired → token-expired; no resolvable Client ID → not-configured.
+ * The generic contract for other plugins (Spotify) stays intact.
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ beforeAll(async () => {
 });
 
 function saveDiscord(values: Record<string, any>) {
-  // Limpia claves discord previas para aislar cada caso.
+  // Clears previous discord keys to isolate each case.
   for (const k of ['clientId', 'clientSecret', 'redirectUri', 'proxyUrl', 'accessToken', 'refreshToken', 'tokenExpiresAt', 'mode']) {
     if (!(k in values)) loader.savePluginSettings('discord', { [k]: '' });
   }

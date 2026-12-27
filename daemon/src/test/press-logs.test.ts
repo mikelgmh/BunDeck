@@ -1,10 +1,10 @@
 /**
- * press-logs.test.ts — persistencia de `button_press_logs` (migración 10).
+ * press-logs.test.ts — `button_press_logs` persistence (migration 10).
  *
- * Cubre: tabla + índices + seeds, add/list con filtros, paginación
- * (total/limit/offset), clear por filtros y prune keepMax/keepDays.
+ * Covers: table + indexes + seeds, add/list with filters, pagination
+ * (total/limit/offset), clear by filters and prune keepMax/keepDays.
  *
- * Patrón: tmpdir + BUNDECK_DATA_DIR=TMP antes de importar db.
+ * Pattern: tmpdir + BUNDECK_DATA_DIR=TMP before importing db.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { claimDataDir, setDataDir } from './helpers/test-data-dir';
@@ -18,11 +18,11 @@ import { handlePressLogs } from '../api/press-logs';
 let db: DatabaseService;
 
 /**
- * Los mock.module de Bun son globales al proceso: en suite completa este
- * fichero recibe el mock in-memory de action-runner.test.ts en vez de
- * SQLite. Las aserciones SQL crudas (migración, INTEGER, prune real) solo
- * corren con DB real (aislado); el resto vale en ambos modos.
- * La detección es perezosa (en beforeAll ya corrió initDatabase).
+ * Bun's mock.module calls are process-global: in the full suite this
+ * file receives action-runner.test.ts's in-memory mock instead of
+ * SQLite. The raw SQL assertions (migration, INTEGER, real prune) only
+ * run with the real DB (isolated); the rest holds in both modes.
+ * Detection is lazy (by beforeAll, initDatabase already ran).
  */
 function isRealDb(): boolean {
   try {
@@ -98,7 +98,7 @@ describe('button_press_logs: add/list con filtros', () => {
     expect(db.listPressLogs({ until: t0 + 10 }).total).toBe(2);
     expect(db.listPressLogs({ buttonId: 'b1', actionType: 'http.request', success: false }).total).toBe(1);
 
-    // success persiste como INTEGER y se lee como boolean (solo DB real)
+    // success persists as INTEGER and reads back as boolean (real DB only)
     if (isRealDb()) {
       const raw = getDatabase().prepare('SELECT success FROM button_press_logs WHERE error = ?').get('boom') as { success: number };
       expect(raw.success).toBe(0);
@@ -111,7 +111,7 @@ describe('button_press_logs: add/list con filtros', () => {
     const p1 = db.listPressLogs({ buttonId: 'bp', limit: 2, offset: 0 });
     expect(p1.total).toBe(5);
     expect(p1.items).toHaveLength(2);
-    expect(p1.items[0].ts).toBe(1004); // más reciente primero
+    expect(p1.items[0].ts).toBe(1004); // most recent first
     const p2 = db.listPressLogs({ buttonId: 'bp', limit: 2, offset: 2 });
     expect(p2.total).toBe(5);
     expect(p2.items.map((r) => r.ts)).toEqual([1002, 1001]);
@@ -139,7 +139,7 @@ describe('button_press_logs: normalización de pressType', () => {
     const all = db.listPressLogs({ buttonId: 'n1' });
     expect(all.total).toBe(2);
     expect(all.items.every((r) => r.pressType === 'short')).toBe(true);
-    // El filtro legado también casa (tolerante en parseListQuery).
+    // The legacy filter matches too (tolerant in parseListQuery).
     expect(db.listPressLogs({ buttonId: 'n1', pressType: DatabaseService.normalizePressType('press') }).total).toBe(2);
   });
 });
@@ -206,7 +206,7 @@ describe('press-logs: POST /api/v1/press-logs (baliza del cliente)', () => {
     expect(await res?.json()).toEqual({ ok: true });
     const listed = db.listPressLogs({ buttonId: 'blocal', actionType: 'local.toast' });
     expect(listed.total).toBe(1);
-    // pressType legado normalizado en escritura.
+    // Legacy pressType normalized on write.
     expect(listed.items[0].pressType).toBe('short');
     expect(listed.items[0].deviceId).toBe('dev-1');
     expect(listed.items[0].runId).toBeNull();

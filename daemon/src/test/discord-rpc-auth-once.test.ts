@@ -1,10 +1,10 @@
 /**
- * discord-rpc-auth-once.test.ts — AUTHENTICATE idempotente.
+ * discord-rpc-auth-once.test.ts — idempotent AUTHENTICATE.
  *
- * Sin red ni Discord real: WS mockeado vía `connectFn`. Cubre la regresión
- * del "Already authenticated": reutilizar la conexión NO debe re-autenticar
- * con el mismo token (Discord rechaza el 2º AUTHENTICATE y la acción caía
- * al fallback de hotkey en silencio).
+ * No network, no real Discord: WS mocked via `connectFn`. Covers the regression
+ * of "Already authenticated": reusing the connection must NOT re-authenticate
+ * with the same token (Discord rejects the 2nd AUTHENTICATE and the action fell
+ * back to hotkey silently).
  */
 import { describe, expect, test } from 'bun:test';
 import { DiscordRpcConnection, type MinimalRpcSocket } from '../plugins/discord-rpc';
@@ -77,7 +77,7 @@ describe('discord-rpc: AUTHENTICATE idempotente', () => {
         await conn.disconnect();
         const conn2 = await connected(sent);
         await conn2.authenticate('tok-2');
-        // Nueva conexión (authedToken reseteado): vuelve a autenticar.
+        // New connection (authedToken reset): authenticates again.
         expect(countAuth()).toBe(3);
         await conn.disconnect().catch(() => {});
         await conn2.disconnect().catch(() => {});

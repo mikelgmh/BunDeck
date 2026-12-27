@@ -1,13 +1,13 @@
 /**
- * catalog-e2e.test.ts — E2E del catálogo a nivel HTTP (handleCatalog) + integridad.
+ * catalog-e2e.test.ts — HTTP-level E2E of the catalog (handleCatalog) + integrity.
  *
- * Cubre, sin DB real (fake best-effort como hace el handler):
- * 1. Tamper del manifest: copiar un manifest vivo y modificarlo hace que
- *    `verifyCatalogChecksum` falle (valid: false).
- * 2. GET /api/v1/catalog/:id inexistente → 404 con mensaje de error.
- * 3. Filtros combinados q + category + compatible (a nivel HTTP y puro).
- * 4. Un plugin deshabilitado (enabled=0 en DB) aparece como
- *    installed:true pero enabled:false, tanto en lista como en detalle.
+ * Covers, with no real DB (best-effort fake, as the handler does):
+ * 1. Manifest tampering: copying a live manifest and modifying it makes
+ *    `verifyCatalogChecksum` fail (valid: false).
+ * 2. GET /api/v1/catalog/:id for a missing id → 404 with an error message.
+ * 3. Combined q + category + compatible filters (at HTTP level and pure).
+ * 4. A disabled plugin (enabled=0 in the DB) shows up as
+ *    installed:true but enabled:false, in both list and detail.
  */
 import { describe, it, expect } from 'bun:test';
 import { handleCatalog } from '../api/catalog';
@@ -33,7 +33,7 @@ type CatalogBody = {
   }>;
 };
 
-/** Fake mínimo de DatabaseService: solo lo que `handleCatalog` usa (best-effort). */
+/** Minimal DatabaseService fake: only what `handleCatalog` uses (best-effort). */
 function fakeDb(rows: Array<{ id: string; enabled: number; version?: string }>) {
   return {
     getPlugins: () => rows.map((r) => ({ id: r.id, enabled: r.enabled, version: r.version ?? '1.0.0' })),
@@ -69,7 +69,7 @@ describe('catalog e2e: integridad sha256 ante manipulación', () => {
     expect(ok).toMatchObject({ id: 'shell', algorithm: 'sha256', valid: true });
     expect(ok.sha256).toBe(entry!.checksum);
 
-    // Copia manipulada (p. ej. atacante edita la descripción): debe fallar.
+    // Tampered copy (e.g. an attacker edits the description): must fail.
     const tampered = { ...live, description: 'manipulado por un tercero' };
     const bad = verifyCatalogChecksum(entry!, tampered);
     expect(bad.valid).toBe(false);
@@ -118,8 +118,8 @@ describe('catalog e2e: filtros combinados q + category + compatible', () => {
 
   it('combinación pura determinista: el incompatible sintético queda excluido', () => {
     const { entries } = getCatalog();
-    // Base garantizada compatible (minVersion 0.0.0): el engine de los
-    // nativos (^1.5.0) los haría incompatibles con appVersion 1.0.0.
+    // Guaranteed-compatible base (minVersion 0.0.0): the natives'
+    // engine (^1.5.0) would make them incompatible with appVersion 1.0.0.
     const compatBase = { ...entries[0], compatibility: { os: ['win32'], minVersion: '0.0.0' } };
     const future = {
       ...compatBase,
@@ -128,7 +128,7 @@ describe('catalog e2e: filtros combinados q + category + compatible', () => {
       compatibility: { os: ['win32'], minVersion: '99.0.0' },
     };
     const withFuture = [...entries, compatBase, future];
-    const needle = 'futuro-e2e'; // q que solo casa con la entrada sintética
+    const needle = 'futuro-e2e'; // q that only matches the synthetic entry
     const found = searchCatalog(withFuture, {
       q: needle,
       category: future.category,

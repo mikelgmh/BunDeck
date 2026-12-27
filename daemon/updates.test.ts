@@ -1,12 +1,12 @@
 /**
- * updates.test.ts — endurece el nuevo `daemon/src/api/updates.ts`:
- *  - `isNewerVersion` (incl. instalado "dev").
- *  - `GET /api/v1/update/status` sin layout → `managed:false`.
- *  - `status` gestionado con fixture (active.json + versions/<ver>/ íntegro +
+ * updates.test.ts — hardens the new `daemon/src/api/updates.ts`:
+ *  - `isNewerVersion` (incl. an installed "dev").
+ *  - `GET /api/v1/update/status` with no layout → `managed:false`.
+ *  - Managed `status` with a fixture (intact active.json + versions/<ver>/ +
  *    pending-update.json): `stagedComplete` true/false.
- *  - `POST /download` y `/apply` encolan `update-request.json`.
- *  - Invitado LAN (`via: 'invite'`) → 403 en download/apply.
- *  - `POST /check` con `fetch` mockeado (sin red real).
+ *  - `POST /download` and `/apply` enqueue `update-request.json`.
+ *  - LAN guest (`via: 'invite'`) → 403 on download/apply.
+ *  - `POST /check` with a mocked `fetch` (no real network).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs';
@@ -57,13 +57,13 @@ afterEach(() => {
   }
 });
 
-/** Raíz gestionada mínima: active.json + stage íntegro + pending. */
+/** Minimal managed root: active.json + intact stage + pending. */
 function makeManagedRoot(version = '9.9.9', active = '1.2.3'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-root-'));
   fs.writeFileSync(path.join(root, 'active.json'), JSON.stringify({ version: active }));
   const stage = path.join(root, 'versions', version);
   fs.mkdirSync(path.join(stage, 'web-dist'), { recursive: true });
-  // Ambas variantes de sufijo para ser independientes de la plataforma.
+  // Both suffix variants, to be platform-independent.
   for (const suffix of ['', '.exe']) {
     for (const bin of ['bundeck-daemon', 'bundeck-cli', 'bundeck-launcher', 'bundeck-updater']) {
       fs.writeFileSync(path.join(stage, `${bin}${suffix}`), '');
@@ -137,9 +137,9 @@ describe('GET /api/v1/update/status', () => {
 
   it('sin BUNDECK_INSTALL_DIR y sin layout en execPath → managed:false', async () => {
     delete process.env.BUNDECK_INSTALL_DIR;
-    // En el entorno de test execPath es el binario de bun: no hay
-    // active.json/versions/ hacia arriba en pocos niveles (o si lo hubiera,
-    // este test lo detectaría como managed y fallaría con razón).
+    // In the test env execPath is the bun binary: there is no
+    // active.json/versions/ a few levels up (or if there were,
+    // this test would detect it as managed and fail for good reason).
     const res = await handleUpdates(req('/api/v1/update/status', 'GET'), dummyCtx('/api/v1/update/status', 'GET'));
     const body = (await res!.json()) as any;
     expect(body.managed).toBe(false);
@@ -164,7 +164,7 @@ describe('GET /api/v1/update/status', () => {
   it('stage incompleto → stagedComplete:false y pending:null', async () => {
     const root = makeManagedRoot();
     try {
-      // Rompe el stage: sin web-dist/index.html ya no está íntegro.
+      // Breaks the stage: with no web-dist/index.html it is no longer intact.
       fs.rmSync(path.join(root, 'versions', '9.9.9', 'web-dist', 'index.html'), { force: true });
       process.env.BUNDECK_INSTALL_DIR = root;
       const res = await handleUpdates(req('/api/v1/update/status', 'GET'), dummyCtx('/api/v1/update/status', 'GET'));
@@ -334,7 +334,7 @@ describe('anti-zombie: resolveInstallRoot estricto', () => {
 describe('instalación fresca versionada: flip atómico + migración legacy', () => {
   const suffix = process.platform === 'win32' ? '.exe' : '';
 
-  /** Raíz plana legacy: exes sueltos + web-dist, sin active.json ni versions/. */
+  /** Legacy flat root: loose exes + web-dist, no active.json nor versions/. */
   function makeFlatRoot(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-updates-flat-'));
     fs.writeFileSync(path.join(root, `bundeck-daemon${suffix}`), 'fake-daemon');
@@ -350,7 +350,7 @@ describe('instalación fresca versionada: flip atómico + migración legacy', ()
       writeActiveAtomic(root, '1.2.3');
       expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.2.3' });
       expect(fs.existsSync(path.join(root, 'active.json.tmp'))).toBe(false);
-      // Segundo flip: respalda el anterior válido.
+      // Second flip: backs up the previous valid one.
       writeActiveAtomic(root, '1.2.4');
       expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.2.4' });
       expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json.bak'), 'utf8'))).toEqual({ version: '1.2.3' });
@@ -366,12 +366,12 @@ describe('instalación fresca versionada: flip atómico + migración legacy', ()
     try {
       const migrated = migrateLegacyLayout(root, '1.30.0');
       expect(migrated).toBe('1.30.0');
-      // Copia (no mueve): el plano sigue para fallback del launcher.
+      // Copy (does not move): the flat one stays for launcher fallback.
       expect(fs.existsSync(path.join(root, `bundeck-daemon${suffix}`))).toBe(true);
       expect(fs.readFileSync(path.join(root, 'versions', '1.30.0', `bundeck-daemon${suffix}`), 'utf8')).toBe('fake-daemon');
       expect(fs.existsSync(path.join(root, 'versions', '1.30.0', 'web-dist', 'index.html'))).toBe(true);
       expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.30.0' });
-      // Idempotente: segunda llamada no hace nada (ya versionado).
+      // Idempotent: a second call does nothing (already versioned).
       expect(migrateLegacyLayout(root, '9.9.9')).toBeNull();
       expect(JSON.parse(fs.readFileSync(path.join(root, 'active.json'), 'utf8'))).toEqual({ version: '1.30.0' });
     } finally {

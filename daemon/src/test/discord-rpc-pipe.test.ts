@@ -1,9 +1,9 @@
 /**
- * discord-rpc-pipe.test.ts — pipe IPC como transporte primario.
+ * discord-rpc-pipe.test.ts — IPC pipe as primary transport.
  *
- * Sin red ni Discord real: sockets pipe/WS mockeados vía `pipeConnectFn` y
- * `connectFn` inyectados. Cubre framing partido en chunks + READY, orden
- * pipe-antes-que-ws y handshake plano (opcode 0 + JSON sin `d`).
+ * No network, no real Discord: pipe/WS sockets mocked via injected
+ * `pipeConnectFn` and `connectFn`. Covers chunk-split framing + READY,
+ * pipe-before-ws ordering and a flat handshake (opcode 0 + JSON without `d`).
  */
 import { describe, it, expect } from 'bun:test'
 import {
@@ -31,8 +31,8 @@ function makePipeSocket(sent: string[], feedReadySplitAt: number): MinimalRpcSoc
     const sock: MinimalRpcSocket = {
         send(data: string) {
             sent.push(data)
-            // Simula al Discord real: responde READY en UN frame opcode 1
-            // partido en 2 chunks (medio frame / frame completo).
+            // Simulates the real Discord: replies READY in ONE opcode-1 frame
+            // split across 2 chunks (half frame / full frame).
             const frame = encodeRpcPipeFrame(RPC_OP_FRAME, READY_JSON)
             const at = Math.max(1, Math.min(feedReadySplitAt, frame.length - 1))
             const c1 = frame.slice(0, at)
@@ -89,7 +89,7 @@ describe('discord-rpc pipe: framing', () => {
         const joined = new Uint8Array(f1.length + f2.length)
         joined.set(f1, 0)
         joined.set(f2, f1.length)
-        // 3 chunks irregulares: medio frame / resto+medio / resto.
+        // 3 irregular chunks: half frame / rest+half / rest.
         const decoder = new RpcPipeFrameDecoder()
         const got: string[] = []
         for (const chunk of [joined.slice(0, 5), joined.slice(5, f1.length + 3), joined.slice(f1.length + 3)]) {
@@ -122,7 +122,7 @@ describe('discord-rpc pipe: handshake plano', () => {
         expect(first).toEqual({ v: 1, client_id: 'abc' })
         expect('d' in first).toBe(false)
         expect('op' in first).toBe(false)
-        // El frame que viajaría por el pipe lleva opcode 0 en el header.
+        // The frame that would travel over the pipe carries opcode 0 in the header.
         expect(inferRpcPipeOpcode(sent[0])).toBe(RPC_OP_HANDSHAKE)
         const bytes = encodeRpcPipeFrame(inferRpcPipeOpcode(sent[0]), sent[0])
         expect(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, true)).toBe(0)
@@ -139,7 +139,7 @@ describe('discord-rpc pipe: framing partido en 2 chunks + READY', () => {
         const conn = new DiscordRpcConnection({
             clientId: 'abc',
             timeoutMs: 500,
-            // Parte el frame READY casi por la mitad del header+body.
+            // Splits the READY frame almost halfway through header+body.
             pipeConnectFn: async () => makePipeSocket(sent, 6),
             connectFn: async () => { throw new DiscordRpcError('discord-closed', 'ws no usado', { retryable: true }) },
         })
@@ -171,7 +171,7 @@ describe('discord-rpc pipe: orden pipe-antes-que-ws', () => {
         expect(res.transport).toBe('ws')
         expect(res.port).toBe(6463)
         expect(order).toEqual([...DISCORD_IPC_IDS.map((i) => `pipe-${i}`), 'ws-6463'])
-        // El handshake por WS también es plano.
+        // The WS handshake is flat too.
         expect(JSON.parse(wsSent[0])).toEqual({ v: 1, client_id: 'abc' })
         expect(conn.connectedTransport).toBe('ws')
         expect(conn.connectedPort).toBe(6463)

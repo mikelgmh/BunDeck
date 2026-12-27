@@ -58,8 +58,8 @@ describe('SpotifyPlugin', () => {
             ['like', 'now-playing', 'playback', 'playlist', 'shuffle'].sort()
         )
 
-        // Todos los schemas son JSON válidos con hints ui. El token vive en
-        // los ajustes del plugin (⋯) con fallback: las acciones no lo exigen.
+        // All schemas are valid JSON with ui hints. The token lives in
+        // the plugin settings (⋯) with fallback: actions do not require it.
         const byId = Object.fromEntries(manifest.actions.map((a: any) => [a.id, a]))
         expect(byId.playback.schema.required).toEqual(['action'])
         expect(byId.like.schema.required).toEqual([])
@@ -73,11 +73,11 @@ describe('SpotifyPlugin', () => {
                 expect(prop.title).toBeString()
                 expect(prop.ui).toBeDefined()
             }
-            // JSON válido: serializa y parsea sin perder nada
+            // Valid JSON: serializes and parses with no loss
             expect(JSON.parse(JSON.stringify(action.schema))).toEqual(action.schema)
         }
 
-        // Ajustes generales: token requerido + instrucciones
+        // General settings: required token + instructions
         expect(manifest.settingsSchema.required).toEqual(['token'])
         expect(typeof manifest.instructions).toBe('string')
     })

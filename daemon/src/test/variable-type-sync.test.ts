@@ -1,21 +1,21 @@
 /**
- * variable-type-sync.test.ts — el tipo viaja con el valor (acción → WS → web).
+ * variable-type-sync.test.ts — the type travels with the value (action → WS → web).
  *
- * Regresión del caso real: pulsar discord mute/unmute publicaba
- * `discordMuted` sin tipo en el payload `variable.changed`; la web lo
- * guardaba como texto ('true') y la condición `discordMuted == true`
- * no matcheaba nunca ('true' == true es false). Además, con la condición
- * de nombre escueto, el 'false' textual es truthy y la apariencia nunca
- * volvía a la base.
+ * Regression of the real case: pressing discord mute/unmute published
+ * `discordMuted` with no type in the `variable.changed` payload; the web stored
+ * it as text ('true') and the `discordMuted == true` condition
+ * never matched ('true' == true is false). Also, with a bare-name
+ * condition, the textual 'false' is truthy and the look never
+ * returned to base.
  *
- * Cubre (lado daemon):
- * 1. applyExposedResult deja bool en el store y el broadcast WS lleva type.
- * 2. Repetir el mismo valor no reemite (sin spam).
- * 3. El toggle optimista invierte el previo manteniendo bool.
- * 4. Documenta por qué importa el tipo en `==` (daemon ev).
+ * Covers (daemon side):
+ *  1. applyExposedResult leaves a bool in the store and the WS broadcast carries type.
+ *  2. Repeating the same value does not re-emit (no spam).
+ *  3. The optimistic toggle inverts the previous value keeping bool.
+ *  4. Documents why the type matters in `==` (daemon eval).
  *
- * Funciona con la BD real (corrida aislada: initDatabase en tmp) y con el
- * mock compartido (suite completa).
+ * Works with the real DB (isolated run: initDatabase in tmp) and with the
+ * shared mock (full suite).
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import { join } from 'path';
@@ -46,14 +46,14 @@ beforeAll(async () => {
   try {
     process.env.BUNDECK_DATA_DIR = join(tmpdir(), `bundeck-test-vartype-${process.pid}`);
     await initDatabase();
-  } catch { /* suite completa: rige el mock compartido */ }
+  } catch { /* full suite: the shared mock governs */ }
 });
 
 beforeEach(async () => {
   resetVariableStore();
-  // Hermético: la suite completa comparte proceso/DB y otro fichero puede
-  // haber dejado discordMuted=true; sin borrarlo, el test 1 ve "mismo valor"
-  // y no reemite (solo falla en suite completa).
+  // Hermetic: the full suite shares process/DB and another file may
+  // have left discordMuted=true; uncleared, test 1 sees "same value"
+  // and does not re-emit (only fails in the full suite).
   try { await makeStore().delete('discordMuted'); } catch { /* noop */ }
 });
 
@@ -94,7 +94,7 @@ describe('tipo acción → WS → web', () => {
       const store = makeStore();
       await store.set('discordMuted', false, { type: 'bool', source: 'test' });
       cap.sent.length = 0;
-      // Resultado sin `mute`: la acción no pudo leer el estado real.
+      // Result with no `mute`: the action could not read the real state.
       await applyExposedResult(store as any, 'discord.toggle-mute', {}, {});
       expect(store.get('discordMuted')?.value).toBe(true);
       expect(store.get('discordMuted')?.type).toBe('bool');
@@ -105,8 +105,8 @@ describe('tipo acción → WS → web', () => {
   });
 
   it('4. con texto, `x == true` no matchea (por eso el tipo es crítico)', () => {
-    // Lo que pasaba antes: la web guardaba 'true' (string) y la condición
-    // `discordMuted == true` evaluaba 'true' == true → false. Siempre.
+    // What used to happen: the web stored 'true' (string) and the condition
+    // `discordMuted == true` evaluated 'true' == true → false. Always.
     expect(ev('x == true', { x: 'true' } as any)).toBe(false);
     expect(ev('x == true', { x: true } as any)).toBe(true);
   });

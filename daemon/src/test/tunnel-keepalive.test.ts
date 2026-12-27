@@ -1,15 +1,15 @@
 /**
- * tunnel-keepalive.test.ts — keepalive del WS daemon↔relay (~25 s) y
- * `resyncUiState` ligero (lecturas acotadas por prefijo).
+ * tunnel-keepalive.test.ts — daemon↔relay WS keepalive (~25 s) and
+ * light `resyncUiState` (prefix-bounded reads).
  *
- * Sin red real: `send` stub (mock del socket) + intervalo corto inyectado.
- * - `sendPing()` emite `{kind:'tunnel-ping'}` y el `pong` del relay
- *   refresca `lastPongSeenAt()` (prueba de vida para el sweep).
- * - Un `ping` entrante se responde con `pong` y también refresca.
- * - El heartbeat sobrevive idle: tras barridos y espera, sigue pingeando
- *   sin reconectar ni re-emitir registros.
- * - `resyncUiState` usa `getSettingsByPrefix` (2 lecturas acotadas) y cae
- *   al volcado filtrado si la DB no lo expone.
+ * No real network: stubbed `send` (socket mock) + injected short interval.
+ * - `sendPing()` emits `{kind:'tunnel-ping'}` and the relay `pong`
+ *   refreshes `lastPongSeenAt()` (liveness proof for the sweep).
+ * - An incoming `ping` is answered with `pong` and also refreshes.
+ * - The heartbeat survives idle: across sweeps and waits, it keeps pinging
+ *   with no reconnection nor re-emitted registers.
+ * - `resyncUiState` uses `getSettingsByPrefix` (2 bounded reads) and falls
+ *   back to the filtered dump if the DB does not expose it.
  */
 import { describe, it, expect, afterEach } from 'bun:test';
 import { TunnelClient } from '../remote/tunnel';
@@ -77,11 +77,11 @@ describe('tunnel keepalive', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ v: 1, kind: 'tunnel-ping' });
 
-    // Pong del relay: refresca el registro de vida.
+    // Relay pong: refreshes the liveness record.
     await (t as any).handleRelayMessage({ kind: 'tunnel-pong', ts: Date.now() });
     expect(t.lastPongSeenAt()).toBeGreaterThan(0);
 
-    // Ping entrante: se responde pong y también refresca.
+    // Incoming ping: answered with pong and also refreshes.
     sent.length = 0;
     const before = t.lastPongSeenAt();
     await (t as any).handleRelayMessage({ kind: 'tunnel-ping', ts: Date.now() });
@@ -96,14 +96,14 @@ describe('tunnel keepalive', () => {
     const sent: any[] = [];
     (t as any).send = (o: unknown) => { sent.push(o); return true; };
     (t as any).startHeartbeat();
-    // Idle con barridos de por medio (el sweep solo purga pendientes).
+    // Idle across sweeps in between (the sweep only purges pendings).
     (t as any).purgeExpired();
     await new Promise((r) => setTimeout(r, 120));
     (t as any).purgeExpired();
     await new Promise((r) => setTimeout(r, 120));
     const pings = sent.filter((m) => m?.kind === 'tunnel-ping');
     expect(pings.length).toBeGreaterThanOrEqual(2);
-    // Sin reconexión ni re-registro: el enlace sigue vivo por keepalive.
+    // No reconnection nor re-registration: the link stays alive via keepalive.
     expect((t as any).reconnectTimer).toBeNull();
     (t as any).stopHeartbeat();
   });
@@ -124,7 +124,7 @@ describe('tunnel keepalive', () => {
 
     const r = t.resyncUiState();
     expect(r).toMatchObject({ republishedCode: true, rebound: 1, unbound: 1 });
-    // Acotado por prefijo (sesiones + tombstones), jamás volcado total.
+    // Bounded by prefix (sessions + tombstones), never a total dump.
     expect(db.calls.prefix).toEqual(['remote.ui.session.', 'remote.ui.unbind-pending.']);
     expect(db.calls.all).toBe(0);
     expect(sent.some((m) => m?.kind === 'ui-rebind' && m.sessionToken === TOK_LIVE)).toBe(true);
@@ -143,7 +143,7 @@ describe('tunnel keepalive', () => {
     (t as any).send = () => true;
     const r = t.resyncUiState();
     expect(r.rebound).toBe(1);
-    // Sin el método acotado: 2 volcados filtrados (sesiones + tombstones).
+    // Without the bounded method: 2 filtered dumps (sessions + tombstones).
     expect(db.calls.all).toBe(2);
   });
 });

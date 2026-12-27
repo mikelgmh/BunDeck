@@ -61,8 +61,8 @@ describe('HotkeyPlugin', () => {
         stubSpawnOk(seen)
         const res = await plugin.getActionHandlers().get('hotkey')!({ keys: 'c', modifiers: ['ctrl'] }, {})
         expect(res.keys).toBe('c')
-        // En win32 usa powershell; en mac osascript; en linux xdotool/ydotool.
-        // Con el mock, al menos uno de los comandos conocidos debe haberse invocado.
+        // On win32 it uses powershell; on mac osascript; on linux xdotool/ydotool.
+        // With the mock, at least one of the known commands must have been invoked.
         expect(seen.length).toBeGreaterThanOrEqual(1)
         const all = seen.map((s) => s.cmd[0]).join(' ')
         expect(all).toMatch(/powershell|osascript|xdotool|ydotool/)

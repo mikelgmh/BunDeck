@@ -1,8 +1,8 @@
 /**
  * plugin-login-request.test.ts — POST /api/v1/plugins/spotify/login-request
- * crea la petición pendiente y emite broadcast WS (`plugin.login-requested`,
- * topic `plugins`) para que las UIs —incluida la remota— y el launcher del
- * host (que abre el navegador bajo demanda) se enteren. Sin efectos de red.
+ * creates the pending request and broadcasts over WS (`plugin.login-requested`,
+ * topic `plugins`) so the UIs — the remote one included — and the host launcher
+ * (which opens the browser on demand) find out. No network effects.
  */
 import { describe, it, expect, beforeAll } from 'bun:test'
 import fs from 'node:fs'
@@ -63,14 +63,14 @@ describe('POST /api/v1/plugins/spotify/login-request', () => {
     expect(r.body.pluginId).toBe('spotify')
     expect(typeof r.body.requestedAt).toBe('string')
     expect(db.getSetting('plugin.spotify.loginRequestedAt')).toBe(r.body.requestedAt)
-    // Broadcast para las UIs (topic plugins, como remote.ui-* en su topic).
+    // Broadcast for the UIs (topic plugins, like remote.ui-* on theirs).
     expect(broadcasts).toHaveLength(1)
     expect(broadcasts[0].event).toBe('plugin.login-requested')
     expect(broadcasts[0].topic).toBe('plugins')
     expect(broadcasts[0].payload.pluginId).toBe('spotify')
     expect(broadcasts[0].payload.requestedAt).toBe(r.body.requestedAt)
     expect(typeof broadcasts[0].payload.ts).toBe('number')
-    // GET refleja pending:true con el mismo requestedAt.
+    // GET reflects pending:true with the same requestedAt.
     const g = await call('/api/v1/plugins/spotify/login-request', 'GET', services)
     expect(g.status).toBe(200)
     expect(g.body.pending).toBe(true)
@@ -81,7 +81,7 @@ describe('POST /api/v1/plugins/spotify/login-request', () => {
     const { services } = stubServices()
     const bad = await call('/api/v1/plugins/obs/login-request', 'POST', services)
     expect(bad.status).toBe(400)
-    // Sin wsManager (stub mínimo): no debe lanzar, el contrato se mantiene.
+    // No wsManager (minimal stub): must not throw, the contract holds.
     const bare = await call('/api/v1/plugins/spotify/login-request', 'POST', {
       pluginLoader: services.pluginLoader,
     })

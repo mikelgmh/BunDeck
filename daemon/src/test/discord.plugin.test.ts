@@ -1,7 +1,7 @@
 /**
- * discord.plugin.test.ts — tests del plugin nativo Discord.
- * Sin enviar atajos reales: solo manifest, validación de parámetros
- * y errores amigables sin configuración.
+ * discord.plugin.test.ts — tests for the native Discord plugin.
+ * No real shortcuts are sent: manifest, parameter validation only,
+ * and friendly errors with no configuration.
  */
 import { describe, it, expect } from 'bun:test'
 import { DiscordPlugin, sendHotkey } from '../plugins/discord.plugin'

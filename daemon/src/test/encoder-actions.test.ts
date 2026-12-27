@@ -1,26 +1,26 @@
 /**
- * encoder-actions.test.ts — Fase 2 (item 232): acciones de dial.
+ * encoder-actions.test.ts — Phase 2 (item 232): dial actions.
  *
- * Cubre, con el mismo patrón de mocks de CONTROLS/eventos de la Fase 1
- * (streamdeck-detection.test.ts, sin hardware físico):
- * - rotate horario → cw UNA vez con ticks=+n en contexto; antihorario
- *   → ccw con ticks=-n; |n|>1 = una sola ejecución por report con el
- *   total; amount 0 = nada; sin config/sin flujo para la dirección =
- *   nada; índice fuera del modelo = ignorado.
- * - `pressed: true` en contexto cuando se gira con el dial pulsado.
- * - push de encoder: short/long/double/triple resuelven SU pressType y
- *   ejecutan solo el flujo push correspondiente (owner: pulsación
- *   completa tipo tecla; triple vía PressTracker extendido).
- * - Regresión Fase 1: encoder down/up JAMÁS ejecuta botones y las
- *   teclas siguen intactas (button position 0 sembrada a propósito).
- * - Helpers de triggers (forma legacy UI y forma FlowNode de Fase 4),
- *   endpoint POST /api/v1/encoders/press y runner.executeEncoderFlow
- *   con ticks/pressed interpolables en expresiones.
+ * Covers, with the same Phase 1 CONTROLS/event mock pattern
+ * (streamdeck-detection.test.ts, no physical hardware):
+ * - clockwise rotate → cw ONCE with ticks=+n in context; counterclockwise
+ *   → ccw with ticks=-n; |n|>1 = a single execution per report carrying
+ *   the total; amount 0 = nothing; no config/no flow for the direction =
+ *   nothing; index out of the model = ignored.
+ * - `pressed: true` in context when rotating with the dial pressed.
+ * - encoder push: short/long/double/triple resolve THEIR pressType and
+ *   run only the matching push flow (owner: a full key-like press;
+ *   triple via the extended PressTracker).
+ * - Phase 1 regression: encoder down/up NEVER runs buttons and the
+ *   keys stay intact (button position 0 seeded on purpose).
+ * - Trigger helpers (legacy UI shape and Phase 4 FlowNode shape),
+ *   the POST /api/v1/encoders/press endpoint and runner.executeEncoderFlow
+ *   with interpolable ticks/pressed in expressions.
  *
- * El driver se prueba capturando `postEncoderTrigger`/`postPress`
- * (sustituciones de instancia, mismo seam que handleKeyDown en Fase 1):
- * lo que se aserta es la resolución por gesto + contexto que el driver
- * enviaría al camino canónico.
+ * The driver is tested by capturing `postEncoderTrigger`/`postPress`
+ * (instance substitutions, same seam as handleKeyDown in Phase 1):
+ * what is asserted is the gesture + context resolution the driver
+ * would send down the canonical path.
  */
 import { describe, it, expect, beforeAll, afterAll, mock } from 'bun:test';
 import fs from 'node:fs';
@@ -51,7 +51,7 @@ const prev: any = {};
 
 const act = (type: string) => ({ type, parameters: {} });
 
-/** Controles reales (lib 7.9) de un Stream Deck +: 8 botones, 4 encoders, 1 lcd. */
+/** Real controls (lib 7.9) of a Stream Deck +: 8 buttons, 4 encoders, 1 lcd. */
 function plusControls(): any[] {
   const btns = Array.from({ length: 8 }, (_, i) => ({
     type: 'button', index: i, column: i % 4, row: Math.floor(i / 4),
@@ -144,8 +144,8 @@ beforeAll(async () => {
       device_id: 'streamdeck-local', name: 'StreamDeck', kind: 'hardware',
       profile_id: PROF, page_id: PAGE,
     } as any);
-  } catch { /* el mock/real ya tienen sesión: manda la memoria del driver */ }
-  // Umbrales cortos y deterministas para los tests de temporizado.
+  } catch { /* the mock/real ones already have a session: the driver's memory rules */ }
+  // Short, deterministic thresholds for the timing tests.
   d.getLongPressMs = () => 40;
   d.noteHwActivity = async () => {};
   d.postEncoderTrigger = async (target: any, trigger: string, extra: any) => {
@@ -158,7 +158,7 @@ beforeAll(async () => {
     btnPosts.push({ pressType, position: target.button.position });
   };
   d.setupEventHandlers();
-  // Tracker recién creado por el primer down: gap corto para la suite.
+  // Tracker freshly created by the first down: short gap for the suite.
   d.getEncoderPressTracker().doubleGapMs = 30;
 });
 
@@ -248,7 +248,7 @@ describe('rotate discreto por report (item 232)', () => {
     expect(encPosts).toHaveLength(1);
     expect(encPosts[0]).toMatchObject({ trigger: 'cw', ticks: 1, pressed: true });
     up({ type: 'encoder', index: 0 });
-    await sleep(60); // deja resolver el short pendiente: no debe quedar residuo
+    await sleep(60); // lets the pending short resolve: no residue must remain
     encPosts.length = 0;
   });
 });
@@ -269,7 +269,7 @@ describe('push de encoder: pressType completa sin tocar botones', () => {
     encPosts.length = 0; btnPosts.length = 0;
     const { down, up } = handlers();
     down({ type: 'encoder', index: 0 });
-    await sleep(90); // > longMs stub (40): dispara con el dial aún pulsado
+    await sleep(90); // > stubbed longMs (40): fires with the dial still pressed
     up({ type: 'encoder', index: 0 });
     await sleep(20);
     expect(encPosts).toHaveLength(1);
@@ -307,7 +307,7 @@ describe('push de encoder: pressType completa sin tocar botones', () => {
     down({ type: 'button', index: 0 });
     up({ type: 'button', index: 0 });
     await sleep(30);
-    // Botón sin double/triple configurado: short inmediato por su tracker.
+    // Button with no double/triple configured: immediate short via its tracker.
     expect(btnPosts).toEqual([{ pressType: 'short', position: 0 }]);
     expect(encPosts).toEqual([]);
   });
@@ -384,7 +384,7 @@ describe('POST /api/v1/encoders/press', () => {
 
     const missing = await callPress({ pageId: PAGE, encoderIndex: 3, trigger: 'ccw', context: { ticks: -1 } }, runner);
     expect(missing.json).toMatchObject({ success: true, empty: true, trigger: 'ccw', encoderIndex: 3 });
-    expect(seen).toHaveLength(1); // no ejecutó nada más
+    expect(seen).toHaveLength(1); // ran nothing else
 
     const bad = await callPress({ pageId: PAGE, encoderIndex: 0, trigger: 'spin' }, runner);
     expect(bad.status).toBe(400);
@@ -413,7 +413,7 @@ describe('runner.executeEncoderFlow (contexto continuo a expresiones)', () => {
       trigger: 'cw', ticks: 3, pressed: true, encoderIndex: 0, pageId: PAGE, source: 'streamdeck', timestamp: Date.now(),
     } as any);
     expect(cw.success).toBe(true);
-    // El motor formatea booleanos como sí/no (comportamiento previo).
+    // The engine formats booleans as sí/no (previous behavior).
     expect(echoes).toEqual(['ticks=3 pressed=sí idx=0']);
 
     const push = await runner.executeEncoderFlow(encoder, {

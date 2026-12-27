@@ -1,12 +1,12 @@
 /**
- * keypad-protocol.test.ts — Protocolo NDJSON helper↔daemon y manager.
+ * keypad-protocol.test.ts — helper↔daemon NDJSON protocol and manager.
  *
- * - parseHelperLine: los 5 mensajes helper→daemon al byte del contrato,
- *   errores e ignorados forward-compat.
- * - Command builders daemon→helper al byte.
+ * - parseHelperLine: the 5 helper→daemon messages byte-for-byte per contract,
+ *   errors and forward-compat ignores.
+ * - daemon→helper command builders byte-for-byte.
  * - matchLogicalDevice / logicalIdForHelper / resolveKeyTarget (fake db).
- * - Manager: registro+grab, re-grab al reaparecer, key→press canónico,
- *   learn con timeout, modo seguro sin grab.
+ * - Manager: register+grab, re-grab on reappearance, canonical key→press,
+ *   learn with timeout, safe mode with no grab.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
@@ -112,8 +112,8 @@ describe('parseHelperLine (contrato al byte)', () => {
     expect(r.msg?.t).toBe('devices');
     const list = (r.msg as any).list;
     expect(list[0]).toMatchObject({ id: 'vid:pid:x', vid: 4660, pid: 22136, serial: null, transport: 'usb', name: 'Razer BlackWidow', parentName: 'Razer BlackWidow', mi: 0, hasMouseSibling: false });
-    // Sin auto-marcado: el parse reenvía el flag tal cual (el helper actual
-    // siempre envía `false`; un binario viejo podría mandar `true`).
+    // No auto-marking: the parse forwards the flag as-is (the current helper
+    // always sends `false`; an old binary might send `true`).
     expect(list[0].isPrimary).toBe(true);
     const r2 = parseHelperLine('{"t":"devices","list":[{"id":"vid:pid:y","vid":1133,"pid":49762,"name":"G203 LIGHTSYNC"}]}');
     expect((r2.msg as any).list[0]).toMatchObject({ serial: null, parentName: null, mi: null, hasMouseSibling: false, isPrimary: false });
@@ -171,8 +171,8 @@ describe('matching y resolución', () => {
       keypadRow({ id: 'str', hw_vid: '5426', hw_pid: '590', hw_serial: null, hw_path: null }),
       keypadRow({ id: 'strserial', hw_vid: '1', hw_pid: '2', hw_serial: 'S', hw_path: null }),
     ];
-    // Sin normalización numérica estas filas jamás matcheaban: sin grab y
-    // grabación muerta en silencio (huérfana de facto).
+    // Without numeric normalization these rows never matched: no grab and
+    // silently dead recording (an orphan in practice).
     expect(matchLogicalDevice(rows, hdev({ vid: 5426, pid: 590, serial: null }))?.id).toBe('str');
     expect(matchLogicalDevice(rows, hdev({ vid: 1, pid: 2, serial: 'S' }))?.id).toBe('strserial');
     expect(matchLogicalDevice(rows, hdev({ vid: 1, pid: 3, serial: null }))).toBeNull();
@@ -263,8 +263,8 @@ describe('manager: grab, press y learn', () => {
   });
 
   it('isPrimary se reenvía tal cual del helper (sin auto-marcado)', async () => {
-    // El helper actual envía siempre `false`; un binario viejo podría mandar
-    // `true`: el daemon lo reenvía sin recalcular (no hay setting ni endpoint).
+    // The current helper always sends `false`; an old binary might send
+    // `true`: the daemon forwards it without recomputing (no setting nor endpoint).
     const { mgr, events } = makeManager({ devices: [] });
     mgr.ingestLine(JSON.stringify({
       t: 'devices',
@@ -274,7 +274,7 @@ describe('manager: grab, press y learn', () => {
     expect(seen).toHaveLength(2);
     expect(seen.find((d: any) => d.id === 'a')!.isPrimary).toBe(true);
     expect(seen.find((d: any) => d.id === 'b')!.isPrimary).toBe(false);
-    // `input.key` propaga `primary` tal cual del helper.
+    // `input.key` propagates `primary` from the helper as-is.
     mgr.ingestLine(JSON.stringify({ t: 'key', dev: 'a', usage: 89, code: 'Numpad1', down: true, ts: 1 }));
     await flush();
     const keys = events.filter((e) => e.event === 'input.key');
@@ -437,8 +437,8 @@ describe('manager: grab, press y learn', () => {
   });
 
   it('startLearn en fila huérfana (sin hw) falla rápido en vez de grabar muda', () => {
-    // La fila 00e160d6… del BlackWidow quedó con hw_* nulos: learn/start
-    // devolvía ok pero no mandaba ningún grab (paso 3 mudo).
+    // The 00e160d6… BlackWidow row ended up with null hw_*: learn/start
+    // returned ok but sent no grab at all (silent step 3).
     const orphan = keypadRow({ id: 'kp-huerfana', hw_vid: null, hw_pid: null, hw_serial: null, hw_path: null });
     const { mgr, writes } = makeManager({ devices: [orphan] });
     mgr.ingestLine(JSON.stringify({ t: 'devices', list: [hdev()] }));
@@ -449,8 +449,8 @@ describe('manager: grab, press y learn', () => {
   });
 
   it('learn agarra TODAS las interfaces del aparato (MI_00/MI_01/…)', () => {
-    // Solo con la primera, las teclas de las demás interfaces se pierden
-    // en el helper (Raw no-grabeado → hook sin emisión).
+    // With only the first one, keys from the other interfaces are lost
+    // in the helper (an ungrabbed Raw → hook with no emission).
     const { mgr, writes } = makeManager();
     mgr.start();
     const mi0 = hdev({ id: 'razer-mi0', path: '/dev/mi0' });
@@ -466,8 +466,8 @@ describe('manager: grab, press y learn', () => {
   });
 
   it('usage completo del helper (0x070059) se normaliza a id en key/learn/press', async () => {
-    // El helper real envía 458841, no 89: sin normalizar, el wizard
-    // bindeaba "0x70059" (el PUT lo rechazaba) y la inyección no resolvía.
+    // The real helper sends 458841, not 89: without normalization, the wizard
+    // bound "0x70059" (the PUT rejected it) and injection did not resolve.
     const { mgr, events, posts } = makeManager();
     const { sessionId } = (mgr as any).startLearn('kp-1');
     mgr.ingestLine(JSON.stringify({ t: 'key', dev: hdev().id, usage: 458841, code: 'Numpad1', down: true, ts: 1 }));
@@ -548,8 +548,8 @@ describe('manager: modo detección (paso 1 del wizard)', () => {
     writes.filter((w) => w.includes('"release"')).map((w) => JSON.parse(w));
 
   it('startDetect monitor-grabea no-primarios sin vincular (swallow=false, sin tragar)', () => {
-    // Sin filas vinculadas: dos externos + el flag del helper (sin
-    // auto-marcado en el helper actual, pero un binario viejo puede traerlo).
+    // With no linked rows: two externals + the helper's flag (no
+    // auto-marking in the current helper, but an old binary may carry it).
     const ext1 = hdev({ id: 'ext:1', serial: 'A' });
     const ext2 = hdev({ id: 'ext:2', serial: 'B' });
     const prim = hdev({ id: 'prim:1', serial: 'P', isPrimary: true });
@@ -562,8 +562,8 @@ describe('manager: modo detección (paso 1 del wizard)', () => {
     const grabs = grabsOf(writes);
     expect(grabs).toHaveLength(2);
     for (const g of grabs) {
-      expect(g.swallow).toBe(false); // inocuo: no traga en ningún SO
-      expect(g.usages).toEqual([]); // allowlist vacía: solo escucha
+      expect(g.swallow).toBe(false); // harmless: it never swallows on any OS
+      expect(g.usages).toEqual([]); // empty allowlist: listen only
     }
     expect(grabs.map((g) => g.dev).sort()).toEqual(['ext:1', 'ext:2']);
     expect(events.some((e) => e.event === 'input.detect' && (e.payload as any).active)).toBe(true);
@@ -572,12 +572,12 @@ describe('manager: modo detección (paso 1 del wizard)', () => {
 
   it('no toca primarios ni ya vinculados', () => {
     const ext = hdev({ id: 'ext:1', serial: 'B2' });
-    const linked = hdev(); // vid/pid/serial de la fila keypadRow()
+    const linked = hdev(); // vid/pid/serial of the keypadRow() row
     const prim = hdev({ id: 'prim:1', serial: 'P', isPrimary: true });
-    const { mgr, writes } = makeManagerDetect(); // devices: [keypadRow()] vinculado a `linked`
-    mgr.start(); // devices: [keypadRow()] vinculado a `linked`
+    const { mgr, writes } = makeManagerDetect(); // devices: [keypadRow()] linked to `linked`
+    mgr.start(); // devices: [keypadRow()] linked to `linked`
     mgr.ingestLine(JSON.stringify({ t: 'devices', list: [linked, ext, prim] }));
-    writes.length = 0; // (el vinculado ya pidió su grab real al aparecer)
+    writes.length = 0; // (the linked one already requested its real grab on appearing)
     ;(mgr as any).startDetect();
     const grabs = grabsOf(writes);
     expect(grabs).toHaveLength(1);
@@ -609,11 +609,11 @@ describe('manager: modo detección (paso 1 del wizard)', () => {
     mgr.ingestLine(JSON.stringify({ t: 'devices', list: [ext] }));
     ;(mgr as any).startDetect();
     expect(grabsOf(writes)).toHaveLength(1);
-    // Adopción: se crea la fila vinculada (como hace el wizard en el paso 2).
+    // Adoption: the linked row is created (as the wizard does in step 2).
     (db as any).devices.push(keypadRow({ id: 'kp-new', hw_serial: 'A' }));
     const { stopped } = (mgr as any).stopDetect();
     expect(stopped).toBe(true);
-    // El adoptado NO se suelta (su grab real lo re-emitió learn/devices-PUT).
+    // The adopted one is NOT released (learn/devices-PUT re-emitted its real grab).
     expect(releasesOf(writes)).toHaveLength(0);
     expect((mgr as any).statusView().detect.active).toBe(false);
     mgr.stop();
@@ -708,14 +708,14 @@ describe('manager: learn suprime acciones (wizard en grabación)', () => {
     (mgr as any).startLearn('kp-1');
     const grabs = writes.filter((w) => w.includes('"grab"')).map((w) => JSON.parse(w));
     expect(grabs).toHaveLength(1);
-    // Swallow-all: sin `usages` (ausente = tragar todo con swallow=true).
+    // Swallow-all: no `usages` (missing = swallow everything with swallow=true).
     expect(grabs[0]).toMatchObject({ dev: hdev().id, swallow: true });
     expect('usages' in grabs[0]).toBe(false);
     writes.length = 0;
     (mgr as any).stopLearn();
     const restored = writes.filter((w) => w.includes('"grab"')).map((w) => JSON.parse(w));
     expect(restored).toHaveLength(1);
-    // Grab normal restaurado: allowlist del layout (aquí [] = mapa vacío).
+    // Normal grab restored: the layout allowlist (here [] = empty map).
     expect(restored[0]).toMatchObject({ dev: hdev().id, swallow: true, usages: [] });
     mgr.stop();
   });
@@ -728,10 +728,10 @@ describe('manager: learn suprime acciones (wizard en grabación)', () => {
     await flush();
     mgr.ingestLine(JSON.stringify({ t: 'key', dev: hdev().id, usage: 89, code: 'Numpad1', down: false, ts: 2 }));
     await flush();
-    // Sigue emitiendo para bindear…
+    // Keeps emitting to bind…
     expect(events.filter((e) => e.event === 'input.learn' && !(e.payload as any).stopped)).toHaveLength(2);
     expect(events.filter((e) => e.event === 'input.key')).toHaveLength(2);
-    // …pero no inyecta: 0 presses (ni touch ni tracker).
+    // …but does not inject: 0 presses (neither touch nor tracker).
     expect(posts).toHaveLength(0);
     mgr.stop();
   });

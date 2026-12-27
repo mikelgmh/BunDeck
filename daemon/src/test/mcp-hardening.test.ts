@@ -1,10 +1,10 @@
 /**
- * mcp-hardening.test.ts — MCP endurecido.
+ * mcp-hardening.test.ts — hardened MCP.
  *
- * Cubre: nuevas entidades (widgets/flows/automatizaciones/variables),
- * validación batch atómica (todo o nada), undo/history propios,
- * confirmación para acciones sensibles (shell/http/power/system) y que un
- * token de solo lectura no puede ejecutar/instalar ni usar batch/undo.
+ * Covers: new entities (widgets/flows/automations/variables),
+ * atomic batch validation (all or nothing), its own undo/history,
+ * confirmation for sensitive actions (shell/http/power/system) and that a
+ * read-only token cannot execute/install nor use batch/undo.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'bun:test';
 import fs from 'node:fs';
@@ -100,7 +100,7 @@ describe('MCP: widgets, flows, automatizaciones y variables', () => {
     expect((await call('get_widget', { id: wid })).payload).toBeDefined();
     const uw = await call('update_widget', { id: wid, data: { tz: 'utc' } });
     expect(text(uw).widget.data.tz).toBe('utc');
-    expect(text(uw).widget.kind).toBe('clock'); // patch conserva kind
+    expect(text(uw).widget.kind).toBe('clock'); // patch keeps kind
 
     // flow
     const cf = await call('create_flow', { name: 'Amanecer', steps: [{ type: 'utility.delay', parameters: { ms: 5 } }] });
@@ -120,7 +120,7 @@ describe('MCP: widgets, flows, automatizaciones y variables', () => {
     expect(text(sv).variable.value).toBe(80);
     expect(text(await call('get_variable', { name: 'brillo' })).variable.value).toBe(80);
 
-    // listados + get_state extendido
+    // listings + extended get_state
     expect(text(await call('list_widgets', {})).widgets.some((w: any) => w.id === wid)).toBe(true);
     expect(text(await call('list_flows', {})).flows.some((f: any) => f.id === fid)).toBe(true);
     expect(text(await call('list_automations', {})).automations.some((a: any) => a.id === aid)).toBe(true);
@@ -130,9 +130,9 @@ describe('MCP: widgets, flows, automatizaciones y variables', () => {
     expect(st.counts.flows).toBeGreaterThanOrEqual(1);
     expect(st.counts.automations).toBeGreaterThanOrEqual(1);
     expect(st.counts.variables).toBeGreaterThanOrEqual(1);
-    expect(st.counts.profiles).toBeGreaterThanOrEqual(0); // compat: claves viejas siguen
+    expect(st.counts.profiles).toBeGreaterThanOrEqual(0); // compat: old keys still work
 
-    // limpieza
+    // cleanup
     expect(text(await call('delete_widget', { id: wid })).success).toBe(true);
     expect(text(await call('delete_flow', { id: fid })).success).toBe(true);
     expect(text(await call('delete_automation', { id: aid })).success).toBe(true);
@@ -140,7 +140,7 @@ describe('MCP: widgets, flows, automatizaciones y variables', () => {
   });
 
   it('valida argumentos (nombres, tipos, existentes)', async () => {
-    expect(isErr(await call('create_widget', {}))).toBe(true); // name requerido
+    expect(isErr(await call('create_widget', {}))).toBe(true); // required name
     expect(isErr(await call('get_flow', { id: 'inexistente' }))).toBe(true);
     expect(isErr(await call('get_automation', { id: 'inexistente' }))).toBe(true);
     expect(isErr(await call('get_variable', { name: 'inexistente' }))).toBe(true);
@@ -163,7 +163,7 @@ describe('MCP: batch atómico', () => {
     expect(db.getVariable('batch_ok')?.value).toBe(1);
     const h = text(await call('get_history', {}));
     expect(h.history.filter((e: any) => e.tool === 'execute_batch').length).toBe(1);
-    // undo del batch revierte las 3
+    // batch undo reverts all 3
     const u = await call('undo_last', {});
     expect(isErr(u)).toBe(false);
     expect(db.getWidget('bw-1')).toBeNull();
@@ -180,7 +180,7 @@ describe('MCP: batch atómico', () => {
     });
     expect(isErr(r)).toBe(true);
     expect(errText(r)).toContain('operations[1]');
-    expect(db.getWidget('bw-2')).toBeNull(); // ni la primera se aplicó
+    expect(db.getWidget('bw-2')).toBeNull(); // not even the first one applied
   });
 
   it('revierte lo aplicado si falla en ejecución (posición ocupada)', async () => {
@@ -192,12 +192,12 @@ describe('MCP: batch atómico', () => {
     const r = await call('execute_batch', {
       operations: [
         { tool: 'create_widget', arguments: { id: 'bw-3', name: 'W3' } },
-        { tool: 'create_button', arguments: { page_id: pageId, position: 0, data: {} } }, // ocupada: falla al ejecutar
+        { tool: 'create_button', arguments: { page_id: pageId, position: 0, data: {} } }, // occupied: fails at execution
       ],
     });
     expect(isErr(r)).toBe(true);
     expect(errText(r)).toContain('revertidas');
-    expect(db.getWidget('bw-3')).toBeNull(); // compensado
+    expect(db.getWidget('bw-3')).toBeNull(); // compensated
     await call('delete_profile', { id: pid });
   });
 
@@ -224,7 +224,7 @@ describe('MCP: batch atómico', () => {
     const r = await call('execute_batch', {
       operations: [
         { tool: 'create_widget', arguments: { name: 'Ok' } },
-        { tool: 'set_variable', arguments: { name: 'x', value: 1 } }, // sin variables.write
+        { tool: 'set_variable', arguments: { name: 'x', value: 1 } }, // no variables.write
       ],
     }, partial);
     expect(isErr(r)).toBe(true);
@@ -240,16 +240,16 @@ describe('MCP: undo/history propios', () => {
     expect(text(u).success).toBe(true);
     expect(db.getWidget(wid)).toBeNull();
 
-    // borrar → undo restaura
+    // delete → undo restores
     const cw2 = await call('create_widget', { id: 'uw-2', name: 'UndoW2', data: { a: 2 } });
     expect(isErr(cw2)).toBe(false);
     await call('delete_widget', { id: 'uw-2' });
     expect(db.getWidget('uw-2')).toBeNull();
-    // undo_last deshace el delete (la última entrada), no el create
+    // undo_last undoes the delete (the last entry), not the create
     u = await call('undo_last', {});
     expect(db.getWidget('uw-2')?.data).toMatchObject({ a: 2 });
 
-    // actualizar → undo restaura previo exacto
+    // update → undo restores the exact previous value
     await call('update_widget', { id: 'uw-2', data: { b: 3 } });
     expect(db.getWidget('uw-2')?.data).toMatchObject({ a: 2, b: 3 });
     await call('undo_last', {});
@@ -272,9 +272,9 @@ describe('MCP: undo/history propios', () => {
   it('el undo es por token (no ve el de otros)', async () => {
     const other = { tokenId: 't-otro', tokenName: 'otro', scopes: [...ALL_SCOPE_IDS] };
     await call('set_variable', { name: 'ajena', value: 1 }, other);
-    // ADMIN no puede deshacer lo de otro token
+    // ADMIN cannot undo another token's work
     expect(isErr(await call('undo_last', {}, ADMIN))).toBe(true);
-    // el dueño sí
+    // the owner can
     expect(isErr(await call('undo_last', {}, other))).toBe(false);
     expect(db.getVariable('ajena')).toBeNull();
   });
@@ -290,7 +290,7 @@ describe('MCP: confirmación sensible + permisos de lectura', () => {
     const ok = await call('execute_action', { type: 'shell.shell', parameters: { cmd: 'x' }, confirm: true }, ADMIN);
     expect(isErr(ok)).toBe(false);
     expect(executed.length).toBe(1);
-    // parameters._confirm también vale (y no llega al plugin)
+    // parameters._confirm works too (and never reaches the plugin)
     executed.length = 0;
     const ok2 = await call('execute_action', { type: 'shell.shell', parameters: { cmd: 'x', _confirm: true } }, ADMIN);
     expect(isErr(ok2)).toBe(false);
@@ -347,7 +347,7 @@ describe('MCP: confirmación sensible + permisos de lectura', () => {
     const un = await call('undo_last', {}, READER);
     expect(isErr(un)).toBe(true);
 
-    // pero sí lee
+    // but it does read
     expect(isErr(await call('list_widgets', {}, READER))).toBe(false);
     expect(isErr(await call('get_state', {}, {
       tokenId: 't-s', tokenName: 's', scopes: ['state.read'],

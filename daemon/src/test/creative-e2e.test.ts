@@ -1,21 +1,21 @@
 /**
  * creative-e2e.test.ts
- * E2E vía ActionRunner real de lo que creative-gaming-domotica.test.ts
- * NO cubre (solo validación directa de handlers / degradación):
+ * End-to-end via the real ActionRunner of what creative-gaming-domotica.test.ts
+ * does NOT cover (direct handler validation / degradation only):
  *
- * 1. Creativos: tool-select/transport/viewport + history + hotkey
- *    obligatorio (run-action/export/render-start) + custom libre.
- * 2. midi-osc send-osc contra UDP local real (verifica paquete OSC).
- * 3. steam server-status feliz (fake store) + launch/open-library URI.
- * 4. minecraft online/offline/latencia contra fake mcsrvstat.us.
- * 5. hue-extra feliz contra puente falso + enmascarado de API key.
- * 6. govee feliz contra nube falsa (cabecera Govee-API-Key).
- * 7. pc-vitals extendido vía runner + net-speed doble muestreo corto.
- * 8. homeassistant: verifica Authorization Bearer + endpoints/services y
- *    lectura solo-GET de sensor-value.
+ * 1. Creative tools: tool-select/transport/viewport + history + required
+ *    hotkey (run-action/export/render-start) + free-form custom.
+ * 2. midi-osc send-osc against a real local UDP socket (verifies the OSC packet).
+ * 3. steam happy-path server-status (fake store) + launch/open-library URI.
+ * 4. minecraft online/offline/latency against a fake mcsrvstat.us.
+ * 5. hue-extra happy path against a fake bridge + API key masking.
+ * 6. govee happy path against a fake cloud (Govee-API-Key header).
+ * 7. pc-vitals extended via the runner + short double net-speed sampling.
+ * 8. homeassistant: verifies Authorization Bearer + endpoints/services and
+ *    read-only GET access to sensor-value.
  *
- * Sin red real salvo localhost, sin hardware, sin pulsar teclas reales
- * (Bun.spawn se stubbea en los caminos que simularían hotkeys/aperturas).
+ * No real network except localhost, no hardware, no real key presses
+ * (Bun.spawn is stubbed on the paths that would simulate hotkeys/launches).
  */
 import { describe, it, expect, afterEach, beforeAll } from 'bun:test'
 import { createServer } from 'node:net'
@@ -103,7 +103,7 @@ function startFakeHttp(handler: (req: Request) => Response | Promise<Response>, 
     return { server, requests, base: `http://127.0.0.1:${server.port}` }
 }
 
-// ---------- 1. Creativos vía ActionRunner ----------
+// ---------- 1. Creative tools via ActionRunner ----------
 
 describe('creativos e2e vía ActionRunner (sin teclas reales)', () => {
     it('photoshop/premiere/davinci/blender: enum inválido falla con lista válida', async () => {
@@ -148,9 +148,9 @@ describe('creativos e2e vía ActionRunner (sin teclas reales)', () => {
             expect(ra.error).toMatch(/hotkey/i)
 
             const ex = await run(runner, 'premiere.export', { hotkey: '' })
-            // export tiene preset por defecto ctrl+m: con stub debe tener éxito;
-            // sin stub en windows intentaría SendKeys real, así que solo se
-            // verifica que el camino sin preset personalizado no pide hotkey.
+            // export has a default ctrl+m preset: with the stub it must succeed;
+            // without the stub on Windows it would try real SendKeys, so we only
+            // verify that the no-custom-preset path does not demand a hotkey.
             expect(typeof ex.success).toBe('boolean')
 
             const rs = await run(runner, 'davinci.render-start', {})
@@ -191,7 +191,7 @@ describe('creativos e2e vía ActionRunner (sin teclas reales)', () => {
     })
 })
 
-// ---------- 2. midi-osc contra UDP local ----------
+// ---------- 2. midi-osc against local UDP ----------
 
 describe('midi-osc e2e (UDP localhost)', () => {
     it('send-osc llega con header OSC, address e int32/float32', async () => {
@@ -215,7 +215,7 @@ describe('midi-osc e2e (UDP localhost)', () => {
             const text = pkt.toString('utf8')
             expect(text).toContain('/fader/1')
             expect(text).toContain(',ifs')
-            // int32 7 en big-endian justo tras address+tags (offset calculable):
+            // int32 7 in big-endian right after address+tags (computable offset):
             // '/fader/1' (9 bytes incl. NUL -> 12) + ',ifs' (5 incl. NUL -> 8) = 20
             expect(pkt.readInt32BE(20)).toBe(7)
             expect(pkt.readFloatBE(24)).toBeCloseTo(0.5, 5)
@@ -236,8 +236,8 @@ describe('midi-osc e2e (UDP localhost)', () => {
             })
             const dt = Date.now() - t0
             expect(dt).toBeLessThan(8000)
-            // UDP es fire-and-forget: el SO acepta el datagrama aunque nadie
-            // escuche. Se acepta éxito o error claro, pero nunca cuelgue.
+            // UDP is fire-and-forget: the OS accepts the datagram even though nobody
+            // listens. Success or a clear error are accepted, but never a hang.
             if (out.success) {
                 expect(out.result.sent).toBe(true)
             } else {
@@ -388,7 +388,7 @@ describe('hue-extra e2e (puente falso)', () => {
 
             const tog = await run(runner, 'hue-extra.toggle', { ...creds, lightId: '1', action: 'toggle' })
             expect(tog.success).toBe(true)
-            expect(tog.result.on).toBe(false) // estaba on -> apaga
+            expect(tog.result.on).toBe(false) // was on -> turns off
             const put = fake.requests.find((r) => r.method === 'PUT' && r.path.endsWith('/lights/1/state'))
             expect(put?.body).toEqual({ on: false })
 
@@ -460,11 +460,11 @@ describe('govee e2e (nube falsa)', () => {
     })
 })
 
-// ---------- 7. pc-vitals extendido ----------
+// ---------- 7. pc-vitals extended ----------
 
 describe('pc-vitals extendido e2e', () => {
-    // tasklist/wmic en Windows con cientos de procesos tarda 2-12 s según
-    // carga: timeout holgado para no fallar por contención de CI/dev.
+    // tasklist/wmic on Windows with hundreds of processes takes 2-12 s depending on
+    // load: a generous timeout so CI/dev contention does not fail it.
     it('gpu-temp/disk-usage/uptime/process-top no lanzan y reportan forma', { timeout: 180000 }, async () => {
         const runner = makeRunner()
         try {
@@ -484,9 +484,9 @@ describe('pc-vitals extendido e2e', () => {
 
             const top = await run(runner, 'pc-vitals.process-top', { limit: 3, sortBy: 'cpu' })
             if (!top.success && /timeout/i.test(String((top as any).error ?? ''))) {
-                // tasklist en Windows con cientos de procesos supera el timeout
-                // interno del runner (30 s) en máquinas cargadas: pre-existente
-                // y ajeno a este cambio (process-top no se ha modificado).
+                // tasklist on Windows with hundreds of processes exceeds the runner's
+                // internal timeout (30 s) on loaded machines: pre-existing
+                // and unrelated to this change (process-top was not modified).
             } else {
                 expect(top.success).toBe(true)
                 if (top.result.monitored) expect(Array.isArray(top.result.processes)).toBe(true)
@@ -500,7 +500,7 @@ describe('pc-vitals extendido e2e', () => {
     it('fase 2: cpu-temp/gpu-usage/fan-speed/sensors nunca lanzan y reportan forma', { timeout: 180000 }, async () => {
         const runner = makeRunner()
         try {
-            // Nuevas acciones nunca lanzan; degradado honesto si no hay sensor
+            // New actions never throw; honest degradation when there is no sensor
             for (const action of ['pc-vitals.cpu-temp', 'pc-vitals.gpu-usage', 'pc-vitals.fan-speed', 'pc-vitals.sensors'] as const) {
                 const r = await run(runner, action, {})
                 expect(r.success, action).toBe(true)
@@ -531,7 +531,7 @@ describe('pc-vitals extendido e2e', () => {
     })
 })
 
-// ---------- 8. homeassistant extendido ----------
+// ---------- 8. homeassistant extended ----------
 
 describe('homeassistant extendido e2e (Bearer + endpoints)', () => {
     it('services usan Authorization Bearer; sensor-value solo lee (GET states)', async () => {
@@ -559,7 +559,7 @@ describe('homeassistant extendido e2e (Bearer + endpoints)', () => {
             expect(paths).toContain('POST /api/services/cover/open_cover')
             expect(paths).toContain('POST /api/services/climate/set_temperature')
             expect(paths).toContain('GET /api/states/sensor.t')
-            // sensor-value no debe POSTear a services
+            // sensor-value must not POST to services
             expect(paths.filter((p) => p.startsWith('POST /api/services') && p.includes('sensor'))).toEqual([])
             for (const r of fake.requests) {
                 expect(r.headers['authorization']).toBe('Bearer TOK123')

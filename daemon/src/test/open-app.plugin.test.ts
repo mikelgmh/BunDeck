@@ -40,7 +40,7 @@ describe('OpenAppPlugin', () => {
         expect(manifest.actions[0].schema.required).toEqual(['path'])
         expect(manifest.actions[0].schema.properties.path.title).toBeString()
         expect(JSON.parse(JSON.stringify(manifest.actions[0].schema))).toEqual(manifest.actions[0].schema)
-        // app-list: fuente oculta de opciones para el campo path (optionsFrom).
+        // app-list: hidden options source for the path field (optionsFrom).
         expect(manifest.actions[1].id).toBe('app-list')
         expect(manifest.actions[0].optionsFrom).toMatchObject({ field: 'path', sourceAction: 'app-list' })
         expect(manifest.actions[1].schema.properties.q).toBeDefined()

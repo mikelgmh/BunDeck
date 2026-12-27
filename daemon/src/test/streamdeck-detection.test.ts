@@ -1,22 +1,22 @@
 /**
- * streamdeck-detection.test.ts — Fase 1 (item 230): detección de modelos
- * Stream Deck + / + XL / Studio / Galleon y fix del bug de pulsación
- * fantasma (informe 229, B.3.2), contra los tipos reales instalados de
- * `@elgato-stream-deck/node@7.9.0` y mocks (sin hardware físico):
+ * streamdeck-detection.test.ts — Phase 1 (item 230): detection of
+ * Stream Deck + / + XL / Studio / Galleon models and the ghost-press
+ * bug fix (report 229, B.3.2), against the real installed types of
+ * `@elgato-stream-deck/node@7.9.0` and mocks (no physical hardware):
  *
- *  (a) `down`/`up` de un control encoder NO llega a
+ *  (a) `down`/`up` of an encoder control does NOT reach
  *      handleKeyDown/handleKeyUp (nil postPress/resolvePressTarget);
- *      `down`/`up` de botón sigue el camino de siempre.
- *  (b) CONTROLS de un + (8 botones + 4 encoders + lcd-segment) con
- *      modelInfo → modelo `plus` (no `neo`), 4 encoders y 1 segmento
- *      en `GET /devices/streamdeck/status`; la fila HW se alinea a plus.
- *  (c) + XL con sus controles/tamaño de icono según la lib
- *      (36 botones 9×4, 112px, 6 encoders, tira 1200×100).
- *  (d) Sin modelInfo: fallback `guessDeckModel` SOLO por ausencia de id
- *      (4×2 → neo histórico); con `MODEL` deprecado se usa ese id.
+ *      `down`/`up` of a button follows the usual path.
+ *  (b) CONTROLS of a + (8 buttons + 4 encoders + lcd-segment) with
+ *      modelInfo → `plus` model (not `neo`), 4 encoders and 1 segment
+ *      in `GET /devices/streamdeck/status`; the HW row aligns to plus.
+ *  (c) + XL with its controls/icon size per the lib
+ *      (36 buttons 9×4, 112px, 6 encoders, 1200×100 strip).
+ *  (d) With no modelInfo: `guessDeckModel` fallback ONLY for a missing id
+ *      (4×2 → historical neo); with deprecated `MODEL` that id is used.
  *
- * Los controles mock replican `DEVICE_MODEL_INFO` 7.9.0 verificado en el
- * paquete instalado (plus: PID 0x0084, 120px; plus-xl: PID 0x00C6, 112px).
+ * The mock controls replicate the verified 7.9.0 `DEVICE_MODEL_INFO` from the
+ * installed package (plus: PID 0x0084, 120px; plus-xl: PID 0x00C6, 112px).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ let prevStreamDeck: unknown;
 let prevDevice: unknown;
 let prevView: { profileId: string | null; pageId: string | null };
 
-/** Controles reales (lib 7.9) de un Stream Deck +: 8 botones, 4 encoders, 1 lcd 800×100. */
+/** Real controls (lib 7.9) of a Stream Deck +: 8 buttons, 4 encoders, 1 lcd 800×100. */
 function plusControls(): any[] {
   const btns = Array.from({ length: 8 }, (_, i) => ({
     type: 'button', index: i, column: i % 4, row: Math.floor(i / 4),
@@ -54,7 +54,7 @@ function plusControls(): any[] {
   return [...btns, lcd, ...encs];
 }
 
-/** Controles reales (lib 7.9) de un + XL: 36 botones 9×4 a 112px, 6 encoders, lcd 1200×100. */
+/** Real controls (lib 7.9) of a + XL: 36 buttons 9×4 at 112px, 6 encoders, lcd 1200×100. */
 function plusXlControls(): any[] {
   const btns = Array.from({ length: 36 }, (_, i) => ({
     type: 'button', index: i, column: i % 9, row: Math.floor(i / 9),
@@ -134,7 +134,7 @@ afterAll(async () => {
   (streamDeckDriver as any).connectedDevice = prevDevice ?? null;
   try {
     await streamDeckDriver.setSessionView(prevView);
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best effort */ }
 });
 
 describe('(a) bug fantasma: encoder down/up ignorado, botón intacto', () => {
@@ -151,17 +151,17 @@ describe('(a) bug fantasma: encoder down/up ignorado, botón intacto', () => {
       const up = fake.handlers.get('up');
       expect(typeof down).toBe('function');
       expect(typeof up).toBe('function');
-      // Encoder pulsado: antes ejecutaba la acción del botón en su índice.
+      // Pressed encoder: it used to run the button action at its index.
       down({ type: 'encoder', index: 0 });
       up({ type: 'encoder', index: 0 });
       down({ type: 'encoder', index: 3 });
       down({ type: 'lcd-segment', index: 0 });
       expect(downs).toEqual([]);
       expect(ups).toEqual([]);
-      // Botón real: camino de siempre.
+      // Real button: the usual path.
       down({ type: 'button', index: 3 });
       up({ type: 'button', index: 3 });
-      // Compat legacy: número pelado (lib antigua) y objeto sin type.
+      // Legacy compat: a bare number (old lib) and a typeless object.
       down(5);
       down({ index: 2 });
       expect(downs).toEqual([3, 5, 2]);
@@ -179,9 +179,9 @@ describe('(a) bug fantasma: encoder down/up ignorado, botón intacto', () => {
     (streamDeckDriver as any).handleKeyDown = async (i: number) => { downs.push(i); };
     try {
       (streamDeckDriver as any).setupEventHandlers();
-      // Item 232: rotación suscrita. Item 233: tira suscrita (short/long/
-      // swipe). La regresión fantasma sigue intacta: ni encoder down/up
-      // ni los eventos lcd llegan jamás a handleKeyDown/Up.
+      // Item 232: subscribed rotation. Item 233: subscribed strip (short/long/
+      // swipe). The ghost regression stays intact: neither encoder down/up
+      // nor lcd events ever reach handleKeyDown/Up.
       expect(fake.handlers.has('rotate')).toBe(true);
       expect(fake.handlers.has('lcdShortPress')).toBe(true);
       expect(fake.handlers.has('lcdLongPress')).toBe(true);
@@ -255,7 +255,7 @@ describe('(d) fallback sin modelInfo', () => {
   it('sin modelInfo ni MODEL: getModelId null y guess por rejilla (4×2 → neo)', async () => {
     injectDeck(makeFakeDeck(plusControls()));
     expect(streamDeckDriver.getModelId()).toBeNull();
-    // Los contadores salen de CONTROLS igualmente.
+    // The counters come from CONTROLS all the same.
     expect(streamDeckDriver.getNumEncoders()).toBe(4);
     expect(streamDeckDriver.getNumLcdSegments()).toBe(1);
     expect(resolveLiveDeckModelId(streamDeckDriver.getModelId(), streamDeckDriver.getGridGeometry())).toBe('neo');
