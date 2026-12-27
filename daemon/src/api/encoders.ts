@@ -10,8 +10,9 @@
  * El `data` es la forma EncoderData de db.ts (validación mínima: objeto
  * JSON). La ejecución de gestos de dial (item 232, Fase 2) va por
  * POST /api/v1/encoders/press, el camino interno que usa el driver HW;
- * el pintado de la tira es Fase 3 (item 233). Los huecos
- * touch/longTouch/swipe del data se persisten pero no se ejecutan.
+ * el pintado de la tira es Fase 3 (item 233), cuyos gestos
+ * touch/longTouch/swipe también entran por este press (con position
+ * y from/to de swipe en el contexto).
  */
 import { jsonResponse, isUniqueConstraintError } from './http-helpers';
 import { broadcastNavSideEffects } from './flows';
@@ -32,7 +33,15 @@ function sendEncoderError(error: unknown, fallback409?: string): Response {
   throw error;
 }
 
-const ENCODER_TRIGGERS = ['cw', 'ccw', 'push'] as const;
+const ENCODER_TRIGGERS = ['cw', 'ccw', 'push', 'touch', 'longTouch', 'swipe'] as const;
+
+/** Posición {x,y} finita desde el body/contexto (null si no vale). */
+function validPosition(v: any): { x: number; y: number } | null {
+  if (!v || typeof v !== 'object') return null;
+  const x = Number(v.x);
+  const y = Number(v.y);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
 const ENCODER_PUSH_TYPES = ['short', 'long', 'double', 'triple'] as const;
 
 export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, services }) => {
@@ -46,7 +55,7 @@ export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, 
     const body: any = await _req.json().catch(() => ({}));
     const triggerRaw = body.trigger ?? body.context?.trigger;
     if (typeof triggerRaw !== 'string' || !(ENCODER_TRIGGERS as readonly string[]).includes(triggerRaw)) {
-      return jsonResponse({ error: `trigger inválido: ${triggerRaw} (cw|ccw|push requerido)` }, 400);
+      return jsonResponse({ error: `trigger inválido: ${triggerRaw} (cw|ccw|push|touch|longTouch|swipe requerido)` }, 400);
     }
     const trigger = triggerRaw as (typeof ENCODER_TRIGGERS)[number];
     let pressType: string | undefined;
@@ -74,6 +83,10 @@ export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, 
       try { profileId = db.getPage(encoder.page_id)?.profile_id ?? undefined; } catch { /* sin perfil */ }
     }
     const ticksRaw = Number(body.context?.ticks);
+    // Tira táctil (item 233): position/from/to saneados (x/y finitos).
+    const stripPosition = validPosition(body.context?.position ?? body.position);
+    const stripFrom = validPosition(body.context?.from ?? body.from);
+    const stripTo = validPosition(body.context?.to ?? body.to);
     const context: any = {
       ...(body.context ?? {}),
       encoderId: encoder.id,
@@ -84,6 +97,9 @@ export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, 
       ...(pressType ? { pressType } : {}),
       ticks: Number.isFinite(ticksRaw) ? ticksRaw : (trigger === 'cw' ? 1 : trigger === 'ccw' ? -1 : 0),
       pressed: body.context?.pressed === true,
+      ...(stripPosition ? { position: stripPosition } : {}),
+      ...(stripFrom ? { from: stripFrom } : {}),
+      ...(stripTo ? { to: stripTo } : {}),
       source: body.context?.source ?? 'api',
       timestamp: Date.now(),
     };

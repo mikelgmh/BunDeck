@@ -172,17 +172,26 @@ describe('(a) bug fantasma: encoder down/up ignorado, botón intacto', () => {
     }
   });
 
-  it('lcd* siguen sin suscribirse en esta fase; rotate sí desde la Fase 2 (item 232)', () => {
+  it('lcd* se suscriben desde la Fase 3 (item 233) sin tocar teclas; rotate desde Fase 2 (item 232)', () => {
     const fake = makeFakeDeck(plusControls(), { modelId: 'plus' });
     injectDeck(fake);
-    (streamDeckDriver as any).setupEventHandlers();
-    // Item 232: la rotación de dial se suscribe (cw/ccw discreto). La
-    // regresión fantasma de arriba sigue intacta: encoder down/up jamás
-    // llega a handleKeyDown/Up (va a su propio PressTracker).
-    expect(fake.handlers.has('rotate')).toBe(true);
-    expect(fake.handlers.has('lcdShortPress')).toBe(false);
-    expect(fake.handlers.has('lcdLongPress')).toBe(false);
-    expect(fake.handlers.has('lcdSwipe')).toBe(false);
+    const downs: number[] = [];
+    (streamDeckDriver as any).handleKeyDown = async (i: number) => { downs.push(i); };
+    try {
+      (streamDeckDriver as any).setupEventHandlers();
+      // Item 232: rotación suscrita. Item 233: tira suscrita (short/long/
+      // swipe). La regresión fantasma sigue intacta: ni encoder down/up
+      // ni los eventos lcd llegan jamás a handleKeyDown/Up.
+      expect(fake.handlers.has('rotate')).toBe(true);
+      expect(fake.handlers.has('lcdShortPress')).toBe(true);
+      expect(fake.handlers.has('lcdLongPress')).toBe(true);
+      expect(fake.handlers.has('lcdSwipe')).toBe(true);
+      fake.handlers.get('lcdShortPress')?.({ type: 'lcd-segment', index: 0 }, { x: 50, y: 50 });
+      fake.handlers.get('lcdSwipe')?.({ type: 'lcd-segment', index: 0 }, { x: 10, y: 50 }, { x: 190, y: 50 });
+      expect(downs).toEqual([]);
+    } finally {
+      delete (streamDeckDriver as any).handleKeyDown;
+    }
   });
 });
 

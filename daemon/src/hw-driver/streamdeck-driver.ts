@@ -6,6 +6,8 @@ import type { PressType } from '../flow/types';
 import { PressTracker, type PressOutcome } from '../flow/press-tracker';
 import { buttonHasTrigger, encoderHasTrigger } from '../flow/migrate';
 import type { Env } from '../variables/expressions';
+import { renderTemplate, templateVarNames } from '../variables/templates';
+import { getVariableStore } from '../variables/store';
 import {
   DEFAULT_KEY_BG,
   DEFAULT_KEY_FG,
@@ -216,6 +218,26 @@ function getSimpleIconsModule(): Promise<any> {
     });
   }
   return simpleIconsModulePromise;
+}
+
+/** Contenido resuelto de UN segmento de tira (item 233) para pintar. */
+export interface StripSegmentContent {
+  title: string;
+  valueText: string;
+  /** 0..1 si format==='percent'/'pct' y el valor es numérico; si no, null. */
+  percent: number | null;
+  sig: string;
+}
+
+/** Geometría de la tira táctil del modelo conectado (item 233). */
+export interface StripGeometry {
+  lcdIndex: number;
+  numEncoders: number;
+  windowWidth: number;
+  windowHeight: number;
+  segmentWidth: number;
+  segmentHeight: number;
+  drawRegions: boolean;
 }
 
 /** slug (minúsculas) → icono simple-icons, construido una sola vez. */
@@ -604,6 +626,11 @@ export class StreamDeckDriver {
       // sesión recuerde una página (el skip-if-same no aplica aquí).
       this.lastPaintedPageId = null;
       this.paintedKeySigs.clear();
+      // Tira táctil (item 233): conexión nueva = pantalla sin pintar.
+      this.paintedStripSigs.clear();
+      this.lastStripPaintAt.clear();
+      this.clearStripPaintTimers();
+      this.ensureStripVarSubscription();
       this.hidFailCount = 0;
       this.hidCooldownUntil = 0;
       this.queuedPageId = null;
@@ -660,6 +687,9 @@ export class StreamDeckDriver {
     }
     this.lastPaintedPageId = null;
     this.paintedKeySigs.clear();
+    this.clearStripPaintTimers();
+    this.paintedStripSigs.clear();
+    this.lastStripPaintAt.clear();
     for (const [, iv] of this.dynamicIntervals.entries()) {
       clearInterval(iv);
     }
@@ -811,6 +841,24 @@ export class StreamDeckDriver {
       const encIndex = this.encoderIndexFromRotateControl(control);
       if (encIndex === null) return;
       void this.handleEncoderRotate(encIndex, amount);
+    });
+
+    // Tira táctil (item 233): la lib 7.9 emite el control lcd-segment
+    // COMPLETO (uno solo por deck) + posición en píxeles de la ventana;
+    // el segmento (= encoder) se resuelve por la x. En modelos sin
+    // tira estos eventos nunca llegan; si llegaran, la resolución por
+    // geometría devuelve null sin coste.
+    this.streamDeck.on('lcdShortPress', (control, position) => {
+      void this.handleStripTouch(control, position, 'touch');
+    });
+    this.streamDeck.on('lcdLongPress', (control, position) => {
+      void this.handleStripTouch(control, position, 'longTouch');
+    });
+    // Swipe: solo se ejecuta si la lib lo entrega limpio con from/to
+    // (verificado en Gen2InputService 7.9: offsets 5/7 y 9/11). Sin
+    // posiciones útiles no se simula desde taps: no-op.
+    this.streamDeck.on('lcdSwipe', (control, from, to) => {
+      void this.handleStripSwipe(control, from, to);
     });
 
     this.streamDeck.on('error', (error) => {
@@ -1141,6 +1189,506 @@ export class StreamDeckDriver {
     }
   }
 
+  // ---- Tira táctil por segmentos (item 233, Fase 3) ----
+  //
+  // Cada encoder posee su segmento de 200×100 de la ventana LCD única
+  // del modelo (+: 800×100/4; +XL: 1200×100/6, verificado en
+  // `DEVICE_MODEL_INFO` 7.9: control `lcd-segment` con `pixelSize` y
+  // `drawRegions:true`). Los eventos lcd* traen ese control completo
+  // + la posición en píxeles de la ventana: el segmento se resuelve
+  // por x (nunca hay un control por segmento en la lib). Modelos sin
+  // tira (Studio sin lcd, Galleon con pantalla 720×384, Neo con
+  // infobar 248×58 y 0 encoders): `getStripGeometry()` devuelve null
+  // y ni se pinta ni se ejecuta nada.
+
+  /** Posición de tira normalizada {x,y} (acepta objeto o [x,y]). */
+  private normalizeStripPosition(p: unknown): { x: number; y: number } | null {
+    if (Array.isArray(p)) {
+      const x = Number(p[0]);
+      const y = Number(p[1]);
+      return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+    }
+    if (!p || typeof p !== 'object') return null;
+    const x = Number((p as any).x);
+    const y = Number((p as any).y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }
+
+  /**
+   * Geometría de la tira del deck conectado, o null si el modelo no
+   * tiene tira utilizable. Manda el control lcd-segment VIVO; el
+   * `controlHint` del evento solo se usa sin lista de controles.
+   */
+  getStripGeometry(controlHint?: any): StripGeometry | null {
+    try {
+      const controls = this.getControlsList();
+      let lcd: any = null;
+      // Manda el control VIVO del modelo conectado; el hint del evento
+      // solo cubre el caso sin lista de controles (mocks parciales).
+      // Así un deck sin tira jamás ejecuta/pinta por un evento ajeno.
+      if (controls && controls.length > 0) {
+        lcd = controls.find((c: any) => c?.type === 'lcd-segment') ?? null;
+      } else if (controlHint && typeof controlHint === 'object' && controlHint.type === 'lcd-segment') {
+        lcd = controlHint;
+      }
+      if (!lcd) return null;
+      let numEnc = this.getNumEncoders();
+      if (!numEnc) {
+        try {
+          const modelId = resolveLiveDeckModelId(this.getModelId(), this.getGridGeometry());
+          numEnc = DECK_MODELS.find((m) => m.id === modelId)?.encoders ?? 0;
+        } catch { numEnc = 0; }
+      }
+      if (!numEnc || numEnc < 1) return null;
+      const pw = Number(lcd.pixelSize?.width);
+      const ph = Number(lcd.pixelSize?.height);
+      // Tira canónica = ventana de 100 px de alto (docs HID + / + XL).
+      // Otra altura = pantalla/infobar de otro modelo (Galleon/Neo):
+      // no es segmento-por-encoder: fuera de alcance, sin coste.
+      if (Number.isFinite(ph) && ph > 0 && ph !== 100) return null;
+      const segmentHeight = Number.isFinite(ph) && ph > 0 ? ph : 100;
+      let segmentWidth = 200;
+      let windowWidth = numEnc * 200;
+      if (Number.isFinite(pw) && pw > 0) {
+        windowWidth = Math.round(pw);
+        segmentWidth = Math.floor(pw / numEnc);
+        if (segmentWidth < 1) return null;
+      }
+      const lcdIndexRaw = Number(lcd.index ?? lcd.id ?? 0);
+      return {
+        lcdIndex: Number.isFinite(lcdIndexRaw) ? lcdIndexRaw : 0,
+        numEncoders: numEnc,
+        windowWidth,
+        windowHeight: segmentHeight,
+        segmentWidth,
+        segmentHeight,
+        drawRegions: lcd.drawRegions !== false,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Encoder de un segmento por la x (píxeles de ventana). Primero y
+   * último segmento inclusive; x fuera de la ventana o no finita =
+   * null (ignorado, log acotado por índice aparente).
+   */
+  resolveStripEncoderIndex(x: number, controlHint?: any): number | null {
+    const geo = this.getStripGeometry(controlHint);
+    if (!geo) return null;
+    if (!Number.isFinite(x) || x < 0 || x >= geo.windowWidth) {
+      const apparent = Number.isFinite(x) && geo.segmentWidth > 0 ? Math.floor(x / geo.segmentWidth) : -1;
+      this.logEncoderOutOfRange(apparent, 'lcd');
+      return null;
+    }
+    const idx = Math.floor(x / geo.segmentWidth);
+    if (idx < 0 || idx >= geo.numEncoders) {
+      this.logEncoderOutOfRange(idx, 'lcd');
+      return null;
+    }
+    return idx;
+  }
+
+  /** Tap corto/largo de tira: ejecuta touch/longTouch del encoder del segmento UNA vez. */
+  private async handleStripTouch(control: any, position: any, trigger: 'touch' | 'longTouch'): Promise<void> {
+    try {
+      if (control && typeof control === 'object' && typeof control.type === 'string' && control.type !== 'lcd-segment') return;
+      const pos = this.normalizeStripPosition(position);
+      if (!pos) return;
+      const encoderIndex = this.resolveStripEncoderIndex(pos.x, control);
+      if (encoderIndex === null) return;
+      try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+      const target = this.resolveEncoderTarget(encoderIndex);
+      if (!target) return;
+      if (!encoderHasTrigger(target.encoder.data, trigger)) return;
+      await this.postEncoderTrigger(target, trigger, { ticks: 0, pressed: false, position: pos });
+    } catch (error) {
+      console.error(`❌ Error handling StreamDeck strip ${trigger}:`, error);
+    }
+  }
+
+  /**
+   * Barrido de tira: ejecuta swipe con from/to SOLO si la lib los
+   * entrega limpios (verificado en Gen2InputService 7.9). Sin
+   * posiciones útiles: no-op (no se simula desde taps).
+   */
+  private async handleStripSwipe(control: any, from: any, to: any): Promise<void> {
+    try {
+      if (control && typeof control === 'object' && typeof control.type === 'string' && control.type !== 'lcd-segment') return;
+      const fromPos = this.normalizeStripPosition(from);
+      const toPos = this.normalizeStripPosition(to);
+      if (!fromPos || !toPos) return;
+      const encoderIndex = this.resolveStripEncoderIndex(fromPos.x, control);
+      if (encoderIndex === null) return;
+      try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+      const target = this.resolveEncoderTarget(encoderIndex);
+      if (!target) return;
+      if (!encoderHasTrigger(target.encoder.data, 'swipe')) return;
+      await this.postEncoderTrigger(target, 'swipe', {
+        ticks: 0, pressed: false, position: fromPos, from: fromPos, to: toPos,
+      });
+    } catch (error) {
+      console.error('❌ Error handling StreamDeck strip swipe:', error);
+    }
+  }
+
+  /**
+   * Contenido de un segmento: título (feedback.titleTemplate >
+   * label > resumen del primer trigger asignado > `Dial N`) y valor
+   * (feedback.valueVar desde las variables globales; mini-barra si
+   * format percent/pct con valor 0..100). Puro: testeable sin canvas.
+   */
+  resolveStripSegmentContent(encoderData: any, encoderIndex: number, env: Env, geo?: StripGeometry): StripSegmentContent {
+    const effEnv: Env = env ?? getDaemonDisplayEnv();
+    const interp = (raw: unknown): string => {
+      const s = String(raw ?? '');
+      if (!s || !s.includes('{{')) return s;
+      try { return renderTemplate(s, (name) => (effEnv as any)[name], effEnv); } catch { return s; }
+    };
+    const data = encoderData && typeof encoderData === 'object' ? encoderData : {};
+    const feedback = data.feedback && typeof data.feedback === 'object' ? data.feedback : {};
+
+    let title = interp(feedback.titleTemplate ?? '').trim();
+    if (!title) title = interp(data.label ?? '').trim();
+    if (!title) {
+      const triggers: any = data.triggers && typeof data.triggers === 'object' ? data.triggers : {};
+      const lists: any[] = [
+        triggers.cw, triggers.ccw, triggers.touch, triggers.longTouch, triggers.swipe,
+        triggers.push?.short, triggers.push?.long, triggers.push?.double, triggers.push?.triple,
+      ];
+      for (const list of lists) {
+        if (!Array.isArray(list)) continue;
+        const first = list.find((a: any) => a && typeof a === 'object' && a.enabled !== false);
+        if (!first) continue;
+        const typeStr = String(first.type ?? '');
+        const head = typeStr.includes('.') ? typeStr.slice(typeStr.indexOf('.') + 1) : typeStr;
+        const word = (head || typeStr).replace(/[-_]+/g, ' ').trim();
+        if (word) { title = word.charAt(0).toUpperCase() + word.slice(1); break; }
+      }
+    }
+    if (!title) title = `Dial ${encoderIndex + 1}`;
+
+    const rawVarName = String(feedback.valueVar ?? '').trim().replace(/^vars\./, '');
+    let rawValue: any = undefined;
+    if (rawVarName) {
+      rawValue = (effEnv as any)[rawVarName] ?? (effEnv as any)?.vars?.[rawVarName];
+    }
+    const format = String(feedback.format ?? '').toLowerCase();
+    const isPercent = format === 'percent' || format === 'pct';
+    let percent: number | null = null;
+    if (isPercent) {
+      const n = Number(rawValue);
+      percent = Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : null;
+    }
+    const valueText =
+      rawValue === undefined || rawValue === null
+        ? ''
+        : typeof rawValue === 'boolean'
+          ? (rawValue ? 'sí' : 'no')
+          : String(rawValue);
+
+    const w = geo?.segmentWidth ?? 200;
+    const h = geo?.segmentHeight ?? 100;
+    const sig = JSON.stringify([title, valueText, percent === null ? null : Math.round(percent * 1000), w, h]);
+    return { title, valueText, percent, sig };
+  }
+
+  /** Env de vars del daemon con nombres de perfil/página (como el pintado de teclas). */
+  private stripEnvForPage(pageId?: string | null): Env {
+    try {
+      if (!pageId) return getDaemonDisplayEnv();
+      const db = new DatabaseService();
+      const pg = db.getPage(pageId);
+      const pf = pg?.profile_id ? db.getProfile(pg.profile_id) : null;
+      return getDaemonDisplayEnv((pf as any)?.name ?? '', pg?.name ?? '');
+    } catch {
+      return getDaemonDisplayEnv();
+    }
+  }
+
+  /**
+   * Dibuja UN segmento (200×100) en un canvas: título arriba, valor
+   * debajo y mini-barra proporcional si hay porcentaje. Devuelve el
+   * canvas (el llamador lo pasa a RGB top-down).
+   */
+  private renderStripSegmentCanvas(canvasLib: any, content: StripSegmentContent, width: number, height: number): any {
+    const canvas = canvasLib.createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#10131a';
+    ctx.fillRect(0, 0, width, height);
+    try {
+      ctx.fillStyle = '#1a1f2b';
+      ctx.fillRect(0, height - 2, width, 2);
+    } catch { /* noop */ }
+    const FONT_FAMILY = `Arial, "DejaVu Sans", "Liberation Sans", sans-serif`;
+    const ellipsis = (text: string, maxW: number): string => {
+      try {
+        if (ctx.measureText(text).width <= maxW) return text;
+        let t = text;
+        while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+        return `${t}…`;
+      } catch { return text; }
+    };
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e8e9eb';
+    const maxW = width - 20;
+    try {
+      ctx.font = `bold ${Math.max(11, Math.round(height * 0.14))}px ${FONT_FAMILY}`;
+      if (content.title) ctx.fillText(ellipsis(content.title, maxW), 10, height * 0.28);
+    } catch { /* noop */ }
+    try {
+      ctx.font = `bold ${Math.max(16, Math.round(height * 0.26))}px ${FONT_FAMILY}`;
+      if (content.valueText) ctx.fillText(ellipsis(content.valueText, maxW), 10, height * 0.58);
+    } catch { /* noop */ }
+    if (content.percent !== null) {
+      try {
+        const bx = 10;
+        const bw = width - 20;
+        const bh = Math.max(4, Math.round(height * 0.06));
+        const by = height - bh - 8;
+        ctx.fillStyle = '#2d3036';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, bw, bh, bh / 2);
+        else ctx.rect(bx, by, bw, bh);
+        ctx.fill();
+        const fw = Math.max(0, Math.min(bw, bw * content.percent));
+        if (fw > 0) {
+          ctx.fillStyle = '#86cba5';
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, fw, bh, Math.min(bh / 2, fw / 2));
+          else ctx.rect(bx, by, fw, bh);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#e8e9eb';
+      } catch { /* noop */ }
+    }
+    return canvas;
+  }
+
+  /** Buffer RGB top-down de UN segmento (lo que fillLcdRegion espera). */
+  async generateStripSegmentImage(content: StripSegmentContent, width = 200, height = 100): Promise<Buffer> {
+    const canvasLib = await getCanvas();
+    if (!canvasLib) throw new Error('canvas no disponible: no se puede renderizar el segmento');
+    const canvas = this.renderStripSegmentCanvas(canvasLib, content, width, height);
+    return this.canvasToRGBBuffer(canvas);
+  }
+
+  /**
+   * Pinta UN segmento con fillLcdRegion (o ventana completa con
+   * fillLcd si la lib/modelo no soporta regiones). Cache por firma:
+   * sin cambios no hay render ni write HID. Devuelve 1 si escribió.
+   * +XL: la librería rota dentro del servicio LCD (verificado en
+   * código 7.9: factory plus-xl `rotate:true` → `transformImageBuffer`
+   * en convertFillLcdBuffer); BunDeck NO pre-rota. Pendiente de
+   * verificación con hardware (coordenadas x/y de salida y de toque).
+   */
+  async paintStripSegment(encoderIndex: number, opts?: { force?: boolean; pageId?: string | null }): Promise<number> {
+    if (!this.streamDeck) return 0;
+    const geo = this.getStripGeometry();
+    if (!geo) return 0;
+    if (!Number.isInteger(encoderIndex) || encoderIndex < 0 || encoderIndex >= geo.numEncoders) return 0;
+    if (this.isScreenOff()) return 0;
+    if (Date.now() < this.hidCooldownUntil) return 0;
+    this.ensureStripVarSubscription();
+    const pageId = opts?.pageId ?? this.getSessionView().pageId;
+    let encoder: any = null;
+    try {
+      if (pageId) encoder = new DatabaseService().getEncoderByIndex(pageId, encoderIndex);
+    } catch { encoder = null; }
+    const env = this.stripEnvForPage(pageId);
+    const content = this.resolveStripSegmentContent(encoder?.data ?? {}, encoderIndex, env, geo);
+    if (!opts?.force && this.paintedStripSigs.get(encoderIndex) === content.sig) {
+      this.skippedSameStrip += 1;
+      return 0;
+    }
+    const deck: any = this.streamDeck as any;
+    try {
+      if (geo.drawRegions && typeof deck.fillLcdRegion === 'function') {
+        const tG0 = Bun.nanoseconds();
+        const buf = await this.generateStripSegmentImage(content, geo.segmentWidth, geo.segmentHeight);
+        this.noteKeyGen((Bun.nanoseconds() - tG0) / 1e6);
+        const tW0 = Bun.nanoseconds();
+        try {
+          await deck.fillLcdRegion(geo.lcdIndex, encoderIndex * geo.segmentWidth, 0, buf, {
+            format: 'rgb', width: geo.segmentWidth, height: geo.segmentHeight,
+          });
+        } catch (e) {
+          this.noteKeyWrite((Bun.nanoseconds() - tW0) / 1e6);
+          this.noteHidFailure(e);
+          return 0;
+        }
+        const ms = (Bun.nanoseconds() - tW0) / 1e6;
+        this.noteKeyWrite(ms);
+        if (ms > StreamDeckDriver.HID_SLOW_WARN_MS) {
+          this.slowHidWrites += 1;
+          console.warn(`⚠️ HID fillLcdRegion lento: segmento ${encoderIndex} ${ms.toFixed(0)}ms (>${StreamDeckDriver.HID_SLOW_WARN_MS}ms, bloquea /health)`);
+        }
+        this.noteHidSuccess();
+      } else if (typeof deck.fillLcd === 'function') {
+        const wrote = await this.paintStripFull(pageId, geo);
+        if (!wrote) return 0;
+        // paintStripFull ya registró la firma de cada segmento.
+        this.lastStripPaintAt.set(encoderIndex, Date.now());
+        return 1;
+      } else {
+        return 0;
+      }
+    } catch {
+      return 0;
+    }
+    this.paintedStripSigs.set(encoderIndex, content.sig);
+    this.lastStripPaintAt.set(encoderIndex, Date.now());
+    return 1;
+  }
+
+  /** Fallback sin regiones: compone la ventana entera y un solo fillLcd. */
+  private async paintStripFull(pageId: string | null, geo: StripGeometry): Promise<boolean> {
+    const deck: any = this.streamDeck as any;
+    const canvasLib = await getCanvas();
+    if (!canvasLib) return false;
+    const db = new DatabaseService();
+    const env = this.stripEnvForPage(pageId);
+    const full = canvasLib.createCanvas(geo.windowWidth, geo.segmentHeight);
+    const ctx = full.getContext('2d');
+    const sigs: Array<{ idx: number; sig: string }> = [];
+    for (let idx = 0; idx < geo.numEncoders; idx++) {
+      let encoder: any = null;
+      try { if (pageId) encoder = db.getEncoderByIndex(pageId, idx); } catch { encoder = null; }
+      const content = this.resolveStripSegmentContent(encoder?.data ?? {}, idx, env, geo);
+      sigs.push({ idx, sig: content.sig });
+      const segCanvas = this.renderStripSegmentCanvas(canvasLib, content, geo.segmentWidth, geo.segmentHeight);
+      try { ctx.drawImage(segCanvas, idx * geo.segmentWidth, 0); } catch { /* noop */ }
+    }
+    const buf = this.canvasToRGBBuffer(full);
+    const tW0 = Bun.nanoseconds();
+    try {
+      await deck.fillLcd(geo.lcdIndex, buf, { format: 'rgb' });
+    } catch (e) {
+      this.noteKeyWrite((Bun.nanoseconds() - tW0) / 1e6);
+      this.noteHidFailure(e);
+      return false;
+    }
+    const ms = (Bun.nanoseconds() - tW0) / 1e6;
+    this.noteKeyWrite(ms);
+    if (ms > StreamDeckDriver.HID_SLOW_WARN_MS) {
+      this.slowHidWrites += 1;
+      console.warn(`⚠️ HID fillLcd lento: ventana ${ms.toFixed(0)}ms (>${StreamDeckDriver.HID_SLOW_WARN_MS}ms, bloquea /health)`);
+    }
+    this.noteHidSuccess();
+    for (const s of sigs) {
+      this.paintedStripSigs.set(s.idx, s.sig);
+      this.lastStripPaintAt.set(s.idx, Date.now());
+    }
+    return true;
+  }
+
+  /** Repinta todos los segmentos (página/conexión): firma decide por segmento. */
+  async paintAllStripSegments(opts?: { force?: boolean; pageId?: string | null }): Promise<number> {
+    const geo = this.getStripGeometry();
+    if (!geo || !this.streamDeck) return 0;
+    let wrote = 0;
+    for (let idx = 0; idx < geo.numEncoders; idx++) {
+      try {
+        wrote += await this.paintStripSegment(idx, opts);
+      } catch { /* best-effort por segmento */ }
+      if (Date.now() < this.hidCooldownUntil) break;
+    }
+    return wrote;
+  }
+
+  /**
+   * Coalescing OBLIGATORIO por segmento: como mucho un repintado cada
+   * `stripCoalesceMs` (~120 ms); peticiones repetidas dentro de la
+   * ventana colapsan en UNA y el contenido se resuelve al disparar
+   * (retiene el último valor). Justificación de coste: la latencia
+   * real de repintado por tick NO es verificable en docs (Anexo PM
+   * A.3/4) y cada write HID es síncrono en el driver; sin coalescer,
+   * un giro rápido saturaría el bus y /health. Medición con hardware
+   * pendiente: si el coste real lo permite, bajar la ventana.
+   */
+  requestStripPaint(encoderIndex: number): void {
+    if (!this.streamDeck) return;
+    if (!this.getStripGeometry()) return;
+    if (this.stripPaintTimers.has(encoderIndex)) return;
+    const now = Date.now();
+    const last = this.lastStripPaintAt.get(encoderIndex) ?? 0;
+    const wait = Math.max(0, last + this.stripCoalesceMs - now);
+    const t = setTimeout(() => {
+      this.stripPaintTimers.delete(encoderIndex);
+      void this.fireStripPaint(encoderIndex);
+    }, wait);
+    try { (t as unknown as { unref?: () => void }).unref?.(); } catch { /* noop */ }
+    this.stripPaintTimers.set(encoderIndex, t);
+  }
+
+  private async fireStripPaint(encoderIndex: number): Promise<void> {
+    if (!this.streamDeck) return;
+    // Cooldown HID: reintentar al salir en vez de perder el repintado.
+    if (Date.now() < this.hidCooldownUntil) {
+      const wait = Math.max(10, this.hidCooldownUntil - Date.now());
+      if (!this.stripPaintTimers.has(encoderIndex)) {
+        const t = setTimeout(() => {
+          this.stripPaintTimers.delete(encoderIndex);
+          void this.fireStripPaint(encoderIndex);
+        }, wait);
+        try { (t as unknown as { unref?: () => void }).unref?.(); } catch { /* noop */ }
+        this.stripPaintTimers.set(encoderIndex, t);
+      }
+      return;
+    }
+    try { await this.paintStripSegment(encoderIndex); } catch { /* best-effort */ }
+  }
+
+  private clearStripPaintTimers(): void {
+    for (const [, t] of this.stripPaintTimers) {
+      try { clearTimeout(t); } catch { /* noop */ }
+    }
+    this.stripPaintTimers.clear();
+  }
+
+  /**
+   * Suscripción única al VariableStore: el cambio de la variable del
+   * feedback (o de una citada en titleTemplate/label) pide repintar
+   * SU segmento (coalescido). Cubre también los flujos de encoder,
+   * que escriben vars por el mismo store. Si el singleton cambia
+   * (tests/reset), se re-suscribe en la siguiente petición.
+   */
+  private ensureStripVarSubscription(): void {
+    try {
+      const store: any = getVariableStore();
+      if (store === this.stripVarStore) return;
+      try { this.stripVarUnsub?.(); } catch { /* noop */ }
+      this.stripVarUnsub = null;
+      this.stripVarStore = store;
+      if (store && typeof store.onChange === 'function') {
+        this.stripVarUnsub = store.onChange((p: any) => this.onStripVarChanged(p));
+      }
+    } catch { /* sin store: el repintado por flujo/página sigue cubriendo */ }
+  }
+
+  private onStripVarChanged(p: any): void {
+    try {
+      if (!this.streamDeck) return;
+      const name = typeof p?.name === 'string' ? p.name : '';
+      if (!name) return;
+      const pageId = this.getSessionView().pageId;
+      if (!pageId) return;
+      const encoders = new DatabaseService().getEncodersByPage(pageId);
+      for (const enc of encoders) {
+        const data: any = enc.data ?? {};
+        const fb = data.feedback && typeof data.feedback === 'object' ? data.feedback : {};
+        const valueVar = String(fb.valueVar ?? '').trim().replace(/^vars\./, '');
+        const refsTitle = templateVarNames(String(fb.titleTemplate ?? '')).includes(name);
+        const refsLabel = templateVarNames(String(data.label ?? '')).includes(name);
+        if (valueVar === name || refsTitle || refsLabel) {
+          this.requestStripPaint(enc.encoder_index);
+        }
+      }
+    } catch { /* best-effort */ }
+  }
+
   /**
    * Resuelve perfil/página de la sesión HW + encoder por índice.
    * Mismos fallbacks de sesión que `resolvePressTarget` (sesión propia →
@@ -1203,8 +1751,15 @@ export class StreamDeckDriver {
    */
   private async postEncoderTrigger(
     target: { encoder: any; page: any; profile: any },
-    trigger: 'cw' | 'ccw' | 'push',
-    extra: { ticks: number; pressed: boolean; pressType?: PressOutcome },
+    trigger: 'cw' | 'ccw' | 'push' | 'touch' | 'longTouch' | 'swipe',
+    extra: {
+      ticks: number;
+      pressed: boolean;
+      pressType?: PressOutcome;
+      position?: { x: number; y: number };
+      from?: { x: number; y: number };
+      to?: { x: number; y: number };
+    },
   ): Promise<void> {
     const { encoder, page, profile } = target;
     const encoderIndex = encoder.encoder_index;
@@ -1228,12 +1783,20 @@ export class StreamDeckDriver {
             pressed: extra.pressed,
             trigger,
             ...(extra.pressType ? { pressType: extra.pressType } : {}),
+            ...(extra.position ? { position: extra.position } : {}),
+            ...(extra.from ? { from: extra.from } : {}),
+            ...(extra.to ? { to: extra.to } : {}),
             source: 'streamdeck',
             deviceId: this.deviceId,
           },
         }),
       });
-      if (response.ok) return;
+      if (response.ok) {
+        // El flujo pudo cambiar la variable del feedback (o el título):
+        // repintado coalescido de SU segmento (firma: sin cambio, sin write).
+        try { this.requestStripPaint(encoderIndex); } catch { /* noop */ }
+        return;
+      }
       const text = await response.text().catch(() => '');
       console.error(`❌ Encoder ${encoderIndex} (${trigger}) press failed: ${response.status} ${text}`);
     } catch (error) {
@@ -1599,6 +2162,8 @@ export class StreamDeckDriver {
       // se quedaría de un solo color. Se fuerza repintado completo.
       try {
         this.paintedKeySigs.clear();
+        this.paintedStripSigs.clear();
+        this.lastStripPaintAt.clear();
         this.lastPaintedPageId = null;
         if (restorePageId) {
           await this.updateFromPage(restorePageId, { force: true });
@@ -2366,6 +2931,19 @@ export class StreamDeckDriver {
   private paintedKeySigs = new Map<number, string>();
   /** Imágenes renderizadas por firma (size|sig → RGB top-down). */
   private keyImageCache = new Map<string, Buffer>();
+  /**
+   * Tira táctil (item 233): firmas pintadas por segmento (sin cambio =
+   * sin write HID), último pintado por segmento (coalescing ~120 ms)
+   * y timers pendientes por segmento. Contadores de coste REUSAN los
+   * de teclas (keyGen/keyWrite/slowHidWrites), sin telemetría nueva.
+   */
+  private paintedStripSigs = new Map<number, string>();
+  private lastStripPaintAt = new Map<number, number>();
+  private stripPaintTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  stripCoalesceMs = 120;
+  private skippedSameStrip = 0;
+  private stripVarStore: any = null;
+  private stripVarUnsub: (() => void) | null = null;
   private repaintStarts: number[] = [];
   private totalRepaints = 0;
   private skippedSamePage = 0;
@@ -2437,6 +3015,10 @@ export class StreamDeckDriver {
     this.lastPaintedPageId = null;
     this.paintedKeySigs.clear();
     this.keyImageCache.clear();
+    this.clearStripPaintTimers();
+    this.paintedStripSigs.clear();
+    this.lastStripPaintAt.clear();
+    this.skippedSameStrip = 0;
     this.repaintStarts = [];
     this.totalRepaints = 0;
     this.skippedSamePage = 0;
@@ -2909,6 +3491,10 @@ export class StreamDeckDriver {
       // Misma página → solo se escriben las teclas cuya firma cambió.
       if (pageId !== this.lastPaintedPageId) {
         this.paintedKeySigs.clear();
+        // Tira: cambio de página = repintar TODOS los segmentos.
+        this.paintedStripSigs.clear();
+        this.lastStripPaintAt.clear();
+        this.clearStripPaintTimers();
       }
       console.log(`📄 Updating StreamDeck from page: ${pageId}`);
 
@@ -2952,6 +3538,14 @@ export class StreamDeckDriver {
 
       console.log('🎛️ Updating buttons with full data');
       await this.updateButtonsWithData(buttonsByPosition);
+      // Tira táctil (item 233): repintado por segmento de la página
+      // vigente (firma por segmento; en cambio de página, todos).
+      // Best-effort y separado: un fallo aquí nunca tumba las teclas.
+      try {
+        await this.paintAllStripSegments({ pageId });
+      } catch (stripErr) {
+        console.warn('⚠️ Repintado de tira omitido:', stripErr instanceof Error ? stripErr.message : stripErr);
+      }
       // Solo cuenta como "pintada" si ningún write rearmó el cooldown
       // durante el repintado: si el device falló a medias, el próximo
       // trigger (hello/edición) debe reintentar, no darse por pintado.

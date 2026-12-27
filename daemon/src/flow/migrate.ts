@@ -253,13 +253,17 @@ export function buttonHasTrigger(data: any, pressType: PressType): boolean {
  *   produce el inspector web) → se convierten con `legacyActionToNode`.
  * Las filas con `enabled === false` no cuentan (misma regla que
  * `buttonDataToNodes`). `touch`/`longTouch`/`swipe` quedan reservados
- * para la tira táctil (item 233): aquí no se ejecutan.
+ * para la tira táctil (item 233): desde esa fase ejecutan como
+ * listas planas (`touch` tap corto, `longTouch` pulsación larga,
+ * `swipe` barrido con from/to).
  * ------------------------------------------------------------------ */
 
 export type EncoderRotateTrigger = 'cw' | 'ccw';
+export type EncoderStripTrigger = 'touch' | 'longTouch' | 'swipe';
 export type EncoderPushPressType = Extract<PressType, 'short' | 'long' | 'double' | 'triple'>;
 export type EncoderTriggerKey =
   | EncoderRotateTrigger
+  | EncoderStripTrigger
   | { push: EncoderPushPressType };
 
 function encoderListToNodes(raw: unknown): FlowNode[] {

@@ -876,8 +876,10 @@ export class ActionRunner {
 
   /**
    * Ejecuta el flujo de UN gesto de dial/encoder (item 232): rotación
-   * discreta `cw`/`ccw` por report (con `ticks` en el contexto) o
-   * pulsación `push` resuelta por pressType. Generaliza el camino de
+   * discreta `cw`/`ccw` por report (con `ticks` en el contexto),
+   * pulsación `push` resuelta por pressType, o gesto de tira táctil
+   * `touch`/`longTouch`/`swipe` (item 233; con `position` y, en swipe,
+   * `from`/`to` en el contexto). Generaliza el camino de
    * `executeButtonFlow` sin tocarlo: mismos nodos vía
    * `encoderDataToNodes`, mismo `runFlowNodes`, contexto continuo
    * (`encoderIndex`, `ticks`, `pressed`) expuesto a expresiones.
@@ -897,7 +899,13 @@ export class ActionRunner {
     const triggerRaw = String((ctx as any)?.trigger ?? '');
     const isPush = triggerRaw === 'push';
     const pressType = isPush ? (this.normalizePressType((ctx as any)?.pressType) ?? 'short') : undefined;
-    const triggerKey: any = isPush ? { push: pressType } : (triggerRaw === 'ccw' ? 'ccw' : 'cw');
+    // Tira táctil (item 233): listas planas como cw/ccw; el contexto ya
+    // trae position/from/to vía spread de `ctx` (ver fullCtx).
+    const stripTrigger =
+      triggerRaw === 'touch' || triggerRaw === 'longTouch' || triggerRaw === 'swipe' ? triggerRaw : null;
+    const triggerKey: any = isPush
+      ? { push: pressType }
+      : (stripTrigger ?? (triggerRaw === 'ccw' ? 'ccw' : 'cw'));
     const { nodes, hasContent } = encoderDataToNodes(data, triggerKey);
     if (!hasContent || nodes.length === 0) {
       return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
