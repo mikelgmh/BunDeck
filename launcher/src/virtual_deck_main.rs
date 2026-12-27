@@ -137,6 +137,57 @@ fn with_radius<T: Styled>(mut el: T, radius_px: f32) -> T {
     el
 }
 
+/// One wheel-texture pixel (pure): ridge colour by the repeating
+/// 9px pattern shifted by `offset_px`, darkened toward both edges
+/// (the example's horizontal shading gradient, baked in because a
+/// GPUI gradient cannot ride over the ridge bars).
+pub fn wheel_texture_pixel(x: u32, width: u32, offset_px: i32) -> (u8, u8, u8) {
+    let period = WHEEL_RIDGE_PERIOD_PX as i32;
+    let mut p = (x as i32 + offset_px) % period;
+    if p < 0 {
+        p += period;
+    }
+    let w0 = WHEEL_RIDGE_WIDTHS[0] as i32;
+    let w1 = WHEEL_RIDGE_WIDTHS[1] as i32;
+    let base = if p < w0 {
+        WHEEL_RIDGE_COLORS[0]
+    } else if p < w0 + w1 {
+        WHEEL_RIDGE_COLORS[1]
+    } else {
+        WHEEL_RIDGE_COLORS[2]
+    };
+    let w = width.max(1) as f32;
+    let edge_dist = (x as f32).min((width.saturating_sub(1)) as f32);
+    let ramp = (edge_dist / (w * 0.28)).clamp(0.0, 1.0);
+    let factor = 0.2 + 0.8 * ramp;
+    let chan = |v: u32| -> u8 { ((v as f32 * factor).round().clamp(0.0, 255.0)) as u8 };
+    (
+        chan((base >> 16) & 0xff),
+        chan((base >> 8) & 0xff),
+        chan(base & 0xff),
+    )
+}
+
+/// Builds the wheel ridge texture image for a dial (offset baked
+/// in; cached by the entity per quantized offset/size).
+pub fn build_wheel_texture(
+    width: u32,
+    height: u32,
+    offset_px: i32,
+) -> Option<std::sync::Arc<RenderImage>> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for _y in 0..height {
+        for x in 0..width {
+            let (r, g, b) = wheel_texture_pixel(x, width, offset_px);
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    make_render_image(width, height, rgba)
+}
+
 /// Ridge-row offset (0..period) for an accumulated turn in px:
 /// the texture shifts left as the wheel turns (pure).
 pub fn ridge_offset_px(turn_px: f32) -> f32 {
@@ -1243,17 +1294,30 @@ fn decode_one_segment(item: &serde_json::Value) -> Option<StripSegmentMsg> {
 // ---------------------------------------------------------------------------
 // Plus gesture conversions (pure, injected events; item 240).
 //
-// Wheel -> ticks convention (PRODUCT decision, owner-adjustable): only the
-// vertical component counts; positive = wheel forward/up = clockwise (+).
-// 1 line = 1 tick (on Windows GPUI delivers lines = notches x the system
-// lines-per-notch, default 3, so one notch is ~3 ticks at default).
-// Precision devices (Pixels, e.g. touchpads) accumulate at
-// PX_PER_TICK px per tick; the fractional remainder carries over between
-// events so nothing executes per sub-tick pixel.
+// Wheel -> ticks conversion mirrors the web dial wheel
+// (`VirtualDeckDevPane.onDialWheel`, item 247): 100 deltaY units
+// accumulate per tick, so one typical notch = one tick in both
+// surfaces. Only the vertical component counts; positive =
+// wheel forward/up = clockwise (+). GPUI delivers Lines (Windows:
+// notches x the system lines-per-notch, default 3) or Pixels
+// (precision devices); both normalize to the same 100-units-per-
+// tick accumulator with fractional carry (smooth trackpads move
+// the texture continuously and emit a tick per 100 units).
 // ---------------------------------------------------------------------------
 
-/// Logical pixels of precision scroll that complete one tick.
+/// Logical pixels of precision scroll that complete one tick
+/// (mirrors the web's 100 deltaY units per tick).
 pub const PX_PER_TICK: f32 = 100.0;
+/// Lines that complete one tick: Windows delivers one notch as the
+/// system lines-per-notch (default 3), matching the web's
+/// 100-units-per-notch browser delta.
+pub const LINES_PER_TICK: f32 = 3.0;
+/// Wheel texture travel per GPUI line (3 lines/notch x 2px = 6px
+/// per notch, the example's per-event shift).
+pub const TURN_PER_LINE_PX: f32 = 2.0;
+/// Wheel texture travel per precision pixel (100px/tick x 0.06 =
+/// 6px per tick-equivalent, continuous for smooth trackpads).
+pub const TURN_PER_PIXEL_PX: f32 = 0.06;
 
 /// Per-dial wheel accumulator (fractional tick carry across events).
 #[derive(Clone, Copy, Debug, Default)]
@@ -1276,9 +1340,10 @@ impl WheelTicks {
         whole as i32
     }
 
-    /// Lines delta (vertical): 1 line = 1 tick.
+    /// Lines delta (vertical): LINES_PER_TICK lines = 1 tick (one
+    /// physical notch = one tick, as in the web simulator).
     pub fn add_lines(&mut self, y: f32) -> i32 {
-        self.add_tick_units(y)
+        self.add_tick_units(y / LINES_PER_TICK)
     }
 
     /// Pixels delta (vertical): PX_PER_TICK px = 1 tick, remainder carries.
@@ -1299,6 +1364,27 @@ pub const DEGREES_PER_TICK: f64 = 30.0;
 /// accumulated degrees = clockwise = cw (+ ticks).
 pub fn dial_angle_deg(center: (f32, f32), pos: (f32, f32)) -> f64 {
     (pos.1 as f64 - center.1 as f64).atan2(pos.0 as f64 - center.0 as f64).to_degrees()
+}
+
+/// Shortest signed delta from `from_deg` to `to_deg` in (-180, 180]
+/// (pure; continuous drag tracking across the ±180 seam).
+pub fn angle_delta_deg(from_deg: f64, to_deg: f64) -> f64 {
+    let mut d = to_deg - from_deg;
+    while d > 180.0 {
+        d -= 360.0;
+    }
+    while d <= -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+/// Texture travel for a continuous drag rotation (pure): the wheel
+/// texture follows the pointer angle continuously (6px per 30°
+/// sector, the same rate at which ticks are emitted), instead of
+/// jumping only when a sector completes.
+pub fn turn_delta_for_angle(deg: f64) -> f32 {
+    (deg * (WHEEL_TURN_PER_TICK_PX as f64 / DEGREES_PER_TICK)) as f32
 }
 
 /// Per-dial circular-drag accumulator (~30 accumulated degrees = 1 tick).
@@ -1940,9 +2026,15 @@ struct VirtualDeck {
     strip_images: HashMap<u32, std::sync::Arc<RenderImage>>,
     dial_wheels: [WheelTicks; PLUS_NUM_ENCODERS as usize],
     /// Accumulated wheel texture travel per dial (px, item 245):
-    /// every rotation tick shifts the ridge texture so turning is
-    /// visible, like the example's `backgroundPosition` animation.
+    /// wheel deltas and continuous drag angle shift the ridge
+    /// texture so turning is visible, like the example's
+    /// `backgroundPosition` animation (item 247: continuous, not
+    /// per-tick jumps).
     dial_turn: [f32; PLUS_NUM_ENCODERS as usize],
+    /// Last drag pointer angle (deg) for continuous texture travel.
+    dial_drag_last_angle: Option<f64>,
+    /// Cached wheel textures per dial: (quantized offset, w, h, image).
+    dial_wheel_tex: [Option<(i32, u32, u32, std::sync::Arc<RenderImage>)>; PLUS_NUM_ENCODERS as usize],
     dial_drag: Option<(u32, DialDragTracker)>,
     dial_center_down: Option<u32>,
     strip_tracker: StripGestureTracker,
@@ -2001,6 +2093,8 @@ impl VirtualDeck {
             strip_images: HashMap::new(),
             dial_wheels: std::array::from_fn(|_| WheelTicks::new()),
             dial_turn: [0.0; PLUS_NUM_ENCODERS as usize],
+            dial_drag_last_angle: None,
+            dial_wheel_tex: std::array::from_fn(|_| None),
             dial_drag: None,
             dial_center_down: None,
             strip_tracker: StripGestureTracker::new(STRIP_LONG_MS, PLUS_NUM_ENCODERS),
@@ -2181,6 +2275,7 @@ impl VirtualDeck {
                     self.pressed_key = None;
                     self.dial_center_down = None;
                     self.dial_drag = None;
+        self.dial_drag_last_angle = None;
                     self.strip_tracker.cancel();
                 }
                 WsEvent::Message(v) => self.apply_ws_message(&v),
@@ -2319,6 +2414,7 @@ impl VirtualDeck {
         self.strip_images.clear();
         self.strip_tracker.cancel();
         self.dial_drag = None;
+        self.dial_drag_last_angle = None;
         self.dial_center_down = None;
         for idx in 0..PLUS_NUM_ENCODERS {
             self.tracker.forget(DIAL_TRACKER_BASE + idx);
@@ -2411,9 +2507,10 @@ impl VirtualDeck {
         if ticks == 0 {
             return;
         }
-        if let Some(turn) = self.dial_turn.get_mut(encoder_index as usize) {
-            *turn += WHEEL_TURN_PER_TICK_PX * ticks as f32;
-        }
+        // Texture travel is continuous (raw wheel delta / drag
+        // angle, item 247) and deliberately not driven from here:
+        // per-tick jumps of a whole period fraction read as "barely
+        // moves" (6px on a 9px period, invisible at 3 ticks).
         let trigger = if ticks > 0 { "cw" } else { "ccw" };
         let pressed = self.dial_center_down == Some(encoder_index);
         self.execute_encoder(encoder_index, trigger, ticks, pressed, None, None, None, None);
@@ -2434,14 +2531,24 @@ impl VirtualDeck {
     }
 
     fn on_dial_wheel(&mut self, encoder_index: u32, ev: &ScrollEvent) {
-        if !self.connected {
-            return;
+        // Texture follows the raw delta continuously (smooth
+        // trackpads move it sub-tick); executions go through the
+        // shared 100-units-per-tick accumulator (offline the ticks
+        // are discarded by `execute_encoder`, as before).
+        let turn_delta = match ev.delta {
+            ScrollDelta::Lines(p) => p.y * TURN_PER_LINE_PX,
+            ScrollDelta::Pixels(p) => p.y.as_f32() * TURN_PER_PIXEL_PX,
+        };
+        if let Some(turn) = self.dial_turn.get_mut(encoder_index as usize) {
+            *turn += turn_delta;
         }
         let ticks = match ev.delta {
             ScrollDelta::Lines(p) => self.dial_wheels[encoder_index as usize].add_lines(p.y),
             ScrollDelta::Pixels(p) => self.dial_wheels[encoder_index as usize].add_pixels(p.y.as_f32()),
         };
-        self.execute_dial_ticks(encoder_index, ticks);
+        if self.connected {
+            self.execute_dial_ticks(encoder_index, ticks);
+        }
     }
 
     fn on_dial_mouse_down(&mut self, x: f32, y: f32) {
@@ -2457,8 +2564,10 @@ impl VirtualDeck {
             }
             Some(DialZone::Ring(idx)) => {
                 let center = plus_dial_center(idx);
+                let angle = dial_angle_deg(center, (x, y));
                 let mut t = DialDragTracker::new();
-                t.begin(dial_angle_deg(center, (x, y)));
+                t.begin(angle);
+                self.dial_drag_last_angle = Some(angle);
                 self.dial_drag = Some((idx, t));
             }
             None => {}
@@ -2483,7 +2592,17 @@ impl VirtualDeck {
         let mut pending: Option<(u32, i32)> = None;
         if let Some((idx, tracker)) = self.dial_drag.as_mut() {
             let center = plus_dial_center(*idx);
-            let ticks = tracker.move_to(dial_angle_deg(center, (x, y)));
+            let angle = dial_angle_deg(center, (x, y));
+            // Texture follows the angle continuously (item 247);
+            // duplicate delivery of the same move yields delta 0.
+            if let Some(prev) = self.dial_drag_last_angle {
+                let delta = turn_delta_for_angle(angle_delta_deg(prev, angle));
+                if let Some(turn) = self.dial_turn.get_mut(*idx as usize) {
+                    *turn += delta;
+                }
+            }
+            self.dial_drag_last_angle = Some(angle);
+            let ticks = tracker.move_to(angle);
             if ticks != 0 {
                 pending = Some((*idx, ticks));
             }
@@ -2505,6 +2624,7 @@ impl VirtualDeck {
         }
         if let Some((_, mut tracker)) = self.dial_drag.take() {
             tracker.end();
+            self.dial_drag_last_angle = None;
         }
         if self.strip_tracker.is_active() {
             let pos = strip_model_pos_clamped(x, y);
@@ -2869,11 +2989,18 @@ impl Render for VirtualDeck {
                             },
                         ])
                         .child(
-                            img(ImageSource::Render(image))
-                                .w(px(key_px))
-                                .h(px(key_px))
-                                .flex_none()
-                                .opacity(if flashed { 0.55 } else { 1.0 }),
+                            // Radius on the image itself (item 247):
+                            // GPUI overflow masks are rectangular, so
+                            // the container radius alone left the
+                            // buffer's square corners visible.
+                            with_radius(
+                                img(ImageSource::Render(image))
+                                    .w(px(key_px))
+                                    .h(px(key_px))
+                                    .flex_none(),
+                                16.0 * s,
+                            )
+                            .opacity(if flashed { 0.55 } else { 1.0 }),
                         ),
                     // No assigned key: the plate's `.bd-empty` (transparent
                     // face, dashed 14%-white border at 1.5 px), not an
@@ -2931,11 +3058,16 @@ impl Render for VirtualDeck {
                     .flex_none()
                     .overflow_hidden();
                 seg = match self.strip_images.get(&i) {
+                    // Radius on the image itself (item 247, same
+                    // rectangular-mask reason as the keys).
                     Some(image) => seg.child(
-                        img(ImageSource::Render(image.clone()))
-                            .w(px(PLUS_SEG_W_PX * s))
-                            .h(px(PLUS_SEG_H_PX * s))
-                            .flex_none(),
+                        with_radius(
+                            img(ImageSource::Render(image.clone()))
+                                .w(px(PLUS_SEG_W_PX * s))
+                                .h(px(PLUS_SEG_H_PX * s))
+                                .flex_none(),
+                            6.0 * s,
+                        ),
                     ),
                     // Standby segment: the strip composition's own
                     // background (`#10131a`, `strip-image.ts`).
@@ -2990,59 +3122,41 @@ impl Render for VirtualDeck {
                 let wheel_w = key_px - 10.0 * s;
                 let wheel_h = (DIAL_CARD_H_PX - 10.0) * s;
                 let turn = self.dial_turn.get(idx as usize).copied().unwrap_or(0.0);
-                let mut ridges = div()
-                    .flex()
-                    .flex_row()
-                    .relative()
-                    .left(px(-ridge_offset_px(turn) * s));
-                let mut covered = 0.0f32;
-                while covered < wheel_w + WHEEL_RIDGE_PERIOD_PX * s {
-                    for (w, c) in WHEEL_RIDGE_WIDTHS.iter().zip(WHEEL_RIDGE_COLORS.iter()) {
-                        ridges = ridges.child(
-                            div()
-                                .w(px(w * s))
-                                .h(px(wheel_h))
-                                .flex_none()
-                                .bg(rgb(*c)),
-                        );
-                        covered += w * s;
-                    }
+                // Ridge texture as a single image (item 247): bars
+                // as child divs escaped the wheel radius (rectangular
+                // overflow masks); an img carries its own corner
+                // radius. Cached per quantized offset/size.
+                let tex_w = (wheel_w.round() as u32).max(1);
+                let tex_h = (wheel_h.round() as u32).max(1);
+                let tex_off = (ridge_offset_px(turn).round() as i32).rem_euclid(9);
+                let slot = &mut self.dial_wheel_tex[idx as usize];
+                let fresh = slot
+                    .as_ref()
+                    .map(|(o, w, h, _)| *o == tex_off && *w == tex_w && *h == tex_h)
+                    .unwrap_or(false);
+                if !fresh {
+                    *slot = build_wheel_texture(tex_w, tex_h, tex_off).map(|img| (tex_off, tex_w, tex_h, img));
                 }
-                let edge_shade = |angle: f32| {
-                    linear_gradient(
-                        angle,
-                        linear_color_stop(rgba(0x000000cc), 0.0),
-                        linear_color_stop(rgba(0x00000000), 0.5),
+                let wheel = match slot.as_ref() {
+                    // Wheel radius: example `5px/50%` (elliptical
+                    // ends; GPUI corners are circular — 5px uniform
+                    // on the image itself, item 247).
+                    Some((_, _, _, image)) => with_radius(
+                        img(ImageSource::Render(image.clone()))
+                            .w(px(wheel_w))
+                            .h(px(wheel_h))
+                            .flex_none(),
+                        5.0 * s,
                     )
-                };
-                // Wheel radius: example `5px/50%` (elliptical ends;
-                // GPUI corners are circular — 5 px uniform is the
-                // closest token; the shading gradient masks the rest).
-                let wheel = with_radius(div(), 5.0 * s)
-                    .relative()
-                    .w(px(wheel_w))
-                    .h(px(wheel_h))
-                    .overflow_hidden()
                     .opacity(if pressed { 0.55 } else { 1.0 })
-                    .child(ridges)
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(0.0))
-                            .left(px(0.0))
-                            .right(px(0.0))
-                            .bottom(px(0.0))
-                            .bg(edge_shade(90.0)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(0.0))
-                            .left(px(0.0))
-                            .right(px(0.0))
-                            .bottom(px(0.0))
-                            .bg(edge_shade(270.0)),
-                    );
+                    .into_any_element(),
+                    None => div()
+                        .w(px(wheel_w))
+                        .h(px(wheel_h))
+                        .flex_none()
+                        .bg(rgb(DIAL_CARD_BG))
+                        .into_any_element(),
+                };
                 // Dial card radius: example token 10 px (exact via
                 // `with_radius`; GPUI named steps only offer 8/12).
                 let cell = with_radius(div(), 10.0 * s)
@@ -3663,14 +3777,21 @@ mod tests {
     // ---- Item 240: Plus gestures (wheel/drag/step/strip), protocol ----
 
     #[test]
-    fn wheel_lines_one_per_tick_with_fractional_carry() {
+    fn wheel_lines_mirror_the_web_notch_with_fractional_carry() {
+        // Web simulator: 100 deltaY units = 1 tick; a browser notch
+        // is ~100 units. GPUI Lines: one Windows notch = 3 lines,
+        // so 3 lines must also be exactly 1 tick here (item 247).
         let mut w = WheelTicks::new();
-        assert_eq!(w.add_lines(3.0), 3, "one Windows notch (3 lines at default) = 3 ticks, one call");
-        assert_eq!(w.add_lines(0.6), 0);
-        assert_eq!(w.add_lines(0.6), 1, "fractional lines accumulate across events");
-        assert_eq!(w.add_lines(-1.0), 0, "carry 0.2 - 1.0 does not complete a tick");
-        assert_eq!(w.add_lines(-0.5), -1);
+        assert_eq!(w.add_lines(3.0), 1, "one Windows notch (3 lines) = 1 tick, like the web");
+        assert_eq!(w.add_lines(1.0), 0);
+        assert_eq!(w.add_lines(1.0), 0);
+        assert_eq!(w.add_lines(1.0), 1, "three single-line events complete the same tick");
+        assert_eq!(w.add_lines(-1.5), 0, "carry 0 - 0.5 ticks does not complete");
+        assert_eq!(w.add_lines(-1.5), -1);
         assert_eq!(w.add_lines(f32::NAN), 0);
+        // Texture travel mirrors the same deltas continuously.
+        assert_eq!(TURN_PER_LINE_PX * 3.0, 6.0, "one notch shifts the texture 6px (example)");
+        assert_eq!(TURN_PER_PIXEL_PX * PX_PER_TICK, 6.0, "100 precision px shift the same 6px");
     }
 
     #[test]
@@ -3682,8 +3803,8 @@ mod tests {
         assert_eq!(w.add_pixels(0.0), 0);
         // Lines and pixels share the same carry.
         let mut m = WheelTicks::new();
-        assert_eq!(m.add_lines(0.5), 0);
-        assert_eq!(m.add_pixels(50.0), 1, "0.5 lines + 50 px = 1 tick");
+        assert_eq!(m.add_lines(1.5), 0, "1.5 lines = half a tick");
+        assert_eq!(m.add_pixels(50.0), 1, "half tick in lines + 50 px = 1 tick");
     }
 
     #[test]
@@ -3705,6 +3826,37 @@ mod tests {
         // Screen-space angle: clockwise (downward on the right) is positive.
         assert!((dial_angle_deg((100.0, 100.0), (150.0, 100.0))).abs() < 0.01);
         assert!((dial_angle_deg((100.0, 100.0), (100.0, 150.0)) - 90.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn continuous_drag_angle_and_texture_pixels() {
+        // Shortest-path deltas across the seam.
+        assert_eq!(angle_delta_deg(170.0, -170.0), 20.0);
+        assert_eq!(angle_delta_deg(-170.0, 170.0), -20.0);
+        assert_eq!(angle_delta_deg(10.0, 10.0), 0.0);
+        assert_eq!(angle_delta_deg(0.0, 180.0), 180.0);
+        // Continuous texture travel: 30 degrees (one tick sector)
+        // = 6px, and sub-sector motion already moves the texture.
+        assert_eq!(turn_delta_for_angle(30.0), 6.0);
+        assert_eq!(turn_delta_for_angle(15.0), 3.0, "half a sector already shifts 3px (no puntito)");
+        assert_eq!(turn_delta_for_angle(-30.0), -6.0);
+        // A simulated 45-degree drag in small steps accumulates the
+        // same travel as one jump (continuous sum is path-exact).
+        let steps = [0.0, 5.0, 12.0, 20.0, 31.0, 45.0];
+        let mut total = 0.0f32;
+        for w in steps.windows(2) {
+            total += turn_delta_for_angle(angle_delta_deg(w[0], w[1]));
+        }
+        assert_eq!(total, 9.0);
+        // Texture pixels: ridge pattern by offset, edge darkening.
+        let (r, g, b) = wheel_texture_pixel(55, 110, 0);
+        assert_eq!((r, g, b), (0x4a, 0x4a, 0x58), "centre of a light ridge at full factor");
+        let (er, _, _) = wheel_texture_pixel(0, 110, 0);
+        assert!(er < 0x4a, "edge pixel darkened by the shading ramp: {er}");
+        assert_eq!(wheel_texture_pixel(10, 110, 9), wheel_texture_pixel(10, 110, 0), "offset wraps by period");
+        assert_ne!(wheel_texture_pixel(10, 110, 3), wheel_texture_pixel(10, 110, 0), "offset shifts the pattern");
+        assert!(build_wheel_texture(110, 32, 0).is_some());
+        assert!(build_wheel_texture(0, 32, 0).is_none());
     }
 
     #[test]
