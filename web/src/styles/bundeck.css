@@ -250,7 +250,10 @@
 .bundeck .bd-strip-preview-value { font-size: 16px; font-weight: 700; color: #e8e9eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bundeck .bd-strip-preview-bar { display: block; height: 6px; border-radius: 3px; background: #2d3036; overflow: hidden; margin-top: auto; }
 .bundeck .bd-strip-preview-bar > i { display: block; height: 100%; background: #86cba5; }
-.bundeck .bd-dials-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 12px; }
+/* Column count comes from the model (--bd-enc set by StageBoard):
+   auto-fit in this shrink-to-fit container collapsed the tracks
+   to 10px and stacked the 76px cards on top of each other. */
+.bundeck .bd-dials-row { display: grid; grid-template-columns: repeat(var(--bd-enc, 1), minmax(0, 1fr)); gap: 12px; }
 /* Dial card + knurled wheel per the owner's example
    (deck-con-dials.html): dark well, wheel texture, ew-resize.
    Card width = key size so the shrink-to-fit dials container

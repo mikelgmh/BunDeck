@@ -228,7 +228,7 @@
             <span v-if="encoderLabel(i - 1)" class="bd-strip-label">{{ encoderLabel(i - 1) }}</span>
           </button>
         </div>
-        <div class="bd-dials-row">
+        <div class="bd-dials-row" :style="{ '--bd-enc': encoderCount }">
           <button
             v-for="i in encoderCount"
             :key="`dial-${i - 1}`"
