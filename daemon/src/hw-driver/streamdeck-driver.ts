@@ -46,34 +46,34 @@ import {
   type HidStatus,
 } from './hid-support';
 
-// Carga perezosa de las libs nativas (node-hid): si faltan o fallan,
-// el driver queda "sin hardware" en vez de tumbar el daemon/API.
+// Lazy loading of the native libs (node-hid): if they are missing or fail,
+// the driver ends up "sin hardware" instead of taking the daemon/API down.
 //
-// Orden de carga (ver hid-support.ts): primero el import empaquetado
-// (dev: node_modules en su ruta original); si lanza, fallback a la
-// carpeta `hid/` shipped junto al exe, por ruta absoluta (el binario
-// `--compile` no incrusta `.node` y no resuelve bare specifiers).
+// Loading order (see hid-support.ts): first the bundled import
+// (dev: node_modules at its original path); if it throws, fall back to the
+// `hid/` folder shipped next to the exe, by absolute path (the `--compile`
+// binary does not embed `.node` files and does not resolve bare specifiers).
 let elgatoMod: any = null;
 let elgatoFailed = false;
-/** Cuándo se marcó el fallo (para reintentar load real tras un cooldown). */
+/** When the failure was flagged (to retry a real load after a cooldown). */
 let elgatoFailedAt = 0;
 /**
- * Cooldown del cache de "sin binding": evita re-importar en cada poll de
- * status, pero NO es permanente (el USB puede no estar listo en autostart).
- * `connect()` / `tryReconnectIfNeeded()` lo puentean vía resetElgatoCache().
+ * Cooldown for the "no binding" cache: avoids re-importing on every status
+ * poll, but it is NOT permanent (the USB may not be ready at autostart).
+ * `connect()` / `tryReconnectIfNeeded()` bridge it via resetElgatoCache().
  */
 const ELGATO_FAILED_RETRY_MS = 30_000;
-/** Reintenta el load real del binding en el próximo getElgato/list/connect. */
+/** Retries the real binding load on the next getElgato/list/connect. */
 export function resetElgatoCache(): void {
   elgatoMod = null;
   elgatoFailed = false;
   elgatoFailedAt = 0;
 }
-/** Solo tests/diagnóstico: estado del caché del módulo Elgato. */
+/** Tests/diagnostics only: Elgato module cache state. */
 export function __getElgatoCacheStateForTests(): { hasMod: boolean; failed: boolean } {
   return { hasMod: !!elgatoMod, failed: elgatoFailed };
 }
-/** Re-export del estado HID para la API (`/health`, status). Sin SQL. */
+/** Re-export of the HID state for the API (`/health`, status). No SQL. */
 export function getHidSupportStatus(): HidStatus {
   return getHidStatus();
 }
@@ -85,9 +85,9 @@ async function loadExternalElgato(): Promise<any> {
       `hid/ no encontrado (buscado en: ${candidates.join(', ') || '(sin candidatos)'})`,
     );
   }
-  // CJS por ruta absoluta: la copia de hid/ lleva los requires internos
-  // relativizados (collect-hid.mjs), así no depende del resolver bare
-  // (roto en binarios `--compile`: solo mira cwd, nunca el dir del exe).
+  // CJS by absolute path: the hid/ copy carries internally relativized requires
+  // (collect-hid.mjs), so it does not depend on the bare resolver
+  // (broken in `--compile` binaries: it only looks at cwd, never at the exe dir).
   const { createRequire } = await import('node:module');
   const mod = createRequire(found.entry)(found.entry);
   const list = mod?.listStreamDecks ?? mod?.default?.listStreamDecks;
@@ -97,7 +97,7 @@ async function loadExternalElgato(): Promise<any> {
   }
   return mod?.default && typeof mod?.listStreamDecks !== 'function' ? mod.default : mod;
 }
-/** Sonda real del binding: 'ok' | 'missing-binding' (b) | 'usb-error' (transitorio). */
+/** Real binding probe: 'ok' | 'missing-binding' (b) | 'usb-error' (transient). */
 async function probeElgato(mod: any): Promise<'ok' | 'missing-binding' | 'usb-error'> {
   const list = mod?.listStreamDecks ?? mod?.default?.listStreamDecks;
   if (typeof list !== 'function') return 'missing-binding';
@@ -111,19 +111,19 @@ async function probeElgato(mod: any): Promise<'ok' | 'missing-binding' | 'usb-er
 async function getElgato(): Promise<any | null> {
   if (elgatoMod) return elgatoMod;
   if (elgatoFailed) {
-    // Fallo cacheado con TTL: el USB puede no estar listo en autostart
-    // (Elgato abierto, hub sin enumerar). Tras el cooldown se reintenta
-    // el load real en vez de devolver null para siempre.
+    // Failure cached with a TTL: the USB may not be ready at autostart
+    // (Elgato open, hub not enumerated). After the cooldown, retry the
+    // real load instead of returning null forever.
     if (Date.now() - elgatoFailedAt < ELGATO_FAILED_RETRY_MS) return null;
     elgatoFailed = false;
     elgatoMod = null;
   }
-  // 1) Import empaquetado (dev: node_modules en su ruta original).
-  // OJO: el JS puede importar bien pero traer un binding roto (el `.node`
-  // apunta a la ruta ABSOLUTA de la máquina de build). Por eso se verifica
-  // con una enumeración real: si el binding falta, se descarta y se pasa
-  // al hid/ externo. Solo (b) —módulo/binding ausente— es "sin soporte";
-  // (a) —binding OK sin dispositivos— devuelve [] sin lanzar.
+  // 1) Bundled import (dev: node_modules at its original path).
+  // NOTE: the JS may import fine but bring a broken binding (the `.node`
+  // points at the ABSOLUTE path of the build machine). That is why it is verified
+  // with a real enumeration: if the binding is missing, it is discarded and we move on
+  // to the external hid/. Only (b) —module/binding absent— is "sin soporte";
+  // (a) —binding OK with no devices— returns [] without throwing.
   let bundledNote = 'ok';
   try {
     const mod = await import('@elgato-stream-deck/node');
@@ -137,7 +137,7 @@ async function getElgato(): Promise<any | null> {
   } catch (e) {
     bundledNote = e instanceof Error ? e.message : String(e);
   }
-  // 2) Fallback: hid/ externo por ruta absoluta (ver hid-support.ts).
+  // 2) Fallback: external hid/ by absolute path (see hid-support.ts).
   try {
     const ext = await loadExternalElgato();
     const probe = await probeElgato(ext);
@@ -165,8 +165,8 @@ async function getJpeg(): Promise<((w: number, h: number, bg: any, fg: any) => P
     const m = await import('@elgato-stream-deck/node-lib');
     return m.encodeJPEG;
   } catch (bundledErr) {
-    // Igual que getElgato: fallback a hid/ externo (node-lib viaja en la
-    // misma copia porque `@elgato-stream-deck/node` lo requiere).
+    // Same as getElgato: fallback to the external hid/ (node-lib travels in the
+    // same copy because `@elgato-stream-deck/node` requires it).
     try {
       const candidates = candidateHidDirs({ execPath: process.execPath, sourceDir: import.meta.dir });
       for (const dir of candidates) {
@@ -188,23 +188,23 @@ async function getJpeg(): Promise<((w: number, h: number, bg: any, fg: any) => P
 
 
 /**
- * Opciones de CONEXIÓN (item 234, multi-deck): cada instancia del driver
- * es UNA conexión (handle + sesión HW + estado de pintado propios).
- * La instancia histórica (singleton `streamDeckDriver`) es la conexión
- * física primaria con los valores por defecto de siempre
- * (`streamdeck-local`); el registro del final del fichero resuelve qué
- * instancia atiende a cada deviceId/path.
+ * CONNECTION options (item 234, multi-deck): each driver instance
+ * is ONE connection (handle + HW session + own painting state).
+ * The historical instance (singleton `streamDeckDriver`) is the primary
+ * physical connection with the usual default values
+ * (`streamdeck-local`); the registry at the end of the file resolves which
+ * instance serves each deviceId/path.
  */
 export interface StreamDeckDriverOptions {
-  /** deviceId de la sesión HW propia (persistida en `device_sessions`). */
+  /** deviceId of its own HW session (persisted in `device_sessions`). */
   deviceId?: string;
-  /** `physical` (HID real) o `virtual` (VirtualStreamDeck dev). */
+  /** `physical` (real HID) or `virtual` (VirtualStreamDeck dev). */
   kind?: 'physical' | 'virtual';
-  /** Nombre con el que la sesión se persiste en `device_sessions`. */
+  /** Name under which the session is persisted in `device_sessions`. */
   sessionName?: string;
-  /** kind de sesión persistido (physical: 'hardware'; virtual: 'virtual'). */
+  /** Persisted session kind (physical: 'hardware'; virtual: 'virtual'). */
   sessionKind?: string;
-  /** `source` del contexto de ejecución (physical: 'streamdeck'). */
+  /** Execution-context `source` (physical: 'streamdeck'). */
   pressSource?: string;
 }
 
@@ -212,18 +212,18 @@ export class StreamDeckDriver {
   private streamDeck: StreamDeck | null = null;
   private connectedDevice: string | null = null;
 
-  /** deviceId de ESTA conexión (sesión HW propia, nunca compartida). */
+  /** deviceId of THIS connection (own HW session, never shared). */
   private readonly deviceId: string;
-  /** Clase de conexión: física (HID) o virtual (simulador dev). */
+  /** Connection class: physical (HID) or virtual (dev simulator). */
   readonly deckKind: 'physical' | 'virtual';
   private readonly sessionName: string;
   private readonly sessionKind: string;
   private readonly pressSource: string;
 
   /**
-   * Tap opcional de eventos RESUELTOS (pressType/trigger ya decidido por
-   * el PressTracker o por el gesto): lo usa el simulador dev para su log
-   * en vivo. Nunca afecta a la ejecución (best-effort, sin throws).
+   * Optional tap of RESOLVED events (pressType/trigger already decided by
+   * the PressTracker or by the gesture): the dev simulator uses it for its
+   * live log. It never affects execution (best-effort, no throws).
    */
   onResolvedPress: ((evt: {
     control: 'button' | 'encoder';
@@ -242,7 +242,7 @@ export class StreamDeckDriver {
     this.pressSource = opts?.pressSource ?? 'streamdeck';
   }
 
-  /** Tap seguro: un listener roto jamás tumba la pulsación. */
+  /** Safe tap: a broken listener never crashes the press. */
   private notifyResolvedPress(evt: {
     control: 'button' | 'encoder';
     index: number;
@@ -256,30 +256,30 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Brillo por dispositivo + dim + idle (devices.<id>.* en settings).
-   * Sin timers propios: `idleTimer` sondea `tracker.poll()` cada 5 s;
-   * los tests avanzan el reloj llamando a `checkIdleState(nowMs)`.
+   * Per-device brightness + dim + idle (devices.<id>.* in settings).
+   * No own timers: `idleTimer` polls `tracker.poll()` every 5 s;
+   * tests advance the clock by calling `checkIdleState(nowMs)`.
    */
   private readonly idleTracker = new DeviceIdleTracker();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
 
   /**
-   * Sesión propia del hardware (independiente de los browsers/relay).
-   * Sobrevive a reinicios vía `device_sessions` (deviceId estable).
-   * El deviceId lo fija el constructor (multi-deck, item 234): la
-   * conexión primaria conserva 'streamdeck-local'.
+   * Own hardware session (independent of browsers/relay).
+   * Survives restarts via `device_sessions` (stable deviceId).
+   * The constructor sets the deviceId (multi-deck, item 234): the
+   * primary connection keeps 'streamdeck-local'.
    */
   private sessionProfileId: string | null = null;
   private sessionPageId: string | null = null;
 
-  /** Identificador estable de la sesión hardware (para navegación dirigida). */
+  /** Stable identifier of the hardware session (for directed navigation). */
   getDeviceId(): string {
     return this.deviceId;
   }
 
-  /** Vista actual propia (no lee `current.*` globales salvo migración inicial). */
+  /** Own current view (does not read global `current.*` except initial migration). */
   getSessionView(): { profileId: string | null; pageId: string | null } {
-    // Refrescar desde la tabla si la memoria aún no se inicializó
+    // Refresh from the table if memory has not been initialized yet
     if (!this.sessionProfileId && !this.sessionPageId) {
       this.loadSessionView();
     }
@@ -287,8 +287,8 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Fija la vista propia (p. ej. desde POST /sessions/streamdeck-local o
-   * navegación dirigida) y repinta si hay hardware conectado.
+   * Sets its own view (e.g. from POST /sessions/streamdeck-local or
+   * directed navigation) and repaints if hardware is connected.
    */
   async setSessionView(view: { profileId?: string | null; pageId?: string | null }): Promise<void> {
     const db = new DatabaseService();
@@ -303,7 +303,7 @@ export class StreamDeckDriver {
         throw new Error(`Page not found: ${view.pageId}`);
       }
       if (view.pageId !== null && this.streamDeck) {
-        // El HW solo muestra cuadrícula con su tamaño exacto.
+        // The HW only displays a grid with its exact size.
         const { parseLayoutMode, resolvePageSize } = await import('../devices');
         const grid = this.getGridGeometry();
         const pg = db.getPage(view.pageId)!;
@@ -340,9 +340,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Página que debe mostrar el HW en un perfil: la asignada a este
-   * dispositivo si es válida (pertenece al perfil), o la primera página
-   * del perfil. Misma regla que `pageFor` de `navigateProfileTo` (ws.ts).
+   * Page the HW must show in a profile: the one assigned to this
+   * device if valid (belongs to the profile), or the profile's first page.
+   * Same rule as `pageFor` in `navigateProfileTo` (ws.ts).
    */
   resolveHwAssignedPageId(
     db: DatabaseService,
@@ -374,15 +374,15 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Aplica al HW la página asignada del perfil dado (o del perfil global
-   * actual): resuelve asignación validada + fallback a primera página,
-   * fija la sesión (memoria + tabla) y repinta si hay hardware conectado.
-   * Nunca tumba al llamador (boot/conexión son non-fatal): devuelve la
-   * pageId aplicada o null si no había nada que mostrar o era incompatible.
+   * Applies to the HW the assigned page of the given profile (or of the
+   * current global profile): resolves a validated assignment + fallback to
+   * the first page, pins the session (memory + table) and repaints if
+   * hardware is connected. It never crashes the caller (boot/connection are non-fatal):
+   * it returns the applied pageId or null if there was nothing to show or it was incompatible.
    *
-   * Anti-bloqueo: si la página asignada YA es la pintada en esta conexión,
-   * no se repinta (cada `hello` del WS llamaba aquí → N repaints completos
-   * de 15 botones que bloqueaban /health). Salvo `force: true`.
+   * Anti-stall: if the assigned page is ALREADY the painted one on this
+   * connection, it is not repainted (every WS `hello` called here → N full
+   * repaints of 15 buttons that blocked /health). Unless `force: true`.
    */
   async applyProfileAssignment(
     profileId?: string | null,
@@ -411,7 +411,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Carga la vista propia desde `device_sessions` (o migra la global). */
+  /** Loads its own view from `device_sessions` (or migrates the global one). */
   private loadSessionView(): void {
     try {
       const db = new DatabaseService();
@@ -419,7 +419,7 @@ export class StreamDeckDriver {
       if (persisted && (persisted.profile_id || persisted.page_id)) {
         this.sessionProfileId = persisted.profile_id;
         this.sessionPageId = persisted.page_id;
-        // Validar que sigan existiendo
+        // Validate that they still exist
         if (this.sessionProfileId && !db.getProfile(this.sessionProfileId)) {
           this.sessionProfileId = null;
         }
@@ -440,17 +440,17 @@ export class StreamDeckDriver {
         }
         if (this.sessionProfileId) return;
       }
-      // Virtual (simulador dev): SIN migración desde la vista global del
-      // anfitrión — esa vista es del panel/HW primario. Sin sesión
-      // persistida propia queda vacía y `applyProfileAssignment` la
-      // rellena desde la ASIGNACIÓN de este deviceId (o la primera
-      // página del perfil), igual que cualquier dispositivo asignado.
+      // Virtual (dev simulator): NO migration from the host's global view —
+      // that view belongs to the panel/primary HW. With no persisted session of
+      // its own it stays empty and `applyProfileAssignment` fills it
+      // from THIS deviceId's ASSIGNMENT (or the profile's first page),
+      // just like any assigned device.
       if (this.deckKind === 'virtual') {
         this.sessionProfileId = null;
         this.sessionPageId = null;
         return;
       }
-      // Migración inicial: heredar la vista global una sola vez
+      // Initial migration: inherit the global view exactly once
       const globalProfileId = db.getSetting('current.profile_id');
       const globalPageId = db.getSetting('current.page_id');
       const valid = (v: string | null) => (v && v !== 'null' && v !== '' ? v : null);
@@ -484,11 +484,11 @@ export class StreamDeckDriver {
         page_id: pageId,
       });
     } catch {
-      // sin BD: la sesión queda vacía hasta conectar
+      // with no DB: the session stays empty until connecting
     }
   }
 
-  /** Lista dispositivos sin tumbar nada si no hay HID. */
+  /** Lists devices without crashing anything when there is no HID. */
   async listDevices(): Promise<any[]> {
     const mod = await getElgato();
     if (!mod) return [];
@@ -501,8 +501,8 @@ export class StreamDeckDriver {
   }
 
   async connect(devicePath?: string): Promise<boolean> {
-    // POST /connect y el retry de autostart siempre reintentan el load
-    // real: el USB puede aparecer tarde (hub sin enumerar, Elgato abierto).
+    // POST /connect and the autostart retry always retry the real load:
+    // the USB may appear late (hub not enumerated, Elgato open).
     resetElgatoCache();
     try {
       console.log('🔌 Attempting to connect to StreamDeck...');
@@ -532,11 +532,11 @@ export class StreamDeckDriver {
       console.log('🔌 Opening StreamDeck connection...');
       this.streamDeck = await mod.openStreamDeck(targetDevice);
       this.connectedDevice = targetDevice;
-      // Conexión nueva: la pantalla física está sin pintar aunque la
-      // sesión recuerde una página (el skip-if-same no aplica aquí).
+      // New connection: the physical screen is unpainted even though the
+      // session remembers a page (the skip-if-same does not apply here).
       this.lastPaintedPageId = null;
       this.paintedKeySigs.clear();
-      // Tira táctil (item 233): conexión nueva = pantalla sin pintar.
+      // Touch strip (item 233): new connection = unpainted screen.
       this.paintedStripSigs.clear();
       this.lastStripPaintAt.clear();
       this.clearStripPaintTimers();
@@ -546,8 +546,8 @@ export class StreamDeckDriver {
       this.queuedPageId = null;
 
       console.log('✅ StreamDeck connected successfully');
-      // Identidad real del modelo (modelInfo.id 7.9) si la lib la expone:
-      // manda sobre el fallback por rejilla (un + 4×2 no es un Neo).
+      // Real model identity (modelInfo.id 7.9) if the lib exposes it:
+      // it wins over the by-grid fallback (a + 4×2 is not a Neo).
       console.log(`🎛️ Modelo (lib): ${this.getModelId() ?? '(sin modelInfo)'} | encoders: ${this.getNumEncoders()} | lcd-segments: ${this.getNumLcdSegments()}`);
 
       this.setupEventHandlers();
@@ -561,9 +561,9 @@ export class StreamDeckDriver {
 
       // Try to update with current page if available
       // This will be called from the API route after connection
-      // La asignación del perfil actual manda sobre la sesión recordada:
-      // al abrir la app / (re)conectar el HW, el deck muestra SU página
-      // asignada (validada, con fallback a la primera del perfil).
+      // The current profile's assignment wins over the remembered session:
+      // on app open / HW (re)connect, the deck shows ITS assigned page
+      // (validated, with fallback to the profile's first page).
       this.loadSessionView();
       let painted: string | null = null;
       try {
@@ -575,7 +575,7 @@ export class StreamDeckDriver {
         console.log(`🎛️ Restoring hardware session page: ${this.sessionPageId}`);
         await this.updateFromPage(this.sessionPageId);
       }
-      // Brillo por dispositivo + bucle dim/idle de este deck.
+      // Per-device brightness + dim/idle loop for this deck.
       this.refreshDisplaySettings();
       this.startIdleLoop();
       return true;
@@ -620,12 +620,12 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Adjunta un handle NO-HID (VirtualStreamDeck del simulador dev,
-   * item 234) a ESTA conexión: mismo post-open de `connect()` (reset de
-   * firmas/cooldown, handlers, sesión/asignación, brillo+idle) pero sin
-   * enumerar USB ni inicializar teclas en rojo (la pantalla virtual
-   * arranca en blanco y el primer pintado es su página asignada). Solo
-   * válido en instancias `kind:'virtual'` creadas por el manager dev.
+   * Attaches a NON-HID handle (dev simulator's VirtualStreamDeck,
+   * item 234) to THIS connection: same post-open as `connect()` (signature/
+   * cooldown reset, handlers, session/assignment, brightness+idle) but without
+   * enumerating USB or initializing keys in red (the virtual screen
+   * starts blank and its first paint is its assigned page). Only
+   * valid on `kind:'virtual'` instances created by the dev manager.
    */
   async attachVirtualDeck(deckHandle: unknown): Promise<void> {
     if (this.deckKind !== 'virtual') {
@@ -659,17 +659,17 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Índice de botón desde un evento `down`/`up` de Julusian 7.9, o null
-   * si el control NO es una tecla.
+   * Button index from a `down`/`up` event of Julusian 7.9, or null
+   * if the control is NOT a key.
    *
-   * Bug B.3.2 (item 229): `down`/`up` son GENERICOS (tecla o encoder):
-   * un encoder pulsado emite `{type:'encoder', index}` y sin filtrar por
-   * `type` se ejecutaba la acción del botón en esa posición (pulsación
-   * fantasma). Desde la Fase 2 (item 232) los encoders YA NO se ignoran
-   * del todo: su down/up alimenta un PressTracker en espacio propio de
-   * encoder (nunca el de botones) y `rotate` ejecuta cw/ccw discreto.
-   * Compat legacy: payload numérico pelado (libs antiguas) y objetos sin
-   * `type` con index/keyIndex siguen el camino de tecla de siempre.
+   * Bug B.3.2 (item 229): `down`/`up` are GENERIC (key or encoder):
+   * a pressed encoder emits `{type:'encoder', index}` and without filtering by
+   * `type` the action of the button at that position ran (phantom
+   * press). Since Phase 2 (item 232) encoders are NO LONGER simply ignored:
+   * their down/up feed a PressTracker in encoder-only space
+   * (never the button one) and `rotate` runs discrete cw/ccw.
+   * Legacy compat: bare numeric payload (old libs) and objects without
+   * `type` with index/keyIndex follow the usual key path.
    */
   private buttonIndexFromControl(control: unknown): number | null {
     if (typeof control === 'number' && Number.isInteger(control)) return control;
@@ -682,9 +682,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Índice de encoder desde un evento `down`/`up` (solo `type:'encoder'`
-   * explícito: sin type, un payload es tecla legacy, nunca dial). Null si
-   * el control no es un encoder.
+   * Encoder index from a `down`/`up` event (only explicit `type:'encoder'`:
+   * with no type, a payload is a legacy key, never a dial). Null if
+   * the control is not an encoder.
    */
   private encoderIndexFromControl(control: unknown): number | null {
     if (!control || typeof control !== 'object') return null;
@@ -696,9 +696,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Índice de encoder desde un evento `rotate`: la lib emite siempre la
-   * definición del control encoder; se acepta también sin `type` (mocks)
-   * pero nunca otro tipo presente (lcd-segment…).
+   * Encoder index from a `rotate` event: the lib always emits the
+   * encoder control definition; it is also accepted with no `type` (mocks)
+   * but never another present type (lcd-segment…).
    */
   private encoderIndexFromRotateControl(control: unknown): number | null {
     if (typeof control === 'number' && Number.isInteger(control) && control >= 0) return control;
@@ -711,11 +711,11 @@ export class StreamDeckDriver {
   }
 
   /**
-   * ¿El índice cabe en el modelo conectado? Nº de encoders de los
-   * controles vivos, con fallback al catálogo `DECK_MODELS` por el
-   * modelo resuelto (Fase 4). Sin modelo conocido (0) no se bloquea:
-   * mejor ejecutar el dial configurado que perderlo; con modelo
-   * conocido, fuera de rango se ignora (nunca otro encoder).
+   * Does the index fit the connected model? Number of encoders of the
+   * live controls, with fallback to the `DECK_MODELS` catalogue by the
+   * resolved model (Phase 4). With no known model (0) it does not block:
+   * better to run the configured dial than lose it; with a known
+   * model, out-of-range is ignored (never another encoder).
    */
   private encoderIndexInRange(encoderIndex: number): boolean {
     if (!Number.isInteger(encoderIndex) || encoderIndex < 0) return false;
@@ -725,11 +725,11 @@ export class StreamDeckDriver {
       const modelId = resolveLiveDeckModelId(this.getModelId(), this.getGridGeometry());
       const model = DECK_MODELS.find((m) => m.id === modelId);
       if (model?.encoders && model.encoders > 0) return encoderIndex < model.encoders;
-    } catch { /* sin modelo: no bloquear */ }
+    } catch { /* no model: do not block */ }
     return true;
   }
 
-  /** Log acotado por índice fuera de rango (1 línea / 5 s como mucho). */
+  /** Bounded log per out-of-range index (1 line / 5 s at most). */
   private lastOutOfRangeLogAt = new Map<number, number>();
   private logEncoderOutOfRange(encoderIndex: number, kind: string): void {
     const now = Date.now();
@@ -745,9 +745,9 @@ export class StreamDeckDriver {
     this.streamDeck.on('down', (keyInfo) => {
       const keyIndex = this.buttonIndexFromControl(keyInfo);
       if (keyIndex === null) {
-        // Encoder pulsado (item 232): espacio PROPIO de encoder, jamás
-        // handleKeyDown/postPress de botones (regresión Fase 1). Otros
-        // controles (lcd-segment) sí se ignoran, como antes.
+        // Pressed encoder (item 232): encoder-OWN space, never
+        // handleKeyDown/postPress of buttons (Phase 1 regression). Other
+        // controls (lcd-segment) ARE ignored, as before.
         const encIndex = this.encoderIndexFromControl(keyInfo);
         if (encIndex !== null) {
           if (!this.encoderIndexInRange(encIndex)) {
@@ -783,42 +783,42 @@ export class StreamDeckDriver {
       void this.handleKeyUp(keyIndex);
     });
 
-    // Rotación de dial (item 232): UNA ejecución por report/evento con
-    // el total de ticks en el contexto (sin coalescing: decisión discreta
-    // del owner; el agrupado por report lo hace hardware/librería).
+    // Dial rotation (item 232): ONE execution per report/event with
+    // the tick total in the context (no coalescing: discrete decision of
+    // the owner; grouping per report is done by hardware/library).
     this.streamDeck.on('rotate', (control, amount) => {
       const encIndex = this.encoderIndexFromRotateControl(control);
       if (encIndex === null) return;
       void this.handleEncoderRotate(encIndex, amount);
     });
 
-    // Tira táctil (item 233): la lib 7.9 emite el control lcd-segment
-    // COMPLETO (uno solo por deck) + posición en píxeles de la ventana;
-    // el segmento (= encoder) se resuelve por la x. En modelos sin
-    // tira estos eventos nunca llegan; si llegaran, la resolución por
-    // geometría devuelve null sin coste.
+    // Touch strip (item 233): lib 7.9 emits the lcd-segment control
+    // COMPLETE (only one per deck) + pixel position within the window;
+    // the segment (= encoder) is resolved by x. On models with no
+    // strip these events never arrive; if they did, x-based resolution
+    // by geometry returns null at no cost.
     this.streamDeck.on('lcdShortPress', (control, position) => {
       void this.handleStripTouch(control, position, 'touch');
     });
     this.streamDeck.on('lcdLongPress', (control, position) => {
       void this.handleStripTouch(control, position, 'longTouch');
     });
-    // Swipe: solo se ejecuta si la lib lo entrega limpio con from/to
-    // (verificado en Gen2InputService 7.9: offsets 5/7 y 9/11). Sin
-    // posiciones útiles no se simula desde taps: no-op.
+    // Swipe: only runs if the lib delivers it clean with from/to
+    // (verified in Gen2InputService 7.9: offsets 5/7 and 9/11). With no
+    // useful positions it is not simulated from taps: no-op.
     this.streamDeck.on('lcdSwipe', (control, from, to) => {
       void this.handleStripSwipe(control, from, to);
     });
 
     this.streamDeck.on('error', (error) => {
       console.error('StreamDeck error:', error);
-      // Un KVM / desenchufado invalida el handle abierto: el 'error' es la
-      // primera señal. Programar una comprobación de presencia (reabre el
-      // HID y repinta) en vez de quedarse con el handle muerto.
+      // A KVM / unplug invalidates the open handle: 'error' is the
+      // first signal. Schedule a presence check (reopens the HID and
+      // repaints) instead of keeping the dead handle.
       this.scheduleHwReconnect('hid-error');
     });
-    // Algunas versiones de la lib emiten 'close'/'disconnected' al perder
-    // el USB (KVM). Cubrirlas de forma defensiva (si no existen, no pasa nada).
+    // Some lib versions emit 'close'/'disconnected' on losing
+    // the USB (KVM). Cover them defensively (if they do not exist, no harm done).
     try {
       const anyDeck = this.streamDeck as any;
       if (typeof anyDeck?.on === 'function') {
@@ -828,19 +828,19 @@ export class StreamDeckDriver {
               console.warn(`⚠️ StreamDeck evento '${ev}': posible desconexión USB (KVM); reintentando…`);
               this.scheduleHwReconnect(`hid-${ev}`);
             });
-          } catch { /* evento no soportado: noop */ }
+          } catch { /* unsupported event: noop */ }
         }
       }
     } catch { /* noop */ }
   }
 
-  /** Debounce del watchdog: evita N reconexiones ante ráfagas de errores HID. */
+  /** Watchdog debounce: avoids N reconnects on bursts of HID errors. */
   private hwReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Programa una comprobación de presencia + reconexión (1 s, con debounce). */
+  /** Schedules a presence check + reconnect (1 s, debounced). */
   scheduleHwReconnect(_reason = 'unknown'): void {
-    // El virtual no tiene USB que vigilar: su ciclo de vida lo manda el
-    // manager dev (connect/disconnect explícitos), nunca el watchdog HID.
+    // The virtual has no USB to watch: its lifecycle is driven by the
+    // dev manager (explicit connect/disconnect), never by the HID watchdog.
     if (this.deckKind === 'virtual') return;
     if (this.hwReconnectTimer) return;
     this.hwReconnectTimer = setTimeout(() => {
@@ -861,26 +861,26 @@ export class StreamDeckDriver {
         { deviceId: this.deviceId, online, ...(extra ?? {}) },
         'devices',
       );
-    } catch { /* best-effort: la UI refresca por polling de status */ }
+    } catch { /* best-effort: the UI refreshes by status polling */ }
   }
 
   /**
-   * Watchdog de presencia USB (KVM / desenchufado / re-enumerado):
-   * - Sin handle: intenta conectar (KVM de vuelta) y devuelve true si abre.
-   * - Con handle pero sin dispositivos listados, o con path distinto al
-   *   conectado (Windows re-enumera el HID con otro path al volver del KVM):
-   *   cierra el handle muerto, reabre y repinta (connect ya aplica la
-   *   asignación del perfil actual).
-   * - Con handle y mismo path presente pero con HID muerto (writes fallando):
-   *   reabre una vez para no quedarse en cooldown eterno sobre un handle
-   *   inválido con el mismo path.
-   * Nunca lanza: devuelve true si queda conectado, false si no hay HW.
+   * USB presence watchdog (KVM / unplug / re-enumeration):
+   * - No handle: tries to connect (KVM back) and returns true if it opens.
+   * - With handle but no listed devices, or with a path different from the
+   *   connected one (Windows re-enumerates the HID with another path coming
+   *   back from the KVM): closes the dead handle, reopens and repaints
+   *   (connect already applies the current profile assignment).
+   * - With handle and same path present but dead HID (failing writes):
+   *   reopens once so as not to stay in an eternal cooldown on an invalid
+   *   handle with the same path.
+   * It never throws: returns true if still connected, false if there is no HW.
    */
   async checkHwPresenceAndReconnect(): Promise<boolean> {
     try {
       if (!this.streamDeck) {
-        // Secundarias/virtual: sin handle no auto-conectan (la primaria
-        // manda en la enumeración; el registro repone el resto por path).
+        // Secondary/virtual: with no handle they do not auto-connect (the primary
+        // drives enumeration; the registry restores the rest by path).
         if (this.deckKind === 'virtual' || this.deviceId !== 'streamdeck-local') {
           return this.isConnected();
         }
@@ -892,10 +892,10 @@ export class StreamDeckDriver {
       try {
         devs = await this.listDevices();
       } catch {
-        return true; // fallo transitorio del listado: conservar el handle
+        return true; // transient listing failure: keep the handle
       }
       if (!devs || devs.length === 0) {
-        // KVM cambió al otro PC (o cable suelto): el handle queda muerto.
+        // KVM switched to the other PC (or loose cable): the handle is dead.
         console.warn('⚠️ StreamDeck ausente en el listado USB (KVM/cable?): cerrando handle muerto…');
         const gonePath = this.connectedDevice;
         try {
@@ -906,9 +906,9 @@ export class StreamDeckDriver {
       }
       const paths = new Set(devs.map((d: any) => d?.path).filter((p: any) => !!p));
       if (this.connectedDevice && !paths.has(this.connectedDevice)) {
-        // Secundaria multi-deck (item 234): si SU path desaparece, su
-        // deck se fue — jamás robar el primer path enumerado (podría ser
-        // la primaria u otro deck). Reconecta el manager al re-enumerar.
+        // Multi-deck secondary (item 234): if ITS path disappears, its
+        // deck is gone — never steal the first enumerated path (it could be
+        // the primary or another deck). The manager reconnects it on re-enumeration.
         if (this.deviceId !== 'streamdeck-local') {
           console.warn(`⚠️ StreamDeck secundario ${this.deviceId} ausente en el listado USB: cerrando handle…`);
           const gonePath = this.connectedDevice;
@@ -916,7 +916,7 @@ export class StreamDeckDriver {
           this.broadcastHwPresence(false, { via: 'watchdog-secondary-gone', gonePath });
           return false;
         }
-        // El deck volvió pero con otro path USB: reabrir sobre el primero.
+        // The deck came back but with another USB path: reopen on the first one.
         console.log(`🔌 StreamDeck path ${this.connectedDevice} ya no existe; reconectando a ${devs[0]?.path ?? '(auto)'}…`);
         try {
           await this.disconnect();
@@ -925,9 +925,9 @@ export class StreamDeckDriver {
         if (ok) this.broadcastHwPresence(true, { via: 'watchdog-repath' });
         return ok;
       }
-      // Mismo path presente pero el HID no responde (típico tras el KVM si
-      // Windows recicla el path): reabrir una vez en vez de reintentar sobre
-      // el handle muerto en cada cooldown.
+      // Same path present but the HID does not respond (typical after the KVM if
+      // Windows recycles the path): reopen once instead of retrying on
+      // the dead handle on every cooldown.
       if (this.hidFailCount >= 2 && Date.now() < this.hidCooldownUntil) {
         console.warn(`⚠️ StreamDeck HID muerto con path presente (${this.hidFailCount} fallos): reabriendo…`);
         const target: string | undefined = this.connectedDevice ?? devs[0]?.path;
@@ -946,10 +946,10 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Reintento condicional para el loop de autostart y POST /connect:
-   * si ya hay conexión devuelve true sin tocar el HID; si no, fuerza
-   * load real del binding (resetea el caché) y hace un connect() completo
-   * (list ligero → open solo si hay dispositivos). Nunca lanza.
+   * Conditional retry for the autostart loop and POST /connect:
+   * if already connected returns true without touching the HID; otherwise it forces
+   * a real binding load (resets the cache) and does a full connect()
+   * (light list → open only if there are devices). It never throws.
    */
   async tryReconnectIfNeeded(): Promise<boolean> {
     try {
@@ -961,15 +961,15 @@ export class StreamDeckDriver {
     }
   }
 
-  // ---- Detección de pressType (short/long/double/touch-start/touch-end) ----
+  // ---- pressType detection (short/long/double/touch-start/touch-end) ----
   //
-  // El daemon ejecuta cada pressType como flujo (acciones + reglas `when`).
-  // Sin UI abierta esto sustituye al motor cliente (useKeyEngine): la
-  // semántica vive en `flow/migrate.ts` y la ejecuta POST /buttons/press.
-  // El temporizado down/up → short/long/double vive en el PressTracker
-  // compartido (`flow/press-tracker.ts`), reutilizado por el keypad-manager.
+  // The daemon runs each pressType as a flow (actions + `when` rules).
+  // With no open UI this replaces the client engine (useKeyEngine): the
+  // semantics live in `flow/migrate.ts` and POST /buttons/press runs them.
+  // The down/up → short/long/double timing lives in the PressTracker
+  // shared (`flow/press-tracker.ts`), reused by the keypad-manager.
 
-  /** Tracker perezoso (el umbral long se relee de settings en cada down). */
+  /** Lazy tracker (the long threshold is re-read from settings on each down). */
   private pressTracker: PressTracker<number> | null = null;
 
   private getPressTracker(): PressTracker<number> {
@@ -997,24 +997,24 @@ export class StreamDeckDriver {
       const raw = db.getSetting('input.longpress_ms') ?? db.getSetting('hardware.longpress_ms');
       const n = raw ? parseInt(raw, 10) : NaN;
       if (Number.isFinite(n) && n >= 150 && n <= 3000) return n;
-    } catch { /* umbral por defecto */ }
+    } catch { /* default threshold */ }
     return 500;
   }
 
   private async handleKeyDown(keyIndex: number): Promise<void> {
     await this.noteHwActivity();
-    // touch-start: solo si la tecla tiene reglas para ello (evita POSTs inútiles).
+    // touch-start: only if the key has rules for it (avoids useless POSTs).
     let target: { button: any; page: any; profile: any } | null = null;
     try {
       target = this.resolvePressTarget(keyIndex);
       if (target && buttonHasTrigger(target.button.data, 'touch-start')) {
         void this.postPress(target, 'touch-start');
       }
-    } catch { /* mejor esfuerzo */ }
-    // Feedback inmediato en el HW físico (solo Stream Deck: móvil/remoto ya
-    // tienen su spinner): check-check sobre #2B5A3A durante unos ms antes de
-    // que el aspecto condicional programado vuelva a pintar la tecla. Solo
-    // si la tecla tiene algo ejecutable (una tecla vacía no finge trabajo).
+    } catch { /* best-effort */ }
+    // Immediate feedback on the physical HW (Stream Deck only: mobile/remote already
+    // have their spinner): check-check on #2B5A3A for a few ms before
+    // the scheduled conditional appearance repaints the key again. Only
+    // if the key has something executable (an empty key does not fake work).
     try {
       const t = target ?? this.resolvePressTarget(keyIndex);
       if (
@@ -1029,8 +1029,8 @@ export class StreamDeckDriver {
       ) {
         void this.triggerPressFeedback(keyIndex);
       }
-    } catch { /* mejor esfuerzo */ }
-    // Temporizado compartido (cancela un short pendiente y arma el long).
+    } catch { /* best-effort */ }
+    // Shared timing (cancels a pending short and arms the long).
     const tracker = this.getPressTracker();
     tracker.longMs = this.getLongPressMs();
     tracker.down(keyIndex);
@@ -1038,13 +1038,13 @@ export class StreamDeckDriver {
 
   private async handleKeyUp(keyIndex: number): Promise<void> {
     void this.noteHwActivity();
-    // touch-end (best-effort, solo con reglas; también tras un long).
+    // touch-end (best-effort, rules only; also after a long).
     try {
       const target = this.resolvePressTarget(keyIndex);
       if (target && buttonHasTrigger(target.button.data, 'touch-end')) {
         void this.postPress(target, 'touch-end');
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     try {
       this.getPressTracker().up(keyIndex);
     } catch (error) {
@@ -1052,16 +1052,16 @@ export class StreamDeckDriver {
     }
   }
 
-  // ---- Diales/encoders (item 232): pulsación completa + rotación ----
+  // ---- Dials/encoders (item 232): full press + rotation ----
   //
-  // Espacio de índices SEPARADO del de botones: un encoder 0 jamás es la
-  // tecla 0. La pulsación usa su propio PressTracker (con triple, vía
-  // `hasTriple`) y la rotación ejecuta UNA vez por report con el total
-  // de ticks. Sin config o sin flujo para el gesto: no-op silencioso.
+  // Index space SEPARATE from the buttons one: an encoder 0 is never
+  // key 0. The press uses its own PressTracker (with triple, via
+  // `hasTriple`) and rotation runs ONCE per report with the tick
+  // total. With no config or no flow for the gesture: silent no-op.
 
-  /** Tracker perezoso de pulsación de encoder (mismos umbrales de settings). */
+  /** Lazy encoder-press tracker (same settings thresholds). */
   private encoderPressTracker: PressTracker<number> | null = null;
-  /** Encoders con el dial físicamente pulsado ahora (contexto `pressed`). */
+  /** Encoders with the dial physically pressed right now (`pressed` context). */
   private encoderPressed = new Set<number>();
 
   private getEncoderPressTracker(): PressTracker<number> {
@@ -1098,18 +1098,18 @@ export class StreamDeckDriver {
 
   private async handleEncoderDown(encoderIndex: number): Promise<void> {
     this.encoderPressed.add(encoderIndex);
-    // El tracker se arma ANTES de despertar la pantalla (un repintado de
-    // wake puede tardar): el instante físico de la pulsación manda.
+    // The tracker is armed BEFORE waking the screen (a wake repaint
+    // can take long): the physical press instant wins.
     const tracker = this.getEncoderPressTracker();
     tracker.longMs = this.getLongPressMs();
     tracker.down(encoderIndex);
-    try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+    try { void this.noteHwActivity(); } catch { /* best-effort */ }
   }
 
   private async handleEncoderUp(encoderIndex: number): Promise<void> {
-    // El dial ya no está pulsado cuando el tracker resuelve short/double/
-    // triple (se ejecuta tras soltar); el long, en cambio, dispara con el
-    // dial aún pulsado. Por eso el borrado va ANTES de tracker.up().
+    // The dial is no longer pressed when the tracker resolves short/double/
+    // triple (it runs after release); the long, on the other hand, fires with the
+    // dial still pressed. That is why the clearing goes BEFORE tracker.up().
     this.encoderPressed.delete(encoderIndex);
     try {
       this.getEncoderPressTracker().up(encoderIndex);
@@ -1118,7 +1118,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Pulsación de encoder resuelta (short/long/double/triple). */
+  /** Resolved encoder press (short/long/double/triple). */
   private async handleEncoderPress(encoderIndex: number, pressType: PressOutcome): Promise<void> {
     try {
       const target = this.resolveEncoderTarget(encoderIndex);
@@ -1135,7 +1135,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Rotación discreta: una ejecución por report, ticks con signo en contexto. */
+  /** Discrete rotation: one execution per report, signed ticks in context. */
   private async handleEncoderRotate(encoderIndex: number, amount: unknown): Promise<void> {
     const ticks = typeof amount === 'number' ? amount : Number(amount);
     if (!Number.isFinite(ticks) || ticks === 0) return;
@@ -1158,19 +1158,19 @@ export class StreamDeckDriver {
     }
   }
 
-  // ---- Tira táctil por segmentos (item 233, Fase 3) ----
+  // ---- Touch strip by segments (item 233, Phase 3) ----
   //
-  // Cada encoder posee su segmento de 200×100 de la ventana LCD única
-  // del modelo (+: 800×100/4; +XL: 1200×100/6, verificado en
-  // `DEVICE_MODEL_INFO` 7.9: control `lcd-segment` con `pixelSize` y
-  // `drawRegions:true`). Los eventos lcd* traen ese control completo
-  // + la posición en píxeles de la ventana: el segmento se resuelve
-  // por x (nunca hay un control por segmento en la lib). Modelos sin
-  // tira (Studio sin lcd, Galleon con pantalla 720×384, Neo con
-  // infobar 248×58 y 0 encoders): `getStripGeometry()` devuelve null
-  // y ni se pinta ni se ejecuta nada.
+  // Each encoder owns its 200×100 segment of the model's single LCD window
+  // (+: 800×100/4; +XL: 1200×100/6, verified in
+  // `DEVICE_MODEL_INFO` 7.9: `lcd-segment` control with `pixelSize` and
+  // `drawRegions:true`). lcd* events carry that full control
+  // + the pixel position within the window: the segment is resolved
+  // by x (there is never one control per segment in the lib). Models with no
+  // strip (Studio with no lcd, Galleon with a 720×384 screen, Neo with
+  // 248×58 infobar and 0 encoders): `getStripGeometry()` returns null
+  // and neither paints nor runs anything.
 
-  /** Posición de tira normalizada {x,y} (acepta objeto o [x,y]). */
+  /** Normalized strip position {x,y} (accepts an object or [x,y]). */
   private normalizeStripPosition(p: unknown): { x: number; y: number } | null {
     if (Array.isArray(p)) {
       const x = Number(p[0]);
@@ -1184,17 +1184,17 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Geometría de la tira del deck conectado, o null si el modelo no
-   * tiene tira utilizable. Manda el control lcd-segment VIVO; el
-   * `controlHint` del evento solo se usa sin lista de controles.
+   * Strip geometry of the connected deck, or null if the model has no
+   * usable strip. The LIVE lcd-segment control wins; the event's
+   * `controlHint` is only used with no controls list.
    */
   getStripGeometry(controlHint?: any): StripGeometry | null {
     try {
       const controls = this.getControlsList();
       let lcd: any = null;
-      // Manda el control VIVO del modelo conectado; el hint del evento
-      // solo cubre el caso sin lista de controles (mocks parciales).
-      // Así un deck sin tira jamás ejecuta/pinta por un evento ajeno.
+      // The LIVE control of the connected model wins; the event hint
+      // only covers the case with no controls list (partial mocks).
+      // That way a stripless deck never runs/paints from a foreign event.
       if (controls && controls.length > 0) {
         lcd = controls.find((c: any) => c?.type === 'lcd-segment') ?? null;
       } else if (controlHint && typeof controlHint === 'object' && controlHint.type === 'lcd-segment') {
@@ -1211,9 +1211,9 @@ export class StreamDeckDriver {
       if (!numEnc || numEnc < 1) return null;
       const pw = Number(lcd.pixelSize?.width);
       const ph = Number(lcd.pixelSize?.height);
-      // Tira canónica = ventana de 100 px de alto (docs HID + / + XL).
-      // Otra altura = pantalla/infobar de otro modelo (Galleon/Neo):
-      // no es segmento-por-encoder: fuera de alcance, sin coste.
+      // Canonical strip = 100 px-high window (HID docs + / + XL).
+      // Another height = screen/infobar of another model (Galleon/Neo):
+      // it is not a per-encoder segment: out of scope, no cost.
       if (Number.isFinite(ph) && ph > 0 && ph !== 100) return null;
       const segmentHeight = Number.isFinite(ph) && ph > 0 ? ph : 100;
       let segmentWidth = 200;
@@ -1239,9 +1239,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Encoder de un segmento por la x (píxeles de ventana). Primero y
-   * último segmento inclusive; x fuera de la ventana o no finita =
-   * null (ignorado, log acotado por índice aparente).
+   * Encoder of a segment by x (window pixels). First and
+   * last segment inclusive; x outside the window or non-finite =
+   * null (ignored, bounded log by apparent index).
    */
   resolveStripEncoderIndex(x: number, controlHint?: any): number | null {
     const geo = this.getStripGeometry(controlHint);
@@ -1259,7 +1259,7 @@ export class StreamDeckDriver {
     return idx;
   }
 
-  /** Tap corto/largo de tira: ejecuta touch/longTouch del encoder del segmento UNA vez. */
+  /** Short/long strip tap: runs touch/longTouch of the segment's encoder ONCE. */
   private async handleStripTouch(control: any, position: any, trigger: 'touch' | 'longTouch'): Promise<void> {
     try {
       if (control && typeof control === 'object' && typeof control.type === 'string' && control.type !== 'lcd-segment') return;
@@ -1267,7 +1267,7 @@ export class StreamDeckDriver {
       if (!pos) return;
       const encoderIndex = this.resolveStripEncoderIndex(pos.x, control);
       if (encoderIndex === null) return;
-      try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+      try { void this.noteHwActivity(); } catch { /* best-effort */ }
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, trigger)) return;
@@ -1279,9 +1279,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Barrido de tira: ejecuta swipe con from/to SOLO si la lib los
-   * entrega limpios (verificado en Gen2InputService 7.9). Sin
-   * posiciones útiles: no-op (no se simula desde taps).
+   * Strip swipe: runs swipe with from/to ONLY if the lib delivers them
+   * clean (verified in Gen2InputService 7.9). With no useful
+   * positions: no-op (not simulated from taps).
    */
   private async handleStripSwipe(control: any, from: any, to: any): Promise<void> {
     try {
@@ -1291,7 +1291,7 @@ export class StreamDeckDriver {
       if (!fromPos || !toPos) return;
       const encoderIndex = this.resolveStripEncoderIndex(fromPos.x, control);
       if (encoderIndex === null) return;
-      try { void this.noteHwActivity(); } catch { /* mejor esfuerzo */ }
+      try { void this.noteHwActivity(); } catch { /* best-effort */ }
       const target = this.resolveEncoderTarget(encoderIndex);
       if (!target) return;
       if (!encoderHasTrigger(target.encoder.data, 'swipe')) return;
@@ -1305,16 +1305,16 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Contenido de un segmento: título (feedback.titleTemplate >
-   * label > resumen del primer trigger asignado > `Dial N`) y valor
-   * (feedback.valueVar desde las variables globales; mini-barra si
-   * format percent/pct con valor 0..100). Puro: testeable sin canvas.
+   * Segment content: title (feedback.titleTemplate >
+   * label > first assigned trigger summary > `Dial N`) and value
+   * (feedback.valueVar from the global variables; mini-bar if
+   * format is percent/pct with a 0..100 value). Pure: testable with no canvas.
    */
   resolveStripSegmentContent(encoderData: any, encoderIndex: number, env: Env, geo?: StripGeometry): StripSegmentContent {
     return resolveStripSegmentContentPure(encoderData, encoderIndex, env, geo);
   }
 
-  /** Env de vars del daemon con nombres de perfil/página (como el pintado de teclas). */
+  /** Daemon vars env with profile/page names (like key painting). */
   private stripEnvForPage(pageId?: string | null): Env {
     try {
       if (!pageId) return getDaemonDisplayEnv();
@@ -1328,28 +1328,28 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Dibuja UN segmento (200×100) en un canvas: título arriba, valor
-   * debajo y mini-barra proporcional si hay porcentaje. Devuelve el
-   * canvas (el llamador lo pasa a RGB top-down).
+   * Draws ONE segment (200×100) on a canvas: title on top, value
+   * below and a proportional mini-bar if there is a percentage. Returns the
+   * canvas (the caller passes it to top-down RGB).
    */
   private renderStripSegmentCanvas(canvasLib: any, content: StripSegmentContent, width: number, height: number): any {
     return renderStripSegmentCanvasPure(canvasLib, content, width, height);
   }
 
 
-  /** Buffer RGB top-down de UN segmento (lo que fillLcdRegion espera). */
+  /** Top-down RGB buffer of ONE segment (what fillLcdRegion expects). */
   async generateStripSegmentImage(content: StripSegmentContent, width = 200, height = 100): Promise<Buffer> {
     return generateStripSegmentImagePure(content, width, height);
   }
 
   /**
-   * Pinta UN segmento con fillLcdRegion (o ventana completa con
-   * fillLcd si la lib/modelo no soporta regiones). Cache por firma:
-   * sin cambios no hay render ni write HID. Devuelve 1 si escribió.
-   * +XL: la librería rota dentro del servicio LCD (verificado en
-   * código 7.9: factory plus-xl `rotate:true` → `transformImageBuffer`
-   * en convertFillLcdBuffer); BunDeck NO pre-rota. Pendiente de
-   * verificación con hardware (coordenadas x/y de salida y de toque).
+   * Paints ONE segment with fillLcdRegion (or the full window with
+   * fillLcd if the lib/model does not support regions). Signature cache:
+   * with no changes there is no render or HID write. Returns 1 if it wrote.
+   * +XL: the library rotates inside the LCD service (verified in
+   * 7.9 code: plus-xl factory `rotate:true` → `transformImageBuffer`
+   * in convertFillLcdBuffer); BunDeck does NOT pre-rotate. Pending
+   * hardware verification (output/touch x/y coordinates).
    */
   async paintStripSegment(encoderIndex: number, opts?: { force?: boolean; pageId?: string | null }): Promise<number> {
     if (!this.streamDeck) return 0;
@@ -1396,7 +1396,7 @@ export class StreamDeckDriver {
       } else if (typeof deck.fillLcd === 'function') {
         const wrote = await this.paintStripFull(pageId, geo);
         if (!wrote) return 0;
-        // paintStripFull ya registró la firma de cada segmento.
+        // paintStripFull already registered every segment's signature.
         this.lastStripPaintAt.set(encoderIndex, Date.now());
         return 1;
       } else {
@@ -1410,7 +1410,7 @@ export class StreamDeckDriver {
     return 1;
   }
 
-  /** Fallback sin regiones: compone la ventana entera y un solo fillLcd. */
+  /** No-regions fallback: composes the whole window and a single fillLcd. */
   private async paintStripFull(pageId: string | null, geo: StripGeometry): Promise<boolean> {
     const deck: any = this.streamDeck as any;
     const canvasLib = await getCanvas();
@@ -1451,7 +1451,7 @@ export class StreamDeckDriver {
     return true;
   }
 
-  /** Repinta todos los segmentos (página/conexión): firma decide por segmento. */
+  /** Repaints every segment (page/connection): signature decides per segment. */
   async paintAllStripSegments(opts?: { force?: boolean; pageId?: string | null }): Promise<number> {
     const geo = this.getStripGeometry();
     if (!geo || !this.streamDeck) return 0;
@@ -1459,21 +1459,21 @@ export class StreamDeckDriver {
     for (let idx = 0; idx < geo.numEncoders; idx++) {
       try {
         wrote += await this.paintStripSegment(idx, opts);
-      } catch { /* best-effort por segmento */ }
+      } catch { /* best-effort per segment */ }
       if (Date.now() < this.hidCooldownUntil) break;
     }
     return wrote;
   }
 
   /**
-   * Coalescing OBLIGATORIO por segmento: como mucho un repintado cada
-   * `stripCoalesceMs` (~120 ms); peticiones repetidas dentro de la
-   * ventana colapsan en UNA y el contenido se resuelve al disparar
-   * (retiene el último valor). Justificación de coste: la latencia
-   * real de repintado por tick NO es verificable en docs (Anexo PM
-   * A.3/4) y cada write HID es síncrono en el driver; sin coalescer,
-   * un giro rápido saturaría el bus y /health. Medición con hardware
-   * pendiente: si el coste real lo permite, bajar la ventana.
+   * MANDATORY coalescing per segment: at most one repaint every
+   * `stripCoalesceMs` (~120 ms); repeated requests within the
+   * window collapse into ONE and the content is resolved when firing
+   * (it retains the latest value). Cost rationale: the real repaint
+   * latency per tick is NOT verifiable in docs (Annex PM
+   * A.3/4) and every HID write is synchronous in the driver; without coalescing,
+   * a fast turn would saturate the bus and /health. Hardware measurement
+   * pending: if the real cost allows it, lower the window.
    */
   requestStripPaint(encoderIndex: number): void {
     if (!this.streamDeck) return;
@@ -1492,7 +1492,7 @@ export class StreamDeckDriver {
 
   private async fireStripPaint(encoderIndex: number): Promise<void> {
     if (!this.streamDeck) return;
-    // Cooldown HID: reintentar al salir en vez de perder el repintado.
+    // HID cooldown: retry on exit instead of losing the repaint.
     if (Date.now() < this.hidCooldownUntil) {
       const wait = Math.max(10, this.hidCooldownUntil - Date.now());
       if (!this.stripPaintTimers.has(encoderIndex)) {
@@ -1516,11 +1516,11 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Suscripción única al VariableStore: el cambio de la variable del
-   * feedback (o de una citada en titleTemplate/label) pide repintar
-   * SU segmento (coalescido). Cubre también los flujos de encoder,
-   * que escriben vars por el mismo store. Si el singleton cambia
-   * (tests/reset), se re-suscribe en la siguiente petición.
+   * Single subscription to the VariableStore: a change of the feedback
+   * variable (or of one referenced in titleTemplate/label) asks to repaint
+   * ITS segment (coalesced). It also covers encoder flows,
+   * which write vars through the same store. If the singleton changes
+   * (tests/reset), it resubscribes on the next request.
    */
   private ensureStripVarSubscription(): void {
     try {
@@ -1532,7 +1532,7 @@ export class StreamDeckDriver {
       if (store && typeof store.onChange === 'function') {
         this.stripVarUnsub = store.onChange((p: any) => this.onStripVarChanged(p));
       }
-    } catch { /* sin store: el repintado por flujo/página sigue cubriendo */ }
+    } catch { /* no store: flow/page repainting still covers it */ }
   }
 
   private onStripVarChanged(p: any): void {
@@ -1553,10 +1553,10 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Resuelve perfil/página de la sesión HW + encoder por índice.
-   * Mismos fallbacks de sesión que `resolvePressTarget` (sesión propia →
-   * global → primer perfil; página propia → primera no-carpeta), pero
-   * sin buscar botón y en silencio si no hay encoder configurado.
+   * Resolves profile/page of the HW session + encoder by index.
+   * Same session fallbacks as `resolvePressTarget` (own session →
+   * global → first profile; own page → first non-folder), but
+   * with no button lookup and silently if no encoder is configured.
    */
   private resolveEncoderTarget(encoderIndex: number): { encoder: any; page: any; profile: any } | null {
     const db = new DatabaseService();
@@ -1608,9 +1608,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Ejecución canónica de dial: POST interno a /api/v1/encoders/press
-   * (mismo patrón que postPress de teclas, con encoderIndex + trigger).
-   * Sin log por ejecución en éxito: la ráfaga de ticks no debe inundar.
+   * Canonical dial execution: internal POST to /api/v1/encoders/press
+   * (same pattern as key postPress, with encoderIndex + trigger).
+   * No per-execution log on success: the tick burst must not flood.
    */
   private async postEncoderTrigger(
     target: { encoder: any; page: any; profile: any },
@@ -1655,8 +1655,8 @@ export class StreamDeckDriver {
         }),
       });
       if (response.ok) {
-        // El flujo pudo cambiar la variable del feedback (o el título):
-        // repintado coalescido de SU segmento (firma: sin cambio, sin write).
+        // The flow may have changed the feedback variable (or the title):
+        // coalesced repaint of ITS segment (signature: no change, no write).
         try { this.requestStripPaint(encoderIndex); } catch { /* noop */ }
         return;
       }
@@ -1676,9 +1676,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Controles del deck conectado: `modelInfo.controls` (superficie
-   * vigente en 7.9, `types.d.ts`) con fallback al `CONTROLS` deprecado
-   * (mocks/tests y libs viejas solo exponen ese). Null sin HW/controles.
+   * Controls of the connected deck: `modelInfo.controls` (current
+   * surface in 7.9, `types.d.ts`) with fallback to the deprecated `CONTROLS`
+   * (mocks/tests and old libs only expose that one). Null with no HW/controls.
    */
   private getControlsList(): any[] | null {
     try {
@@ -1687,15 +1687,15 @@ export class StreamDeckDriver {
       if (Array.isArray(fromInfo) && fromInfo.length > 0) return fromInfo;
       const legacy = deck?.CONTROLS;
       if (Array.isArray(legacy) && legacy.length > 0) return legacy;
-    } catch { /* sin controles */ }
+    } catch { /* no controls */ }
     return null;
   }
 
   /**
-   * Id de modelo REAL de la librería (`modelInfo.id`, DeviceModelId
-   * 7.9: `'plus'`, `'plus-xl'`, `'original-mk2'`…), con fallback al
-   * `MODEL` deprecado. Null sin HW o si la lib/mocks no lo exponen
-   * (entonces manda el fallback por rejilla `guessDeckModel`).
+   * REAL model id from the library (`modelInfo.id`, DeviceModelId
+   * 7.9: `'plus'`, `'plus-xl'`, `'original-mk2'`…), with fallback to the
+   * deprecated `MODEL`. Null with no HW or if the lib/mocks do not expose it
+   * (then the by-grid fallback `guessDeckModel` wins).
    */
   getModelId(): string | null {
     try {
@@ -1707,7 +1707,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Nº de encoders/diales físicos del deck conectado (0 si no hay). */
+  /** Number of physical encoders/dials of the connected deck (0 if none). */
   getNumEncoders(): number {
     try {
       const controls = this.getControlsList();
@@ -1718,7 +1718,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Nº de segmentos LCD (tiras) físicos del deck conectado (0 si no hay). */
+  /** Number of physical LCD segments (strips) of the connected deck (0 if none). */
   getNumLcdSegments(): number {
     try {
       const controls = this.getControlsList();
@@ -1730,8 +1730,8 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Número de teclas del dispositivo conectado (6/15/32 según modelo).
-   * Sin hardware conectado devuelve el fallback clásico de 15.
+   * Number of keys of the connected device (6/15/32 depending on model).
+   * With no connected hardware it returns the classic fallback of 15.
    */
   getKeyCount(): number {
     try {
@@ -1745,13 +1745,13 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Geometría (filas/columnas) del BLOQUE de botones reales: span
-   * max−min+1 sobre `row`/`column` de los controles `type==='button'`.
-   * El span (no max+1) es imprescindible en modelos con offsets:
-   * Studio (botones en cols 1..16 tras un encoder → 16, no 17) y
-   * Galleon (botones en filas 2..5 bajo tira/encoders → 4, no 6).
-   * En modelos que empiezan en (0,0) coincide con el max+1 anterior.
-   * Null si no hay hardware conectado.
+   * Geometry (rows/columns) of the REAL button BLOCK: span
+   * max−min+1 over `row`/`column` of controls with `type==='button'`.
+   * The span (not max+1) is essential on models with offsets:
+   * Studio (buttons in cols 1..16 after an encoder → 16, not 17) and
+   * Galleon (buttons in rows 2..5 under strip/encoders → 4, not 6).
+   * On models starting at (0,0) it matches the previous max+1.
+   * Null if no hardware is connected.
    */
   getGridGeometry(): { cols: number; rows: number } | null {
     try {
@@ -1766,18 +1766,18 @@ export class StreamDeckDriver {
           return { cols, rows };
         }
       }
-    } catch { /* sin geometría */ }
+    } catch { /* no geometry */ }
     return null;
   }
 
-  // ---- Brillo por dispositivo + dim + idle ----
+  // ---- Per-device brightness + dim + idle ----
 
-  /** Id usado en las claves `devices.<id>.*`. Sin HW conectado, sesión local. */
+  /** Id used in the `devices.<id>.*` keys. With no HW connected, local session. */
   getDisplayDeviceId(): string {
     return this.connectedDevice ?? this.deviceId;
   }
 
-  /** Ajustes de pantalla del dispositivo (ruta efectiva: virgen → dim/idle off). */
+  /** Screen settings of the device (effective path: virgin → dim/idle off). */
   getDisplaySettings(
     deviceId: string = this.getDisplayDeviceId(),
     store?: { getSetting(k: string): string | null },
@@ -1786,7 +1786,7 @@ export class StreamDeckDriver {
     return resolveEffectiveDisplaySettings((k) => db.getSetting(k), deviceId);
   }
 
-  /** Recarga los ajustes efectivos del deck conectado en el tracker (tras conectar o POST). */
+  /** Reloads the connected deck's effective settings into the tracker (after connecting or POST). */
   refreshDisplaySettings(
     deviceId: string = this.getDisplayDeviceId(),
     store?: { getSetting(k: string): string | null },
@@ -1797,8 +1797,8 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Guarda un patch parcial (`brightness`, `dimAfterSec`, `idleMinutes`,
-   * `idleAction`) para un dispositivo y lo aplica en vivo si es el conectado.
+   * Saves a partial patch (`brightness`, `dimAfterSec`, `idleMinutes`,
+   * `idleAction`) for a device and applies it live if it is the connected one.
    */
   async setDisplaySettings(
     patch: Record<string, unknown>,
@@ -1811,7 +1811,7 @@ export class StreamDeckDriver {
       db.setSetting(displaySettingKey(deviceId, field as 'brightness'), String(value));
     }
     this.idleTracker.updateSettings(valid);
-    // Cualquier cambio manual despierta: restaura brillo y repinta.
+    // Any manual change wakes up: restores brightness and repaints.
     if (deviceId === this.getDisplayDeviceId()) {
       this.idleTracker.noteActivity(Date.now());
       if (this.streamDeck) {
@@ -1823,7 +1823,7 @@ export class StreamDeckDriver {
     return this.idleTracker.getSettings();
   }
 
-  /** Atajo: fija el brillo (0-100) de un dispositivo. */
+  /** Shortcut: sets a device's brightness (0-100). */
   async setBrightness(
     deviceId: string,
     brightness: number,
@@ -1832,13 +1832,13 @@ export class StreamDeckDriver {
     return this.setDisplaySettings({ brightness: normalizeBrightness(brightness) }, deviceId, store);
   }
 
-  /** ¿Pantalla apagada por reposo? (los repintados periódicos la respetan). */
+  /** Screen off due to idle? (periodic repaints respect it). */
   isScreenOff(): boolean {
     const s = this.idleTracker.getSettings();
     return this.idleTracker.currentPhase() === 'idle' && s.idleAction === 'off';
   }
 
-  /** Actividad HW: despierta de dim/idle restaurando brillo y página. */
+  /** HW activity: wakes from dim/idle restoring brightness and page. */
   async noteHwActivity(): Promise<void> {
     const was = this.idleTracker.currentPhase();
     this.idleTracker.noteActivity(Date.now());
@@ -1851,7 +1851,7 @@ export class StreamDeckDriver {
   private startIdleLoop(): void {
     this.stopIdleLoop();
     this.idleTracker.noteActivity(Date.now());
-    // Aplica el brillo guardado al conectar (la lib lo resetea al abrir).
+    // Applies the saved brightness on connect (the lib resets it on open).
     void this.applyHwBrightness(this.idleTracker.getSettings().brightness);
     this.idleTimer = setInterval(() => {
       void this.checkIdleState().catch((e) => console.error('❌ Idle check failed:', e));
@@ -1869,8 +1869,8 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Avanza dim/idle al instante `nowMs` (el bucle usa Date.now()).
-   * Devuelve la fase nueva si cambió, null si sigue igual.
+   * Advances dim/idle to instant `nowMs` (the loop uses Date.now()).
+   * Returns the new phase if it changed, null if unchanged.
    */
   async checkIdleState(nowMs: number = Date.now()): Promise<'active' | 'dimmed' | 'idle' | null> {
     const changed = this.idleTracker.poll(nowMs);
@@ -1894,18 +1894,18 @@ export class StreamDeckDriver {
     return changed;
   }
 
-  /** Brillo nativo (`setBrightness` existe en todos los modelos, ver core/types). */
+  /** Native brightness (`setBrightness` exists on all models, see core/types). */
   private async applyHwBrightness(n: number): Promise<void> {
     if (!this.streamDeck) return;
     try {
       await (this.streamDeck as StreamDeck).setBrightness(normalizeBrightness(n));
     } catch (e) {
-      // Modelos/lib antiguas sin soporte: el dim se emula apagando en idle.
+      // Old models/libs with no support: dim is emulated by powering off on idle.
       console.warn('⚠️ setBrightness no soportado:', e instanceof Error ? e.message : e);
     }
   }
 
-  /** Reposo `clock`: pinta HH:MM en todas las teclas con el render normal. */
+  /** `clock` rest: paints HH:MM on every key with the normal render. */
   private async paintClockIdle(): Promise<void> {
     if (!this.streamDeck) return;
     try {
@@ -1931,9 +1931,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Firma del contenido a pintar por tecla: apariencia efectiva resuelta
-   * (looks + {{vars}} + dynamicValue) + tamaño. Barata (sin canvas): el
-   * diff se decide ANTES de renderizar o escribir al HID.
+   * Signature of the content to paint per key: resolved effective appearance
+   * (looks + {{vars}} + dynamicValue) + size. Cheap (no canvas): the
+   * diff is decided BEFORE rendering or writing to the HID.
    */
   private keyContentSig(dataToRender: any, env: Env, size: number): string {
     try {
@@ -1947,7 +1947,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** Render con caché por firma (evita re-renderizar iconos/fondos iguales). */
+  /** Render with a signature cache (avoids re-rendering identical icons/backgrounds). */
   private async getCachedOrRender(sig: string, size: number, dataToRender: any, env: Env): Promise<Buffer> {
     const key = `${size}|${sig}`;
     const hit = this.keyImageCache.get(key);
@@ -1984,9 +1984,9 @@ export class StreamDeckDriver {
       return;
     }
 
-    // Página previa al test (sesión HW; fallback al global si aún no hay
-    // sesión): el test pinta colores planos por HID y DEBE restaurarla al
-    // terminar, falle o no a mitad (try/finally).
+    // Page before the test (HW session; fallback to global if there is still no
+    // session): the test paints flat colours over HID and MUST restore it when
+    // finishing, whether it fails midway or not (try/finally).
     let restorePageId: string | null = null;
     try {
       restorePageId = this.getSessionView().pageId;
@@ -2019,10 +2019,10 @@ export class StreamDeckDriver {
       }
       console.log('✅ StreamDeck color test completed, restoring page...');
     } finally {
-      // Restaurar la página original: los colores planos del test no pasan
-      // por `paintedKeySigs`, así que sin invalidar el diff el repintado
-      // posterior omitiría todas las teclas (firmas "sin cambios") y el deck
-      // se quedaría de un solo color. Se fuerza repintado completo.
+      // Restore the original page: the test's flat colours do not go through
+      // `paintedKeySigs`, so without invalidating the diff the following repaint
+      // would skip every key ("unchanged" signatures) and the deck would stay a
+      // single colour. A full repaint is forced.
       try {
         this.paintedKeySigs.clear();
         this.paintedStripSigs.clear();
@@ -2096,9 +2096,9 @@ export class StreamDeckDriver {
 
   async setButtonImage(keyIndex: number, imageBuffer: Buffer): Promise<void> {
     if (this.streamDeck) {
-      // RGB top-down nativo del tamaño de la tecla (generateButtonImage).
-      // OJO: node-hid escribe de forma SÍNCRONA (bloquea el event loop de
-      // Bun): se mide y se avisa si es lento; el fallo alimenta el backoff.
+      // Native top-down RGB at key size (generateButtonImage).
+      // NOTE: node-hid writes SYNCHRONOUSLY (it blocks Bun's event loop):
+      // it is measured and warned if slow; the failure feeds the backoff.
       const t0 = Bun.nanoseconds();
       try {
         await this.streamDeck.fillKeyBuffer(keyIndex, imageBuffer, { format: 'rgb' });
@@ -2125,7 +2125,7 @@ export class StreamDeckDriver {
     const keyCount = this.getKeyCount();
 
     try {
-      // Poner todas las teclas en rojo inicialmente (color de test)
+      // Set every key initially to red (test colour)
       for (let i = 0; i < keyCount; i++) {
         console.log(`🔄 Initializing button ${i} to RED...`);
         await this.setButtonColor(i, 255, 0, 0);
@@ -2184,20 +2184,20 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Tamaño nativo de tecla (px) del dispositivo conectado, leído del
-   * `pixelSize` del primer botón LCD real (`modelInfo.controls` con
-   * fallback a `CONTROLS`). Cubre todos los modelos (Mini 80,
-   * Classic/MK2 72, XL 96, Plus 120, + XL 112…); sin HW, fallback 72.
+   * Native key size (px) of the connected device, read from the
+   * `pixelSize` of the first real LCD button (`modelInfo.controls` with
+   * fallback to `CONTROLS`). Covers all models (Mini 80,
+   * Classic/MK2 72, XL 96, Plus 120, + XL 112…); with no HW, fallback 72.
    *
-   * + XL (112px): la doc HID pide rotar 90° CCW, pero verificado en el
-   * código instalado 7.9.0 la librería ya transforma dentro de
-   * `fillKeyBuffer` (factory plus-xl: `{rotate:true, yFlip:true}` →
-   * `JpegButtonLcdImagePacker` → `transformImageBuffer` rota al
-   * empaquetar el JPEG). BunDeck NO pre-rota: envía RGB top-down
-   * cuadrado. La verificación con hardware sigue pendiente.
-   * Studio (144×112 no cuadrado) queda fuera del pipeline cuadrado
-   * actual (`min(w,h)` no cuadra con el buffer que la lib exige):
-   * detección sí, pintado pendiente de soporte rectangular.
+   * + XL (112px): the HID doc asks to rotate 90° CCW, but verified in the
+   * installed 7.9.0 code the library already transforms inside
+   * `fillKeyBuffer` (plus-xl factory: `{rotate:true, yFlip:true}` →
+   * `JpegButtonLcdImagePacker` → `transformImageBuffer` rotates when
+   * packing the JPEG). BunDeck does NOT pre-rotate: it sends square top-down
+   * RGB. Hardware verification is still pending.
+   * Studio (144×112, not square) stays outside the current square pipeline
+   * (`min(w,h)` does not square with the buffer the lib requires):
+   * detection yes, painting pending rectangular support.
    */
   getIconSize(): number {
     try {
@@ -2232,8 +2232,8 @@ export class StreamDeckDriver {
   }
 
 
-  // Resolver valor dinámico con métricas ya obtenidas (un solo fetch por
-  // repintado). Mantiene la firma antigua delegando en la versión con caché.
+  // Resolve a dynamic value with metrics already fetched (one fetch per
+  // repaint). Keeps the old signature by delegating to the cached version.
   private dynamicValueFromMetrics(button: any, metrics: any): string | null {
     try {
       const action = button.data?.actions?.find((a: any) => a.type?.includes('pc-vitals'));
@@ -2241,7 +2241,7 @@ export class StreamDeckDriver {
       const { component = 'cpu', metric = 'usage' } = action.parameters || {};
       const type: string = action.type ?? '';
       if (!metrics) return null;
-      // Acciones dedicadas nuevas (sin component/metric): mapear al endpoint.
+      // New dedicated actions (no component/metric): map to the endpoint.
       if (type.endsWith('cpu-temp')) {
         const v = metrics.cpu?.temperature;
         return v == null || isNaN(v) ? null : `${Math.round(v * 10) / 10}°C`;
@@ -2291,7 +2291,7 @@ export class StreamDeckDriver {
     }
   }
 
-  // Resolver valor dinámico para botones con pc-vitals u otros plugins dinámicos
+  // Resolve a dynamic value for buttons with pc-vitals or other dynamic plugins
   private async resolveDynamicValue(button: any): Promise<string | null> {
     try {
       const action = button.data?.actions?.find((a: any) => a.type?.includes('pc-vitals'));
@@ -2308,52 +2308,52 @@ export class StreamDeckDriver {
   private liveSigs = new Map<number, string>();
   private liveRaws = new Map<number, any>();
 
-  // Repintado diferido y coalescado: los endpoints de botones llaman a esto
-  // en vez de `await updateFromPage()` para no bloquear la respuesta HTTP.
-  // Múltiples cambios seguidos (vaciar + mover + editar) colapsan en un solo
-  // repintado, y si ya hay uno en vuelo se encola otro al terminar.
+  // Deferred, coalesced repaint: button endpoints call this
+  // instead of `await updateFromPage()` so as not to block the HTTP response.
+  // Multiple consecutive changes (empty + move + edit) collapse into a single
+  // repaint, and if one is already in flight another is queued when it ends.
   private pendingSchedule: { pageId: string; timer: ReturnType<typeof setTimeout> } | null = null;
   private updateInFlight = false;
   private queuedPageId: string | null = null;
 
-  // ---- Anti-bloqueo del event loop (repaints HID) ----
+  // ---- Anti-stall of the event loop (HID repaints) ----
   //
-  // Diagnóstico medido: `GET /health` (handler trivial) tardaba 0.5–2.7 s a
-  // rachas porque el loop estaba ocupado en escrituras HID síncronas
-  // (node-hid bloquea el hilo de Bun) multiplicadas por ráfagas de repintados
-  // (cada `hello` del WS repintaba la página completa). Las escrituras en sí
-  // no se pueden hacer async (la lib es síncrona), así que el fix es:
-  //  1. medir cada write y avisar si es lento (>50 ms),
-  //  2. no reintentar en caliente si el device falla (backoff + cooldown),
-  //  3. no repintar lo ya pintado (skip-if-same en la vía hello/asignación),
-  //  4. abortar el repintado tras 2 fallos HID seguidos (no 15 timeouts).
+  // Measured diagnosis: `GET /health` (trivial handler) took 0.5–2.7 s in
+  // bursts because the loop was busy in synchronous HID writes
+  // (node-hid blocks Bun's thread) multiplied by repaint bursts
+  // (every WS `hello` repainted the full page). The writes themselves
+  // cannot be made async (the lib is synchronous), so the fix is:
+  //  1. measure every write and warn if slow (>50 ms),
+  //  2. do not hot-retry if the device fails (backoff + cooldown),
+  //  3. do not repaint what is already painted (skip-if-same on the hello/assignment path),
+  //  4. abort the repaint after 2 consecutive HID failures (not 15 timeouts).
   private static readonly HID_SLOW_WARN_MS = 50;
   private static readonly REPAINT_SLOW_WARN_MS = 500;
-  /** Render de UNA tecla >50 ms también se avisa (separado del write HID). */
+  /** A ONE-key render >50 ms is also warned (separate from the HID write). */
   private static readonly GEN_SLOW_WARN_MS = 50;
-  /** Caché de imágenes renderizadas por firma de contenido (evita re-render). */
+  /** Cache of rendered images by content signature (avoids re-render). */
   private static readonly KEY_IMAGE_CACHE_MAX = 64;
   private static readonly HID_COOLDOWN_BASE_MS = 2000;
   private static readonly HID_COOLDOWN_MAX_MS = 30000;
   private hidFailCount = 0;
   private hidCooldownUntil = 0;
   private cooldownRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Última página pintada OK en ESTA conexión (null = aún sin pintar). */
+  /** Last page painted OK on THIS connection (null = not painted yet). */
   private lastPaintedPageId: string | null = null;
   /**
-   * Diff por tecla: firma del contenido pintado por posición en ESTA
-   * conexión. Si la firma coincide se omite render + write HID. Cambio de
-   * página distinto → se vacía (repintado completo). Conexión nueva →
-   * se vacía (la pantalla física está sin pintar).
+   * Per-key diff: signature of the content painted per position on THIS
+   * connection. If the signature matches, render + HID write are skipped. A different
+   * page change → it is cleared (full repaint). New connection →
+   * it is cleared (the physical screen is unpainted).
    */
   private paintedKeySigs = new Map<number, string>();
-  /** Imágenes renderizadas por firma (size|sig → RGB top-down). */
+  /** Rendered images by signature (size|sig → top-down RGB). */
   private keyImageCache = new Map<string, Buffer>();
   /**
-   * Tira táctil (item 233): firmas pintadas por segmento (sin cambio =
-   * sin write HID), último pintado por segmento (coalescing ~120 ms)
-   * y timers pendientes por segmento. Contadores de coste REUSAN los
-   * de teclas (keyGen/keyWrite/slowHidWrites), sin telemetría nueva.
+   * Touch strip (item 233): painted signatures per segment (no change =
+   * no HID write), last paint per segment (coalescing ~120 ms)
+   * and pending timers per segment. Cost counters REUSE the key ones
+   * (keyGen/keyWrite/slowHidWrites), with no new telemetry.
    */
   private paintedStripSigs = new Map<number, string>();
   private lastStripPaintAt = new Map<number, number>();
@@ -2367,7 +2367,7 @@ export class StreamDeckDriver {
   private skippedSamePage = 0;
   private skippedCooldown = 0;
   private slowHidWrites = 0;
-  /** Diff por tecla + medición gen vs write (ver resumen). */
+  /** Per-key diff + measured gen vs write (see summary). */
   private skippedSameKey = 0;
   private keyGenMsTotal = 0;
   private keyWriteMsTotal = 0;
@@ -2376,7 +2376,7 @@ export class StreamDeckDriver {
   private slowGenRenders = 0;
   private keyImageCacheHits = 0;
 
-  /** Contadores para diagnóstico (log de comprobación, ver resumen). */
+  /** Counters for diagnostics (check log, see summary). */
   getRepaintStats(): {
     totalRepaints: number;
     repaintsLastMinute: number;
@@ -2417,7 +2417,7 @@ export class StreamDeckDriver {
     };
   }
 
-  /** Solo tests: resetea pintado/cooldown/contadores sin tocar la sesión. */
+  /** Tests only: resets painting/cooldown/counters without touching the session. */
   __resetHwPaintStateForTests(): void {
     this.clearPressFeedbackTimers();
     if (this.cooldownRetryTimer) {
@@ -2457,7 +2457,7 @@ export class StreamDeckDriver {
     }
   }
 
-  /** ¿El error es un device HID muerto (`Cannot write to hid device`, …)? */
+  /** Is the error a dead HID device (`Cannot write to hid device`, …)? */
   private isHidDeadError(e: unknown): boolean {
     const m = e instanceof Error ? e.message : String(e);
     return /cannot write to hid device|hid device|hid\b.*(write|fail|error|disconnect)|device.*(disconnected|not connected|no such device|not open)/i.test(m);
@@ -2479,7 +2479,7 @@ export class StreamDeckDriver {
     if (this.hidFailCount !== 0) this.hidFailCount = 0;
   }
 
-  /** Reintento único al salir del cooldown, con la última página encolada. */
+  /** Single retry on cooldown exit, with the last queued page. */
   private scheduleCooldownRetry(): void {
     if (this.cooldownRetryTimer) return;
     const wait = Math.max(0, this.hidCooldownUntil - Date.now());
@@ -2513,11 +2513,11 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Repintado por EDICIÓN (no por navegación): solo refresca si el HW ya
-   * muestra esa página (o aún no tiene sesión). Nunca cambia la vista del
-   * HW: editar otra página en el editor no debe mover el deck físico.
-   * Como solo se llama cuando coincide, el `updateFromPage` interno no
-   * secuestra la sesión (reescribe la misma página).
+   * Repaint on EDIT (not on navigation): refreshes only if the HW already
+   * shows that page (or has no session yet). It never changes the HW view:
+   * editing another page in the editor must not move the physical deck.
+   * Since it is only called when they match, the internal `updateFromPage`
+   * does not hijack the session (it rewrites the same page).
    */
   scheduleRefreshIfVisible(pageId: string, delayMs = 150): void {
     if (!pageId) return;
@@ -2530,7 +2530,7 @@ export class StreamDeckDriver {
   }
 
   private startDynamicPolling(buttons: any[], profileName = '', pageName = '') {
-    // Limpiar intervalos previos (métricas + looks/tiempo).
+    // Clear previous intervals (metrics + looks/time).
     for (const [, iv] of this.dynamicIntervals.entries()) {
       clearInterval(iv);
     }
@@ -2571,8 +2571,8 @@ export class StreamDeckDriver {
       this.dynamicIntervals.set(pos, iv);
     });
 
-    // Looks/tiempo ({{hora}}, conds con vars…): re-resolver 1/s y repintar
-    // solo las teclas cuya apariencia efectiva cambió. Sin métricas aquí.
+    // Looks/time ({{hora}}, conds with vars…): re-resolve 1/s and repaint
+    // only the keys whose effective appearance changed. No metrics here.
     const live = buttons.filter(
       (btn, idx) =>
         btn?.data && !btn.data.actions?.some((a: any) => a.type?.includes('pc-vitals')) &&
@@ -2585,7 +2585,7 @@ export class StreamDeckDriver {
         this.liveRaws.set(e.pos, e.raw);
         this.liveSigs.set(e.pos, resolvedSignature(resolveKeyDisplay(e.raw, env0)));
       }
-    } catch { /* primer tick lo fijará */ }
+    } catch { /* the first tick will set it */ }
     this.liveInterval = setInterval(() => {
       void (async () => {
         try {
@@ -2603,7 +2603,7 @@ export class StreamDeckDriver {
               await this.setButtonImage(pos, buf);
               this.noteKeyWrite((Bun.nanoseconds() - tW0) / 1e6);
               this.paintedKeySigs.set(pos, fullSig);
-            } catch { /* best-effort por tecla */ }
+            } catch { /* best-effort per key */ }
           }
         } catch { /* best-effort */ }
       })();
@@ -2620,11 +2620,11 @@ export class StreamDeckDriver {
       return;
     }
 
-    // Legacy boolean path — redirigir a updateFromPage para usar datos reales y valores dinámicos
+    // Legacy boolean path — redirect to updateFromPage to use real data and dynamic values
     console.log('🎛️ updateButtonStates (legacy boolean) recibido, delegando a updateFromPage con datos reales');
     try {
       const db = new DatabaseService();
-      // La página explícita (si viene) manda; si no, la guardada en settings
+      // The explicit page (if given) wins; otherwise the one saved in settings
       const rawPageId = pageId ?? db.getSetting('current.page_id');
       const currentPageId = rawPageId && rawPageId !== 'null' && rawPageId !== '' ? rawPageId : null;
       if (currentPageId && currentPageId !== 'null' && currentPageId !== '') {
@@ -2634,7 +2634,7 @@ export class StreamDeckDriver {
           return;
         }
       }
-      // Fallback: si no hay página, usar lógica anterior pero sin hardcode "Botón"
+      // Fallback: with no page, use the previous logic but with no "Button" hardcode
       console.log('⚠️ No hay página actual, usando fallback por posición');
       const fallbackCount = this.getKeyCount();
       const size = this.getIconSize();
@@ -2650,7 +2650,7 @@ export class StreamDeckDriver {
           await this.setButtonImage(i, imageBuffer);
           console.log(`📝 Set button ${i} to TEXT (fallback)`);
         } else {
-          // Tecla vacía: fondo por defecto como la web (ya no rojo de test).
+          // Empty key: default background like the web (no longer test-red).
           const imageBuffer = await this.generateButtonImage({ icon: '' }, size, env);
           await this.setButtonImage(i, imageBuffer);
           console.log(`⬛ Set button ${i} to default (empty)`);
@@ -2666,8 +2666,8 @@ export class StreamDeckDriver {
       console.log('❌ StreamDeck not connected, skipping button update');
       return;
     }
-    // Reposo con pantalla apagada: no repintar (encendería el panel).
-    // El despertar repinta la página al pulsar (noteHwActivity).
+    // Resting with the screen off: do not repaint (it would power on the panel).
+    // Waking up repaints the page on press (noteHwActivity).
     if (this.isScreenOff()) {
       console.log('💤 StreamDeck en reposo (pantalla apagada): repintado omitido');
       return;
@@ -2676,22 +2676,22 @@ export class StreamDeckDriver {
     console.log(`🎛️ Updating StreamDeck buttons with data for ${buttons.length} buttons`);
     const keyCount = this.getKeyCount();
     const size = this.getIconSize();
-    // Contador de repaints (diagnóstico anti-bloqueo: ver getRepaintStats).
+    // Repaint counter (anti-stall diagnostics: see getRepaintStats).
     const repaintT0 = Bun.nanoseconds();
     this.totalRepaints += 1;
     this.repaintStarts.push(Date.now());
     if (this.repaintStarts.length > 120) this.repaintStarts.splice(0, this.repaintStarts.length - 120);
-    // Marcas para el desglose gen vs write de ESTE repaint (visibles en finally).
+    // Marks for the gen-vs-write breakdown of THIS repaint (visible in finally).
     const genT0 = this.keyGenMsTotal;
     const writeT0 = this.keyWriteMsTotal;
 
     try {
-      // Un solo fetch de métricas por repintado completo: antes se hacía un
-      // fetch (PowerShell ~s) POR CADA tecla dinámica, secuencial, lo que
-      // dejaba la API colgada y el HW "eterno" al vaciar/mover teclas.
+      // One metrics fetch per full repaint: before, there was a
+      // fetch (PowerShell ~s) PER EACH dynamic key, sequentially, which
+      // left the API hanging and the HW "eternal" when emptying/moving keys.
       const hasDynamic = buttons.some((b) => b?.data?.actions?.some((a: any) => a.type?.includes('pc-vitals')));
       const metrics = await this.fetchSystemMetricsOnce(hasDynamic);
-      // Nombres para las incorporadas perfil/pagina del env (best-effort).
+      // Names for the env's perfil/pagina entries (best-effort).
       let profileName = '';
       let pageName = '';
       try {
@@ -2705,17 +2705,17 @@ export class StreamDeckDriver {
             profileName = (pf as any)?.name ?? '';
           }
         }
-      } catch { /* sin nombres: env igualmente válido */ }
+      } catch { /* no names: the env is still valid */ }
       const env = getDaemonDisplayEnv(profileName, pageName);
-      // Si el device está muerto, cada write HID falla lento: abortar tras
-      // 2 fallos seguidos en vez de quemar los 15-32 timeouts en serie
-      // (cada uno bloquea el loop y retrasa /health).
+      // If the device is dead, every HID write fails slowly: abort after
+      // 2 consecutive failures instead of burning the 15-32 timeouts in series
+      // (each one blocks the loop and delays /health).
       let consecHidFail = 0;
       let painted = 0;
       let skipped = 0;
       for (let i = 0; i < Math.min(buttons.length, keyCount); i++) {
-        // Ceder el event loop por botón: el render (canvas) + escritura USB
-        // son pesados y si no la API/WS se quedan colgados durante el repintado.
+        // Yield the event loop per button: rendering (canvas) + USB write
+        // are heavy and otherwise the API/WS hang during the repaint.
         await new Promise<void>((r) => setImmediate(r));
         try {
           const wrote = await this.paintButtonAt(buttons[i], i, size, env, metrics);
@@ -2727,8 +2727,8 @@ export class StreamDeckDriver {
             consecHidFail += 1;
             if (consecHidFail >= 2) {
               console.warn(`⚠️ HW repaint abortado en tecla ${i}: device HID no responde (backoff activo, /health se libera)`);
-              // Handle probablemente muerto (KVM): no reintentar sobre él en
-              // cada cooldown; pedir al watchdog que reabra el HID.
+              // Handle probably dead (KVM): do not retry on it every
+              // cooldown; ask the watchdog to reopen the HID.
               this.scheduleHwReconnect('hid-dead-write');
               break;
             }
@@ -2747,9 +2747,9 @@ export class StreamDeckDriver {
       const writeMs = this.keyWriteMsTotal - writeT0;
       if (ms > StreamDeckDriver.REPAINT_SLOW_WARN_MS) {
         const perMin = this.getRepaintStats().repaintsLastMinute;
-        // Desglose gen vs write: si domina el write, es límite USB del
-        // equipo (node-hid síncrono, no arreglable por software más allá
-        // del diff); si dominase la gen, la caché de imágenes la absorbe.
+        // Gen-vs-write breakdown: if the write dominates, it is the machine's USB limit
+        // (synchronous node-hid, not fixable in software beyond the diff);
+        // if the generation dominated, the image cache absorbs it.
         const dom = writeMs >= genMs
           ? 'domina WRITE (límite USB del equipo: node-hid síncrono; el diff ya minimiza writes)'
           : 'domina GEN (render canvas; la caché por firma la absorbe)';
@@ -2759,13 +2759,13 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Pinta UNA tecla (diff + render con caché + write HID). Calcula la firma
-   * del contenido ANTES de renderizar: si coincide con lo último pintado en
-   * esta conexión se omite render y write. Devuelve 1 si escribió al HID,
-   * 0 si se omitió por diff. Ante fallo HID lanza (sin registrar firma).
+   * Paints ONE key (diff + cached render + HID write). Computes the
+   * content signature BEFORE rendering: if it matches the last painted one on
+   * this connection, render and write are skipped. Returns 1 if it wrote to the HID,
+   * 0 if skipped by diff. On HID failure it throws (no signature recorded).
    */
   private async paintButtonAt(button: any, i: number, size: number, env: any, metrics: any): Promise<number> {
-    // Resolver qué se va a pintar (incluido valor dinámico) para la firma.
+    // Resolve what is going to be painted (including dynamic value) for the signature.
     let dataToRender: any = null;
     let hasContent = false;
     if (button && button.data) {
@@ -2782,7 +2782,7 @@ export class StreamDeckDriver {
       );
 
       if (hasContent) {
-        // Si es dinámico (pc-vitals), usar las métricas ya obtenidas
+        // If dynamic (pc-vitals), use the metrics already fetched
         dataToRender = button.data;
         if (button.data.actions?.some((a: any) => a.type?.includes('pc-vitals'))) {
           try {
@@ -2791,22 +2791,22 @@ export class StreamDeckDriver {
           } catch {}
         }
       } else {
-        // Tecla vacía: fondo por defecto como la web (ya no rojo de test).
+        // Empty key: default background like the web (no longer test-red).
         dataToRender = { icon: '' };
       }
     } else {
-      // Tecla vacía: fondo por defecto como la web (ya no rojo de test).
+      // Empty key: default background like the web (no longer test-red).
       dataToRender = { icon: '' };
     }
 
-    // Diff por tecla: sin cambios → sin render ni write HID.
+    // Per-key diff: no changes → no render or HID write.
     const sig = this.keyContentSig(dataToRender, env, size);
     if (this.paintedKeySigs.get(i) === sig) {
       this.skippedSameKey += 1;
       return 0;
     }
 
-    // Generación (con caché por firma) medida por separado del write HID.
+    // Generation (with signature cache) measured separately from the HID write.
     const tG0 = Bun.nanoseconds();
     const imageBuffer = await this.getCachedOrRender(sig, size, dataToRender, env);
     this.noteKeyGen((Bun.nanoseconds() - tG0) / 1e6);
@@ -2815,8 +2815,8 @@ export class StreamDeckDriver {
     try {
       await this.setButtonImage(i, imageBuffer);
     } finally {
-      // El write se mide aunque falle (el aborto por HID muerto lo decide
-      // el llamador con isHidDeadError; aquí no se registra la firma).
+      // The write is measured even if it fails (the dead-HID abort is decided by
+      // the caller with isHidDeadError; no signature is recorded here).
       this.noteKeyWrite((Bun.nanoseconds() - tW0) / 1e6);
     }
     this.paintedKeySigs.set(i, sig);
@@ -2836,7 +2836,7 @@ export class StreamDeckDriver {
       return;
     }
 
-    // La página repintada pasa a ser la vista propia de la sesión hardware.
+    // The repainted page becomes the hardware session's own view.
     try {
       const dbSession = new DatabaseService();
       const page = dbSession.getPage(pageId);
@@ -2853,16 +2853,16 @@ export class StreamDeckDriver {
       }
     } catch { /* best-effort */ }
 
-    // Reposo con pantalla apagada: se conserva la sesión pero no se pinta
-    // (al despertar se repinta la página vigente).
+    // Resting with the screen off: keep the session but do not paint
+    // (on waking, the current page is repainted).
     if (this.isScreenOff()) {
       console.log('💤 StreamDeck en reposo (pantalla apagada): repintado omitido');
       return;
     }
 
-    // Cooldown HID: si el device no responde, no quemar otro repintado
-    // completo en caliente (cada write bloquea el loop y retrasa /health).
-    // La página queda encolada y el retry único la repinta al salir.
+    // HID cooldown: if the device does not respond, do not burn another full
+    // repaint hot (every write blocks the loop and delays /health).
+    // The page stays queued and the single retry repaints it on exit.
     if (!opts?.force && Date.now() < this.hidCooldownUntil) {
       this.skippedCooldown += 1;
       this.queuedPageId = pageId;
@@ -2870,10 +2870,10 @@ export class StreamDeckDriver {
       return;
     }
 
-    // Coalescar repintados concurrentes: si ya hay uno en vuelo (p.ej. un
-    // vaciado seguido de un reorder), encolar el último pageId y volver.
-    // Evita N repintados completos solapados que eternizaban el HW.
-    // (Si ya hay uno encolado para la MISMA página no se duplica: colapsa.)
+    // Coalesce concurrent repaints: if one is already in flight (e.g. an
+    // emptying followed by a reorder), queue the latest pageId and return.
+    // Avoids N overlapping full repaints that used to keep the HW busy forever.
+    // (If one is already queued for the SAME page it is not duplicated: it collapses.)
     if (this.updateInFlight) {
       this.queuedPageId = pageId;
       console.log(`⏳ StreamDeck update in flight, queued page: ${pageId}`);
@@ -2882,12 +2882,12 @@ export class StreamDeckDriver {
     this.updateInFlight = true;
 
     try {
-      // Diff por tecla: página distinta → repintado completo (se vacían las
-      // firmas; pintar solo el delta contra la página anterior no compensa).
-      // Misma página → solo se escriben las teclas cuya firma cambió.
+      // Per-key diff: different page → full repaint (the signatures are cleared;
+      // painting only the delta against the previous page does not pay off).
+      // Same page → only keys whose signature changed are written.
       if (pageId !== this.lastPaintedPageId) {
         this.paintedKeySigs.clear();
-        // Tira: cambio de página = repintar TODOS los segmentos.
+        // Strip: page change = repaint EVERY segment.
         this.paintedStripSigs.clear();
         this.lastStripPaintAt.clear();
         this.clearStripPaintTimers();
@@ -2901,7 +2901,7 @@ export class StreamDeckDriver {
 
       // Create array of buttons in position order
       const buttonsByPosition: any[] = [];
-      const maxButtons = this.getKeyCount(); // teclas reales del modelo (6/15/32…)
+      const maxButtons = this.getKeyCount(); // real keys of the model (6/15/32…)
 
       for (let i = 0; i < maxButtons; i++) {
         const button = buttons.find(b => b.position === i);
@@ -2934,21 +2934,21 @@ export class StreamDeckDriver {
 
       console.log('🎛️ Updating buttons with full data');
       await this.updateButtonsWithData(buttonsByPosition);
-      // Tira táctil (item 233): repintado por segmento de la página
-      // vigente (firma por segmento; en cambio de página, todos).
-      // Best-effort y separado: un fallo aquí nunca tumba las teclas.
+      // Touch strip (item 233): per-segment repaint of the current page
+      // (per-segment signature; on page change, every segment).
+      // Best-effort and separate: a failure here never crashes the keys.
       try {
         await this.paintAllStripSegments({ pageId });
       } catch (stripErr) {
         console.warn('⚠️ Repintado de tira omitido:', stripErr instanceof Error ? stripErr.message : stripErr);
       }
-      // Solo cuenta como "pintada" si ningún write rearmó el cooldown
-      // durante el repintado: si el device falló a medias, el próximo
-      // trigger (hello/edición) debe reintentar, no darse por pintado.
+      // Only counts as "painted" if no write rearmed the cooldown
+      // during the repaint: if the device failed halfway, the next trigger
+      // (hello/edit) must retry, not count as painted.
       if (Date.now() >= this.hidCooldownUntil) {
         this.lastPaintedPageId = pageId;
       }
-      // Polling en vivo: pc-vitals + looks/tiempo (1 s, solo cambios).
+      // Live polling: pc-vitals + looks/time (1 s, changes only).
       try {
         const pg = db.getPage(pageId);
         const pf = pg?.profile_id ? db.getProfile(pg.profile_id) : null;
@@ -2961,10 +2961,10 @@ export class StreamDeckDriver {
       console.error('❌ Error updating StreamDeck from page:', error);
     } finally {
       this.updateInFlight = false;
-      // Si durante el repintado llegó otro cambio, repintar una vez más con
-      // la página más reciente en vez de haberlo solapado. Si el repintado
-      // murió por HID muerto y no hay nada encolado, re-encolar la propia
-      // página para el retry único del cooldown (no en caliente).
+      // If another change arrived during the repaint, repaint once more with
+      // the latest page instead of having overlapped it. If the repaint
+      // died from a dead HID and nothing is queued, re-queue our own
+      // page for the cooldown's single retry (not hot).
       let queued = this.queuedPageId;
       this.queuedPageId = null;
       if (!queued && Date.now() < this.hidCooldownUntil) {
@@ -2989,27 +2989,27 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Feedback inmediato de pulsación en el HW físico (solo Stream Deck: en
-   * móvil/remoto el spinner de la web ya hace este trabajo).
+   * Immediate press feedback on the physical HW (Stream Deck only: on
+   * mobile/remote the web spinner already does this job).
    *
-   * Al pulsar, la tecla muestra el icono `check-check` de Lucide sobre
-   * fondo #2B5A3A (icono en #86CBA5) durante PRESS_FEEDBACK_MS; al expirar,
-   * se repinta la página vigente y la tecla vuelve a su aspecto condicional
-   * programado (resuelto con las variables ya actualizadas por el flujo).
-   * Best-effort: nunca rompe la ejecución ni el repintado normal.
+   * On press, the key shows Lucide's `check-check` icon on a
+   * #2B5A3A background (icon in #86CBA5) for PRESS_FEEDBACK_MS; on expiry,
+   * the current page is repainted and the key returns to its scheduled
+   * conditional appearance (resolved with the variables already updated by the flow).
+   * Best-effort: it never breaks execution or the normal repaint.
    */
   static readonly PRESS_FEEDBACK_MS = 1000;
   static readonly PRESS_FEEDBACK_BG = '#2B5A3A';
   static readonly PRESS_FEEDBACK_FG = '#86CBA5';
   static readonly PRESS_FEEDBACK_ICON = 'CheckCheck';
 
-  /** Restores pendientes del feedback, una por tecla (re-pulsación = extiende). */
+  /** Pending feedback restores, one per key (re-press = extends). */
   private pressFeedbackTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
   /**
-   * Pinta el feedback y programa su restauración. Si la tecla ya lo muestra
-   * (re-pulsación rápida), no se re-escribe el HID: solo se extiende la
-   * ventana para que siga visible y luego restaure una sola vez.
+   * Paints the feedback and schedules its restore. If the key already shows it
+   * (fast re-press), the HID is not rewritten: only the window is extended
+   * so it stays visible and then restores exactly once.
    */
   private async triggerPressFeedback(keyIndex: number): Promise<void> {
     if (!this.streamDeck) return;
@@ -3023,7 +3023,7 @@ export class StreamDeckDriver {
     this.schedulePressFeedbackRestore(keyIndex);
   }
 
-  /** Render + write HID del estado de feedback (sin textos ni dinámicos). */
+  /** Render + HID write of the feedback state (no texts or dynamics). */
   private async paintPressFeedback(keyIndex: number): Promise<void> {
     if (!this.streamDeck) return;
     if (this.isScreenOff()) return;
@@ -3056,17 +3056,17 @@ export class StreamDeckDriver {
       }
       this.paintedKeySigs.set(keyIndex, sig);
     } catch {
-      // Sin feedback no hay error: el flujo sigue y el repintado normal
-      // restaura la tecla igualmente.
+      // With no feedback there is no error: the flow continues and the normal
+      // repaint restores the key anyway.
     }
   }
 
   /**
-   * Programa (o reprograma) la restauración del aspecto condicional tras el
-   * feedback. Invalida la firma de la tecla para que el repintado la
-   * re-escriba aunque la página no haya cambiado, y repinta la página
-   * vigente en ese momento (no la de la pulsación: una acción de
-   * navegación puede haberla cambiado entretanto).
+   * Schedules (or reschedules) restoring the conditional appearance after the
+   * feedback. Invalidates the key's signature so the repaint rewrites it
+   * even though the page did not change, and repaints the current page
+   * at that moment (not the press one: a navigation action
+   * may have changed it meanwhile).
    */
   private schedulePressFeedbackRestore(
     keyIndex: number,
@@ -3083,7 +3083,7 @@ export class StreamDeckDriver {
           cur = this.getSessionView().pageId;
         } catch { cur = null; }
         if (cur) this.scheduleRefreshIfVisible(cur, 0);
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }, Math.max(0, delayMs));
     try {
       (t as unknown as { unref?: () => void }).unref?.();
@@ -3091,7 +3091,7 @@ export class StreamDeckDriver {
     this.pressFeedbackTimers.set(keyIndex, t);
   }
 
-  /** Limpia los restores pendientes (desconexión/reset de tests). */
+  /** Clears pending restores (disconnection/test reset). */
   private clearPressFeedbackTimers(): void {
     for (const [, t] of this.pressFeedbackTimers) {
       try { clearTimeout(t); } catch { /* noop */ }
@@ -3107,8 +3107,8 @@ export class StreamDeckDriver {
       if (!target) return;
       const { button } = target;
 
-      // Sin contenido ejecutable para este pressType no se hace nada
-      // (p. ej. tecla sin reglas `long` ante una pulsación larga).
+      // With no executable content for this pressType nothing is done
+      // (e.g. a key with no `long` rules on a long press).
       if (!buttonHasTrigger(button.data, pressType)) {
         console.log(`⚠️ Button at position ${keyIndex} has no flow content for pressType ${pressType}`);
         return;
@@ -3116,8 +3116,8 @@ export class StreamDeckDriver {
 
       this.notifyResolvedPress({ control: 'button', index: keyIndex, pressType });
       console.log(`🔘 Executing flow for button at position ${keyIndex} (pressType=${pressType})`);
-      // Vía programática (sin `down` previo) también da feedback; en la vía
-      // física el `down` ya lo pintó y aquí solo se extiende la ventana.
+      // The programmatic path (no prior `down`) also gives feedback; on the physical
+      // path the `down` already painted it and here only the window is extended.
       void this.triggerPressFeedback(keyIndex);
       await this.postPress(target, pressType);
 
@@ -3128,9 +3128,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Resuelve perfil/página/botón de la SESIÓN PROPIA del hardware
-   * (device_sessions), con los mismos fallbacks que antes (global → primer
-   * perfil/página). Devuelve null si no hay nada ejecutable.
+   * Resolves profile/page/button of the hardware's OWN session
+   * (device_sessions), with the same fallbacks as before (global → first
+   * profile/page). Returns null if there is nothing executable.
    */
   private resolvePressTarget(keyIndex: number): { button: any; page: any; profile: any } | null {
     const db = new DatabaseService();
@@ -3196,9 +3196,9 @@ export class StreamDeckDriver {
   }
 
   /**
-   * Ejecución canónica: un solo POST a /api/v1/buttons/press que corre el
-   * flujo (acciones + reglas del pressType) en el daemon. Si el endpoint aún
-   * no existe (daemon antiguo), cae al bucle legacy por acción.
+   * Canonical execution: a single POST to /api/v1/buttons/press that runs the
+   * flow (actions + pressType rules) in the daemon. If the endpoint does not yet
+   * exist (old daemon), it falls back to the legacy per-action loop.
    */
   private async postPress(target: { button: any; page: any; profile: any }, pressType: PressType): Promise<void> {
     const { button, page, profile } = target;
@@ -3242,7 +3242,7 @@ export class StreamDeckDriver {
     await this.legacyExecuteActions(target);
   }
 
-  /** Compat: ejecuta `data.actions` en orden (sin reglas) vía /actions/execute. */
+  /** Compat: runs `data.actions` in order (no rules) via /actions/execute. */
   private async legacyExecuteActions(target: { button: any; page: any; profile: any }): Promise<void> {
     const { button, page, profile } = target;
     const keyIndex = button.position;
@@ -3284,19 +3284,19 @@ export class StreamDeckDriver {
 }
 
 // ---------------------------------------------------------------------------
-// Registro multi-deck (item 234)
+// Multi-deck registry (item 234)
 //
-// Cada conexión es una instancia `StreamDeckDriver` completa (handle,
-// sesión HW, PressTrackers, firmas de pintado, cooldowns HID e idle/display
-// propios: nada de estado de sesión queda en globales del módulo salvo la
-// caché de carga de librerías nativas, que es stateless respecto a
-// sesiones). El singleton `streamDeckDriver` sigue siendo la conexión
-// física primaria (`streamdeck-local`) para compatibilidad total con el
-// comportamiento de un solo deck; el registro resuelve deviceId/path →
-// instancia para navegación, asignaciones y pintado por dispositivo.
+// Each connection is a full `StreamDeckDriver` instance (handle,
+// HW session, PressTrackers, painting signatures, HID cooldowns and idle/display
+// of its own: no session state remains in module globals except the
+// native-library loading cache, which is stateless with respect to
+// sessions). The `streamDeckDriver` singleton remains the primary physical
+// connection (`streamdeck-local`) for full compat with single-deck
+// behaviour; the registry resolves deviceId/path → instance for
+// per-device navigation, assignments and painting.
 // ---------------------------------------------------------------------------
 
-/** Conexiones vivas por deviceId de sesión HW (primaria siempre presente). */
+/** Live connections by HW session deviceId (primary always present). */
 const deckConnections = new Map<string, StreamDeckDriver>();
 
 export function registerDeckConnection(driver: StreamDeckDriver): void {
@@ -3308,20 +3308,20 @@ export function unregisterDeckConnection(driver: StreamDeckDriver): void {
   if (deckConnections.get(id) === driver) deckConnections.delete(id);
 }
 
-/** Todas las conexiones registradas (primaria incluida, conectada o no). */
+/** Every registered connection (primary included, connected or not). */
 export function listDeckConnections(): StreamDeckDriver[] {
   return [...deckConnections.values()];
 }
 
-/** Conexión por deviceId EXACTO de sesión (p. ej. 'virtual-plus-1'). */
+/** Connection by EXACT session deviceId (e.g. 'virtual-plus-1'). */
 export function getDeckConnection(deviceId: string): StreamDeckDriver | null {
   return deckConnections.get(String(deviceId ?? '')) ?? null;
 }
 
 /**
- * Conexión que atiende a un deviceId/path: primero por deviceId exacto;
- * si no, por path USB conectado (una fila lógica HW puede referenciar el
- * deck por su `hw_path`). Null si ninguna conexión registrada casa.
+ * Connection serving a deviceId/path: first by exact deviceId;
+ * otherwise by connected USB path (a logical HW row may reference the
+ * deck by its `hw_path`). Null if no registered connection matches.
  */
 export function getDeckDriverForDevice(deviceIdOrPath: string): StreamDeckDriver | null {
   const key = String(deviceIdOrPath ?? '');
@@ -3336,7 +3336,7 @@ export function getDeckDriverForDevice(deviceIdOrPath: string): StreamDeckDriver
   return null;
 }
 
-/** ¿Hay una conexión atendiendo ya este path USB? */
+/** Is there already a connection serving this USB path? */
 export function findDeckConnectionByPath(path: string): StreamDeckDriver | null {
   if (!path) return null;
   for (const drv of deckConnections.values()) {
@@ -3347,7 +3347,7 @@ export function findDeckConnectionByPath(path: string): StreamDeckDriver | null 
   return null;
 }
 
-/** deviceId estable para una conexión física secundaria desde su path. */
+/** Stable deviceId for a secondary physical connection from its path. */
 export function secondaryDeckDeviceId(usbPath: string): string {
   let h = 5381;
   const s = String(usbPath ?? '');
@@ -3356,11 +3356,11 @@ export function secondaryDeckDeviceId(usbPath: string): string {
 }
 
 /**
- * Conecta el deck físico de `usbPath` en SU conexión: la existente si el
- * path ya está abierto; la primaria si está libre; o una instancia
- * secundaria nueva (deviceId derivado del path) si la primaria ya atiende
- * otro deck. Nunca cierra otra conexión para abrir esta (multi-deck).
- * Devuelve la conexión o null si no se pudo abrir.
+ * Connects the physical deck of `usbPath` on ITS connection: the existing one if the
+ * path is already open; the primary if free; or a new secondary
+ * instance (deviceId derived from the path) if the primary already serves
+ * another deck. It never closes another connection to open this one (multi-deck).
+ * Returns the connection or null if it could not be opened.
  */
 export async function connectDeckAtPath(usbPath: string): Promise<StreamDeckDriver | null> {
   const existing = findDeckConnectionByPath(usbPath);
@@ -3385,11 +3385,11 @@ export async function connectDeckAtPath(usbPath: string): Promise<StreamDeckDriv
 }
 
 /**
- * Sincroniza conexiones físicas con la enumeración USB: abre una conexión
- * por cada path enumerado aún sin atender (primaria primero). Best-effort
- * por path: un fallo al abrir un deck no tumba los demás. Pensado para el
- * watchdog de arranque (dos USB reales: verificado por tests con mocks;
- * hardware real simultáneo queda pendiente de verificación física).
+ * Syncs physical connections with USB enumeration: opens one connection
+ * per enumerated path not yet served (primary first). Best-effort
+ * per path: a failure opening one deck does not crash the others. Meant for the
+ * boot watchdog (two real USBs: verified by tests with mocks;
+ * simultaneous real hardware pending physical verification).
  */
 export async function syncAdditionalPhysicalDecks(): Promise<StreamDeckDriver[]> {
   const opened: StreamDeckDriver[] = [];
@@ -3405,6 +3405,6 @@ export async function syncAdditionalPhysicalDecks(): Promise<StreamDeckDriver[]>
   return opened;
 }
 
-// Singleton instance — conexión física primaria (compat histórica).
+// Singleton instance — primary physical connection (historical compat).
 export const streamDeckDriver = new StreamDeckDriver();
 registerDeckConnection(streamDeckDriver);

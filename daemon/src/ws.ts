@@ -48,27 +48,27 @@ export interface WebSocketClient {
   id: string;
   ws: any; // Bun WebSocket
   subscriptions: Set<string>;
-  /** Identificador estable del dispositivo (sobrevive reconexiones). */
+  /** Stable device identifier (survives reconnects). */
   deviceId: string;
   /** kind: 'browser' | 'hardware' | 'relay' | 'cli' | ... */
   kind: string;
   name: string | null;
-  /** Vista propia de la sesión (independiente por dispositivo). */
+  /** Own session view (independent per device). */
   profileId: string | null;
   pageId: string | null;
   connectedAt: number;
   lastSeen: number;
   /** 'ws' | 'tunnel' */
   source: string;
-  /** IP remota del socket (null en túnel). */
+  /** Remote IP of the socket (null over the tunnel). */
   ip: string | null;
   /** Declared capabilities (GPUI Virtual Deck Plus `hello`, item 240). */
   numEncoders?: number | null;
   numLcdSegments?: number | null;
   model?: string | null;
   /**
-   * ¿Autorizado a controlar? Loopback y túnel (ya autenticado por el relay)
-   * nacen autorizados; el resto debe presentar invitación/sesión en `hello`.
+   * Authorized to control? Loopback and the tunnel (already authenticated by the relay)
+   * are born authorized; the rest must present an invite/session in `hello`.
    */
   lanAuthed: boolean;
 }
@@ -93,21 +93,21 @@ export class WebSocketManager {
   private server: any;
   private clients: Map<string, WebSocketClient> = new Map();
   private db: DatabaseService;
-  /** Puentes con ws-msg huérfano ya avisado (una vez por puente, sin spam). */
+  /** Bridges with an orphaned ws-msg already reported (once per bridge, no spam). */
   private tunnelOrphanLogged = new Set<string>();
   private port: number;
 
   /**
-   * Caché de lectura del `hello` (perfil/páginas/asignaciones): cada hello
-   * hacía ~10 ops SQLite (getProfile/getPage/getPagesByProfile/
-   * getAssignments…) y en tormenta de reconexiones por micro-cortes
-   * saturaba la BD. TTL corto + invalidación en cada broadcast que muta
-   * esas entidades (ver `broadcast()`), así que nunca sirve vistas viejas
-   * más allá de la ventana de coalescencia.
+   * Read cache for the `hello` (profile/pages/assignments): every hello
+   * used to do ~10 SQLite ops (getProfile/getPage/getPagesByProfile/
+   * getAssignments…) and under a storm of reconnects from micro-outages
+   * saturated the DB. Short TTL + invalidation on every broadcast that mutates
+   * those entities (see `broadcast()`), so it never serves stale views
+   * beyond the coalescing window.
    *
-   * Inicialización perezosa: parte del código (y tests) construye el
-   * manager con `Object.create` sin pasar por el constructor, así que los
-   * inicializadores de campos no están garantizados.
+   * Lazy initialization: part of the code (and tests) constructs the
+   * manager with `Object.create` without going through the constructor, so the
+   * field initializers are not guaranteed.
    */
   private helloCache!: {
     profiles: Map<string, { at: number; val: any }>;
@@ -140,9 +140,9 @@ export class WebSocketManager {
     const hit = map.get(key);
     if (hit && now - hit.at < WebSocketManager.HELLO_CACHE_TTL_MS) return hit.val;
     const val = load();
-    // No cachear ausencias con TTL largo: solo la ventana corta (un perfil
-    // recién creado debe verse al instante tras su broadcast, que de todos
-    // modos invalida; el TTL es red de seguridad, no fuente de verdad).
+    // Do not cache absences with a long TTL: only the short window (a profile
+    // created just now must be visible instantly after its broadcast, which anyway
+    // invalidates it; the TTL is a safety net, not the source of truth).
     map.set(key, { at: now, val });
     if (map.size > 500) map.clear();
     return val;
@@ -172,7 +172,7 @@ export class WebSocketManager {
     });
   }
 
-  /** Invalida la caché del hello ante broadcasts que mutan esas entidades. */
+  /** Invalidates the hello cache on broadcasts that mutate those entities. */
   private invalidateHelloCache(event: string): void {
     const cache = this.helloCacheMaps();
     if (event === 'assignment.updated') {
@@ -205,16 +205,16 @@ export class WebSocketManager {
       port: this.port,
       fetch: (req, server) => {
         // Upgrade the request to a WebSocket
-        // Guardia LAN: la IP y la sesión viajan en `ws.data`; el mensaje
-        // `hello` puede completar la autenticación después (ver
-        // handleClientMessage). Sin invitación el cliente queda en
-        // cuarentena: solo `hello` recibe respuesta.
+        // LAN guard: the IP and the session travel in `ws.data`; the `hello` message
+        // can complete authentication afterwards (see
+        // handleClientMessage). Without an invitation the client stays in
+        // quarantine: only `hello` receives a response.
         let ip: string | null = null;
         let lanAuthed = false;
         try {
           ip = server?.requestIP?.(req)?.address ?? null;
           lanAuthed = (!!ip && isLoopbackIp(ip)) || hasValidLanSession(this.db, req);
-        } catch { /* cuarentena por defecto */ }
+        } catch { /* default quarantine */ }
         if (server.upgrade(req, { data: { ip, lanAuthed } })) {
           return; // do not return a Response
         }
@@ -244,8 +244,8 @@ export class WebSocketManager {
             id: clientId,
             ws,
             subscriptions: new Set(),
-            // deviceId provisional: el cliente lo fija con `hello`
-            // (o se queda el clientId si nunca se identifica).
+            // provisional deviceId: the client sets it with `hello`
+            // (or keeps the clientId if it never identifies itself).
             deviceId: clientId,
             kind: 'unknown',
             name: null,
@@ -260,11 +260,11 @@ export class WebSocketManager {
 
           this.clients.set(clientId, client);
 
-          // Aviso interno para flujos (canal client-connected del bus);
-          // el 'connected' de abajo sigue siendo el handshake del socket.
+          // Internal notice for flows (client-connected channel on the bus);
+          // the 'connected' below is still the socket handshake.
           try { getEventBus().emit('client-connected', { clientId }); } catch { /* noop */ }
 
-          // Enviar mensaje de bienvenida (incluye la vista inicial)
+          // Send a welcome message (includes the initial view)
           ws.send(JSON.stringify({
             type: 'connected',
             payload: {
@@ -273,7 +273,7 @@ export class WebSocketManager {
               profileId: client.profileId,
               pageId: client.pageId,
               timestamp: Date.now(),
-              // Sin invitación el cliente queda en cuarentena hasta `hello`.
+              // Without an invitation the client stays in quarantine until `hello`.
               lanAuthed: client.lanAuthed,
               lanAuthRequired: !client.lanAuthed,
             }
@@ -315,7 +315,7 @@ export class WebSocketManager {
     } catch { return null; }
   }
 
-  /** Primera página no-carpeta del perfil (fallback de vista inicial). */
+  /** First non-folder page of the profile (initial-view fallback). */
   private firstPageOfProfile(profileId: string): string | null {
     try {
       const pages = this.cachedPagesByProfile(profileId);
@@ -328,9 +328,9 @@ export class WebSocketManager {
     const client = this.clients.get(clientId);
     if (!client) return;
 
-    // Cuarentena LAN: sin invitación solo `hello` recibe respuesta (que es
-    // donde se presenta). El resto se deniega con el código que la web usa
-    // para mostrar la pantalla "Sin permiso".
+    // LAN quarantine: without an invitation only `hello` receives a response (which is
+    // where it is presented). The rest is denied with the code the web uses
+    // to show the "Sin permiso" screen.
     if (!client.lanAuthed) {
       const t = message?.type;
       if (t === 'hello' || t === 'register' || t === 'identify') {
@@ -374,7 +374,7 @@ export class WebSocketManager {
         let cancelled = false;
         try {
           cancelled = !!(globalThis as any).__bundeckRunner?.cancelFlow?.(runId);
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
         this.sendToClient(clientId, {
           type: 'flow.cancelled',
           payload: { runId, cancelled },
@@ -427,18 +427,18 @@ export class WebSocketManager {
   }
 
   /**
-   * Registro/identificación de sesión (`hello`).
-   * Fija el `deviceId` estable, restaura la vista persistida (reconexión) o
-   * aplica el `startupProfileId` asignado; responde con `session.state`.
+   * Session registration/identification (`hello`).
+   * Sets the stable `deviceId`, restores the persisted view (reconnect) or
+   * applies the assigned `startupProfileId`; replies with `session.state`.
    */
   private handleHello(clientId: string, payload: any): void {
     const client = this.clients.get(clientId);
     if (!client) return;
 
-    // Tokens presentados (para vincular deviceId ↔ sesión más abajo).
-    // - LAN: `invite`/`token` (sesión portadora o código de un solo uso).
-    // - UI remota (túnel): `sessionToken` (el relay ya validó; aquí solo se
-    //   registra el enlace para que revocar oculte el dispositivo).
+    // Presented tokens (to link deviceId ↔ session below).
+    // - LAN: `invite`/`token` (bearer session or one-time code).
+    // - Remote UI (tunnel): `sessionToken` (the relay already validated it; here it is only
+    //   recorded so revoking hides the device).
     const presentedLan =
       (typeof payload?.invite === 'string' && payload.invite) ||
       (typeof payload?.lanInvite === 'string' && payload.lanInvite) ||
@@ -448,17 +448,17 @@ export class WebSocketManager {
       (typeof payload?.sessionToken === 'string' && payload.sessionToken) ||
       (typeof payload?.uiSessionToken === 'string' && payload.uiSessionToken) ||
       null;
-    // Compat: antes la sesión LAN también viajaba en `sessionToken`/`token`.
+    // Compat: the LAN session used to travel in `sessionToken`/`token` too.
     const presentedLegacy =
       (typeof payload?.token === 'string' && payload.token) || null;
 
-    // Túnel (relay/RTC): el relay ya validó el token para abrir el puente,
-    // pero tras revocar el relay puede tardar (o el unbind haberse perdido)
-    // y el móvil reintenta `hello` con el token viejo. Sin esta guarda, el
-    // hello recreaba fila `devices` + `device_sessions` + enlace aunque el
-    // token ya no exista, y el dispositivo revocado reaparecía en la lista.
-    // Los puentes de túnel exigen sesión UI vigente: sin ella se rechaza el
-    // hello sin crear nada (el relay cierra el puente con 401/1008).
+    // Tunnel (relay/RTC): the relay already validated the token to open the bridge,
+    // but after revocation the relay may take time (or the unbind may have been lost)
+    // and the mobile retries `hello` with the old token. Without this guard, the
+    // hello would recreate the `devices` row + `device_sessions` + link even though the
+    // token no longer exists, and the revoked device reappeared in the list.
+    // Tunnel bridges require a current UI session: without one the hello is rejected
+    // without creating anything (the relay closes the bridge with 401/1008).
     if (client.source === 'tunnel') {
       const tunnelTok = presentedUi || presentedLegacy || null;
       if (!tunnelTok || !validateUiSession(this.db, tunnelTok).ok) {
@@ -534,12 +534,12 @@ export class WebSocketManager {
     const helloModel = helloModelRaw && DECK_MODELS.some((m) => m.id === helloModelRaw) ? helloModelRaw : null;
     const helloNumEncoders = Number.isInteger(payload?.numEncoders) && payload.numEncoders >= 0 && payload.numEncoders <= 8 ? payload.numEncoders : null;
     const helloNumLcdSegments = Number.isInteger(payload?.numLcdSegments) && payload.numLcdSegments >= 0 && payload.numLcdSegments <= 4 ? payload.numLcdSegments : null;
-    // Nombre visible único por navegador: dos orígenes del mismo navegador
-    // no deben verse idénticos (p. ej. dos "Brave").
-    // - Se respeta el nombre personalizado (fila renombrada a mano).
-    // - Las filas con el genérico antiguo ("Navegador") se actualizan.
-    // - Solo cuentan los nombres con sesión viva (los fantasmas viejos
-    //   no bloquean el nombre limpio).
+    // Unique display name per browser: two origins from the same browser
+    // must not look identical (e.g. two "Brave").
+    // - A custom name is respected (row renamed by hand).
+    // - Rows with the old generic ("Navegador") are updated.
+    // - Only names with a live session count (old ghosts
+    //   do not block the clean name).
     let name: string | null = wantName ?? null;
     let helloCreatedRow = false;
     try {
@@ -551,12 +551,12 @@ export class WebSocketManager {
           const nm = String((s as any)?.name ?? '').trim();
           if (nm && (s as any).device_id !== deviceId) liveNames.add(nm);
         }
-      } catch { /* sin sesiones: no hay colisión */ }
+      } catch { /* no sessions: no collision */ }
       const row = (() => { try { return this.db.getDevice(deviceId); } catch { return null; } })();
       const rowName = String((row as any)?.name ?? '').trim();
       const isGeneric = !rowName || rowName === 'Navegador';
       if (row && !isGeneric && !liveNames.has(rowName) && rowName) {
-        name = rowName; // personalizado: manda sobre lo que diga hello
+        name = rowName; // custom: wins over whatever `hello` says
       } else if (browserish && name && liveNames.has(name)) {
         name = `${name} ${deviceId.slice(0, 4)}`;
       }
@@ -565,7 +565,7 @@ export class WebSocketManager {
       } else if ((rowName || null) !== (name || null)) {
         try { this.db.updateDevice(deviceId, { name: name ?? '' }); } catch { /* noop */ }
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
 
     client.deviceId = deviceId;
     client.kind = kind;
@@ -575,24 +575,24 @@ export class WebSocketManager {
     client.model = helloModel;
     client.lastSeen = Date.now();
 
-    // Persistir identidad (crea la fila si no existe)
+    // Persist identity (creates the row if it does not exist)
     const persisted = this.db.upsertDeviceSession({ device_id: deviceId, name, kind });
 
-    // Vincular deviceId ↔ sesión de acceso (revocar = prohibir + ocultar).
-    // Solo con tokens válidos; nunca se guarda el secreto completo.
+    // Link deviceId ↔ access session (revoke = forbid + hide).
+    // Only with valid tokens; the full secret is never stored.
     try {
       const lanToken = presentedLan || presentedLegacy || (client as any).lanSessionToken || null;
       if (lanToken && validateLanSession(this.db, lanToken).ok) {
         bindDeviceToToken(this.db, 'lan', deviceId, lanToken);
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     try {
       if (presentedUi && validateUiSession(this.db, presentedUi).ok) {
         bindDeviceToToken(this.db, 'ui', deviceId, presentedUi);
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
 
-    // Vista: explícita en hello > persistida > startup asignado > global actual
+    // View: explicit in hello > persisted > assigned startup > current global
     let profileId: string | null =
       (typeof payload?.profileId === 'string' && payload.profileId) ? payload.profileId :
       (typeof payload?.profile_id === 'string' && payload.profile_id) ? payload.profile_id :
@@ -610,9 +610,9 @@ export class WebSocketManager {
     }
 
     if (!profileId && startup) profileId = startup;
-    // Validar que el perfil/página existen; si no, caer al global
-    // (lecturas cacheadas: el hello es el camino caliente de cada
-    // reconexión y la invalidación vive en `broadcast()`).
+    // Validate that the profile/page exist; if not, fall back to the global
+    // (cached reads: hello is the hot path of every
+    // reconnect and invalidation lives in `broadcast()`).
     if (profileId && !this.cachedProfile(profileId)) profileId = null;
     if (profileId && pageId) {
       const page = this.cachedPage(pageId);
@@ -629,9 +629,9 @@ export class WebSocketManager {
       if (!pageId) pageId = this.currentGlobalPageId();
     }
 
-    // La asignación del host manda sobre la vista recordada: al (re)conectar,
-    // el dispositivo abre la pantalla que tiene asignada en este perfil
-    // (cubre kioscos y móviles que entran después del reparto).
+    // The host assignment wins over the remembered view: on (re)connect,
+    // the device opens the screen assigned to it in this profile
+    // (covers kiosks and mobiles that arrive after the assignment).
     try {
       if (profileId && deviceId) {
         const asgPage = this.cachedAssignments(profileId)[deviceId];
@@ -640,19 +640,19 @@ export class WebSocketManager {
           if (pg && pg.profile_id === profileId) pageId = asgPage;
         }
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
 
     client.profileId = profileId;
     client.pageId = pageId;
     this.db.upsertDeviceSession({ device_id: deviceId, name, kind, profile_id: profileId, page_id: pageId });
 
-    // Auto-provisión: todo dispositivo que se identifica existe como fila
-    // `devices` (los dispositivos ya no se crean a mano). Así la lista
-    // unificada y las asignaciones por perfil lo ven sin pasos extra.
+    // Auto-provisioning: every device that identifies itself exists as a row
+    // in `devices` (devices are no longer created by hand). That way the unified
+    // list and the per-profile assignments see it with no extra steps.
     let deviceCreated = helloCreatedRow;
     try {
       deviceCreated = this.ensureDeviceRow(deviceId, kind, name, { cols: helloCols, rows: helloRows, model: helloModel }) || deviceCreated;
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     try {
       if (deviceCreated) {
         const row = this.db.getDevice(deviceId);
@@ -660,11 +660,11 @@ export class WebSocketManager {
       }
     } catch { /* noop */ }
     try {
-      // Solo si no había otra conexión viva del mismo dispositivo: cada
-      // hello/reconexión re-emitía `device.online` y los suscritos a
-      // `devices` refetcheaban en tormenta. La primera conexión avisa;
-      // las siguientes (segunda pestaña, re-hello tras micro-corte)
-      // ya estaban online y no aportan nada.
+      // Only if there was no other live connection from the same device: every
+      // hello/reconnect re-emitted `device.online` and `devices` subscribers
+      // refetched in a storm. The first connection notifies;
+      // the following ones (second tab, re-hello after a micro-outage)
+      // were already online and contribute nothing.
       if (this.clientsOfDevice(deviceId).length <= 1) {
         this.broadcast('device.online', { deviceId, online: true }, 'devices');
       }
@@ -675,7 +675,7 @@ export class WebSocketManager {
       payload: {
         ...this.sessionPayloadFor(client),
         lanAuthed: true,
-        // Sesión recién canjeada desde un código (solo esta vez).
+        // Session just redeemed from a code (this time only).
         ...((client as any).lanSessionToken ? { lanSessionToken: (client as any).lanSessionToken } : {}),
       },
     });
@@ -705,19 +705,19 @@ export class WebSocketManager {
   }
 
   /**
-   * Repinta el HW físico con su página asignada del perfil dado (o del
-   * global actual). Cubre la apertura inicial: el primer `hello` del host
-   * re-sincroniza el deck si su sesión quedó vieja. Best-effort: nunca
-   * tumba el handshake.
+   * Repaints the physical HW with its assigned page from the given profile (or the
+   * global current one). Covers the initial open: the host's first `hello`
+   * re-syncs the deck if its session went stale. Best-effort: it never
+   * crashes the handshake.
    *
-   * Anti-bloqueo: throttle por perfil (1.5 s). Cada `hello` (incluidas las
-   * reconexiones por timeout) llamaba aquí → repaint completo de 15 writes
-   * HID síncronos → loop bloqueado → más timeouts → más hellos. El driver
-   * además omite el repaint si la página ya es la pintada.
+   * Anti-stall: throttle per profile (1.5 s). Every `hello` (including
+   * reconnects from timeouts) called this → full repaint of 15 synchronous
+   * HID writes → blocked loop → more timeouts → more hellos. The driver
+   * also skips the repaint if the page is already the painted one.
    */
   private lastHwRefreshAt = 0;
   private lastHwRefreshTarget: string | null = null;
-  /** Dedupe por conexión (multi-deck): clave `${deviceId}:${profileId}`. */
+  /** Dedupe per connection (multi-deck): key `${deviceId}:${profileId}`. */
   private hwRefreshByConnection = new Map<string, number>();
   private static readonly HW_REFRESH_DEDUPE_MS = 1500;
 
@@ -726,10 +726,10 @@ export class WebSocketManager {
       const target = profileId ?? this.currentGlobalProfileId();
       if (!target) return;
       const now = Date.now();
-      // Multi-deck (item 234): TODA conexión registrada y conectada sigue
-      // SU asignación (la primaria conserva el throttle histórico por
-      // perfil; las demás deduplican por deviceId). Con un solo deck el
-      // comportamiento es idéntico al anterior.
+      // Multi-deck (item 234): EVERY registered and connected connection keeps
+      // ITS assignment (the primary keeps the historical per-profile
+      // throttle; the others dedupe by deviceId). With a single deck the
+      // behaviour is identical to before.
       let connections: ReturnType<typeof listDeckConnections> = [];
       try { connections = listDeckConnections(); } catch { connections = []; }
       if (!connections.length) connections = [streamDeckDriver as any];
@@ -745,23 +745,23 @@ export class WebSocketManager {
             this.lastHwRefreshTarget = target;
           } else {
             const key = `${connId}:${target}`;
-            // Object.create en tests: el inicializador puede no haber corrido.
+            // Object.create in tests: the initializer may not have run.
             const dedupe: Map<string, number> = (this.hwRefreshByConnection ??= new Map());
             const last = dedupe.get(key) ?? 0;
             if (now - last < WebSocketManager.HW_REFRESH_DEDUPE_MS) continue;
             dedupe.set(key, now);
           }
           void drv.applyProfileAssignment(target, this.db).catch(() => {});
-        } catch { /* noop por conexión */ }
+        } catch { /* noop per connection */ }
       }
     } catch { /* noop */ }
   }
 
   /**
-   * Crea la fila `devices` si falta (idempotente). No toca filas existentes.
-   * - HW (`streamdeck*`, `hw:*`, `hardware:*` o kind hardware) → `deck`.
-   * - Navegadores/relay → `browser`. `cli` y `tunnel:*` provisionales no se
-   *   aprovisionan (no son pantallas asignables).
+   * Creates the `devices` row if missing (idempotent). Does not touch existing rows.
+   * - HW (`streamdeck*`, `hw:*`, `hardware:*` or hardware kind) → `deck`.
+   * - Browsers/relay → `browser`. Provisional `cli` and `tunnel:*` are not
+   *   provisioned (they are not assignable screens).
    */
   public ensureDeviceRow(deviceId: string, kind?: string | null, name?: string | null, opts?: { cols?: number | null; rows?: number | null; model?: string | null }): boolean {
     const id = String(deviceId ?? '');
@@ -1156,7 +1156,7 @@ export class WebSocketManager {
     } catch { /* noop */ }
   }
 
-  /** Cierra todos los WS vivos de un dispositivo (olvidar+prohibir). */
+  /** Closes every live WS of a device (forget + forbid). */
   public disconnectDevice(deviceId: string): number {
     let n = 0;
     try {
@@ -1170,7 +1170,7 @@ export class WebSocketManager {
     return n;
   }
 
-  /** Emite `device.offline` si ya no queda ningún cliente de ese deviceId. */
+  /** Emits `device.offline` if no client of that deviceId remains. */
   private broadcastOfflineIfGone(deviceId: string): void {
     try {
       if (this.clientsOfDevice(deviceId).length === 0) {
@@ -1192,16 +1192,16 @@ export class WebSocketManager {
     };
   }
 
-  /** deviceIds conectados de un dispositivo. */
+  /** Connected deviceIds of a device. */
   private clientsOfDevice(deviceId: string): WebSocketClient[] {
     return [...this.clients.values()].filter((c) => c.deviceId === deviceId);
   }
 
   /**
-   * ¿Debe el HW físico ignorar esta página? Un Stream Deck solo admite
-   * cuadrícula con su tamaño exacto. Sin HW conectado (sin geometría
-   * detectada) no se puede saber: no se bloquea.
-   * Devuelve el motivo o null si puede mostrarse.
+   * Should the physical HW ignore this page? A Stream Deck only accepts
+   * a grid with its exact size. With no HW connected (no detected
+   * geometry) it cannot be known: it is not blocked.
+   * Returns the reason or null if it can be shown.
    */
   private hwBlockReason(
     page: { id?: string; profile_id?: string; data: any; grid_cols?: number | null; grid_rows?: number | null } | null,
@@ -1216,11 +1216,11 @@ export class WebSocketManager {
     if (parseLayoutMode(page.data) !== 'classic') {
       return 'está en modo libre y un Stream Deck solo admite cuadrícula';
     }
-    // El tamaño de la página hereda del perfil si no lo fija ella.
+    // The page size is inherited from the profile if it does not set it.
     let profileData: any = undefined;
     try {
       if (page.profile_id) profileData = this.db.getProfile(page.profile_id)?.data;
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     const size = resolvePageSize(
       { grid_cols: page.grid_cols ?? null, grid_rows: page.grid_rows ?? null },
       profileData,
@@ -1231,7 +1231,7 @@ export class WebSocketManager {
     return null;
   }
 
-  /** Repintado HW con guarda de compatibilidad (no rompe la navegación). */
+  /** HW repaint with a compatibility guard (does not break navigation). */
   private repaintHw(pageId: string, pageName?: string, driver: any = streamDeckDriver): void {
     const page = this.db.getPage(pageId);
     const reason = this.hwBlockReason(page, driver);
@@ -1244,10 +1244,10 @@ export class WebSocketManager {
   }
 
   /**
-   * Navegación dirigida a página. Por defecto solo el dispositivo que ejecuta;
-   * `targets` acepta `{kind:'devices',ids}` o `{kind:'all'}` (broadcast).
-   * Mantiene compat: emite `page.navigate` y actualiza `current.page_id`
-   * global cuando el origen navega él mismo o hay broadcast.
+   * Directed navigation to a page. By default only the executing device;
+   * `targets` accepts `{kind:'devices',ids}` or `{kind:'all'}` (broadcast).
+   * Keeps compat: emits `page.navigate` and updates the global `current.page_id`
+   * when the origin navigates itself or there is a broadcast.
    */
   public navigatePageTo(opts: {
     pageId: string;
@@ -1255,15 +1255,15 @@ export class WebSocketManager {
     originDeviceId?: string | null;
     targets?: NavTargets;
     context?: any;
-    /** Actualizar también `current.page_id` global (defecto true, compat). */
+    /** Also update the global `current.page_id` (default true, compat). */
     updateGlobal?: boolean;
   }): { ok: boolean; error?: string; deliveredTo?: string[]; profileId?: string } {
     const page = this.db.getPage(opts.pageId);
     if (!page) return { ok: false, error: `Page not found: ${opts.pageId}` };
     const origin = opts.originDeviceId ?? null;
     const targets = opts.targets ?? (origin ? { kind: 'self' as const } : { kind: 'all' as const });
-    // Sin origen conocido (REST) + sin destino explícito = broadcast (compat).
-    // Con destino explícito se respeta aunque no haya origen.
+    // With no known origin (REST) and no explicit destination = broadcast (compat).
+    // With an explicit destination it is respected even with no origin.
     const expanded: string[] | 'all' =
       targets.kind === 'all' ? 'all'
       : targets.kind === 'devices' ? (targets.ids.length > 0 ? targets.ids : 'all')
@@ -1281,8 +1281,8 @@ export class WebSocketManager {
         conn.profileId = page.profile_id;
         conn.pageId = page.id;
         conn.lastSeen = Date.now();
-        // Dirigido: entrega directa (es un comando, no un broadcast
-        // temático). En 'all' se respeta la suscripción a 'pages' (compat).
+        // Directed: direct delivery (it is a command, not a
+        // thematic broadcast). On 'all' the 'pages' subscription is respected (compat).
         const subscribed = conn.subscriptions.has('pages');
         if (expanded !== 'all' || subscribed || (origin && conn.deviceId === origin)) {
           this.sendToClient(conn.id, {
@@ -1300,24 +1300,24 @@ export class WebSocketManager {
           if (!delivered.includes(deviceId)) delivered.push(deviceId);
         }
       }
-      // Sin conexión activa pero sesión persistida: queda guardada para la
-      // reconexión (el HW la lee al repintar).
+      // With no active connection but a persisted session: it stays saved for the
+      // reconnect (the HW reads it when repainting).
       if (this.clientsOfDevice(deviceId).length === 0 && this.db.getDeviceSession(deviceId)) {
         if (!delivered.includes(deviceId)) delivered.push(deviceId);
       }
     }
 
-    // Compat global: el origen navegando él mismo o un broadcast actualizan
-    // los settings `current.*` que leen integraciones antiguas y el driver.
-    // (El reparto de pantallas lo desactiva: no debe mover al anfitrión.)
+    // Global compat: the origin navigating itself or a broadcast updates
+    // the `current.*` settings legacy integrations and the driver read.
+    // (The screen assignment disables it: it must not move the host.)
     if (opts.updateGlobal !== false && (!origin || expanded === 'all' || (Array.isArray(expanded) && expanded.includes(origin)))) {
       this.db.setCurrentPage(page.id);
     }
 
-    // Repintar HW solo si un dispositivo hardware es objetivo.
-    // Multi-deck (item 234): una conexión registrada (primaria, secundaria
-    // física o virtual dev) también es objetivo HW, y el repintado va a
-    // SU instancia — navegar el virtual jamás repinta el físico y viceversa.
+    // Repaint HW only if a hardware device is a target.
+    // Multi-deck (item 234): a registered connection (primary, secondary
+    // physical or dev virtual) is also an HW target, and the repaint goes to
+    // ITS instance — navigating the virtual never repaints the physical and vice versa.
     // The product GPUI Virtual Deck (item 239, `virtual-deck-` prefix,
     // distinct from the dev simulator's `virtual-plus-*`) NEVER counts as HW:
     // navigating it repaints no driver and vice versa (its push uses schedule*).
@@ -1330,14 +1330,14 @@ export class WebSocketManager {
     };
     const hwTargeted = deviceIds.some((id) => isHwId(id));
     if (hwTargeted && expanded !== 'all') {
-      // Navegación EXPLÍCITA al HW (asignación, MCP, flujos): fijar su
-      // sesión (memoria + tabla) y repintar con chequeo de compatibilidad.
-      // Solo repintar (repaintHw) dejaba la sesión en memoria obsoleta y
-      // los siguientes repintados por edición se saltaban por no coincidir.
-      // El chequeo previo es síncrono para mantener el feedback inmediato
-      // (`page.blocked`) que ya emitía repaintHw. Con varios objetivos HW
-      // (p. ej. físico + virtual) cada uno sigue SU página: aquí todos
-      // reciben explícitamente ESTA página en su propia conexión.
+      // EXPLICIT navigation to the HW (assignment, MCP, flows): pin its
+      // session (memory + table) and repaint with a compatibility check.
+      // Repainting only (repaintHw) left the in-memory session stale and
+      // subsequent repaints from editing were skipped for not matching.
+      // The prior check is synchronous to keep the immediate feedback
+      // (`page.blocked`) that repaintHw already emitted. With several HW targets
+      // (e.g. physical + virtual) each keeps ITS page: here everyone
+      // explicitly receives THIS page on their own connection.
       for (const hwId of deviceIds.filter((id) => isHwId(id))) {
         const drv: any = getDeckDriverForDevice(hwId)
           ?? (hwId === (streamDeckDriver as any)?.getDeviceId?.() ? streamDeckDriver : null);
@@ -1371,8 +1371,8 @@ export class WebSocketManager {
         }
       }
     } else if (hwTargeted || expanded === 'all') {
-      // Broadcast: la primaria repinta como siempre; el resto de conexiones
-      // solo si ya muestran esta página (no se les impone por la vía 'all').
+      // Broadcast: the primary repaints as always; the rest of the connections
+      // only if they already show this page (it is not imposed on them via 'all').
       this.repaintHw(page.id, opts.pageName);
       if (expanded === 'all') {
         try {
@@ -1395,9 +1395,9 @@ export class WebSocketManager {
   }
 
   /**
-   * Navegación dirigida a perfil. Emite `profile.navigate` (compat) y
-   * actualiza `current.profile_id` global + windowWatcher cuando el origen
-   * navega él mismo o hay broadcast.
+   * Directed navigation to a profile. Emits `profile.navigate` (compat) and
+   * updates the global `current.profile_id` + windowWatcher when the origin
+   * navigates itself or there is a broadcast.
    */
   public navigateProfileTo(opts: {
     profileId: string;
@@ -1409,8 +1409,8 @@ export class WebSocketManager {
     if (!profile) return { ok: false, error: `Profile not found: ${opts.profileId}` };
     const origin = opts.originDeviceId ?? null;
     const targets = opts.targets ?? (origin ? { kind: 'self' as const } : { kind: 'all' as const });
-    // Sin origen conocido (REST) + sin destino explícito = broadcast (compat).
-    // Con destino explícito se respeta aunque no haya origen.
+    // With no known origin (REST) and no explicit destination = broadcast (compat).
+    // With an explicit destination it is respected even with no origin.
     const expanded: string[] | 'all' =
       targets.kind === 'all' ? 'all'
       : targets.kind === 'devices' ? (targets.ids.length > 0 ? targets.ids : 'all')
@@ -1420,14 +1420,14 @@ export class WebSocketManager {
       ? [...new Set([...this.clients.values()].map((c) => c.deviceId))]
       : expanded;
 
-    // Página inicial del perfil para los objetivos (primera no-carpeta)
+    // Profile home page for the targets (first non-folder one)
     const firstPage = this.firstPageOfProfile(profile.id);
 
-    // Reasignación por dispositivo: al cambiar de perfil cada pantalla salta
-    // a SU página asignada en el perfil nuevo (`profile_assignments`); sin
-    // asignación válida (inexistente, de otro perfil o borrada), a la primera.
-    // Antes todos los objetivos recibían `firstPage` y las asignaciones por
-    // dispositivo del perfil nuevo nunca se aplicaban.
+    // Per-device reassignment: on profile change each screen jumps
+    // to ITS assigned page in the new profile (`profile_assignments`); with no
+    // valid assignment (nonexistent, from another profile or deleted), to the first one.
+    // Before, every target received `firstPage` and the per-device assignments
+    // of the new profile were never applied.
     let assigned: Record<string, string> = {};
     try {
       assigned = this.db.getAssignments(profile.id) ?? {};
@@ -1494,11 +1494,11 @@ export class WebSocketManager {
 
     const hwTargeted = deviceIds.some((id) => isHwDevice(id));
     if (hwTargeted || expanded === 'all') {
-      // El HW repinta SU página asignada, no la primera del perfil. Sin
-      // clientes (HW vía driver) se resuelve igual contra sus asignaciones.
-      // Multi-deck: cada conexión HW objetivo repinta SU página asignada
-      // en SU instancia (físico y virtual no se pisan). En broadcast se
-      // conserva el camino histórico de la primaria.
+      // The HW repaints ITS assigned page, not the profile's first one. With no
+      // clients (HW via driver) it resolves the same way against its assignments.
+      // Multi-deck: each target HW connection repaints ITS assigned page
+      // on ITS instance (physical and virtual do not overwrite each other). On broadcast the
+      // historical primary path is kept.
       const hwIds = deviceIds.filter((id) => isHwDevice(id));
       if (expanded !== 'all' && hwIds.length > 0) {
         for (const hwId of hwIds) {
@@ -1537,7 +1537,7 @@ export class WebSocketManager {
     return { ok: true, deliveredTo: delivered, pageId: firstPage };
   }
 
-  /** Vista actual de un dispositivo (memoria; si no, persistida). */
+  /** Current view of a device (memory; otherwise persisted). */
   public getSessionView(deviceId: string): { profileId: string | null; pageId: string | null } | null {
     const conns = this.clientsOfDevice(deviceId);
     if (conns.length > 0) {
@@ -1549,8 +1549,8 @@ export class WebSocketManager {
   }
 
   /**
-   * Fija la vista de un dispositivo y (por defecto) se la notifica con
-   * `page.navigate`/`profile.navigate` dirigidos.
+   * Sets a device's view and (by default) notifies it with directed
+   * `page.navigate`/`profile.navigate`.
    */
   public setSessionView(
     deviceId: string,
@@ -1563,8 +1563,8 @@ export class WebSocketManager {
     if (view.pageId !== undefined && view.pageId !== null && !this.db.getPage(view.pageId)) {
       return { ok: false, error: `Page not found: ${view.pageId}` };
     }
-    // El HW físico no puede mostrar páginas en modo libre ni de otro tamaño:
-    // se rechaza aquí para que la sesión no quede en una página imposible.
+    // The physical HW cannot show pages in free mode or of another size:
+    // it is rejected here so the session does not end up on an impossible page.
     // Multi-deck: the same guard applies to any registered connection
     // (secondary physical or dev virtual) against ITS geometry. The product
     // GPUI Virtual Deck (item 239) stays explicitly excluded.
@@ -1589,11 +1589,11 @@ export class WebSocketManager {
       if (view.profileId !== undefined) conn.profileId = view.profileId;
       if (view.pageId !== undefined) conn.pageId = view.pageId;
     }
-    // Conexión deck registrada (física secundaria/virtual): sincronizar
-    // su memoria de sesión AHORA; la notificación de abajo repinta vía
-    // navigate*, y sin esto la instancia seguiría con la vista vieja.
-    // Best-effort y solo cuando hay vista que aplicar (sin notify drive
-    // el driver no pinta hasta el siguiente navigate explícito).
+    // Registered deck connection (secondary physical/virtual): sync
+    // its session memory NOW; the notification below repaints via navigate*,
+    // and without this the instance would keep the stale view.
+    // Best-effort and only when there is a view to apply (with no notify the driver
+    // does not paint until the next explicit navigate).
     if (deckDriver && opts?.notify !== false && (view.pageId !== undefined || view.profileId !== undefined)) {
       try {
         const p = deckDriver.setSessionView?.({
@@ -1613,7 +1613,7 @@ export class WebSocketManager {
     return { ok: true };
   }
 
-  /** Lista clientes conectados + su vista actual (para GET /sessions). */
+  /** Lists connected clients + their current view (for GET /sessions). */
   public getSessions(): SessionView[] {
     const persisted = new Map(this.db.listDeviceSessions().map((s) => [s.device_id, s]));
     const views: SessionView[] = [];
@@ -1635,7 +1635,7 @@ export class WebSocketManager {
       });
       persisted.delete(client.deviceId);
     }
-    // Sesiones persistidas sin conexión (p. ej. HW apagado): también se listan
+    // Persisted sessions with no connection (e.g. HW off): also listed
     for (const s of persisted.values()) {
       views.push({
         deviceId: s.device_id,
@@ -1658,8 +1658,8 @@ export class WebSocketManager {
     const client = this.clients.get(clientId);
     if (!client) return;
 
-    // Sin console.log por suscripción (ruta caliente: cada reconexión del
-    // panel spameaba el log). Solo se conserva el error ante formato inválido.
+    // No console.log per subscription (hot path: every panel reconnect
+    // spammed the log). Only the error on invalid format is kept.
     topics.forEach(topic => {
       client.subscriptions.add(topic);
     });
@@ -1688,9 +1688,9 @@ export class WebSocketManager {
     const client = this.clients.get(clientId);
     const { buttonId, pageId, profileId, pressType = 'short' } = payload;
 
-    // Ruta caliente: un addLog por pulsación (INSERT + broadcast log.created
-    // a todos los suscritos a 'logs') convertía cada press en tormenta IO/WS.
-    // Solo se registra si se pide explícito (diagnóstico); errores se loguean siempre.
+    // Hot path: one addLog per press (INSERT + 'logs' broadcast
+    // to every 'logs' subscriber) turned each press into an IO/WS storm.
+    // Only logged when explicitly requested (diagnostics); errors are always logged.
     if (process.env.BUNDECK_LOG_PRESSES === '1') {
       this.db.addLog({
         level: 'info',
@@ -1700,7 +1700,7 @@ export class WebSocketManager {
       });
     }
 
-    // Emitir evento a clientes suscritos
+    // Emit an event to subscribed clients
     this.broadcast('button.pressed', {
       buttonId,
       pageId,
@@ -1712,7 +1712,7 @@ export class WebSocketManager {
     });
   }
 
-  // Métodos públicos para enviar eventos desde otras partes del daemon
+  // Public methods to send events from other parts of the daemon
   public sendToClient(clientId: string, message: WebSocketMessage): boolean {
     const client = this.clients.get(clientId);
     if (!client || client.ws.readyState !== WebSocket.OPEN) {
@@ -1728,7 +1728,7 @@ export class WebSocketManager {
     }
   }
 
-  /** Envía a todos los WS conectados de un dispositivo (o false si offline). */
+  /** Sends to every connected WS of a device (or false if offline). */
   public sendToDevice(deviceId: string, message: WebSocketMessage): boolean {
     const conns = this.clientsOfDevice(deviceId);
     if (conns.length === 0) return false;
@@ -1740,8 +1740,8 @@ export class WebSocketManager {
   }
 
   public broadcast(eventType: string, payload: any, topic?: string): void {
-    // Las entidades que lee el hello van cacheadas: cualquier broadcast
-    // que las mute invalida la caché para no servir vistas viejas.
+    // The entities hello reads are cached: any broadcast
+    // that mutates them invalidates the cache so stale views are not served.
     try { this.invalidateHelloCache(eventType); } catch { /* noop */ }
     // Encoder CRUD (item 240): re-push the strip of Plus virtuals viewing
     // the edited page (signature cache drops no-change segments).
@@ -1758,7 +1758,7 @@ export class WebSocketManager {
     };
 
     this.clients.forEach((client, clientId) => {
-      // Si hay un topic específico, solo enviar a clientes suscritos
+      // If there is a specific topic, send only to subscribed clients
       if (topic && !client.subscriptions.has(topic)) {
         return;
       }
@@ -1784,8 +1784,8 @@ export class WebSocketManager {
   }
 
   public broadcastButtonUpdate(buttonId: string, button: any, mutationId?: string): void {
-    // pageId+mutationId+timestamp siempre: el cliente filtra ecos sin
-    // cambiar el protocolo (solo campos aditivos).
+    // pageId+mutationId+timestamp always: the client filters echoes without
+    // changing the protocol (additive fields only).
     const pageId = (button as any)?.page_id ?? (button as any)?.pageId ?? null;
     if (this.dropExactDuplicate(`button.updated:${buttonId}`, { buttonId, pageId, button, mutationId })) return;
     this.broadcast('button.updated', { buttonId, button, pageId, mutationId, timestamp: Date.now() }, 'buttons');
@@ -1806,10 +1806,10 @@ export class WebSocketManager {
   }
 
   /**
-   * Coalescencia de ráfagas (Fase C+D): si el MISMO payload se repite en
-   * <250ms (ecos button.updated/created/deleted/reordered), se descarta el
-   * duplicado. Nunca retrasa la primera entrega; solo poda duplicados
-   * exactos. Ventana acotada y mapa con tope para no crecer sin límite.
+   * Burst coalescing (Phase C+D): if the SAME payload repeats within
+   * <250ms (button.updated/created/deleted/reordered echoes), the duplicate
+   * is dropped. It never delays the first delivery; it only prunes exact
+   * duplicates. Bounded window and capped map so it cannot grow without limit.
    */
   private lastBroadcast = new Map<string, { json: string; at: number }>();
   private static readonly DEDUPE_WINDOW_MS = 250;
@@ -1827,7 +1827,7 @@ export class WebSocketManager {
       this.lastBroadcast.set(key, { json, at: now });
       return false;
     } catch {
-      return false; // ante cualquier duda, emitir
+      return false; // when in doubt, emit
     }
   }
 
@@ -1853,7 +1853,7 @@ export class WebSocketManager {
     this.broadcast('action.error', { actionId, error, ...details, timestamp: Date.now() });
   }
 
-  // ---- Motor de flujos ----
+  // ---- Flow engine ----
 
   public broadcastPluginInstalled(pluginId: string, plugin: any): void {
     this.broadcast('plugin.installed', { pluginId }, 'plugins');
@@ -1887,19 +1887,19 @@ export class WebSocketManager {
     this.broadcast('log.created', entry, 'logs');
   }
 
-  /** Progreso de backup/restore (topic `backups`): started → progress* → done|error. */
+  /** Backup/restore progress (topic `backups`): started → progress* → done|error. */
   public broadcastBackupProgress(stage: string, done: number, total: number, message?: string): void {
     this.broadcast('backup.progress', { stage, done, total, message: message ?? '', timestamp: Date.now() }, 'backups');
   }
 
-  /** Eventos del módulo remoto E2E (topic `remote`): paired/received/executed. */
+  /** E2E remote-module events (topic `remote`): paired/received/executed. */
   public broadcastRemote(event: 'remote.paired' | 'remote.received' | 'remote.executed', payload: any): void {
     this.broadcast(event, payload, 'remote');
   }
 
-  // ---- Servicio daemon de variables + bus interno de eventos ----
+  // ---- Daemon variables service + internal event bus ----
 
-  /** Notifica un cambio de variable (topic `variables`). */
+  /** Notifies a variable change (topic `variables`). */
   public broadcastVariableChanged(payload: any): void {
     this.broadcast('variable.changed', payload, 'variables');
   }
@@ -1908,7 +1908,7 @@ export class WebSocketManager {
     this.broadcast('variable.deleted', payload, 'variables');
   }
 
-  /** Eventos genéricos del bus interno (topic `events`). */
+  /** Generic internal-bus events (topic `events`). */
   public broadcastBusEvent(event: string, payload: any): void {
     this.broadcast(event, payload, 'events');
   }
@@ -1916,7 +1916,7 @@ export class WebSocketManager {
   private busUnsub: (() => void) | null = null;
 
   /**
-   * Puentea el bus interno al WS (idempotente): variable-changed →
+   * Bridges the internal bus to WS (idempotent): variable-changed →
    * `variable.changed` (topic `variables`); integration/timer/calendar/
    * media/flow.executed → `event.*` (topic `events`).
    */
@@ -1930,7 +1930,7 @@ export class WebSocketManager {
     this.busUnsub = () => { offs.forEach((o) => o()); this.busUnsub = null; };
   }
 
-  /** `variable.set` desde un cliente: { name, value?, expr?, toggle?, type?, scope?, scopeId? }. */
+  /** `variable.set` from a client: { name, value?, expr?, toggle?, type?, scope?, scopeId? }. */
   private async handleVariableSet(clientId: string, payload: any): Promise<void> {
     try {
       const { getVariableStore } = await import('./variables/store');
@@ -1945,14 +1945,14 @@ export class WebSocketManager {
         const value = store.evalExpr(String(payload.expr), addr.scope, addr.scopeId);
         def = await store.set(name, value, addr);
       } else {
-        // `type` explícito (la web lo envía al editar): si difiere del
-        // actual se re-tipifica antes de asignar para no corromper el tipo.
+        // explicit `type` (the web sends it when editing): if it differs from the
+        // current one, retype before assigning so the type is not corrupted.
         const wantType = typeof payload?.type === 'string' && payload.type ? payload.type : undefined;
         if (wantType) {
           try {
             const cur = store.get(name, addr.scope, addr.scopeId);
             if (cur && cur.type !== wantType) await store.retype(name, wantType, addr);
-          } catch { /* retype best-effort: set ya valida */ }
+          } catch { /* retype best-effort: set already validates */ }
         }
         def = await store.set(name, payload?.value, wantType ? { ...addr, type: wantType } : addr);
       }
@@ -1965,18 +1965,18 @@ export class WebSocketManager {
     }
   }
 
-  // ---- Puente del túnel remoto (remote/tunnel.ts) ----
+  // ---- Remote tunnel bridge (remote/tunnel.ts) ----
   //
-  // El relay expone la web/API local a través de `TunnelClient`: cada
-  // `ws-open` del relay se registra aquí como un cliente local más (con un
-  // `ws` falso cuyo `send` reenvía al relay como `ws-msg`). Así recibe los
-  // mismos broadcasts y suscripciones que un navegador local, sin duplicar
-  // la lógica de `handleClientMessage`/`broadcast`.
+  // The relay exposes the local web/API through `TunnelClient`: every
+  // relay `ws-open` registers here as one more local client (with a fake
+  // `ws` whose `send` forwards to the relay as `ws-msg`). That way it receives the
+  // same broadcasts and subscriptions as a local browser, without duplicating
+  // the `handleClientMessage`/`broadcast` logic.
 
-  /** Registra un cliente virtual del túnel. Devuelve el clientId local. */
+  /** Registers a tunnel virtual client. Returns the local clientId. */
   public createTunnelClient(tunnelId: string, send: (text: string) => void): string {
     const clientId = `tunnel:${tunnelId}`;
-    // El puente ya existe: futuros huérfanos de este id vuelven a avisarse.
+    // The bridge already exists: future orphans of this id are reported again.
     this.tunnelOrphanLogged.delete(clientId);
     const fakeWs: any = {
       readyState: 1, // WebSocket.OPEN
@@ -1995,14 +1995,14 @@ export class WebSocketManager {
       connectedAt: Date.now(),
       lastSeen: Date.now(),
       source: 'tunnel',
-      // El relay ya validó la sesión UI antes de reenviar: exento LAN.
+      // The relay already validated the UI session before forwarding: LAN-exempt.
       ip: null,
       lanAuthed: true,
     });
     return clientId;
   }
 
-  /** Elimina el cliente virtual del túnel. */
+  /** Removes the tunnel virtual client. */
   public removeTunnelClient(tunnelId: string): void {
     const id = `tunnel:${tunnelId}`;
     const client = this.clients.get(id);
@@ -2011,15 +2011,15 @@ export class WebSocketManager {
     if (deviceId) this.broadcastOfflineIfGone(deviceId);
   }
 
-  /** Trata un mensaje del túnel como si lo hubiera enviado un cliente local. */
+  /** Treats a tunnel message as if a local client had sent it. */
   public handleTunnelMessage(tunnelId: string, text: string): void {
     const clientId = `tunnel:${tunnelId}`;
     const client = this.clients.get(clientId);
     if (!client) {
-      // El `hello` del navegador puede adelantar al `ws-open` en la primera
-      // carga (el frontend lo reintenta hasta `session.state`, pero este aviso
-      // deja rastro para diagnosticar la carrera). Sin contenido: puede traer
-      // sessionToken y nunca se loguea el cuerpo.
+      // The browser `hello` can get ahead of `ws-open` on the first load
+      // (the frontend retries it until `session.state`, but this notice
+      // leaves a trace to diagnose the race). With no content: it may carry
+      // sessionToken and the body is never logged.
       if (!this.tunnelOrphanLogged.has(clientId)) {
         this.tunnelOrphanLogged.add(clientId);
         try {
@@ -2029,7 +2029,7 @@ export class WebSocketManager {
             meta: { remote: true, tunnel: true, bridgeId: tunnelId, bytes: text.length },
             ts: Date.now(),
           });
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
       }
       return;
     }
