@@ -1,8 +1,8 @@
 //! Daemon probing: same source of truth as the front and the host.
 //! - API:    GET http://localhost:<API_PORT>/health  (daemon/src/server.ts)
 //! - Config: GET http://localhost:<API_PORT>/config  -> { wsPort, apiPort, frontendPort }
-//! - WS:     TCP connect a 127.0.0.1:<WS_PORT> (Bun.serve en daemon/src/ws.ts)
-//! - Front:  HEAD http://localhost:<FRONT_PORT>/  (o :4321 en dev con Astro)
+//! - WS:     TCP connect to 127.0.0.1:<WS_PORT> (Bun.serve in daemon/src/ws.ts)
+//! - Front:  HEAD http://localhost:<FRONT_PORT>/  (or :4321 in dev with Astro)
 //!
 //! Default ports (daemon/src/config.ts): API 3001, WS 3003, Frontend 3002.
 
