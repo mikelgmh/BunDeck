@@ -768,6 +768,12 @@ export class WebSocketManager {
     if (!id || id.startsWith('tunnel:')) return false;
     try {
       if (this.db.getDevice(id)) return false;
+      // Item 241: a deleted user Virtual Deck stays deleted — a racing
+      // hello from its still-stopping binary (supervisor poll window)
+      // must not resurrect the row via auto-provision.
+      if (id.startsWith('virtual-deck-') && typeof this.db.isDeviceForgotten === 'function' && this.db.isDeviceForgotten(id)) {
+        return false;
+      }
     } catch {
       return false;
     }
