@@ -252,10 +252,13 @@
 .bundeck .bd-strip-preview-bar > i { display: block; height: 100%; background: #86cba5; }
 .bundeck .bd-dials-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 12px; }
 /* Dial card + knurled wheel per the owner's example
-   (deck-con-dials.html): dark well, wheel texture, ew-resize. */
-.bundeck .bd-dial { height: 42px; padding: 5px; border: 0; border-radius: 10px; background: #08080b; box-shadow: inset 0 3px 6px #000, 0 1px rgba(255, 255, 255, 0.12); cursor: ew-resize; touch-action: none; }
+   (deck-con-dials.html): dark well, wheel texture, ew-resize.
+   Card width = key size so the shrink-to-fit dials container
+   sizes like the plate (an auto-width card around an empty
+   wheel span collapses the grid columns to 0 - item 248). */
+.bundeck .bd-dial { height: 42px; width: var(--bd-ks, 76px); padding: 5px; border: 0; border-radius: 10px; background: #08080b; box-shadow: inset 0 3px 6px #000, 0 1px rgba(255, 255, 255, 0.12); cursor: ew-resize; touch-action: none; }
 .bundeck .bd-dial.bd-sel { box-shadow: inset 0 3px 6px #000, 0 1px rgba(255, 255, 255, 0.12), 0 0 0 2px var(--bd-p2), 0 0 0 4px var(--bd-ac); }
-.bundeck .bd-wheel { display: block; height: 100%; border-radius: 5px / 50%; background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,0) 28%, rgba(255,255,255,.15) 50%, rgba(0,0,0,0) 72%, rgba(0,0,0,.8)), repeating-linear-gradient(90deg, #4a4a58 0 4px, #1d1d25 4px 7px, #30303b 7px 9px); box-shadow: inset 0 2px rgba(255,255,255,.19), inset 0 -3px rgba(0,0,0,.6); }
+.bundeck .bd-wheel { display: block; width: 100%; height: 100%; border-radius: 5px / 50%; background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,0) 28%, rgba(255,255,255,.15) 50%, rgba(0,0,0,0) 72%, rgba(0,0,0,.8)), repeating-linear-gradient(90deg, #4a4a58 0 4px, #1d1d25 4px 7px, #30303b 7px 9px); box-shadow: inset 0 2px rgba(255,255,255,.19), inset 0 -3px rgba(0,0,0,.6); }
 .bundeck .bd-dial:active .bd-wheel { filter: brightness(0.55); }
 
 /* - Keys - */
