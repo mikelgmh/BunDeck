@@ -79,6 +79,7 @@ import {
   FlowStore,
   AutomationManager,
   buttonDataToNodes,
+  encoderDataToNodes,
   legacyActionToNode,
   type Automation,
   type FlowContext,
@@ -871,6 +872,46 @@ export class ActionRunner {
     } finally {
       if (lockKey) this.buttonLocks.delete(lockKey);
     }
+  }
+
+  /**
+   * Ejecuta el flujo de UN gesto de dial/encoder (item 232): rotación
+   * discreta `cw`/`ccw` por report (con `ticks` en el contexto) o
+   * pulsación `push` resuelta por pressType. Generaliza el camino de
+   * `executeButtonFlow` sin tocarlo: mismos nodos vía
+   * `encoderDataToNodes`, mismo `runFlowNodes`, contexto continuo
+   * (`encoderIndex`, `ticks`, `pressed`) expuesto a expresiones.
+   * Sin press-logs de botón (la tabla es por tecla) ni bloqueo por
+   * pulsación: la ráfaga de ticks es decisión del driver (1 ejecución
+   * por report, sin coalescing en esta fase).
+   */
+  public async executeEncoderFlow(
+    encoder: { id?: string; page_id?: string; pageId?: string; encoder_index?: number; encoderIndex?: number; data?: any } | any,
+    ctx: any,
+    opts: { canExecute?: (type: string) => boolean } = {},
+  ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number; empty?: boolean }> {
+    const data = encoder?.data ?? {};
+    const encoderId = encoder?.id ?? (ctx as any)?.encoderId;
+    const pageId = encoder?.page_id ?? encoder?.pageId ?? (ctx as any)?.pageId;
+    const encoderIndex = encoder?.encoder_index ?? encoder?.encoderIndex ?? (ctx as any)?.encoderIndex;
+    const triggerRaw = String((ctx as any)?.trigger ?? '');
+    const isPush = triggerRaw === 'push';
+    const pressType = isPush ? (this.normalizePressType((ctx as any)?.pressType) ?? 'short') : undefined;
+    const triggerKey: any = isPush ? { push: pressType } : (triggerRaw === 'ccw' ? 'ccw' : 'cw');
+    const { nodes, hasContent } = encoderDataToNodes(data, triggerKey);
+    if (!hasContent || nodes.length === 0) {
+      return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
+    }
+    const fullCtx: FlowContext = {
+      ...(ctx as any),
+      encoderId, pageId, encoderIndex,
+      trigger: triggerRaw || (isPush ? 'push' : 'cw'),
+      ...(isPush ? { pressType } : {}),
+      source: (ctx as any)?.source ?? 'encoder',
+      timestamp: (ctx as any)?.timestamp ?? Date.now(),
+    };
+    const label = `encoder:${encoderId ?? '?'}:${isPush ? `push:${pressType}` : triggerRaw}`;
+    return this.runFlowNodes('encoder', label, nodes, fullCtx, opts);
   }
 
   /** Teclas del bloqueo por pulsación en curso (button-lock). */

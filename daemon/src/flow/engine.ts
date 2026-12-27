@@ -474,6 +474,13 @@ export class FlowEngine {
       pageId: ctx.pageId ?? null,
       profileId: ctx.profileId ?? null,
       position: ctx.position ?? null,
+      // Dial/encoder (item 232): solo presentes cuando el contexto los
+      // trae (en teclas el entorno queda intacto). Expuestos a
+      // expresiones/set-var como {{ticks}}, {{pressed}}, {{encoderIndex}}.
+      ...(((ctx as any).encoderIndex !== undefined) ? { encoderIndex: (ctx as any).encoderIndex } : {}),
+      ...(((ctx as any).encoderId !== undefined) ? { encoderId: (ctx as any).encoderId } : {}),
+      ...(((ctx as any).ticks !== undefined) ? { ticks: (ctx as any).ticks } : {}),
+      ...(((ctx as any).pressed !== undefined) ? { pressed: (ctx as any).pressed } : {}),
     };
   }
 

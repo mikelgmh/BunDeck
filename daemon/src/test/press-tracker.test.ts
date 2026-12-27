@@ -39,14 +39,19 @@ function makeClock() {
   return clock;
 }
 
-function makeTracker(doubleKeys: Set<string> = new Set(), opts?: { longMs?: number; doubleGapMs?: number }) {
+function makeTracker(doubleKeys: Set<string> = new Set(), opts?: { longMs?: number; doubleGapMs?: number; tripleKeys?: Set<string> }) {
   const clock = makeClock();
+  const tripleKeys = opts?.tripleKeys ?? new Set<string>();
   const tracker = new PressTracker<string>(
     (key, type) => {
       clock.fired.push({ key, type });
     },
     (key) => doubleKeys.has(key),
-    { now: clock.now, schedule: clock.schedule, clearScheduled: clock.clearScheduled, ...opts },
+    {
+      now: clock.now, schedule: clock.schedule, clearScheduled: clock.clearScheduled,
+      ...opts,
+      hasTriple: (key) => tripleKeys.has(key),
+    },
   );
   return { tracker, clock };
 }
@@ -125,6 +130,56 @@ describe('PressTracker', () => {
     tracker.down('a');
     clock.advance(200);
     expect(clock.fired).toEqual([{ key: 'a', type: 'long' }]);
+  });
+
+  // ---- Modo triple (item 232, pulsación de encoder): solo con hasTriple.
+  // Sin hasTriple, todo lo anterior se comporta igual que siempre. ----
+
+  it('triple: tres toques cortos seguidos disparan solo triple', () => {
+    const { tracker, clock } = makeTracker(new Set(['a']), { tripleKeys: new Set(['a']) });
+    tracker.down('a'); tracker.up('a');
+    clock.advance(50);
+    tracker.down('a'); tracker.up('a');
+    clock.advance(50);
+    tracker.down('a'); tracker.up('a');
+    expect(clock.fired).toEqual([{ key: 'a', type: 'triple' }]);
+    clock.advance(1000);
+    expect(clock.fired).toHaveLength(1);
+  });
+
+  it('triple-mode: dos toques resuelven double al vencer la ventana (no short)', () => {
+    const { tracker, clock } = makeTracker(new Set(['a']), { tripleKeys: new Set(['a']) });
+    tracker.down('a'); tracker.up('a');
+    clock.advance(100);
+    tracker.down('a'); tracker.up('a');
+    expect(clock.fired).toEqual([]);
+    clock.advance(350);
+    expect(clock.fired).toEqual([{ key: 'a', type: 'double' }]);
+  });
+
+  it('triple-mode: un toque resuelve short al vencer la ventana', () => {
+    const { tracker, clock } = makeTracker(new Set(['a']), { tripleKeys: new Set(['a']) });
+    tracker.down('a'); tracker.up('a');
+    clock.advance(350);
+    expect(clock.fired).toEqual([{ key: 'a', type: 'short' }]);
+  });
+
+  it('triple-mode: el long consume los toques acumulados', () => {
+    const { tracker, clock } = makeTracker(new Set(['a']), { tripleKeys: new Set(['a']) });
+    tracker.down('a'); tracker.up('a');
+    clock.advance(50);
+    tracker.down('a');
+    clock.advance(500); // long con el dial pulsado
+    tracker.up('a');
+    clock.advance(1000);
+    expect(clock.fired).toEqual([{ key: 'a', type: 'long' }]);
+    // La secuencia siguiente empieza de cero (short, no double/triple).
+    tracker.down('a'); tracker.up('a');
+    clock.advance(350);
+    expect(clock.fired).toEqual([
+      { key: 'a', type: 'long' },
+      { key: 'a', type: 'short' },
+    ]);
   });
 
   it('reset limpia timers y estado', () => {

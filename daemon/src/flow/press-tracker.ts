@@ -18,7 +18,7 @@
  * `hasDouble` por tecla y recibe cada disparo por `onFire`.
  */
 
-export type PressOutcome = 'short' | 'long' | 'double';
+export type PressOutcome = 'short' | 'long' | 'double' | 'triple';
 
 export interface PressTrackerOptions {
   /** Umbral de pulsación larga en ms (por defecto 500). */
@@ -31,6 +31,14 @@ export interface PressTrackerOptions {
   schedule?: (fn: () => void, ms: number) => unknown;
   /** Cancelador del planificador. */
   clearScheduled?: (t: unknown) => void;
+  /**
+   * Versión extendida con triple (item 232, pulsación de encoder): si
+   * devuelve true para una tecla, los toques cortos se cuentan (1→short,
+   * 2→double, 3→triple) esperando `doubleGapMs` entre toque y toque. Sin
+   * esta opción (o devolviendo false) el comportamiento es el histórico
+   * short/long/double, intacto para teclas y keypads.
+   */
+  hasTriple?: (key: K) => boolean;
 }
 
 export class PressTracker<K extends string | number = number> {
@@ -39,6 +47,8 @@ export class PressTracker<K extends string | number = number> {
   private longFired = new Set<K>();
   private pendingShort = new Map<K, unknown>();
   private lastUpAt = new Map<K, number>();
+  /** Toques cortos acumulados en modo triple (solo si hasTriple). */
+  private tapCount = new Map<K, number>();
 
   longMs: number;
   doubleGapMs: number;
@@ -47,6 +57,7 @@ export class PressTracker<K extends string | number = number> {
   private readonly clearScheduled: (t: unknown) => void;
   private readonly onFire: (key: K, type: PressOutcome) => void;
   private readonly hasDouble: (key: K) => boolean;
+  private readonly hasTriple: (key: K) => boolean;
 
   constructor(
     fire: (key: K, type: PressOutcome) => void,
@@ -55,6 +66,7 @@ export class PressTracker<K extends string | number = number> {
   ) {
     this.onFire = fire;
     this.hasDouble = hasDouble;
+    this.hasTriple = opts?.hasTriple ?? (() => false);
     this.longMs = opts?.longMs ?? 500;
     this.doubleGapMs = opts?.doubleGapMs ?? 350;
     this.now = opts?.now ?? Date.now;
@@ -98,11 +110,39 @@ export class PressTracker<K extends string | number = number> {
     this.downAt.delete(key);
     if (this.longFired.has(key)) {
       this.longFired.delete(key);
+      this.tapCount.delete(key); // el long consume los toques cortos acumulados
       return; // el long ya se disparó al cumplirse el umbral
     }
     const now = this.now();
     const lastUp = this.lastUpAt.get(key) ?? 0;
     this.lastUpAt.set(key, now);
+    // Modo triple (item 232): cuenta toques y difiere la resolución al
+    // estilo del engine web (useKeyEngine): 1 toque → short, 2 → double,
+    // 3 → triple, esperando `doubleGapMs` tras el último toque. Solo
+    // entra si hasTriple(key); sin ello, la lógica histórica de abajo.
+    if (this.hasTriple(key)) {
+      const prevPending = this.pendingShort.get(key);
+      const chained = prevPending !== undefined || (this.tapCount.get(key) ?? 0) > 0;
+      const count = Math.min(3, (chained && now - lastUp <= this.doubleGapMs ? (this.tapCount.get(key) ?? 0) : 0) + 1);
+      this.tapCount.set(key, count);
+      if (prevPending !== undefined) {
+        try { this.clearScheduled(prevPending); } catch { /* noop */ }
+        this.pendingShort.delete(key);
+      }
+      if (count >= 3) {
+        this.tapCount.delete(key);
+        this.onFire(key, 'triple');
+        return;
+      }
+      const t = this.schedule(() => {
+        this.pendingShort.delete(key);
+        const n = this.tapCount.get(key) ?? 1;
+        this.tapCount.delete(key);
+        this.onFire(key, n >= 2 ? 'double' : 'short');
+      }, this.doubleGapMs);
+      this.pendingShort.set(key, t);
+      return;
+    }
     if (now - lastUp <= this.doubleGapMs && this.hasDouble(key)) {
       const pending = this.pendingShort.get(key);
       if (pending !== undefined) {
@@ -137,5 +177,7 @@ export class PressTracker<K extends string | number = number> {
     this.pendingShort.clear();
     this.downAt.clear();
     this.longFired.clear();
+    this.tapCount.clear();
+    this.lastUpAt.clear();
   }
 }

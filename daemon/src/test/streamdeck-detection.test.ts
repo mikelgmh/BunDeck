@@ -172,11 +172,14 @@ describe('(a) bug fantasma: encoder down/up ignorado, botón intacto', () => {
     }
   });
 
-  it('rotate/lcd* siguen sin suscribirse en esta fase', () => {
+  it('lcd* siguen sin suscribirse en esta fase; rotate sí desde la Fase 2 (item 232)', () => {
     const fake = makeFakeDeck(plusControls(), { modelId: 'plus' });
     injectDeck(fake);
     (streamDeckDriver as any).setupEventHandlers();
-    expect(fake.handlers.has('rotate')).toBe(false);
+    // Item 232: la rotación de dial se suscribe (cw/ccw discreto). La
+    // regresión fantasma de arriba sigue intacta: encoder down/up jamás
+    // llega a handleKeyDown/Up (va a su propio PressTracker).
+    expect(fake.handlers.has('rotate')).toBe(true);
     expect(fake.handlers.has('lcdShortPress')).toBe(false);
     expect(fake.handlers.has('lcdLongPress')).toBe(false);
     expect(fake.handlers.has('lcdSwipe')).toBe(false);

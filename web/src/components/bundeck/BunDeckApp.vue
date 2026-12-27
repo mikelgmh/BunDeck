@@ -322,6 +322,11 @@
         :preview-device-id="previewDeviceId"
         :busy="pageBusy"
         :long-press-ms="bdLongPressMs"
+        :encoder-count="encoderCount"
+        :selected-encoder="selectedEncoder"
+        :has-touch-strip="hasTouchStrip"
+        :encoder-labels="encoderLabels"
+        @encoder-click="selectEncoder"
         @button-click="(pos) => selectButton(pos)"
         @button-execute="(pos) => onExecute(pos)"
         @button-long-press="(pos) => engine.execKey(pos, 'long')"
@@ -356,7 +361,22 @@
 
       <aside v-if="!kiosk" id="bd-ins" class="bd-side" :class="{ 'bd-collapsed': !bdShowRight }" :aria-label="t('bd.inspectorLabel')">
         <div v-if="bdShowRight">
+          <EncoderInspector
+            v-if="selectedEncoder !== null"
+            :encoder-index="selectedEncoder"
+            :data="encoderData"
+            :plugins="plugins"
+            :available-pages="availablePages"
+            :api-base="API_BASE"
+            :test-result="encoderTestResult"
+            @update="onEncoderUpdate"
+            @open-palette="(path) => openPalette(path)"
+            @test="onTestEncoder"
+            @test-action="(key, idx) => onTestEncoderAction(key, idx)"
+            @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
+          />
           <KeyInspector
+            v-else
             :mode="mode"
             :selected-position="selectedButton"
             :has-button="!!(selectedButton !== null && getButton(selectedButton))"
@@ -602,6 +622,7 @@
       ref="palette"
       :plugins="plugins"
       :detailed="pluginsDetailed"
+      :encoder-mode="palettePath.startsWith('encoder:')"
       @pick="onPalettePick"
       @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
       @enable-plugin="onEnablePlugin"
@@ -771,9 +792,15 @@ import { vars, onVarChange, getVar, importVar, removeVar } from '../../composabl
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
 import {
   useDevices, checkPageCompatibility, resolvePageSize, resolveDeckSize, resolveKeypadSize, pageLockedBy,
-  buildDeviceScreenPage,
+  buildDeviceScreenPage, resolveDeckEncoders, resolveDeckLcdSegments,
   type LogicalDevice,
 } from '../../composables/useDevices'
+import {
+  emptyEncoderData, normalizeEncoderData, encoderListFor, setEncoderList,
+  parseEncoderPalettePath, encoderTestContext,
+  type EncoderDataShape, type EncoderTabKey,
+} from '../../composables/useEncoders'
+import EncoderInspector from './EncoderInspector.vue'
 import StageBoard from './StageBoard.vue'
 import TitleBar from './TitleBar.vue'
 import TunnelTransportBanner from './TunnelTransportBanner.vue'
@@ -995,6 +1022,172 @@ const previewDevice = computed(() =>
     : null
 )
 
+// ---- Diales/encoders por página (item 232, Fase 2) ----
+// Selección separada de la de teclas: con un dial seleccionado el
+// inspector muestra EncoderInspector en vez de KeyInspector. El data
+// se carga de GET /encoders?pageId= y se guarda con POST /encoders
+// (upsert por page+index de la Fase 4); Probar usa POST
+// /api/v1/encoders/press, el mismo camino que el driver HW.
+const selectedEncoder = ref<number | null>(null)
+const encoderData = ref<EncoderDataShape>(emptyEncoderData())
+const encodersByPage = ref<any[]>([])
+const encoderTestResult = ref<{ key: string; ok: boolean; text: string } | null>(null)
+let encoderSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+const encoderLabels = computed(() => {
+  const m: Record<number, string> = {}
+  for (const e of encodersByPage.value) {
+    const l = e?.data?.label
+    if (typeof e?.encoder_index === 'number' && typeof l === 'string' && l) m[e.encoder_index] = l
+  }
+  return m
+})
+/** Deck lógico cuyo modelo manda en la placa: preview > asignado a la página. */
+const encoderDevice = computed<LogicalDevice | null>(() =>
+  previewDevice.value
+  ?? devStore.devices.value.find(
+    (d) => !!currentPage.value && devStore.assignments.value[d.id] === currentPage.value?.id,
+  )
+  ?? null,
+)
+const encoderCount = computed(() => {
+  const hw = devStore.hwStatus.value
+  if (hw.connected && typeof hw.numEncoders === 'number' && hw.numEncoders > 0) return hw.numEncoders
+  return resolveDeckEncoders(encoderDevice.value)
+})
+const hasTouchStrip = computed(() => {
+  const hw = devStore.hwStatus.value
+  if (hw.connected && typeof hw.numLcdSegments === 'number') return hw.numLcdSegments > 0
+  return resolveDeckLcdSegments(encoderDevice.value) > 0
+})
+
+const refreshEncoderDraft = () => {
+  if (selectedEncoder.value === null) return
+  const row = encodersByPage.value.find((e) => e.encoder_index === selectedEncoder.value)
+  encoderData.value = normalizeEncoderData(row?.data)
+}
+const loadEncodersForPage = async (pageId: string | null) => {
+  encodersByPage.value = []
+  if (!pageId) {
+    encoderData.value = emptyEncoderData()
+    return
+  }
+  try {
+    const rows: any = await apiRequest(`/encoders?pageId=${encodeURIComponent(pageId)}`)
+    encodersByPage.value = Array.isArray(rows) ? rows : []
+  } catch {
+    encodersByPage.value = []
+  }
+  refreshEncoderDraft()
+}
+watch(() => currentPage.value?.id, (id) => {
+  encoderTestResult.value = null
+  // Sin esto, un guardado pendiente de la página anterior aterrizaría
+  // en la nueva (mismo índice de dial, datos de otra página).
+  if (encoderSaveTimer) {
+    clearTimeout(encoderSaveTimer)
+    encoderSaveTimer = null
+  }
+  void loadEncodersForPage(id ?? null)
+})
+/** Seleccionar una tecla cierra el modo dial (y viceversa en selectEncoder). */
+watch(selectedButton, (v) => {
+  if (v !== null) selectedEncoder.value = null
+})
+/** En modo uso/kiosco no hay inspector de dial. */
+watch(mode, (m) => {
+  if (m !== 'edit') selectedEncoder.value = null
+})
+const selectEncoder = (index: number) => {
+  selectedEncoder.value = index
+  selectedButton.value = null
+  encoderTestResult.value = null
+  refreshEncoderDraft()
+}
+const saveEncoderData = async () => {
+  const pageId = currentPage.value?.id
+  const idx = selectedEncoder.value
+  if (!pageId || idx === null) return null
+  const res: any = await apiRequest('/encoders', {
+    method: 'POST',
+    body: JSON.stringify({ page_id: pageId, encoder_index: idx, data: encoderData.value }),
+  })
+  const i = encodersByPage.value.findIndex((e) => e.encoder_index === idx)
+  if (i >= 0) encodersByPage.value[i] = res
+  else encodersByPage.value = [...encodersByPage.value, res]
+  return res
+}
+const flushSaveEncoder = async () => {
+  if (encoderSaveTimer) {
+    clearTimeout(encoderSaveTimer)
+    encoderSaveTimer = null
+  }
+  await saveEncoderData()
+}
+const onEncoderUpdate = (data: EncoderDataShape) => {
+  encoderData.value = data
+  if (encoderSaveTimer) clearTimeout(encoderSaveTimer)
+  encoderSaveTimer = setTimeout(() => {
+    encoderSaveTimer = null
+    void saveEncoderData().catch((e) => bdShowToast(String((e as Error)?.message ?? e)))
+  }, 400)
+}
+/** Probar un gesto de dial UNA vez, por el camino del driver (tras guardar). */
+const onTestEncoder = async (key: EncoderTabKey) => {
+  if (selectedEncoder.value === null || !currentPage.value) return
+  const ctx = encoderTestContext(key)
+  try {
+    await flushSaveEncoder()
+    const res: any = await apiRequest('/encoders/press', {
+      method: 'POST',
+      body: JSON.stringify({
+        pageId: currentPage.value.id,
+        encoderIndex: selectedEncoder.value,
+        trigger: ctx.trigger,
+        ...(ctx.pressType ? { pressType: ctx.pressType } : {}),
+        context: {
+          ticks: ctx.ticks,
+          pressed: ctx.pressed,
+          source: 'web',
+          deviceId: deviceId.value,
+          profileId: currentProfile.value?.id,
+        },
+      }),
+    })
+    const ok = res?.success !== false
+    const text = res?.empty
+      ? t('bd.encoderTestEmpty')
+      : ok
+        ? `${t('bd.encoderTestOk')}${typeof res?.duration === 'number' ? ` (${res.duration} ms)` : ''}`
+        : `${t('bd.pressKey')}: ${res?.error ?? 'error'}`
+    encoderTestResult.value = { key, ok, text }
+  } catch (e) {
+    encoderTestResult.value = { key, ok: false, text: `${t('bd.pressKey')}: ${String((e as Error)?.message ?? e)}` }
+  }
+}
+/** Probar una sola fila del dial (como onTestAction en teclas). */
+const onTestEncoderAction = async (key: EncoderTabKey, index: number) => {
+  if (selectedEncoder.value === null) return
+  const action = encoderListFor(encoderData.value, key)[index] ?? null
+  if (!action) return
+  const ctx = encoderTestContext(key)
+  try {
+    const res: any = await executeSingleAction(action, {
+      pageId: currentPage.value?.id ?? null,
+      profileId: currentProfile.value?.id ?? null,
+      encoderIndex: selectedEncoder.value,
+      ticks: ctx.ticks,
+      pressed: ctx.pressed,
+      trigger: ctx.trigger,
+      ...(ctx.pressType ? { pressType: ctx.pressType } : {}),
+      source: 'web',
+    })
+    if (res?.success === false) bdShowToast(`${t('bd.testAction')}: ${res?.error ?? 'error'}`)
+  } catch (e) {
+    bdShowToast(`${t('bd.testAction')}: ${String((e as Error)?.message ?? e)}`)
+  }
+}
+
 // Confirmación con promesa (guardas destructivas: libre / resize en decks).
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const confirmTitle = ref('')
@@ -1145,8 +1338,10 @@ const openPalette = (path = 'acts') => {
     return
   }
   // En modo libre la paleta puede abrirse sin selección: al elegir acción
-  // se crea una tecla nueva (ver ensureFreeKeyForAction).
-  if (selectedButton.value === null && pageLayoutMode.value !== 'gridstack') {
+  // se crea una tecla nueva (ver ensureFreeKeyForAction). Con un dial
+  // seleccionado (o path de dial) tampoco hace falta tecla.
+  const wantsEncoder = typeof path === 'string' && path.startsWith('encoder:')
+  if (selectedButton.value === null && selectedEncoder.value === null && !wantsEncoder && pageLayoutMode.value !== 'gridstack') {
     bdShowToast(t('bd.selectKeyFirst'))
     return
   }
@@ -1155,6 +1350,25 @@ const openPalette = (path = 'acts') => {
 }
 
 const onPalettePick = async (type: string) => {
+  // Paleta desde el inspector de dial (item 232): la acción va a la
+  // lista del gesto (cw/ccw/push:*) del dial seleccionado y se guarda
+  // por el CRUD de encoders. Antes de cualquier lógica de teclas.
+  const encKey = parseEncoderPalettePath(palettePath.value)
+  if (encKey) {
+    if (selectedEncoder.value === null || !currentPage.value) {
+      palettePath.value = 'acts'
+      return
+    }
+    try {
+      palettePath.value = 'acts'
+      const list = [...encoderListFor(encoderData.value, encKey), createAction(type)]
+      encoderData.value = setEncoderList(encoderData.value, encKey, list)
+      await flushSaveEncoder()
+    } catch (e) {
+      bdShowToast(String((e as Error)?.message ?? e))
+    }
+    return
+  }
   // Paleta sobre el clic principal en libre sin selección = tecla nueva.
   // (double/triple/long y ramas de reglas necesitan una tecla destino.)
   const path = palettePath.value

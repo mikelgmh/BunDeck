@@ -90,6 +90,13 @@ const { currentLocale, localizeActionField, localizeManifestField } = usePluginL
 interface Props {
   plugins: any[]
   detailed?: any[]
+  /**
+   * Paleta para un gesto de dial (item 232): filtra fuera las acciones
+   * de superficie control/data (widgets de modo libre, sin sentido en
+   * una lista de dial) y pone primero las multimedia (volumen/mute).
+   * La compatibilidad fina por manifiesto queda diferida (item 235).
+   */
+  encoderMode?: boolean
 }
 
 interface Emits {
@@ -183,9 +190,15 @@ const all = computed(() => {
       })
     }
   }
+  let base = list
+  if (props.encoderMode) {
+    const dialFriendly = base.filter((a) => a.surface === 'plain' && a.type.startsWith('multimedia.'))
+    const rest = base.filter((a) => !(a.surface === 'plain' && a.type.startsWith('multimedia.')) && a.surface === 'plain')
+    base = [...dialFriendly, ...rest]
+  }
   const q = query.value.trim().toLowerCase()
-  if (!q) return list
-  return list.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
+  if (!q) return base
+  return base.filter((a) => matchesActionQueryWithIntent(a, q, matchesActionQuery))
 })
 
 const flat = computed(() => {

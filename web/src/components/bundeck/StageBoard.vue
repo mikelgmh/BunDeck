@@ -204,8 +204,35 @@
           </div>
         </div>
       </div>
+      <!-- Diales del modelo (item 232): solo en clásico y si el modelo
+           tiene encoders; la tira se dibuja como elemento visual del
+           modelo pero sin selección ni acciones (item 233). -->
       <div
-        v-else
+        v-if="(layoutMode ?? 'classic') === 'classic' && encoderCount > 0"
+        class="bd-dials"
+        data-cy="bd-dials"
+      >
+        <div v-if="hasTouchStrip" class="bd-touchstrip" data-cy="bd-touch-strip" aria-hidden="true"></div>
+        <div class="bd-dials-row">
+          <button
+            v-for="i in encoderCount"
+            :key="`dial-${i - 1}`"
+            type="button"
+            class="bd-dial"
+            :class="{ 'bd-sel': selectedEncoder === i - 1 }"
+            :aria-pressed="selectedEncoder === i - 1"
+            :aria-label="`${t('bd.encoderDial')} ${i}`"
+            :data-cy="`bd-dial-${i - 1}`"
+            @click="onDialClick(i - 1)"
+          >
+            <Disc3 :size="26" stroke-width="1.75" aria-hidden="true" />
+            <span v-if="encoderLabel(i - 1)" class="bd-dial-label">{{ encoderLabel(i - 1) }}</span>
+            <span v-else class="bd-dial-label">{{ i }}</span>
+          </button>
+        </div>
+      </div>
+      <div
+        v-if="(layoutMode ?? 'classic') !== 'classic'"
         class="bd-gs-viewport"
       >
         <div
@@ -396,7 +423,7 @@ import 'gridstack/dist/gridstack.min.css'
 // imports estáticos engordan el chunk inicial y gridstack rompe el SSR
 // de Astro (gridstack-engine sin extensión).
 import {
-  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus
+  Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus, Disc3
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
 import Marquee from './widgets/shared/Marquee.vue'
@@ -463,6 +490,14 @@ interface Props {
   profileData?: any
   /** Umbral de hold en ms (por defecto el ajuste `bdLongPressMs`). */
   longPressMs?: number | null
+  /** Nº de diales del modelo mostrado (0 = placa de solo teclas, intacta). */
+  encoderCount?: number
+  /** Dial seleccionado en el inspector (null = ninguna/tecla). */
+  selectedEncoder?: number | null
+  /** El modelo trae tira táctil: se dibuja como elemento visual (item 233). */
+  hasTouchStrip?: boolean
+  /** Etiquetas de dial por índice (data.label persistido). */
+  encoderLabels?: Record<number, string>
 }
 
 interface Emits {
@@ -504,6 +539,8 @@ interface Emits {
   (e: 'device-add-page', deviceId: string): void
   (e: 'preview-device-change', deviceId: string | null): void
   (e: 'manage-devices'): void
+  /** Seleccionar un dial en modo edición (el inspector pasa a modo dial). */
+  (e: 'encoder-click', index: number): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -514,6 +551,10 @@ const props = withDefaults(defineProps<Props>(), {
   hwConnected: false,
   previewDeviceId: null,
   profileData: undefined,
+  encoderCount: 0,
+  selectedEncoder: null,
+  hasTouchStrip: false,
+  encoderLabels: () => ({}),
 })
 const emit = defineEmits<Emits>()
 
@@ -1436,6 +1477,13 @@ const keyAriaLabel = (position: number) => {
   }
   return keyLabel(position) || 'Tecla'
 }
+
+/** Clic en un dial: solo selecciona en edición (en uso el dial es visual). */
+const onDialClick = (index: number) => {
+  if (props.mode !== 'edit' || props.kiosk) return
+  emit('encoder-click', index)
+}
+const encoderLabel = (index: number): string => props.encoderLabels?.[index] ?? ''
 
 const onKeyClick = (event: MouseEvent | KeyboardEvent, position: number) => {
   if (props.mode !== 'use') {
