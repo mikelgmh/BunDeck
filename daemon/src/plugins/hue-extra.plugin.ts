@@ -1,8 +1,8 @@
 /**
  * Native Philips Hue Extra Plugin
- * Controla un puente Hue local (Bridge REST API): lista luces, enciende/
- * apaga, ajusta brillo y color, y activa escenas. Sin credenciales el
- * plugin se degrada con un error legible (no cuelgues).
+ * Controls a local Hue bridge (Bridge REST API): lists lights, turns them on,
+ * off, adjusts brightness and color, and activates scenes. With no credentials, the
+ * plugin degrades with a readable error instead of hanging.
  */
 
 export interface PluginContext {
@@ -37,7 +37,7 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs: 
 }
 
 function toConnectionError(error: any, base: string): Error {
-    // La base incluye la API key (`http://ip/api/<key>`): nunca exponerla.
+    // The base includes the API key (`http://ip/api/<key>`): never expose it.
     const safeBase = base.replace(/\/api\/.+$/, '/api/****')
     if (error instanceof Error && error.name === 'AbortError') {
         return new Error(`Tiempo de espera agotado al conectar con el puente Hue en ${safeBase}`)
@@ -376,6 +376,6 @@ export class HueExtraPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

@@ -1,7 +1,7 @@
 /**
  * Native Slack Plugin
- * Abrir canales/DMs, contar no leídos y enviar mensajes vía Slack Web API.
- * El token es opcional por acción: si falta se usa el de los ajustes del plugin.
+ * Open channels/DMs, count unread and send messages via the Slack Web API.
+ * The token is optional per action: if missing, the plugin settings token is used.
  */
 
 import { openUrl } from './sysrun'
@@ -72,7 +72,7 @@ export class SlackPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (apertura real de URL). */
+    /** Injection point for tests (real URL opening). */
     protected async open(target: string): Promise<void> {
         return openUrl(target)
     }
@@ -242,7 +242,7 @@ export class SlackPlugin {
         try {
             const saved = this.context.getSetting?.('token')
             if (typeof saved === 'string' && saved.trim().length > 0) return saved.trim()
-        } catch { /* cae al error */ }
+        } catch { /* falls through to the error */ }
         throw new Error('Falta el token de Slack: ponlo en los ajustes del plugin (⋯) o en el parámetro "token".')
     }
 
@@ -252,7 +252,7 @@ export class SlackPlugin {
         try {
             const saved = this.context.getSetting?.('defaultChannel')
             if (typeof saved === 'string' && saved.trim().length > 0) return saved.trim()
-        } catch { /* cae al error */ }
+        } catch { /* falls through to the error */ }
         throw new Error('Indica el "channel" (ID del canal, ej. C012345) o configura un canal por defecto en ajustes.')
     }
 
@@ -312,6 +312,6 @@ export class SlackPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

@@ -1,11 +1,11 @@
 /**
  * Native Photoshop Plugin
- * Controla Adobe Photoshop mediante atajos de teclado configurables.
- * No usa SDK ni dependencias nuevas: envía hotkeys del SO (PowerShell
- * SendKeys en Windows, osascript en macOS, xdotool/ydotool en Linux).
- * Cada acción trae presets con el atajo por defecto de Photoshop y un
- * campo `hotkey` opcional para sobreescribirlo (útil si el usuario
- * personalizó sus atajos).
+ * Controls Adobe Photoshop via configurable keyboard shortcuts.
+ * Uses no SDK and no new dependencies: sends OS hotkeys (PowerShell
+ * SendKeys on Windows, osascript on macOS, xdotool/ydotool on Linux).
+ * Each action brings presets with Photoshop's default shortcut and an
+ * optional `hotkey` field to override it (useful if the user
+ * customized their shortcuts).
  */
 
 export interface PluginContext {
@@ -52,14 +52,14 @@ function parseCombo(hotkey: string): { key: string; modifiers: string[] } {
     return { key: parts[parts.length - 1], modifiers: parts.slice(0, -1) }
 }
 
-/** Presets de herramientas de Photoshop (atajo por defecto en inglés). */
+/** Photoshop tool presets (default shortcut in English). */
 export const PHOTOSHOP_TOOLS: Record<string, string> = {
     'move': 'v', 'marquee': 'm', 'lasso': 'l', 'quick-select': 'w',
     'crop': 'c', 'eyedropper': 'i', 'brush': 'b', 'clone': 's',
     'eraser': 'e', 'gradient': 'g', 'text': 't', 'hand': 'h', 'zoom': 'z',
 }
 
-/** Presets de operaciones de capa. */
+/** Layer operation presets. */
 export const PHOTOSHOP_LAYER_OPS: Record<string, string> = {
     'new': 'shift+ctrl+n',
     'duplicate': 'ctrl+j',
@@ -70,7 +70,7 @@ export const PHOTOSHOP_LAYER_OPS: Record<string, string> = {
     'hide': 'ctrl+,',
 }
 
-/** Presets de historial. */
+/** History presets. */
 export const PHOTOSHOP_HISTORY: Record<string, string> = {
     'undo': 'ctrl+z',
     'redo': 'shift+ctrl+z',
@@ -78,7 +78,7 @@ export const PHOTOSHOP_HISTORY: Record<string, string> = {
     'step-forward': 'shift+ctrl+z',
 }
 
-/** Presets de guardado/exportación. */
+/** Save/export presets. */
 export const PHOTOSHOP_SAVE: Record<string, string> = {
     'save': 'ctrl+s',
     'save-as': 'shift+ctrl+s',
@@ -455,12 +455,12 @@ export class PhotoshopPlugin {
                 await proc.exited
                 if (proc.exitCode === 0) return { hotkey, simulated: true, platform: 'linux', method: tool }
                 this.context.log('warn', `${tool} falló para "${hotkey}": ${stderr.slice(0, 120)}`)
-            } catch { /* prueba con la siguiente herramienta */ }
+            } catch { /* try with the next tool */ }
         }
         throw new Error(`No se pudo enviar el atajo "${hotkey}" en Linux: instala xdotool o ydotool`)
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

@@ -54,7 +54,7 @@ export class OpenAppPlugin {
                     }
                 },
                 {
-                    // Fuente de opciones para el campo Ruta (no se muestra: la llama la UI).
+                    // Source of options for the Ruta field (not shown: the UI calls it).
                     id: 'app-list',
                     name: 'Listar aplicaciones',
                     description: 'Devuelve las aplicaciones instaladas en el PC anfitrión',

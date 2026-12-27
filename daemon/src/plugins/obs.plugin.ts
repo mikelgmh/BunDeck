@@ -658,7 +658,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Cambiar de escena (SetCurrentProgramScene).
+     * Change scene (SetCurrentProgramScene).
      */
     private async executeSceneAction(params: any, _context: any): Promise<any> {
         const { scene } = params ?? {}
@@ -678,8 +678,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Alternar fuente/visibilidad. Sin "visible" lee el estado con
-     * GetSceneItemEnabled y lo invierte.
+     * Toggle source/visibility. Without "visible", read the state with
+     * GetSceneItemEnabled and invert it.
      */
     private async executeSourceAction(params: any, _context: any): Promise<any> {
         const { scene, source, visible } = params ?? {}
@@ -730,8 +730,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Iniciar/detener directo (StartStream/StopStream/ToggleStream).
-     */
+     * Direct start/stop (StartStream/StopStream/ToggleStream).
+    */
     private async executeStreamAction(params: any, _context: any): Promise<any> {
         const { action = 'toggle' } = params ?? {}
         if (action !== 'start' && action !== 'stop' && action !== 'toggle') {
@@ -751,7 +751,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Grabar (StartRecord/StopRecord/ToggleRecord).
+     * Record (StartRecord/StopRecord/ToggleRecord).
      */
     private async executeRecordAction(params: any, _context: any): Promise<any> {
         const { action = 'toggle' } = params ?? {}
@@ -780,7 +780,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Guardar repetición (SaveReplayBuffer).
+     * Save replay (SaveReplayBuffer).
      */
     private async executeReplayAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -802,7 +802,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Micrófono (mutear). Sin "muted" alterna con ToggleInputMute.
+     * Microphone (mute). Without "muted", toggle with ToggleInputMute.
      */
     private async executeMuteAction(params: any, _context: any): Promise<any> {
         const { source, muted } = params ?? {}
@@ -840,8 +840,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Modo estudio. Sin "enabled" alterna con Get/SetStudioModeEnabled.
-     * Con "previewScene" pone esa escena en la vista previa al activar.
+     * Studio mode. Without "enabled", toggle with Get/SetStudioModeEnabled.
+     * With "previewScene", put that scene in preview when enabling.
      */
     private async executeStudioModeAction(params: any, _context: any): Promise<any> {
         const { enabled, previewScene } = params ?? {}
@@ -878,8 +878,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Alternar filtro de fuente. Sin "enabled" lee con GetSourceFilter
-     * y lo invierte con SetSourceFilterEnabled.
+     * Toggle source filter. Without "enabled", read with GetSourceFilter
+     * and invert it with SetSourceFilterEnabled.
      */
     private async executeFilterToggleAction(params: any, _context: any): Promise<any> {
         const { source, filter, enabled } = params ?? {}
@@ -925,7 +925,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Transición: cambia la transición activa y/o su duración.
+     * Transition: change the active transition and/or its duration.
      */
     private async executeTransitionAction(params: any, _context: any): Promise<any> {
         const { transitionName, durationMs } = params ?? {}
@@ -967,8 +967,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Foto de fuente/escena (GetSourceScreenshot). Sin "source" usa la
-     * escena actual del programa. Devuelve la imagen como data URI.
+     * Source/scene screenshot (GetSourceScreenshot). Without "source", use the
+     * current program scene. Returns the image as a data URI.
      */
     private async executeScreenshotAction(params: any, _context: any): Promise<any> {
         const { source, imageFormat = 'png' } = params ?? {}
@@ -1006,8 +1006,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Vista previa de escena: captura la escena indicada (o la actual) y
-     * devuelve la imagen como data URI para mostrarla en el botón.
+     * Scene preview: capture the given scene (or the current one) and
+     * return the image as a data URI to show on the button.
      */
     private async executeScenePreviewAction(params: any, _context: any): Promise<any> {
         const { scene, imageFormat = 'png' } = params ?? {}
@@ -1039,8 +1039,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Listar transiciones (GetSceneTransitionList + GetCurrentSceneTransition).
-     * Devuelve `options` para el campo `transitionName` y la duración actual.
+     * List transitions (GetSceneTransitionList + GetCurrentSceneTransition).
+     * Returns `options` for the `transitionName` field and the current duration.
      */
     private async executeTransitionListAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -1071,8 +1071,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Listar entradas (GetInputList): fuentes disponibles, con las de audio
-     * marcadas para el campo `source` de mutear.
+     * List inputs (GetInputList): available sources, with the audio ones
+     * marked for the `source` field used by mute.
      */
     private async executeInputListAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -1099,7 +1099,7 @@ export class ObsPlugin {
     }
 
     /**
-     * Listar escenas (GetSceneList + vista previa de estudio).
+     * List scenes (GetSceneList + studio preview).
      */
     private async executeSceneListAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -1128,9 +1128,9 @@ export class ObsPlugin {
     }
 
     /**
-     * Estado de OBS (GetStreamStatus + GetRecordStatus) para iconos dinámicos.
-     * Devuelve `state: 'live' | 'offline'`, `recordState` y `options` de
-     * escenas (para `optionsFrom` de la acción scene).
+     * OBS state (GetStreamStatus + GetRecordStatus) for dynamic icons.
+     * Returns `state: 'live' | 'offline'`, `recordState` and scene
+     * `options` (for the scene action's `optionsFrom`).
      */
     private async executeStatusAction(params: any, _context: any): Promise<any> {
         const { host, port } = this.resolveConnection(params)
@@ -1176,8 +1176,8 @@ export class ObsPlugin {
     }
 
     /**
-     * Abre una sesión obs-websocket v5 (Hello -> Identify -> requests),
-     * ejecuta fn y cierra el socket SIEMPRE.
+     * Opens an obs-websocket v5 session (Hello -> Identify -> requests),
+     * runs fn and ALWAYS closes the socket.
      */
     private async withObsSession(params: any, fn: (send: ObsSend) => Promise<any>): Promise<any> {
         const connection = this.resolveConnection(params)
@@ -1364,6 +1364,6 @@ export class ObsPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente: cada acción abre y cierra su propio socket.
+        // No persistent state: each action opens and closes its own socket.
     }
 }

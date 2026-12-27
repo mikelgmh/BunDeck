@@ -1,7 +1,7 @@
 /**
  * Native Weather Plugin
- * El tiempo actual y pronóstico sin API key (Open-Meteo: api.open-meteo.com).
- * Geocodificación vía geocoding-api.open-meteo.com. Sin dependencias.
+ * Current weather and forecast with no API key (Open-Meteo: api.open-meteo.com).
+ * Geocoding via geocoding-api.open-meteo.com. No dependencies.
  */
 
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
@@ -31,12 +31,12 @@ export const WEATHER_CODES: Record<number, string> = {
     95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta fuerte con granizo',
 }
 
-/** Código WMO → texto en español. Función pura (testeable). */
+/** WMO code → Spanish text. Pure function (testable). */
 export function weatherLabel(code: number): string {
     return WEATHER_CODES[code] ?? `Código ${code}`
 }
 
-/** Temperatura → estado discreto para iconos dinámicos. Función pura. */
+/** Temperature → discrete state for dynamic icons. Pure function. */
 export function weatherState(tempC: number, code: number): 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog' {
     if ([95, 96, 99].includes(code)) return 'storm'
     if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow'
@@ -299,6 +299,6 @@ export class WeatherPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

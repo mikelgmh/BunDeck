@@ -1,7 +1,7 @@
 /**
  * Native Twitch Plugin
- * Controla tu canal de Twitch vía Helix API (fetch, sin dependencias).
- * Necesitas un Client ID y un token OAuth de usuario con los scopes adecuados.
+ * Controls your Twitch channel via the Helix API (fetch, no dependencies).
+ * You need a Client ID and a user OAuth token with the right scopes.
  */
 
 export interface PluginContext {
@@ -227,7 +227,7 @@ export class TwitchPlugin {
         }
     }
 
-    /** Acepta ID numérico o login; si es login lo resuelve a user_id. */
+    /** Accepts a numeric ID or login; if login, resolves it to user_id. */
     private async resolveBroadcasterId(creds: { clientId: string; token: string }, broadcaster: string): Promise<string> {
         if (/^\d+$/.test(broadcaster)) return broadcaster
         const login = broadcaster.replace(/^@/, '').toLowerCase()
@@ -338,6 +338,6 @@ export class TwitchPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

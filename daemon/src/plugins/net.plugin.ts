@@ -1,8 +1,8 @@
 /**
  * Native Net Plugin
- * WiFi, Bluetooth y VPN de un toque, Wake-on-LAN y ping con estado para la tecla.
- * Windows (netsh/rasdial), Linux (nmcli/rfkill) y macOS (networksetup/scutil/blueutil).
- * Degrada con errores amigables en español si la herramienta no existe.
+ * WiFi, Bluetooth and VPN at a touch, Wake-on-LAN and ping with state for the key.
+ * Windows (netsh/rasdial), Linux (nmcli/rfkill) and macOS (networksetup/scutil/blueutil).
+ * Degrades with friendly errors in Spanish if the tool does not exist.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -48,7 +48,7 @@ export class NetPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (por defecto runCommand real). */
+    /** Injection point for tests (defaults to the real runCommand). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000, ...opts })
     }
@@ -58,7 +58,7 @@ export class NetPlugin {
         return process.platform
     }
 
-    /** Punto de inyección para tests (envío UDP real del magic packet). */
+    /** Injection point for tests (real UDP send of the magic packet). */
     protected async sendPacket(data: Uint8Array, port: number, host: string): Promise<void> {
         const dgram = await import('node:dgram')
         const socket = dgram.createSocket('udp4')
@@ -67,7 +67,7 @@ export class NetPlugin {
                 socket.send(Buffer.from(data), port, host, (err) => (err ? reject(err) : resolve()))
             })
         } finally {
-            try { socket.close() } catch { /* ya cerrado */ }
+            try { socket.close() } catch { /* already closed */ }
         }
     }
 
@@ -405,7 +405,7 @@ export class NetPlugin {
     private async linuxBtEnabled(): Promise<boolean> {
         const r = await this.run(['rfkill', 'list', 'bluetooth'])
         this.checkOk(r, 'consultar el Bluetooth')
-        // "Soft blocked: yes" = apagado por software.
+        // "Soft blocked: yes" = turned off by software.
         const m = r.stdout.match(/Soft blocked:\s*(yes|no)/i)
         if (m) return m[1].toLowerCase() === 'no'
         return !/blocked:\s*yes/i.test(r.stdout)
@@ -437,7 +437,7 @@ export class NetPlugin {
         }
         if (state === 'status') return { platform: 'windows', method: 'bthserv', enabled: await read() }
         const target = state === 'toggle' ? ((await read()) ? 'off' : 'on') : state
-        // Encender/apagar el servicio Bluetooth (requiere permisos de administrador).
+        // Turn the Bluetooth service on/off (requires administrator permissions).
         const r = await this.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
             target === 'on' ? 'Start-Service -Name bthserv' : 'Stop-Service -Name bthserv -Force'])
         if (r.exitCode !== 0) {
@@ -960,7 +960,7 @@ export class NetPlugin {
 
     // ---------- wake-on-lan ----------
 
-    /** Normaliza "AA:BB:.." / "AA-BB-.." / "AABB.." a 6 bytes. Lanza si no es MAC. */
+    /** Normalizes "AA:BB:.." / "AA-BB-.." / "AABB.." to 6 bytes. Throws if not a MAC. */
     public parseMac(raw: unknown): Uint8Array {
         const clean = String(raw ?? '').trim().replace(/[^0-9a-fA-F]/g, '')
         if (!/^[0-9a-fA-F]{12}$/.test(clean)) {
@@ -1024,7 +1024,7 @@ export class NetPlugin {
             if (isCommandNotFound(error) || (error as any)?.code === 'COMMAND_NOT_FOUND') {
                 throw missingToolError('ping', 'El comando ping debería existir en este equipo; comprueba que esté en el PATH.')
             }
-            // Error de red/timeout: el equipo no responde, no es fallo de la acción.
+            // Network/timeout error: the machine does not respond; it is not an action failure.
             this.context.log('warn', `Red: ${target} no responde (${this.msg(error)})`)
             return { host: target, reachable: false, latencyMs: null, timeoutMs: Math.round(timeout), source: 'ping' }
         }
@@ -1042,6 +1042,6 @@ export class NetPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

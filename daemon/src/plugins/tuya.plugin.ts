@@ -1,17 +1,17 @@
 /**
- * Native Tuya Plugin (Device Sharing, como la integración oficial de HA)
- * Login con QR escaneado desde la app Tuya Smart / Smart Life: sin proyecto
- * en iot.tuya.com, sin Access ID/Secret.
+ * Native Tuya Plugin (Device Sharing, like HA's official integration)
+ * QR-scanned login from the Tuya Smart / Smart Life app: no project
+ * on iot.tuya.com, no Access ID/Secret.
  *
- * Flujo: `login-qr` pide un token QR al gateway (`apigw.iotbing.com`) y la
- * web lo pinta (componente `tuya-login`); se escanea con la app y
- * `login-confirm` recoge y guarda el access_token. A partir de ahí los
- * comandos van a la API móvil (`endpoint` por usuario) con el esquema del
- * SDK oficial (cabeceras X-*, params/body cifrados AES-GCM, firma HMAC),
- * portado de `tuya-device-sharing-sdk` (MIT).
+ * Flow: `login-qr` asks the gateway (`apigw.iotbing.com`) for a QR token and the
+ * web renders it (component `tuya-login`); it is scanned with the app and
+ * `login-confirm` collects and stores the access_token. From there on,
+ * commands go to the mobile API (`endpoint` per user) with the
+ * official SDK scheme (X-* headers, AES-GCM encrypted params/body, HMAC signature),
+ * ported from `tuya-device-sharing-sdk` (MIT).
  *
- * Sin MQTT (push en vivo): las teclas leen estado bajo demanda (polling del
- * dynamic como el resto de integraciones). Sin dependencias nuevas.
+ * No MQTT (live push): buttons read state on demand (polling the
+ * dynamic status like the other integrations). No new dependencies.
  */
 
 import { createHash, createHmac, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto'
@@ -30,7 +30,7 @@ export interface ActionHandler {
 
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Estado de vinculación leído SOLO de ajustes guardados (sin red). */
+/** Linking state read ONLY from saved settings (no network). */
 export type TuyaLinkStatus = 'linked' | 'needs-auth'
 
 export function getTuyaLinkStatus(values: Record<string, any> | null | undefined): { linked: boolean; uid: string | null; status: TuyaLinkStatus } {
@@ -43,13 +43,13 @@ export function getTuyaLinkStatus(values: Record<string, any> | null | undefined
     return { linked, uid, status: linked ? 'linked' : 'needs-auth' }
 }
 
-/** Gateway público de login compartido (igual que `tuya_sharing.user.LoginControl`). */
+/** Shared public login gateway (same as `tuya_sharing.user.LoginControl`). */
 const SHARE_GATEWAY = 'https://apigw.iotbing.com'
 /**
- * Client ID público de la integración oficial de Home Assistant (const.py de
- * HA: `TUYA_CLIENT_ID = "HA_3y9q4ak7g4ephrvke"`, schema `haauthorize`).
- * Es el que Tuya emite para el login por QR compartido; se puede cambiar en
- * los ajustes avanzados si Tuya te emite uno propio.
+ * Public Client ID of the official Home Assistant integration (HA's const.py:
+ * `TUYA_CLIENT_ID = "HA_3y9q4ak7g4ephrvke"`, schema `haauthorize`).
+ * It is the one Tuya issues for shared QR login; it can be changed in
+ * the advanced settings if Tuya issues you your own.
  */
 const DEFAULT_CLIENT_ID = 'HA_3y9q4ak7g4ephrvke'
 const DEFAULT_SCHEMA = 'haauthorize'
@@ -70,7 +70,7 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs: 
 }
 
 // ---------------------------------------------------------------------------
-// Cifrado/firma del SDK de Device Sharing (tuya_sharing/customerapi.py).
+// Encryption/signing of the Device Sharing SDK (tuya_sharing/customerapi.py).
 // ---------------------------------------------------------------------------
 
 const NONCE_ALPHABET = 'ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678'
@@ -81,22 +81,22 @@ function randomNonce(len: number): string {
     return out
 }
 
-/** md5(rid + refresh_token) en hex (hash_key del SDK). */
+/** md5(rid + refresh_token) in hex (SDK hash_key). */
 function hashKeyOf(rid: string, refreshToken: string): string {
     return createHash('md5').update(`${rid}${refreshToken}`, 'utf8').digest('hex')
 }
 
-/** secret AES-128 (16 chars hex) derivado por HMAC-SHA256 con el rid. */
+/** AES-128 secret (16 hex chars) derived via HMAC-SHA256 with the rid. */
 function secretOf(rid: string, hashKey: string): string {
     return createHmac('sha256', rid).update(hashKey, 'utf8').digest('hex').slice(0, 16)
 }
 
-/** compact JSON como `_form_to_json` del SDK (sin espacios). */
+/** Compact JSON like the SDK's `_form_to_json` (no spaces). */
 function compactJson(value: unknown): string {
     return JSON.stringify(value)
 }
 
-/** Cifra y devuelve `base64(nonce)+base64(cipher)` (igual que el SDK). */
+/** Encrypts and returns `base64(nonce)+base64(cipher)` (same as the SDK). */
 function aesGcmEncrypt(raw: string, secret: string): string {
     const nonce = randomNonce(12)
     const cipher = createCipheriv('aes-128-gcm', Buffer.from(secret, 'utf8'), Buffer.from(nonce, 'utf8'))
@@ -104,7 +104,7 @@ function aesGcmEncrypt(raw: string, secret: string): string {
     return Buffer.from(nonce, 'utf8').toString('base64') + enc.toString('base64')
 }
 
-/** Descifra el `result` cifrado de la API móvil. */
+/** Decrypts the encrypted `result` from the mobile API. */
 function aesGcmDecrypt(payload: string, secret: string): string {
     const raw = Buffer.from(payload, 'base64')
     const nonce = raw.subarray(0, 12)
@@ -133,11 +133,11 @@ interface SharingTokens {
     uid: string
     endpoint: string
     terminalId: string
-    /** ms epoch de caducidad (t + expire_time). */
+    /** ms epoch of expiration (t + expire_time). */
     expireAt: number
 }
 
-/** Convierte `#rrggbb` a HSV Tuya (h 0-360, s/v 0-1000). Null si no es hex válido. */
+/** Converts `#rrggbb` to Tuya HSV (h 0-360, s/v 0-1000). Null if not valid hex. */
 function hexToTuyaHsv(hex: string): { h: number; s: number; v: number } | null {
     const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex ?? '').trim())
     if (!m) return null
@@ -178,9 +178,9 @@ export class TuyaPlugin {
             engine: CONTRACT_ENGINE,
             category: 'integrations',
             permissions: ['http', 'network'],
-            // Vinculación QR desde el diálogo de ajustes (como el OAuth de
-            // Discord): el diálogo muestra la sección propia de Tuya cuando
-            // ve oauth.provider === 'tuya' (ver PluginSettingsDialog).
+            // QR linking from the settings dialog (like Discord's OAuth):
+            // the dialog shows Tuya's own section when
+            // it sees oauth.provider === 'tuya' (see PluginSettingsDialog).
             oauth: {
                 provider: 'tuya',
                 method: 'qr',
@@ -419,7 +419,7 @@ export class TuyaPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Ajustes y sesión.
+    // Settings and session.
     // ------------------------------------------------------------------
 
     private setting(key: string): string | null {
@@ -432,11 +432,11 @@ export class TuyaPlugin {
     }
 
     private saveSetting(key: string, value: string): void {
-        try { this.context.setSetting?.(key, value) } catch { /* mejor esfuerzo */ }
+        try { this.context.setSetting?.(key, value) } catch { /* best-effort */ }
     }
 
     private clearSetting(key: string): void {
-        try { this.context.deleteSetting?.(key) } catch { /* mejor esfuerzo */ }
+        try { this.context.deleteSetting?.(key) } catch { /* best-effort */ }
     }
 
     private gateway(): string {
@@ -492,7 +492,7 @@ export class TuyaPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Cliente de la API móvil compartida (port de CustomerApi).
+    // Shared mobile API client (port of CustomerApi).
     // ------------------------------------------------------------------
 
     private async plainGet(url: string, label: string): Promise<any> {
@@ -524,8 +524,8 @@ export class TuyaPlugin {
     }
 
     /**
-     * Petición firmada+cifrada a la API móvil (igual que CustomerApi.__request).
-     * Refresca el token si caduca en <60s y persiste los nuevos (listener).
+     * Signed+encrypted request to the mobile API (same as CustomerApi.__request).
+     * Refreshes the token if it expires in <60s and persists the new ones (listener).
      */
     private async sharingRequest(
         method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -590,13 +590,13 @@ export class TuyaPlugin {
             try {
                 ret.result = JSON.parse(aesGcmDecrypt(ret.result, secret))
             } catch {
-                // Si no descifra, se deja el result tal cual (mejor esfuerzo).
+                // If it does not decrypt, the result is left as-is (best-effort).
             }
         }
         return ret
     }
 
-    /** Refresca el access_token si caduca en <60s (igual que refresh_access_token_if_need). */
+    /** Refreshes the access_token if it expires in <60s (same as refresh_access_token_if_need). */
     private async ensureFreshToken(tokens: SharingTokens): Promise<SharingTokens> {
         if (Date.now() < tokens.expireAt - 60000) return tokens
         this.context.log('info', 'Tuya: refrescando access_token')
@@ -627,7 +627,7 @@ export class TuyaPlugin {
         }
         let result = ret.result
         if (typeof result === 'string' && result.length > 0) {
-            try { result = JSON.parse(aesGcmDecrypt(result, secret)) } catch { /* sigue */ }
+            try { result = JSON.parse(aesGcmDecrypt(result, secret)) } catch { /* continue */ }
         }
         if (!result?.accessToken || !result?.refreshToken) {
             throw new Error('Tuya no devolvió tokens al refrescar: vincula de nuevo con «Vincular con QR»')
@@ -662,10 +662,10 @@ export class TuyaPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Acciones de vinculación.
+    // Linking actions.
     // ------------------------------------------------------------------
 
-    /** Pide un token QR al gateway (sin auth, igual que LoginControl.qr_code). */
+    /** Requests a QR token from the gateway (no auth, same as LoginControl.qr_code). */
     private async executeLoginQrAction(params: any, _context: any): Promise<any> {
         const userCode = this.requireUserCode(params)
         const url =
@@ -685,7 +685,7 @@ export class TuyaPlugin {
         return { success: true, action: 'login-qr', userCode, qrToken, qrPayload: `tuyaSmart--qrLogin?token=${qrToken}` }
     }
 
-    /** Comprueba el escaneo y guarda la sesión (igual que LoginControl.login_result). */
+    /** Checks the scan and stores the session (same as LoginControl.login_result). */
     private async executeLoginConfirmAction(params: any, _context: any): Promise<any> {
         const userCode = this.requireUserCode(params)
         const qrToken = String(params?.qrToken ?? '').trim()
@@ -728,7 +728,7 @@ export class TuyaPlugin {
                     body: { accessToken: tokens.accessToken, terminalId: tokens.terminalId },
                 })
             } catch {
-                // Best-effort: aunque falle el expire se borra la sesión local.
+                // Best-effort: even if expiry fails, the local session is deleted.
             }
         }
         this.clearTokens()
@@ -737,7 +737,7 @@ export class TuyaPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Dispositivos y comandos (DeviceRepository, sin MQTT).
+    // Devices and commands (DeviceRepository, no MQTT).
     // ------------------------------------------------------------------
 
     private async queryHomes(tokens: SharingTokens): Promise<Array<{ id: string; name: string }>> {
@@ -760,14 +760,14 @@ export class TuyaPlugin {
         return st.filter((s: any) => s && typeof s.code === 'string')
     }
 
-    /** Especificaciones del dispositivo (instruction set real del modelo). */
+    /** Device specifications (the model's real instruction set). */
     private async getSpecCodes(tokens: SharingTokens, deviceId: string): Promise<string[]> {
         try {
             const body = await this.sharingRequest('GET', `/v1.1/m/life/${encodeURIComponent(deviceId)}/specifications`, tokens)
             const fns = body?.result?.functions
             if (Array.isArray(fns)) return fns.map((f: any) => String(f?.code ?? '')).filter(Boolean)
         } catch {
-            // Sin spec: se usan los códigos estándar y el error real saldrá del comando.
+            // No spec: standard codes are used and the real error will come from the command.
         }
         return []
     }
@@ -841,7 +841,7 @@ export class TuyaPlugin {
                 await this.sendCommands(tokens, deviceId, [{ code: switchCode, value: false }])
                 return { success: true, action, deviceId, state: 'off', brightness: 0 }
             }
-            // Rango Tuya 10-1000 (mínimo físico 10 = 1% en app).
+            // Tuya range 10-1000 (physical minimum 10 = 1% in app).
             const value = Math.round(10 + (pct / 100) * 990)
             const commands: Array<{ code: string; value: unknown }> = [{ code: brightCode, value }]
             if (action === 'white') {
@@ -860,7 +860,7 @@ export class TuyaPlugin {
         }
 
         if (action === 'color') {
-            // El selector de color (colorHex) tiene prioridad: equivale a H/S/V.
+            // The color selector (colorHex) takes priority: equivalent to H/S/V.
             const hexHsv = typeof params?.colorHex === 'string' && params.colorHex.trim() !== ''
                 ? hexToTuyaHsv(params.colorHex)
                 : null
@@ -899,7 +899,7 @@ export class TuyaPlugin {
         }
     }
 
-    /** Dispositivos de todos los hogares (fuente de `optionsFrom`). */
+    /** Devices from all homes (source of `optionsFrom`). */
     private async executeDeviceListAction(_params: any, _context: any): Promise<any> {
         const tokens = this.requireSession()
         this.context.log('info', 'Tuya: listar dispositivos de los hogares')
@@ -934,6 +934,6 @@ export class TuyaPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar (sesión en ajustes, sin MQTT).
+        // No resources to release (session in settings, no MQTT).
     }
 }

@@ -1,7 +1,7 @@
 /**
  * Native YouTube Plugin
- * Consulta datos públicos con API key (Data API v3) y gestiona el directo
- * con token OAuth cuando está disponible. Sin dependencias externas.
+ * Queries public data with an API key (Data API v3) and manages the stream
+ * with an OAuth token when available. No external dependencies.
  */
 
 export interface PluginContext {
@@ -320,6 +320,6 @@ export class YoutubePlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

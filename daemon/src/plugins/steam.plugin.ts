@@ -1,8 +1,8 @@
 /**
  * Native Steam Plugin
- * Lanza juegos por steam://rungameid/, abre la biblioteca y consulta
- * el estado de servidores vía la API pública de Steam.
- * Sin dependencias nuevas (open por SO + fetch con timeout).
+ * Launches games via steam://rungameid/, opens the library and queries
+ * server status via the public Steam API.
+ * No new dependencies (per-OS open + fetch with timeout).
  */
 
 export interface PluginContext {
@@ -251,6 +251,6 @@ export class SteamPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

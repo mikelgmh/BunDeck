@@ -1,17 +1,17 @@
 /**
- * Native Notify Plugin — notificaciones del sistema (Windows/macOS/Linux).
+ * Native Notify Plugin — system notifications (Windows/macOS/Linux).
  *
- * `notify.show` muestra un mensaje del SO aunque la web esté cerrada: el
- * daemon y el launcher corren en sesión de usuario, así que el daemon puede
- * spawnear el helper nativo de cada plataforma directamente.
+ * `notify.show` shows an OS message even when the web UI is closed: the
+ * daemon and the launcher run in a user session, so the daemon can
+ * spawn each platform's native helper directly.
  *
- * Silencioso por diseño: todo sale por `runCommand` (Bun.spawn con
- * `windowsHide: true` y stdio por tubería). NUNCA se abre una terminal
- * visible (`cmd /c start`, `os.start`, etc. están prohibidos aquí).
+ * Silent by design: everything goes through `runCommand` (Bun.spawn with
+ * `windowsHide: true` and piped stdio). A visible terminal is NEVER opened
+ * (`cmd /c start`, `os.start`, etc. are forbidden here).
  *
- * - Windows: toast WinRT vía PowerShell `-EncodedCommand` (sin ventana);
- *   fallback `msg * /TIME:10` si WinRT falla.
- * - macOS: `osascript display notification` (no roba el foco).
+ * - Windows: WinRT toast via PowerShell `-EncodedCommand` (windowless);
+ *   `msg * /TIME:10` fallback if WinRT fails.
+ * - macOS: `osascript display notification` (does not steal focus).
  * - Linux: `notify-send` → `zenity --notification` → `kdialog --passivepopup`.
  */
 
@@ -39,7 +39,7 @@ export class NotifyPlugin {
         this.context = context
     }
 
-    /** Plataforma efectiva (punto de inyección para tests). */
+    /** Effective platform (injection point for tests). */
     protected platform(): NodeJS.Platform {
         return process.platform as NodeJS.Platform
     }
@@ -154,11 +154,11 @@ export class NotifyPlugin {
         return { title, message, urgency }
     }
 
-    /** Windows: toast WinRT (transitorio, sin ventana) → fallback `msg`. */
+    /** Windows: WinRT toast (transient, windowless) → `msg` fallback. */
     protected async showWindows(title: string, message: string): Promise<void> {
         const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64')
-        // Título y mensaje viajan en base64: sin problemas de comillas/unicode
-        // en argv. Todo el script va en -EncodedCommand (UTF-16LE).
+        // Title and message travel in base64: no quote/unicode problems
+        // in argv. The whole script goes in -EncodedCommand (UTF-16LE).
         const script = [
             "$ErrorActionPreference='Stop'",
             `$t=[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${b64(title)}'))`,
@@ -181,7 +181,7 @@ export class NotifyPlugin {
             throw new Error(r.stderr.trim().slice(0, 200) || `exit ${r.exitCode}`)
         } catch (error) {
             if (isCommandNotFound(error)) throw error
-            // Fallback silencioso: msg.exe muestra un aviso en la sesión.
+            // Silent fallback: msg.exe shows a notice in the session.
             try {
                 const r = await runCommand(['msg', '*', '/TIME:10', `${title}: ${message}`], { timeoutMs: 10000 })
                 if (r.exitCode === 0) return
@@ -194,7 +194,7 @@ export class NotifyPlugin {
         }
     }
 
-    /** macOS: banner del centro de notificaciones (no roba el foco). */
+    /** macOS: notification-center banner (does not steal focus). */
     protected async showMacos(title: string, message: string): Promise<void> {
         const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
         try {
@@ -212,7 +212,7 @@ export class NotifyPlugin {
         }
     }
 
-    /** Linux: notify-send → zenity → kdialog (lo primero disponible). */
+    /** Linux: notify-send → zenity → kdialog (whichever is available first). */
     protected async showLinux(title: string, message: string, urgency: string): Promise<void> {
         const attempts: Array<{ name: string; cmd: string[] }> = [
             { name: 'notify-send', cmd: ['notify-send', '--app-name=BunDeck', `--urgency=${urgency}`, title, message] },
@@ -231,6 +231,6 @@ export class NotifyPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar.
+        // No resources to release.
     }
 }

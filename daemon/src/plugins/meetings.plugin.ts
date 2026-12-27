@@ -1,7 +1,7 @@
 /**
  * Native Meetings Plugin
- * Control unificado de Zoom / Teams / Meet mediante hotkeys configurables + apertura de URLs.
- * Los hotkeys se envían a la app activa (PowerShell SendKeys / xdotool / osascript).
+ * Unified control of Zoom / Teams / Meet via configurable hotkeys + URL opening.
+ * Hotkeys are sent to the active app (PowerShell SendKeys / xdotool / osascript).
  */
 
 import { runCommand, openUrl } from './sysrun'
@@ -20,7 +20,7 @@ export interface ActionHandler {
 export type MeetingApp = 'zoom' | 'teams' | 'meet'
 export type MeetingCommand = 'mute' | 'unmute' | 'camera' | 'share' | 'leave' | 'join' | 'chat' | 'record' | 'hand'
 
-/** Presets de hotkeys por app (formato "Ctrl+Shift+M"). Vacío = la app no tiene atajo. */
+/** Hotkey presets per app (format "Ctrl+Shift+M"). Empty = the app has no shortcut. */
 export const MEETING_PRESETS: Record<MeetingApp, Partial<Record<MeetingCommand, string>>> = {
     zoom: {
         mute: 'Alt+A',
@@ -42,7 +42,7 @@ export const MEETING_PRESETS: Record<MeetingApp, Partial<Record<MeetingCommand, 
         hand: 'Ctrl+Shift+K',
     },
     meet: {
-        // Google Meet (navegador): sin atajo para salir/compartir por defecto
+        // Google Meet (browser): no default shortcut for leave/share
         mute: 'Ctrl+D',
         unmute: 'Ctrl+D',
         camera: 'Ctrl+E',
@@ -54,8 +54,8 @@ const APPS: MeetingApp[] = ['zoom', 'teams', 'meet']
 const COMMANDS: MeetingCommand[] = ['mute', 'unmute', 'camera', 'share', 'leave', 'join', 'chat', 'record', 'hand']
 
 /**
- * Resuelve el hotkey para (app, command): explícito > ajuste guardado > preset.
- * Función pura (testeable sin ejecutar nada).
+ * Resolves the hotkey for (app, command): explicit > saved setting > preset.
+ * Pure function (testable without executing anything).
  */
 export function resolveMeetingHotkey(
     app: string,
@@ -76,7 +76,7 @@ export function resolveMeetingHotkey(
     try {
         const saved = opts.getSetting?.(`hotkey.${a}.${c}`)
         if (typeof saved === 'string' && saved.trim().length > 0) return saved.trim()
-    } catch { /* sin ajustes: preset */ }
+    } catch { /* no settings: preset */ }
     const preset = MEETING_PRESETS[a as MeetingApp][c as MeetingCommand]
     if (!preset) {
         throw new Error(`"${a}" no tiene atajo para "${c}": indica "hotkey" explícito (ej. "Ctrl+Shift+M") o guárdalo en los ajustes del plugin.`)
@@ -105,7 +105,7 @@ export class MeetingsPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (envío real de hotkeys). */
+    /** Injection point for tests (real hotkey sending). */
     protected async sendHotkey(key: string, modifiers: string[]): Promise<any> {
         const platform = process.platform
         if (platform === 'win32') return this.winSend(key, modifiers)
@@ -113,7 +113,7 @@ export class MeetingsPlugin {
         return this.linuxSend(key, modifiers)
     }
 
-    /** Punto de inyección para tests (apertura real de URL). */
+    /** Injection point for tests (real URL opening). */
     protected async open(target: string): Promise<void> {
         return openUrl(target)
     }
@@ -256,7 +256,7 @@ export class MeetingsPlugin {
         this.context.log('info', `Reunión: ${app} -> ${command} (${combo})`)
         if (typeof url === 'string' && url.length > 0) {
             await this.open(url)
-            // Dar tiempo a que la app tome el foco antes del hotkey
+            // Give the app time to take focus before the hotkey
             await new Promise(r => setTimeout(r, 1500))
         }
         const { key, modifiers } = parseCombo(combo)
@@ -274,7 +274,7 @@ export class MeetingsPlugin {
         return { app: app ?? null, url: url.trim(), opened: true }
     }
 
-    // ---------- envío por plataforma ----------
+    // ---------- sending per platform ----------
 
     private async winSend(key: string, modifiers: string[]): Promise<any> {
         const keyMap: Record<string, string> = {
@@ -326,6 +326,6 @@ export class MeetingsPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

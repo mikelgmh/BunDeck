@@ -1,9 +1,9 @@
 ﻿/**
  * Native Home Assistant Plugin
- * Una sola acción «Entidad»: el dominio se deduce del entity_id
+ * A single «Entidad» action: the domain is inferred from the entity_id
  * (light.salon, switch.cafetera, cover.salon, climate.salon, scene.x,
- * automation.x, sensor.x…). Las acciones antiguas se conservan como
- * alias ocultos para no romper botones existentes.
+ * automation.x, sensor.x…). Legacy actions are kept as
+ * hidden aliases so existing buttons do not break.
  */
 
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
@@ -20,7 +20,7 @@ export interface ActionHandler {
 
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Dominios de solo lectura: cualquier acción de escritura se rechaza. */
+/** Read-only domains: any write action is rejected. */
 const READ_ONLY_DOMAINS = new Set([
     'sensor',
     'binary_sensor',
@@ -35,10 +35,10 @@ const READ_ONLY_DOMAINS = new Set([
 ])
 
 /**
- * Acciones compatibles por dominio (las muestra entity-list, las filtra la
- * UI y las aplica executeEntityAction). Dominio ausente = genérico
- * on/off/toggle/read (la mayoría expone homeassistant.turn_on/off).
- * `cover` ya no anuncia on/off (alias heredados que siguen funcionando).
+ * Compatible actions per domain (shown by entity-list, filtered by the
+ * UI and applied by executeEntityAction). Missing domain = generic
+ * on/off/toggle/read (most expose homeassistant.turn_on/off).
+ * `cover` no longer advertises on/off (legacy aliases still work).
  */
 export const HA_DOMAIN_ACTIONS: Record<string, string[]> = {
     light: ['toggle', 'on', 'off', 'read'],
@@ -82,7 +82,7 @@ export const HA_DOMAIN_ACTIONS: Record<string, string[]> = {
     event: ['read']
 }
 
-/** Alias heredados que siguen funcionando aunque la UI ya no los ofrezca. */
+/** Legacy aliases that still work even though the UI no longer offers them. */
 const DEPRECATED_ACTION_ALIASES: Record<string, string[]> = {
     cover: ['on', 'off'],
     scene: ['on', 'toggle'],
@@ -91,10 +91,10 @@ const DEPRECATED_ACTION_ALIASES: Record<string, string[]> = {
 }
 
 /**
- * Visibilidad condicional de campos por dominio de entidad (la UI solo
- * muestra los campos con sentido para el dominio seleccionado).
- * Dominios ausentes en la tabla o entidad vacia -> fallback: mostrar todo.
- * El filtrado fino por acción vive en `visibleWhen.actions` del schema.
+ * Conditional field visibility per entity domain (the UI only
+ * shows the fields that make sense for the selected domain).
+ * Domains absent from the table or empty entity -> fallback: show everything.
+ * Fine-grained filtering by action lives in `visibleWhen.actions` in the schema.
  */
 export const HA_DOMAIN_FIELDS: Record<string, string[]> = {
     light: ['brightness', 'color', 'colorTemp', 'transition'],
@@ -139,8 +139,8 @@ export const HA_DOMAIN_FIELDS: Record<string, string[]> = {
 }
 
 /**
- * Campos visibles para un dominio; `null` = todos (fallback para dominios
- * desconocidos o entidad vacia). Acepta dominio o entity_id completo.
+ * Fields visible for a domain; `null` = all (fallback for unknown domains
+ * or empty entity). Accepts a domain or a full entity_id.
  */
 export function visibleFieldsForDomain(domainOrEntityId: string): string[] | null {
     const d = String(domainOrEntityId ?? '').split('.')[0]?.trim().toLowerCase() ?? ''
@@ -162,7 +162,7 @@ function domainOf(entityId: string): string {
     return String(entityId).split('.')[0]?.trim().toLowerCase() ?? ''
 }
 
-/** `#rrggbb` -> [r, g, b] o null (para `light.turn_on` con `rgb_color`). */
+/** `#rrggbb` -> [r, g, b] or null (for `light.turn_on` with `rgb_color`). */
 function hexToRgb(hex: unknown): [number, number, number] | null {
     const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex ?? '').trim())
     if (!m) return null
@@ -171,10 +171,10 @@ function hexToRgb(hex: unknown): [number, number, number] | null {
 }
 
 /**
- * Estado discreto on/off para persianas: lo lee del estado real de HA
- * (`open`/`opening` ⇒ on, `closed`/`closing` ⇒ off). Sin lectura usa la
- * acción pedida (`open`/`close`, alias de on/off, o `set-position` > 0).
- * `null` = indeterminado (stop/toggle sin lectura: no se publica).
+ * Discrete on/off state for blinds: read from HA's real state
+ * (`open`/`opening` ⇒ on, `closed`/`closing` ⇒ off). With no read, use the
+ * requested action (`open`/`close`, on/off aliases, or `set-position` > 0).
+ * `null` = indeterminate (stop/toggle with no read: nothing is published).
  */
 function coverDiscreteState(raw: unknown, normalized: string, position?: unknown): 'on' | 'off' | null {
     const s = String(raw ?? '').trim().toLowerCase()
@@ -190,9 +190,9 @@ function coverDiscreteState(raw: unknown, normalized: string, position?: unknown
 }
 
 /**
- * Estado discreto on/off para clima: cualquier modo hvac activo
- * (`heat`, `cool`, `auto`…) ⇒ on; `off` ⇒ off. `null` = sin lectura o
- * estado no disponible (no se publica nada).
+ * Discrete on/off state for climate: any active hvac mode
+ * (`heat`, `cool`, `auto`…) ⇒ on; `off` ⇒ off. `null` = no read or
+ * unavailable state (nothing is published).
  */
 function climateDiscreteState(raw: unknown): 'on' | 'off' | null {
     const s = String(raw ?? '').trim().toLowerCase()
@@ -232,10 +232,10 @@ export class HomeAssistantPlugin {
     }
 
     public getManifest() {
-        // NOTA: la conexion (URL base + token) vive SOLO en settingsSchema
-        // (ajustes del plugin, menu ⋯). Las acciones la heredan via
-        // requireConnection(); los params baseUrl/token antiguos se siguen
-        // aceptando por compatibilidad pero ya no se muestran por accion.
+        // NOTE: the connection (base URL + token) lives ONLY in settingsSchema
+        // (plugin settings, ⋯ menu). Actions inherit it via
+        // requireConnection(); the legacy baseUrl/token params are still
+        // accepted for compatibility but are no longer shown per action.
                 const entityIdProp = {
             type: 'string',
             title: 'Entidad',
@@ -543,7 +543,7 @@ export class HomeAssistantPlugin {
                     }
                 },
                 {
-                    // Fuente de opciones para el campo Entidad (no se muestra: la llama la UI).
+                    // Source of options for the Entidad field (not shown: the UI calls it).
                     id: 'entity-list',
                     name: 'Listar entidades',
                     description: 'Devuelve las entidades de Home Assistant con sus acciones compatibles',
@@ -558,8 +558,8 @@ export class HomeAssistantPlugin {
                         required: []
                     }
                 },
-                // ---- Alias heredados (ocultos): no se muestran en la biblioteca,
-                // ---- pero siguen funcionando para no romper botones existentes.
+                // ---- Legacy aliases (hidden): they are not shown in the library,
+                // ---- but keep working so existing buttons do not break.
                 {
                     id: 'light',
                     name: 'Luz (clásico)',
@@ -903,7 +903,7 @@ export class HomeAssistantPlugin {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('entity', this.executeEntityAction.bind(this))
         handlers.set('entity-list', this.executeEntityListAction.bind(this))
-        // Alias heredados: delegan en la acción unificada.
+        // Legacy aliases: delegate to the unified action.
         handlers.set('light', async (p, c) => this.executeEntityAction({ ...p, action: p?.action ?? 'toggle' }, c))
         handlers.set('switch', async (p, c) => this.executeEntityAction({ ...p, action: p?.action ?? 'toggle' }, c))
         handlers.set('cover-control', async (p, c) => this.executeEntityAction({ ...p, action: p?.action ?? 'open' }, c))
@@ -926,8 +926,8 @@ export class HomeAssistantPlugin {
     }
 
     private requireConnection(params: any): { baseUrl: string; token: string } {
-        // Conexión con fallback a los ajustes del plugin (sin exigir entidad:
-        // la usa entity-list para descubrir entidades).
+        // Connection with fallback to the plugin settings (without requiring an entity:
+        // entity-list uses it to discover entities).
         const baseUrl = params?.baseUrl ?? this.setting('baseUrl')
         const token = params?.token ?? this.setting('token')
         if (!baseUrl) throw new Error('La URL base es obligatoria: ponla en los ajustes del plugin (⋯) o en baseUrl, ej. http://homeassistant.local:8123')
@@ -936,7 +936,7 @@ export class HomeAssistantPlugin {
     }
 
     private requireBaseParams(params: any): { baseUrl: string; token: string; entityId: string } {
-        // Los parámetros de la acción tienen prioridad; si faltan, se usan los ajustes del plugin.
+        // The action parameters take priority; if missing, the plugin settings are used.
         const { baseUrl, token } = this.requireConnection(params)
         const entityId = params?.entityId
         if (!entityId) throw new Error('La entidad (entityId) es obligatoria, ej. light.salon')
@@ -992,16 +992,16 @@ export class HomeAssistantPlugin {
     }
 
     /**
-     * Lee el estado hasta que refleja la acción (`want`) o se agota el
-     * margen (~1s). Sin esto, la lectura inmediata tras `toggle`/`turn_on`
-     * suele devolver el estado PREVIO (HA lo aplica de forma asíncrona) y
-     * el icono publicado quedaba invertido de forma persistente.
-     * - `want: 'on'|'off'` = estado discreto esperado (on/off, open/closed y
-     *   modos hvac se normalizan con los mismos mapeos del resultado).
-     * - `want: null` + `notRaw` = alternancia: vale cualquier lectura
-     *   distinta de la previa.
-     * - Sin expectativa (`want` y `notRaw` nulos) = primera lectura válida.
-     * Devuelve la última lectura válida (o null): nunca inventa un estado.
+     * Reads the state until it reflects the action (`want`) or the
+     * margin (~1s) runs out. Without this, the immediate read after `toggle`/`turn_on`
+     * usually returns the PREVIOUS state (HA applies it asynchronously) and
+     * the published icon stayed persistently inverted.
+     * - `want: 'on'|'off'` = expected discrete state (on/off, open/closed and
+     *   hvac modes are normalized with the same result mappings).
+     * - `want: null` + `notRaw` = toggle: any read different
+     *   from the previous one counts.
+     * - No expectation (`want` and `notRaw` null) = first valid read.
+     * Returns the last valid read (or null): it never invents a state.
      */
     private async readSettled(
         baseUrl: string,
@@ -1035,7 +1035,7 @@ export class HomeAssistantPlugin {
         return v !== undefined && v !== null && v !== ''
     }
 
-    /** Acciones de «Entidad» válidas por dominio (las muestra entity-list y las aplica executeEntityAction). */
+    /** Valid «Entidad» actions per domain (shown by entity-list and applied by executeEntityAction). */
     public static supportedActionsFor(domain: string): string[] {
         const d = String(domain ?? '').trim().toLowerCase()
         if (d in HA_DOMAIN_ACTIONS) return [...HA_DOMAIN_ACTIONS[d]]
@@ -1043,7 +1043,7 @@ export class HomeAssistantPlugin {
         return ['toggle', 'on', 'off', 'read']
     }
 
-    /** Descubre entidades (GET /api/states) con sus acciones compatibles. Fuente de `optionsFrom`. */
+    /** Discovers entities (GET /api/states) with their compatible actions. Source of `optionsFrom`. */
     private async executeEntityListAction(params: any, _context: any): Promise<any> {
         const { baseUrl, token } = this.requireConnection(params)
         this.context.log('info', `Home Assistant: listar entidades en ${baseUrl}`, { token: maskToken(token) })
@@ -1084,7 +1084,7 @@ export class HomeAssistantPlugin {
         return { success: true, count: options.length, options, action: 'entity-list' }
     }
 
-    /** Acción unificada: deduce el dominio del entity_id y llama al servicio que toca. */
+    /** Unified action: infers the domain from the entity_id and calls the appropriate service. */
     private async executeEntityAction(params: any, _context: any): Promise<any> {
         const { baseUrl, token, entityId } = this.requireBaseParams(params)
         const domain = domainOf(entityId)
@@ -1093,7 +1093,7 @@ export class HomeAssistantPlugin {
         }
         const action: string = params?.action ?? 'toggle'
 
-        // ---- Solo lectura (vale para cualquier dominio, único camino para sensores).
+        // ---- Read-only (applies to any domain; the only path for sensors).
         if (action === 'read') {
             this.context.log('info', `Home Assistant: leer ${entityId} en ${baseUrl}`, { token: maskToken(token) })
             const full = await this.readState(baseUrl, token, entityId)
@@ -1105,13 +1105,13 @@ export class HomeAssistantPlugin {
             return { success: true, entityId, domain, state: discreteState, rawState: raw, fullState: full, attributes: full.attributes ?? null, action: 'read' }
         }
 
-        // ---- Sensores y dominios de solo lectura.
+        // ---- Sensors and read-only domains.
         if (READ_ONLY_DOMAINS.has(domain)) {
             throw new Error(`"${entityId}" es de solo lectura: usa la acción «Leer estado» en lugar de "${action}"`)
         }
 
-        // ---- Guardas cruzadas: mensaje dirigido al dominio correcto (antes
-        // ---- de la validación genérica, para conservar la ayuda concreta).
+        // ---- Cross-guards: message aimed at the correct domain (before
+        // ---- generic validation, to keep the concrete guidance).
         if (['open', 'close', 'stop', 'set-position', 'set-tilt'].includes(action) && domain !== 'cover') {
             throw new Error(`«${action}» solo vale para cover.*: "${entityId}" es del dominio ${domain}`)
         }
@@ -1161,18 +1161,18 @@ export class HomeAssistantPlugin {
             throw new Error(`"${entityId}" es climatización: usa «Ajustar clima» con modo o temperatura en lugar de "${action}"`)
         }
 
-        // ---- Validación genérica por dominio (incluye alias heredados).
+        // ---- Generic validation per domain (includes legacy aliases).
         const allowed = HomeAssistantPlugin.supportedActionsFor(domain)
         const deprecated: string[] = DEPRECATED_ACTION_ALIASES[domain] ?? []
         if (!allowed.includes(action) && !deprecated.includes(action)) {
             throw new Error(`Acción no válida: "${action}" para "${entityId}" (dominio ${domain}). Acciones válidas: ${allowed.join(', ')}.`)
         }
 
-        // ---- Parámetros fuera de ámbito: cada campo solo vale para su
-        // ---- dominio/acción (evita 400 de HA y campos sin sentido en la UI).
+        // ---- Out-of-scope parameters: each field only applies to its
+        // ---- domain/action (avoids HA 400s and meaningless fields in the UI).
         this.assertParamScope(domain, action, params, entityId)
 
-        // ---- Escenas y scripts: solo activar.
+        // ---- Scenes and scripts: activate only.
         if (domain === 'scene' || domain === 'script') {
             this.context.log('info', `Home Assistant: activar ${entityId} en ${baseUrl}`, { token: maskToken(token) })
             await this.callService(baseUrl, token, domain, 'turn_on', entityId)
@@ -1180,7 +1180,7 @@ export class HomeAssistantPlugin {
             return { success: true, entityId, domain, action: 'activate', service: `${domain}.turn_on`, state }
         }
 
-        // ---- Automatizaciones: disparar o habilitar/deshabilitar.
+        // ---- Automations: trigger or enable/disable.
         if (domain === 'automation') {
             if (action === 'trigger' || action === 'activate') {
                 this.context.log('info', `Home Assistant: disparar automatización ${entityId} en ${baseUrl}`, { token: maskToken(token) })
@@ -1195,17 +1195,17 @@ export class HomeAssistantPlugin {
             return { success: true, entityId, domain, action, service: `automation.${service}`, state }
         }
 
-        // ---- Clima: solo ajustar modo/temperatura.
+        // ---- Climate: adjust mode/temperature only.
         if (domain === 'climate') {
             return this.applyClimate(baseUrl, token, entityId, params)
         }
 
-        // ---- Persianas / toldos / cortinas.
+        // ---- Blinds / awnings / curtains.
         if (domain === 'cover') {
             return this.applyCover(baseUrl, token, entityId, action, params)
         }
 
-        // ---- Botones momentáneos (button.*, input_button.*): solo pulsar.
+        // ---- Momentary buttons (button.*, input_button.*): press only.
         if (domain === 'button' || domain === 'input_button') {
             this.context.log('info', `Home Assistant: pulsar ${entityId} en ${baseUrl}`, { token: maskToken(token) })
             await this.callService(baseUrl, token, domain, 'press', entityId)
@@ -1213,7 +1213,7 @@ export class HomeAssistantPlugin {
             return { success: true, entityId, domain, action: 'press', service: `${domain}.press`, state }
         }
 
-        // ---- Cerraduras.
+        // ---- Locks.
         if (domain === 'lock') {
             return this.applyLock(baseUrl, token, entityId, action, params)
         }
@@ -1223,52 +1223,52 @@ export class HomeAssistantPlugin {
             return this.applyMedia(baseUrl, token, entityId, action, params)
         }
 
-        // ---- Aspiradoras.
+        // ---- Vacuum cleaners.
         if (domain === 'vacuum') {
             return this.applyVacuum(baseUrl, token, entityId, action, params)
         }
 
-        // ---- Ventilador: on/off/toggle genérico o ajuste de velocidad.
+        // ---- Fan: generic on/off/toggle or speed adjustment.
         if (domain === 'fan' && action === 'set-fan') {
             return this.applyFan(baseUrl, token, entityId, params)
         }
 
-        // ---- Humidificador: fijar humedad.
+        // ---- Humidifier: set humidity.
         if (domain === 'humidifier' && action === 'set-humidity') {
             return this.applyHumidifier(baseUrl, token, entityId, params)
         }
 
-        // ---- Números y contadores.
+        // ---- Numbers and counters.
         if (domain === 'input_number' || domain === 'number' || domain === 'counter') {
             return this.applyNumberLike(baseUrl, token, entityId, domain, action, params)
         }
 
-        // ---- Selectores.
+        // ---- Selectors.
         if (domain === 'input_select' || domain === 'select') {
             return this.applySelect(baseUrl, token, entityId, domain, action, params)
         }
 
-        // ---- Textos.
+        // ---- Texts.
         if (domain === 'input_text' || domain === 'text') {
             return this.applyTextEntity(baseUrl, token, entityId, domain, action, params)
         }
 
-        // ---- Fecha/hora.
+        // ---- Date/time.
         if (domain === 'input_datetime') {
             return this.applyDatetime(baseUrl, token, entityId, params)
         }
 
-        // ---- Temporizadores.
+        // ---- Timers.
         if (domain === 'timer') {
             return this.applyTimer(baseUrl, token, entityId, action, params)
         }
 
-        // ---- Alarmas.
+        // ---- Alarms.
         if (domain === 'alarm_control_panel') {
             return this.applyAlarm(baseUrl, token, entityId, action, params)
         }
 
-        // ---- Guardas cruzadas con mensaje dirigido al dominio correcto.
+        // ---- Cross-guards with a message aimed at the correct domain.
         if (['open', 'close', 'stop', 'set-position', 'set-tilt'].includes(action)) {
             throw new Error(`«${action}» solo vale para cover.*: "${entityId}" es del dominio ${domain}`)
         }
@@ -1312,8 +1312,8 @@ export class HomeAssistantPlugin {
             throw new Error(`«${action}» no vale para "${entityId}" (dominio ${domain}): las escenas se activan, las automatizaciones se disparan y el clima se ajusta`)
         }
 
-        // ---- Resto (light, switch, fan, input_boolean, group y genéricos):
-        // ---- encender / apagar / alternar con el servicio del propio dominio.
+        // ---- Rest (light, switch, fan, input_boolean, group and generic):
+        // ---- turn on / turn off / toggle using each domain's own service.
         if (!['on', 'off', 'toggle'].includes(action)) {
             throw new Error(`Acción no válida para "${entityId}": usa on, off o toggle (o «Leer estado» para consultar)`)
         }
@@ -1353,16 +1353,16 @@ export class HomeAssistantPlugin {
         }
 
         this.context.log('info', `Home Assistant: ${domain} ${action} ${entityId} en ${baseUrl}`, { token: maskToken(token) })
-        // Pre-lectura para `toggle`: sirve de referencia para detectar el
-        // cambio (la lectura posterior debe diferir de esta).
+        // Pre-read for `toggle`: serves as the reference to detect the
+        // change (the later read must differ from it).
         const preToggle = action === 'toggle' ? await this.readState(baseUrl, token, entityId) : null
         const preRaw = preToggle ? String(preToggle?.state ?? '') : null
         await this.callService(baseUrl, token, domain, service, entityId, serviceData)
         this.context.log('info', `Home Assistant: ${entityId} -> ${service} OK`)
-        // Lectura asentada: HA aplica la orden de forma asíncrona y la
-        // lectura inmediata suele traer el estado PREVIO, que se publicaba
-        // como definitivo y dejaba el icono invertido hasta la próxima
-        // pulsación. Se espera hasta ~1s a ver el estado esperado.
+        // Settled read: HA applies the command asynchronously and the
+        // immediate read usually returns the PREVIOUS state, which was published
+        // as final and left the icon inverted until the next
+        // press. Wait up to ~1s for the expected state to appear.
         let state: any | null
         if (action === 'toggle') {
             state = await this.readSettled(baseUrl, token, entityId, preRaw != null ? { notRaw: preRaw } : {})
@@ -1374,10 +1374,10 @@ export class HomeAssistantPlugin {
     }
 
     /**
-     * Cada parámetro extra solo vale para su dominio/acción. Sin esta guarda,
-     * la UI podía enviar (o un botón antiguo conservar) p. ej. `brightness`
-     * a un `button.*`, y HA devolvía un 400 críptico. Aquí el error dice
-     * dónde sí vale el campo.
+     * Each extra parameter only applies to its own domain/action. Without this guard,
+     * the UI could send (or an old button keep) e.g. `brightness`
+     * to a `button.*`, and HA returned a cryptic 400. Here the error says
+     * where the field actually applies.
      */
     private assertParamScope(domain: string, action: string, params: any, entityId: string): void {
         const has = (v: unknown) => this.hasValue(v)
@@ -1425,8 +1425,8 @@ export class HomeAssistantPlugin {
     }
 
     private async applyCover(baseUrl: string, token: string, entityId: string, action: string, params: any): Promise<any> {
-        // on/off como alias heredados de abrir/cerrar (los botones antiguos
-        // siguen funcionando aunque la UI ya no los ofrezca).
+        // on/off as legacy aliases for open/close (old buttons
+        // keep working even though the UI no longer offers them).
         const normalized = action === 'on' ? 'open' : action === 'off' ? 'close' : action
         const serviceMap: Record<string, string> = { open: 'open_cover', close: 'close_cover', stop: 'stop_cover', toggle: 'toggle', 'set-position': 'set_cover_position', 'set-tilt': 'set_cover_tilt_position' }
         const service = serviceMap[normalized]
@@ -1451,8 +1451,8 @@ export class HomeAssistantPlugin {
         this.context.log('info', `Home Assistant: persiana ${normalized} ${entityId} en ${baseUrl}`, { token: maskToken(token) })
         await this.callService(baseUrl, token, 'cover', service, entityId, extraData)
         this.context.log('info', `Home Assistant: persiana ${entityId} -> ${service} OK`)
-        // Lectura asentada: el estado tarda en reflejar la orden; sin esperar,
-        // el icono publicado era el previo (invertido persistente).
+        // Settled read: the state takes time to reflect the command; without waiting,
+        // the published icon was the previous one (persistently inverted).
         let state: any | null
         if (normalized === 'open') {
             state = await this.readSettled(baseUrl, token, entityId, { want: 'on' })
@@ -1495,8 +1495,8 @@ export class HomeAssistantPlugin {
             applied.push(`climate.set_temperature(${temp})`)
         }
         this.context.log('info', `Home Assistant: clima ${entityId} actualizado: ${applied.join(', ')}`)
-        // Lectura asentada: el modo tarda en reflejarse; sin esperar, el
-        // icono publicado era el previo (invertido persistente).
+        // Settled read: the mode takes time to reflect; without waiting, the
+        // published icon was the previous one (persistently inverted).
         const wantClimate = this.hasValue(hvacMode) ? (hvacMode === 'off' ? 'off' as const : 'on' as const) : null
         const state = await this.readSettled(baseUrl, token, entityId, wantClimate != null ? { want: wantClimate } : {})
         return { success: true, entityId, domain: 'climate', action: 'set-climate', applied, state, discreteState: climateDiscreteState(state?.state) }
@@ -1709,6 +1709,6 @@ export class HomeAssistantPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar (fetch con timeout por petición)
+        // No resources to release (fetch with a per-request timeout)
     }
 }

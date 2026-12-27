@@ -1,8 +1,8 @@
 /**
  * Native Blender Plugin
- * Controla Blender mediante atajos de teclado configurables:
- * operaciones de vista (viewport), render y guardado.
- * Sin dependencias nuevas.
+ * Controls Blender via configurable keyboard shortcuts:
+ * view (viewport), render and save operations.
+ * No new dependencies.
  */
 
 export interface PluginContext {
@@ -48,7 +48,7 @@ function parseCombo(hotkey: string): { key: string; modifiers: string[] } {
     return { key: parts[parts.length - 1], modifiers: parts.slice(0, -1) }
 }
 
-/** Presets de vista (teclado numérico de Blender). */
+/** View presets (Blender numeric keypad). */
 export const BLENDER_VIEWPORT: Record<string, string> = {
     'front': 'numpad1',
     'back': 'ctrl+numpad1',
@@ -62,14 +62,14 @@ export const BLENDER_VIEWPORT: Record<string, string> = {
     'shade-solid': 'z',
 }
 
-/** Presets de render. */
+/** Render presets. */
 export const BLENDER_RENDER: Record<string, string> = {
     'render-image': 'f12',
     'render-animation': 'ctrl+f12',
     'cancel-render': 'esc',
 }
 
-/** Presets de guardado. */
+/** Save presets. */
 export const BLENDER_SAVE: Record<string, string> = {
     'save': 'ctrl+s',
     'save-as': 'shift+ctrl+s',
@@ -351,12 +351,12 @@ export class BlenderPlugin {
                 await proc.exited
                 if (proc.exitCode === 0) return { hotkey, simulated: true, platform: 'linux', method: tool }
                 this.context.log('warn', `${tool} falló para "${hotkey}": ${stderr.slice(0, 120)}`)
-            } catch { /* siguiente herramienta */ }
+            } catch { /* next tool */ }
         }
         throw new Error(`No se pudo enviar el atajo "${hotkey}" en Linux: instala xdotool o ydotool`)
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

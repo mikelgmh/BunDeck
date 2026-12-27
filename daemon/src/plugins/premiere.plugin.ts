@@ -1,9 +1,9 @@
 /**
  * Native Premiere Pro Plugin
- * Controla Adobe Premiere Pro mediante atajos de teclado configurables
- * (transporte JKL/Espacio, marcas, historia, guardado y exportación).
- * Sin dependencias nuevas: PowerShell SendKeys (Windows), osascript
- * (macOS) o xdotool/ydotool (Linux).
+ * Controls Adobe Premiere Pro via configurable keyboard shortcuts
+ * (JKL/Space transport, markers, history, save and export).
+ * No new dependencies: PowerShell SendKeys (Windows), osascript
+ * (macOS) or xdotool/ydotool (Linux).
  */
 
 export interface PluginContext {
@@ -50,7 +50,7 @@ function parseCombo(hotkey: string): { key: string; modifiers: string[] } {
     return { key: parts[parts.length - 1], modifiers: parts.slice(0, -1) }
 }
 
-/** Presets de transporte (JKL + Espacio). */
+/** Transport presets (JKL + Space). */
 export const PREMIERE_TRANSPORT: Record<string, string> = {
     'play-pause': 'space',
     'reverse': 'j',
@@ -62,7 +62,7 @@ export const PREMIERE_TRANSPORT: Record<string, string> = {
     'go-end': 'end',
 }
 
-/** Presets de marcas. */
+/** Marker presets. */
 export const PREMIERE_MARKS: Record<string, string> = {
     'mark-in': 'i',
     'mark-out': 'o',
@@ -453,12 +453,12 @@ export class PremierePlugin {
                 await proc.exited
                 if (proc.exitCode === 0) return { hotkey, simulated: true, platform: 'linux', method: tool }
                 this.context.log('warn', `${tool} falló para "${hotkey}": ${stderr.slice(0, 120)}`)
-            } catch { /* siguiente herramienta */ }
+            } catch { /* next tool */ }
         }
         throw new Error(`No se pudo enviar el atajo "${hotkey}" en Linux: instala xdotool o ydotool`)
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

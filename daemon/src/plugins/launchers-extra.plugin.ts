@@ -185,14 +185,14 @@ export class LaunchersExtraPlugin {
         try {
             const v = this.context.getSetting?.('gogExe')
             if (typeof v === 'string' && v.trim()) return v.trim()
-        } catch { /* ruta por defecto */ }
+        } catch { /* default path */ }
         return GOG_DEFAULT_EXE
     }
 
     private async spawnDetached(cmd: string[]): Promise<{ launched: boolean; method: string; note?: string }> {
         try {
             const proc = Bun.spawn(cmd as any, { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
-            // Desacoplado: no se espera a la salida (el launcher sigue vivo).
+            // Decoupled: do not wait for exit (the launcher keeps running).
             void proc
             return { launched: true, method: cmd[0] }
         } catch (error) {
@@ -239,6 +239,6 @@ export class LaunchersExtraPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

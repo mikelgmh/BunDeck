@@ -88,8 +88,8 @@ export function getNativePlugins(): NativePlugin[] {
 }
 
 /**
- * Manifiestos de los plugins nativos sin instanciar el ActionRunner
- * (útil como fallback cuando la DB aún no tiene el registro).
+ * Manifests of the native plugins without instantiating the ActionRunner
+ * (useful as a fallback when the DB does not yet have the record).
  */
 export function getNativeManifests(): any[] {
   const noop: any = { log: () => {}, getSetting: () => null, setSetting: () => {}, deleteSetting: () => {} };

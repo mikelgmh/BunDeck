@@ -238,7 +238,7 @@ export class PresenterPlugin {
         const now = Date.now()
         try {
             this.context.setSetting?.(TIMER_KEY, String(now))
-        } catch { /* sin ajustes: solo informa */ }
+        } catch { /* no settings: report only */ }
         this.context.log('info', 'Presentador: cronómetro iniciado')
         return { action: 'timer-start', startedAt: now, elapsed: '0:00' }
     }
@@ -249,7 +249,7 @@ export class PresenterPlugin {
             const raw = this.context.getSetting?.(TIMER_KEY)
             const n = Number(raw)
             if (Number.isFinite(n) && n > 0) start = n
-        } catch { /* sin ajustes: sin inicio */ }
+        } catch { /* no settings: no start */ }
         if (start === null) {
             return { action: 'timer-status', running: false, elapsed: null, note: 'Cronómetro no iniciado: usa "timer-start" primero.' }
         }
@@ -266,6 +266,6 @@ export class PresenterPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

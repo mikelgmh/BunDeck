@@ -1,8 +1,8 @@
 /**
  * Native Audio Mixer Plugin
- * Volumen por aplicación, cambio de salida, silencio de micro y niveles.
- * Windows (nircmd / AudioDeviceCmdlets), Linux (pactl) y macOS (osascript).
- * Degrada con errores amigables en español si la herramienta no existe.
+ * Volume per application, output switching, microphone mute and levels.
+ * Windows (nircmd / AudioDeviceCmdlets), Linux (pactl) and macOS (osascript).
+ * Degrades with friendly errors in Spanish if the tool does not exist.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -459,7 +459,7 @@ export class AudioMixerPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (por defecto runCommand real). */
+    /** Injection point for tests (real runCommand by default). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000, ...opts })
     }
@@ -1050,7 +1050,7 @@ export class AudioMixerPlugin {
 
     private async winAppVolume(app: string | undefined, volume: number | undefined, mute: string | undefined): Promise<any> {
         const target = app && app.length > 0 ? app : null
-        // Volumen por app en Windows sigue necesitando nircmd (sin API del sistema).
+        // Per-app volume on Windows still needs nircmd (no system API).
         if (target) {
             try {
                 if (mute !== undefined) {
@@ -1068,7 +1068,7 @@ export class AudioMixerPlugin {
                 throw error
             }
         }
-        // Volumen maestro: Core Audio (MMDeviceEnumerator) vía PowerShell, sin dependencias.
+        // Master volume: Core Audio (MMDeviceEnumerator) via PowerShell, no dependencies.
         try {
             if (mute === 'toggle') {
                 const cur = await this.winMasterGet()
@@ -1076,7 +1076,7 @@ export class AudioMixerPlugin {
             } else if (mute !== undefined) {
                 await this.winMasterSet(volume, mute === 'true')
             } else {
-                // Solo volumen: desilencia (mover el slider reactiva el sonido).
+                // Volume only: unmute (moving the slider makes sound audible again).
                 await this.winMasterSet(volume, volume !== undefined ? false : undefined)
             }
             const after = await this.winMasterGet()
@@ -1089,7 +1089,7 @@ export class AudioMixerPlugin {
         }
     }
 
-    /** C# inline para Core Audio: maestro + mute del endpoint predeterminado. */
+    /** Inline C# for Core Audio: master + mute of the default endpoint. */
     private static readonly WIN_COREAUDIO_CS = [
         'using System;',
         'using System.Runtime.InteropServices;',
@@ -1399,10 +1399,10 @@ export class AudioMixerPlugin {
     }
 
     /**
-     * La acción de control NO cambia nada al pulsar: solo devuelve los niveles
-     * para que reglas/automatizaciones puedan leerlos. El slider de la UI
-     * escribe con `app-volume` y lee con `get-levels` por su cuenta.
-     * En modo Fija (sin representación de control) pulsar la tecla es inocuo.
+     * The control action changes nothing on press: it only returns the levels
+     * so rules/automations can read them. The UI slider
+     * writes with `app-volume` and reads with `get-levels` on its own.
+     * In Fixed mode (no control representation) pressing the key is harmless.
      */
     private async executeVolumeControl(params: any, _context: any): Promise<any> {
         const levels = await this.executeGetLevels(params ?? {}, _context)
@@ -1438,9 +1438,9 @@ export class AudioMixerPlugin {
             }
         }
         if (process.platform === 'win32') {
-            // Core Audio (MMDeviceEnumerator) vía PowerShell: volumen real del
-            // endpoint predeterminado, sin dependencias. winmm está obsoleto y
-            // suele devolver 100 aunque el maestro esté a otro nivel.
+            // Core Audio (MMDeviceEnumerator) via PowerShell: real volume of the
+            // default endpoint, no dependencies. winmm is obsolete and
+            // usually returns 100 even when the master is at a different level.
             try {
                 const cur = await this.winMasterGet()
                 return {
@@ -1473,6 +1473,6 @@ export class AudioMixerPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

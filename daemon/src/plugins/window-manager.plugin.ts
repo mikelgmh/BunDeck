@@ -1,8 +1,8 @@
 /**
  * Native Window Manager Plugin
- * Maximizar, minimizar, acoplar, mover de monitor y guardar/restaurar layouts.
- * Windows (PowerShell + user32), Linux (wmctrl/xdotool) y macOS (osascript).
- * Degrada con errores amigables en español si la herramienta no existe.
+ * Maximize, minimize, dock, move across monitors and save/restore layouts.
+ * Windows (PowerShell + user32), Linux (wmctrl/xdotool) and macOS (osascript).
+ * Degrades with friendly errors in Spanish if the tool does not exist.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -28,9 +28,9 @@ type LayoutPreset = (typeof LAYOUT_PRESETS)[number]
 const WMCTRL_HINT = 'Instala wmctrl o xdotool (ej. "sudo apt install wmctrl xdotool"). En Wayland el control de ventanas está restringido por diseño.'
 
 /**
- * Geometría pura de los presets (testeable sin SO):
- * - streaming: ventana principal a la izquierda (2/3 del ancho).
- * - editing: ventana grande centrada (85% x 85%).
+ * Pure preset geometry (testable without an OS):
+ * - streaming: main window on the left (2/3 of the width).
+ * - editing: large centered window (85% x 85%).
  */
 export function presetGeometry(preset: LayoutPreset, sw: number, sh: number): { x: number; y: number; w: number; h: number } {
     const w0 = Math.max(1, Math.floor(sw))
@@ -51,7 +51,7 @@ export class WindowManagerPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (por defecto runCommand real). */
+    /** Injection point for tests (real runCommand by default). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, opts)
     }
@@ -333,7 +333,7 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay ventana activa" }
             }
             return { platform: 'linux', method: 'wmctrl', action, monitor: monitor ?? null, applied: true }
         }
-        // Solo xdotool: maximize/minimize/restore básico
+        // xdotool only: basic maximize/minimize/restore
         if (action === 'maximize') {
             const r = await this.run(['xdotool', 'getactivewindow', 'windowstate', '--add', 'MAXIMIZED_VERT', '--add', 'MAXIMIZED_HORZ'])
             this.checkOk(r, action)
@@ -358,7 +358,7 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay ventana activa" }
         else if (action === 'snap-right') { x = Math.floor(sw / 2); w = sw - x }
         else if (action === 'center') { w = Math.floor(sw * 0.7); h = Math.floor(sh * 0.7); x = Math.floor((sw - w) / 2); y = Math.floor((sh - h) / 2) }
         else if (action === 'move-to-monitor') {
-            // Sin xrandr no conocemos la geometría de cada monitor: desplazamiento por índice.
+            // Without xrandr we do not know each monitor's geometry: offset by index.
             x = (monitor ?? 0) * sw
         }
         const r = await this.run(['wmctrl', '-r', ':ACTIVE:', '-e', `0,${x},${y},${w},${h}`])
@@ -398,7 +398,7 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay ventana activa" }
                 const parsed = JSON.parse(raw)
                 if (parsed && typeof parsed === 'object') return parsed
             }
-        } catch { /* corrupto: se reescribe */ }
+        } catch { /* corrupt: rewritten */ }
         return out
     }
 
@@ -498,8 +498,8 @@ public class W32 { [DllImport("user32.dll")] public static extern IntPtr GetFore
 
     private async winVdesk(sel: { direction?: VdeskDirection; index?: number }): Promise<any> {
         if (typeof sel.index === 'number') {
-            // Sin API pública estable: se delega en el atajo Win+Ctrl+Izq/Der
-            // repetido desde el 0 no es fiable; se indica el límite.
+            // No stable public API: delegated to the Win+Ctrl+Left/Right shortcut
+            // repeated from 0 is not reliable; the limitation is reported.
             throw new Error('En Windows solo se soporta direction "left" | "right" (Win+Ctrl+Flecha). El salto directo por índice no tiene API pública estable.')
         }
         const dir = sel.direction === 'left' ? 'LEFT' : 'RIGHT'
@@ -533,7 +533,7 @@ public class W32 { [DllImport("user32.dll")] public static extern IntPtr GetFore
             this.checkOk(r, 'cambiar de escritorio')
             return { platform: 'linux', method: 'wmctrl', index: sel.index, applied: true }
         }
-        // Movimiento relativo: atajo del gestor (funciona en GNOME/KDE con X11).
+        // Relative movement: window manager shortcut (works on GNOME/KDE with X11).
         if (await this.toolExists('xdotool')) {
             const key = sel.direction === 'left' ? 'ctrl+alt+Left' : 'ctrl+alt+Right'
             const r = await this.run(['xdotool', 'key', key])
@@ -623,6 +623,6 @@ public class W32 { [DllImport("user32.dll")] public static extern IntPtr GetFore
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

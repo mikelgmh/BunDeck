@@ -1,22 +1,22 @@
 /**
- * Native Tapo Plugin (TP-Link Tapo, como la integración `tplink` de HA).
- * Control local en LAN con la cuenta Tapo (email + password): sin proyecto
- * de desarrollador, sin cloud polling. Igual que HA, las credenciales se
- * guardan UNA vez en los ajustes del plugin y valen para todos los
- * dispositivos de la cuenta.
+ * Native Tapo Plugin (TP-Link Tapo, like HA's `tplink` integration).
+ * Local LAN control with the Tapo account (email + password): no developer
+ * project, no cloud polling. Like HA, credentials are
+ * saved ONCE in the plugin settings and work for all
+ * devices on the account.
  *
- * Flujo súper fácil:
- * 1. Pon email + password de la app Tapo en los ajustes del plugin (⋯).
- * 2. Usa «Listar dispositivos» (o pon la IP a mano si estás en otra subred).
- * 3. Usa «Dispositivo» con alternar/encender/apagar/brillo/color/temperatura.
+ * Super-easy flow:
+ * 1. Enter your Tapo app email + password in the plugin settings (⋯).
+ * 2. Use «Listar dispositivos» (or enter the IP by hand if you are on another subnet).
+ * 3. Use «Dispositivo» with toggle/on/off/brightness/color/temperature.
  *
- * Si el login falla con credenciales correctas, activa en la app Tapo
- * `Me → Third-Party Services → Third-Party Compatibility` (firmwares nuevos lo exigen; en versiones antiguas: Tapo Lab).
+ * If login fails with correct credentials, enable in the Tapo app
+ * `Me → Third-Party Services → Third-Party Compatibility` (new firmwares require it; on older versions: Tapo Lab).
  *
- * Transporte: `tp-link-tapo-connect` (ISC) con login por IP (rápido, sin
- * depender de ARP) y resolución por ID vía cloud cuando `device-list`
- * devuelve un ID sin IP (otra subred). Sin dependencias nuevas en el
- * manifiesto: la lib ya está en `daemon/package.json`.
+ * Transport: `tp-link-tapo-connect` (ISC) with login by IP (fast, without
+ * depending on ARP) and ID resolution via cloud when `device-list`
+ * returns an ID with no IP (another subnet). No new dependencies in the
+ * manifest: the lib is already in `daemon/package.json`.
  */
 
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
@@ -34,7 +34,7 @@ export interface ActionHandler {
 
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Enchufes/bombillas/tiras que la lib soporta (fase 1). */
+/** Plugs/bulbs/strips supported by the lib (phase 1). */
 const KNOWN_DEVICE_TYPES = [
     'SMART.TAPOPLUG',
     'SMART.TAPOPLUG.ENERGYMONITORING',
@@ -43,7 +43,7 @@ const KNOWN_DEVICE_TYPES = [
     'SMART.TAPOSTRIP',
 ]
 
-/** Handle mínimo del dispositivo (subconjunto de `tp-link-tapo-connect`). */
+/** Minimal device handle (subset of `tp-link-tapo-connect`). */
 export interface TapoDeviceHandle {
     turnOn: (deviceId?: string) => Promise<unknown>
     turnOff: (deviceId?: string) => Promise<unknown>
@@ -54,25 +54,25 @@ export interface TapoDeviceHandle {
     getChildDevicesInfo: () => Promise<any[]>
 }
 
-/** Cloud mínimo (subconjunto de `tp-link-tapo-connect`). */
+/** Minimal cloud (subset of `tp-link-tapo-connect`). */
 export interface TapoCloud {
     listDevices: () => Promise<any[]>
     listDevicesByType: (type: string) => Promise<any[]>
 }
 
-/** Inyección para tests (sin red) y para el transporte real. */
+/** Injection for tests (no network) and for the real transport. */
 export interface TapoDeps {
     cloudLogin?: (email: string, password: string) => Promise<TapoCloud>
     loginByIp?: (email: string, password: string, ip: string) => Promise<TapoDeviceHandle>
     loginDevice?: (email: string, password: string, device: any) => Promise<TapoDeviceHandle>
 }
 
-/** Mapea 0-1000 estilo Tuya a Kelvin 2500-6500 (rango de la lib). */
+/** Maps 0-1000 Tuya-style to Kelvin 2500-6500 (lib range). */
 export function tapoTempToKelvin(t: number): number {
     return Math.round(2500 + (t / 1000) * 4000)
 }
 
-/** ¿Parece una IP o hostname (para elegir login directo por IP)? */
+/** Does it look like an IP or hostname (to choose direct IP login)? */
 export function looksLikeHost(value: string): boolean {
     const v = String(value ?? '').trim()
     if (!v) return false
@@ -81,7 +81,7 @@ export function looksLikeHost(value: string): boolean {
     return false
 }
 
-/** `#rrggbb` válido (igual que en el plugin Tuya). */
+/** Valid `#rrggbb` (same as in the Tuya plugin). */
 function isHexColor(hex: string): boolean {
     return /^#[0-9a-fA-F]{6}$/.test(String(hex ?? '').trim())
 }
@@ -277,7 +277,7 @@ export class TapoPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Credenciales y transporte.
+    // Credentials and transport.
     // ------------------------------------------------------------------
 
     private setting(key: string): string | null {
@@ -309,12 +309,12 @@ export class TapoPlugin {
     }
 
     /**
-     * Login local con diagnóstico KLAP (igual que HA/python-kasa: KLAP
-     * clásico primero, legacy después). La lib traga el motivo del fallo
-     * KLAP en un `console.warn` y el legacy falla con 1003 («Device
-     * supports KLAP protocol»): se captura ese aviso para decirle al
-     * usuario SI falló el handshake (red/IP) o la auth (creds/compat).
-     * Best-effort: si no hay aviso, se mapea el error final tal cual.
+     * Local login with KLAP diagnostics (same as HA/python-kasa: classic
+     * KLAP first, legacy after). The lib swallows the KLAP failure reason
+     * in a `console.warn` and legacy fails with 1003 («Device
+     * supports KLAP protocol»): that warning is captured to tell the
+     * user WHETHER the handshake (network/IP) or auth (creds/compat) failed.
+     * Best-effort: if there is no warning, the final error is mapped as-is.
      */
     private async loginWithKlapDiagnostics(login: () => Promise<TapoDeviceHandle>, label: string): Promise<TapoDeviceHandle> {
         const warned: string[] = []
@@ -335,7 +335,7 @@ export class TapoPlugin {
         }
     }
 
-    /** Error accionable cuando el KLAP clásico falla y el legacy es rechazado (firmware nuevo). */
+    /** Actionable error when classic KLAP fails and legacy is rejected (new firmware). */
     private toKlapError(klapWarn: string, label: string): Error {
         const w = String(klapWarn ?? '')
         const badCreds = /email or password incorrect/i.test(w)
@@ -368,7 +368,7 @@ export class TapoPlugin {
             const mod = await import('tp-link-tapo-connect')
             return this.loginWithKlapDiagnostics(() => mod.loginDeviceByIp(email, password, target.trim()), label)
         }
-        // ID de la nube: resolver vía listado (como `try_connect_all` de HA).
+        // Cloud ID: resolve via listing (like HA's `try_connect_all`).
         const id = target.trim()
         const label = `conectar con ${id}`
         const cloud = await this.realCloudLogin(email, password)
@@ -407,7 +407,7 @@ export class TapoPlugin {
     }
 
     // ------------------------------------------------------------------
-    // Acciones.
+    // Actions.
     // ------------------------------------------------------------------
 
     private async executeDeviceAction(params: any, _context: any): Promise<any> {
@@ -558,7 +558,7 @@ export class TapoPlugin {
             try {
                 devices = await cloud.listDevices()
             } catch {
-                // Fallback por tipo (algunas cuentas solo responden al filtro).
+                // Fallback by type (some accounts only respond to the filter).
                 const seen = new Map<string, any>()
                 for (const t of KNOWN_DEVICE_TYPES) {
                     try {
@@ -567,7 +567,7 @@ export class TapoPlugin {
                             const id = String(d?.deviceId ?? '').trim()
                             if (id && !seen.has(id)) seen.set(id, d)
                         }
-                    } catch { /* un tipo puede no existir en la cuenta */ }
+                    } catch { /* a type may not exist on the account */ }
                 }
                 devices = [...seen.values()]
             }
@@ -600,6 +600,6 @@ export class TapoPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar (sesión por llamada, credenciales en ajustes).
+        // No resources to release (session per call, credentials in settings).
     }
 }

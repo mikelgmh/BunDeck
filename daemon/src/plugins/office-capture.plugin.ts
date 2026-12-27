@@ -313,6 +313,6 @@ export class OfficeCapturePlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

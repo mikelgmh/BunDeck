@@ -149,7 +149,7 @@ async function connectTcp(host: string, port: number, timeoutMs: number): Promis
     return new Promise((resolve, reject) => {
         const socket = new Socket()
         const timer = setTimeout(() => {
-            try { socket.destroy() } catch { /* ya cerrado */ }
+            try { socket.destroy() } catch { /* already closed */ }
             reject(new Error(`No se pudo conectar con el broker MQTT ${host}:${port} (timeout de ${timeoutMs} ms): ¿IP/puerto correctos y Mosquitto en marcha?.`))
         }, timeoutMs)
         socket.once('error', (err: Error) => {
@@ -173,7 +173,7 @@ async function waitFor(socket: MqttSocket, predicate: (p: { type: number; flags:
         }, timeoutMs)
         const cleanup = () => {
             clearTimeout(timer)
-            try { (socket as any).removeListener?.('data', onData) } catch { /* mejor esfuerzo */ }
+            try { (socket as any).removeListener?.('data', onData) } catch { /* best-effort */ }
         }
         const onData = (chunk: Buffer) => {
             acc = Buffer.concat([acc, Buffer.from(chunk)])
@@ -350,7 +350,7 @@ export class MqttGenericPlugin {
                 const n = Number(raw)
                 if (Number.isInteger(n)) port = n
             }
-        } catch { /* sin ajustes */ }
+        } catch { /* no settings */ }
         return { host, port }
     }
 
@@ -371,7 +371,7 @@ export class MqttGenericPlugin {
     }
 
     private close(socket: MqttSocket): void {
-        try { socket.write(DISCONNECT_PACKET) } catch { /* mejor esfuerzo */ }
+        try { socket.write(DISCONNECT_PACKET) } catch { /* best-effort */ }
         try { socket.end() } catch { try { socket.destroy() } catch { /* noop */ } }
     }
 
@@ -386,7 +386,7 @@ export class MqttGenericPlugin {
         try {
             await this.mqttHello(socket, params, timeoutMs)
             socket.write(encodePublish({ topic, message, retain }))
-            // QoS 0: sin ACK; pequeña pausa para que el envío salga antes de cerrar.
+            // QoS 0: no ACK; short pause so the send goes out before closing.
             await new Promise((r) => setTimeout(r, 150))
         } finally {
             this.close(socket)
@@ -416,6 +416,6 @@ export class MqttGenericPlugin {
     }
 
     public dispose(): void {
-        // Sin conexiones persistentes.
+        // No persistent connections.
     }
 }

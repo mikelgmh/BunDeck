@@ -1,7 +1,7 @@
 /**
  * Native Soundboard Plugin
- * Reproduce archivos de audio locales (wav/mp3/ogg) desde <data>/sounds/.
- * Solo usa herramientas del sistema (afplay, paplay/aplay/ffplay, PowerShell).
+ * Play local audio files (wav/mp3/ogg) from <data>/sounds/.
+ * Only uses system tools (afplay, paplay/aplay/ffplay, PowerShell).
  */
 
 import { join, extname, basename, resolve } from 'node:path'
@@ -150,7 +150,7 @@ export class SoundboardPlugin {
         const trimmed = String(file ?? '').trim()
         if (!trimmed) throw new Error('La acción "Reproducir sonido" requiere el parámetro "file" (ej. "aplausos.wav").')
         const candidate = trimmed.includes('/') || trimmed.includes('\\') ? resolve(trimmed) : join(soundsDir, trimmed)
-        // Evita salidas de la carpeta cuando se usa nombre relativo.
+        // Avoids escaping the folder when a relative name is used.
         if (!trimmed.includes('/') && !trimmed.includes('\\') && !candidate.startsWith(resolve(soundsDir))) {
             throw new Error(`Ruta de archivo no válida: "${trimmed}".`)
         }
@@ -212,7 +212,7 @@ export class SoundboardPlugin {
                     if (proc.exitCode !== 0) throw new Error(`PowerShell no pudo reproducir el wav: ${stderr.trim() || `código ${proc.exitCode}`}`)
                     return { action: 'play', file, volume: 100, platform: 'windows', player: 'SoundPlayer', finished: true }
                 }
-                // .mp3/.ogg en Windows: abrir con la app predeterminada (no bloqueante).
+                // .mp3/.ogg on Windows: open with the default app (non-blocking).
                 const proc = Bun.spawn({ windowsHide: true,  cmd: ['cmd', '/c', 'start', '""', file], stdio: ['ignore', 'pipe', 'pipe'] })
                 await proc.exited
                 return { action: 'play', file, platform: 'windows', player: 'default-app', finished: false, note: 'En Windows los .mp3/.ogg se abren con tu reproductor predeterminado (para reproducción interna usa .wav).' }
@@ -233,7 +233,7 @@ export class SoundboardPlugin {
         }
         try {
             this.currentProc.kill()
-        } catch { /* ya terminó */ }
+        } catch { /* already finished */ }
         const file = this.currentFile
         this.currentProc = null
         this.currentFile = null
@@ -273,7 +273,7 @@ export class SoundboardPlugin {
         const { mkdir } = await import('node:fs/promises')
         try {
             await mkdir(dir, { recursive: true })
-        } catch { /* si no se puede crear, readdir lo dirá */ }
+        } catch { /* if it cannot be created, readdir will say so */ }
         let entries: string[]
         try {
             entries = await readdir(dir)
@@ -286,7 +286,7 @@ export class SoundboardPlugin {
             try {
                 const s = await stat(join(dir, name))
                 if (s.isFile()) sounds.push({ name, size: s.size })
-            } catch { /* ignora carreras */ }
+            } catch { /* ignores races */ }
         }
         sounds.sort((a, b) => a.name.localeCompare(b.name))
         return {

@@ -275,6 +275,6 @@ export class StreamingExtraPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

@@ -1,7 +1,7 @@
 /**
  * Native Profile Auto Plugin
- * Cambio automático de perfil según la app activa: mapea app -> profileId,
- * sincroniza las reglas con el windowWatcher y restaura el perfil anterior.
+ * Automatic profile switching based on the active app: maps app -> profileId,
+ * syncs the rules with the windowWatcher and restores the previous profile.
  */
 
 import { windowWatcher, type AutoSwitchRule } from '../window-watcher'
@@ -228,16 +228,16 @@ export class ProfileAutoPlugin {
                         window: window ? { processName: window.processName ?? null, title: window.title ?? null } : null,
                     }))
                     this.context.log('info', `Perfiles auto: cambio a perfil ${profileId}`, { window })
-                } catch { /* mejor esfuerzo */ }
+                } catch { /* best-effort */ }
                 this.broadcast('profile-auto.switched', { profileId, window: window ?? null })
             })
-        } catch { /* sin watcher: se ignora */ }
+        } catch { /* no watcher: ignore */ }
     }
 
     private broadcast(type: string, payload: any): void {
         try {
             ;(globalThis as any).__bundeckWs?.broadcast?.(type, payload, 'profiles')
-        } catch { /* sin WS: mejor esfuerzo */ }
+        } catch { /* no WS: best-effort */ }
     }
 
     private async executeAddRule(params: any, _context: any): Promise<any> {
@@ -315,8 +315,8 @@ export class ProfileAutoPlugin {
                 else windowWatcher.updateRules(rules)
                 this.context.log('info', `Perfiles auto: vigilancia activada (${rules.length} reglas)`)
             } else {
-                // Vaciar reglas en el watcher sin detenerlo (menos invasivo si el
-                // servidor lo usa para su propio auto-switch).
+                // Clear rules in the watcher without stopping it (less invasive if the
+                // server uses it for its own auto-switch).
                 windowWatcher.updateRules([])
                 this.context.log('info', 'Perfiles auto: vigilancia desactivada')
             }
@@ -352,9 +352,9 @@ export class ProfileAutoPlugin {
         const id = profileId.trim()
         try {
             windowWatcher.setCurrentProfile(id)
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
         this.context.log('info', `Perfiles auto: cambio manual a perfil ${id}`)
-        // El API lo difunde como profile.navigate (igual que page.navigate).
+        // The API broadcasts it as profile.navigate (same as page.navigate).
         return { success: true, action: 'navigate_to_profile', profileId: id, switched: true }
     }
 
@@ -372,24 +372,24 @@ export class ProfileAutoPlugin {
         }
         try {
             windowWatcher.setCurrentProfile(prev)
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
         this.context.log('info', `Perfiles auto: restaurado perfil ${prev}`)
         return { success: true, action: 'navigate_to_profile', profileId: prev, restored: true }
     }
 
     /**
-     * Guarda el perfil actual como "anterior" antes de un cambio automático.
-     * Lo llama el servidor/flujo que ejecute el cambio (best-effort).
+     * Saves the current profile as "previous" before an automatic switch.
+     * Called by the server/flow that performs the switch (best-effort).
      */
     public rememberPrevious(profileId: string): void {
         try {
             if (typeof profileId === 'string' && profileId.length > 0) {
                 this.context.setSetting?.('previousProfile', profileId)
             }
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
     }
 
     public dispose(): void {
-        // El watcher es singleton del daemon: no se detiene aquí.
+        // The watcher is a daemon singleton: it is not stopped here.
     }
 }

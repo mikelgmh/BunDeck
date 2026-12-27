@@ -1,8 +1,8 @@
 /**
  * Native Spotify Plugin
- * Controla Spotify vía Web API: reproducción, Me gusta, aleatorio y playlists.
- * El plugin `multimedia` cubre el control a nivel de SO; este plugin cubre
- * la sección "Spotify" del panel usando la API oficial con OAuth.
+ * Controls Spotify via Web API: playback, Me gusta, shuffle and playlists.
+ * The `multimedia` plugin covers OS-level control; this plugin covers
+ * the "Spotify" section of the panel using the official API with OAuth.
  */
 
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
@@ -22,14 +22,14 @@ const SPOTIFY_WEB_PLAYER_URL = 'https://open.spotify.com'
 const SPOTIFY_TOKEN_URL = 'https://open.spotify.com/get_access_token?reason=transport&productType=web_player'
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Margen de seguridad antes de considerar el token caducado (60s). */
+/** Safety margin before considering the token expired (60s). */
 export const SPOTIFY_EXPIRY_SKEW_MS = 60_000
 
 export interface SpotifyTokenCapture {
   accessToken: string
   expiresIn?: number
   tokenType?: string
-  /** Campos extra que devuelva el web player: se guardan tal cual. */
+  /** Extra fields returned by the web player: stored as-is. */
   [k: string]: unknown
 }
 
@@ -42,9 +42,9 @@ export interface SpotifyStoredToken {
 }
 
 /**
- * Valida el payload capturado del web player y lo normaliza a ajustes.
- * Función pura (sin contexto) para poder testearla sin instanciar nada.
- * Lanza si falta accessToken o tiene forma inválida.
+ * Validates the payload captured from the web player and normalizes it to settings.
+ * Pure function (no context) so it can be tested without instantiating anything.
+ * Throws if accessToken is missing or has an invalid shape.
  */
 export function normalizeSpotifyTokenCapture(payload: any, nowMs: number = Date.now()): SpotifyStoredToken {
   const accessToken = payload?.accessToken ?? payload?.access_token ?? payload?.token
@@ -54,7 +54,7 @@ export function normalizeSpotifyTokenCapture(payload: any, nowMs: number = Date.
   const expiresInRaw = Number(payload?.expiresIn ?? payload?.expires_in ?? 3600)
   const expiresIn = Number.isFinite(expiresInRaw) && expiresInRaw > 0 ? Math.floor(expiresInRaw) : 3600
   const obtainedAt = nowMs
-  // Guardamos todo: tipo, expiración absoluta y relativa.
+  // We store everything: type, absolute and relative expiration.
   return {
     token: accessToken,
     tokenType: typeof payload?.tokenType === 'string' ? payload.tokenType : 'Bearer',
@@ -64,10 +64,10 @@ export function normalizeSpotifyTokenCapture(payload: any, nowMs: number = Date.
   }
 }
 
-/** ¿El token guardado está caducado (con margen de seguridad)? */
+/** Is the stored token expired (with safety margin)? */
 export function isSpotifyStoredTokenExpired(values: Record<string, any>, nowMs: number = Date.now()): boolean {
   const exp = Number(values?.tokenExpiresAt)
-  if (!Number.isFinite(exp) || exp <= 0) return false // sin metadata: no bloquear, el API dirá 401
+  if (!Number.isFinite(exp) || exp <= 0) return false // no metadata: do not block, the API will say 401
   return nowMs + SPOTIFY_EXPIRY_SKEW_MS >= exp
 }
 
@@ -94,9 +94,9 @@ export class SpotifyPlugin {
             engine: CONTRACT_ENGINE,
             category: 'integrations',
             permissions: ['http', 'network'],
-            // OAuth sin Client ID propio: la app de escritorio abre el Web Player
-            // oficial en una ventana Electrobun y extrae el token de sesión.
-            // El dialog de ajustes muestra "Conectar con Spotify" cuando oauth está presente.
+            // OAuth with no Client ID of its own: the desktop app opens the official Web Player
+            // in an Electrobun window and extracts the session token.
+            // The settings dialog shows "Conectar con Spotify" when oauth is present.
             oauth: {
                 provider: 'spotify',
                 method: 'web-player-extraction',
@@ -323,9 +323,9 @@ export class SpotifyPlugin {
                     schema: {
                         type: 'object',
                         properties: {
-                            // Sin parámetros: el token sale de los ajustes del
-                            // plugin (botones antiguos con token propio lo
-                            // conservan vía fallback en requireToken).
+                            // No parameters: the token comes from the plugin
+                            // settings (older buttons with their own token keep it
+                            // via a fallback in requireToken).
                         },
                         required: []
                     }
@@ -345,21 +345,21 @@ export class SpotifyPlugin {
     }
 
     private requireToken(params: any): string {
-        // El token vive en los ajustes del plugin (⋯ → "Conectar con
-        // Spotify"). Los botones antiguos con token propio lo conservan por
-        // compatibilidad (fallback), pero los schemas de acción ya no exponen
-        // el campo (igual que Home Assistant con baseUrl/token).
-        // El token explícito por parámetro no caduca desde nuestro punto de
-        // vista (lo pegó el usuario): el chequeo de caducidad solo aplica al
-        // token guardado de la captura automática.
+        // The token lives in the plugin settings (⋯ → "Conectar con
+        // Spotify"). Older buttons with their own token keep it via
+        // compatibility (fallback), but action schemas no longer expose
+        // the field (same as Home Assistant with baseUrl/token).
+        // The explicit per-parameter token does not expire from our point of
+        // view (the user pasted it): the expiration check only applies to the
+        // stored token from automatic capture.
         const fromParams = params?.token
         if (typeof fromParams === 'string' && fromParams.trim().length > 0) return fromParams
         try {
             const fromSettings = this.context.getSetting?.('token')
             if (typeof fromSettings === 'string' && fromSettings.trim().length > 0) {
                 if (this.isStoredTokenExpired()) {
-                    // Avisa al host Electrobun (poll de login-request) para que
-                    // reacuñe en silencio con las cookies del Web Player.
+                    // Notify the Electrobun host (login-request poll) so it
+                    // silently re-mints with the Web Player cookies.
                     this.signalRefreshNeeded()
                     throw new Error('Token de Spotify caducado: renovando en segundo plano, reintenta en unos segundos (o pulsa "Volver a conectar" en los ajustes del plugin)')
                 }
@@ -367,15 +367,15 @@ export class SpotifyPlugin {
             }
         } catch (e) {
             if (e instanceof Error && e.message.includes('caducado')) throw e
-            /* sin ajustes: cae al error de falta de token */
+            /* no settings: falls through to the missing-token error */
         }
         throw new Error('Spotify sin conectar: abre los ajustes del plugin (⋯) y pulsa "Conectar con Spotify"')
     }
 
     /**
-     * ¿El token guardado es de captura automática y está caducado?
-     * Los tokens pegados a mano (sin metadata tokenExpiresAt) no se chequean:
-     * si fallan, el 401 del API lo dirá.
+     * Is the stored token from automatic capture and expired?
+     * Tokens pasted by hand (without tokenExpiresAt metadata) are not checked:
+     * if they fail, the API's 401 will say so.
      */
     private isStoredTokenExpired(nowMs: number = Date.now()): boolean {
         try {
@@ -387,7 +387,7 @@ export class SpotifyPlugin {
         }
     }
 
-    /** ¿El token guardado viene de la captura automática (tiene metadata)? */
+    /** Does the stored token come from automatic capture (has metadata)? */
     private hasAutoTokenMetadata(): boolean {
         try {
             const exp = this.context.getSetting?.('tokenExpiresAt')
@@ -397,10 +397,10 @@ export class SpotifyPlugin {
         }
     }
 
-    /** Marca auto-refresh para que el host reacuñe el token en silencio.
-     * Usa clave PROPIA (no loginRequestedAt): las señales de fondo nunca
-     * abren ventanas visibles; solo el click explícito en "Conectar" lo hace.
-     * Throttle: no insistir si ya se señaló hace poco. */
+    /** Marks auto-refresh so the host silently re-mints the token.
+     * Uses its OWN key (not loginRequestedAt): background signals never
+     * open visible windows; only an explicit click on "Conectar" does.
+     * Throttle: do not insist if it was already signalled recently. */
     private signalRefreshNeeded(): void {
         try {
             const prev = Number(this.context.getSetting?.('autoRefreshRequestedAt'))
@@ -418,8 +418,8 @@ export class SpotifyPlugin {
     }
 
     /**
-     * Llamada real con el token. Se separa del logueo para no exponer el secreto:
-     * los logs solo contienen método, URL y estado, nunca el token.
+     * Real call with the token. Separated from logging so as not to expose the secret:
+     * logs only contain method, URL and status, never the token.
      */
     private async authorizedFetch(
         token: string,
@@ -460,9 +460,9 @@ export class SpotifyPlugin {
     private async handleResponse(label: string, url: string, response: Response): Promise<{ status: number; body: any }> {
         if (response.status === 401 || response.status === 403) {
             this.context.log('error', `Spotify ${label}: ${response.status} (autenticación)`, { url })
-            // Token automático caducado/revocado: pedir renovación silenciosa
-            // al host en vez del error genérico. Los manuales mantienen el
-            // mensaje clásico (el host no puede reacuñarlos sin sesión).
+            // Automatic token expired/revoked: ask the host for a silent renewal
+            // instead of the generic error. Manual ones keep the
+            // classic message (the host cannot re-mint them without a session).
             if (this.hasAutoTokenMetadata()) {
                 this.signalRefreshNeeded()
                 throw new Error('Token de Spotify no válido o caducado: renovando en segundo plano, reintenta en unos segundos')
@@ -587,8 +587,8 @@ export class SpotifyPlugin {
     }
 
     /**
-     * Lo que suena (GET /me/player): pista actual + `state` discreto para
-     * iconos dinámicos del botón (playing/paused/stopped). No modifica nada.
+     * What's playing (GET /me/player): current track + discrete `state` for
+     * dynamic button icons (playing/paused/stopped). It changes nothing.
      */
     private async executeNowPlaying(params: any, _context: any): Promise<any> {
         const token = this.requireToken(params)
@@ -615,6 +615,6 @@ export class SpotifyPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

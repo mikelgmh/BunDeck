@@ -1,11 +1,11 @@
 /**
  * Native VoiceMeeter Plugin
- * Controla VoiceMeeter (VB-Audio) en Windows.
+ * Controls VoiceMeeter (VB-Audio) on Windows.
  *
- * VoiceMeeter no expone una API REST pública: la integración real se hace
- * mediante los atajos de teclado de "Macro Buttons" (que actúan sobre
- * strips/buses) + detección de instalación. Sin dependencias externas.
- * Solo funciona en Windows, donde vive VoiceMeeter.
+ * VoiceMeeter exposes no public REST API: the real integration is done
+ * via the "Macro Buttons" keyboard shortcuts (which act on
+ * strips/buses) + installation detection. No external dependencies.
+ * Only works on Windows, where VoiceMeeter lives.
  */
 
 import { existsSync } from 'node:fs'
@@ -30,7 +30,7 @@ function findVoicemeeter(): string | null {
     for (const p of VOICEMEETER_PATHS) {
         try {
             if (existsSync(p)) return p
-        } catch { /* sigue */ }
+        } catch { /* continue */ }
     }
     return null
 }
@@ -43,7 +43,7 @@ async function runCmd(cmd: string[]): Promise<{ stdout: string; stderr: string; 
 }
 
 async function sendHotkeyWindows(hotkey: string): Promise<void> {
-    // Reutiliza la técnica de keybd_event (igual que el plugin de Discord).
+    // Reuses the keybd_event technique (same as the Discord plugin).
     const MODS: Record<string, number> = { ctrl: 0x11, control: 0x11, alt: 0x12, shift: 0x10, meta: 0x5b, win: 0x5b, super: 0x5b, cmd: 0x5b, command: 0x5b }
     const parts = hotkey.split('+').map((p) => p.trim().toLowerCase()).filter(Boolean)
     if (parts.length === 0) throw new Error('El atajo está vacío.')
@@ -199,7 +199,7 @@ export class VoicemeeterPlugin {
         try {
             const { stdout, exitCode } = await runCmd(['tasklist', '/FI', 'IMAGENAME eq voicemeeter*', '/FO', 'CSV', '/NH'])
             running = exitCode === 0 && /voicemeeter/i.test(stdout)
-        } catch { /* tasklist falló: no sabemos */ }
+        } catch { /* tasklist failed: we do not know */ }
         return {
             action: 'device-info',
             installed: true,
@@ -246,6 +246,6 @@ export class VoicemeeterPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

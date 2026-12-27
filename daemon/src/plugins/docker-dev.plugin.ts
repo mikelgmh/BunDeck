@@ -372,6 +372,6 @@ export class DockerDevPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }
