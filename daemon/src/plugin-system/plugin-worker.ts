@@ -1,16 +1,16 @@
 /**
- * plugin-worker.ts — Gestor PADRE de UN plugin externo aislado en Bun Worker.
+ * plugin-worker.ts — PARENT manager of ONE external plugin isolated in a Bun Worker.
  *
- * Responsabilidades:
- * - Spawn/terminate/re-spawn del Worker (reload limpio, sin fugas de módulos).
- * - `invoke()` con timeout REAL: vencido el plazo se hace `terminate()`,
- *   se re-spawnea en background y la acción falla con error de timeout.
- * - Cooldown por acción en el padre (sobrevive a re-spawns).
- * - Permisos enforced en el padre vía `PluginSandbox.runOp` (el Worker solo
- *   pide; nunca toca SQLite ni el FS directamente).
- * - Un crash del plugin (throw en register/handler, error del Worker) NUNCA
- *   tumba el daemon: se marca el plugin en error, se loguea y se re-spawnea
- *   de forma perezosa en la próxima invocación.
+ * Responsibilities:
+ * - Spawn/terminate/re-spawn of the Worker (clean reload, no module leaks).
+ * - `invoke()` with a REAL timeout: once the deadline expires, `terminate()` is called,
+ *   it is re-spawned in the background and the action fails with a timeout error.
+ * - Per-action cooldown in the parent (survives re-spawns).
+ * - Permissions enforced in the parent via `PluginSandbox.runOp` (the Worker only
+ *   asks; it never touches SQLite or the FS directly).
+ * - A plugin crash (throw in register/handler, Worker error) NEVER
+ *   brings down the daemon: the plugin is marked as errored, logged and re-spawned
+ *   lazily on the next invocation.
  */
 
 import { DatabaseService } from '../db';
@@ -22,11 +22,11 @@ import type { ParentToWorkerMsg, WorkerOpName, WorkerToParentMsg } from './proto
 import { nextMsgId } from './protocol';
 
 export interface PluginWorkerOptions {
-  /** Destino de `emitEvent` (típicamente wsManager.broadcast). */
+  /** `emitEvent` destination (typically wsManager.broadcast). */
   emitEvent?: PluginEventSink;
-  /** Timeout del handshake init/register (ms). */
+  /** Timeout for the init/register handshake (ms). */
   handshakeTimeoutMs?: number;
-  /** Timeout por defecto de acciones (ms) si el manifest no define uno. */
+  /** Default timeout for actions (ms) if the manifest does not define one. */
   defaultTimeoutMs?: number;
 }
 
@@ -70,7 +70,7 @@ export class ExternalPluginWorker {
     this.defaultTimeoutMs = opts.defaultTimeoutMs ?? 30000;
   }
 
-  // -- estado ---------------------------------------------------------------
+  // -- state ---------------------------------------------------------------
 
   public getStatus(): 'ok' | 'error' {
     return this.status;
@@ -96,7 +96,7 @@ export class ExternalPluginWorker {
     } catch {}
   }
 
-  // -- ciclo de vida ----------------------------------------------------------
+  // -- lifecycle ----------------------------------------------------------
 
   private spawnWorker(): Worker {
     const w: any = new Worker(WORKER_HOST_URL);
@@ -106,9 +106,9 @@ export class ExternalPluginWorker {
   }
 
   /**
-   * Arranca el Worker y espera a que el plugin se registre.
-   * Resuelve con los actionIds registrados vía `api.onAction`.
-   * Llamadas concurrentes comparten el mismo arranque (sin workers duplicados).
+   * Starts the Worker and waits for the plugin to register.
+   * Resolves with the actionIds registered via `api.onAction`.
+   * Concurrent calls share the same startup (no duplicate workers).
    */
   public start(): Promise<string[]> {
     if (this.terminated) return Promise.reject(new Error(`Worker de ${this.manifest.id} terminado`));
@@ -139,7 +139,7 @@ export class ExternalPluginWorker {
     });
   }
 
-  /** Termina el Worker actual sin re-spawn (usado por unload/dispose/timeout). */
+  /** Terminates the current Worker without re-spawn (used by unload/dispose/timeout). */
   public terminate(): void {
     this.terminated = true;
     this.failAllPending(new Error(`Worker de ${this.manifest.id} terminado`));
@@ -159,10 +159,10 @@ export class ExternalPluginWorker {
     try { (w as any)?.terminate(); } catch {}
   }
 
-  /** Re-spawn tras timeout: mata el worker colgado y levanta uno fresco. */
+  /** Re-spawn after timeout: kill the hung worker and bring up a fresh one. */
   private async respawn(reason: string): Promise<string[]> {
     if (this.terminated) throw new Error(`Worker de ${this.manifest.id} terminado`);
-    // Si ya hay un arranque en curso (p.ej. otro timeout concurrente), unirse a él.
+    // If a startup is already in progress (e.g. another concurrent timeout), join it.
     if (this.starting) return this.starting;
     this.killWorker();
     this.respawns += 1;
@@ -175,13 +175,13 @@ export class ExternalPluginWorker {
       });
     } catch {}
     const actions = await this.start();
-    // El re-spawn con registro OK limpia el estado de error.
+    // A re-spawn with successful registration clears the error state.
     this.status = 'ok';
     this.lastError = null;
     return actions;
   }
 
-  // -- invocación ---------------------------------------------------------------
+  // -- invocation ---------------------------------------------------------------
 
   private actionMeta(actionId: string): { timeoutMs: number; cooldownMs: number } {
     const def = this.manifest.actions.find(a => a.id === actionId);
@@ -189,13 +189,13 @@ export class ExternalPluginWorker {
   }
 
   /**
-   * Invoca una acción en el Worker con timeout REAL. Si vence:
-   * terminate + re-spawn en background, y la acción falla con timeout.
+   * Invokes an action in the Worker with a REAL timeout. If it expires:
+   * terminate + re-spawn in the background, and the action fails with a timeout.
    */
   public async invoke(actionId: string, params: any, context: any, timeoutOverrideMs?: number): Promise<any> {
     if (this.terminated) throw new Error(`Plugin ${this.manifest.id} descargado`);
 
-    // Self-heal perezoso: si el worker murió, re-spawnear antes de invocar.
+    // Lazy self-heal: if the worker died, re-spawn before invoking.
     if (!this.worker) {
       try {
         await this.respawn('lazy-respawn');
@@ -214,7 +214,7 @@ export class ExternalPluginWorker {
       }
     }
 
-    // Política de shell sobre params (lista de denegados, documentada en permissions.ts).
+    // Shell policy over params (denylist, documented in permissions.ts).
     if (params?.command && typeof params.command === 'string') {
       checkShellPermission(this.manifest, params.command);
     }
@@ -230,7 +230,7 @@ export class ExternalPluginWorker {
       const timer = setTimeout(() => {
         this.pendingInvokes.delete(callId);
         const msg = `Timeout ${timeoutMs}ms en ${this.manifest.id}.${actionId}`;
-        // Timeout REAL: matar el worker colgado y re-spawnear en background.
+        // REAL timeout: kill the hung worker and re-spawn in the background.
         this.markError(msg);
         const old = this.worker;
         this.worker = null;
@@ -274,7 +274,7 @@ export class ExternalPluginWorker {
     }
   }
 
-  // -- mensajes del worker ------------------------------------------------------
+  // -- worker messages ------------------------------------------------------
 
   private handleMessage(msg: WorkerToParentMsg): void {
     switch (msg.kind) {
@@ -321,7 +321,7 @@ export class ExternalPluginWorker {
 
   private settleStartError(e: Error): void {
     if (!this.startSettled) {
-      // Error fuera de handshake (p.ej. register tardío): marcar y seguir.
+      // Error outside the handshake (e.g. late register): mark it and continue.
       this.markError(e.message);
       return;
     }
@@ -335,7 +335,7 @@ export class ExternalPluginWorker {
 
   private handleWorkerError(ev: any): void {
     const message = ev?.message ?? ev?.error?.message ?? String(ev ?? 'Worker error');
-    // Si estábamos en handshake, falla el start; si no, marca error y rechaza pendientes.
+    // If we were in the handshake, fail the start; otherwise, mark error and reject pending ones.
     if (this.startSettled) {
       this.settleStartError(new Error(message));
     } else {
@@ -360,7 +360,7 @@ export class ExternalPluginWorker {
     }
   }
 
-  /** Envía op-result pendientes al cerrar (evita promesas colgadas en el worker). */
+  /** Sends pending op-results on close (avoids hung promises in the worker). */
   public dispose(): void {
     this.terminate();
     this.pendingOps.clear();

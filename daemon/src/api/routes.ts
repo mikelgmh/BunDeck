@@ -1,12 +1,12 @@
 /**
- * Dispatcher de la API del daemon.
+ * API dispatcher of the daemon.
  *
- * La lógica vive en submódulos (profiles/pages/buttons/actions/plugins/
- * system/mcp/jobs/admin); aquí solo se encadenan EN EL MISMO ORDEN que el
- * if-chain original, así que URLs, códigos y payloads no cambian.
+ * The logic lives in submodules (profiles/pages/buttons/actions/plugins/
+ * system/mcp/jobs/admin); here they are only chained IN THE SAME ORDER as the
+ * original if-chain, so URLs, codes and payloads do not change.
  *
- * Para añadir una familia nueva: crea `api/<familia>.ts` con un `ApiHandler`
- * y añádelo a HANDLERS en la posición que le corresponda.
+ * To add a new family: create `api/<familia>.ts` with an `ApiHandler`
+ * and add it to HANDLERS in the position it belongs.
  */
 import { DatabaseService } from '../db';
 import { jsonResponse, errorResponse } from './http-helpers';
@@ -43,33 +43,33 @@ export type { APIServices } from './types';
 
 const HANDLERS: ApiHandler[] = [
   handleSystem, // /api/v1/test, /config, assets, logs, settings, windows, metrics, version, devices, network
-  handleFiles, // /api/v1/files/select (diálogo nativo, solo sesión local)
-  handleDevices, // ANTES que perfiles: /profiles/:id/assignments matchea su prefijo
+  handleFiles, // /api/v1/files/select (native dialog, local session only)
+  handleDevices, // BEFORE profiles: /profiles/:id/assignments matches its prefix
   handleInput, // /api/v1/input/* (keypads externos: keyboards/learn/status)
   handleProfiles,
   handlePages,
-  // press-logs ANTES que buttons: el prefijo `/api/v1/buttons/:id`
-  // (GET/DELETE) se tragaría `/buttons/:id/logs` y el DELETE borraría el
-  // botón en vez del historial.
+  // press-logs BEFORE buttons: the `/api/v1/buttons/:id` prefix
+  // (GET/DELETE) would swallow `/buttons/:id/logs` and DELETE would delete the
+  // button instead of the history.
   handlePressLogs,
-  handleButtons, // incluye /buttons/reorder (antes que /buttons/:id)
-  handleEncoders, // /api/v1/encoders* (diales por página, item 231)
+  handleButtons, // includes /buttons/reorder (before /buttons/:id)
+  handleEncoders, // /api/v1/encoders* (dials per page, item 231)
   handleActions,
   handleFlows, // /api/v1/buttons/press, /flows/*, /flow-scripts/*, /flow-automations/*, /flow-vars/*
-  handleVariables, // /api/v1/variables (servicio daemon de variables)
-  handleCatalog, // /api/v1/catalog (solo lectura, offline)
-  handlePlugins, // incluye /marketplace y /plugins/* (excluye /plugins/actions del prefijo)
+  handleVariables, // /api/v1/variables (daemon variables service)
+  handleCatalog, // /api/v1/catalog (read-only, offline)
+  handlePlugins, // includes /marketplace and /plugins/* (excludes /plugins/actions from the prefix)
   handleMcp,
   handleBackups, // /api/v1/backups/* (export/validate/restore + progreso WS)
-  handleGallery, // /api/v1/gallery/* (plantillas demo instalables en 1 clic)
+  handleGallery, // /api/v1/gallery/* (demo templates installable in 1 click)
   handleStreamDeck, // /api/v1/streamdeck/* (detect/validate/import + progreso WS)
-  handleVirtualDeck, // /api/v1/devices/virtual-deck/* (simulador dev, item 234: flag + solo-anfitrión)
-  handleSessions, // /api/v1/sessions/* + /api/v1/navigate (vistas por dispositivo)
-  handleShortcuts, // /api/v1/shortcuts/* (atajos globales: trigger + lista)
-  handleHotkeyCapture, // /api/v1/hotkey-capture/* (grabación global vía launcher)
-  handleWebhooks, // /api/v1/webhooks/* (CRUD local + disparo por token, SOLO LAN: relay→403)
+  handleVirtualDeck, // /api/v1/devices/virtual-deck/* (dev simulator, item 234: flag + host-only)
+  handleSessions, // /api/v1/sessions/* + /api/v1/navigate (views per device)
+  handleShortcuts, // /api/v1/shortcuts/* (global shortcuts: trigger + list)
+  handleHotkeyCapture, // /api/v1/hotkey-capture/* (global capture via launcher)
+  handleWebhooks, // /api/v1/webhooks/* (local CRUD + token trigger, LAN ONLY: relay→403)
   handleJobs,
-  handleUpdates, // /api/v1/update/status|check|download|apply (estado para el front)
+  handleUpdates, // /api/v1/update/status|check|download|apply (status for the front-end)
   handleAdmin, // /admin/shutdown + /admin/reset + /update (501)
   handleRemote, // /api/v1/remote/* (E2E relay client)
 ];

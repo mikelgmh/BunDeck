@@ -1,22 +1,22 @@
 /**
- * Crypto E2E del relay (NaCl `box`: X25519 + XSalsa20-Poly1305 vía `tweetnacl`).
+ * Relay E2E crypto (NaCl `box`: X25519 + XSalsa20-Poly1305 via `tweetnacl`).
  *
- * Por qué `tweetnacl` y no `@noble/curves`:
- * - API estable y auditada, sin dependencias, síncrona y sin builders
- *   nativos (funciona igual en `bun build --compile`, Electrobun y tests).
- * - `@noble/*` es más moderna y modular, pero su API ha tenido churn
- *   (v1 vs v2) y el ECIES habría que montarlo a mano; `nacl.box` ya es
- *   el E2E completo (autenticado + cifrado) en una llamada.
+ * Why `tweetnacl` and not `@noble/curves`:
+ * - Stable, audited API, no dependencies, synchronous and with no native
+ *   builders (works the same in `bun build --compile`, Electrobun and tests).
+ * - `@noble/*` is more modern and modular, but its API has had churn
+ *   (v1 vs v2) and ECIES would have to be assembled by hand; `nacl.box` already is
+ *   the complete E2E (authenticated + encrypted) in one call.
  *
- * SEGURIDAD — lee esto antes de tocar este fichero:
- * - TLS != E2E: el relay ve los metadatos (quién habla con quién, cuándo,
- *   tamaño) pero NUNCA el contenido: el plaintext solo existe en los dos
- *   extremos. El relay no tiene ninguna clave privada.
- * - La clave privada (`remote.device.priv`) NUNCA sale del equipo: no se
- *   envía al relay, no se expone por REST ni por WS, no se mete en logs.
- * - Replay-protection triple: (1) nonce de 24B visto → rechazar,
- *   (2) `exp` de 5 min sobre `ts`, (3) contador monotónico `seq` por peer
- *   (en memoria + persistido en settings para sobrevivir reinicios).
+ * SECURITY — read this before touching this file:
+ * - TLS != E2E: the relay sees the metadata (who talks to whom, when,
+ *   size) but NEVER the content: the plaintext only exists at the two
+ *   endpoints. The relay holds no private key at all.
+ * - The private key (`remote.device.priv`) NEVER leaves the machine: it is not
+ *   sent to the relay, not exposed over REST or WS, not put in logs.
+ * - Triple replay protection: (1) seen 24B nonce → reject,
+ *   (2) `exp` 5 min over `ts`, (3) monotonic `seq` counter per peer
+ *   (in memory + persisted in settings to survive restarts).
  */
 import nacl from 'tweetnacl';
 
@@ -24,18 +24,18 @@ const NONCE_BYTES = 24;
 const ENVELOPE_TTL_MS = 5 * 60 * 1000;
 
 export interface E2EEnvelope {
-  /** deviceId emisor (para seq/replay por peer). */
+  /** Sending deviceId (for seq/replay per peer). */
   from: string;
-  /** deviceId destino. */
+  /** destination deviceId. */
   to: string;
-  /** b64: clave pública efímera... no — usamos claves estáticas de identidad. */
+  /** b64: ephemeral public key... no — we use static identity keys. */
   nonce: string; // b64 24B
   ciphertext: string; // b64
-  /** ms epoch del cifrado. */
+  /** ms epoch of encryption. */
   ts: number;
-  /** Contador monotónico del emisor (anti-replay + anti-reorden). */
+  /** Sender's monotonic counter (anti-replay + anti-reordering). */
   seq: number;
-  /** Versión del formato. */
+  /** Format version. */
   v: 1;
 }
 
@@ -57,7 +57,7 @@ export function generateKeyPair(): { publicKeyB64: string; secretKeyB64: string 
 
 export function fingerprint(pubKeyB64: string): string {
   const raw = Buffer.from(pubKeyB64, 'base64');
-  // SHA-256 hex recortado en grupos legibles: `ab12:34cd:…` (8 grupos).
+  // SHA-256 hex trimmed into readable groups: `ab12:34cd:…` (8 groups).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { createHash } = require('node:crypto');
   const hex = createHash('sha256').update(raw).digest('hex').slice(0, 32);
@@ -71,7 +71,7 @@ function u8ToB64(u8: Uint8Array): string {
   return Buffer.from(u8).toString('base64');
 }
 
-// --- replay store (inyectable para tests; por defecto en memoria) ---
+// --- replay store (injectable for tests; in-memory by default) ---
 
 export interface ReplayStore {
   getSeq(peerId: string): number;
@@ -89,18 +89,18 @@ let store: ReplayStore = {
   addNonce: (n) => { memNonces.add(n); },
 };
 
-/** El daemon inyecta aquí la persistencia en settings (`remote.seq.<peer>`). */
+/** The daemon injects persistence in settings here (`remote.seq.<peer>`). */
 export function configureReplayStore(s: ReplayStore): void {
   store = s;
 }
 
-/** Solo tests: limpia nonces/seq en memoria. */
+/** Tests only: clears in-memory nonces/seq. */
 export function resetReplay(): void {
   memSeq.clear();
   memNonces.clear();
 }
 
-// --- seq local (emisor) ---
+// --- local seq (sender) ---
 
 let localSeq = -1;
 export function resetLocalSeq(): void {
@@ -148,13 +148,13 @@ export function decryptFrom(
   if (!env || env.v !== 1 || !env.nonce || !env.ciphertext || !env.from) {
     throw new Error('E2E envelope malformado');
   }
-  // 1) expiración (5 min de deriva permitida)
+  // 1) expiration (5 min of allowed drift)
   if (!Number.isFinite(env.ts) || Math.abs(now - env.ts) > ENVELOPE_TTL_MS) {
     throw new Error('E2E envelope expirado (exp 5min)');
   }
-  // 2) nonce visto → replay
+  // 2) seen nonce → replay
   if (store.hasNonce(env.nonce)) throw new Error('E2E replay: nonce ya visto');
-  // 3) contador monotónico por peer
+  // 3) per-peer monotonic counter
   const last = store.getSeq(env.from);
   if (!Number.isFinite(env.seq) || env.seq <= last) {
     throw new Error(`E2E replay: seq ${env.seq} <= último ${last} de ${env.from}`);
@@ -167,7 +167,7 @@ export function decryptFrom(
   } catch {
     throw new Error('E2E plaintext no es JSON');
   }
-  // Marca como consumido SOLO si todo abrió bien.
+  // Mark as consumed ONLY if everything opened successfully.
   store.addNonce(env.nonce);
   store.setSeq(env.from, env.seq);
   return cmd;

@@ -1,15 +1,15 @@
 /**
- * device-display.ts — Brillo por dispositivo + dim + idle para Stream Deck HW.
+ * device-display.ts — Per-device brightness + dim + idle for Stream Deck HW.
  *
- * Persistencia: settings del daemon con clave por dispositivo
+ * Persistence: daemon settings with a per-device key
  * (`devices.<id>.brightness`, `.dimAfterSec`, `.idleMinutes`, `.idleAction`),
- * mismo patrón que `input.longpress_ms`. El `<id>` va URI-codificado para
- * que paths HID (`\\?\hid#...`, `/dev/hidraw0`) no rompan la clave.
+ * same pattern as `input.longpress_ms`. The `<id>` is URI-encoded so
+ * that HID paths (`\\?\hid#...`, `/dev/hidraw0`) don't break the key.
  *
- * Todo lo temporalmente sensible es puro e inyectable (nowMs) para poder
- * probarlo con bun:test sin HID ni timers reales. El driver (`streamdeck-driver.ts`)
- * solo aporta el bucle (setInterval) y el pintado (setBrightness nativo de
- * `@elgato-stream-deck/node`, clearPanel/repintado como fallback).
+ * Everything time-sensitive is pure and injectable (nowMs) so it can be
+ * tested with bun:test without HID or real timers. The driver (`streamdeck-driver.ts`)
+ * only provides the loop (setInterval) and the painting (native setBrightness from
+ * `@elgato-stream-deck/node`, clearPanel/repaint as fallback).
  */
 
 export type IdleAction = 'off' | 'dim' | 'clock';
@@ -17,13 +17,13 @@ export type IdleAction = 'off' | 'dim' | 'clock';
 export const IDLE_ACTIONS: IdleAction[] = ['off', 'dim', 'clock'];
 
 export interface DeviceDisplaySettings {
-  /** 0-100. Nivel base cuando está activo. */
+  /** 0-100. Base level when active. */
   brightness: number;
-  /** Segundos sin pulsar antes de atenuar. 0 = nunca. */
+  /** Seconds without a press before dimming. 0 = never. */
   dimAfterSec: number;
-  /** Minutos sin pulsar antes de la acción de reposo. 0 = nunca. */
+  /** Minutes without a press before the idle action. 0 = never. */
   idleMinutes: number;
-  /** Qué hacer en reposo: apagar, atenuar o mostrar reloj. */
+  /** What to do at idle: turn off, dim, or show a clock. */
   idleAction: IdleAction;
 }
 
@@ -37,12 +37,12 @@ export const DEFAULT_DISPLAY_SETTINGS: DeviceDisplaySettings = {
 export const DISPLAY_SETTING_FIELDS = ['brightness', 'dimAfterSec', 'idleMinutes', 'idleAction'] as const;
 export type DisplaySettingField = (typeof DISPLAY_SETTING_FIELDS)[number];
 
-/** Codifica el id/path del dispositivo para usarlo dentro de una clave de setting. */
+/** Encodes the device id/path for use inside a setting key. */
 export function encodeDeviceKey(deviceId: string): string {
   return encodeURIComponent(String(deviceId ?? ''));
 }
 
-/** Clave de setting para un campo de pantalla de un dispositivo concreto. */
+/** Setting key for a screen field of a specific device. */
 export function displaySettingKey(deviceId: string, field: DisplaySettingField): string {
   return `devices.${encodeDeviceKey(deviceId)}.${field}`;
 }
@@ -53,24 +53,24 @@ const clampInt = (v: unknown, min: number, max: number, fb: number): number => {
   return Math.min(max, Math.max(min, Math.round(n)));
 };
 
-/** Brillo 0-100 (100 = valor de fábrica / sin atenuar). */
+/** Brightness 0-100 (100 = factory value / undimmed). */
 export function normalizeBrightness(v: unknown): number {
   return clampInt(v, 0, 100, DEFAULT_DISPLAY_SETTINGS.brightness);
 }
 
-/** Nivel atenuado para `dim`: 25 % del base, con suelo en 5 para no apagar del todo. */
+/** Dimmed level for `dim`: 25 % of the base, floored at 5 so it never turns fully off. */
 export function dimLevelFor(brightness: number): number {
   const b = normalizeBrightness(brightness);
   return Math.max(5, Math.round(b * 0.25));
 }
 
 export function normalizeDimAfterSec(v: unknown): number {
-  // 0 = nunca; tope 24 h.
+  // 0 = never; 24 h cap.
   return clampInt(v, 0, 86400, DEFAULT_DISPLAY_SETTINGS.dimAfterSec);
 }
 
 export function normalizeIdleMinutes(v: unknown): number {
-  // 0 = nunca; tope 24 h.
+  // 0 = never; 24 h cap.
   return clampInt(v, 0, 1440, DEFAULT_DISPLAY_SETTINGS.idleMinutes);
 }
 
@@ -80,9 +80,9 @@ export function normalizeIdleAction(v: unknown): IdleAction {
 }
 
 /**
- * Lee los ajustes de un dispositivo desde un lector `getSetting`
- * (DatabaseService.getSetting en producción, un Map en tests).
- * Cada dispositivo tiene los suyos: dos paths distintos nunca se pisan.
+ * Reads a device's settings from a `getSetting` reader
+ * (DatabaseService.getSetting in production, a Map in tests).
+ * Each device has its own: two different paths never overwrite each other.
  */
 export function parseDisplaySettings(
   get: (key: string) => string | null | undefined,
@@ -105,9 +105,9 @@ export function parseDisplaySettings(
 }
 
 /**
- * ¿Tiene el dispositivo alguna clave de pantalla guardada (`devices.<id>.*`)?
- * Distingue "virgen" (nunca configurado → dim/idle desactivados) de
- * "configurado" (aunque sea parcial: se respeta lo guardado + defaults).
+ * Does the device have any saved screen key (`devices.<id>.*`)?
+ * Distinguishes "virgin" (never configured → dim/idle disabled) from
+ * "configured" (even if only partial: saved values + defaults are kept).
  */
 export function hasDisplaySettings(
   get: (key: string) => string | null | undefined,
@@ -125,10 +125,10 @@ export function hasDisplaySettings(
 }
 
 /**
- * Ruta efectiva de ajustes: sin ninguna clave guardada → brillo 100 con
- * dim/idle desactivados (0/0); con ≥1 clave → `parseDisplaySettings` actual.
- * El POST persiste explícito, así que una vez guardado algo el dispositivo
- * deja de considerarse virgen.
+ * Effective settings path: with no saved key → brightness 100 with
+ * dim/idle disabled (0/0); with ≥1 key → current `parseDisplaySettings`.
+ * The POST persists explicitly, so once anything is saved the device
+ * is no longer considered virgin.
  */
 export function resolveEffectiveDisplaySettings(
   get: (key: string) => string | null | undefined,
@@ -139,7 +139,7 @@ export function resolveEffectiveDisplaySettings(
   return parseDisplaySettings(get, deviceId);
 }
 
-/** Valida un patch parcial (del POST del API). Lanza Error con mensaje claro si inválido. */
+/** Validates a partial patch (from the API POST). Throws an Error with a clear message if invalid. */
 export function validateDisplayPatch(patch: Record<string, unknown>): Partial<DeviceDisplaySettings> {
   const out: Partial<DeviceDisplaySettings> = {};
   if (patch.brightness !== undefined) {
@@ -166,8 +166,8 @@ export function validateDisplayPatch(patch: Record<string, unknown>): Partial<De
 export type IdlePhase = 'active' | 'dimmed' | 'idle';
 
 /**
- * Fase pura según el tiempo desde la última actividad. `dim` precede a `idle`
- * cuando ambos están configurados (dimAfterSec < idleMinutes*60).
+ * Pure phase based on time since last activity. `dim` takes precedence over `idle`
+ * when both are configured (dimAfterSec < idleMinutes*60).
  */
 export function resolvePhase(
   settings: DeviceDisplaySettings,
@@ -185,8 +185,8 @@ export function resolvePhase(
 }
 
 /**
- * Seguidor de inactividad con callbacks inyectables (sin timers propios:
- * el driver lo sondea con su bucle y los tests avanzan el reloj a mano).
+ * Inactivity follower with injectable callbacks (no timers of its own:
+ * the driver polls it with its loop and tests advance the clock manually).
  */
 export class DeviceIdleTracker {
   private settings: DeviceDisplaySettings;
@@ -211,8 +211,8 @@ export class DeviceIdleTracker {
   }
 
   /**
-   * Avanza el estado al instante `nowMs`. Devuelve la fase nueva solo si
-   * cambió (para que el llamador repinte/aplique una sola vez).
+   * Advances the state to the `nowMs` instant. Returns the new phase only if
+   * it changed (so the caller repaints/applies just once).
    */
   poll(nowMs: number): IdlePhase | null {
     const next = resolvePhase(this.settings, this.lastActivityMs, nowMs);

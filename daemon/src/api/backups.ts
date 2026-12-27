@@ -1,10 +1,10 @@
 /**
- * Rutas `/api/v1/backups/*` — backups completos y restore selectivo.
+ * Routes `/api/v1/backups/*` — full backups and selective restore.
  *
- * - `GET /api/v1/backups/export[?sections=a,b]` → backup JSON versionado.
+ * - `GET /api/v1/backups/export[?sections=a,b]` → versioned JSON backup.
  * - `POST /api/v1/backups/validate` { backup } → { valid, errors, warnings, info }.
- * - `POST /api/v1/backups/restore` { backup, sections?, mode? } → valida
- *   (400 si inválido) e importa; progreso por WS (`backup.progress`, topic
+ * - `POST /api/v1/backups/restore` { backup, sections?, mode? } → validates
+ *   (400 if invalid) and imports; progress over WS (`backup.progress`, topic
  *   `backups`): started → progress* → done/error.
  */
 import { buildBackup, buildProfileBackup, validateBackup, restoreBackup, BACKUP_SECTIONS } from '../backup';
@@ -24,7 +24,7 @@ function parseSections(raw: string | null): string[] | undefined {
 }
 
 export const handleBackups: ApiHandler = async (_req, { url, method, path, db, services }) => {
-  // ---- Historial de instantáneas versionadas ----
+  // ---- Versioned snapshot history ----
   if (path === '/api/v1/backups' && method === 'GET') {
     return jsonResponse({ snapshots: listSnapshots() });
   }
@@ -143,7 +143,7 @@ export const handleBackups: ApiHandler = async (_req, { url, method, path, db, s
         : undefined;
       const mode = body?.mode === 'clean' ? 'clean' : 'merge';
 
-      // Validación pre-restore (sin tocar la BD).
+      // Pre-restore validation (without touching the DB).
       const pre = validateBackup(backup);
       if (!pre.valid) {
         emit(services.wsManager, 'backup.progress', { stage: 'error', done: 0, total: 1, message: pre.errors.join('; '), ts: Date.now() });
@@ -156,7 +156,7 @@ export const handleBackups: ApiHandler = async (_req, { url, method, path, db, s
           mode,
           onProgress: (stage, done, total, message) => {
             emit(services.wsManager, 'backup.progress', { stage, done, total, message, mode, ts: Date.now() });
-            // Espejo en 'system' para clientes suscritos solo a logs/sistema.
+            // Mirror into 'system' for clients subscribed only to logs/system.
             try { services.wsManager?.broadcast('backup.progress', { stage, done, total, message, mode, ts: Date.now() }, 'system'); } catch { /* noop */ }
           },
         });

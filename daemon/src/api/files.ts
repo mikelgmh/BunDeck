@@ -1,10 +1,10 @@
 /**
- * Rutas `/api/v1/files/*` — diálogo nativo de selección de archivo.
+ * Routes `/api/v1/files/*` — native file-selection dialog.
  *
- * El diálogo (WinForms `OpenFileDialog`) debe abrirse en el proceso Bun del
- * PC anfitrión: solo tiene sentido en sesión local. Por el túnel/relay
- * (móvil fuera de casa) no hay ventana que mostrar: 501 honesto para que la
- * UI degrade a "ruta manual". En unix también 501 (sin diálogo nativo).
+ * The dialog (WinForms `OpenFileDialog`) must open in the Bun process of the
+ * host PC: it only makes sense in a local session. Over the tunnel/relay
+ * (mobile away from home) there is no window to show: an honest 501 so the
+ * UI degrades to a "manual path". On unix also 501 (no native dialog).
  */
 import { jsonResponse } from './http-helpers';
 import { getLanContext } from '../http/lan-guard';
@@ -63,7 +63,7 @@ async function openNativeDialog(): Promise<{ ok: true; path: string; filename: s
 export const handleFiles: ApiHandler = async (req, { method, path }) => {
   if (path === '/api/v1/files/select') {
     if (method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405);
-    // Solo sesión local: por el túnel no hay ventana que abrir.
+    // Local session only: over the tunnel there is no window to open.
     const via = getLanContext(req)?.via;
     if (via === 'tunnel') {
       return jsonResponse(

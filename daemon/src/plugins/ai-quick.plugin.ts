@@ -338,6 +338,6 @@ export class AiQuickPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

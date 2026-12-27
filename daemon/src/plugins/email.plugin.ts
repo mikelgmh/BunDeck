@@ -1,8 +1,8 @@
 /**
  * Native Email Plugin
- * Bandeja sin dependencias nativas: Gmail API / Outlook Graph con token,
- * más abrir/redactar vía cliente del sistema (mailto:). Sin IMAP nativo:
- * los proveedores modernos exigen OAuth y los tokens se guardan en ajustes.
+ * Inbox with no native dependencies: Gmail API / Outlook Graph with a token,
+ * plus opening/composing via the system client (mailto:). No native IMAP:
+ * modern providers require OAuth and tokens are stored in settings.
  */
 
 import { openUrl } from './sysrun'
@@ -20,14 +20,14 @@ export interface ActionHandler {
 
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Proveedores soportados para no leídos. Función pura (testeable). */
+/** Supported providers for unread mail. Pure function (testable). */
 export function emailProviderOf(provider: string): 'gmail' | 'outlook' {
     const p = String(provider ?? '').toLowerCase()
     if (p === 'outlook' || p === 'microsoft' || p === 'graph' || p === 'hotmail' || p === 'live') return 'outlook'
     return 'gmail'
 }
 
-/** Construye el mailto: de redactar. Función pura (testeable). */
+/** Builds the compose mailto:. Pure function (testable). */
 export function buildMailto(to: string, subject: string, body: string): string {
     const qs = new URLSearchParams()
     if (subject) qs.set('subject', subject)
@@ -43,7 +43,7 @@ export class EmailPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (apertura real de URL). */
+    /** Injection point for tests (real URL opening). */
     protected async open(target: string): Promise<void> {
         return openUrl(target)
     }
@@ -272,6 +272,6 @@ export class EmailPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

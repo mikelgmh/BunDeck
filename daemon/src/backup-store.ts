@@ -1,15 +1,15 @@
 /**
- * Instantáneas versionadas de backups en `<data>/backups/*.json`.
+ * Versioned backup snapshots in `<data>/backups/*.json`.
  *
- * - `saveSnapshot(db, name?)`: construye el backup completo
- *   (`buildBackup`) y lo guarda con nombre único
- *   (`instantanea-YYYYMMDD-HHMMSS[-n].json`). Nunca sobrescribe.
- * - `listSnapshots()`: metadatos (id, nombre, fecha, secciones, conteos)
- *   sin cargar los cuerpos enteros en memoria más de lo necesario.
- * - `loadSnapshot(id)` / `deleteSnapshot(id)`: lectura y borrado por id
- *   (basename validado: sin rutas ni escapes).
- * - `diffBackup(db, backup)`: compara la instantánea con el estado actual:
- *   conteos por sección + páginas (added/removed/same/modified por id).
+ * - `saveSnapshot(db, name?)`: builds the full backup
+ *   (`buildBackup`) and saves it with a unique name
+ *   (`instantanea-YYYYMMDD-HHMMSS[-n].json`). Never overwrites.
+ * - `listSnapshots()`: metadata (id, name, date, sections, counts)
+ *   without loading whole bodies into memory more than necessary.
+ * - `loadSnapshot(id)` / `deleteSnapshot(id)`: read and delete by id
+ *   (validated basename: no paths or escapes).
+ * - `diffBackup(db, backup)`: compares the snapshot with the current state:
+ *   counts per section + pages (added/removed/same/modified by id).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,7 +81,7 @@ function metaFromObject(id: string, obj: any, bytes: number): SnapshotMeta {
   };
 }
 
-/** Guarda una instantánea completa nueva. Nunca sobrescribe una existente. */
+/** Saves a new full snapshot. Never overwrites an existing one. */
 export function saveSnapshot(db: DatabaseService, name?: string, dir?: string): SnapshotMeta {
   const outDir = dir ?? getBackupsDir();
   fs.mkdirSync(outDir, { recursive: true });
@@ -107,7 +107,7 @@ export function saveSnapshot(db: DatabaseService, name?: string, dir?: string): 
   return metaFromObject(id, backup, Buffer.byteLength(body));
 }
 
-/** Lista instantáneas (más recientes primero). Ficheros corruptos se omiten. */
+/** Lists snapshots (most recent first). Corrupted files are skipped. */
 export function listSnapshots(dir?: string): SnapshotMeta[] {
   const outDir = dir ?? getBackupsDir();
   let files: string[] = [];
@@ -125,13 +125,13 @@ export function listSnapshots(dir?: string): SnapshotMeta[] {
       const obj = JSON.parse(fs.readFileSync(full, 'utf8'));
       if (obj?.format !== 'bundeck-backup' || typeof obj?.data !== 'object') continue;
       out.push(metaFromObject(f, obj, st.size));
-    } catch { /* corrupto: se omite */ }
+    } catch { /* corrupted: skipped */ }
   }
   out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0) || (a.id < b.id ? -1 : 1));
   return out;
 }
 
-/** Lee una instantánea (lanza si el id es inválido o no existe). */
+/** Reads a snapshot (throws if the id is invalid or does not exist). */
 export function loadSnapshot(id: string, dir?: string): BackupObject {
   const outDir = dir ?? getBackupsDir();
   const full = fileFor(outDir, id);
@@ -147,7 +147,7 @@ export function loadSnapshot(id: string, dir?: string): BackupObject {
   return obj as BackupObject;
 }
 
-/** Borra una instantánea. Devuelve false si no existía. */
+/** Deletes a snapshot. Returns false if it did not exist. */
 export function deleteSnapshot(id: string, dir?: string): boolean {
   const outDir = dir ?? getBackupsDir();
   const full = fileFor(outDir, id);
@@ -210,7 +210,7 @@ function currentCounts(db: DatabaseService): Record<string, number> {
   };
 }
 
-/** Compara una instantánea con el estado actual (solo lectura). */
+/** Compares a snapshot with the current state (read-only). */
 export function diffBackup(db: DatabaseService, snapshotId: string, obj: BackupObject): BackupDiff {
   const cur = currentCounts(db);
   const snapCounts = countsOf((obj as any)?.data ?? {});

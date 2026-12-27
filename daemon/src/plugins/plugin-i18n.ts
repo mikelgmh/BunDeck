@@ -1,22 +1,22 @@
 /**
- * i18n para acciones y campos de plugins (daemon).
+ * i18n for plugin actions and fields (daemon).
  *
- * Cada acción puede declarar:
+ * Each action can declare:
  *   i18n: { es: { name, description }, en: { name, description } }
  *
- * Cada propiedad de schema puede declarar:
+ * Each schema property can declare:
  *   i18n: { es: { title, description, placeholder, options: { value: label } },
  *           en: { title, description, placeholder, options: { value: label } } }
- * Cada opción: { value, label, i18n: { es: { label }, en: { label } } }
- * Cada variable: { name, label, i18n: { es: { label }, en: { label } } }
- * Cada state: { value, label, i18n: { es: { label }, en: { label } } }
- * Cada manifiesto: i18n: { es: { name, description, instructions },
+ * Each option: { value, label, i18n: { es: { label }, en: { label } } }
+ * Each variable: { name, label, i18n: { es: { label }, en: { label } } }
+ * Each state: { value, label, i18n: { es: { label }, en: { label } } }
+ * Each manifest: i18n: { es: { name, description, instructions },
  *                          en: { name, description, instructions } }
  *
- * `ensure*` garantiza los dicts en tiempo de carga: si falta (plugins
- * externos/Elgato/antiguos), se deriva de los valores actuales.
- * La web elige según locale con fallback en → valor actual
- * (ver web/src/composables/usePluginLocale.ts).
+ * `ensure*` guarantees the dicts at load time: if missing (external/
+ * Elgato/old plugins), they are derived from the current values.
+ * The web picks by locale with fallback en → current value
+ * (see web/src/composables/usePluginLocale.ts).
  */
 
 export const SUPPORTED_PLUGIN_LOCALES = ['en', 'es'] as const;
@@ -47,7 +47,7 @@ function langSubDict(entry: { i18n?: unknown }, lang: string): Record<string, un
   return hit as Record<string, unknown>;
 }
 
-/** Resuelve un campo genérico: locale → en → valor actual. */
+/** Resolves a generic field: locale → en → current value. */
 export function localizeTextValue(
   entry: LocalizableEntry | null | undefined,
   field: string,
@@ -65,7 +65,7 @@ export function localizeTextValue(
   return asText(plain) ?? fallback;
 }
 
-/** Resuelve un campo localizable: locale → en → valor actual. */
+/** Resolves a localizable field: locale → en → current value. */
 export function localizeActionField(
   action: LocalizableEntry | null | undefined,
   field: 'name' | 'description',
@@ -91,7 +91,7 @@ export function localizeActionDescription(
   return localizeActionField(action, 'description', locale, fallback);
 }
 
-/** Label del dict propio de la opción (sin fallback a plano). */
+/** Label from the option's own dict (no fallback to the plain one). */
 export function localizeOwnOptionLabel(
   option: { label?: unknown; value?: unknown; i18n?: unknown } | null | undefined,
   locale: string
@@ -108,7 +108,7 @@ export function localizeOwnOptionLabel(
   return undefined;
 }
 
-/** Localiza el label de una opción { value, label, i18n? }. */
+/** Localizes the label of an option { value, label, i18n? }. */
 export function localizeOptionLabel(
   option: { value?: unknown; label?: unknown; i18n?: unknown } | null | undefined,
   locale: string,
@@ -118,7 +118,7 @@ export function localizeOptionLabel(
   return localizeOwnOptionLabel(option, locale) ?? asText(option.label) ?? asText(option.value) ?? fallback;
 }
 
-/** Localiza una lista de opciones sin mutarla. */
+/** Localizes a list of options without mutating it. */
 export function localizeOptions<T extends { value?: unknown; label?: unknown; i18n?: unknown }>(
   options: T[] | null | undefined,
   locale: string
@@ -127,7 +127,7 @@ export function localizeOptions<T extends { value?: unknown; label?: unknown; i1
   return options.map((o) => ({ ...o, label: localizeOptionLabel(o, locale, String((o as any)?.label ?? (o as any)?.value ?? '')) }));
 }
 
-/** Resuelve el label localizado de una opción dentro del dict de su propiedad. */
+/** Resolves an option's localized label from within its property's dict. */
 function optionLabelFromPropDict(
   prop: { i18n?: unknown },
   value: unknown,
@@ -157,8 +157,8 @@ export interface LocalizedSchemaProperty {
 }
 
 /**
- * Localiza una propiedad de schema (title → description → placeholder →
- * options labels). Fallback por campo: locale → en → valor plano.
+ * Localizes a schema property (title → description → placeholder →
+ * options labels). Per-field fallback: locale → en → plain value.
  */
 export function localizeSchemaProperty(
   prop: Record<string, any> | null | undefined,
@@ -175,9 +175,9 @@ export function localizeSchemaProperty(
     ? prop.ui.options
     : [];
   const options = rawOptions.map((o) => {
-    // Prioridad: dict propio de la opción → dict options de la prop →
-    // etiqueta plana → value. (El plano NO puede ir antes del dict de la
-    // prop: ocultaría la traducción del idioma efectivo.)
+    // Priority: the option's own dict → the prop's options dict →
+    // plain label → value. (The plain one must NOT come before the prop's
+    // dict: it would hide the translation of the effective language.)
     const own = localizeOwnOptionLabel(o, locale);
     if (own) return { value: o.value, label: own };
     const fromProp = optionLabelFromPropDict(prop, o.value, locale);
@@ -187,7 +187,7 @@ export function localizeSchemaProperty(
   return { title, description, placeholder, options };
 }
 
-/** Localiza el label de un state/variable ({ label, i18n? }). */
+/** Localizes the label of a state/variable ({ label, i18n? }). */
 export function localizeLabeledItem(
   item: { label?: unknown; name?: unknown; value?: unknown; i18n?: unknown } | null | undefined,
   locale: string,
@@ -199,7 +199,7 @@ export function localizeLabeledItem(
   return asText(item.label) ?? fallback;
 }
 
-/** Localiza un manifiesto completo (copia profunda localizada). */
+/** Localizes a full manifest (localized deep copy). */
 export function localizeManifest<T>(manifest: T, locale: string): T {
   const m = manifest as unknown as Record<string, any>;
   if (!m || typeof m !== 'object') return manifest;
@@ -218,7 +218,7 @@ export function localizeManifest<T>(manifest: T, locale: string): T {
   return out as T;
 }
 
-/** Localiza un schema de ajustes/propiedades (copia localizada). */
+/** Localizes a settings/properties schema (localized copy). */
 export function localizeSettingsSchema<T>(schema: T, locale: string): T {
   return localizeSchema(schema, locale) as T;
 }
@@ -237,9 +237,9 @@ function localizeSchema(schema: any, locale: string): any {
 }
 
 /**
- * Localiza un bundle de ajustes de plugin (copia): schema + instructions.
- * Fallback por campo: locale → en → valor plano. Sin locale válido se
- * devuelve el bundle intacto (compatibilidad).
+ * Localizes a plugin settings bundle (copy): schema + instructions.
+ * Per-field fallback: locale → en → plain value. With no valid locale, the
+ * bundle is returned intact (compatibility).
  */
 export function localizeSettingsBundle<T extends { schema?: any; instructions?: any }>(
   bundle: T,
@@ -256,15 +256,15 @@ export function localizeSettingsBundle<T extends { schema?: any; instructions?: 
       locale,
       (bundle as any).instructions
     );
-    // El bundle plano no trae dict i18n de manifiesto: si el schema trae
-    // dict, las instrucciones ya vendrían localizadas por el llamante.
-    // Aquí solo se garantiza el fallback (sin dict → valor plano).
+    // The plain bundle has no manifest i18n dict: if the schema has a
+    // dict, the caller would already have localized the instructions.
+    // Here only the fallback is guaranteed (no dict → plain value).
   }
   return out as T;
 }
 
-/** Localiza una acción completa (copia): nombre, descripción, schema,
- *  states y variables. Fallback por campo: locale → en → valor plano. */
+/** Localizes a full action (copy): name, description, schema,
+ *  states and variables. Per-field fallback: locale → en → plain value. */
 export function localizePluginAction<T>(action: T, locale: string): T {
   return localizeAction(action, locale) as T;
 }
@@ -284,7 +284,7 @@ function localizeAction(action: any, locale: string): any {
   return out;
 }
 
-/** Normaliza el dict i18n de una opción. */
+/** Normalizes an option's i18n dict. */
 function ensureOptionI18n<T>(option: T): T {
   if (!option || typeof option !== 'object') return option;
   const o = option as unknown as { value?: unknown; label?: unknown; i18n?: unknown };
@@ -308,8 +308,8 @@ function optionsI18nRecord(options: Array<{ value?: unknown; label?: unknown; i1
 }
 
 /**
- * Normaliza el dict i18n de una propiedad de schema (no muta la original).
- * Cubre title/description/placeholder + labels de options.
+ * Normalizes a schema property's i18n dict (does not mutate the original).
+ * Covers title/description/placeholder + options labels.
  */
 export function ensureSchemaPropertyI18n<T>(prop: T): T {
   if (!prop || typeof prop !== 'object') return prop;
@@ -353,9 +353,9 @@ function ensureLabeledI18n<T>(item: T, fallbackKey: 'label'): T {
 }
 
 /**
- * Devuelve la acción con `i18n` garantizado (no muta la original).
- * Sin dict explícito: es/en = valores actuales (EN temporal = ES).
- * Además normaliza sub-dicts de schema, options, variables y states.
+ * Returns the action with `i18n` guaranteed (does not mutate the original).
+ * With no explicit dict: es/en = current values (temporary EN = ES).
+ * Also normalizes sub-dicts of schema, options, variables and states.
  */
 export function ensureActionI18n<T>(action: T): T {
   if (!action || typeof action !== 'object') return action;
@@ -379,7 +379,7 @@ export function ensureActionI18n<T>(action: T): T {
   return out as T;
 }
 
-/** Normaliza settingsSchema (propiedades con i18n garantizado). */
+/** Normalizes settingsSchema (properties with guaranteed i18n). */
 export function ensureSettingsSchemaI18n<T>(schema: T): T {
   if (!schema || typeof schema !== 'object') return schema;
   const s = schema as unknown as { properties?: Record<string, any> };
@@ -389,7 +389,7 @@ export function ensureSettingsSchemaI18n<T>(schema: T): T {
   return { ...(schema as object), properties: next } as T;
 }
 
-/** Normaliza manifiesto + acciones + settingsSchema (no muta el original). */
+/** Normalizes manifest + actions + settingsSchema (does not mutate the original). */
 export function withManifestI18n<T>(manifest: T): T {
   const m = manifest as unknown as Record<string, any> & { i18n?: unknown };
   if (!m || typeof m !== 'object') return manifest;
@@ -416,5 +416,5 @@ export function withManifestI18n<T>(manifest: T): T {
   return out as T;
 }
 
-/** Alias inglés para compatibilidad. */
+/** English alias for compatibility. */
 export const ensureManifestI18n = withManifestI18n;

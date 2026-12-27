@@ -1,28 +1,28 @@
 /**
- * raw-transport.ts — Adaptador para plugins Elgato que hablan el protocolo
- * WebSocket en crudo (sin importar `@elgato/streamdeck`).
+ * raw-transport.ts — Adapter for Elgato plugins that speak the raw
+ * WebSocket protocol (without importing `@elgato/streamdeck`).
  *
- * Caso real: `com.peterneave.streamdeck-plugin-au-uv` (AUS-UV): `new
+ * Real case: `com.peterneave.streamdeck-plugin-au-uv` (AUS-UV): `new
  * WebSocket` + `send("setTitle"/"setImage"/...)`, argv `-port/-pluginUUID/
- * -registerEvent`. El bridge raw (`loader-shim.ts`) lo importa junto al
- * falso SDK y, ANTES de importar el CodePath, instala:
- * - `globalThis.WebSocket` virtual (compatible con el uso que hace `ws@8`:
+ * -registerEvent`. The raw bridge (`loader-shim.ts`) imports it alongside the
+ * fake SDK and, BEFORE importing the CodePath, installs:
+ * - a virtual `globalThis.WebSocket` (compatible with `ws@8` usage:
  *   `new WebSocket(url)`, `.on('open'|'message')`, `.send()`, `.readyState`,
  *   `WebSocket.OPEN`),
- * - `process.argv` con `-port/-pluginUUID/-registerEvent` virtuales,
- * - un stub `node_modules/ws` que re-exporta el socket virtual.
+ * - virtual `process.argv` with `-port/-pluginUUID/-registerEvent`,
+ * - a `node_modules/ws` stub that re-exports the virtual socket.
  *
- * El host emula al Stream Deck: recibe `registerPlugin`, envía
- * `willAppear/keyDown/keyUp/didReceiveSettings/didReceiveGlobalSettings` y
- * traduce `setTitle/setImage/setState/showAlert/showOk/setSettings/
+ * The host emulates the Stream Deck: it receives `registerPlugin`, sends
+ * `willAppear/keyDown/keyUp/didReceiveSettings/didReceiveGlobalSettings` and
+ * translates `setTitle/setImage/setState/showAlert/showOk/setSettings/
  * getSettings/setGlobalSettings/getGlobalSettings/openUrl/logMessage/
- * sendToPropertyInspector` al núcleo del shim (`sdk.ts`: mismos contextos
- * únicos `ld:<plugin>:<acción>:<buttonId>`, misma persistencia, mismos
- * eventos `elgato.state`/`system.open-url`/`elgato.pi-send`).
+ * sendToPropertyInspector` to the shim core (`sdk.ts`: same unique
+ * contexts `ld:<plugin>:<action>:<buttonId>`, same persistence, same
+ * `elgato.state`/`system.open-url`/`elgato.pi-send` events).
  *
- * Cero procesos `node`, cero `Bun.serve`: todo ocurre en el Worker actual.
- * Este fichero es AUTOCONTENIDO salvo el import de `./sdk` (el bridge lo
- * coloca junto a `elgato-shim-sdk.js`).
+ * Zero `node` processes, zero `Bun.serve`: everything happens in the current Worker.
+ * This file is SELF-CONTAINED except for the `./sdk` import (the bridge places
+ * it next to `elgato-shim-sdk.js`).
  */
 
 import {
@@ -38,13 +38,13 @@ import {
 } from './sdk';
 
 export const RAW_TRANSPORT_VERSION = '1.0.0';
-/** Clave global del host raw dentro del Worker (la usa el stub `ws`). */
+/** Global key of the raw host inside the Worker (used by the `ws` stub). */
 export const RAW_HOST_KEY = '__LD_RAW_ELGATO_HOST__';
 
 export interface RawHostOptions extends ShimOptions {
-  /** UUID Elgato del plugin (para `-pluginUUID` y `registerPlugin`). */
+  /** Elgato UUID of the plugin (for `-pluginUUID` and `registerPlugin`). */
   elgatoUuid: string;
-  /** Evento de registro que espera el plugin (por defecto `registerPlugin`). */
+  /** Registration event the plugin expects (default `registerPlugin`). */
   registerEvent?: string;
 }
 
@@ -57,7 +57,7 @@ export interface RawFireKeyResult {
   visuals: VisualSnapshot;
 }
 
-/** Mensaje plugin→host del protocolo crudo (JSON por `ws.send`). */
+/** Plugin→host message of the raw protocol (JSON via `ws.send`). */
 interface RawOutbound {
   event: string;
   uuid?: string;
@@ -69,7 +69,7 @@ interface RawOutbound {
 type Listener = (...args: any[]) => void;
 
 /**
- * Socket virtual compatible con el subconjunto de `ws@8` que usan los
+ * Virtual socket compatible with the subset of `ws@8` used by
  * plugins (AUS-UV: `new WebSocket(url)`, `ws.on('open'|'message')`,
  * `ws.send()`, `ws.readyState === WebSocket.OPEN`).
  */
@@ -78,7 +78,7 @@ export class VirtualElgatoSocket {
   static CONNECTING = 0;
   static CLOSING = 2;
   static CLOSED = 3;
-  /** `ws@8` expone `Server` para servir; aquí está prohibido (cero `Bun.serve`). */
+  /** `ws@8` exposes `Server` for serving; here it is forbidden (zero `Bun.serve`). */
   static Server: any = class {
     constructor() {
       throw new Error('ws.Server no soportado por el shim BunDeck (cero Bun.serve por plugin)');
@@ -95,8 +95,8 @@ export class VirtualElgatoSocket {
     const host = (globalThis as any)[RAW_HOST_KEY] as RawHost | null ?? null;
     this.hostRef = host;
     if (host) host.attachSocket(this);
-    // `open` asíncrono como en un socket real (el plugin registra `on`
-    // justo después del constructor).
+    // Async `open` as in a real socket (the plugin registers `on`
+    // just after the constructor).
     void Promise.resolve().then(() => {
       if (this.readyState !== VirtualElgatoSocket.CONNECTING) return;
       this.readyState = VirtualElgatoSocket.OPEN;
@@ -129,7 +129,7 @@ export class VirtualElgatoSocket {
     return this.removeListener(event, fn);
   }
 
-  /** plugin→host: el host lo interpreta y actualiza el shim. */
+  /** plugin→host: the host interprets it and updates the shim. */
   send(data: any): void {
     if (this.readyState !== VirtualElgatoSocket.OPEN) return;
     try {
@@ -151,7 +151,7 @@ export class VirtualElgatoSocket {
     this.close();
   }
 
-  /** host→plugin: entrega un evento como string JSON (`message`). */
+  /** host→plugin: delivers an event as a JSON string (`message`). */
   deliver(obj: unknown): boolean {
     if (this.readyState !== VirtualElgatoSocket.OPEN) return false;
     const list = this.listeners.get('message') ?? [];
@@ -207,7 +207,7 @@ class RawHost {
 
   shortIdFor(uuid: string): string | null {
     if (typeof (this.shim as any).shortIdFor === 'function') {
-      try { return (this.shim as any).shortIdFor(uuid); } catch { /* sigue */ }
+      try { return (this.shim as any).shortIdFor(uuid); } catch { /* continues */ }
     }
     for (const a of this.opts.actions ?? []) {
       if (a?.uuid === uuid && a?.shortId) return a.shortId;
@@ -239,7 +239,7 @@ class RawHost {
     return this.sockets.size;
   }
 
-  /** Emite un evento del host a TODOS los sockets conectados. */
+  /** Emits a host event to ALL connected sockets. */
   private broadcast(obj: unknown): boolean {
     let delivered = false;
     for (const s of [...this.sockets]) {
@@ -261,8 +261,8 @@ class RawHost {
   }
 
   /**
-   * Interpreta un `ws.send()` del plugin (JSON `{event, context?, payload?}`)
-   * y lo aplica al núcleo del shim. Nunca lanza.
+   * Interprets a plugin `ws.send()` (JSON `{event, context?, payload?}`)
+   * and applies it to the shim core. Never throws.
    */
   handleFromPlugin(_sock: VirtualElgatoSocket, data: string): void {
     let msg: RawOutbound;
@@ -276,7 +276,7 @@ class RawHost {
     const ctx = typeof msg.context === 'string' ? msg.context : null;
     const payload = (msg.payload !== null && typeof msg.payload === 'object' ? msg.payload : {}) as Record<string, any>;
 
-    // Registro (`registerPlugin`/`registerEvent` + uuid del plugin).
+    // Registration (`registerPlugin`/`registerEvent` + plugin uuid).
     if (ev === this.registerEvent || ev === 'registerPlugin' || ev === 'registerEvent') {
       this.log('info', `raw: registro ${ev} (${msg.uuid ?? this.opts.elgatoUuid})`, {
         pluginId: this.opts.pluginId, event: ev,
@@ -378,8 +378,8 @@ class RawHost {
         break;
       }
       case 'sendToPlugin': {
-        // El plugin responde a nuestros envíos; re-emitir como evento para
-        // observabilidad (el host real lo encaminaría a la PI).
+        // The plugin responds to our sends; re-emit as an event for
+        // observability (the real host would route it to the PI).
         try { this.api?.emitEvent('elgato.send-to-plugin', { pluginId: this.opts.pluginId, context: ctx, payload }); } catch {}
         break;
       }
@@ -397,9 +397,9 @@ class RawHost {
   }
 
   /**
-   * Pulso completo con contexto ÚNICO por botón (misma convención que
-   * `ShimImpl.fireKey`): willAppear en el primer uso (con persistidas +
-   * params), keyDown, hold real si la pulsación es larga, keyUp.
+   * Full press with a UNIQUE context per button (same convention as
+   * `ShimImpl.fireKey`): willAppear on first use (with persisted settings +
+   * params), keyDown, real hold if the press is long, keyUp.
    */
   async fireKey(uuid: string, opts: { params?: any; context?: any }): Promise<RawFireKeyResult> {
     const t0 = Date.now();
@@ -417,7 +417,7 @@ class RawHost {
     }
     const client = this.shim.rawAction(uuid, context);
 
-    // 1) willAppear en el primer uso (arranque perezoso) + didReceiveSettings.
+    // 1) willAppear on first use (lazy start) + didReceiveSettings.
     if (!rec.seen) {
       rec.seen = true;
       const persisted = await this.shim.loadPersistedSettings(uuid, context);
@@ -432,7 +432,7 @@ class RawHost {
         payload: { settings: merged, coordinates: { column: 0, row: 0 } },
       });
     } else if (Object.keys(params).length > 0) {
-      // 2) params de BunDeck se fusionan (mandan) y se notifican.
+      // 2) BunDeck params are merged (they win) and notified.
       const current = await client.getSettings();
       const merged = { ...current, ...params };
       if (JSON.stringify(merged) !== JSON.stringify(current)) {
@@ -451,7 +451,7 @@ class RawHost {
       payload: { settings: currentSettings, coordinates: { column: 0, row: 0 } },
     });
 
-    // 4) Hold real: long de BunDeck = delay entre keyDown y keyUp.
+    // 4) Real hold: BunDeck long = delay between keyDown and keyUp.
     const pressType = typeof ld === 'object' ? (ld as any)?.pressType : undefined;
     const holdMs = typeof ld === 'object' ? Number((ld as any)?.holdMs) : NaN;
     let heldMs = 0;
@@ -478,10 +478,10 @@ class RawHost {
 
 export type { RawHost };
 
-/** Default export: `import WebSocket from 'ws'` tras la reescritura del entry. */
+/** Default export: `import WebSocket from 'ws'` after the entry rewrite. */
 export default VirtualElgatoSocket;
 
-/** Crea (o reutiliza) el host raw del Worker actual y lo publica globalmente. */
+/** Creates (or reuses) the current Worker's raw host and publishes it globally. */
 export function createRawHost(api: ShimApi | null, opts: RawHostOptions): RawHost {
   const shim: ElgatoShim = createElgatoShim(api, {
     pluginId: opts.pluginId,
@@ -494,15 +494,15 @@ export function createRawHost(api: ShimApi | null, opts: RawHostOptions): RawHos
   return host;
 }
 
-/** Devuelve el host raw del Worker actual (lo que importa el stub `ws`). */
+/** Returns the current Worker's raw host (what the `ws` stub imports). */
 export function getRawHost(): RawHost | null {
   return ((globalThis as any)[RAW_HOST_KEY] as RawHost | null) ?? null;
 }
 
 /**
- * Instala los globales que espera un plugin crudo ANTES de importar su
- * CodePath: `WebSocket` virtual, `process.argv` con los datos de conexión
- * (`-port/-pluginUUID/-registerEvent`) y `process.release.name === 'node'`.
+ * Installs the globals a raw plugin expects BEFORE importing its
+ * CodePath: virtual `WebSocket`, `process.argv` with the connection data
+ * (`-port/-pluginUUID/-registerEvent`) and `process.release.name === 'node'`.
  */
 export function installRawGlobals(
   host: RawHost,

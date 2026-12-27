@@ -1,9 +1,9 @@
 /**
- * Motor de ejecución de flujos (daemon).
+ * Flow execution engine (daemon).
  *
- * Semántica espejo de `web/src/composables/useKeyEngine.ts` para que web y
- * HW se comporten igual; el daemon además persiste, soporta timeout real,
- * cancelación, scripts con ámbito propio y ejecución en paralelo.
+ * Mirror semantics of `web/src/composables/useKeyEngine.ts` so web and
+ * HW behave the same; the daemon additionally persists, supports real timeout,
+ * cancellation, scripts with their own scope and parallel execution.
  */
 import { v4 as uuidv4 } from 'uuid';
 import { baseEnv, ev, evb, intp, resolveNum, type Env } from './expressions';
@@ -16,37 +16,37 @@ export interface LeafResult {
 }
 
 export interface EngineDeps {
-  /** Ejecuta una acción hoja (ActionRunner.executeAction). */
+  /** Executes a leaf action (ActionRunner.executeAction). */
   executeAction: (action: { type: string; parameters?: Record<string, any>; timeout?: number }, ctx: FlowContext) => Promise<LeafResult & { duration?: number }>;
   getVar(name: string): FlowVar | undefined;
-  /** Devuelve true si el valor cambió. */
+  /** Returns true if the value changed. */
   setVar(name: string, value: any): boolean;
   getScript(id: string): FlowScript | null | undefined;
   log(level: string, message: string, meta?: any): void;
-  /** Difusión WS (best-effort). */
+  /** WS broadcast (best-effort). */
   emit(event: string, payload: any): void;
-  /** Allowlist opcional (p. ej. remoto): si devuelve false, el leaf se deniega. */
+  /** Optional allowlist (e.g. remote): if it returns false, the leaf is denied. */
   canExecute?(type: string): boolean;
-  /** Lista completa de variables globales (para el entorno de expresiones). */
+  /** Full list of global variables (for the expression environment). */
   listVars?(): FlowVar[];
 }
 
 export interface ExecuteOptions {
-  /** Id de ejecución preasignado (para el registro persistente de runs). */
+  /** Preassigned execution id (for the persistent runs record). */
   runId?: string;
-  /** Etiqueta para logs/runs (p. ej. `button:<id>:short`). */
+  /** Label for logs/runs (e.g. `button:<id>:short`). */
   runLabel?: string;
-  /** Timeout global en ms (defecto 30000, 0 = sin límite). */
+  /** Global timeout in ms (default 30000, 0 = no limit). */
   timeout?: number;
-  /** Allowlist de hojas (p. ej. remoto). Gana a `deps.canExecute`. */
+  /** Leaf allowlist (e.g. remote). Wins over `deps.canExecute`. */
   canExecute?: (type: string) => boolean;
-  /** Señal externa de cancelación. */
+  /** External cancellation signal. */
   signal?: { cancelled: boolean };
-  /** Profundidad inicial (scripts anidados). */
+  /** Initial depth (nested scripts). */
   depth?: number;
-  /** Ámbito local previo (llamadas a script anidadas). */
+  /** Previous local scope (nested script calls). */
   parentScope?: Record<string, any>;
-  /** Variables globales extra para este run (p. ej. inputs). */
+  /** Extra global variables for this run (e.g. inputs). */
   extraEnv?: Record<string, any>;
 }
 
@@ -62,7 +62,7 @@ export interface FlowExecResult {
 interface RunState {
   cancelled: boolean;
   timers: Set<ReturnType<typeof setTimeout>>;
-  /** Hooks que rechazan promesas pendientes (sleeps) al cancelar. */
+  /** Hooks that reject pending promises (sleeps) on cancel. */
   cancelHooks: Set<() => void>;
   canExecute?: (type: string) => boolean;
 }
@@ -74,7 +74,7 @@ const DEFAULT_TIMEOUT = 30000;
 export class FlowEngine {
   private deps: EngineDeps;
   private runs = new Map<string, RunState>();
-  /** Snapshot de vars globales por run activo (Fase C+D, ver execute()). */
+  /** Snapshot of global vars per active run (Phase C+D, see execute()). */
   private snaps = new Map<string, Map<string, any>>();
 
   constructor(deps: EngineDeps) {
@@ -95,7 +95,7 @@ export class FlowEngine {
     st.cancelled = true;
     for (const t of st.timers) clearTimeout(t);
     st.timers.clear();
-    // Rechazar sleeps pendientes para que el execute no quede colgado.
+    // Reject pending sleeps so execute does not hang.
     for (const hook of [...st.cancelHooks]) {
       try { hook(); } catch { /* noop */ }
     }
@@ -112,11 +112,11 @@ export class FlowEngine {
     const label = opts.runLabel ?? 'flow';
     const timeoutMs = opts.timeout ?? DEFAULT_TIMEOUT;
     const scope: Record<string, any> = { ...(opts.parentScope ?? {}) };
-    // Fase C+D: snapshot de variables globales UNA vez por ejecución.
-    // Antes cada env() hacía listVars() (SELECT * FROM flow_vars) → N nodos
-    // × M evaluaciones de DB. El snapshot se mantiene coherente dentro del
-    // run con write-through en writeVar(); escrituras externas concurrentes
-    // no se ven a mitad de run (semántica de snapshot, más consistente).
+    // Phase C+D: snapshot of global variables ONCE per execution.
+    // Before, each env() did listVars() (SELECT * FROM flow_vars) → N nodes
+    // × M DB evaluations. The snapshot stays coherent within the
+    // run with write-through in writeVar(); concurrent external writes
+    // are not seen mid-run (snapshot semantics, more consistent).
     const varsSnap = new Map<string, any>();
     try {
       const listVars = this.deps.listVars?.();
@@ -144,8 +144,8 @@ export class FlowEngine {
         const r = await this.execNode(node, ctx, scope, env, state, checkCancel, opts.depth ?? 0, runId, true);
         results.push({ index: idx++, ...r });
         if (!r.success && (node as any).continueOnError !== true && node.kind !== 'if' && node.kind !== 'switch') {
-          // Los bloques if/switch/repeat ya agregan su resultado consolidado;
-          // un leaf con error detiene la secuencia salvo continueOnError.
+          // if/switch/repeat blocks already aggregate their consolidated result;
+          // a leaf with an error stops the sequence unless continueOnError.
           if (node.kind === 'action' || node.kind === 'script' || node.kind === 'sequence' || node.kind === 'wait' || node.kind === 'set-var' || node.kind === 'toggle-var' || node.kind === 'log') {
             break;
           }
@@ -178,7 +178,7 @@ export class FlowEngine {
     }
   }
 
-  // ---- Nodos ----
+  // ---- Nodes ----
 
   private async execNode(
     node: FlowNode, ctx: FlowContext, scope: Record<string, any>,
@@ -375,7 +375,7 @@ export class FlowEngine {
         for (const k of script.inputs ?? []) {
           if (k in inputs) childScope[k] = inputs[k];
         }
-        // Inputs extra no declarados también pasan (compatibilidad).
+        // Undeclared extra inputs also pass through (compatibility).
         for (const [k, v] of Object.entries(inputs)) {
           if (!(k in childScope)) childScope[k] = typeof v === 'string' ? intp(v, env()) : v;
         }
@@ -391,7 +391,7 @@ export class FlowEngine {
         const success = sub.every((r) => r.success);
         if (node.outputVar) {
           const out = node.outputVar in childScope ? childScope[node.outputVar] : (sub.length ? sub[sub.length - 1].result : undefined);
-          // outputVar siempre vuelve al global: es el valor de retorno.
+          // outputVar always returns to the global: it is the return value.
           this.writeVar(node.outputVar, out, scope, true, isTop, runId);
         }
         return { kind: 'script', type: node.scriptId, success, result: { scriptId: node.scriptId, results: sub } };
@@ -451,7 +451,7 @@ export class FlowEngine {
     }
   }
 
-  // ---- Ámbito / variables ----
+  // ---- Scope / variables ----
 
   private buildEnv(ctx: FlowContext, scope: Record<string, any>, snap?: Map<string, any> | null, extra?: Record<string, any>): Env {
     const globals: Array<{ n: string; v: any }> = [];
@@ -474,9 +474,9 @@ export class FlowEngine {
       pageId: ctx.pageId ?? null,
       profileId: ctx.profileId ?? null,
       position: ctx.position ?? null,
-      // Dial/encoder (item 232): solo presentes cuando el contexto los
-      // trae (en teclas el entorno queda intacto). Expuestos a
-      // expresiones/set-var como {{ticks}}, {{pressed}}, {{encoderIndex}}.
+      // Dial/encoder (item 232): only present when the context carries them
+      // (on keys the environment stays untouched). Exposed to
+      // expressions/set-var as {{ticks}}, {{pressed}}, {{encoderIndex}}.
       ...(((ctx as any).encoderIndex !== undefined) ? { encoderIndex: (ctx as any).encoderIndex } : {}),
       ...(((ctx as any).encoderId !== undefined) ? { encoderId: (ctx as any).encoderId } : {}),
       ...(((ctx as any).ticks !== undefined) ? { ticks: (ctx as any).ticks } : {}),
@@ -494,12 +494,12 @@ export class FlowEngine {
   }
 
   private writeVar(name: string, value: any, scope: Record<string, any>, forceGlobal = false, isTop = false, runId?: string): void {
-    // En el nivel superior (flujo/automatización) un nombre nuevo crea la
-    // global (coherente con la UI); dentro de un script queda en el ámbito
-    // local (variables propias). outputVar siempre vuelve al global.
+    // At the top level (flow/automation) a new name creates the
+    // global (coherent with the UI); inside a script it stays in the local
+    // scope (its own variables). outputVar always returns to the global.
     if (forceGlobal || isTop || this.deps.getVar(name) !== undefined) {
       this.deps.setVar(name, value);
-      // Write-through al snapshot: el resto del run ve el valor sin otra query.
+      // Write-through to the snapshot: the rest of the run sees the value with no further query.
       if (runId) this.snaps.get(runId)?.set(name, value);
     } else {
       scope[name] = value;
@@ -539,7 +539,7 @@ export class FlowEngine {
   }
 }
 
-/** Env extra derivado del env actual (para llamadas a script anidadas). */
+/** Extra env derived from the current env (for nested script calls). */
 function opts_extraEnv(env: () => Env): Record<string, any> {
   try { return { ...env() }; } catch { return {}; }
 }

@@ -1,27 +1,27 @@
 /**
- * Rutas `/api/v1/webhooks/*` — webhooks LAN (hogar inteligente y similares).
+ * Routes `/api/v1/webhooks/*` — LAN webhooks (smart home and similar).
  *
- * Concepto: endpoints HTTP que viven SOLO en red local y que al recibir una
- * petición ejecutan una lista de acciones vía el ActionRunner existente
- * (p. ej. cambiar de perfil desde Home Assistant).
+ * Concept: HTTP endpoints that live ONLY on the local network and, on receiving a
+ * request, run a list of actions via the existing ActionRunner
+ * (e.g. switching profile from Home Assistant).
  *
- * Modelo de seguridad (documentado):
- * - Cada webhook tiene un token aleatorio de 256 bits (hex, 64 chars) que
- *   forma parte de la URL: `POST /api/v1/webhooks/<token>`. No hay IDs
- *   predecibles: el token ES la credencial (capability URL).
- * - SOLO red local: si la petición llega por el túnel/relay
- *   (`getLanContext(req)?.via === 'tunnel'`), TODAS las rutas de este
- *   módulo (gestión Y disparo) responden 403 `WEBHOOK_RELAY_FORBIDDEN`.
- *   Defensa en profundidad: además `remote/tunnel.ts` (`isAllowedTunnelPath`)
- *   y `remote/rtc.ts` deniegan estas rutas antes de llegar aquí.
- * - La gestión (CRUD/regenerar/probar) solo es alcanzable por la UI local o
- *   la API local (el guard LAN general ya exige invitación/sesión LAN para
- *   no-loopback; aquí se refuerza el veto al relay).
- * - El token NUNCA se loguea (ni en `logs` ni en broadcasts: solo viaja en
- *   las respuestas de gestión, que solo existen en local).
- * - Rate-limit best-effort en memoria: 60 disparos/min por token
- *   (anti-spam LAN; no es una defensa anti-DDoS, solo evita bucles
- *   accidentales de un sistema domótico). 429 si se supera.
+ * Security model (documented):
+ * - Each webhook has a random 256-bit token (hex, 64 chars) that is
+ *   part of the URL: `POST /api/v1/webhooks/<token>`. No IDs are
+ *   predictable: the token IS the credential (capability URL).
+ * - LAN ONLY: if the request arrives via tunnel/relay
+ *   (`getLanContext(req)?.via === 'tunnel'`), ALL routes in this
+ *   module (management AND triggering) respond 403 `WEBHOOK_RELAY_FORBIDDEN`.
+ *   Defense in depth: `remote/tunnel.ts` (`isAllowedTunnelPath`) and
+ *   `remote/rtc.ts` also deny these routes before they get here.
+ * - Management (CRUD/regenerate/test) is only reachable via the local UI or
+ *   the local API (the general LAN guard already requires LAN invite/session for
+ *   non-loopback; here the relay veto is reinforced).
+ * - The token is NEVER logged (neither in `logs` nor in broadcasts: it only travels in
+ *   management responses, which only exist locally).
+ * - Best-effort in-memory rate-limit: 60 triggers/min per token
+ *   (LAN anti-spam; not an anti-DDoS defense, it only avoids accidental
+ *   loops in a home-automation system). 429 if exceeded.
  */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse } from './http-helpers';
@@ -31,18 +31,18 @@ import type { ApiHandler } from './types';
 
 export const WEBHOOK_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
-/** Tokens de 256 bits en hex (64 chars); se acepta 48–128 por holgura. */
+/** 256-bit tokens in hex (64 chars); 48–128 accepted for slack. */
 export const WEBHOOK_TOKEN_RE = /^[0-9a-f]{48,128}$/i;
 
-/** Máximo de acciones por webhook (igual que execute-many). */
+/** Maximum actions per webhook (same as execute-many). */
 export const WEBHOOK_MAX_ACTIONS = 32;
 
-/** Disparos por minuto y por token (ventana deslizante en memoria). */
+/** Triggers per minute and per token (in-memory sliding window). */
 export const WEBHOOK_TRIGGER_LIMIT = 60;
 
 const triggerLimiter = new RateLimiter(WEBHOOK_TRIGGER_LIMIT, 60_000);
 
-/** Solo tests: resetea el limiter de disparo. */
+/** Tests only: resets the trigger limiter. */
 export function __resetWebhookLimiterForTests(): void {
   triggerLimiter.clear();
 }
@@ -83,7 +83,7 @@ function validateMethod(method: unknown): { ok: true; method: string } | { ok: f
   return { ok: true, method: m };
 }
 
-/** Ejecuta la lista de acciones y devuelve el resumen (sin tokens). */
+/** Runs the action list and returns the summary (without tokens). */
 async function runWebhookActions(services: any, webhook: any): Promise<{ executed: number; failed: number; results: any[] }> {
   const results: any[] = [];
   let executed = 0;
@@ -108,15 +108,15 @@ async function runWebhookActions(services: any, webhook: any): Promise<{ execute
 }
 
 export const handleWebhooks: ApiHandler = async (req, { method, path, db, services }) => {
-  // Veto relay/túnel: los webhooks viven SOLO en LAN (ver cabecera).
-  // En tests directos sin contexto LAN el veto no aplica (local).
+  // Relay/tunnel veto: webhooks live ONLY on LAN (see header).
+  // In direct tests without LAN context the veto does not apply (local).
   if (path === '/api/v1/webhooks' || path.startsWith('/api/v1/webhooks/')) {
     if (getLanContext(req)?.via === 'tunnel') return relayBlocked();
   } else {
     return null;
   }
 
-  // ---- Gestión: lista y creación ----
+  // ---- Management: list and creation ----
   if (path === '/api/v1/webhooks' && method === 'GET') {
     return jsonResponse(db.listWebhooks());
   }
@@ -148,7 +148,7 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
   const base = '/api/v1/webhooks/';
   const seg = decodeURIComponent(path.slice(base.length));
 
-  // ---- Sub-acciones de gestión (antes del disparo por token) ----
+  // ---- Management sub-actions (before token triggering) ----
   const regenMatch = seg.match(/^([^/]+)\/regenerate$/);
   if (regenMatch && method === 'POST') {
     const id = regenMatch[1];
@@ -167,8 +167,8 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
     if (WEBHOOK_TOKEN_RE.test(id)) return jsonResponse({ error: 'Webhook no encontrado' }, 404);
     const webhook = db.getWebhook(id);
     if (!webhook) return jsonResponse({ error: 'Webhook no encontrado' }, 404);
-    // Prueba manual local: dispara aunque esté deshabilitado (gesto
-    // explícito del usuario; el on/off solo gobierna el endpoint HTTP).
+    // Local manual test: triggers even if disabled (explicit
+    // user gesture; on/off only governs the HTTP endpoint).
     const summary = await runWebhookActions(services, webhook);
     try { db.recordWebhookTrigger(id); } catch { /* noop */ }
     try {
@@ -181,7 +181,7 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
     return jsonResponse({ ok: true, id: webhook.id, ...summary });
   }
 
-  // ---- Gestión por id (solo si NO parece un token) ----
+  // ---- Management by id (only if it does NOT look like a token) ----
   if (!WEBHOOK_TOKEN_RE.test(seg) && !seg.includes('/')) {
     const id = seg;
     if (method === 'GET') {
@@ -227,12 +227,12 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
     return null;
   }
 
-  // ---- Disparo por token: (GET|POST|PUT|PATCH|DELETE) /api/v1/webhooks/<token> ----
-  // Sin subpaths: solo el token pelado (los tokens nunca llevan `/`).
+  // ---- Token trigger: (GET|POST|PUT|PATCH|DELETE) /api/v1/webhooks/<token> ----
+  // No subpaths: only the bare token (tokens never contain `/`).
   if (seg.includes('/')) return jsonResponse({ error: 'Webhook no encontrado' }, 404);
   const token = seg;
   const webhook = db.getWebhookByToken(token);
-  // Deshabilitado o inexistente: 404 indistinguible (no filtrar existencia).
+  // Disabled or nonexistent: indistinguishable 404 (do not leak existence).
   if (!webhook || webhook.enabled !== 1) {
     return jsonResponse({ error: 'Webhook no encontrado' }, 404);
   }
@@ -251,7 +251,7 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
       meta: { webhookId: webhook.id, executed: summary.executed, failed: summary.failed },
       ts: Date.now(),
     });
-  } catch { /* mejor esfuerzo */ }
+  } catch { /* best-effort */ }
   try {
     services.wsManager?.broadcast?.(
       'webhook.triggered',

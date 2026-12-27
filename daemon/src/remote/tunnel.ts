@@ -1,36 +1,36 @@
 /**
- * CLIENTE DEL TÚNEL: expone la web/API local a través del relay.
+ * TUNNEL CLIENT: exposes the local web/API through the relay.
  *
- * Protocolo (lo implementa el relay en paralelo; programa contra ÉL):
- * - Al conectar: `{v:1, kind:'tunnel-register', deviceId}` (y en cada reconexión).
+ * Protocol (implemented by the relay in parallel; program against IT):
+ * - On connect: `{v:1, kind:'tunnel-register', deviceId}` (and on every reconnect).
  * - Relay → daemon: `{kind:'ui-request', reqId, urlCode, ua, ip}` →
- *   cola de pendientes (máx 20, TTL 120s) + broadcast local
- *   `ui-approval-requested` (topic `remote`) + log. Nunca se decide solo.
+ *   queue of pending requests (max 20, TTL 120s) + local broadcast
+ *   `ui-approval-requested` (topic `remote`) + log. It never decides on its own.
  * - Relay → daemon: `{kind:'http-req', id, method, path, headers, bodyB64}` →
- *   se sirve contra el manejador HTTP LOCAL (la misma función que usa
- *   `Bun.serve` del daemon: `http/handler.ts`) y se responde
+ *   served against the LOCAL HTTP handler (the same function used by
+ *   the daemon's `Bun.serve`: `http/handler.ts`) and answered with
  *   `{kind:'http-res', id, status, headers, bodyB64}`.
  * - Relay → daemon: `{kind:'ws-open', id}` / `{kind:'ws-msg', id, dataB64,
- *   isBinary}` / `{kind:'ws-close', id}` → puente contra el WS MANAGER local
- *   como un cliente local más (ver `ws.ts`: `createTunnelClient`,
+ *   isBinary}` / `{kind:'ws-close', id}` → bridge against the local WS MANAGER
+ *   like one more local client (see `ws.ts`: `createTunnelClient`,
  *   `handleTunnelMessage`, `removeTunnelClient`).
  * - Daemon → relay: `{kind:'ui-publish', urlCode, exp, lan?}`,
  *   `{kind:'ui-unpublish', urlCode}`, `{kind:'ui-decision', reqId, allow}`,
  *   `{kind:'ui-bind', urlCode, sessionToken, exp}`,
  *   `{kind:'ui-unbind', sessionToken}`.
- *   `lan?` del `ui-publish` (fast-path LAN, backward-compatible: el relay
- *   viejo lo ignora): SOLO hints de alcanzabilidad
- *   `{ips, port, apiPort, fp, dev}` SIN `code`. El `code` (invite LAN de
- *   128 bits) se genera al APROBAR y viaja en el `ui-bind` (`lan?` con
- *   `{code, ips, port, apiPort, fp}`), que el relay entrega una vez en
- *   `status.approved.lan`. Sin `lan` en origen si el host no tiene IPs LAN.
+ *   `lan?` of `ui-publish` (LAN fast-path, backward-compatible: the old
+ *   relay ignores it): ONLY reachability hints
+ *   `{ips, port, apiPort, fp, dev}` WITHOUT `code`. The `code` (128-bit LAN invite)
+ *   is generated on APPROVAL and travels in `ui-bind` (`lan?` with
+ *   `{code, ips, port, apiPort, fp}`), which the relay delivers once in
+ *   `status.approved.lan`. No `lan` at source if the host has no LAN IPs.
  *
- * Si el túnel está caído o la UI remota está deshabilitada
- * (`remote.ui.enabled`, default false): las decisiones son deny y los
- * http-req se responden 503.
+ * If the tunnel is down or the remote UI is disabled
+ * (`remote.ui.enabled`, default false): decisions are deny and
+ * http-req are answered 503.
  *
- * Reconexión exponencial 1s→30s con jitter: re-registra tunnel + republica
- * códigos vigentes.
+ * Exponential reconnect 1s→30s with jitter: re-registers the tunnel + republishes
+ * current codes.
  */
 
 import { resolveRelayUrl, resolveRelayToken, withRelayToken, DEVICE_TOKEN_KEY, resolveProvisionToken } from './public-relay';
@@ -48,19 +48,19 @@ import { UI_CODE_KEY, UI_SESSION_PREFIX, UI_UNBIND_PENDING_PREFIX } from './ui-p
 import type { UiFastPathLan } from './ui-policy';
 import { buildUiFastPathLan, readUiFastPathLan } from './ui-policy';
 
-/** Objeto `lan` del `ui-publish` extendido (re-export del contrato). */
+/** `lan` object of the extended `ui-publish` (re-export of the contract). */
 export type UiPublishLan = UiFastPathLan;
 
 /**
- * Objeto `lan` tal como viaja en el wire del `ui-publish`: SOLO hints de
- * alcanzabilidad (sin `code`). El invite LAN (128 bits) ya NO viaja
- * pre-aprobación (fix de seguridad: era visible en el HTML público de la
- * waiting y permitía entrar por LAN sin aprobación). El `code` se genera
- * al APROBAR y viaja en el `ui-bind` (una sola vez, como el sessionToken).
+ * `lan` object as it travels on the `ui-publish` wire: ONLY reachability
+ * hints (without `code`). The LAN invite (128 bits) NO longer travels
+ * pre-approval (security fix: it was visible in the public waiting HTML
+ * and allowed entering over LAN without approval). The `code` is generated
+ * on APPROVAL and travels in `ui-bind` (only once, like the sessionToken).
  */
 export type UiPublishLanWire = Omit<UiFastPathLan, 'code'>;
 
-/** Quita el `code` del `lan` interno antes de enviarlo al relay. */
+/** Removes `code` from the internal `lan` before sending it to the relay. */
 export function toPublishLan(lan: UiFastPathLan): UiPublishLanWire {
   const { code: _code, ...hints } = lan;
   void _code;
@@ -82,14 +82,14 @@ export interface UiBinding {
   sessionToken: string;
   urlCode: string;
   exp: number;
-  /** Nuevo flujo split-token: sid público + secreto (cookie HttpOnly). */
+  /** New split-token flow: public sid + secret (HttpOnly cookie). */
   sid?: string;
   secret?: string;
 }
 
 export type HttpHandler = (req: Request) => Promise<Response>;
 
-/** Interfaz mínima del WS manager que necesita el túnel. */
+/** Minimal interface of the WS manager the tunnel needs. */
 export interface TunnelWsHost {
   broadcast: (event: string, payload: any, topic?: string) => void;
   createTunnelClient?: (tunnelId: string, send: (text: string) => void) => string;
@@ -99,7 +99,7 @@ export interface TunnelWsHost {
 
 interface DbLike {
   getSetting: (key: string) => string | null;
-  /** Opcional: si existe, el túnel re-anuncia sesiones/códigos persistidos al reconectar. */
+  /** Optional: if present, the tunnel re-announces persisted sessions/codes on reconnect. */
   getAllSettings?: () => Record<string, string>;
   setSetting?: (key: string, value: string) => void;
   deleteSetting?: (key: string) => void;
@@ -111,26 +111,26 @@ export const TUNNEL_MAX_PENDING = 20;
 export const TUNNEL_MAX_BODY_BYTES = 5 * 1024 * 1024;
 export const TUNNEL_MAX_BACKOFF_MS = 30_000;
 /**
- * Keepalive del WS daemon↔relay (~25 s): el LB/proxy intermedio corta los
- * sockets ociosos y cada micro-corte disparaba `resyncUiState` pesado +
- * tormenta de hellos. El ping sale del daemon; el relay responde `pong`.
- * El `pong` (o un `ping` entrante) refresca `lastPongAt`: prueba de vida
- * que impide que el barrido periódico considere muerto el registro.
+ * WS keepalive daemon↔relay (~25 s): the intermediate LB/proxy cuts
+ * idle sockets and every micro-cut triggered a heavy `resyncUiState` +
+ * storm of hellos. The ping leaves from the daemon; the relay answers `pong`.
+ * The `pong` (or an incoming `ping`) refreshes `lastPongAt`: proof of life
+ * that prevents the periodic sweep from considering the registration dead.
  */
 export const TUNNEL_KEEPALIVE_MS = 25_000;
 /**
- * Reintento lento de recuperación de auth (defecto 5 min, inyectable para
- * tests). Misma política que `relay-client.ts` (`AUTH_RECOVERY_MS`): cuando
- * el túnel queda aparcado (`invalid-token`, `auth-required`, `unreachable`)
- * cada tick hace UN solo intento y se rearma, sin hot loop. Sin esto, un
- * wipe de la base del relay con el claim fallido en la ventana dejaba al
- * túnel aparcado para siempre (las `/t/` y `/s/` no revivían solas).
+ * Slow auth recovery retry (default 5 min, injectable for
+ * tests). Same policy as `relay-client.ts` (`AUTH_RECOVERY_MS`): when
+ * the tunnel is parked (`invalid-token`, `auth-required`, `unreachable`)
+ * each tick makes ONE single attempt and re-arms, with no hot loop. Without this, a
+ * wipe of the relay database with the claim failed in the window left the
+ * tunnel parked forever (the `/t/` and `/s/` did not revive on their own).
  */
 export const TUNNEL_AUTH_RECOVERY_MS = 5 * 60_000;
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 
-/** Cabeceras hop-by-hop: nunca se reenvían al servidor local ni al relay. */
+/** Hop-by-hop headers: never forwarded to the local server or the relay. */
 const HOP_BY_HOP = new Set([
   'connection',
   'keep-alive',
@@ -177,22 +177,22 @@ function sanitizeResponseHeaders(headers: Headers): Record<string, string> {
   return out;
 }
 
-/** ¿Ruta servible por el túnel? Solo lo que el servidor local ya sirve. */
+/** Is the path servable by the tunnel? Only what the local server already serves. */
 export function isAllowedTunnelPath(path: string): boolean {
   if (typeof path !== 'string' || !path.startsWith('/')) return false;
   if (path.includes('..') || path.includes('\0')) return false;
-  // Webhooks LAN: NUNCA por relay/túnel (viven solo en red local; el
-  // handler api/webhooks.ts también los rechaza con 403 si llegan por
-  // aquí: doble veto, documentado en ese módulo).
+  // LAN webhooks: NEVER over relay/tunnel (they live only on the local network; the
+  // api/webhooks.ts handler also rejects them with 403 if they arrive via
+  // here: double veto, documented in that module).
   if (path === '/api/v1/webhooks' || path.startsWith('/api/v1/webhooks/')) return false;
-  // Decodifica %2e para pillar `/%2e%2e/` y variantes.
+  // Decodes %2e to catch `/%2e%2e/` and variants.
   try {
     const decoded = decodeURIComponent(path);
     if (decoded.includes('..') || decoded.includes('\0')) return false;
   } catch {
-    return false; // path con % inválido: denegar
+    return false; // path with invalid %: deny
   }
-  // Fragmento / control: denegar.
+  // Fragment / control: deny.
   if (/[\r\n]/.test(path)) return false;
   return (
     path.startsWith('/api/') ||
@@ -201,23 +201,23 @@ export function isAllowedTunnelPath(path: string): boolean {
     path === '/config' ||
     path === '/health' ||
     path === '/' ||
-    path.startsWith('/_app/') || // frontend (vite/sveltekit) si existe
+    path.startsWith('/_app/') || // frontend (vite/sveltekit) if it exists
     path.match(/^\/[^/]*\.(html|js|css|json|png|jpg|jpeg|svg|ico|woff2?|ttf|map|webp|mp3|wav|ogg)$/) !== null ||
-    // Cualquier otra ruta del frontend (SPA): se deja pasar al handler local,
-    // que hace fallback a index.html igual que en local.
+    // Any other frontend route (SPA): let it pass through to the local handler,
+    // which falls back to index.html just like locally.
     !path.startsWith('/api/') && !path.startsWith('/assets/')
   );
 }
 
 function randomSessionToken(): string {
-  // 32 bytes hex con crypto (node:crypto, disponible en Bun).
+  // 32 hex bytes with crypto (node:crypto, available in Bun).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { randomBytes } = require('node:crypto');
   return randomBytes(32).toString('hex');
 }
 
 function randomSid(): string {
-  // 16 bytes hex (128 bits): público en URL, no es el secreto.
+  // 16 hex bytes (128 bits): public in the URL, it is not the secret.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { randomBytes } = require('node:crypto');
   return randomBytes(16).toString('hex');
@@ -225,29 +225,29 @@ function randomSid(): string {
 
 export interface TunnelClientOpts {
   deviceId: string;
-  /** URL override (tests). Si no, `RELAY_URL` env, `remote.relay.url` o relay público por defecto. */
+  /** URL override (tests). Otherwise, `RELAY_URL` env, `remote.relay.url` or the default public relay. */
   relayUrl?: string;
   now?: () => number;
   /**
-   * Periodo del keepalive daemon→relay (defecto 25 s). `0` lo desactiva.
-   * Inyectable para tests (intervalo corto + `send` stub = sin red real).
+   * Daemon→relay keepalive period (default 25 s). `0` disables it.
+   * Injectable for tests (short interval + `send` stub = no real network).
    */
   keepaliveMs?: number;
-  /** Backoff de reconexión (tests): base y máximo en ms. */
+  /** Reconnect backoff (tests): base and maximum in ms. */
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
-  /** Vida mínima del socket para resetear el backoff sin registro (defecto 10 s). */
+  /** Minimum socket lifetime to reset the backoff without registration (default 10 s). */
   stableSocketMs?: number;
-  /** Periodo de recuperación de auth (tests): defecto 5 min. */
+  /** Auth recovery period (tests): default 5 min. */
   authRecoveryMs?: number;
 }
 
 /**
- * Mensaje `tunnel-register`:
- * - Sockets con device-token (relay con `deviceAuth`): `{v, kind, deviceId,
- *   ts, sig}` con `sig` = hex detached-ed25519 sobre
- *   UTF-8(`${deviceId}|${ts}`) y `ts` fresco (ventana ±5 min en el relay).
- * - Sockets legacy (master-token o relay viejo): `{v, kind, deviceId}`.
+ * `tunnel-register` message:
+ * - Sockets with a device-token (relay with `deviceAuth`): `{v, kind, deviceId,
+ *   ts, sig}` with `sig` = detached-ed25519 hex over
+ *   UTF-8(`${deviceId}|${ts}`) and a fresh `ts` (±5 min window on the relay).
+ * - Legacy sockets (master-token or old relay): `{v, kind, deviceId}`.
  */
 export function buildTunnelRegister(
   db: { getSetting: (k: string) => string | null; setSetting?: (k: string, v: string) => void },
@@ -278,34 +278,34 @@ export class TunnelClient {
   private pending = new Map<string, UiPendingRequest>();
   private published = new Map<string, { exp: number; lan?: UiPublishLan }>(); // urlCode -> {exp, lan?}
   private bindings = new Map<string, UiBinding>(); // sessionToken -> binding
-  /** Puentes WS activos: relayId -> { localClientId?, fallbackSubs? } */
+  /** Active WS bridges: relayId -> { localClientId?, fallbackSubs? } */
   private bridges = new Map<string, { subs?: Set<string> }>();
   private patchedBroadcast: (() => void) | null = null;
 
   private httpHandler: HttpHandler | null = null;
   private now: () => number;
   private rtc: RtcManager | null = null;
-  /** Periodo del keepalive (inyectable para tests). */
+  /** Keepalive period (injectable for tests). */
   private readonly keepaliveMs: number;
-  /** Último ping emitido / último pong (o ping entrante) visto. */
+  /** Last ping sent / last pong (or incoming ping) seen. */
   private lastPingAt = 0;
   private lastPongAt = 0;
-  /** Auth device-token (mismas reglas que `relay-client.ts`). */
+  /** Device-token auth (same rules as `relay-client.ts`). */
   private readonly auth = new RelayAuthTracker();
   private readonly authDeps: RelayAuthDeps;
-  /** ¿El relay exige device-auth? (`null` = caps ilegibles → legacy.) */
+  /** Does the relay require device-auth? (`null` = unreadable caps → legacy.) */
   private deviceAuthRequired: boolean | null = null;
   private openedThisAttempt = false;
   private rateRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly reconnectBaseMs: number;
   private readonly reconnectMaxMs: number;
   private readonly stableSocketMs: number;
-  /** Epoch ms del último `onopen` (0 = sin abrir en este intento). */
+  /** Epoch ms of the last `onopen` (0 = not opened in this attempt). */
   private openedAtMs = 0;
-  /** Periodo de recuperación de auth (tests: valor corto). */
+  /** Auth recovery period (tests: short value). */
   private readonly authRecoveryMs: number;
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Re-claim en vuelo (evita solapar el del `onclose` con el del timer). */
+  /** Re-claim in flight (avoids overlapping the `onclose` one with the timer one). */
   private reclaimInFlight = false;
 
   constructor(
@@ -343,7 +343,7 @@ export class TunnelClient {
     });
   }
 
-  // ---- estado / config ----
+  // ---- state / config ----
 
   getState(): TunnelStatus {
     return this.status;
@@ -370,17 +370,17 @@ export class TunnelClient {
     return resolveRelayToken(this.db);
   }
 
-  /** Estado de enlace device-token (para `GET /status`). */
+  /** Device-token link state (for `GET /status`). */
   getAuthState(): RelayAuthState { return this.auth.state; }
 
   onAuthState(cb: (s: RelayAuthState) => void): () => void { return this.auth.onChange(cb); }
 
-  /** ¿Hay device-token guardado (vinculado)? Nunca expone el valor. */
+  /** Is a device-token stored (linked)? Never exposes the value. */
   isDeviceLinked(): boolean {
     try { return !!this.authDeps.getDeviceToken(); } catch { return false; }
   }
 
-  /** UI remota habilitada (`remote.ui.enabled`, default false). */
+  /** Remote UI enabled (`remote.ui.enabled`, default false). */
   isUiEnabled(): boolean {
     const v = (this.db.getSetting('remote.ui.enabled') ?? '').trim().toLowerCase();
     return v === '1' || v === 'true' || v === 'on' || v === 'yes';
@@ -390,7 +390,7 @@ export class TunnelClient {
     return this.status === 'connected';
   }
 
-  /** ¿Puede atender peticiones? Túnel conectado + UI habilitada. */
+  /** Can it serve requests? Tunnel connected + UI enabled. */
   isAvailable(): boolean {
     return this.isConnected() && this.isUiEnabled();
   }
@@ -402,7 +402,7 @@ export class TunnelClient {
     } catch { /* noop */ }
   }
 
-  // ---- ciclo de vida ----
+  // ---- lifecycle ----
 
   start(): void {
     this.closed = false;
@@ -411,8 +411,8 @@ export class TunnelClient {
       return;
     }
     this.startSweep();
-    // Un stop/start manual (p. ej. cambio de URL) reabre el episodio:
-    // el claim único vuelve a intentarse.
+    // A manual stop/start (e.g. URL change) reopens the episode:
+    // the single claim is attempted again.
     this.auth.initialClaimDone = false;
     this.auth.rateRetryUsed = false;
     this.auth.resetFailures();
@@ -437,7 +437,7 @@ export class TunnelClient {
     } catch {
       /* noop */
     }
-    // Limpia puentes WS virtuales.
+    // Clears virtual WS bridges.
     for (const id of [...this.bridges.keys()]) this.closeBridge(id);
     try {
       this.ws?.close();
@@ -452,9 +452,9 @@ export class TunnelClient {
   }
 
   /**
-   * Puerta de arranque: caps → claim único si el relay exige device-auth.
-   * Sin provisión / claim deshabilitado → aparcado (`auth-required`, sin
-   * hot loop). 429 → UN reintento tras `retryAfterMs`.
+   * Startup gate: caps → single claim if the relay requires device-auth.
+   * With no provision / claim disabled → parked (`auth-required`, no
+   * hot loop). 429 → ONE retry after `retryAfterMs`.
    */
   private async bootstrap(isRetry = false): Promise<void> {
     if (this.closed) return;
@@ -483,7 +483,7 @@ export class TunnelClient {
     this.connect();
   }
 
-  /** UN reintento del claim tras 429; después se aparca (backoff, sin girar). */
+  /** ONE retry of the claim after a 429; then it parks (backoff, no spinning). */
   private scheduleRateRetry(retryAfterMs?: number): void {
     if (this.closed || this.auth.rateRetryUsed) return;
     this.auth.rateRetryUsed = true;
@@ -496,10 +496,10 @@ export class TunnelClient {
   }
 
   /**
-   * Recuperación diferida de auth (misma política que `relay-client.ts`):
-   * UN tick a `authRecoveryMs` cuando el estado es aparcado
-   * (`invalid-token`, `auth-required`, `unreachable`). Idempotente y
-   * autocancelado al conectar; cada tick hace UN solo intento y se rearma.
+   * Deferred auth recovery (same policy as `relay-client.ts`):
+   * ONE tick at `authRecoveryMs` when the state is parked
+   * (`invalid-token`, `auth-required`, `unreachable`). Idempotent and
+   * self-cancelling on connect; each tick makes ONE single attempt and re-arms.
    */
   private scheduleAuthRecovery(): void {
     if (this.closed || this.recoveryTimer) return;
@@ -538,7 +538,7 @@ export class TunnelClient {
       this.setStatus('disabled');
       return;
     }
-    // Device-token primero; master legacy (`RELAY_TOKEN`) como respaldo.
+    // Device-token first; legacy master (`RELAY_TOKEN`) as fallback.
     let token = '';
     try { token = this.authDeps.getDeviceToken() || this.relayToken(); } catch { token = this.relayToken(); }
     const url = withRelayToken(base, token);
@@ -552,8 +552,8 @@ export class TunnelClient {
       return;
     }
     this.ws.onopen = () => {
-      // Sin reset en el open (igual que relay-client): el reset llega con
-      // `tunnel-registered` o tras un socket estable.
+      // No reset on open (same as relay-client): the reset comes with
+      // `tunnel-registered` or after a stable socket.
       this.openedAtMs = this.now();
       this.openedThisAttempt = true;
       this.auth.noteConnected();
@@ -562,20 +562,20 @@ export class TunnelClient {
       this.reclaimInFlight = false;
       if (this.auth.state !== 'ok' && this.auth.state !== 'unsupported') this.auth.set('ok');
       this.setStatus('connected');
-      // Firmado SOLO con device-token en relay con deviceAuth; en sockets
-      // master/open se envía el legacy (el relay lo ignora en master).
+      // Signed ONLY with a device-token on a relay with deviceAuth; on
+      // master/open sockets the legacy form is sent (the relay ignores it on master).
       let hasDeviceToken = false;
       try { hasDeviceToken = !!this.authDeps.getDeviceToken(); } catch { hasDeviceToken = false; }
       this.send(buildTunnelRegister(this.db as any, this.opts.deviceId, {
         signed: this.deviceAuthRequired === true && hasDeviceToken,
         now: this.now(),
       }));
-      // Keepalive: sin tráfico periódico el LB/proxy corta el socket
-      // ocioso (micro-corte → resync pesado + tormenta de hellos).
+      // Keepalive: without periodic traffic the LB/proxy cuts the
+      // idle socket (micro-cut → heavy resync + storm of hellos).
       this.startHeartbeat();
-      // Republicar códigos vigentes tras cada (re)conexión: SOLO hints
-      // de alcanzabilidad (SIN `code`: el invite LAN ya no viaja
-      // pre-aprobación; se genera al aprobar y va en el `ui-bind`).
+      // Republish current codes after every (re)connection: ONLY reachability
+      // hints (WITHOUT `code`: the LAN invite no longer travels
+      // pre-approval; it is generated on approval and goes in `ui-bind`).
       const now = this.now();
       for (const [urlCode, entry] of [...this.published.entries()]) {
         if (entry.exp <= now) {
@@ -590,19 +590,19 @@ export class TunnelClient {
           ...(entry.lan ? { lan: toPublishLan(entry.lan) } : {}),
         });
       }
-      // Re-anunciar el estado UI persistido (códigos + sesiones de settings):
-      // sin esto, reiniciar el daemon invalidaba todos los `/t/<token>/`
-      // aunque a la sesión le quedaran horas (el relay las borra al caer el
-      // socket). Con el re-`bind`, el enlace viejo sigue valiendo.
+      // Re-announce the persisted UI state (codes + sessions from settings):
+      // without this, restarting the daemon invalidated all `/t/<token>/`
+      // even though the session still had hours left (the relay deletes them when the
+      // socket drops). With re-`bind`, the old link remains valid.
       try {
         this.resyncUiState();
-      } catch { /* best-effort: lo nuevo se aprueba igual */ }
+      } catch { /* best-effort: the new one is approved the same way */ }
     };
     this.ws.onmessage = (ev: MessageEvent) => {
       try {
         const msg = JSON.parse(String(ev.data));
         void this.handleRelayMessage(msg);
-      } catch { /* mensaje no JSON: ignorar */ }
+      } catch { /* non-JSON message: ignore */ }
     };
     this.ws.onclose = () => {
       this.ws = null;
@@ -616,7 +616,7 @@ export class TunnelClient {
         this.scheduleReconnect();
         return;
       }
-      // Handshake fallido (401 auth-required/invalid-token, red caída…).
+      // Failed handshake (401 auth-required/invalid-token, network down…).
       let stored = '';
       try { stored = this.authDeps.getDeviceToken(); } catch { stored = ''; }
       const decision = this.auth.noteHandshakeFailure(!!stored);
@@ -627,7 +627,7 @@ export class TunnelClient {
       }
       if (decision === 'invalid') this.auth.set('invalid-token');
       else if (decision === 'none' && !stored) {
-        // Bare (sin device ni master): el fallo resuelve a `unreachable`.
+        // Bare (no device or master): the failure resolves to `unreachable`.
         let master = '';
         try { master = this.authDeps.getMasterToken(); } catch { master = ''; }
         if (!master) this.auth.set('unreachable');
@@ -644,8 +644,8 @@ export class TunnelClient {
   }
 
   /**
-   * Tras 3 handshakes fallidos: UN re-claim fresco y reconectar. Con guardia
-   * anti-solape y re-arme de la recuperación si el claim no cura.
+   * After 3 failed handshakes: ONE fresh re-claim and reconnect. With an
+   * anti-overlap guard and re-arming of recovery if the claim does not cure it.
    */
   private async reclaimAndReconnect(): Promise<void> {
     if (this.closed || this.reclaimInFlight) return;
@@ -665,8 +665,8 @@ export class TunnelClient {
           if (!this.closed) this.connect();
           return;
         }
-        // Claim sin éxito: reconectar solo si queda token guardado (pudo
-        // revalidarse en el relay); sin token lo retoma el recovery tick.
+        // Unsuccessful claim: reconnect only if a stored token remains (it may have
+        // been revalidated on the relay); with no token the recovery tick picks it up.
         if (!this.closed) this.reconnectAfterFailedReclaim();
       } catch {
         if (!this.closed) this.reconnectAfterFailedReclaim();
@@ -679,8 +679,8 @@ export class TunnelClient {
   }
 
   /**
-   * Tras un re-claim fallido: backoff lento si queda token guardado (puede
-   * revalidarse), nada si no hay token (lo lleva el recovery tick).
+   * After a failed re-claim: slow backoff if a stored token remains (it may
+   * be revalidated), nothing if there is no token (the recovery tick handles it).
    */
   private reconnectAfterFailedReclaim(): void {
     this.auth.set('invalid-token');
@@ -696,7 +696,7 @@ export class TunnelClient {
     this.openedAtMs = 0;
     const jitter = Math.random() * 500;
     let wait = Math.min(this.backoffMs + jitter, this.reconnectMaxMs);
-    // Token inválido: backoff lento fijo (nunca girar contra 401s).
+    // Invalid token: fixed slow backoff (never spin against 401s).
     if (slow || this.auth.state === 'invalid-token') wait = this.reconnectMaxMs;
     this.backoffMs = Math.min(this.backoffMs * 2, this.reconnectMaxMs);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -715,12 +715,12 @@ export class TunnelClient {
 
   // ---- keepalive daemon↔relay (~25 s) ----
 
-  /** Último `pong` (o `ping` entrante) visto del relay. */
+  /** Last `pong` (or incoming `ping`) seen from the relay. */
   lastPongSeenAt(): number {
     return this.lastPongAt;
   }
 
-  /** Último `ping` emitido al relay. */
+  /** Last `ping` sent to the relay. */
   lastPingSentAt(): number {
     return this.lastPingAt;
   }
@@ -736,7 +736,7 @@ export class TunnelClient {
     this.heartbeatTimer = null;
   }
 
-  /** Un ping al relay; el `pong` refresca el registro (ver `lastPongAt`). */
+  /** A ping to the relay; the `pong` refreshes the registration (see `lastPongAt`). */
   sendPing(): boolean {
     this.lastPingAt = this.now();
     return this.send({ v: 1, kind: 'tunnel-ping', ts: this.lastPingAt });
@@ -745,28 +745,28 @@ export class TunnelClient {
   // ---- UI codes ----
 
   /**
-   * Publica un código de UI en el relay (lo genera otro módulo).
-   * `lan?` = fast-path LAN pareado (backward-compatible: el relay viejo lo
-   * ignora). En memoria se conserva el `lan` COMPLETO (con `code`: es DB
-   * local); al wire (`ui-publish`) solo salen hints SIN `code` (el invite
-   * se genera/entrega al aprobar, en el `ui-bind`). Se republica igual
-   * (hints) tras cada reconexión.
+   * Publishes a UI code on the relay (generated by another module).
+   * `lan?` = paired LAN fast-path (backward-compatible: the old relay
+   * ignores it). The FULL `lan` is kept in memory (with `code`: it is the local
+   * DB); on the wire (`ui-publish`) only hints WITHOUT `code` go out (the invite
+   * is generated/delivered on approval, in `ui-bind`). It is republished the same way
+   * (hints) after every reconnection.
    */
   publishUiCode(urlCode: string, exp: number, lan?: UiPublishLan): void {
     this.published.set(urlCode, lan ? { exp, lan } : { exp });
     this.send({ v: 1, kind: 'ui-publish', urlCode, exp, ...(lan ? { lan: toPublishLan(lan) } : {}) });
   }
 
-  /** Retira un código de UI del relay. */
+  /** Withdraws a UI code from the relay. */
   unpublishUiCode(urlCode: string): void {
     this.published.delete(urlCode);
     this.send({ v: 1, kind: 'ui-unpublish', urlCode });
   }
 
   /**
-   * Marca el código como consumido para no republicarlo al reconectar, sin
-   * enviar ui-unpublish: el relay debe conservarlo hasta entregar el token
-   * de sesión al navegador que ya está esperando.
+   * Marks the code as consumed so it is not republished on reconnect, without
+   * sending ui-unpublish: the relay must keep it until it delivers the session
+   * token to the browser that is already waiting.
    */
   consumeUiCode(urlCode: string): void {
     this.published.delete(urlCode);
@@ -779,25 +779,25 @@ export class TunnelClient {
   }
 
   /**
-   * Re-anuncia al relay el estado UI persistido en settings tras cada
-   * (re)conexión:
-   * - Código vigente (`remote.ui.code`): se republica si no está ya en
-   *   memoria (p. ej. tras reiniciar el daemon). Solo hints SIN `code`.
-   * - Sesiones vigentes (`remote.ui.session.*`): se re-emiten como
-   *   `ui-rebind` (restaura sin necesitar el código original, ya consumido).
-   *   Las revocadas pero aún no caducadas se re-emiten como `ui-unbind`
-   *   (cubre revocar con el relay caído y reconectar después).
-   * Sin esto, cualquier reinicio del daemon (o micro-corte) dejaba todos los
-   * `/t/<token>/` en `401 invalid-token` hasta generar un QR nuevo.
-   * NOTA degradación aceptada: el `lan` con `code` del approve es one-shot
-   * del `ui-bind` y NO se re-emite aquí ni en `ui-rebind`; si el relay
-   * reinicia se pierde y el teléfono cae a `/t/` o `/s/`.
+   * Re-announces to the relay the UI state persisted in settings after every
+   * (re)connection:
+   * - Current code (`remote.ui.code`): republish it if it is not already in
+   *   memory (e.g. after restarting the daemon). Only hints WITHOUT `code`.
+   * - Current sessions (`remote.ui.session.*`): re-emitted as
+   *   `ui-rebind` (restores without needing the original code, already consumed).
+   *   Revoked ones that have not yet expired are re-emitted as `ui-unbind`
+   *   (covers revoking while the relay is down and reconnecting later).
+   * Without this, any daemon restart (or micro-cut) left every
+   * `/t/<token>/` at `401 invalid-token` until generating a new QR.
+   * NOTE accepted degradation: the `lan` with `code` from the approve is one-shot
+   * from `ui-bind` and is NOT re-emitted here or in `ui-rebind`; if the relay
+   * restarts it is lost and the phone falls back to `/t/` or `/s/`.
    */
   /**
-   * Lee solo las settings bajo un prefijo (`getSettingsByPrefix` acotado
-   * por índice; fallback al volcado completo filtrado en DBs viejas/tests).
-   * El resync anterior hacía 2× `getAllSettings()` (volcado entero de la
-   * tabla en cada micro-corte); ahora son 2 lecturas acotadas por índice.
+   * Reads only the settings under a prefix (`getSettingsByPrefix` bounded
+   * by index; filtered full-dump fallback on old DBs/tests).
+   * The previous resync did 2× `getAllSettings()` (full dump of the
+   * table on every micro-cut); now there are 2 index-bounded reads.
    */
   private readPrefixedSettings(prefix: string): Record<string, string> {
     try {
@@ -817,21 +817,21 @@ export class TunnelClient {
   resyncUiState(): { republishedCode: boolean; rebound: number; unbound: number } {
     const out = { republishedCode: false, rebound: 0, unbound: 0 };
     const now = this.now();
-    // 1) Código vigente persistido.
+    // 1) Persisted current code.
     try {
       const raw = this.db.getSetting(UI_CODE_KEY);
       if (raw) {
         const code = JSON.parse(raw) as { urlCode?: unknown; exp?: unknown; expiresAt?: unknown };
         const urlCode = typeof code?.urlCode === 'string' ? code.urlCode : '';
-        // `remote.ui.code` guarda `expiresAt` (las sesiones usan `exp`).
+        // `remote.ui.code` stores `expiresAt` (sessions use `exp`).
         const exp = typeof code?.expiresAt === 'number' ? code.expiresAt
           : typeof code?.exp === 'number' ? code.exp : 0;
         if (urlCode && Number.isFinite(exp) && exp > now && !this.published.has(urlCode)) {
-          // Fast-path LAN pareado (solo snapshot: resync no debe rotar el
-          // QR LAN; si no hay invite vigente o no hay IPs, se omite `lan`).
-          // Al wire solo salen hints SIN `code` (el invite se entrega al
-          // aprobar, en el `ui-bind` one-shot). En memoria se conserva el
-          // `lan` completo para republicar los hints tras reconexiones.
+          // Paired LAN fast-path (snapshot only: resync must not rotate the
+          // LAN QR; if there is no current invite or no IPs, omit `lan`).
+          // On the wire only hints WITHOUT `code` go out (the invite is delivered on
+          // approval, in the one-shot `ui-bind`). The full
+          // `lan` is kept in memory to republish the hints after reconnections.
           let lan: UiPublishLan | undefined;
           try {
             lan = readUiFastPathLan(this.db as any) as UiPublishLan | undefined;
@@ -841,8 +841,8 @@ export class TunnelClient {
           out.republishedCode = true;
         }
       }
-    } catch { /* sin código persistido: nada que republicar */ }
-    // 2) Sesiones persistidas (lectura acotada al prefijo, no volcado total).
+    } catch { /* no persisted code: nothing to republish */ }
+    // 2) Persisted sessions (read bounded to the prefix, not a full dump).
     const sessions = this.readPrefixedSettings(UI_SESSION_PREFIX);
     for (const [k, v] of Object.entries(sessions)) {
       const token = k.slice(UI_SESSION_PREFIX.length);
@@ -856,8 +856,8 @@ export class TunnelClient {
       const exp = typeof s?.exp === 'number' ? s.exp : 0;
       if (exp !== 0 && (!Number.isFinite(exp) || exp <= now)) continue;
       if (s?.revoked === true) {
-        // Revocada en local pero quizá el relay no se enteró (caído al
-        // revocar): reintento best-effort, el relay ignora lo desconocido.
+        // Revoked locally but the relay may not have heard about it (down when
+        // revoking): best-effort retry, the relay ignores unknown things.
         this.bindings.delete(token);
         this.bindings.delete(`sid:${token}`);
         this.send({ v: 1, kind: 'ui-unbind', sessionToken: token });
@@ -867,8 +867,8 @@ export class TunnelClient {
       }
       const secret = typeof s?.secret === 'string' && /^[0-9a-fA-F]{32,}$/.test(s.secret) ? s.secret : null;
       if (secret) {
-        // Sesión split-token: re-anuncia SOLO sid+secret (sin sessionToken legacy).
-        // Enviar sessionToken=sid crearía un /t/<sid>/ con el sid público (agujero).
+        // Split-token session: re-announces ONLY sid+secret (no legacy sessionToken).
+        // Sending sessionToken=sid would create a /t/<sid>/ with the public sid (a hole).
         this.bindings.set(token, { sessionToken: token, urlCode: '', exp, sid: token, secret });
         this.send({ v: 1, kind: 'ui-rebind', sid: token, secret, exp });
         out.rebound += 1;
@@ -878,17 +878,17 @@ export class TunnelClient {
       this.send({ v: 1, kind: 'ui-rebind', sessionToken: token, exp });
       out.rebound += 1;
     }
-    // 3) Tombstones de revocación: re-emite ui-unbind aunque la fila de
-    // sesión ya no exista (revocar con el relay caído). Idempotente.
-    // (lectura acotada al prefijo, no segundo volcado total).
+    // 3) Revocation tombstones: re-emits ui-unbind even if the session row
+    // no longer exists (revoking while the relay was down). Idempotent.
+    // (read bounded to the prefix, not a second full dump).
     const tombstones = this.readPrefixedSettings(UI_UNBIND_PENDING_PREFIX);
     for (const [k, v] of Object.entries(tombstones)) {
       const token = k.slice(UI_UNBIND_PENDING_PREFIX.length);
       if (!/^[0-9a-fA-F]{16,}$/.test(token)) continue;
       const exp = Number(v);
       if (exp === 0) {
-        // Tombstone perenne: la sesión revocada no caducaba; el unbind
-        // se re-emite en cada reconexión (el relay ignora lo desconocido).
+        // Perennial tombstone: the revoked session never expired; the unbind
+        // is re-emitted on every reconnection (the relay ignores unknown things).
         this.bindings.delete(token);
         this.send({ v: 1, kind: 'ui-unbind', sessionToken: token });
         out.unbound += 1;
@@ -905,7 +905,7 @@ export class TunnelClient {
     return out;
   }
 
-  // ---- pendientes ui-request ----
+  // ---- pending ui-request ----
 
   pendingCount(): number {
     this.purgeExpired();
@@ -926,7 +926,7 @@ export class TunnelClient {
 
   private enqueuePending(entry: UiPendingRequest): void {
     this.purgeExpired();
-    // Evicción FIFO si se supera el máximo.
+    // FIFO eviction if the maximum is exceeded.
     while (this.pending.size >= TUNNEL_MAX_PENDING) {
       const oldest = this.pending.keys().next().value as string | undefined;
       if (!oldest) break;
@@ -936,20 +936,20 @@ export class TunnelClient {
   }
 
   /**
-   * Aprueba/deniega una petición pendiente. Si el túnel está caído o la UI
-   * remota está deshabilitada, la decisión es deny aunque se pida allow.
-   * Al aprobar genera sessionToken legacy (32 bytes hex) + sid (16 bytes) +
-   * secreto (32 bytes) y emite ui-bind con ambos (compat: relays viejos usan
-   * sessionToken, relays nuevos prefieren sid+secret y nunca exponen el
-   * secreto en la URL).
-   * Además genera el invite LAN (`buildUiFastPathLan`: reutiliza el vigente
-   * con >60 s de vida o crea uno fresco) y lo incluye en el `ui-bind`
-   * (`lan: {code, ips, port, apiPort, fp}`), UNA sola vez como el
-   * sessionToken: es el único momento en que el `code` viaja al relay
-   * (pre-aprobación solo salen hints SIN code). Sin `lan` si el host no
-   * tiene IPs LAN o falla la identidad pública.
-   * Incluye credenciales TURN efímeras si TURN_SECRET está configurado
-   * (para WebRTC P2P; el relay las entrega en el primer poll approved).
+   * Approves/denies a pending request. If the tunnel is down or the remote
+   * UI is disabled, the decision is deny even if allow is requested.
+   * On approval it generates a legacy sessionToken (32 hex bytes) + sid (16 bytes) +
+   * secret (32 bytes) and emits ui-bind with both (compat: old relays use
+   * sessionToken, new relays prefer sid+secret and never expose the
+   * secret in the URL).
+   * It also generates the LAN invite (`buildUiFastPathLan`: reuses the current one
+   * with >60 s of life left or creates a fresh one) and includes it in the `ui-bind`
+   * (`lan: {code, ips, port, apiPort, fp}`), ONLY ONCE like the
+   * sessionToken: it is the only moment when the `code` travels to the relay
+   * (pre-approval only hints WITHOUT code go out). No `lan` if the host has
+   * no LAN IPs or the public identity fails.
+   * Includes ephemeral TURN credentials if TURN_SECRET is configured
+   * (for WebRTC P2P; the relay delivers them on the first approved poll).
    */
   decideUiRequest(reqId: string, allow: boolean, exp?: number): { ok: boolean; allowed: boolean; sessionToken?: string; sid?: string; secret?: string; lan?: UiFastPathLan; error?: string } {
     const entry = this.pending.get(reqId);
@@ -969,7 +969,7 @@ export class TunnelClient {
     this.bindings.set(sessionToken, { sessionToken, urlCode: entry.urlCode, exp: bindExp, sid, secret });
     this.bindings.set(`sid:${sid}`, { sessionToken, urlCode: entry.urlCode, exp: bindExp, sid, secret });
     const turn = buildTurnCreds(sessionToken);
-    // Invite LAN post-aprobación (best-effort: sin IPs no hay `lan`).
+    // LAN invite post-approval (best-effort: with no IPs there is no `lan`).
     let lan: UiFastPathLan | undefined;
     try {
       lan = buildUiFastPathLan(this.db as any);
@@ -988,7 +988,7 @@ export class TunnelClient {
     return { ok: true, allowed: true, sessionToken, sid, secret, ...(lan ? { lan } : {}) };
   }
 
-   /** Revoca una sesión UI (emite ui-unbind legacy + sid). Acepta token legacy o sid. */
+   /** Revokes a UI session (emits legacy ui-unbind + sid). Accepts a legacy token or sid. */
   revokeUiSession(sessionToken: string): boolean {
     const key = String(sessionToken ?? '');
     let existed = false;
@@ -1000,7 +1000,7 @@ export class TunnelClient {
       this.send({ v: 1, kind: 'ui-unbind', sessionToken: byToken.sessionToken });
       if (byToken.sid) this.send({ v: 1, kind: 'ui-unbind', sid: byToken.sid, sessionToken: byToken.sid });
     }
-    // Búsqueda por sid (el panel revoca por prefijo: puede ser sid o legacy).
+    // Lookup by sid (the panel revokes by prefix: it may be sid or legacy).
     for (const [k, b] of [...this.bindings]) {
       if (b.sid === key || b.sessionToken === key) {
         existed = true;
@@ -1012,10 +1012,10 @@ export class TunnelClient {
         this.send({ v: 1, kind: 'ui-unbind', sessionToken: b.sessionToken });
       }
     }
-    // Tombstone durable: si el relay está caído el envío se pierde, pero
-      // resyncUiState lo re-emite al reconectar (ver UI_UNBIND_PENDING_PREFIX).
-      // Solo si la sesión existe en settings (evita tombstones huérfanos de
-      // tokens efímeros de tests que nunca se persistieron).
+    // Durable tombstone: if the relay is down the send is lost, but
+      // resyncUiState re-emits it on reconnect (see UI_UNBIND_PENDING_PREFIX).
+      // Only if the session exists in settings (avoids orphan tombstones from
+      // ephemeral test tokens that were never persisted).
     try {
       const anyDb = this.db as unknown as { setSetting?: (k: string, v: string) => void; getSetting?: (k: string) => string | null };
       if (typeof anyDb?.setSetting === 'function') {
@@ -1038,23 +1038,23 @@ export class TunnelClient {
     return this.bindings.size;
   }
 
-  // ---- mensajes del relay ----
+  // ---- relay messages ----
 
   private async handleRelayMessage(msg: any): Promise<void> {
     if (!msg || typeof msg.kind !== 'string') return;
     switch (msg.kind) {
       case 'tunnel-registered':
-        // Registro de protocolo OK: el backoff vuelve a la base.
+        // OK protocol registration: the backoff returns to the base.
         this.backoffMs = this.reconnectBaseMs;
         break;
       case 'tunnel-ping':
-        // El relay también puede pingeear: cualquier actividad prueba vida
-        // y se responde para que su sweep no purgue el registro.
+        // The relay can also ping: any activity proves life
+        // and is answered so its sweep does not purge the registration.
         this.lastPongAt = this.now();
         this.send({ v: 1, kind: 'tunnel-pong', ts: this.now() });
         break;
       case 'tunnel-pong':
-        // Respuesta a nuestro keepalive: refresca el registro de vida.
+        // Answer to our keepalive: refreshes the liveness registration.
         this.lastPongAt = this.now();
         break;
       case 'ui-request':
@@ -1073,10 +1073,10 @@ export class TunnelClient {
         this.onWsClose(msg);
         break;
       case 'error': {
-        // El relay descarta por rate-limit con `{kind:'error',
-        // error:'rate-limited'}`. Antes se ignoraba en `default:break` y el
-        // único síntoma era una petición colgada hasta el 504. Warning
-        // visible: consola + log + broadcast para la UI.
+        // The relay discards due to rate-limit with `{kind:'error',
+        // error:'rate-limited'}`. Before, it was ignored in `default:break` and the
+        // only symptom was a request hanging until the 504. Visible warning:
+        // console + log + broadcast for the UI.
         const errCode = String((msg as { error?: unknown }).error ?? '');
         if (errCode === 'rate-limited') {
           const detail = `relay rate-limited: el relay descartó tráfico de este daemon (rate-limit WS)`;
@@ -1093,7 +1093,7 @@ export class TunnelClient {
         break;
       }
       default:
-        break; // otros kinds (envelope E2E, presence…): los lleva RelayClient
+        break; // other kinds (E2E envelope, presence…): handled by RelayClient
     }
   }
 
@@ -1141,7 +1141,7 @@ export class TunnelClient {
   private async onHttpReq(msg: any): Promise<void> {
     const id = String(msg.id ?? '');
     if (!id) return;
-    // Túnel caído o UI deshabilitada → 503 (contrato).
+    // Tunnel down or UI disabled → 503 (contract).
     if (!this.isAvailable() || !this.httpHandler) {
       this.httpUnavailable(id, 503);
       return;
@@ -1156,7 +1156,7 @@ export class TunnelClient {
       this.send({ v: 1, kind: 'http-res', id, status: 403, headers: {}, bodyB64: b64encodeText('forbidden') });
       return;
     }
-    // Body: 413 si supera 5MB.
+    // Body: 413 if it exceeds 5MB.
     let bodyBytes: Uint8Array | null = null;
     if (typeof msg.bodyB64 === 'string' && msg.bodyB64.length > 0) {
       try {
@@ -1176,7 +1176,7 @@ export class TunnelClient {
       if (bodyBytes && method !== 'GET' && method !== 'HEAD') {
         init.body = bodyBytes as unknown as BodyInit;
       }
-      // Host local ficticio: el handler solo mira path/método/cabeceras/body.
+      // Fictitious local host: the handler only looks at path/method/headers/body.
       const localReq = new Request(`http://127.0.0.1${path}`, init);
       const res = await this.httpHandler(localReq);
       const resBuf = new Uint8Array(await res.arrayBuffer());
@@ -1200,7 +1200,7 @@ export class TunnelClient {
     }
   }
 
-  // ---- puente WS ----
+  // ---- WS bridge ----
 
   private ensureBroadcastPatch(): void {
     const mgr: any = this.wsManager;
@@ -1212,13 +1212,13 @@ export class TunnelClient {
       try {
         orig(event, payload, topic);
       } catch { /* noop */ }
-      // Reenvía a los puentes del túnel suscritos al topic (o sin topic: todos).
+      // Forwards to the tunnel bridges subscribed to the topic (or, with no topic: all).
       for (const [id, b] of self.bridges) {
         try {
           if (topic && b.subs && !b.subs.has(topic)) continue;
           const text = JSON.stringify({ type: event, payload });
           if (mgr.createTunnelClient && self.bridges.has(id)) {
-            // Con API nativa el broadcast ya llegó por `clients`; evita duplicar.
+            // With the native API the broadcast already arrived via `clients`; avoid duplicating.
             continue;
           }
           self.send({ v: 1, kind: 'ws-msg', id, dataB64: b64encodeText(text), isBinary: false });
@@ -1239,7 +1239,7 @@ export class TunnelClient {
   private onWsOpen(msg: any): void {
     const id = String(msg.id ?? '');
     if (!id) return;
-    // Sin UI habilitada no se abren puentes (pero se responde al ciclo open/close).
+    // With no UI enabled no bridges are opened (but the open/close cycle is answered).
     if (!this.isUiEnabled()) return;
     if (this.bridges.has(id)) this.closeBridge(id);
     const mgr: any = this.wsManager;
@@ -1250,9 +1250,9 @@ export class TunnelClient {
         });
         this.bridges.set(id, {});
         return;
-      } catch { /* cae al fallback */ }
+      } catch { /* falls through to the fallback */ }
     }
-    // Fallback (managers fake sin API nativa): subs internas + patch broadcast.
+    // Fallback (fake managers without the native API): internal subs + broadcast patch.
     this.ensureBroadcastPatch();
     this.bridges.set(id, { subs: new Set() });
   }
@@ -1271,7 +1271,7 @@ export class TunnelClient {
         db: this.db,
       });
     } else {
-      // Refresca deps vivas (httpHandler/wsManager pueden inyectarse tarde).
+      // Refreshes live deps (httpHandler/wsManager may be injected late).
       try {
         (this.rtc as unknown as { deps: unknown }).deps = {
           handleApi: (req: Request) => this.httpHandler!(req),
@@ -1296,7 +1296,7 @@ export class TunnelClient {
     } catch {
       return;
     }
-    // Señalización WebRTC por el mismo puente (no pasa al wsManager).
+    // WebRTC signalling over the same bridge (does not pass to the wsManager).
     try {
       const probe = JSON.parse(text) as { type?: unknown; payload?: unknown };
       if (probe?.type === 'rtc-offer' || probe?.type === 'rtc-ice') {
@@ -1308,7 +1308,7 @@ export class TunnelClient {
         return;
       }
     } catch {
-      /* no JSON: sigue al wsManager */
+      /* not JSON: continue to the wsManager */
     }
     const mgr: any = this.wsManager;
     if (mgr && typeof mgr.handleTunnelMessage === 'function') {
@@ -1317,8 +1317,8 @@ export class TunnelClient {
       } catch { /* noop */ }
       return;
     }
-    // Fallback: gestiona subscribe/unsubscribe localmente; el resto se
-    // re-emite como broadcast local best-effort.
+    // Fallback: handles subscribe/unsubscribe locally; the rest is
+    // re-emitted as a local best-effort broadcast.
     try {
       const parsed = JSON.parse(text) as { type?: string; payload?: any };
       const bridge = this.bridges.get(id);
@@ -1378,9 +1378,9 @@ export class TunnelClient {
   }
 
   /**
-   * Cierra los peers RTC (P2P directo) de una sesión revocada. Sin esto, un
-   * DataChannel ya establecido seguía operando tras revocar: la validación
-   * solo ocurría en el `hello` inicial, no en `api-req`/`sub` posteriores.
+   * Closes the RTC peers (direct P2P) of a revoked session. Without this, an
+   * already-established DataChannel kept operating after revocation: validation
+   * only happened on the initial `hello`, not on later `api-req`/`sub`.
    */
   closeRtcForToken(sessionToken: string): number {
     try {

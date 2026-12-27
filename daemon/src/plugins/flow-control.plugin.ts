@@ -1,10 +1,10 @@
 /**
- * Native Flow Plugin — primitivas del motor de flujos usables también como
- * acciones sueltas (`data.actions`) y en secuencias legacy:
+ * Native Flow Plugin — flow engine primitives usable also as
+ * standalone actions (`data.actions`) and in legacy sequences:
  * wait, wait-until, if-else, loop, try-catch, set-var, toggle-var, get-var, log.
  *
- * Las escrituras de variables pasan por los hooks del ActionRunner para que
- * disparen automatizaciones `var` y el broadcast `var.changed`.
+ * Variable writes go through the ActionRunner hooks so they
+ * trigger `var` automations and the `var.changed` broadcast.
  */
 
 import { baseEnv, ev } from '../flow/expressions'
@@ -65,7 +65,7 @@ export class FlowControlPlugin {
         try {
             const list = this.hooks?.listVars?.() ?? []
             for (const v of list) vars.push({ n: v.name, v: v.value })
-        } catch { /* sin vars: entorno vacío */ }
+        } catch { /* no vars: empty environment */ }
         return baseEnv(vars) as unknown as Record<string, any>
     }
 
@@ -502,9 +502,9 @@ export class FlowControlPlugin {
         const name = String(params?.name ?? '').trim()
         if (!name) throw new Error('flow.set-var requiere "name"')
         if (!this.hooks) throw new Error('flow.set-var sin motor de flujos (hooks no inyectados)')
-        // El valor puede traer {{expresiones}}: el motor ya interpola los
-        // parámetros string antes de llamar al handler, así que aquí llega
-        // resuelto; si el hook no existe en global, setVar crea num/bool/txt.
+        // The value may carry {{expressions}}: the engine already interpolates the
+        // string parameters before calling the handler, so what arrives here is
+        // resolved; if the hook does not exist on global, setVar creates num/bool/txt.
         const existing = this.hooks.getVar(name)
         const type = existing?.type ?? (params?.type ?? 'num')
         const value = coerceVarValue(type, params?.value)
@@ -533,7 +533,7 @@ export class FlowControlPlugin {
 
     private async executeLog(params: any, _context: any): Promise<any> {
         const level = ['info', 'warn', 'error'].includes(params?.level) ? params.level : 'info'
-        // El motor ya interpoló {{...}} en los parámetros string.
+        // The engine already interpolated {{...}} into the string parameters.
         this.context.log(level, String(params?.message ?? ''), { flowAction: true })
         return { logged: true }
     }
@@ -619,7 +619,7 @@ export class FlowControlPlugin {
         if (clean.length < 2) throw new Error('flow.cycle: al menos 2 estados no vacíos.')
         const cur = this.hooks.getVar(name)?.value
         const curIdx = clean.indexOf(String(cur ?? ''))
-        // pressType long = retrocede (convención §14.2: pulsación larga = acción secundaria).
+        // pressType long = step back (§14.2 convention: long press = secondary action).
         const backward = (context as any)?.pressType === 'long'
         const nextIdx = curIdx === -1 ? 0 : (curIdx + (backward ? -1 : 1) + clean.length) % clean.length
         const next = clean[nextIdx]
@@ -637,6 +637,6 @@ export class FlowControlPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

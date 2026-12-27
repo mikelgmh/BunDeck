@@ -1,21 +1,21 @@
 /**
- * Native Discord Plugin — voz en background (RPC) + fallback a atajos globales.
+ * Native Discord Plugin — background voice (RPC) + fallback to global shortcuts.
  *
- * Zero-config para el usuario final: SOLO pulsa Autorizar. La app de Discord
- * la crea el maintainer una vez (docs/discord-app-setup.md); el client_secret
- * vive únicamente en el relay, nunca en el binario. Camino power-user intacto:
- * con Client ID + Secret propios en ajustes, el intercambio es directo.
+ * Zero-config for the end user: they ONLY press Authorize. The Discord app
+ * is created once by the maintainer (docs/discord-app-setup.md); the client_secret
+ * lives only in the relay, never in the binary. Power-user path intact:
+ * with their own Client ID + Secret in settings, the exchange is direct.
  *
- * Modo `rpc` (como el plugin oficial de Elgato): habla con el cliente Discord
- * local vía RPC (WebSocket 127.0.0.1:6463-6472) con OAuth (scopes
- * identify/rpc/rpc.voice.write). Discord pide permiso EXPLÍCITO una vez
- * (popup "Authorize"); el token queda en local y se renueva solo. Funciona
- * con el juego en primer plano: sin foco ni teclas.
+ * `rpc` mode (like Elgato's official plugin): it talks to the local Discord
+ * client via RPC (WebSocket 127.0.0.1:6463-6472) with OAuth (scopes
+ * identify/rpc/rpc.voice.write). Discord asks for EXPLICIT permission once
+ * ("Authorize" popup); the token stays local and renews itself. It works
+ * with the game in the foreground: no focus or keys needed.
  *
- * Modo `hotkey` (legacy/fallback): envía el atajo de teclado GLOBAL
- * configurado en Discord (Ajustes → Atajos de teclado). Requiere que Discord
- * esté en ejecución; NO necesita foco si el atajo es global. Sin dependencias
- * externas: solo Bun/Node builtins.
+ * `hotkey` mode (legacy/fallback): it sends the GLOBAL keyboard shortcut
+ * configured in Discord (Settings → Keyboard Shortcuts). It requires Discord
+ * to be running; it does NOT need focus if the shortcut is global. No external
+ * dependencies: Bun/Node built-ins only.
  */
 
 import {
@@ -52,7 +52,7 @@ export interface ActionHandler {
     (params: any, context: any): Promise<any>
 }
 
-/** Inyección de dependencias (tests): por defecto lo real. */
+/** Dependency injection (tests): the real ones by default. */
 export interface DiscordPluginDeps {
     hotkeyTap?: (hotkey: string, holdMs?: number) => Promise<{ hotkey: string; heldMs: number; platform: string }>
     hotkeyDown?: (hotkey: string) => Promise<{ hotkey: string; platform: string }>
@@ -90,7 +90,7 @@ function parseHotkey(hotkey: string): { modifiers: string[]; key: string } {
     return { modifiers, key }
 }
 
-/** Mapa mínimo tecla → código virtual (Windows) / key code (macOS). */
+/** Minimal key → virtual-code (Windows) / key-code (macOS) map. */
 function winVk(key: string): number {
     if (/^[a-z]$/.test(key)) return 0x41 + (key.charCodeAt(0) - 97)
     if (/^[0-9]$/.test(key)) return 0x30 + Number(key)
@@ -136,7 +136,7 @@ async function runCmd(cmd: string[], label: string): Promise<{ stdout: string; s
     return { stdout, stderr }
 }
 
-/** Pulsa (down) un atajo. Para soltarlo usa `hotkeyUp` (push-to-talk press/release). */
+/** Presses (down) a shortcut. To release it, use `hotkeyUp` (push-to-talk press/release). */
 export async function hotkeyDown(hotkey: string): Promise<{ hotkey: string; platform: string }> {
     const { modifiers, key } = parseHotkey(hotkey)
     const platform = process.platform
@@ -173,7 +173,7 @@ export async function hotkeyDown(hotkey: string): Promise<{ hotkey: string; plat
     throw new Error(`Envío de atajos no soportado en la plataforma: ${platform}`)
 }
 
-/** Suelta (up) un atajo previamente pulsado con `hotkeyDown`. */
+/** Releases (up) a shortcut previously pressed with `hotkeyDown`. */
 export async function hotkeyUp(hotkey: string): Promise<{ hotkey: string; platform: string }> {
     const { modifiers, key } = parseHotkey(hotkey)
     const platform = process.platform
@@ -211,11 +211,11 @@ export async function hotkeyUp(hotkey: string): Promise<{ hotkey: string; platfo
 }
 
 /**
- * Envía un atajo de teclado al sistema. Si holdMs > 0 mantiene las teclas
- * pulsadas ese tiempo (para push-to-talk) y luego las suelta.
+ * Sends a keyboard shortcut to the system. If holdMs > 0 it keeps the keys
+ * held down for that long (for push-to-talk) and then releases them.
  */
 export async function sendHotkey(hotkey: string, holdMs = 0): Promise<{ hotkey: string; heldMs: number; platform: string }> {
-    parseHotkey(hotkey) // valida primero: mismos mensajes de error que antes
+    parseHotkey(hotkey) // validate first: same error messages as before
     const hold = Math.max(0, Math.min(Math.floor(holdMs || 0), 30000))
     const down = await hotkeyDown(hotkey)
     if (hold > 0) {
@@ -239,14 +239,14 @@ export async function openUrl(url: string): Promise<void> {
 }
 
 interface RpcConfig {
-    /** Client ID resuelto: ajuste del usuario (power-user) ?? env ?? baked-in. */
+    /** Resolved Client ID: user setting (power-user) ?? env ?? baked-in. */
     clientId: string | null
-    /** Client Secret SOLO del usuario: nunca hay secret baked-in (se extraería del binario). */
+    /** Client Secret ONLY from the user: there is never a baked-in secret (it would be extracted from the binary). */
     clientSecret: string | null
     redirectUri: string
-    /** Relay code→token resuelto: ajuste proxyUrl ?? env ?? baked-in. */
+    /** Resolved relay code→token: proxyUrl setting ?? env ?? baked-in. */
     proxyUrl: string | null
-    /** Lo que puso el usuario en ajustes (para detectar power-user). */
+    /** What the user put in settings (to detect power-user). */
     userClientId: string | null
     accessToken: string | null
     refreshToken: string | null
@@ -272,9 +272,9 @@ export class DiscordPlugin {
             i18n: { es: { name: 'Discord', description: 'Controla Discord en background vía RPC (mute/deafen/pulsar-para-hablar sin foco), con fallback a atajos globales. Conexión en 1 clic: solo pulsa Autorizar.', instructions: 'MODO RPC (recomendado: funciona con el juego en primer plano, sin foco ni teclas). UN SOLO CLIC:\n1. Pulsa "Autorizar con Discord" (o ejecuta la acción discord.connect): se abre el navegador.\n2. Discord te pedirá permiso EXPLÍCITO una vez (popup "Authorize"): acepta. Sin ese clic, nada funciona — así debe ser.\n3. Listo: mute/deafen/pulsar-para-hablar van por RPC en background. El token se renueva solo vía BunDeck.\n   No necesitas crear ninguna app ni copiar ningún Client ID/Secret.\n\nMODO HOTKEY (fallback sin autorización):\n1. En Discord ve a Ajustes → Atajos de teclado y crea atajos GLOBALES para Silenciar, Ensordecerse y Pulsar para hablar.\n2. OJO: deben ser globales (funcionan con Discord en segundo plano), no atajos normales de ventana.\n3. Copia esos mismos atajos en los ajustes de este plugin (o en cada botón).\n4. Discord debe estar en ejecución para que los atajos globales funcionen.\n\nAVANZADO (solo power-users con app propia): crea una app en https://discord.com/developers/applications, pega su Client ID + Client Secret + Redirect en los ajustes y el intercambio será directo con discord.com sin pasar por el relay.' }, en: { name: 'Discord', description: 'Control Discord in the background via RPC (mute/deafen/push-to-talk without focus)', instructions: 'RPC MODE (recommended: works with the game in the foreground, no focus or keys needed). ONE CLICK:\n1. Press "Authorize with Discord" (or run the discord.connect action): the browser opens.\n2. Discord will ask for EXPLICIT permission once ("Authorize" popup): accept. Without that click nothing works — by design.\n3. Done: mute/deafen/push-to-talk go over background RPC. The token renews itself via BunDeck.\n   You do not need to create any app or copy any Client ID/Secret.\n\nHOTKEY MODE (fallback without authorization):\n1. In Discord go to Settings → Keybinds and create GLOBAL keybinds for Mute, Deafen and Push to Talk.\n2. NOTE: they must be global (they work with Discord in the background), not regular window keybinds.\n3. Copy those same keybinds into this plugin settings (or on each button).\n4. Discord must be running for global keybinds to work.\n\nADVANCED (power-users with their own app only): create an app at https://discord.com/developers/applications, paste its Client ID + Client Secret + Redirect in the settings and the exchange will go directly to discord.com without the relay.' } },
             author: 'BunDeck',
             permissions: ['keyboard', 'process', 'network'],
-            // Zero-config: el dialog muestra "Autorizar con Discord" y el
-            // usuario no crea ninguna app ni copia claves. Solo power-users
-            // con app propia rellenan Client ID/Secret (intercambio directo).
+            // Zero-config: the dialog shows "Autorizar con Discord" and the
+            // user creates no app and copies no keys. Only power-users
+            // with their own app fill in Client ID/Secret (direct exchange).
             oauth: {
                 provider: 'discord',
                 method: 'oauth-code',
@@ -551,14 +551,14 @@ export class DiscordPlugin {
     private saveSetting(key: string, value: string): void {
         try {
             this.context.setSetting?.(key, String(value))
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
     }
 
     private clearSetting(key: string): void {
         try {
             if (this.context.deleteSetting) this.context.deleteSetting(key)
             else this.context.setSetting?.(key, '')
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
     }
 
     private getMode(): DiscordMode {
@@ -580,7 +580,7 @@ export class DiscordPlugin {
         }
     }
 
-    /** Power-user: el usuario puso su propia app (ID + Secret) → intercambio directo. */
+    /** Power-user: the user set their own app (ID + Secret) → direct exchange. */
     private isPowerUser(cfg: RpcConfig): boolean {
         return !!cfg.userClientId && !!cfg.clientSecret
     }
@@ -601,8 +601,8 @@ export class DiscordPlugin {
         if (!cfg.accessToken || !this.tokenExpired()) return 'still-valid'
         if (!cfg.refreshToken) return 'no-refresh'
         this.context.log('info', 'Discord: token caducado, renovando…')
-        // Power-user con app propia: renovación directa con su secret.
-        // Zero-config: renovación vía relay (el secret vive en el servidor).
+        // Power-user with their own app: direct renewal with their secret.
+        // Zero-config: renewal via the relay (the secret lives on the server).
         const stored = this.isPowerUser(cfg)
             ? await refreshDiscordToken(
                 { clientId: cfg.clientId ?? '', clientSecret: cfg.clientSecret ?? '', refreshToken: cfg.refreshToken, fetchFn: this.deps.fetchFn ?? fetch },
@@ -633,8 +633,8 @@ export class DiscordPlugin {
     }
 
     /**
-     * Asegura conexión RPC autenticada (reutiliza la existente).
-     * Lanza DiscordRpcError con código accionable si algo falla.
+     * Ensures an authenticated RPC connection (reuses the existing one).
+     * Throws DiscordRpcError with an actionable code if anything fails.
      */
     private async ensureRpc(): Promise<DiscordRpcConnection> {
         const cfg = this.getRpcConfig()
@@ -655,7 +655,7 @@ export class DiscordPlugin {
         }
         try {
             await this.rpc.authenticate(cfg.accessToken)
-            try { await this.rpc.subscribeVoiceSettings() } catch { /* el cache se rellena con los SET */ }
+            try { await this.rpc.subscribeVoiceSettings() } catch { /* the cache is filled by the SETs */ }
         } catch (err) {
             this.dropRpc()
             throw err
@@ -664,8 +664,8 @@ export class DiscordPlugin {
     }
 
     /**
-     * Fallback a hotkey (modo auto): nunca silencioso — adjunta el error RPC
-     * real (`rpcError`) y lo deja en warn server-side para diagnóstico.
+     * Hotkey fallback (auto mode): never silent — it attaches the real RPC
+     * error (`rpcError`) and leaves it as a server-side warn for diagnosis.
      */
     private rpcFallback(code: string, message: string, retryable: boolean): { handled: boolean; result?: any } {
         const rpcError = { code, message }
@@ -674,10 +674,10 @@ export class DiscordPlugin {
     }
 
     /**
-     * Si el RPC resolvió con error claro (token-expired, needs-auth,
-     * voice-locked, not-configured, discord-closed…), lanza para que el
-     * fallo aplanee a `success:false` (dispara `action.error`, toast y nivel
-     * error en logs) en vez de un `success:true` ciego.
+     * If the RPC resolved with a clear error (token-expired, needs-auth,
+     * voice-locked, not-configured, discord-closed…), it throws so the
+     * failure flattens to `success:false` (triggers `action.error`, toast and error level
+     * in logs) instead of a blind `success:true`.
      */
     private throwIfRpcError(result: any, actionLabel: string): any {
         if (!result || typeof result !== 'object') return result
@@ -696,10 +696,10 @@ export class DiscordPlugin {
     }
 
     /**
-     * Intenta ejecutar `fn` por RPC. Devuelve `{ handled: true, result }`
-     * si el modo RPC resolvió (éxito, needs-auth o error claro); con
-     * `{ handled: false }` el llamador cae al fallback hotkey (modo auto
-     * sin autorización).
+     * Tries to run `fn` over RPC. Returns `{ handled: true, result }`
+     * if RPC mode resolved (success, needs-auth or a clear error); with
+     * `{ handled: false }` the caller falls back to hotkey (auto mode
+     * without authorization).
      */
     private async withRpc<T>(fn: (rpc: DiscordRpcConnection) => Promise<T>): Promise<{ handled: boolean; result?: any }> {
         const mode = this.getMode()
@@ -721,15 +721,15 @@ export class DiscordPlugin {
                     retryable: false,
                     hint: 'Pulsa Autorizar con Discord y acepta el permiso explícito en el navegador.',
                 }
-                // En auto NO caemos a hotkey: había auth y ahora es inválida
-                // (caer en silencio ocultaría que hay que renovar).
+                // In auto mode we do NOT fall back to hotkey: there was auth and it is now invalid
+                // (falling back silently would hide that renewal is needed).
                 return { handled: true, result }
             }
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err)
             const code = err instanceof DiscordRpcError ? err.code : null
             if (code === 'discord-not-configured') {
-                // Relay sin configurar: error claro para el maintainer + fallback a hotkey para el usuario.
+                // Relay not configured: clear error for the maintainer + hotkey fallback for the user.
                 return {
                     handled: true,
                     result: {
@@ -741,10 +741,10 @@ export class DiscordPlugin {
             return { handled: true, result: { status: 'error', code: 'token-expired', transport: 'rpc', message, retryable: false } }
         }
         try {
-            // Conexión persistente reutilizada que murió en silencio
-            // (half-open sin onclose): el primer uso falla con
-            // discord-closed/timeout. Se reintenta UNA vez con conexión
-            // fresca (drop + connect) antes de rendirse al fallback.
+            // A reused persistent connection that died silently
+            // (half-open with no onclose): the first use fails with
+            // discord-closed/timeout. It is retried ONCE with a fresh connection
+            // (drop + connect) before giving up to the fallback.
             const reused = this.rpc !== null
             let retriedFresh = false
             for (;;) {
@@ -803,7 +803,7 @@ export class DiscordPlugin {
                             },
                         }
                     }
-                    // auto: el fallback hotkey lo intentará (con rpcError adjunto)
+                    // auto: the hotkey fallback will try it (with rpcError attached)
                     return this.rpcFallback('discord-closed', err.message, true)
                 }
                 if (mode === 'rpc') {
@@ -835,8 +835,8 @@ export class DiscordPlugin {
             this.context.log('info', `Discord RPC: micro ${state.mute ? 'silenciado' : 'reactivado'} (background, sin foco)`)
             return { action: 'toggle-mute', transport: 'rpc', mute: state.mute, previousMute: current, port: rpc.connectedPort, pipe: rpc.connectedPipe, rpcTransport: rpc.connectedTransport, note: 'Controlado en background vía RPC: funciona con el juego en primer plano.' }
         })
-        // Error claro del RPC (token, lock de voz, Discord cerrado en modo
-        // rpc…): lanza para aplanar a success:false (toast + log error).
+        // Clear RPC error (token, voice lock, Discord closed in rpc
+        // mode…): throw to flatten to success:false (toast + error log).
         if (attempted.handled) return this.throwIfRpcError(attempted.result, 'toggle-mute')
         const hotkey = this.resolveHotkey(params, 'hotkey', 'muteHotkey', 'ctrl+shift+m')
         this.context.log('info', `Discord: alternando micro con atajo "${hotkey}"`)
@@ -865,7 +865,7 @@ export class DiscordPlugin {
             this.context.log('info', `Discord RPC: ensordecer ${state.deaf ? 'activado' : 'desactivado'} (background, sin foco)`)
             return { action: 'toggle-deafen', transport: 'rpc', deaf: state.deaf, previousDeaf: current, port: rpc.connectedPort, pipe: rpc.connectedPipe, rpcTransport: rpc.connectedTransport, note: 'Controlado en background vía RPC: funciona con el juego en primer plano.' }
         })
-        // Error claro del RPC: lanza para aplanar a success:false.
+        // Clear RPC error: throw to flatten to success:false.
         if (attempted.handled) return this.throwIfRpcError(attempted.result, 'toggle-deafen')
         const hotkey = this.resolveHotkey(params, 'hotkey', 'deafenHotkey', 'ctrl+shift+d')
         this.context.log('info', `Discord: alternando ensordecer con atajo "${hotkey}"`)
@@ -949,7 +949,7 @@ export class DiscordPlugin {
                 return { action: 'open-channel', transport: 'rpc', voiceChannelId, guildId, note: 'Salto al canal de voz por RPC, sin abrir el navegador.' }
             })
             if (attempted.handled) return attempted.result
-            // auto sin auth: cae al método URL si hay url; si no, informa needs-auth
+            // auto without auth: falls back to the URL method if there is a url; otherwise, reports needs-auth
             if (!params?.url && attempted.result?.status === 'needs-auth') return { ...attempted.result, transport: 'rpc' }
         }
         const url = typeof params?.url === 'string' ? params.url.trim() : ''
@@ -977,8 +977,8 @@ export class DiscordPlugin {
             this.context.log('info', 'Discord: canjeando código OAuth por token…')
             try {
                 const fetchFn = this.deps.fetchFn ?? fetch
-                // Power-user con app propia: intercambio directo con discord.com.
-                // Zero-config: intercambio vía relay (el secret vive en el servidor, nunca en el binario).
+                // Power-user with their own app: direct exchange with discord.com.
+                // Zero-config: exchange via the relay (the secret lives on the server, never in the binary).
                 const stored = this.isPowerUser(cfg)
                     ? await exchangeDiscordCode(
                         { clientId: cfg.clientId ?? '', clientSecret: cfg.clientSecret ?? '', code, redirectUri: cfg.redirectUri, fetchFn },
@@ -990,8 +990,8 @@ export class DiscordPlugin {
                 if (stored.refreshToken) this.saveSetting('refreshToken', stored.refreshToken)
                 this.saveSetting('tokenExpiresAt', stored.expiresAt)
                 this.dropRpc()
-                // Verificación best-effort: si Discord está cerrado, el token
-                // queda guardado igualmente (el permiso ya está concedido).
+                // Best-effort verification: if Discord is closed, the token
+                // is stored anyway (permission has already been granted).
                 try {
                     const rpc = await this.ensureRpc()
                     return { status: 'connected', transport: 'rpc', port: rpc.connectedPort, pipe: rpc.connectedPipe, rpcTransport: rpc.connectedTransport, verified: true, note: 'Autorizado y verificado contra el cliente Discord local.' }
@@ -1004,8 +1004,8 @@ export class DiscordPlugin {
                     }
                 }
             } catch (error) {
-                // Relay sin configurar: no lanzar, devolver error accionable
-                // (maintainer configura; usuario usa hotkey mientras tanto).
+                // Relay not configured: do not throw, return an actionable error
+                // (the maintainer configures it; the user uses hotkey meanwhile).
                 if (error instanceof DiscordRpcError && error.code === 'discord-not-configured') {
                     return {
                         status: 'error', code: 'discord-not-configured', transport: 'rpc', retryable: false,
@@ -1026,12 +1026,12 @@ export class DiscordPlugin {
         } catch {
             authorizeUrl = null
         }
-        // Mejor esfuerzo: abrir el navegador para el permiso explícito.
+        // Best-effort: open the browser for the explicit permission.
         if (authorizeUrl) {
             try {
                 if (this.deps.openUrlFn) await this.deps.openUrlFn(authorizeUrl)
                 else await openUrl(authorizeUrl)
-            } catch { /* si no hay navegador, la UI muestra la URL */ }
+            } catch { /* if there is no browser, the UI shows the URL */ }
             this.context.log('info', 'Discord: abierta URL de autorización (permiso explícito en el navegador)')
         }
         return {
@@ -1060,7 +1060,7 @@ export class DiscordPlugin {
                 ...this.needsAuth(!hasClientId ? 'not-configured' : expired ? 'token-expired' : 'no-token'),
             }
         }
-        // Sonda ligera: ¿responde el RPC local? (sin autenticar basta para saber si Discord está abierto)
+        // Lightweight probe: does the local RPC respond? (without authenticating, just to know whether Discord is open)
         let rpcReachable = false
         let voice: RpcVoiceState | null = null
         let probeError: string | null = null
@@ -1090,10 +1090,10 @@ export class DiscordPlugin {
             pipe: this.rpc?.connectedPipe ?? null,
             rpcTransport: this.rpc?.connectedTransport ?? null,
             endpoint: this.rpc?.connectedLabel ?? null,
-            // Diagnóstico de voz: el RPC expone mute/deaf, pero NO el canal
-            // actual de forma fiable (sin GET_SELECTED_VOICE_CHANNEL). Si
-            // voiceKnown es false o estás fuera de un canal, el mute no se
-            // nota aunque Discord acepte el comando.
+            // Voice diagnosis: the RPC exposes mute/deaf, but NOT the current channel
+            // reliably (no GET_SELECTED_VOICE_CHANNEL). If
+            // voiceKnown is false or you are outside a channel, mute is not
+            // noticed even though Discord accepts the command.
             voiceKnown: voice !== null && (voice.mute !== null || voice.deaf !== null),
             inVoice: null,
             voiceHint: 'El mute por RPC solo se nota si estás EN UN CANAL DE VOZ de Discord: fuera de un canal, Discord acepta el comando pero no hay audio que silenciar. Entra a un canal de voz y reintenta.',
@@ -1109,7 +1109,7 @@ export class DiscordPlugin {
         return { status: 'disconnected', transport: 'none', note: 'Token borrado en local. Para revocar también en Discord: User Settings → Authorized Apps → Remove.' }
     }
 
-    /** Normaliza un token pegado/capturado y lo guarda (usado por token-capture). */
+    /** Normalizes a pasted/captured token and stores it (used by token-capture). */
     public saveCapturedToken(payload: any, nowMs: number = Date.now()): { accessToken: string; expiresAt: string } {
         const stored = normalizeDiscordTokenCapture(payload, nowMs)
         this.saveSetting('accessToken', stored.accessToken)

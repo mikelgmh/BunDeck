@@ -1,16 +1,16 @@
 /**
- * Ciclo de vida del daemon: parada ordenada de todos los servidores.
+ * Daemon lifecycle: orderly shutdown of all servers.
  *
- * Extraído de server.ts para que el apagado (señales SIGINT/SIGTERM y
- * `POST /api/v1/admin/shutdown`) comparta el mismo camino:
- * stop httpServer → stop frontendServer → close WS → (opcional) process.exit.
+ * Extracted from server.ts so shutdown (SIGINT/SIGTERM signals and
+ * `POST /api/v1/admin/shutdown`) shares the same path:
+ * stop httpServer → stop frontendServer → close WS → (optional) process.exit.
  *
- * La ruta admin/shutdown mantiene su contrato: responde `{success:true}`
- * INMEDIATAMENTE y cierra de forma diferida (2s) para que el CLI/web
- * procesen la respuesta antes de que el proceso muera.
+ * The admin/shutdown route keeps its contract: it replies `{success:true}`
+ * IMMEDIATELY and shuts down deferred (2 s) so the CLI/web
+ * process the response before the process dies.
  *
- * Nota: el daemon no tiene icono de bandeja propio. El dueño único del
- * tray es el launcher GPUI (launcher/src/tray.rs).
+ * Note: the daemon has no tray icon of its own. The sole owner of the
+ * tray is the GPUI launcher (launcher/src/tray.rs).
  */
 
 export interface ManagedServers {
@@ -19,7 +19,7 @@ export interface ManagedServers {
   wsManager?: { close: () => void } | null;
 }
 
-/** Parada ordenada. Nunca lanza: cada paso está protegido. */
+/** Orderly shutdown. Never throws: every step is guarded. */
 export async function stopServers(servers: ManagedServers): Promise<void> {
   if (servers.httpServer) {
     try {
@@ -46,8 +46,8 @@ export async function stopServers(servers: ManagedServers): Promise<void> {
 }
 
 /**
- * Apagado diferido: responde primero al llamador y detiene todo tras
- * `delayMs`, terminando el proceso con código 0.
+ * Deferred shutdown: replies to the caller first and stops everything after
+ * `delayMs`, terminating the process with code 0.
  */
 export function requestShutdown(
   getServers: () => ManagedServers,
@@ -59,7 +59,7 @@ export function requestShutdown(
   }, delayMs);
 }
 
-/** Salida inmediata por fallo de inicialización (nada que detener). */
+/** Immediate exit on initialization failure (nothing to stop). */
 export function abortStartup(error: unknown): never {
   console.error('Failed to initialize services:', error);
   process.exit(1);
@@ -67,7 +67,7 @@ export function abortStartup(error: unknown): never {
 
 let signalsInstalled = false;
 
-/** Registra SIGINT/SIGTERM una sola vez (idempotente ante re-imports). */
+/** Registers SIGINT/SIGTERM only once (idempotent across re-imports). */
 export function installSignalHandlers(getServers: () => ManagedServers): void {
   if (signalsInstalled) return;
   signalsInstalled = true;

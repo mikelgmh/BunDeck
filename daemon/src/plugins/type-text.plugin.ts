@@ -121,7 +121,7 @@ export class TypeTextPlugin {
         const isMac = process.platform === 'darwin'
         const isLinux = process.platform === 'linux'
 
-        // submitEnter: anexa Intro al texto (los backends ya traducen \n a Enter).
+        // submitEnter: appends Enter to the text (backends already translate the newline escape to Enter).
         const fullText = submitEnter === true && !text.endsWith('\n') ? `${text}\n` : text
 
         const tagResult = (r: any) =>
@@ -144,14 +144,14 @@ export class TypeTextPlugin {
         this.context.log('info', 'Executing Windows text typing', { textLength: text.length, delay })
 
         try {
-            // Escapar caracteres especiales para PowerShell
+            // Escape special characters for PowerShell
             const escapedText = text
                 .replace(/'/g, "''")
                 .replace(/\n/g, '{ENTER}')
                 .replace(/\t/g, '{TAB}')
 
             if (delay > 0) {
-                // Si hay delay, escribir carácter por carácter
+                // If there is a delay, type character by character
                 const chars = text.split('')
                 for (const char of chars) {
                     const escapedChar = char
@@ -173,7 +173,7 @@ export class TypeTextPlugin {
                     }
                 }
             } else {
-                // Sin delay, escribir todo de una vez
+                // With no delay, type everything at once
                 const psCommand = `(New-Object -ComObject WScript.Shell).SendKeys('${escapedText}')`
 
                 const proc = Bun.spawn({ windowsHide: true, 
@@ -209,9 +209,9 @@ export class TypeTextPlugin {
     }
 
     private escapeAppleScriptString(s: string): string {
-        // Orden: backslash primero, luego delimitador, luego controles.
-        // El orden inverso (" primero) introduce un `\` que el segundo
-        // replace vuelve a escapar (doble-escape) y rompe el literal.
+        // Order: backslash first, then delimiter, then controls.
+        // The reverse order (" first) introduces a backslash that the second
+        // replace escapes again (double-escape) and breaks the literal.
         return s
             .replace(/\\/g, '\\\\')
             .replace(/"/g, '\\"')
@@ -223,11 +223,11 @@ export class TypeTextPlugin {
         this.context.log('info', 'Executing macOS text typing', { textLength: text.length, delay })
 
         try {
-            // Escapar para literal AppleScript entre comillas dobles
+            // Escape for an AppleScript literal between double quotes
             const escapedText = this.escapeAppleScriptString(text)
 
             if (delay > 0) {
-                // Con delay, escribir carácter por carácter
+                // With delay, type character by character
                 const chars = Array.from(text)
                 for (const char of chars) {
                     const escapedChar = this.escapeAppleScriptString(char)
@@ -245,7 +245,7 @@ export class TypeTextPlugin {
                     }
                 }
             } else {
-                // Sin delay, escribir todo de una vez
+                // With no delay, type everything at once
                 const appleScript = `tell application "System Events" to keystroke "${escapedText}"`
 
                 const proc = Bun.spawn({ windowsHide: true, 
@@ -285,7 +285,7 @@ export class TypeTextPlugin {
 
         try {
             if (delay > 0) {
-                // Con delay, escribir carácter por carácter
+                // With delay, type character by character
                 const chars = text.split('')
                 for (const char of chars) {
                     const proc = Bun.spawn({ windowsHide: true, 
@@ -300,7 +300,7 @@ export class TypeTextPlugin {
                     }
                 }
             } else {
-                // Sin delay, escribir todo de una vez
+                // With no delay, type everything at once
                 const proc = Bun.spawn({ windowsHide: true, 
                     cmd: ['xdotool', 'type', '--', text],
                     stdio: ['ignore', 'pipe', 'pipe']
@@ -310,7 +310,7 @@ export class TypeTextPlugin {
                 await proc.exited
 
                 if (proc.exitCode !== 0) {
-                    // Intentar con ydotool como alternativa
+                    // Try ydotool as an alternative
                     try {
                         const proc2 = Bun.spawn({ windowsHide: true, 
                             cmd: ['ydotool', 'type', text],

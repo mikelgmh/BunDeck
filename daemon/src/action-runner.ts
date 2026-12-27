@@ -122,11 +122,11 @@ interface PressActionLeaf {
 }
 
 /**
- * Aplana (nodos, resultados) del motor a hojas ejecutables para press logs.
- * Recorre sequence/if/switch/repeat/script/parallel; las hojas `action`
- * conservan su type, y set-var/toggle-var/log se mapean a sus `local.*`
- * originales. Los `wait` estructurales no generan fila. Sin `parameters`:
- * nunca salen de aquí hacia la BD.
+ * Flattens the engine's (nodes, results) into executable leaves for press logs.
+ * Walks sequence/if/switch/repeat/script/parallel; `action` leaves
+ * keep their type, and set-var/toggle-var/log map to their original `local.*`
+ * ones. Structural `wait`s produce no row. Without `parameters`:
+ * they never leave here toward the DB.
  */
 function flattenPressActionLeaves(
   nodes: FlowNode[],
@@ -152,7 +152,7 @@ function flattenPressActionLeaves(
       out.push({ actionType: 'local.toast', actionId: node?.id ?? null, success: r.success !== false, error: (r as any).error });
       return;
     }
-    if (node?.kind === 'wait') return; // retardo estructural, no acción
+    if (node?.kind === 'wait') return; // structural delay, not an action
     // Contenedores: sequence/if/switch/repeat/try/script/parallel.
     const subResults: any[] = Array.isArray(r?.result?.results)
       ? r.result.results
@@ -182,11 +182,11 @@ export class ActionRunner {
   private nativePlugins: NativePlugin[] = [];
   private sandbox = new PluginSandbox();
   /**
-   * Store de variables COMPARTIDO (singleton): el runner, la API y el WS
-   * deben ver la misma caché; con una instancia propia las lecturas del
-   * otro lado quedaban rancias y hasta se perdían escrituras (changed
-   * calculado contra un valor viejo). Se resuelve perezoso para no atar
-   * el orden de construcción con `setVariableStore` del servidor.
+   * SHARED variable store (singleton): the runner, the API and the WS
+   * must see the same cache; with a private instance, reads from the
+   * other side went stale and writes were even lost (`changed`
+   * computed against an old value). It is resolved lazily so as not to tie
+   * the construction order to the server's `setVariableStore`.
    */
   private get varStore(): VariableStore {
     return getVariableStore();
@@ -200,7 +200,7 @@ export class ActionRunner {
   constructor(pluginLoader: PluginLoader) {
     this.pluginLoader = pluginLoader;
     this.db = new DatabaseService();
-    // Conectar loader -> runner para plugins externos (evita doble registro) — opcional para tests con mock
+    // Wire loader -> runner for external plugins (avoids double registration) — optional for tests with a mock
     if (typeof (this.pluginLoader as any).setActionCallbacks === 'function') {
       (this.pluginLoader as any).setActionCallbacks(
         (fullId: string, handler: Function) => this.registerAction(fullId, handler),
@@ -226,14 +226,14 @@ export class ActionRunner {
     this.setupBuiltInActions();
   }
 
-  /** Emite un evento de flujos por WS (best-effort, sin WS en tests). */
+  /** Emits a flow event over WS (best-effort, no WS in tests). */
   private emitFlowEvent(event: string, payload: any): void {
     try {
       (globalThis as any).__bundeckWs?.broadcast?.(event, payload);
-    } catch { /* sin WS: mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
-  /** Contexto por plugin: log + ajustes generales namespaced (plugin.<id>.<key>). */
+  /** Per-plugin context: log + namespaced general settings (plugin.<id>.<key>). */
   private makePluginContext(pluginId: string) {
     return {
       log: (level: string, message: string, meta?: any) => {
@@ -254,7 +254,7 @@ export class ActionRunner {
   private loadNativePlugins() {
     console.log('🔌 Loading native plugins...');
 
-    // Load all native plugins (cada uno con su contexto y ajustes propios)
+    // Load all native plugins (each with its own context and settings)
     const multimediaPlugin = new MultimediaPlugin(this.makePluginContext('multimedia'));
     const shellPlugin = new ShellPlugin(this.makePluginContext('shell'));
     const httpPlugin = new HttpPlugin(this.makePluginContext('http'));
@@ -326,18 +326,18 @@ export class ActionRunner {
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
-    // Set action executor for multiaction plugin (usa el ActionRunner existente)
+    // Set action executor for multiaction plugin (uses the existing ActionRunner)
     multiactionPlugin.setActionExecutor(this.executeAction.bind(this));
-    // Silencio universal: el micro del sistema se delega en audio-mixer
+    // Universal mute: the system microphone is delegated to audio-mixer
     pushToTalkPlugin.setActionExecutor(this.executeAction.bind(this));
-    // Variables del motor de flujos para las primitivas flow.set-var/toggle-var/get-var
+    // Flow-engine variables for the flow.set-var/toggle-var/get-var primitives
     flowPlugin.setVarHooks({
       getVar: (name) => this.getFlowVar(name) ?? undefined,
       setVar: (name, value) => this.setFlowVar(name, value),
       listVars: () => this.listFlowVars(),
     });
-    // Ejecutor para las ramas estructurales flow.if-else/loop/try-catch
-    // (ejecutan sub-acciones {type, parameters} con el runner existente).
+    // Executor for the structural branches flow.if-else/loop/try-catch
+    // (they run sub-actions {type, parameters} with the existing runner).
     flowPlugin.setActionExecutor((a, c) => this.executeAction(a as ActionDescriptor, c as ActionContext));
 
     this.nativePlugins.push(
@@ -424,9 +424,9 @@ export class ActionRunner {
   }
 
   private setupBuiltInActions() {
-    // Acciones locales (grupo «Lógica»): compat con el motor web
-    // (useKeyEngine) y la allowlist remota. Operan sobre el scope global
-    // del servicio daemon de variables.
+    // Local actions («Lógica» group): compatibility with the web engine
+    // (useKeyEngine) and the remote allowlist. They operate on the global scope
+    // of the daemon's variable service.
     this.registerAction('local.set-var', async (params: any) => {
       const name = String(params?.name ?? '').trim();
       if (!name) throw new Error('Elige una variable');
@@ -450,7 +450,7 @@ export class ActionRunner {
     });
   }
 
-  /** Acceso al store de variables (tests / API / flujos). */
+  /** Access to the variable store (tests / API / flows). */
   public getVariableStore(): VariableStore {
     return this.varStore;
   }
@@ -467,12 +467,12 @@ export class ActionRunner {
     const actionId = action.id || uuidv4();
     const startTime = Date.now();
 
-    // Modo seguro E2E (ver e2e-safe.ts): bajo la suite Playwright las
-    // acciones con efectos fuera de la app (ventanas, teclas, shell,
-    // sonido, red…) son no-ops logueados. Punto único de filtrado: aquí
-    // confluyen /actions/execute, /buttons/press (motor de flujos),
-    // pulsos MCP/remotos y los pasos anidados de utility.macro/multiaction.
-    // Se responde éxito con `skipped` para no romper secuencias ni tests.
+    // E2E safe mode (see e2e-safe.ts): under the Playwright suite,
+    // actions with effects outside the app (windows, keys, shell,
+    // sound, network…) are logged no-ops. Single filtering point: here
+    // /actions/execute, /buttons/press (flow engine),
+    // MCP/remote pulses and the nested steps of utility.macro/multiaction converge.
+    // It replies success with `skipped` so as not to break sequences or tests.
     if (isGatedActionType(action.type) && isSafeModeEnabled(this.db)) {
       const duration = Date.now() - startTime;
       try {
@@ -482,7 +482,7 @@ export class ActionRunner {
           meta: { action: { type: action.type }, context, safeMode: true },
           ts: Date.now(),
         });
-      } catch { /* mejor esfuerzo: la omisión ya está decidida */ }
+      } catch { /* best-effort: the skip is already decided */ }
       return {
         success: true,
         result: { skipped: 'e2e-safe-mode', type: action.type },
@@ -509,9 +509,9 @@ export class ActionRunner {
         };
       }
 
-      // Log action start (se omite en polling silencioso: los botones
-      // dinámicos ejecutan cada 500 ms y cada ejecución escribía 2 filas en
-      // SQLite + broadcasts WS → 348k filas / 120 MB de spam).
+      // Log action start (skipped in silent polling: dynamic buttons
+      // run every 500 ms and each run wrote 2 rows to
+      // SQLite + WS broadcasts → 348k rows / 120 MB of spam).
       if (!(context as any)?.quiet) {
         this.db.addLog({
           level: 'info',
@@ -536,29 +536,29 @@ export class ActionRunner {
       // Update last execution time
       this.lastExecution.set(actionId, startTime);
 
-      // Variables expuestas por la acción (contrato variables/exposed.ts):
-      // cada ejecución exitosa actualiza su estado declarado (p. ej.
-      // discord.toggle-mute → discordMuted). Best-effort: nunca rompe.
+      // Variables exposed by the action (variables/exposed.ts contract):
+      // each successful run updates its declared state (e.g.
+      // discord.toggle-mute → discordMuted). Best-effort: it never breaks.
       if (result.success !== false) {
         try {
           const { applyExposedResult } = await import('./variables/exposed');
           await applyExposedResult(this.varStore, action.type, (result as any)?.result, action.parameters);
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
       }
 
-      // Mensajes para la web abierta: el toast del SO ya salió (o la fila
-      // quedó en Registros); este eco pinta además el toast in-app para que
-      // una tecla de hardware se vea también en el panel abierto.
+      // Messages for the open web UI: the OS toast already went out (or the row
+      // landed in Logs); this echo also paints the in-app toast so that
+      // a hardware key is also seen in the open panel.
       if (result.success !== false && (action.type === 'notify.show' || action.type === 'local.toast')) {
         try {
           const r = (result as any)?.result ?? {};
           const message = typeof r?.message === 'string' ? r.message : '';
           const title = typeof r?.title === 'string' ? r.title : '';
           if (message) this.emitFlowEvent('notification.show', { title, message, source: action.type, ts: Date.now() });
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
       }
 
-      // Log result (se omite en polling silencioso; los errores siempre).
+      // Log result (skipped in silent polling; errors always logged).
       if (!(context as any)?.quiet) {
         this.db.addLog({
           level: result.success ? 'info' : 'error',
@@ -627,9 +627,9 @@ export class ActionRunner {
   }
 
   /**
-   * Sustituye {{vars.x}} en parámetros string con las variables conocidas;
-   * deja intacto lo desconocido (Jinja de HA, literales, …). Best-effort:
-   * ante cualquier fallo devuelve los parámetros originales.
+   * Substitutes {{vars.x}} in string parameters with known variables;
+   * leaves unknown ones intact (HA Jinja, literals, …). Best-effort:
+   * on any failure it returns the original parameters.
    */
   private interpolateParams(parameters: any): any {
     if (!parameters || typeof parameters !== 'object') return parameters;
@@ -651,9 +651,9 @@ export class ActionRunner {
     promise: Promise<T>,
     timeoutMs: number
   ): Promise<T> {
-    // El timer se limpia al resolver: antes sobrevivía 30 s por CADA
-    // ejecución (también el polling silencioso cada 500 ms) y acumulaba
-    // decenas de miles de handles en daemons de larga vida.
+    // The timer is cleared on resolve: before, it survived 30 s for EVERY
+    // run (including silent polling every 500 ms) and accumulated
+    // tens of thousands of handles in long-lived daemons.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -711,9 +711,9 @@ export class ActionRunner {
     };
   }
 
-  // ================= Motor de flujos =================
+  // ================= Flow engine =================
 
-  /** Arranque del motor: runs interrumpidos, variables semilla, timers y reglas de tecla. */
+  /** Engine startup: interrupted runs, seed variables, timers and key rules. */
   public async initFlows(): Promise<void> {
     if (this.flowsReady) return;
     this.flowsReady = true;
@@ -722,22 +722,22 @@ export class ActionRunner {
       if (interrupted > 0) {
         this.db.addLog({ level: 'info', message: `Flows interrumpidos por reinicio: ${interrupted}`, meta: {}, ts: Date.now() });
       }
-    } catch { /* mejor esfuerzo */ }
-    // Semilla compatible con el cliente (useVars.defaultVars) si no hay nada.
+    } catch { /* best-effort */ }
+    // Seed compatible with the client (useVars.defaultVars) if there is nothing.
     try {
       if (this.flowStore.listVars().length === 0) {
         this.flowStore.setVar({ name: 'contador', type: 'num', value: 0 });
         this.flowStore.setVar({ name: 'micSilenciado', type: 'bool', value: false });
         this.flowStore.setVar({ name: 'modoDirecto', type: 'txt', value: 'charla' });
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     try {
       this.automationManager.startGlobal(this.safeListAutomations());
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     try {
       this.resyncButtonAutomations();
-    } catch { /* mejor esfuerzo */ }
-    // Restaurar rotación `alt` persistida (mode 'alt' por tecla).
+    } catch { /* best-effort */ }
+    // Restore persisted `alt` rotation (mode 'alt' per key).
     try {
       const all = this.db.getAllSettings();
       for (const [k, v] of Object.entries(all ?? {})) {
@@ -746,7 +746,7 @@ export class ActionRunner {
           if (Number.isFinite(n)) this.altIndex.set(k.slice('flow.alt.'.length), n);
         }
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
   private safeListAutomations(): Automation[] {
@@ -755,7 +755,7 @@ export class ActionRunner {
     } catch { return []; }
   }
 
-  /** Ejecuta nodos con registro persistente de run + timeout/cancelación. */
+  /** Runs nodes with persistent run record + timeout/cancellation. */
   public async runFlowNodes(
     kind: string,
     label: string,
@@ -767,7 +767,7 @@ export class ActionRunner {
     const started = Date.now();
     try {
       this.flowStore.createRun({ id: runId, kind, label, status: 'running', started_at: started });
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     const fullCtx: FlowContext = { ...ctx, timestamp: ctx.timestamp ?? Date.now() };
     let res: { success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number };
     try {
@@ -782,11 +782,11 @@ export class ActionRunner {
         finished_at: Date.now(),
         error: (res as any).error,
       });
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     return res;
   }
 
-  /** Ejecuta un script guardado (con inputs) o nodos ad-hoc. */
+  /** Runs a saved script (with inputs) or ad-hoc nodes. */
   public async executeFlow(
     input: { scriptId: string; inputs?: Record<string, any>; outputVar?: string } | { nodes: FlowNode[] },
     ctx: FlowContext,
@@ -804,9 +804,9 @@ export class ActionRunner {
   }
 
   /**
-   * Ejecuta una tecla del dashboard/HW como flujo: acciones base según `mode`
-   * (seq/par/alt) + reglas `when` del pressType. Es el camino canónico tanto
-   * para la web como para `hw-driver/streamdeck-driver.ts`, con o sin UI.
+   * Runs a dashboard/HW key as a flow: base actions per `mode`
+   * (seq/par/alt) + `when` rules for the pressType. This is the canonical path both
+   * for the web and for `hw-driver/streamdeck-driver.ts`, with or without UI.
    */
   public async executeButtonFlow(
     button: { id?: string; page_id?: string; pageId?: string; position?: number; data?: any } | any,
@@ -818,9 +818,9 @@ export class ActionRunner {
     const buttonId = button?.id ?? (ctx as any)?.buttonId;
     const pageId = button?.page_id ?? button?.pageId ?? (ctx as any)?.pageId;
     const position = button?.position ?? (ctx as any)?.position;
-    // Mantenimiento: la tecla está desactivada sin borrarse (dry-run).
-    // No ejecuta nada ni escribe press logs; el llamante distingue por
-    // `disabled: true` (la UI atenúa la tecla en vez de ocultarla).
+    // Maintenance: the key is disabled without being deleted (dry-run).
+    // Runs nothing and writes no press logs; the caller distinguishes by
+    // `disabled: true` (the UI dims the key instead of hiding it).
     if (data && (data as any).disabled === true) {
       return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, disabled: true, empty: true };
     }
@@ -834,8 +834,8 @@ export class ActionRunner {
     const { nodes, hasContent, mode } = buttonDataToNodes(data, pressType);
     let finalNodes = nodes;
     if (mode === 'alt' && pressType === 'short') {
-      // `pressActions.click` manda si tiene contenido (espejo de `actions[]`).
-      // Las filas apagadas (`enabled: false`) no rotan: se filtran antes.
+      // `pressActions.click` wins if it has content (mirror of `actions[]`).
+      // Disabled rows (`enabled: false`) do not rotate: they are filtered out beforehand.
       const rawClick = (data as any)?.pressActions?.click
       const all = Array.isArray(rawClick) && rawClick.length
         ? rawClick
@@ -850,16 +850,16 @@ export class ActionRunner {
       this.altIndex.set(key, i + 1);
       try {
         this.db.setSetting(`flow.alt.${key}`, String(i + 1));
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }
     if (!hasContent || finalNodes.length === 0) {
       return { success: true, runId: uuidv4(), cancelled: false, results: [], duration: 0, empty: true };
     }
-    // Bloqueo por (tecla + pressType): si la misma pulsación sigue en curso,
-    // la re-pulsación se ignora (best-effort, sin escribir logs para no
-    // amplificar la ráfaga). La clave incluye el pressType para no romper el
-    // multi-tap: un `short` en curso no bloquea el `double` posterior (el
-    // PressTracker del HW y el engine web los emiten como gestos distintos).
+    // Lock per (key + pressType): if the same press is still in flight,
+    // the re-press is ignored (best-effort, writing no logs so as not to
+    // amplify the burst). The key includes the pressType so as not to break
+    // multi-tap: an in-flight `short` does not block a later `double` (the
+    // HW PressTracker and the web engine emit them as distinct gestures).
     const lockKey = this.buttonLockKey(buttonId, pageId, position, pressType);
     if (lockKey && this.buttonLocks.has(lockKey)) {
       return { success: false, runId: uuidv4(), cancelled: false, results: [], error: 'Button is busy', duration: 0, busy: true };
@@ -875,17 +875,17 @@ export class ActionRunner {
   }
 
   /**
-   * Ejecuta el flujo de UN gesto de dial/encoder (item 232): rotación
-   * discreta `cw`/`ccw` por report (con `ticks` en el contexto),
-   * pulsación `push` resuelta por pressType, o gesto de tira táctil
-   * `touch`/`longTouch`/`swipe` (item 233; con `position` y, en swipe,
-   * `from`/`to` en el contexto). Generaliza el camino de
-   * `executeButtonFlow` sin tocarlo: mismos nodos vía
-   * `encoderDataToNodes`, mismo `runFlowNodes`, contexto continuo
-   * (`encoderIndex`, `ticks`, `pressed`) expuesto a expresiones.
-   * Sin press-logs de botón (la tabla es por tecla) ni bloqueo por
-   * pulsación: la ráfaga de ticks es decisión del driver (1 ejecución
-   * por report, sin coalescing en esta fase).
+   * Runs the flow of ONE dial/encoder gesture (item 232): discrete
+   * `cw`/`ccw` rotation per report (with `ticks` in the context),
+   * `push` press resolved by pressType, or touch-strip gesture
+   * `touch`/`longTouch`/`swipe` (item 233; with `position` and, for swipe,
+   * `from`/`to` in the context). Generalizes the `executeButtonFlow`
+   * path without touching it: same nodes via
+   * `encoderDataToNodes`, same `runFlowNodes`, continuous context
+   * (`encoderIndex`, `ticks`, `pressed`) exposed to expressions.
+   * No button press-logs (the table is per key) nor press locking:
+   * the tick burst is the driver's decision (1 run
+   * per report, no coalescing in this phase).
    */
   public async executeEncoderFlow(
     encoder: { id?: string; page_id?: string; pageId?: string; encoder_index?: number; encoderIndex?: number; data?: any } | any,
@@ -899,8 +899,8 @@ export class ActionRunner {
     const triggerRaw = String((ctx as any)?.trigger ?? '');
     const isPush = triggerRaw === 'push';
     const pressType = isPush ? (this.normalizePressType((ctx as any)?.pressType) ?? 'short') : undefined;
-    // Tira táctil (item 233): listas planas como cw/ccw; el contexto ya
-    // trae position/from/to vía spread de `ctx` (ver fullCtx).
+    // Touch strip (item 233): flat lists like cw/ccw; the context already
+    // brings position/from/to via spread of `ctx` (see fullCtx).
     const stripTrigger =
       triggerRaw === 'touch' || triggerRaw === 'longTouch' || triggerRaw === 'swipe' ? triggerRaw : null;
     const triggerKey: any = isPush
@@ -922,13 +922,13 @@ export class ActionRunner {
     return this.runFlowNodes('encoder', label, nodes, fullCtx, opts);
   }
 
-  /** Teclas del bloqueo por pulsación en curso (button-lock). */
+  /** Keys of the in-flight press lock (button-lock). */
   private buttonLocks = new Set<string>();
 
   /**
-   * Clave del bloqueo: `btn:<buttonId|page:position>:<pressType>`.
-   * Sin identidad (ni botón ni página+posición) no se puede bloquear:
-   * devuelve null y la ejecución pasa sin guarda.
+   * Lock key: `btn:<buttonId|page:position>:<pressType>`.
+   * With no identity (neither button nor page+position) it cannot be locked:
+   * returns null and the run proceeds unguarded.
    */
   private buttonLockKey(buttonId: unknown, pageId: unknown, position: unknown, pressType: string): string | null {
     const who = typeof buttonId === 'string' && buttonId
@@ -940,14 +940,14 @@ export class ActionRunner {
     return `btn:${who}:${pressType}`;
   }
 
-  /** ¿Registrar logs por pulsación? (`logs.press_enabled`, por defecto sí). */
+  /** Should press logs be recorded? (`logs.press_enabled`, default yes). */
   private pressLogsEnabled(): boolean {
     try {
       return this.db.getSetting('logs.press_enabled') !== 'false';
     } catch { return true; }
   }
 
-  /** deviceId desde el contexto + deviceName de `devices`/`device_sessions`. */
+  /** deviceId from the context + deviceName from `devices`/`device_sessions`. */
   private resolvePressDevice(ctx: any): { deviceId: string | null; deviceName: string | null } {
     const raw = ctx?.deviceId ?? ctx?.device_id ?? ctx?.clientId ?? null;
     const deviceId = raw === null || raw === undefined ? null : String(raw);
@@ -956,16 +956,16 @@ export class ActionRunner {
       try {
         deviceName = this.db.getDevice(deviceId)?.name
           ?? this.db.getDeviceSession(deviceId)?.name ?? null;
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }
     return { deviceId, deviceName };
   }
 
   /**
-   * Escribe una fila por (pulsación × acción hoja) con el mismo runId.
-   * Best-effort total (try/catch): nunca rompe la ejecución. No escribe si
-   * el botón está vacío, si el contexto es `quiet` (polling silencioso) o si
-   * `logs.press_enabled` es 'false'. NUNCA persiste `parameters` (secretos).
+   * Writes one row per (press × leaf action) with the same runId.
+   * Total best-effort (try/catch): it never breaks the run. It does not write if
+   * the button is empty, if the context is `quiet` (silent polling) or if
+   * `logs.press_enabled` is 'false'. NEVER persists `parameters` (secrets).
    */
   private writePressLogs(
     button: any, ctx: FlowContext, nodes: FlowNode[],
@@ -982,7 +982,7 @@ export class ActionRunner {
       const pageId: string | null = (ctx as any)?.pageId ?? button?.page_id ?? button?.pageId ?? null;
       if (!profileId && pageId) {
         try { profileId = this.db.getPage(pageId)?.profile_id ?? null; }
-        catch { /* sin página: null */ }
+        catch { /* no page: null */ }
       }
       const ts = Date.now();
       const pressType = DatabaseService.normalizePressType((ctx as any)?.pressType);
@@ -1006,8 +1006,8 @@ export class ActionRunner {
       } else {
         for (const row of rows) this.db.addPressLog(row);
       }
-      // Resumen por pulsación en `logs` (una fila): la vía HW y la web dejan
-      // el mismo rastro en el menú Registros, con nivel error si algo falló.
+      // Per-press summary in `logs` (one row): the HW path and the web leave
+      // the same trace in the Logs menu, with error level if something failed.
       try {
         const ok = leaves.filter((l) => l.success).length;
         const failed = leaves.length - ok;
@@ -1020,16 +1020,16 @@ export class ActionRunner {
           meta: { buttonId, pageId, pressType, source, runId: res.runId, ok, failed },
           ts: Date.now(),
         });
-      } catch { /* mejor esfuerzo */ }
-      // Poda oportunista (retención configurable, best-effort).
+      } catch { /* best-effort */ }
+      // Opportunistic pruning (configurable retention, best-effort).
       try {
         const keepMax = Number(this.db.getSetting('logs.press_keep_max') ?? '10000');
         const keepDays = Number(this.db.getSetting('logs.press_keep_days') ?? '30');
         if (Number.isFinite(keepMax) || Number.isFinite(keepDays)) {
           this.db.prunePressLogs(keepMax, keepDays);
         }
-      } catch { /* mejor esfuerzo */ }
-    } catch { /* mejor esfuerzo: el press ya se ejecutó */ }
+      } catch { /* best-effort */ }
+    } catch { /* best-effort: the press already ran */ }
   }
 
   private normalizePressType(v: unknown): PressType | null {
@@ -1037,7 +1037,7 @@ export class ActionRunner {
       ? v : v === 'press' || v === 'click' ? 'short' : null;
   }
 
-  /** Cancela una ejecución de flujo en curso. */
+  /** Cancels an in-progress flow run. */
   public cancelFlow(runId: string): boolean {
     const ok = this.flowEngine.cancel(runId);
     if (ok) {
@@ -1045,7 +1045,7 @@ export class ActionRunner {
         this.flowStore.finishRun(runId, { status: 'cancelled', finished_at: Date.now() });
         this.db.addLog({ level: 'info', message: `Flow cancelado: ${runId}`, meta: { runId }, ts: Date.now() });
         this.emitFlowEvent('flow.finished', { runId, cancelled: true, timestamp: Date.now() });
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }
     return ok;
   }
@@ -1060,7 +1060,7 @@ export class ActionRunner {
       scripts = this.flowStore.listScripts().length;
       automations = this.flowStore.listAutomations().length;
       vars = this.flowStore.listVars().length;
-    } catch { /* memoria */ }
+    } catch { /* memory */ }
     return {
       running: this.flowEngine.getRunning().length,
       scripts,
@@ -1070,7 +1070,7 @@ export class ActionRunner {
     };
   }
 
-  // ---- Variables globales ----
+  // ---- Global variables ----
 
   public listFlowVars(): FlowVar[] {
     try { return this.flowStore.listVars(); } catch { return []; }
@@ -1080,7 +1080,7 @@ export class ActionRunner {
     try { return this.flowStore.getVar(name); } catch { return null; }
   }
 
-  /** Asigna una variable global (crea num/bool/txt según el valor si es nueva). */
+  /** Sets a global variable (creates num/bool/txt from the value if new). */
   public setFlowVar(name: string, value: any): boolean {
     const clean = String(name ?? '').trim();
     if (!clean) throw new Error('Nombre de variable vacío');
@@ -1102,17 +1102,17 @@ export class ActionRunner {
       this.emitFlowEvent('var.changed', { name: clean, value: coerced, type, timestamp: Date.now() });
       try {
         this.automationManager.handleVariableChange(clean, this.safeListAutomations());
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }
     return changed;
   }
 
   public deleteFlowVar(name: string): void {
-    try { this.flowStore.deleteVar(name); } catch { /* mejor esfuerzo */ }
+    try { this.flowStore.deleteVar(name); } catch { /* best-effort */ }
     this.emitFlowEvent('var.changed', { name, deleted: true, timestamp: Date.now() });
   }
 
-  // ---- Scripts reutilizables ----
+  // ---- Reusable scripts ----
 
   public listFlowScripts(): FlowScript[] {
     try { return this.flowStore.listScripts(); } catch { return []; }
@@ -1140,7 +1140,7 @@ export class ActionRunner {
     this.flowStore.deleteScript(id);
   }
 
-  // ---- Automatizaciones globales ----
+  // ---- Global automations ----
 
   public listAutomations(): Automation[] {
     try { return this.flowStore.listAutomations(); } catch { return []; }
@@ -1180,41 +1180,41 @@ export class ActionRunner {
     this.automationManager.reload(this.safeListAutomations());
   }
 
-  /** Dispara automatizaciones `event` manualmente (API/UI). */
+  /** Fires `event` automations manually (API/UI). */
   public emitAutomationEvent(event: string, payload: any = {}): void {
     try {
       this.automationManager.handleEvent(event, payload, this.safeListAutomations());
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
-  /** Ejecuta reglas `load` de la página (al abrirla). */
+  /** Runs the page's `load` rules (when it opens). */
   public handlePageLoad(pageId: string): void {
     try {
       this.automationManager.handlePageLoad(pageId, this.safeListAutomations());
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
   private resyncTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
-   * Versión diferida de `resyncButtonAutomations` para el camino caliente
-   * (POST/PUT/DELETE/reorder de botones): una ráfaga de ediciones seguidas
-   * (arrastrar una acción, mover/resize en libre, swaps) colapsa en UN solo
-   * reescaneo en vez de uno síncrono por escritura que retrase la respuesta
-   * HTTP. El estado persistido ya está al día; el resync solo reconstruye
-   * timers de reglas en memoria, así que diferirlo es seguro.
+   * Deferred version of `resyncButtonAutomations` for the hot path
+   * (button POST/PUT/DELETE/reorder): a burst of consecutive edits
+   * (dragging an action, move/resize in free mode, swaps) collapses into ONE single
+   * rescan instead of a synchronous one per write delaying the HTTP
+   * response. The persisted state is already up to date; the resync only rebuilds
+   * in-memory rule timers, so deferring it is safe.
    */
   public scheduleResyncButtonAutomations(delayMs: number = 250): void {
-    if (this.resyncTimer) return; // ya hay una programada: coalesca
+    if (this.resyncTimer) return; // one is already scheduled: coalesce
     this.resyncTimer = setTimeout(() => {
       this.resyncTimer = null;
       try {
         this.resyncButtonAutomations();
-      } catch { /* mejor esfuerzo */ }
+      } catch { /* best-effort */ }
     }, Math.max(0, delayMs));
   }
 
-  /** Releer todas las teclas y sincronizar reglas load/timer/var. */
+  /** Re-reads all keys and syncs load/timer/var rules. */
   public resyncButtonAutomations(): void {
     const buttons: Array<{ id: string; page_id: string; position: number; data: any }> = [];
     try {
@@ -1225,7 +1225,7 @@ export class ActionRunner {
           }
         }
       }
-    } catch { /* sin BD: nada que sincronizar */ }
+    } catch { /* no DB: nothing to sync */ }
     this.automationManager.syncButtons(buttons);
   }
 
@@ -1239,7 +1239,7 @@ export class ActionRunner {
 
     try {
       this.automationManager.stopAll();
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
 
     // Dispose all native plugins
     for (const plugin of this.nativePlugins) {

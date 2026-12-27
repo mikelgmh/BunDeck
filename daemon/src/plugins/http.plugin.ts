@@ -1,6 +1,6 @@
 /**
  * Native HTTP Plugin
- * Make HTTP requests (con timeout, límite de tamaño y métodos validados).
+ * Make HTTP requests (with timeout, size limit and validated methods).
  * Includes a generic polling action (http.api-poll) that maps JSON fields
  * to global variables for live titles and looks.
  */

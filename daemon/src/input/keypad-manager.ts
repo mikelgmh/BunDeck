@@ -1,39 +1,39 @@
 /**
- * keypad-manager.ts — Núcleo daemon para keypads/numpads externos
- * ("Stream Deck sin pantallas").
+ * keypad-manager.ts — Daemon core for external keypads/numpads
+ * ("Stream Deck without screens").
  *
- * Supervisa el helper `bundeck-input` (binario junto al daemon) por stdio
- * con el protocolo NDJSON congelado:
+ * Supervises the `bundeck-input` helper (binary next to the daemon) over stdio
+ * with the frozen NDJSON protocol:
  *
- * Helper→daemon (una línea JSON por mensaje):
+ * Helper→daemon (one JSON line per message):
  *   {"t":"hello","helper":"bundeck-input","version":"0.1.0","caps":{...}}
  *   {"t":"devices","list":[{id,vid,pid,serial,name,path,transport,usages,isPrimary,parentName,mi,hasMouseSibling}]}
  *   {"t":"key","dev":"<id>","vid":0,"pid":0,"usage":458810,"code":"Numpad1","down":true,"ts":123456}
  *   {"t":"grab-result","dev":"<id>","ok":true}
  *   {"t":"perm","area":"input-monitoring|evdev-open|hook","status":"granted|denied|unknown","hint":"…"}
- * (`parentName`/`mi`/`hasMouseSibling`: nombre real + nº interfaz MI +
- * sibling de ratón. `isPrimary` lo envía el helper (siempre `false`: sin
- * auto-marcado) y el daemon lo reenvía tal cual.)
+ * (`parentName`/`mi`/`hasMouseSibling`: real name + MI interface no. +
+ * mouse sibling. `isPrimary` is sent by the helper (always `false`: no
+ * auto-marking) and the daemon forwards it as-is.)
  * Daemon→helper:
  *   {"c":"list"}, {"c":"grab","dev":"<id>","swallow":true,"usages":[89,90]},
  *   {"c":"release","dev":"<id>"}, {"c":"ping"}
- * (`usages` opcional: solo tragar esos HID usages. Ausente = legacy
- * —tragar todo si swallow=true—. Presente, incluso [], = tragar solo
- * los listados; [] no traga nada pero sigue recibiendo eventos para
- * monitor/learn. WS `input.key` añade `primary` tal cual del helper.)
+ * (optional `usages`: only swallow those HID usages. Absent = legacy
+ * —swallow everything if swallow=true—. Present, even [], = swallow only
+ * the listed ones; [] swallows nothing but keeps receiving events for
+ * monitor/learn. WS `input.key` adds `primary` exactly as from the helper.)
  *
- * No hay concepto de "teclado principal": el helper no auto-marca
- * (siempre `false`) y no existe ningún setting ni endpoint para marcarlo.
+ * There is no "primary keyboard" concept: the helper does not auto-mark
+ * (always `false`) and there is no setting or endpoint to mark it.
  *
- * Responsabilidades: spawn/supervisión con reintento, parse NDJSON,
- * registro de dispositivos (auto-aprovisiona filas `devices` kind=keypad),
- * grab/release + re-grab al reaparecer, sesiones learn con timeout 30 s,
- * resolución usage→posición (layout_map o mapa por defecto del numpad de
- * 17 teclas en 4×5) e inyección en el pipeline canónico
- * POST /api/v1/buttons/press con el deviceId del keypad.
+ * Responsibilities: spawn/supervision with retry, NDJSON parsing,
+ * device registration (auto-provisions `devices` rows kind=keypad),
+ * grab/release + re-grab when the device reappears, learn sessions with 30 s timeout,
+ * usage→position resolution (layout_map or the numpad's default map of
+ * 17 keys in 4×5) and injection into the canonical pipeline
+ * POST /api/v1/buttons/press with the keypad's deviceId.
  *
- * Sin binario: feature degradada con estado claro (nunca tumba el daemon).
- * En modo seguro E2E (ver e2e-safe.ts): no se envía grab/hook.
+ * Without binary: degraded feature with clear status (never takes down the daemon).
+ * In E2E safe mode (see e2e-safe.ts): no grab/hook is sent.
  */
 
 import { existsSync } from 'node:fs';
@@ -57,14 +57,14 @@ import { PressTracker } from '../flow/press-tracker';
 import { buttonHasTrigger } from '../flow/migrate';
 import { API_PORT } from '../config';
 
-/* ---------------- Protocolo (puro, testeable) ---------------- */
+/* ---------------- Protocol (pure, testable) ---------------- */
 
 export const KEYPAD_LEARN_TIMEOUT_MS = 30_000;
 /** Timeout for key-event liveness: a bound row with a recent key counts as
  *  connected even if the helper enumeration is momentarily stale. */
 export const KEYPAD_LIVENESS_MS = 60_000;
-/** Timeout del modo detección (paso 1 del wizard): escucha inocua con
- *  monitor-grabs `swallow=false` hasta que el usuario pulsa una tecla. */
+/** Detection-mode timeout (wizard step 1): harmless listening with
+ *  `swallow=false` monitor-grabs until the user presses a key. */
 export const KEYPAD_DETECT_TIMEOUT_MS = 60_000;
 const HELPER_RESTART_MS = 5_000;
 
@@ -81,15 +81,15 @@ export interface HelperDeviceInfo {
   transport: HelperTransport;
   usages: number[];
   /**
-   * Lo que diga el helper (siempre `false`: no hay auto-marcado ni
-   * concepto de "teclado principal"). Se reenvía tal cual.
+   * Whatever the helper says (always `false`: there is no auto-marking nor
+   * "primary keyboard" concept). Forwarded as-is.
    */
   isPrimary: boolean;
-  /** Friendly del compuesto padre (puede coincidir con `name`). */
+  /** Parent composite's friendly name (may coincide with `name`). */
   parentName: string | null;
-  /** Nº de interfaz MI_xx (`null` si no aplica). */
+  /** MI_xx interface no. (`null` if not applicable). */
   mi: number | null;
-  /** El mismo compuesto expone además colección de ratón. */
+  /** The same composite also exposes a mouse collection. */
   hasMouseSibling: boolean;
 }
 
@@ -132,8 +132,8 @@ function numOrNull(v: unknown): number | null {
 }
 
 /**
- * Parsea una línea NDJSON del helper. Devuelve `{ ignored: true }` ante
- * tipos desconocidos (forward-compat) y `{ error }` ante líneas inválidas.
+ * Parses one NDJSON line from the helper. Returns `{ ignored: true }` for
+ * unknown types (forward-compat) and `{ error }` for invalid lines.
  */
 export function parseHelperLine(line: string): { msg?: HelperMessage; ignored?: boolean; error?: string } {
   let obj: any;
@@ -177,7 +177,7 @@ export function parseHelperLine(line: string): { msg?: HelperMessage; ignored?: 
           path: typeof e.path === 'string' && e.path ? e.path : null,
           transport: asTransport(e.transport),
           usages: Array.isArray(e.usages) ? e.usages.filter((u: unknown) => Number.isFinite(Number(u))).map((u: number) => Number(u)) : [],
-          // Sin auto-marcado: se reenvía tal cual lo envía el helper.
+          // No auto-marking: forwarded exactly as the helper sends it.
           isPrimary: e.isPrimary === true,
           parentName: typeof e.parentName === 'string' && e.parentName ? e.parentName : null,
           mi: Number.isInteger(e.mi) && (e.mi as number) >= 0 ? (e.mi as number) : null,
@@ -190,8 +190,8 @@ export function parseHelperLine(line: string): { msg?: HelperMessage; ignored?: 
       if (typeof obj.dev !== 'string' || !obj.dev) return { error: 'key.dev requerido' };
       const usage = Math.floor(Number(obj.usage));
       if (!Number.isInteger(usage) || usage <= 0) return { error: 'key.usage debe ser un HID usage positivo' };
-      // El helper envía el usage completo (0x070059); el código canónico
-      // vive en la tabla por id corto (ver `hidFromUsageId`).
+      // The helper sends the full usage (0x070059); the canonical code
+      // lives in the short-id table (see `hidFromUsageId`).
       const hid = hidFromUsageId(usage) ?? usage;
       const code = typeof obj.code === 'string' && obj.code
         ? obj.code
@@ -224,7 +224,7 @@ export function parseHelperLine(line: string): { msg?: HelperMessage; ignored?: 
   }
 }
 
-/** Constructoras de comandos daemon→helper (puras, al byte del contrato). */
+/** Builders for daemon→helper commands (pure, byte-exact to the contract). */
 export const cmdList = (): DaemonCommand => ({ c: 'list' });
 export const cmdGrab = (dev: string, swallow: boolean, usages?: number[]): DaemonCommand =>
   usages === undefined ? { c: 'grab', dev, swallow } : { c: 'grab', dev, swallow, usages };
@@ -232,15 +232,15 @@ export const cmdRelease = (dev: string): DaemonCommand => ({ c: 'release', dev }
 export const cmdPing = (): DaemonCommand => ({ c: 'ping' });
 
 /**
- * Allowlist de HID usages a tragar para un keypad: claves numéricas del
- * `layout_map` efectivo (vía `parseLayoutMap`, que tolera objeto o JSON;
- * las claves por código canónico —p. ej. `F13`— se resuelven a su usage).
- * Sin mapa personalizado → `[]` (no tragar nada pero seguir recibiendo
- * eventos para monitor/learn). Ordenada y sin duplicados.
+ * Allowlist of HID usages to swallow for a keypad: numeric keys of the
+ * effective `layout_map` (via `parseLayoutMap`, which tolerates object or JSON;
+ * canonical-code keys —e.g. `F13`— resolve to their usage).
+ * No custom map → `[]` (swallow nothing but keep receiving
+ * events for monitor/learn). Sorted and deduplicated.
  *
- * Las claves se normalizan con `hidFromUsageId`: los mapas viejos con
- * usages completos (`"458841"` / `"0x70059"`, del bug de escala del
- * paso 3) curan a su id corto en caliente sin migrar la DB.
+ * Keys are normalized with `hidFromUsageId`: old maps with
+ * full usages (`"458841"` / `"0x70059"`, from the step-3 scaling bug)
+ * heal to their short id at runtime without migrating the DB.
  */
 export function usagesForGrab(row: Pick<LogicalDevice, 'layout_map'> | null | undefined): number[] {
   const map = parseLayoutMap((row as any)?.layout_map);
@@ -257,7 +257,7 @@ export function usagesForGrab(row: Pick<LogicalDevice, 'layout_map'> | null | un
   return [...out].sort((a, b) => a - b);
 }
 
-/* ---------------- Resolución (pura salvo acceso a db) ---------------- */
+/* ---------------- Resolution (pure except for db access) ---------------- */
 
 export interface KeyTarget {
   logical: LogicalDevice;
@@ -289,22 +289,22 @@ export interface DbLike {
   isKeypadHwForgotten?(hw: unknown): boolean;
 }
 
-/** Id estable de fila lógica para un dispositivo del helper. */
+/** Stable logical-row id for a helper device. */
 export function logicalIdForHelper(helperId: string): string {
   const safe = String(helperId).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48);
   return `keypad-${safe}`;
 }
 
 /**
- * Empareja un dispositivo del helper con su fila lógica: primero por
- * serie exacta (vid+pid+serial), luego por vid+pid (fila sin serie),
- * luego por hw_path (base sin sufijo volátil `#handle:`).
+ * Pairs a helper device with its logical row: first by
+ * exact serial (vid+pid+serial), then by vid+pid (row without serial),
+ * then by hw_path (base without the volatile `#handle:` suffix).
  */
 /**
- * ¿La fila lógica tiene algún enlace con el hardware? (vid, pid, serie o
- * path). Tras un unlink todos quedan nulos y la fila es huérfana: sin esto
- * `startLearn` arrancaba ok pero mudo. Espejo de `hasHwBinding` del
- * frontend (`web/src/composables/useKeypads.ts`).
+ * Does the logical row have any link to the hardware? (vid, pid, serial or
+ * path). After an unlink they are all null and the row is orphaned: without this,
+ * `startLearn` started ok but mute. Mirror of the frontend's `hasHwBinding`
+ * (`web/src/composables/useKeypads.ts`).
  */
 export function hasHwBinding(row: {
   hw_vid?: unknown;
@@ -326,8 +326,8 @@ export function baseHwPath(p: unknown): string | null {  if (typeof p !== 'strin
   if (!s) return null;
   const hi = s.indexOf('#handle:');
   if (hi >= 0) return s.slice(0, hi);
-  // Sufijo volátil final `#<hex>` sin `{` ni `\`: se recorta; los GUID
-  // `#{...}` de los paths HID se conservan.
+  // Final volatile `#<hex>` suffix without `{` or `\`: trimmed; the GUIDs
+  // `#{...}` in HID paths are kept.
   const li = s.lastIndexOf('#');
   if (li > 0) {
     const tail = s.slice(li + 1);
@@ -338,15 +338,15 @@ export function baseHwPath(p: unknown): string | null {  if (typeof p !== 'strin
   return s;
 }
 /**
- * Empareja un dispositivo del helper con su fila lógica: primero por
- * serie exacta (vid+pid+serial), luego por vid+pid (fila sin serie),
- * luego por hw_path (base sin sufijo volátil `#handle:`).
+ * Pairs a helper device with its logical row: first by
+ * exact serial (vid+pid+serial), then by vid+pid (row without serial),
+ * then by hw_path (base without the volatile `#handle:` suffix).
  *
- * Los ids se comparan numéricamente: la columna es INTEGER pero SQLite es
- * de tipado flexible y un respaldo antiguo puede traerlos como TEXT
- * (`'5426'`); con `===` estricto esa fila jamás matcheaba, no se hacía
- * grab y la grabación moría en silencio. `serial` se compara como texto
- * recortado (vacío = ausente, igual que `null`).
+ * Ids are compared numerically: the column is INTEGER but SQLite is
+ * dynamically typed and an old backup may store them as TEXT
+ * (`'5426'`); with strict `===` that row never matched, no grab was made
+ * and recording died silently. `serial` is compared as trimmed text
+ * (empty = absent, same as `null`).
  */
 function numIdEq(a: unknown, b: unknown): boolean {
   if (a === null || a === undefined || b === null || b === undefined) return false;
@@ -386,9 +386,9 @@ export function matchLogicalDevice(rows: LogicalDevice[], h: HelperDeviceInfo): 
 }
 
 /**
- * Resuelve usage/code → {fila lógica, posición, página, botón}.
- * Crea la fila lógica (kind=keypad) si no existe match. Devuelve
- * `{ reason }` cuando no hay nada ejecutable (sin excepción).
+ * Resolves usage/code → {logical row, position, page, button}.
+ * Creates the logical row (kind=keypad) if there is no match. Returns
+ * `{ reason }` when there is nothing executable (no exception).
  */
 export function resolveKeyTarget(
   db: DbLike,
@@ -396,8 +396,8 @@ export function resolveKeyTarget(
   usage: number,
   code?: string | null,
 ): { target?: KeyTarget; reason?: string } {
-  // El helper envía el usage completo (0x070059): todo lo interno
-  // (mapas, allowlist, broadcast) usa el id corto.
+  // The helper sends the full usage (0x070059): everything internal
+  // (maps, allowlist, broadcast) uses the short id.
   const hid = hidFromUsageId(usage) ?? usage;
   const canon = code ?? KEYPAD_USAGE_TO_CODE[hid] ?? `Usage${hid}`;
   let logical = matchLogicalDevice(db.listDevices(), helperDev);
@@ -422,7 +422,7 @@ export function resolveKeyTarget(
         layout_model: DEFAULT_KEYPAD_MODEL, layout_map: null,
       });
     } catch (e) {
-      // Carrera: otro hello la creó entre el list y el insert.
+      // Race: another hello created it between the list and the insert.
       logical = matchLogicalDevice(db.listDevices(), helperDev)
         ?? db.getDevice(logicalIdForHelper(helperDev.id));
       if (!logical) return { reason: `no se pudo aprovisionar el keypad: ${e instanceof Error ? e.message : String(e)}` };
@@ -474,14 +474,14 @@ export function resolveKeyTarget(
   return { target: { logical, helperDev, usage: hid, code: canon, position, pageId, profileId, button } };
 }
 
-/* ---------------- Manager (spawn + estado) ---------------- */
+/* ---------------- Manager (spawn + state) ---------------- */
 
 export interface KeypadStatusView {
   helper: { alive: boolean; version: string | null; caps: HelperCaps | null; reason: string | null };
   permissions: Record<string, { status: HelperPermStatus; hint: string | null }>;
   learning: { active: boolean; sessionId: string | null; deviceId: string | null; expiresAt: number | null };
-  /** Paso 1 del wizard: escucha inocua (`swallow=false`) en no-primarios
-   *  sin vincular para atribuir la primera tecla pulsada. */
+  /** Wizard step 1: harmless listening (`swallow=false`) on unbound
+   *  non-primary devices to attribute the first key pressed. */
   detect: { active: boolean; sessionId: string | null; expiresAt: number | null };
   safeMode: boolean;
 }
@@ -504,7 +504,7 @@ export interface KeypadKeyboardView {
 export interface KeypadManagerDeps {
   db?: () => DbLike;
   broadcast?: (event: string, payload: any, topic?: string) => void;
-  /** Inyección canónica (por defecto: POST /api/v1/buttons/press local). */
+  /** Canonical injection (default: local POST /api/v1/buttons/press). */
   poster?: (buttonId: string, pressType: string, context: Record<string, unknown>) => Promise<unknown>;
   now?: () => number;
   schedule?: (fn: () => void, ms: number) => unknown;
@@ -514,12 +514,12 @@ export interface KeypadManagerDeps {
   execDir?: string;
 }
 
-/** Candidatos del binario `bundeck-input` junto al daemon. */
+/** Candidate paths for the `bundeck-input` binary next to the daemon. */
 export function helperBinaryCandidates(execDir?: string): string[] {
   const exe = process.platform === 'win32' ? 'bundeck-input.exe' : 'bundeck-input';
   const dirs: string[] = [];
   try {
-    // Override explícito (dev, tests, layouts no estándar). Prefijo BUNDECK_* canónico.
+    // Explicit override (dev, tests, non-standard layouts). Canonical BUNDECK_* prefix.
     const custom = (process.env.BUNDECK_INPUT_BIN || '').trim();
     if (custom) return [custom];
   } catch { /* noop */ }
@@ -530,8 +530,8 @@ export function helperBinaryCandidates(execDir?: string): string[] {
     dirs.push(dirname(process.execPath));
   } catch { /* noop */ }
   try {
-    // Shim estable anti-firewall (exe en la raíz): el helper versionado ya
-    // no está junto al exe; se resuelve vía `active.json`. Null en dev/plano.
+    // Stable anti-firewall shim (exe at the root): the versioned helper is
+    // no longer next to the exe; resolved via `active.json`. Null in dev/flat layout.
     const managed = managedVersionDir();
     if (managed) dirs.push(managed);
   } catch { /* noop */ }
@@ -539,7 +539,7 @@ export function helperBinaryCandidates(execDir?: string): string[] {
     if (typeof import.meta.dir === 'string') {
       dirs.push(join(import.meta.dir, '..', 'helpers'));
       dirs.push(join(import.meta.dir, '..', '..', 'bin'));
-      // Dev: el helper se compila en launcher/target/{debug,release}.
+      // Dev: the helper is built under launcher/target/{debug,release}.
       dirs.push(join(import.meta.dir, '..', '..', '..', 'launcher', 'target', 'debug'));
       dirs.push(join(import.meta.dir, '..', '..', '..', 'launcher', 'target', 'release'));
     }
@@ -551,7 +551,7 @@ export function resolveHelperBinary(execDir?: string): string | null {
   for (const c of helperBinaryCandidates(execDir)) {
     try {
       if (existsSync(c)) return c;
-    } catch { /* seguir */ }
+    } catch { /* continue */ }
   }
   return null;
 }
@@ -581,10 +581,10 @@ export class KeypadManager {
   private lastKeyAt = new Map<string, number>();
   private learn: { sessionId: string; deviceId: string; expiresAt: number; timer: unknown; devs: string[] } | null = null;
   /**
-   * Sesión de detección (paso 1 del wizard): `monitorDevs` son los helper
-   * ids con monitor-grab activo (`swallow=false` + allowlist vacía: solo
-   * escucha, sin tragar nada en ningún SO). Al parar se sueltan solo los
-   * que sigan sin vincular (adoptar = el grab real toma el relevo).
+   * Detection session (wizard step 1): `monitorDevs` are the helper
+   * ids with an active monitor-grab (`swallow=false` + empty allowlist: it only
+   * listens, swallowing nothing on any OS). On stop, only those still
+   * unbound are released (adopting = the real grab takes over).
    */
   private detect: { sessionId: string; expiresAt: number; timer: unknown; monitorDevs: string[] } | null = null;
   private tracker: PressTracker<string>;
@@ -616,7 +616,7 @@ export class KeypadManager {
     );
   }
 
-  /** Conecta el WS manager real (server.ts, tras crearlo). */
+  /** Connects the real WS manager (server.ts, after creating it). */
   attachWs(wsManager: { broadcast: (event: string, payload: any, topic?: string) => void }): void {
     this.broadcastFn = (event, payload, topic) => {
       try {
@@ -629,7 +629,7 @@ export class KeypadManager {
     return this.proc !== null;
   }
 
-  /* ----- ciclo de vida ----- */
+  /* ----- lifecycle ----- */
 
   start(): void {
     this.stopped = false;
@@ -639,7 +639,7 @@ export class KeypadManager {
       : resolveHelperBinary(this.execDir);
     this.binaryPath = bin;
     if (!bin) {
-      // Feature degradada: la API/WS informan el motivo sin tumbar nada.
+      // Degraded feature: the API/WS report the reason without taking anything down.
       return;
     }
     this.spawn(bin);
@@ -659,7 +659,7 @@ export class KeypadManager {
     this.helperDevices.clear();
     try {
       p?.kill?.();
-    } catch { /* ya terminó */ }
+    } catch { /* already finished */ }
   }
 
   get binPath(): string | null {
@@ -674,7 +674,7 @@ export class KeypadManager {
     }
   }
 
-  /** ¿Bloqueada la captura de bajo nivel? (modo seguro E2E: ningún grab). */
+  /** Is low-level capture blocked? (E2E safe mode: no grabs). */
   private captureBlocked(): boolean {
     try {
       return isInputCaptureBlocked(this.dbFn() as any);
@@ -683,7 +683,7 @@ export class KeypadManager {
     }
   }
 
-  /* ----- estado para API/WS ----- */
+  /* ----- state for API/WS ----- */
 
   statusView(): KeypadStatusView {
     this.checkLearnExpiry();
@@ -772,10 +772,10 @@ export class KeypadManager {
     if (String((row as any).capture_mode ?? 'exclusive') === 'hotkey') {
       throw new Error('capture_mode hotkey no admite grabación: cambia a exclusive');
     }
-    // Sin vínculo hardware la fila jamás matchea ningún aparato: el learn
-    // arrancaría ok pero mudo (paso 3 que "no detecta nada"). Falla rápido
-    // para que el wizard lo muestre y el usuario re-adopte (la fila
-    // huérfana 00e160d6… del BlackWidow caía aquí en silencio).
+    // Without a hardware link the row never matches any device: learn would
+    // start ok but mute (step 3 that "detects nothing"). Fail fast
+    // so the wizard shows it and the user re-adopts (the orphan row
+    // 00e160d6… from the BlackWidow fell into this silently).
     if (!hasHwBinding(row as any)) {
       throw new Error('keypad sin vínculo con hardware: re-adóptalo desde el asistente');
     }
@@ -786,18 +786,18 @@ export class KeypadManager {
       this.stopLearn(true);
     }, KEYPAD_LEARN_TIMEOUT_MS);
     this.learn = { sessionId, deviceId, expiresAt, timer, devs: [] };
-    // La grabación necesita eventos del helper: agarra TODAS las interfaces
-    // del aparato (MI_00/MI_01/… del mismo vid:pid). Con una sola, las
-    // teclas de las demás interfaces se pierden en el helper (Windows
-    // descarta el Raw no-grabeado y el hook pasa sin emitir). Si el
-    // dispositivo aparece más tarde, el re-grab al aparecer lo cubre.
-    // Durante el learn se traga TODO (sin allowlist: `swallow=true` sin
-    // `usages` = tragar todas) para que las teclas en grabación NO lancen
-    // acciones ni lleguen al SO: solo se emiten `input.key`/`input.learn`
-    // para bindear. Al cerrar se restaura el grab normal (allowlist).
-    // `devs` fija los helper ids en grabación: el match por vid/pid falla
-    // cuando la lista está rancia o el id rotó (`#handle:`), así la
-    // supresión de acciones en handleKey sigue funcionando.
+    // Recording needs helper events: grab ALL the device's interfaces
+    // (MI_00/MI_01/… of the same vid:pid). With only one, keys from
+    // the other interfaces are lost in the helper (Windows
+    // discards ungrabbed Raw input and the hook passes through without emitting). If the
+    // device appears later, the re-grab on appearance covers it.
+    // During learn EVERYTHING is swallowed (no allowlist: `swallow=true` without
+    // `usages` = swallow all) so keys being recorded do NOT trigger
+    // actions nor reach the OS: only `input.key`/`input.learn` are emitted
+    // for binding. On close the normal grab (allowlist) is restored.
+    // `devs` pins the helper ids being recorded: the vid/pid match fails
+    // when the list is stale or the id rotated (`#handle:`), so action
+    // suppression in handleKey keeps working.
     try {
       if (!this.captureBlocked()) {
         for (const h of [...this.helperDevices.values()]) {
@@ -807,11 +807,11 @@ export class KeypadManager {
           }
         }
       }
-    } catch { /* sin helper visible aún: el re-grab al aparecer lo cubre */ }
+    } catch { /* no helper visible yet: the re-grab on appearance covers it */ }
     return { sessionId };
   }
 
-  /** ¿El aparato del evento pertenece a la fila en grabación (learn)? */
+  /** Does the event's device belong to the row being recorded (learn)? */
   private isLearnDevice(h: HelperDeviceInfo): boolean {
     if (!this.learn) return false;
     try {
@@ -824,7 +824,7 @@ export class KeypadManager {
     }
   }
 
-  /** Supresión por id de helper (lista rancia / id rotado: el match falla). */
+  /** Suppression by helper id (stale list / rotated id: the match fails). */
   private isLearnDevId(devId: string): boolean {
     return !!this.learn && this.learn.devs.includes(devId);
   }
@@ -841,15 +841,15 @@ export class KeypadManager {
     try {
       this.broadcastFn('input.learn', { session: done.sessionId, stopped: true, expired, dev: done.deviceId }, 'input');
     } catch { /* noop */ }
-    // Restaura el grab normal (allowlist del layout_map) tras el swallow
-    // total del learn. Best-effort: sin helper visible no hay nada que hacer.
+    // Restores the normal grab (layout_map allowlist) after the learn
+    // swallow-all. Best-effort: with no helper visible there is nothing to do.
     try {
       this.refreshGrab(done.deviceId);
     } catch { /* noop */ }
     return { stopped: true };
   }
 
-  /** Caduca la sesión si pasó el timeout (el timer real también la cierra). */
+  /** Expires the session if the timeout passed (the real timer also closes it). */
   checkLearnExpiry(nowMs?: number): boolean {
     if (!this.learn) return false;
     if ((nowMs ?? this.now()) >= this.learn.expiresAt) {
@@ -859,22 +859,22 @@ export class KeypadManager {
     return false;
   }
 
-  /* ----- detect (paso 1 del wizard) ----- */
+  /* ----- detect (wizard step 1) ----- */
 
   /**
-   * Abre una sesión de detección: monitor-grabs inocuos (`swallow=false` +
-   * allowlist vacía) en los dispositivos no-primarios sin fila vinculada.
-   * Verificado inocuo por SO:
-   * - Linux: `swallow=false` → lectura compartida SIN `EVIOCGRAB` (nada que
-   *   reemitir: el kernel sigue entregando todo a las apps).
-   * - Windows: `swallow=false` → Raw Input atribuye + emite sin instalar el
-   *   hook `WH_KEYBOARD_LL` (el hook solo se instala con algún `swallow=true`).
-   * - macOS: el tap encola y deja pasar (`wants_swallow=false` → devuelve el
-   *   evento intacto).
-   * La selección ocurre en el cliente con el primer `input.key`: al adoptar
-   * (crear la fila) o al arrancar `learn` el grab real toma el relevo.
-   * En modo seguro E2E no se envía ningún grab (la sesión sigue activa para
-   * que la lista manual funcione).
+   * Opens a detection session: harmless monitor-grabs (`swallow=false` +
+   * empty allowlist) on non-primary devices with no linked row.
+   * Verified harmless per OS:
+   * - Linux: `swallow=false` → shared read WITHOUT `EVIOCGRAB` (nothing to
+   *   re-emit: the kernel keeps delivering everything to apps).
+   * - Windows: `swallow=false` → Raw Input attributes + emits without installing the
+   *   `WH_KEYBOARD_LL` hook (the hook is only installed with some `swallow=true`).
+   * - macOS: the tap queues and passes through (`wants_swallow=false` → returns the
+   *   event intact).
+   * Selection happens on the client with the first `input.key`: on adopting
+   * (creating the row) or starting `learn` the real grab takes over.
+   * In E2E safe mode no grab is sent (the session stays active so
+   * the manual list works).
    */
   startDetect(): { sessionId: string } {
     this.checkDetectExpiry();
@@ -898,7 +898,7 @@ export class KeypadManager {
           monitorDevs.push(h.id);
         }
       }
-    } catch { /* sin helper visible aún: handleDevices cubre a los nuevos */ }
+    } catch { /* no helper visible yet: handleDevices covers new devices */ }
     this.detect = { sessionId, expiresAt, timer, monitorDevs };
     try {
       this.broadcastFn('input.detect', { session: sessionId, active: true, expiresAt }, 'input');
@@ -915,10 +915,10 @@ export class KeypadManager {
     } catch { /* noop */ }
     const done = this.detect;
     this.detect = null;
-    // Suelta los monitor-grabs que sigan sin vincular. Los adoptados
-    // conservan su grab real (lo re-emitió learn/start o devices/PUT).
-    // El estado local se olvida: el helper ya soltó y un `devices` futuro
-    // (o learn/start) re-grabea limpio en vez de fiarse de un ok rancio.
+    // Releases the monitor-grabs that are still unbound. Adopted ones
+    // keep their real grab (re-emitted by learn/start or devices/PUT).
+    // Local state is forgotten: the helper already released and a future `devices`
+    // (or learn/start) re-grabs cleanly instead of trusting a stale ok.
     try {
       let rows: LogicalDevice[] = [];
       try {
@@ -941,7 +941,7 @@ export class KeypadManager {
     return { stopped: true };
   }
 
-  /** Caduca la sesión si pasó el timeout (el timer real también la cierra). */
+  /** Expires the session if the timeout passed (the real timer also closes it). */
   checkDetectExpiry(nowMs?: number): boolean {
     if (!this.detect) return false;
     if ((nowMs ?? this.now()) >= this.detect.expiresAt) {
@@ -951,9 +951,9 @@ export class KeypadManager {
     return false;
   }
 
-  /* ----- ingesta del helper ----- */
+  /* ----- helper ingestion ----- */
 
-  /** Procesa una línea NDJSON (puro salvo efectos: tests la llaman directo). */
+  /** Processes one NDJSON line (pure except for effects: tests call it directly). */
   ingestLine(line: string): void {
     const trimmed = line.trim();
     if (!trimmed) return;
@@ -997,10 +997,10 @@ export class KeypadManager {
   private async handleDevices(list: HelperDeviceInfo[]): Promise<void> {
     const prevHelpers = [...this.helperDevices.values()];
     const before = new Set(this.helperDevices.keys());
-    // `isPrimary` se reenvía tal cual lo envía el helper (sin auto-marcado
-    // en el helper: siempre `false`; se conserva por compatibilidad).
+    // `isPrimary` is forwarded exactly as the helper sends it (no auto-marking
+    // in the helper: always `false`; kept for compatibility).
     this.helperDevices = new Map(list.map((d) => [d.id, d]));
-    // Descubrimiento: difunde siempre (monitor de presencia de la UI).
+    // Discovery: always broadcast (UI presence monitor).
     this.broadcastFn('input.devices', { list: this.devicesView() }, 'input');
     // Presence transitions: a bound apparatus that vanishes from the
     // helper enumeration drives the Connected badge via device.offline
@@ -1018,8 +1018,8 @@ export class KeypadManager {
         }
       }
     } catch { /* best-effort */ }
-    // Re-grab al (re)aparecer: todo keypad deseado y presente sin grab.
-    // Antes: backfill vid/pid en filas huérfanas que solo matchean por path.
+    // Re-grab on (re)appearance: every wanted, present keypad without a grab.
+    // Before that: vid/pid backfill on orphan rows that only match by path.
     try {
       const rows = this.dbFn().listDevices();
       for (const h of list) {
@@ -1029,9 +1029,9 @@ export class KeypadManager {
     } catch { /* best-effort */ }
     for (const h of list) {
       if (!before.has(h.id) || this.grabState.get(h.id)?.ok !== true) {
-        // Si el aparato (re)aparece en plena grabación de su fila, el grab
-        // total (swallow-all) toma el relevo: sin esto el ensureGrab normal
-        // restauraría la allowlist y las teclas volverían a lanzar acciones.
+        // If the device (re)appears mid-recording of its row, the
+        // swallow-all grab takes over: without this the normal ensureGrab
+        // would restore the allowlist and keys would trigger actions again.
         if (this.learn && !this.captureBlocked() && this.isLearnDevice(h)) {
           this.send(cmdGrab(h.id, true));
           if (!this.learn.devs.includes(h.id)) this.learn.devs.push(h.id);
@@ -1040,9 +1040,9 @@ export class KeypadManager {
         }
       }
     }
-    // Detección activa (paso 1 del wizard): monitor-grab inocuo para los
-    // recién llegados no-primarios sin vincular (los ya presentes los cubrió
-    // startDetect; en modo seguro no se toca nada).
+    // Active detection (wizard step 1): harmless monitor-grab for
+    // newly arrived unbound non-primaries (those already present were covered by
+    // startDetect; in safe mode nothing is touched).
     if (this.detect && !this.captureBlocked()) {
       let rows: LogicalDevice[] = [];
       try {
@@ -1058,7 +1058,7 @@ export class KeypadManager {
     }
   }
 
-  /** Vista de dispositivos del helper para WS/REST (contrato: {list}). */
+  /** Helper device view for WS/REST (contract: {list}). */
   private devicesView(): Array<HelperDeviceInfo & { grabbed: boolean | null }> {
     return [...this.helperDevices.values()].map((d) => ({
       ...d,
@@ -1067,9 +1067,9 @@ export class KeypadManager {
   }
 
   /**
-   * Backfill: si la fila solo matcheó por `hw_path` (base sin `#handle:`)
-   * y tiene hw_vid/hw_pid nulos, persiste los del helper para que el
-   * match vid:pid funcione aunque el path volátil cambie. Best-effort.
+   * Backfill: if the row only matched by `hw_path` (base without `#handle:`)
+   * and has null hw_vid/hw_pid, persist the helper's so the
+   * vid:pid match works even if the volatile path changes. Best-effort.
    * Tombstoned hardware is never backfilled (deleted stays deleted).
    */
   private backfillRowFromHelper(row: LogicalDevice, h: HelperDeviceInfo): void {
@@ -1081,8 +1081,8 @@ export class KeypadManager {
       const pid = (row as any).hw_pid;
       const needsIds = vid == null || pid == null;
       if (!needsIds || h.vid === null || h.vid === undefined || h.pid === null || h.pid === undefined) return;
-      // Solo si el match fue por path (no por vid:pid ya): si la fila trae
-      // ids pero distintos, no se pisa (otro aparato).
+      // Only if the match was by path (not already by vid:pid): if the row has
+      // ids but different ones, do not overwrite (another device).
       if (vid != null && pid != null && (String(vid) !== String(h.vid) || String(pid) !== String(h.pid))) return;
       const patch: Record<string, unknown> = { hw_vid: h.vid, hw_pid: h.pid };
       if (!(row as any).hw_serial && h.serial) patch.hw_serial = h.serial;
@@ -1092,15 +1092,15 @@ export class KeypadManager {
     } catch { /* best-effort */ }
   }
 
-  /** Pide grab si hay keypad vinculado que lo desee (capture_mode != hotkey).
-   *  Sin fila vinculada NO se toca el dispositivo: sigue escribiendo con
-   *  normalidad hasta que el usuario lo adopte ("Usar como BunDeck") o
-   *  arranque una grabación sobre él. Trabar un teclado ajeno por defecto
-   *  lo dejaría muerto sin que el usuario entienda por qué.
-   *  El grab es selectivo: `usages` = teclas del layout_map efectivo
-   *  (sin mapa → [] = no tragar nada, pero seguir recibiendo eventos). */
+  /** Requests a grab if there is a linked keypad that wants it (capture_mode != hotkey).
+   *  With no linked row the device is NOT touched: it keeps typing
+   *  normally until the user adopts it ("Usar como BunDeck") or
+   *  starts a recording on it. Locking someone else's keyboard by default
+   *  would leave it dead without the user understanding why.
+   *  The grab is selective: `usages` = effective layout_map keys
+   *  (no map → [] = swallow nothing, but keep receiving events). */
   private ensureGrab(h: HelperDeviceInfo): void {
-    if (this.captureBlocked()) return; // modo seguro: neutralizar grab/hook
+    if (this.captureBlocked()) return; // safe mode: neutralize grab/hook
     let row: LogicalDevice | null = null;
     try {
       row = matchLogicalDevice(this.dbFn().listDevices(), h);
@@ -1114,10 +1114,10 @@ export class KeypadManager {
   }
 
   /**
-   * Re-emite el grab de la fila lógica indicada con la allowlist actual
-   * (para cambios de mapeo sin reconectar). Cubre TODAS las interfaces del
-   * aparato (MI_00/MI_01/…): con una sola, las demás se pierden. Best-effort:
-   * devuelve false si no hay fila keypad o no está presente. Nunca lanza.
+   * Re-emits the grab of the given logical row with the current allowlist
+   * (for mapping changes without reconnecting). Covers ALL of the device's
+   * interfaces (MI_00/MI_01/…): with only one, the others are lost. Best-effort:
+   * returns false if there is no keypad row or it is not present. Never throws.
    */
   refreshGrab(deviceId: string): boolean {
     try {
@@ -1144,27 +1144,27 @@ export class KeypadManager {
   }
 
   private async handleKey(msg: { dev: string; vid: number | null; pid: number | null; usage: number; code: string; down: boolean; ts: number }): Promise<void> {
-    // El helper envía el usage completo (0x070059 = 458841): todo lo
-    // interno y el WS usan el id corto (89), que es lo que entienden los
-    // mapas, la allowlist y el frontend (ver `hidFromUsageId`).
+    // The helper sends the full usage (0x070059 = 458841): everything
+    // internal and the WS use the short id (89), which is what the
+    // maps, allowlist and frontend understand (see `hidFromUsageId`).
     const hid = hidFromUsageId(msg.usage) ?? msg.usage;
-    // Instrumentación temporal de latencia helper→daemon (misma máquina,
-    // relojes comparables; solo debug, sin cambiar lógica de bind/capture).
+    // Temporary helper→daemon latency instrumentation (same machine,
+    // comparable clocks; debug only, without changing bind/capture logic).
     try {
       const dt = Date.now() - msg.ts;
       if (Number.isFinite(dt)) console.debug(`[input-latency] key dev=${msg.dev} usage=${hid} down=${msg.down} dt=${dt}ms`);
-    } catch { /* nunca romper ingesta por el log */ }
+    } catch { /* never break ingestion because of the log */ }
     const h = this.helperDevices.get(msg.dev) ?? {
       id: msg.dev, vid: msg.vid, pid: msg.pid, serial: null,
       name: null, path: null, transport: 'unknown' as const, usages: [], isPrimary: false,
       parentName: null, mi: null, hasMouseSibling: false,
     };
-    // Monitor: todo key se difunde (monitor + learn + toast "sin asignar").
-    // `unassigned` solo en down: la fila vinculada existe pero el usage no
-    // mapea a ninguna celda (puro, sin efectos: no auto-aprovisiona).
-    // Se adjunta la identidad del aparato (vid/pid/serial/path, aditivo):
-    // el wizard reconstruye el teclado aunque su lista esté rancia
-    // (los ids del helper rotan con `#handle:` al reconectar).
+    // Monitor: every key is broadcast (monitor + learn + "sin asignar" toast).
+    // `unassigned` only on down: the linked row exists but the usage does not
+    // map to any cell (pure, no side effects: it does not auto-provision).
+    // The device identity is attached (vid/pid/serial/path, additive):
+    // the wizard rebuilds the keyboard even if its list is stale
+    // (helper ids rotate with `#handle:` on reconnect).
     // Key-event liveness: a live key marks its bound row as recently seen,
     // so the Connected badge survives stale helper enumerations.
     let unassigned: boolean | undefined;
@@ -1184,25 +1184,25 @@ export class KeypadManager {
       ts: msg.ts,
       ...(unassigned === undefined ? {} : { unassigned }),
     }, 'input');
-    // Learn: también se difunde el mapeo crudo (no inyecta). `down`+`ts`
-    // aditivos: el wizard solo bindea en down y usa ts para debug.
+    // Learn: the raw mapping is also broadcast (it does not inject). Additive `down`+`ts`:
+    // the wizard only binds on down and uses ts for debug.
     this.checkLearnExpiry();
     if (this.learn) {
       this.broadcastFn('input.learn', {
         session: this.learn.sessionId, usage: hid, code: msg.code, dev: this.learn.deviceId,
         down: msg.down, ts: msg.ts,
       }, 'input');
-      // Supresión durante la grabación: las teclas del aparato en learn se
-      // tragan (swallow-all en el helper) y NO ejecutan acciones. Se sigue
-      // emitiendo `input.key`/`input.learn` para bindear. Otros aparatos (y
-      // el monitor inocuo del paso 1 / detect) siguen intactos.
+      // Suppression during recording: keys from the device in learn are
+      // swallowed (swallow-all in the helper) and do NOT run actions. Emission of
+      // `input.key`/`input.learn` continues for binding. Other devices (and
+      // the harmless step-1 / detect monitor) stay untouched.
       if (this.isLearnDevId(msg.dev) || this.isLearnDevice(h)) return;
     }
     const key = this.keyId(msg.dev, hid);
     if (msg.down) {
-      if (this.downKeys.has(key)) return; // auto-repeat: ignorar
+      if (this.downKeys.has(key)) return; // auto-repeat: ignore
       this.downKeys.add(key);
-      // touch-start inmediato (solo con reglas, como el driver HW).
+      // immediate touch-start (only with rules, like the HW driver).
       await this.fireTouch({ dev: msg.dev, usage: hid, code: msg.code }, h, 'touch-start');
       this.tracker.down(key);
     } else {
@@ -1269,8 +1269,8 @@ export class KeypadManager {
   }
 
   /**
-   * Inyección canónica: POST /api/v1/buttons/press interno con el deviceId
-   * del keypad (misma ruta que la web y el Stream Deck HW).
+   * Canonical injection: internal POST /api/v1/buttons/press with the
+   * keypad's deviceId (same route as the web and the HW Stream Deck).
    */
   private async inject(target: KeyTarget, pressType: string): Promise<void> {
     const context = {
@@ -1305,12 +1305,12 @@ export class KeypadManager {
       if (typeof stdin?.write === 'function') {
         const w = stdin.write(line);
         if (w && typeof w.then === 'function') {
-          w.catch(() => { /* helper muerto: lo recoge el watcher */ });
+          w.catch(() => { /* dead helper: the watcher picks it up */ });
         }
       } else if (stdin && typeof stdin.write === 'function') {
         stdin.write(line);
       }
-    } catch { /* helper muerto: lo recoge el watcher */ }
+    } catch { /* dead helper: the watcher picks it up */ }
   }
 
   private spawn(bin: string): void {
@@ -1331,23 +1331,23 @@ export class KeypadManager {
       const w = this.send.bind(this);
       void w(cmdList());
     } catch { /* noop */ }
-    // Lector NDJSON en segundo plano (nunca bloquea el arranque).
+    // NDJSON reader in the background (never blocks startup).
     void this.readLoop(proc).catch((e) => {
       console.warn('⚠️ keypad: fin del lector del helper:', e instanceof Error ? e.message : e);
     });
-    // El helper loguea a stderr (grab/release, hook, cada tecla no
-    // correlacionada): si nadie lo drena, la tubería se llena y el helper se
-    // bloquea en el `eprintln` (el hook LL corre en su hilo principal).
-    // Se drena siempre, limitando las líneas ruidosas por tecla.
+    // The helper logs to stderr (grab/release, hook, each uncorrelated
+    // key): if nobody drains it, the pipe fills up and the helper
+    // blocks on `eprintln` (the LL hook runs on its main thread).
+    // Always drained, rate-limiting the noisy per-key lines.
     void this.readStderrLoop(proc).catch((e) => {
       console.warn('⚠️ keypad: fin del lector stderr del helper:', e instanceof Error ? e.message : e);
     });
-    // Supervisión: si el helper muere, reintentar (salvo stop explícito).
+    // Supervision: if the helper dies, retry (unless explicitly stopped).
     void (async () => {
       try {
         await proc.exited;
       } catch { /* noop */ }
-      if (this.proc !== proc) return; // ya reemplazado/parado
+      if (this.proc !== proc) return; // already replaced/stopped
       this.proc = null;
       this.seenExit = true;
       this.helperDevices.clear();
@@ -1390,11 +1390,11 @@ export class KeypadManager {
   }
 
   /**
-   * Drena el stderr del helper al log del daemon (prefijo `[helper]`).
-   * Las líneas por tecla del hook (`hook pasa…`/`tragada…`) se limitan a
-   * 1 cada 10 s con contador para no inundar; el resto (grab/release,
-   * `hook LL instalado/no instalado`, errores Raw) siempre se registra:
-   * son la señal para diagnosticar un hook muerto o bloqueado.
+   * Drains the helper's stderr into the daemon log (prefix `[helper]`).
+   * Per-key hook lines (`hook pasa…`/`tragada…`) are limited to
+   * 1 every 10 s with a counter so as not to flood; the rest (grab/release,
+   * `hook LL instalado/no instalado`, Raw errors) is always logged:
+   * they are the signal to diagnose a dead or blocked hook.
    */
   private helperNoisyLast = 0;
   private helperNoisySkipped = 0;
@@ -1453,10 +1453,10 @@ async function defaultPoster(buttonId: string, pressType: string, context: Recor
   return res.json().catch(() => ({}));
 }
 
-/** Singleton del daemon (server.ts lo arranca; la API lo consulta). */
+/** Daemon singleton (server.ts starts it; the API queries it). */
 export const keypadManager = new KeypadManager();
 
-/** Solo tests: manager aislado con deps inyectadas. */
+/** Tests only: isolated manager with injected deps. */
 export function createKeypadManagerForTests(deps?: KeypadManagerDeps): KeypadManager {
   return new KeypadManager(deps);
 }

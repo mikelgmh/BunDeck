@@ -1,13 +1,13 @@
 /**
- * Gestor de automatizaciones globales: eventos, timers y cambios de variable.
+ * Global automation manager: events, timers and variable changes.
  *
- * - `timer`: un setInterval por automatización (unref, no bloquea la salida).
- * - `var`: se evalúa vía `handleVariableChange(name)`.
- * - `event`: se evalúa vía `handleEvent(event, payload)`.
- * - `load`: se evalúa vía `handlePageLoad(pageId)` (página abierta).
+ * - `timer`: one setInterval per automation (unref, does not block exit).
+ * - `var`: evaluated via `handleVariableChange(name)`.
+ * - `event`: evaluated via `handleEvent(event, payload)`.
+ * - `load`: evaluated via `handlePageLoad(pageId)` (open page).
  *
- * Además sincroniza las reglas de botón `load`/`timer`/`var` (KeyInspector)
- * como automatizaciones con scope, para que funcionen con la UI cerrada.
+ * It also syncs `load`/`timer`/`var` button rules (KeyInspector)
+ * as scoped automations, so they work with the UI closed.
  */
 import type { Automation, FlowContext, FlowNode } from './types';
 import { buttonDataToAutomations } from './migrate';
@@ -36,7 +36,7 @@ export class AutomationManager {
     this.runner = runner;
   }
 
-  /** Arranca timers de automatizaciones globales (llamar tras init). */
+  /** Starts global automation timers (call after init). */
   startGlobal(automations: Automation[]): void {
     for (const a of automations) {
       if (!a || a.enabled === false) continue;
@@ -44,11 +44,11 @@ export class AutomationManager {
     }
   }
 
-  /** (Re)sincroniza reglas load/timer/var de teclas como automatizaciones. */
+  /** (Re)syncs load/timer/var key rules as automations. */
   syncButtons(
     buttons: Array<{ id: string; page_id: string; position: number; data: any }>,
   ): void {
-    // Parar timers de botón anteriores.
+    // Stop previous button timers.
     for (const [key, entry] of [...this.timers.entries()]) {
       if (entry.automationId.startsWith(BUTTON_AUTO_PREFIX)) {
         clearInterval(entry.timer);
@@ -88,7 +88,7 @@ export class AutomationManager {
     this.timers.clear();
   }
 
-  /** Releer globales (tras CRUD): para timers viejos y arranca de nuevo. */
+  /** Re-reads globals (after CRUD): stops old timers and starts them again. */
   reload(automations: Automation[]): void {
     for (const [key, entry] of [...this.timers.entries()]) {
       if (!entry.automationId.startsWith(BUTTON_AUTO_PREFIX)) {

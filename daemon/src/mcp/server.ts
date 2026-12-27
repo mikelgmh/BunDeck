@@ -1,15 +1,15 @@
 /**
- * Servidor MCP de BunDeck (el daemon ES el servidor MCP).
+ * BunDeck MCP server (the daemon IS the MCP server).
  *
- * Transporte: Streamable HTTP en modo JSON — POST /api/v1/mcp acepta un
- * mensaje JSON-RPC 2.0 (u array batch) y responde JSON. Sin sesiones: sin
- * estado, cada request es independiente. Autenticación con Bearer
- * (tokens creados en Ajustes → MCP, ver mcp/tokens.ts).
+ * Transport: Streamable HTTP in JSON mode — POST /api/v1/mcp accepts a
+ * JSON-RPC 2.0 message (or batch array) and responds with JSON. No sessions: no
+ * state, each request is independent. Bearer authentication
+ * (tokens created in Settings → MCP, see mcp/tokens.ts).
  *
- * Control total: perfiles, páginas, botones (icono, textos, colores,
- * posición, acciones y su orden), plugins (instalar, activar, configurar,
- * actualizar, revertir, desinstalar), ajustes y logs. Cada tool declara
- * el scope que requiere y se filtra/valida contra los scopes del token.
+ * Full control: profiles, pages, buttons (icon, texts, colors,
+ * position, actions and their order), plugins (install, enable, configure,
+ * update, revert, uninstall), settings and logs. Each tool declares
+ * the scope it requires and is filtered/validated against the token's scopes.
  */
 import { randomUUID } from 'node:crypto';
 import type { ActionRunner } from '../action-runner';
@@ -41,9 +41,9 @@ export interface McpContext {
   pluginLoader: PluginLoader;
   actionRunner: ActionRunner;
   db: DatabaseService;
-  /** Auth del token Bearer (ausente = acceso total, solo tests internos). */
+  /** Authentication from the Bearer token (absent = full access, internal tests only). */
   auth?: McpAuth | null;
-  /** Broadcasts + sesiones/navegación WS para que la UI se actualice en vivo (opcional). */
+  /** Broadcasts + WS sessions/navigation so the UI updates live (optional). */
   ws?: Pick<
     WebSocketManager,
     | 'broadcast'
@@ -65,7 +65,7 @@ export interface McpContext {
     | 'navigatePageTo'
     | 'navigateProfileTo'
   > | null;
-  /** Repintado del StreamDeck tras mutar botones/páginas (opcional). */
+  /** StreamDeck repaint after mutating buttons/pages (optional). */
   repaint?: ((pageId: string) => void) | null;
 }
 
@@ -87,7 +87,7 @@ function err(id: any, code: number, message: string, data?: any) {
 interface ToolDef {
   name: string;
   description: string;
-  /** Scope requerido (ver mcp/scopes.ts). */
+  /** Required scope (see mcp/scopes.ts). */
   scope: string;
   inputSchema: any;
 }
@@ -99,7 +99,7 @@ const S = (type: string, description?: string, extra?: any) => ({
 });
 
 const TOOL_DEFS: ToolDef[] = [
-  // ---- Acciones ----
+  // ---- Actions ----
   {
     name: 'list_actions',
     description: 'Lista todas las acciones disponibles (plugins cargados) con sus schemas de parámetros.',
@@ -127,14 +127,14 @@ const TOOL_DEFS: ToolDef[] = [
       required: ['type'],
     },
   },
-  // ---- Estado ----
+  // ---- State ----
   {
     name: 'get_state',
     description: 'Estado completo: perfiles, perfil/página actuales, páginas, botones y plugins instalados.',
     scope: 'state.read',
     inputSchema: { type: 'object', properties: {} },
   },
-  // ---- Perfiles ----
+  // ---- Profiles ----
   {
     name: 'list_profiles',
     description: 'Lista todos los perfiles.',
@@ -187,7 +187,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'profiles.write',
     inputSchema: { type: 'object', properties: { profile_id: S('string') }, required: ['profile_id'] },
   },
-  // ---- Páginas ----
+  // ---- Pages ----
   {
     name: 'list_pages',
     description: 'Lista las páginas de un perfil (por defecto, el actual).',
@@ -284,7 +284,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'pages.write',
     inputSchema: { type: 'object', properties: { page_id: S('string') }, required: ['page_id'] },
   },
-  // ---- Botones ----
+  // ---- Buttons ----
   {
     name: 'list_buttons',
     description: 'Lista los botones de una página (por defecto, la actual) con icono, textos y acciones.',
@@ -393,7 +393,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'buttons.write',
     inputSchema: { type: 'object', properties: { button_id: S('string'), press_type: S('string', "'short'|'long'|'double'|'touch-start'|'touch-end' (opcional, defecto short)"), confirm: S('boolean', 'Obligatorio (true) si el botón tiene acciones sensibles'), device_id: S('string', 'Dispositivo objetivo para la navegación (opcional)'), context: S('object', 'Contexto extra de ejecución (opcional)') }, required: ['button_id'] },
   },
-  // ---- Acciones dentro de un botón ----
+  // ---- Actions inside a button ----
   {
     name: 'add_button_action',
     description: 'Añade una acción a un botón (al final o en index).',
@@ -440,7 +440,7 @@ const TOOL_DEFS: ToolDef[] = [
       required: ['button_id', 'order'],
     },
   },
-  // ---- Dispositivos lógicos ----
+  // ---- Logical devices ----
   {
     name: 'list_devices',
     description: 'Lista los dispositivos (deck/phone/tablet/browser) con su tamaño.',
@@ -514,7 +514,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'devices.read',
     inputSchema: { type: 'object', properties: {} },
   },
-  // ---- Sesiones y navegación ----
+  // ---- Sessions and navigation ----
   {
     name: 'list_sessions',
     description: 'Lista clientes conectados y su vista actual (deviceId, perfil/página).',
@@ -753,7 +753,7 @@ const TOOL_DEFS: ToolDef[] = [
       properties: { id: S('string', 'Id del flow (alias: flow_id)'), flow_id: S('string'), confirm: S('boolean', 'Obligatorio (true) si hay pasos sensibles') },
     },
   },
-  // ---- Automatizaciones ----
+  // ---- Automations ----
   {
     name: 'list_automations',
     description: 'Lista todas las automatizaciones (trigger + acciones).',
@@ -831,7 +831,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'variables.write',
     inputSchema: { type: 'object', properties: { name: S('string') }, required: ['name'] },
   },
-  // ---- Variables tipadas (store nuevo) ----
+  // ---- Typed variables (new store) ----
   {
     name: 'render_variable',
     description: 'Renderiza una plantilla {{var}} con las variables tipadas (scope opcional).',
@@ -920,7 +920,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'flows.write',
     inputSchema: { type: 'object', properties: { id: S('string') }, required: ['id'] },
   },
-  // ---- Ejecución/observabilidad del motor ----
+  // ---- Engine execution/observability ----
   {
     name: 'execute_flow_nodes',
     description: 'Ejecuta nodos del motor en orden (context/timeout opcionales). Nodos sensibles exigen confirm:true.',
@@ -953,7 +953,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'flows.read',
     inputSchema: { type: 'object', properties: {} },
   },
-  // ---- Automatizaciones (motor) ----
+  // ---- Automations (engine) ----
   {
     name: 'emit_automation_event',
     description: 'Dispara las automatizaciones del motor suscritas a un evento.',
@@ -999,7 +999,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'variables.write',
     inputSchema: { type: 'object', properties: { name: S('string') }, required: ['name'] },
   },
-  // ---- Batch atómico + historial/undo ----
+  // ---- Atomic batch + history/undo ----
   {
     name: 'execute_batch',
     description: 'Ejecuta varias operaciones CRUD de una vez: primero valida TODAS (scopes y argumentos) y si alguna falla no aplica ninguna (atómico). No admite execute/press/install ni historial.',
@@ -1085,7 +1085,7 @@ const TOOL_DEFS: ToolDef[] = [
       },
     },
   },
-  // ---- Sistema ----
+  // ---- System ----
   {
     name: 'get_version',
     description: 'Versión del daemon (canal + fecha de build).',
@@ -1128,7 +1128,7 @@ const TOOL_DEFS: ToolDef[] = [
       },
     },
   },
-  // ---- Ajustes y logs ----
+  // ---- Settings and logs ----
   {
     name: 'list_settings',
     description: 'Lista todos los ajustes (clave → valor) del daemon.',
@@ -1160,7 +1160,7 @@ const TOOL_DEFS: ToolDef[] = [
       properties: { limit: S('number', 'Máx. entradas, 1-500 (opcional)'), level: S('string', 'Filtrar por nivel (opcional)') },
     },
   },
-  // ---- Aspecto de botones (iconos/badges/contadores + looks condicionales) ----
+  // ---- Button appearance (icons/badges/counters + conditional looks) ----
   {
     name: 'get_button_appearance',
     description: 'Aspecto de un botón: datos crudos (label, textos, iconos, colores, badge, dynamicValue, looks) y, con resolve:true, apariencia efectiva (looks + {{vars}} aplicados).',
@@ -1185,7 +1185,7 @@ const TOOL_DEFS: ToolDef[] = [
       required: ['id'],
     },
   },
-  // ---- Controles y superficies (modo libre) ----
+  // ---- Controls and surfaces (free mode) ----
   {
     name: 'list_controls',
     description: "Lista las acciones-control (surface 'control': poseen la superficie de la tecla en modo libre, p. ej. volumen) con su componente visual. Sin filtro devuelve también el resto de superficies para comparar.",
@@ -1293,7 +1293,7 @@ const TOOL_DEFS: ToolDef[] = [
       required: ['id'],
     },
   },
-  // ---- Registros por pulsación (paginados) ----
+  // ---- Press logs (paginated) ----
   {
     name: 'list_press_logs',
     description: 'Registros por pulsación × acción, paginados: filtros combinables buttonId/actionType/deviceId/success/pressType/since/until + limit (máx. 500)/offset. Devuelve {items, total, limit, offset}. El historial sobrevive al botón.',
@@ -1319,7 +1319,7 @@ const TOOL_DEFS: ToolDef[] = [
       },
     },
   },
-  // ---- Pantalla por dispositivo (brillo/dim/idle) ----
+  // ---- Per-device screen (brightness/dim/idle) ----
   {
     name: 'get_device_display',
     description: 'Ajustes de pantalla de un dispositivo (brightness, dimAfterSec, idleMinutes, idleAction). Sin device usa el deck conectado (o la sesión local).',
@@ -1340,7 +1340,7 @@ const TOOL_DEFS: ToolDef[] = [
       },
     },
   },
-  // ---- Preferencias de app (autostart, minimizado, idioma) ----
+  // ---- App preferences (autostart, minimized, language) ----
   {
     name: 'get_app_preferences',
     description: 'Preferencias de la app: autostart (arranque con el sistema), start_minimized (solo tray al arrancar), language (es/en) y appearance, tal como las guarda el daemon en settings.',
@@ -1358,7 +1358,7 @@ const TOOL_DEFS: ToolDef[] = [
       },
     },
   },
-  // ---- Catálogo / Elgato / atajos / sesiones / grid ----
+  // ---- Catalog / Elgato / shortcuts / sessions / grid ----
   {
     name: 'get_catalog_plugin',
     description: 'Detalle de una entrada del catálogo offline (+ estado installed/enabled/installedVersion y compatibilidad con esta versión).',
@@ -1406,7 +1406,7 @@ const TOOL_DEFS: ToolDef[] = [
     scope: 'pages.read',
     inputSchema: { type: 'object', properties: { id: S('string') }, required: ['id'] },
   },
-  // ---- Variables: listado con scope + actualización parcial + expuestas ----
+  // ---- Variables: listing with scope + partial update + exposed ----
   {
     name: 'list_scoped_variables',
     description: 'Variables tipadas del store con filtro de scope (global/widget/script/automation + scopeId). Sin scope devuelve todas.',
@@ -1440,7 +1440,7 @@ const TOOL_DEFS: ToolDef[] = [
   },
 ];
 
-/** Scopes que implican escritura (auditoría en logs). */
+/** Scopes that imply writing (auditing in logs). */
 const WRITE_SCOPES = new Set([
   'profiles.write', 'pages.write', 'buttons.write', 'devices.write', 'sessions.write',
   'actions.execute', 'plugins.manage', 'plugins.install', 'settings.write',
@@ -1450,16 +1450,16 @@ const WRITE_SCOPES = new Set([
   'webhooks.write', 'presslogs.write', 'shortcuts.write',
 ]);
 
-/** Prefijos de acciones sensibles: exigen confirmación explícita. */
+/** Sensitive action prefixes: they require explicit confirmation. */
 export const SENSITIVE_ACTION_PREFIXES = ['shell.', 'http.', 'power.', 'system.'];
 
 export function isSensitiveActionType(type: unknown): boolean {
   return typeof type === 'string' && SENSITIVE_ACTION_PREFIXES.some((p) => type === p.slice(0, -1) || type.startsWith(p));
 }
 
-/** Extrae y valida la confirmación para una acción sensible. Lanza si falta.
- * Solo aplica a llamadas con token MCP (ctx.auth): las internas del daemon
- * (sin auth: tests, motor) están exentas para no romper el flujo local. */
+/** Extracts and validates the confirmation for a sensitive action. Throws if missing.
+ * Applies only to calls with an MCP token (ctx.auth): internal daemon calls
+ * (without auth: tests, engine) are exempt so as not to break the local flow. */
 function requireSensitiveConfirm(ctx: McpContext, type: string, args: any): any {
   const params = args?.parameters;
   if (!ctx.auth) return params ?? {};
@@ -1477,14 +1477,14 @@ function requireSensitiveConfirm(ctx: McpContext, type: string, args: any): any 
   return params ?? {};
 }
 
-/** ¿Alguno de estos pasos/acciones es sensible? */
+/** Is any of these steps/actions sensitive? */
 function hasSensitiveStep(steps: any): boolean {
   if (!Array.isArray(steps)) return false;
   return steps.some((s) => isSensitiveActionType(s?.type));
 }
 
 function requireBatchConfirmIfSensitive(ctx: McpContext, steps: any, args: any, what: string): void {
-  if (!ctx.auth) return; // llamadas internas exentas (ver requireSensitiveConfirm)
+  if (!ctx.auth) return; // exempt internal calls (see requireSensitiveConfirm)
   if (hasSensitiveStep(steps) && args?.confirm !== true) {
     throw new Error(
       `${what} contiene acciones sensibles (shell/http/power/system): confirma con { confirm: true }.`
@@ -1506,7 +1506,7 @@ function reqStr(args: any, key: string): string {
   return v;
 }
 
-/** Primera posición libre de una página (0..N). */
+/** First free position on a page (0..N). */
 function firstFreePosition(db: DatabaseService, pageId: string): number {
   const used = new Set(db.getButtonsByPage(pageId).map((b) => b.position));
   let pos = 0;
@@ -1514,7 +1514,7 @@ function firstFreePosition(db: DatabaseService, pageId: string): number {
   return pos;
 }
 
-/** Valida dimensión de grid (columnas/filas 1..16; Studio es 16×2). null = heredar. */
+/** Validates grid dimension (columns/rows 1..16; Studio is 16×2). null = inherit. */
 function gridDim(v: any, key: string): number | null {
   if (v === undefined) return undefined as any;
   if (v === null) return null;
@@ -1523,13 +1523,13 @@ function gridDim(v: any, key: string): number | null {
   return n;
 }
 
-/** Valida layout_mode. */
+/** Validates layout_mode. */
 function layoutMode(v: any): 'classic' | 'gridstack' {
   if (v !== 'classic' && v !== 'gridstack') throw new Error(`layout_mode debe ser 'classic' o 'gridstack'`);
   return v;
 }
 
-/** Valida el método HTTP de un webhook (GET|POST|PUT|PATCH|DELETE). */
+/** Validates a webhook's HTTP method (GET|POST|PUT|PATCH|DELETE). */
 function webhookMethod(v: any): string {
   const m = String(v ?? 'POST').toUpperCase();
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
@@ -1538,7 +1538,7 @@ function webhookMethod(v: any): string {
   return m;
 }
 
-/** Valida name/method/actions de create/update_webhook (espejo de api/webhooks.ts). */
+/** Validates name/method/actions for create/update_webhook (mirror of api/webhooks.ts). */
 function validateWebhookArgs(args: any, tool: string): void {
   if (args?.name !== undefined && !String(args.name).trim()) throw new Error(`'${tool}': name inválido`);
   if (args?.method !== undefined) webhookMethod(args.method);
@@ -1553,7 +1553,7 @@ function validateWebhookArgs(args: any, tool: string): void {
   }
 }
 
-/** Valida looks condicionales [{cond, t?, tt?, tb?, i?, c?, bg?, fs?, sh?}] (espejo de KeyLookLike). */
+/** Validates conditional looks [{cond, t?, tt?, tb?, i?, c?, bg?, fs?, sh?}] (mirror of KeyLookLike). */
 function validateLooks(looks: any, tool: string): void {
   if (!Array.isArray(looks)) throw new Error(`'${tool}': looks debe ser un array`);
   for (const l of looks) {
@@ -1564,39 +1564,39 @@ function validateLooks(looks: any, tool: string): void {
   }
 }
 
-/** Campos de aspecto fusionables en un botón (superconjunto del patch legacy). */
+/** Appearance fields mergeable into a button (superset of the legacy patch). */
 const APPEARANCE_FIELDS = [
   'label', 'textTop', 'textBottom', 'fontSize', 'textRelief', 'marqueeSpeed',
   'icon', 'iconImage', 'backgroundImage', 'emoji',
   'backgroundColor', 'textColor', 'showTitle', 'dynamicValue', 'badge',
 ] as const;
 
-/** Aplica layoutMode dentro de page.data (fuente canónica: data.layoutMode). */
+/** Applies layoutMode inside page.data (canonical source: data.layoutMode). */
 function withLayoutMode(data: any, mode: 'classic' | 'gridstack' | undefined): any {
   const base = { ...parseData(data) };
   if (mode !== undefined) base.layoutMode = mode;
   return base;
 }
 
-/** Lee layoutMode canónico de una página. */
+/** Reads a page's canonical layoutMode. */
 function readLayoutMode(page: any): 'classic' | 'gridstack' {
   return parseData(page?.data)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic';
 }
 
-/** Normaliza una fila de página para respuestas MCP (data parseada). */
+/** Normalizes a page row for MCP responses (parsed data). */
 function pageOut(p: any): any {
   if (!p) return p;
   return { ...p, data: parseData((p as any).data) };
 }
 
-/** ¿Hay campos de geometría GridStack en los argumentos? */
+/** Are there GridStack geometry fields in the arguments? */
 function hasGeometryArgs(args: any): boolean {
   return args?.x !== undefined || args?.y !== undefined || args?.w !== undefined
     || args?.h !== undefined || args?.widget_type !== undefined || args?.kind !== undefined
     || args?.parent_widget_id !== undefined;
 }
 
-/** Valida geometría parcial para updateButtonWidget (lanza si inválida). */
+/** Validates partial geometry for updateButtonWidget (throws if invalid). */
 function checkGeometryArgs(args: any): void {
   for (const k of ['w', 'h'] as const) {
     const v = args?.[k];
@@ -1614,7 +1614,7 @@ function checkGeometryArgs(args: any): void {
 
 const DEVICE_KINDS = ['deck', 'phone', 'tablet', 'browser'] as const;
 
-/** Sanea argumentos de dispositivo (espejo de api/devices.ts). Lanza si inválido. */
+/** Sanitizes device arguments (mirror of api/devices.ts). Throws if invalid. */
 function cleanDeviceArgs(body: any, isCreate: boolean): any {
   const kind = body?.kind ?? (isCreate ? 'phone' : undefined);
   if (kind !== undefined && !(DEVICE_KINDS as readonly string[]).includes(kind)) {
@@ -1656,7 +1656,7 @@ function cleanDeviceArgs(body: any, isCreate: boolean): any {
   return out;
 }
 
-/** Fila de dispositivo + tamaño efectivo (como GET /devices/:id). */
+/** Device row + effective size (like GET /devices/:id). */
 function deviceOut(db: DatabaseService, id: string): any {
   const d = db.getDevice(id) as any;
   if (!d) return null;
@@ -1676,7 +1676,7 @@ function audit(ctx: McpContext, tool: string, scope: string, args: any): void {
       },
       ts: Date.now(),
     });
-  } catch { /* auditoría best-effort */ }
+  } catch { /* best-effort audit */ }
 }
 
 function repaint(ctx: McpContext, pageId?: string | null): void {
@@ -1685,13 +1685,13 @@ function repaint(ctx: McpContext, pageId?: string | null): void {
   }
 }
 
-/** Registra la inversa en el historial propio (o en el colector de un batch). */
+/** Records the inverse in its own history (or in a batch collector). */
 function recordInverse(ctx: McpContext, tool: string, label: string, inverse: { tool: string; arguments: any; batch?: any[] }): void {
   try {
     const collector = (ctx as any).__batchCollect;
     if (Array.isArray(collector)) collector.push({ tool, label, inverse });
     else pushHistory(ctx.auth, tool, label, inverse);
-  } catch { /* historial best-effort */ }
+  } catch { /* best-effort history */ }
 }
 
 function snapshotButton(db: DatabaseService, id: string): any {
@@ -1699,7 +1699,7 @@ function snapshotButton(db: DatabaseService, id: string): any {
   return b ? JSON.parse(JSON.stringify(b)) : null;
 }
 
-/** Aplica una inversa del historial usando la BD/cargador directamente (sin re-auditar). */
+/** Applies a history inverse using the DB/loader directly (without re-auditing). */
 async function applyInverse(inverse: { tool: string; arguments: any; batch?: any[] }, ctx: McpContext): Promise<any> {
   const { pluginLoader, db } = ctx;
   if (inverse.tool === '__batch' && Array.isArray(inverse.batch)) {
@@ -1716,7 +1716,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
       else db.updateProfile(profile.id, { name: profile.name, data: profile.data ?? {} });
       for (const p of pages ?? []) {
         if (!db.getPage(p.page.id)) {
-          try { db.createPage({ id: p.page.id, profile_id: p.page.profile_id, name: p.page.name, order_idx: p.page.order_idx ?? 0, is_folder: p.page.is_folder ?? 0, parent_id: p.page.parent_id ?? null, grid_cols: p.page.grid_cols ?? null, grid_rows: p.page.grid_rows ?? null, data: p.page.data ?? {} } as any); } catch { /* nombre duplicado: noop */ }
+          try { db.createPage({ id: p.page.id, profile_id: p.page.profile_id, name: p.page.name, order_idx: p.page.order_idx ?? 0, is_folder: p.page.is_folder ?? 0, parent_id: p.page.parent_id ?? null, grid_cols: p.page.grid_cols ?? null, grid_rows: p.page.grid_rows ?? null, data: p.page.data ?? {} } as any); } catch { /* duplicate name: noop */ }
         }
         for (const b of p.buttons ?? []) {
           if (!db.getButton(b.id)) {
@@ -1795,7 +1795,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
           ...(a.page_id !== undefined ? { page_id: a.page_id } : {}),
         });
       } catch (e) {
-        // Posición ocupada al deshacer (el grid cambió): reintenta en hueco libre.
+        // Position occupied when undoing (the grid changed): retry in a free gap.
         const msg = e instanceof Error ? e.message : String(e);
         if (/UNIQUE|ocupada|position/i.test(msg) && a.page_id !== undefined) {
           const used = new Set(db.getButtonsByPage(a.page_id).map((b) => b.position));
@@ -1909,7 +1909,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
         try {
           db.moveButton(a.id, a.page_id, a.position);
         } catch {
-          // Posición ocupada al deshacer (el grid cambió): primer hueco libre.
+          // Position occupied when undoing (the grid changed): first free gap.
           const used = new Set(db.getButtonsByPage(a.page_id).map((b) => b.position));
           let pos = 0;
           while (used.has(pos)) pos++;
@@ -1935,7 +1935,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
         try {
           store.define(redef);
         } catch {
-          // La fila previa seguía existiendo (fallback global): elimina exacto y re-define.
+          // The previous row still existed (global fallback): delete exactly and redefine.
           try { await store.delete(redef.name, redef.scope, redef.scopeId); } catch { /* noop */ }
           store.define(redef);
         }
@@ -1956,7 +1956,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
         throw new Error('Motor sin flow-scripts (método no disponible)');
       }
       if (a.script === null || a.script === undefined) {
-        try { r.deleteFlowScript(String(a.id)); } catch { /* ya eliminado */ }
+        try { r.deleteFlowScript(String(a.id)); } catch { /* already deleted */ }
         return { success: true, scriptId: a.id };
       }
       r.saveFlowScript({ ...a.script, id: a.script.id ?? a.id });
@@ -1968,7 +1968,7 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
         throw new Error('Motor sin flow-vars (método no disponible)');
       }
       if (a.prev === null || a.prev === undefined) {
-        try { r.deleteFlowVar(String(a.name)); } catch { /* ya eliminada */ }
+        try { r.deleteFlowVar(String(a.name)); } catch { /* already deleted */ }
       } else {
         r.setFlowVar(a.prev.name ?? String(a.name), a.prev.value);
       }
@@ -2008,9 +2008,9 @@ async function applyInverse(inverse: { tool: string; arguments: any; batch?: any
   }
 }
 
-// ---- Batch atómico: validación previa + compensación ----
+// ---- Atomic batch: prior validation + compensation ----
 
-/** Tools con efectos no transaccionales: prohibidas dentro de execute_batch. */
+/** Tools with non-transactional effects: forbidden inside execute_batch. */
 const BATCH_DENY = new Set([
   'execute_action', 'press_button', 'execute_flow', 'execute_flow_nodes', 'cancel_flow',
   'emit_automation_event', 'resync_automations',
@@ -2023,7 +2023,7 @@ const BATCH_DENY = new Set([
   'execute_batch', 'get_history', 'undo_last', 'clear_history',
 ]);
 
-/** Validación read-only de una operación del batch (no muta nada). */
+/** Read-only validation of a batch operation (mutates nothing). */
 function preflightBatchOp(name: string, args: any, ctx: McpContext): void {
   const def = toolDef(name);
   if (!def) throw new Error(`Tool desconocida en batch: ${name}`);
@@ -2037,7 +2037,7 @@ function preflightBatchOp(name: string, args: any, ctx: McpContext): void {
   const need = (k: string) => {
     if (args?.[k] === undefined) throw new Error(`'${name}': ${k} requerido`);
   };
-  /** Script del motor por id (flowStore.getScript o listFlowScripts; null si no existe/disponible). */
+  /** Engine script by id (flowStore.getScript or listFlowScripts; null if it does not exist/is unavailable). */
   const runnerScript = (id: string): any => {
     try {
       const r = actionRunner as any;
@@ -2049,7 +2049,7 @@ function preflightBatchOp(name: string, args: any, ctx: McpContext): void {
     } catch { /* noop */ }
     return null;
   };
-  /** Variable del motor por nombre (null si no existe/disponible). */
+  /** Engine variable by name (null if it does not exist/is unavailable). */
   const runnerFlowVar = (vname: string): any => {
     try {
       const r = actionRunner as any;
@@ -2258,7 +2258,7 @@ function preflightBatchOp(name: string, args: any, ctx: McpContext): void {
 async function callTool(name: string, args: any, ctx: McpContext) {
   const { pluginLoader, actionRunner, db } = ctx;
   switch (name) {
-    // ---- acciones ----
+    // ---- actions ----
     case 'list_actions': {
       const { localizePluginAction } = await import('../plugins/plugin-i18n');
       const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
@@ -2271,10 +2271,10 @@ async function callTool(name: string, args: any, ctx: McpContext) {
           return true;
         })
         .map(([fullId, a]: any) => {
-          // Copia localizada (nombre, descripción, schema con
-          // title/description/placeholder/options, states y variables).
-          // Fallback por campo: locale → en → valor plano, así que los
-          // plugins externos sin dict i18n devuelven sus valores base.
+          // Localized copy (name, description, schema with
+          // title/description/placeholder/options, states and variables).
+          // Per-field fallback: locale → en → plain value, so that
+          // external plugins without an i18n dict return their base values.
           let loc: any = a;
           try { loc = localizePluginAction(a, locale); } catch { loc = a; }
           return {
@@ -2297,8 +2297,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
     case 'execute_action': {
       const type = args?.type;
       if (!type || typeof type !== 'string') throw new Error('type requerido');
-      // Endurecido: shell/http/power/system exigen confirmación explícita.
-      // Un token de solo lectura jamás llega aquí (scope actions.execute).
+      // Hardened: shell/http/power/system require explicit confirmation.
+      // A read-only token never reaches here (actions.execute scope).
       const parameters = isSensitiveActionType(type) ? requireSensitiveConfirm(ctx, type, args) : (args?.parameters ?? {});
       const actionId = randomUUID();
       ctx.ws?.broadcastActionStarted(actionId, { action: { type, parameters } });
@@ -2316,7 +2316,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         throw e;
       }
     }
-    // ---- estado ----
+    // ---- state ----
     case 'get_state': {
       const profileId = db.getSetting('current.profile_id');
       const pageId = db.getSetting('current.page_id');
@@ -2337,22 +2337,22 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         flows = db.listFlows().map((f) => ({ id: f.id, name: f.name, steps: Array.isArray((f.data as any)?.steps) ? (f.data as any).steps.length : 0 }));
         automations = db.listAutomations().map((a) => ({ id: a.id, name: a.name, enabled: a.enabled }));
         variables = db.listVariables().map((v) => ({ name: v.name, type: v.type }));
-      } catch { /* BD antigua sin migración 4: se omite */ }
+      } catch { /* old DB without migration 4: skipped */ }
       let devices: any[] = [];
       let assignments: Record<string, string> = {};
       try {
         devices = db.listDevices().map((d: any) => ({ ...d, effectiveSize: d.kind === 'deck' ? resolveDeckSize(d) : null }));
         if (profile) assignments = db.getAssignments(profile.id);
-      } catch { /* sin tabla devices: se omite */ }
+      } catch { /* no devices table: skipped */ }
       let sessions: any[] | null = null;
       try { sessions = (ctx.ws as any)?.getSessions?.() ?? null; } catch { sessions = null; }
       return {
-        // compat con 1.x
+        // compat with 1.x
         profile: profile ? { id: profile.id, name: profile.name, data: parseData((profile as any).data) } : null,
         page: page ? { id: (page as any).id, name: (page as any).name, grid_cols: (page as any).grid_cols ?? null, grid_rows: (page as any).grid_rows ?? null, layoutMode: readLayoutMode(page) } : null,
         buttons: (buttons as any[]).map((b) => ({ id: b.id, position: b.position, data: b.data, widget_type: (b as any).widget_type ?? null, x: (b as any).x ?? null, y: (b as any).y ?? null, w: (b as any).w ?? 1, h: (b as any).h ?? 1 })),
         plugins,
-        // extendido
+        // extended
         current: { profileId: profileId || null, pageId: pageId || null },
         profiles: profiles.map((p) => ({ id: p.id, name: p.name, data: parseData((p as any).data) })),
         pages: pages.map((p: any) => ({ id: p.id, name: p.name, order_idx: p.order_idx, is_folder: p.is_folder, parent_id: p.parent_id ?? null, grid_cols: p.grid_cols ?? null, grid_rows: p.grid_rows ?? null, layoutMode: readLayoutMode(p), data: parseData(p.data) })),
@@ -2366,7 +2366,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         variables,
       };
     }
-    // ---- perfiles ----
+    // ---- profiles ----
     case 'list_profiles':
       return { profiles: db.getProfiles().map((p) => ({ ...p, data: parseData(p.data) })) };
     case 'get_profile': {
@@ -2379,7 +2379,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (args?.gridCols !== undefined) data.gridCols = gridDim(args.gridCols, 'gridCols');
       if (args?.gridRows !== undefined) data.gridRows = gridDim(args.gridRows, 'gridRows');
       const created = db.createProfile({ id: randomUUID(), name: reqStr(args, 'name'), data });
-      // Si el usuario recrea un perfil semilla, se levanta su veto de borrado.
+      // If the user recreates a seed profile, its deletion veto is lifted.
       if (['default', 'work', 'gaming'].includes(String(args?.name ?? '').toLowerCase())) {
         try { db.deleteSetting(`${String(args?.name).toLowerCase()}.dismissed`); } catch { /* noop */ }
       }
@@ -2393,7 +2393,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (!existing) throw new Error('Perfil no encontrado');
       const updates: any = {};
       if (args?.name !== undefined) updates.name = reqStr(args, 'name');
-      // Renombrar a un perfil semilla lo vuelve a gestionar (levanta el veto).
+      // Renaming to a seed profile makes it managed again (lifts the veto).
       if (['default', 'work', 'gaming'].includes(String(args?.name ?? '').toLowerCase())) {
         try { db.deleteSetting(`${String(args?.name).toLowerCase()}.dismissed`); } catch { /* noop */ }
       }
@@ -2429,8 +2429,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const id = reqStr(args, 'id');
       const snap = db.getProfile(id);
       if (!snap) throw new Error('Perfil no encontrado');
-      // Los perfiles semilla SÍ se pueden borrar: se marca el veto para no
-      // recrearlos solo en el arranque (se respeta la decisión del usuario).
+      // Seed profiles CAN be deleted: the veto is marked so as not to
+      // recreate them only at startup (the user's decision is respected).
       const seedName = ['default', 'work', 'gaming'].includes(String((snap as any).name ?? '').toLowerCase())
         ? String((snap as any).name).toLowerCase()
         : null;
@@ -2453,8 +2453,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const profileId = reqStr(args, 'profile_id');
       if (!db.getProfile(profileId)) throw new Error('Perfil no encontrado');
       const prev = db.getSetting('current.profile_id');
-      // Cambio global: reasigna por dispositivo (cada pantalla salta a SU
-      // página del perfil nuevo). Sin WS se degrada al camino antiguo.
+      // Global change: reassigns per device (each screen jumps to ITS
+      // page of the new profile). Without WS it degrades to the old path.
       if (ctx.ws && typeof (ctx.ws as any).navigateProfileTo === 'function') {
         const res = (ctx.ws as any).navigateProfileTo({
           profileId, originDeviceId: null, targets: { kind: 'all' as const }, context: { via: 'mcp' },
@@ -2467,7 +2467,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (prev) recordInverse(ctx, 'set_current_profile', `activar perfil ${profileId}`, { tool: 'set_current_profile', arguments: { profile_id: prev } });
       return { success: true, profileId };
     }
-    // ---- páginas ----
+    // ---- pages ----
     case 'list_pages': {
       const profileId = args?.profile_id ?? db.getSetting('current.profile_id');
       if (!profileId) throw new Error('Sin perfil actual: indica profile_id');
@@ -2572,7 +2572,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (prev) recordInverse(ctx, 'set_current_page', `mostrar página ${pageId}`, { tool: 'set_current_page', arguments: { page_id: prev } });
       return { success: true, pageId };
     }
-    // ---- botones ----
+    // ---- buttons ----
     case 'list_buttons': {
       const pageId = args?.page_id ?? db.getSetting('current.page_id');
       if (!pageId) throw new Error('Sin página actual: indica page_id');
@@ -2691,7 +2691,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       ctx.ws?.broadcastButtonUpdate(id, updated);
       repaint(ctx, fromPage);
       repaint(ctx, targetPage);
-      // Una sola entrada de undo: restaura geometría + data y devuelve a su página/posición.
+      // A single undo entry: restores geometry + data and returns it to its page/position.
       recordInverse(ctx, name, `mover/actualizar botón ${id}`, {
         tool: '__batch',
         arguments: {},
@@ -2765,7 +2765,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         : { kind: 'all' as const };
       const pageId = (existing as any)?.page_id ?? (existing as any)?.pageId ?? null;
       const runCtx = { ...(args?.context ?? {}), buttonId, timestamp: Date.now(), pressType };
-      // Camino canónico: executeButtonFlow (igual que web/HW en api/flows.ts).
+      // Canonical path: executeButtonFlow (same as web/HW in api/flows.ts).
       if (typeof (actionRunner as any)?.executeButtonFlow === 'function') {
         const result = await (actionRunner as any).executeButtonFlow(existing, runCtx);
         const leaves: any[] = [];
@@ -2786,7 +2786,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
                 pageId: leaf.pageId, pageName: leaf.pageName,
                 originDeviceId: null, targets, context: { via: 'mcp' },
               });
-            } catch { /* mejor esfuerzo */ }
+            } catch { /* best-effort */ }
           }
           if (leaf?.action === 'navigate_to_profile' && leaf.profileId) {
             try {
@@ -2794,13 +2794,13 @@ async function callTool(name: string, args: any, ctx: McpContext) {
                 profileId: leaf.profileId,
                 originDeviceId: null, targets, context: { via: 'mcp' },
               });
-            } catch { /* mejor esfuerzo */ }
+            } catch { /* best-effort */ }
           }
         }
         if (pageId) repaint(ctx, pageId);
         return { buttonId, pressType, ...result };
       }
-      // Fallback legacy (tests viejos sin executeButtonFlow): bucle con executeAction.
+      // Legacy fallback (old tests without executeButtonFlow): loop with executeAction.
       const results: any[] = [];
       for (let i = 0; i < actions.length; i++) {
         const a = actions[i];
@@ -2816,7 +2816,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       }
       return { buttonId, pressType, executed: results.length, results };
     }
-    // ---- acciones dentro de un botón ----
+    // ---- actions inside a button ----
     case 'add_button_action':
     case 'update_button_action':
     case 'remove_button_action':
@@ -2869,7 +2869,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       recordInverse(ctx, name, `${name} en botón ${buttonId}`, { tool: '__restore_button_data', arguments: { button_id: buttonId, data: prevData } });
       return { button: updated };
     }
-    // ---- dispositivos lógicos ----
+    // ---- logical devices ----
     case 'list_devices':
       return { devices: db.listDevices().map((d: any) => ({ ...d, effectiveSize: d.kind === 'deck' ? resolveDeckSize(d) : null })) };
     case 'get_device': {
@@ -2892,14 +2892,14 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const id = reqStr(args, 'id');
       const prevRaw = db.getDevice(id) as any;
       if (!prevRaw) throw new Error('Dispositivo no encontrado');
-      // El hardware solo admite renombrar (igual que PUT /devices/:id).
+      // Hardware only allows renaming (same as PUT /devices/:id).
       if (isHardwareDeviceId(id)) {
         const forbidden = ['kind', 'model', 'cols', 'rows', 'hw_path'].filter((k) => (args as any)?.[k] !== undefined);
         if (forbidden.length > 0) throw new Error(`El hardware solo admite renombrar (campos bloqueados: ${forbidden.join(', ')})`);
       }
-      // Clon profundo: el store puede devolver referencias vivas (el mock
-      // global de la suite muta la fila in place) y la inversa debe ver
-      // los valores previos, no los ya actualizados (igual que snapshotButton).
+      // Deep clone: the store may return live references (the suite's
+      // global mock mutates the row in place) and the inverse must see
+      // the previous values, not the already-updated ones (same as snapshotButton).
       const prev = JSON.parse(JSON.stringify(prevRaw));
       const cleaned = cleanDeviceArgs(args, false);
       if (Object.keys(cleaned).length === 0) throw new Error('nada que actualizar: indica name, kind, model, cols, rows o hw_path');
@@ -2991,8 +2991,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const fixed = db.repairAssignments(profileId);
       const assignments = db.getAssignments(profileId);
       ctx.ws?.broadcast('assignment.updated', { profileId, assignments }, 'pages');
-      // La asignación manda también vía MCP: navegadores/móviles cuya vista
-      // no coincide con la asignada abren su pantalla (sin current global).
+      // Assignment also rules via MCP: browsers/mobiles whose view
+      // does not match the assigned one open their screen (no global current).
       try {
         const nav = (ctx.ws as any)?.navigatePageTo;
         const viewOf = (ctx.ws as any)?.getSessionView;
@@ -3005,7 +3005,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
             let current: string | null = null;
             try {
               current = typeof viewOf === 'function' ? viewOf.call(ctx.ws, deviceId)?.pageId ?? null : prev[deviceId] ?? null;
-            } catch { /* sin vista: se navega igual */ }
+            } catch { /* no view: navigates anyway */ }
             if (current === finalPage) continue;
             nav.call(ctx.ws, {
               pageId: finalPage,
@@ -3031,7 +3031,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
           connectedDevice: streamDeckDriver.getConnectedDevice?.() ?? null,
           keyCount: streamDeckDriver.getKeyCount?.() ?? null,
           grid: grid ?? null,
-          // Resuelto: modelInfo real (mapeado) > guess por rejilla.
+          // Resolved: real modelInfo (mapped) > guess by grid.
           modelGuess: resolveLiveDeckModelId(libModelId, grid),
           modelId: libModelId,
           numEncoders: streamDeckDriver.getNumEncoders?.() ?? 0,
@@ -3041,7 +3041,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         return { isConnected: false, grid: null, modelGuess: null, note: 'driver no disponible' };
       }
     }
-    // ---- sesiones y navegación ----
+    // ---- sessions and navigation ----
     case 'list_sessions': {
       return { sessions: (ctx.ws as any)?.getSessions?.() ?? [] };
     }
@@ -3177,8 +3177,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
       try {
         const { localizeSettingsSchema, localizeTextValue } = await import('../plugins/plugin-i18n');
-        // Las instrucciones se localizan desde el manifiesto (dueño del
-        // dict i18n); el bundle solo trae el texto plano.
+        // Instructions are localized from the manifest (owner of the
+        // i18n dict); the bundle only carries the plain text.
         let manifest: any = null;
         try { manifest = (pluginLoader as any)?.getPlugin?.(pluginId)?.manifest ?? null; } catch { manifest = null; }
         return {
@@ -3222,8 +3222,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       return v;
     }
     case 'restore_backup': {
-      // Destructivo y sin inversa fiable: exige confirm:true siempre
-      // (también en merge) y está prohibido en batch (BATCH_DENY).
+      // Destructive and with no reliable inverse: always requires confirm:true
+      // (also in merge) and is forbidden in batch (BATCH_DENY).
       if (args?.backup === undefined || typeof args.backup !== 'object' || Array.isArray(args.backup)) {
         throw new Error('backup requerido (objeto)');
       }
@@ -3242,12 +3242,12 @@ async function callTool(name: string, args: any, ctx: McpContext) {
     case 'list_assets':
       return { assets: db.listAssets() };
     case 'delete_asset': {
-      // Destructivo y sin inversa: exige confirm:true y está prohibido en
-      // batch (BATCH_DENY). Borrado mínimo directo equivalente a
-      // handleKeyImageDelete (http/key-images.ts) pero sin HTTP: valida el
-      // nombre con safeAssetName (un solo segmento, sin .. ni separadores)
-      // y borra <assets>/<nombre>; los metadatos de la BD se limpian
-      // best-effort por coincidencia de path.
+      // Destructive and with no inverse: requires confirm:true and is forbidden in
+      // batch (BATCH_DENY). Minimal direct deletion equivalent to
+      // handleKeyImageDelete (http/key-images.ts) but without HTTP: validates the
+      // name with safeAssetName (a single segment, no .. or separators)
+      // and deletes <assets>/<name>; DB metadata is cleaned up
+      // best-effort by path match.
       if (args?.confirm !== true) {
         throw new Error('delete_asset es destructivo: confirma con { confirm: true }.');
       }
@@ -3258,20 +3258,20 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         const { unlink } = await import('node:fs/promises');
         const pathMod = await import('node:path');
         await unlink(pathMod.join(getAssetsDir(), name));
-      } catch { /* ya no existe: igualmente ok */ }
+      } catch { /* no longer exists: still ok */ }
       try {
         const found = db.listAssets().find((a) => a.path === name || a.path === `/assets/${name}` || a.path.endsWith(`/${name}`));
         if (found) db.deleteAsset(found.id);
-      } catch { /* metadatos best-effort */ }
+      } catch { /* best-effort metadata */ }
       return { ok: true, name };
     }
-    // ---- sistema ----
+    // ---- system ----
     case 'get_version':
       return { version: getVersion(), channel: getUpdateChannel(), buildDate: new Date().toISOString() };
     case 'get_system_metrics': {
-      // Recolector nativo ligero sin PowerShell (igual que api/system.ts en
-      // Unix): CPU por doble muestra de node:os + RAM. Temps/fans/GPU no
-      // disponibles aquí → degradado honesto, NUNCA datos inventados.
+      // Lightweight native collector without PowerShell (same as api/system.ts in
+      // Unix): CPU from a double sample of node:os + RAM. Temps/fans/GPU not
+      // available here → honest degradation, NEVER invented data.
       try {
         const os = await import('node:os');
         const totalGB = Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10;
@@ -3319,14 +3319,14 @@ async function callTool(name: string, args: any, ctx: McpContext) {
     case 'list_jobs':
       return { jobs: getJobManager().list() };
     case 'cancel_job': {
-      // Sin undo (opera sobre jobs externos en curso) y prohibido en batch.
+      // No undo (operates on in-progress external jobs) and forbidden in batch.
       const jobId = reqStr(args, 'job_id');
       if (!getJobManager().cancel(jobId)) throw new Error('Job no encontrado o ya terminado');
       return { success: true, jobId };
     }
     case 'list_catalog': {
-      // Solo lectura offline: getCatalog/searchCatalog trabajan sobre los
-      // manifests nativos en memoria (sin red ni build).
+      // Offline read-only: getCatalog/searchCatalog work on the
+      // in-memory native manifests (no network or build).
       const { getCatalog, searchCatalog, isCompatible } = await import('../catalog');
       const appVersion = getVersion();
       const { entries } = getCatalog();
@@ -3345,7 +3345,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         })),
       };
     }
-    // ---- ajustes y logs ----
+    // ---- settings and logs ----
     case 'list_settings':
       return { settings: db.getAllSettings() };
     case 'get_setting': {
@@ -3367,7 +3367,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const limit = Math.min(Math.max(Number(args?.limit ?? 100), 1), 500);
       return { logs: db.getLogs(limit, args?.level) };
     }
-    // ---- aspecto de botones ----
+    // ---- button appearance ----
     case 'get_button_appearance': {
       const id = reqStr(args, 'id');
       const b = db.getButton(id);
@@ -3422,7 +3422,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       });
       return { button: updated };
     }
-    // ---- controles y superficies ----
+    // ---- controls and surfaces ----
     case 'list_controls': {
       const onlyControls = args?.only_controls !== false;
       const pluginFilter = typeof args?.plugin_id === 'string' && args.plugin_id ? args.plugin_id : null;
@@ -3459,10 +3459,10 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const a = (pluginLoader as any)?.getAction?.(type) ?? pluginLoader.getPluginActions().get(type);
       if (!a) throw new Error(`Tipo de acción desconocido: ${type} (usa list_actions para ver los disponibles)`);
       const locale = typeof args?.locale === 'string' && args.locale ? args.locale : 'en';
-      // Acción localizada (nombre, descripción, schema con
-      // title/description/placeholder/options, states y variables) +
-      // manifiesto localizado (nombre, descripción, instrucciones y
-      // settingsSchema). Fallback por campo locale → en → valor plano.
+      // Localized action (name, description, schema with
+      // title/description/placeholder/options, states and variables) +
+      // localized manifest (name, description, instructions and
+      // settingsSchema). Per-field fallback locale → en → plain value.
       let loc: any = a;
       try {
         const { localizePluginAction } = await import('../plugins/plugin-i18n');
@@ -3485,7 +3485,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
             settingsSchema: lm?.settingsSchema ?? (manifest as any)?.settingsSchema ?? null,
           };
         }
-      } catch { /* sin manifiesto: plugin queda null */ }
+      } catch { /* no manifest: plugin stays null */ }
       return {
         type, locale,
         name: (loc as any)?.name ?? (a as any)?.name ?? type,
@@ -3506,8 +3506,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       };
     }
     case 'get_action_options': {
-      // Espejo de POST /api/v1/plugins/action-options: solo se ejecuta la
-      // sourceAction declarada por el MISMO plugin, nunca una arbitraria.
+      // Mirror of POST /api/v1/plugins/action-options: only the
+      // sourceAction declared by the SAME plugin runs, never an arbitrary one.
       const pluginId = reqStr(args, 'plugin_id');
       const actionId = reqStr(args, 'action_id');
       const plugin = (pluginLoader as any)?.getPlugin?.(pluginId);
@@ -3660,7 +3660,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       } catch { /* noop */ }
       return { ok: true, id, executed, failed, results };
     }
-    // ---- registros por pulsación ----
+    // ---- press logs ----
     case 'list_press_logs': {
       const filters: any = { limit: args?.limit ?? 50, offset: args?.offset ?? 0 };
       for (const k of ['buttonId', 'actionType', 'deviceId', 'pressType'] as const) {
@@ -3677,7 +3677,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
           filters[k] = n;
         }
       }
-      // Misma validación que la API (api/press-logs.ts): limit 0..500.
+      // Same validation as the API (api/press-logs.ts): limit 0..500.
       const limit = Math.floor(Number(filters.limit));
       if (!Number.isFinite(limit) || limit < 0 || limit > 500) throw new Error('limit debe estar entre 0 y 500');
       filters.limit = limit;
@@ -3701,7 +3701,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       }
       return { deleted: db.clearPressLogs(filt) };
     }
-    // ---- pantalla por dispositivo ----
+    // ---- per-device screen ----
     case 'get_device_display': {
       const { streamDeckDriver: drv } = await import('../hw-driver/streamdeck-driver');
       const device = typeof args?.device === 'string' && args.device ? args.device : drv.getDisplayDeviceId();
@@ -3744,7 +3744,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       void prevSettings;
       return { device, ...settings };
     }
-    // ---- preferencias de app ----
+    // ---- app preferences ----
     case 'get_app_preferences': {
       const autostartRaw = db.getSetting('system.autostart');
       const startMinRaw = db.getSetting('system.start_minimized');
@@ -3802,7 +3802,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       recordInverse(ctx, 'set_app_preferences', 'preferencias de app', { tool: '__batch', arguments: {}, batch });
       return out;
     }
-    // ---- catálogo / Elgato / atajos / sesiones / grid ----
+    // ---- catalog / Elgato / shortcuts / sessions / grid ----
     case 'get_catalog_plugin': {
       const id = reqStr(args, 'id');
       const { getCatalogEntry, isCompatible } = await import('../catalog');
@@ -3833,8 +3833,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       return { ids: [...SHORTCUT_IDS], uiOnly: ['toggle-panels', 'toggle-kiosk'], firstWinsMs: 800 };
     }
     case 'trigger_shortcut': {
-      // Reutiliza el handler REST (misma regla anti-doble-ejecución y
-      // broadcasts): se invoca con un Request sintético.
+      // Reuses the REST handler (same anti-double-execution rule and
+      // broadcasts): invoked with a synthetic Request.
       const { handleShortcuts } = await import('../api/shortcuts');
       const body: any = { ...(args ?? {}) };
       const req = new Request('http://localhost/api/v1/shortcuts/trigger', {
@@ -3869,10 +3869,10 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (!page) throw new Error('Página no encontrada');
       const buttons = db.getButtonsByPage(id);
       let assignments: Record<string, string> = {};
-      try { assignments = db.getAssignments(page.profile_id); } catch { /* mejor esfuerzo */ }
+      try { assignments = db.getAssignments(page.profile_id); } catch { /* best-effort */ }
       return { page: pageOut(page), buttons, assignments, pageVersion: Date.now() };
     }
-    // ---- variables: listado con scope + update parcial + expuestas ----
+    // ---- variables: listing with scope + partial update + exposed ----
     case 'list_scoped_variables': {
       const store = getVariableStore();
       const list = args?.scope ? store.resolved(args.scope, args?.scopeId) : store.list();
@@ -4020,7 +4020,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       } catch { /* noop */ }
       return { flowId: id, executed: results.length, results };
     }
-    // ---- automatizaciones ----
+    // ---- automations ----
     case 'list_automations':
       return { automations: db.listAutomations() };
     case 'get_automation': {
@@ -4102,7 +4102,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       });
       return { success: true, name: vname };
     }
-    // ---- variables tipadas (store nuevo) ----
+    // ---- typed variables (new store) ----
     case 'render_variable': {
       const template = reqStr(args, 'template');
       return { result: getVariableStore().render(template, args?.scope, args?.scopeId) };
@@ -4131,7 +4131,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       } catch (e) {
         if (!/ya existe/.test(e instanceof Error ? e.message : String(e))) throw e;
         const cur = store.require(vname, args?.scope, args?.scopeId);
-        // Clon profundo: el store puede devolver referencias vivas y mutarlas corrompe la inversa.
+        // Deep clone: the store may return live references and mutating them corrupts the inverse.
         prev = JSON.parse(JSON.stringify(cur));
         def = cur;
         if (args?.type !== undefined && args.type !== def.type) {
@@ -4153,7 +4153,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       const vname = reqStr(args, 'name');
       const store = getVariableStore();
       const cur = store.require(vname, args?.scope, args?.scopeId);
-      // Clon profundo (ver set_scoped_variable): la inversa debe ver el snapshot previo.
+      // Deep clone (see set_scoped_variable): the inverse must see the previous snapshot.
       const prev = JSON.parse(JSON.stringify(cur));
       const okDeleted = await store.delete(vname, args?.scope, args?.scopeId);
       if (!okDeleted) throw new Error('Variable no encontrada');
@@ -4201,8 +4201,8 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         if (!prev && typeof r?.listFlowScripts === 'function') {
           prev = r.listFlowScripts().find((x: any) => x?.id === id) ?? null;
         }
-        // Clon profundo: el mock global de action-runner.test.ts devuelve
-        // referencias vivas y mutarlas corrompe la inversa.
+        // Deep clone: the global mock in action-runner.test.ts returns
+        // live references and mutating them corrupts the inverse.
         prev = prev ? JSON.parse(JSON.stringify(prev)) : null;
       }
       const saved = r.saveFlowScript({ ...(args ?? {}), ...(id ? { id } : {}) });
@@ -4236,7 +4236,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       });
       return { success: true, id };
     }
-    // ---- ejecución/observabilidad del motor ----
+    // ---- engine execution/observability ----
     case 'execute_flow_nodes': {
       const nodes = args?.nodes;
       if (!Array.isArray(nodes) || nodes.length === 0) throw new Error('nodes[] requerido (array no vacío de nodos)');
@@ -4263,7 +4263,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       try {
         const runs = r?.flowStore?.listRuns?.(limit);
         if (Array.isArray(runs)) return { runs };
-      } catch { /* sin historial: fallback a en curso */ }
+      } catch { /* no history: fallback to in-progress */ }
       if (typeof r?.getFlowRunning === 'function') return { running: r.getFlowRunning() };
       throw new Error('Motor sin observabilidad de runs (método no disponible)');
     }
@@ -4273,7 +4273,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       if (typeof r?.getFlowRunning === 'function') return { running: r.getFlowRunning() };
       throw new Error('Motor sin estadísticas (método no disponible)');
     }
-    // ---- automatizaciones (motor) ----
+    // ---- automations (engine) ----
     case 'emit_automation_event': {
       const event = reqStr(args, 'event');
       const r = actionRunner as any;
@@ -4337,13 +4337,13 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       });
       return { success: true, name: vname };
     }
-    // ---- batch atómico ----
+    // ---- atomic batch ----
     case 'execute_batch': {
       const ops = args?.operations;
       if (!Array.isArray(ops) || ops.length === 0) throw new Error('operations requerido (array no vacío de {tool, arguments})');
       if (ops.length > 100) throw new Error('operations: máximo 100 por batch');
       const atomic = args?.atomic !== false;
-      // Fase 1: validación completa ANTES de mutar (scopes + argumentos).
+      // Phase 1: full validation BEFORE mutating (scopes + arguments).
       for (let i = 0; i < ops.length; i++) {
         const op = ops[i];
         if (!op || typeof op.tool !== 'string') throw new Error(`operations[${i}]: tool requerido`);
@@ -4353,7 +4353,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
           throw new Error(`operations[${i}] (${op.tool}) inválida: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
-      // Fase 2: ejecución secuencial con colector de inversas.
+      // Phase 2: sequential execution with an inverse collector.
       const childCtx: McpContext = { ...ctx, __batchCollect: [] } as any;
       const results: any[] = [];
       try {
@@ -4368,7 +4368,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         }
       } catch (e) {
         if (atomic) {
-          // Compensación: deshacer lo aplicado, en orden inverso (best-effort).
+          // Compensation: undo what was applied, in reverse order (best-effort).
           const applied: any[] = (childCtx as any).__batchCollect ?? [];
           const errors: string[] = [];
           for (let i = applied.length - 1; i >= 0; i--) {
@@ -4380,7 +4380,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
         }
         throw e;
       }
-      // Éxito: una sola entrada de undo para todo el batch.
+      // Success: a single undo entry for the whole batch.
       const collected: any[] = (childCtx as any).__batchCollect ?? [];
       if (collected.length > 0) {
         recordInverse(ctx, 'execute_batch', `batch de ${ops.length} operaciones`, {
@@ -4391,7 +4391,7 @@ async function callTool(name: string, args: any, ctx: McpContext) {
       }
       return { success: true, applied: results.length, results };
     }
-    // ---- historial/undo propios ----
+    // ---- dedicated history/undo ----
     case 'get_history': {
       const limit = Math.min(Math.max(Number(args?.limit ?? 50), 1), 200);
       return { history: listHistory(ctx.auth, limit).map((e) => ({
@@ -4462,7 +4462,7 @@ function handleOne(msg: JsonRpcRequest, ctx: McpContext): Promise<any> {
         serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
       }));
     case 'notifications/initialized':
-      return Promise.resolve(null); // notificación: sin respuesta
+      return Promise.resolve(null); // notification: no response
     case 'ping':
       return Promise.resolve(ok(id, {}));
     case 'tools/list': {

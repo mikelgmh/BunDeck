@@ -20,7 +20,7 @@ export interface Page {
   name: string;
   order_idx: number;
   is_folder: number; // 1 = folder, 0 = page
-  /** Fase 1: carpeta padre para anidar (pages con is_folder=1). NULL = raíz del perfil. */
+  /** Phase 1: parent folder for nesting (pages with is_folder=1). NULL = profile root. */
   parent_id?: string | null;
   grid_cols?: number | null;
   grid_rows?: number | null;
@@ -32,8 +32,8 @@ export interface Button {
   page_id: string;
   position: number;
   data: any; // JSON: actions, icon, label, state
-  /** Fase 1: los botones SON widgets. Un botón legacy (sin widget_type)
-   *  se lee como widget `action_button`. */
+  /** Phase 1: buttons ARE widgets. A legacy button (no widget_type)
+   *  is read as an `action_button` widget. */
   widget_type?: string | null;
   x?: number | null;
   y?: number | null;
@@ -45,10 +45,10 @@ export interface Button {
 }
 
 /**
- * Fase 1: vista widget de un botón (fila `buttons`).
- * Compat: todo botón legacy (widget_type NULL, x/y NULL) se expone como
+ * Phase 1: widget view of a button (`buttons` row).
+ * Compat: every legacy button (widget_type NULL, x/y NULL) is exposed as
  * `{ kind: 'action_button', x: position % cols, y: floor(position / cols), w: 1, h: 1 }`.
- * (Distinto de `Widget`, el catálogo global id/name/kind/data.)
+ * (Different from `Widget`, the global id/name/kind/data catalog.)
  */
 export interface ButtonWidget {
   id: string;
@@ -58,26 +58,26 @@ export interface ButtonWidget {
   y: number;
   w: number;
   h: number;
-  position: number; // orden legacy (API v1)
+  position: number; // legacy order (API v1)
   parent_widget_id: string | null;
   data: any;
 }
 
 /**
- * Forma estable del `data` JSON de un encoder (item 231, Fase 4 del plan
- * +). El contenido concreto de cada trigger (nodos de flow vs acciones
- * legacy) lo define la Fase 2 (item 232) sin migración de schema: los
- * valores se guardan como JSON opaco y las claves nuevas se toleran
- * (índice abierto). Ejemplo:
+ * Stable shape of an encoder's `data` JSON (item 231, Phase 4 of the plan
+ * +). The concrete content of each trigger (flow nodes vs legacy
+ * actions) is defined by Phase 2 (item 232) with no schema migration: values
+ * are stored as opaque JSON and new keys are tolerated
+ * (open index). Example:
  *   { "label": "Volumen",
  *     "icon": "/assets/vol.png",
  *     "triggers": { "cw": [...], "ccw": [...],
  *       "push": { "short": [...], "long": [...], "double": [...], "triple": [...] },
  *       "touch": [...], "longTouch": [...], "swipe": [...] },
  *     "feedback": { "titleTemplate": "Volumen {{value}}%", "valueVar": "vol", "format": "pct" } }
- * `push` usa el mismo juego de pressTypes que las teclas
- * (short/long/double/triple); `touch`/`longTouch` son el tap corto/largo
- * sobre el segmento de tira del encoder y `swipe` queda reservado.
+ * `push` uses the same set of pressTypes as the keys
+ * (short/long/double/triple); `touch`/`longTouch` are the short/long tap
+ * on the encoder strip segment and `swipe` is reserved.
  */
 export interface EncoderData {
   label?: string;
@@ -94,28 +94,28 @@ export interface EncoderData {
   [key: string]: any;
 }
 
-/** Dial/encoder persistido por página (tabla `encoders`, paralelo a `buttons`). */
+/** Dial/encoder persisted per page (`encoders` table, parallel to `buttons`). */
 export interface Encoder {
   id: string;
   page_id: string;
   encoder_index: number;
-  data: EncoderData; // JSON: ver EncoderData
+  data: EncoderData; // JSON: see EncoderData
   created_at?: number | null;
   updated_at?: number | null;
 }
 
-/** Fase 1: disparador que arranca un flow. */
+/** Phase 1: trigger that starts a flow. */
 export interface Trigger {
   id: string;
   flow_id: string;
   kind: string; // 'button_press' | 'hotkey' | 'schedule' | 'webhook' | 'profile_enter' | ...
-  config: any; // JSON según kind
+  config: any; // JSON according to kind
   enabled: number;
   created_at: number;
   updated_at: number;
 }
 
-/** Fase 1: ejecución de un flow vinculada a flows (fila de flow_runs). */
+/** Phase 1: flow execution linked to flows (`flow_runs` row). */
 export interface FlowExecution {
   id: string;
   flow_id: string | null;
@@ -125,14 +125,14 @@ export interface FlowExecution {
   status: string; // 'running' | 'finished' | 'error' | ...
   started_at: number;
   finished_at: number | null;
-  output: any; // JSON resultado resumido
+  output: any; // JSON summarized result
   error: string | null;
 }
 
-/** Fase 1: sesión de un cliente (panel web, móvil, hardware). */
+/** Phase 1: session of a client (web panel, mobile, hardware). */
 export interface ClientSession {
   id: string;
-  client_id: string; // identificador del cliente/dispositivo
+  client_id: string; // client/device identifier
   profile_id: string | null;
   page_id: string | null;
   status: string; // 'active' | 'idle' | 'disconnected'
@@ -140,10 +140,10 @@ export interface ClientSession {
   last_seen_at: number;
   user_agent: string | null;
   ip: string | null;
-  meta: any; // JSON extra (capacidades, viewport...)
+  meta: any; // Extra JSON (capabilities, viewport...)
 }
 
-/** Ancho de rejilla legacy para derivar x/y de `position`. */
+/** Legacy grid width for deriving x/y from `position`. */
 export const LEGACY_GRID_COLS = 8;
 
 export interface Plugin {
@@ -154,12 +154,12 @@ export interface Plugin {
   enabled: number; // 1 = enabled, 0 = disabled
   installed_at: number;
   updated_at?: number;
-  // Ciclo de vida marketplace/actualizaciones (migración 2, opcionales)
+  // Marketplace/updates lifecycle (migration 2, optional)
   source_type?: string | null; // 'builtin' | 'zip' | 'git' | 'marketplace' | 'directory'
-  origin?: string | null; // URL repo / zip, o 'builtin'
-  ref?: string | null; // rama/tag/commit solicitado
-  commit?: string | null; // commit instalado (git)
-  checksum?: string | null; // sha256 del paquete/carpeta
+  origin?: string | null; // Repo URL / zip, or 'builtin'
+  ref?: string | null; // requested branch/tag/commit
+  commit?: string | null; // installed commit (git)
+  checksum?: string | null; // sha256 of the package/folder
   status?: string | null; // 'active' | 'error' | 'disabled'
   last_error?: string | null;
   previous_version?: string | null;
@@ -202,12 +202,12 @@ export interface Automation {
 export interface Webhook {
   id: string;
   name: string;
-  /** Secreto de 256 bits en hex (64 chars). NUNCA se loguea. */
+  /** 256-bit secret in hex (64 chars). NEVER logged. */
   token: string;
-  /** Método HTTP que dispara el webhook (GET|POST|PUT|PATCH|DELETE). */
+  /** HTTP method that triggers the webhook (GET|POST|PUT|PATCH|DELETE). */
   method: string;
   enabled: number; // 1 = enabled, 0 = disabled
-  actions: any[]; // JSON: ActionDescriptor[] ejecutados en orden
+  actions: any[]; // JSON: ActionDescriptor[] executed in order
   trigger_count: number;
   last_triggered_at: number | null;
   created_at: number;
@@ -232,9 +232,9 @@ export interface LogEntry {
 }
 
 /**
- * Log por pulsación × acción (tabla `button_press_logs`, migración 10).
- * Una fila por cada acción ejecutada en una pulsación de botón.
- * NUNCA incluye `parameters` (pueden contener secretos).
+ * Log per press × action (`button_press_logs` table, migration 10).
+ * One row per action executed on a button press.
+ * NEVER includes `parameters` (may contain secrets).
  */
 export interface PressLog {
   id: string;
@@ -254,10 +254,10 @@ export interface PressLog {
   success: boolean;
   error: string | null;
   durationMs: number | null;
-  meta?: any; // JSON adicional (sin secretos)
+  meta?: any; // Additional JSON (no secrets)
 }
 
-/** Filtros combinables para `listPressLogs` / `clearPressLogs`. */
+/** Combinable filters for `listPressLogs` / `clearPressLogs`. */
 export interface PressLogFilters {
   buttonId?: string;
   actionType?: string;
@@ -275,7 +275,7 @@ export interface Setting {
   value: string;
 }
 
-/** Vista persistida de un dispositivo/cliente (sesión independiente). */
+/** Persisted view of a device/client (independent session). */
 export interface DeviceSession {
   device_id: string;
   name: string | null;
@@ -286,35 +286,35 @@ export interface DeviceSession {
   updated_at: number;
 }
 
-/** Dispositivo lógico: Stream Deck físico/lógico, móvil, tablet o keypad. */
+/** Logical device: physical/logical Stream Deck, mobile, tablet or keypad. */
 export interface LogicalDevice {
   id: string;
   name: string;
   kind: string; // 'deck' | 'phone' | 'tablet' | 'browser' | 'keypad'
-  /** Modelo DPRE para deck (mini|mk2|neo|xl|plus|plus-xl|studio|galleon-k100). NULL en phone/tablet. */
+  /** DPRE model for deck (mini|mk2|neo|xl|plus|plus-xl|studio|galleon-k100). NULL on phone/tablet. */
   model: string | null;
-  /** Tamaño efectivo del deck (NULL = el del modelo). */
+  /** Effective deck size (NULL = the model's). */
   cols: number | null;
   rows: number | null;
-  /** Path HID del HW enlazado (opcional, informativo). */
+  /** HID path of the bound HW (optional, informational). */
   hw_path: string | null;
-  /** Identidad USB del HW enlazado (solo keypad; para re-matching). */
+  /** USB identity of the bound HW (keypad only; for re-matching). */
   hw_vid?: number | null;
   hw_pid?: number | null;
   hw_serial?: string | null;
-  /** Cómo se captura el keypad: 'exclusive'|'shared'|'hotkey'. */
+  /** How the keypad is captured: 'exclusive'|'shared'|'hotkey'. */
   capture_mode?: string | null;
-  /** Tragar la tecla en el SO (1 = sí, 0 = no). */
+  /** Swallow the key at the OS level (1 = yes, 0 = no). */
   swallow?: number | null;
-  /** Modelo de layout del keypad (p. ej. 'generic-17'). */
+  /** Keypad layout model (e.g. 'generic-17'). */
   layout_model?: string | null;
-  /** Mapa usage/code → posición (JSON-as-TEXT). */
+  /** usage/code → position map (JSON-as-TEXT). */
   layout_map?: string | null;
   created_at: number;
   updated_at: number;
 }
 
-/** Modelo de keypad conocido (semilla `keypad_models`, migración 12). */
+/** Known keypad model (seed `keypad_models`, migration 12). */
 export interface KeypadModelRow {
   id: string;
   name: string;
@@ -322,11 +322,11 @@ export interface KeypadModelRow {
   rows: number;
   vid: number | null;
   pid: number | null;
-  layout_map: any; // JSON: usage/code → posición por defecto
+  layout_map: any; // JSON: usage/code → default position
   note: string | null;
 }
 
-/** Qué pantalla de un perfil muestra un dispositivo (page_id NULL = sin pantalla). */
+/** Which screen of a profile a device displays (page_id NULL = no screen). */
 export interface ProfileAssignment {
   profile_id: string;
   device_id: string;
@@ -337,11 +337,11 @@ export interface ProfileAssignment {
 export interface VariableRow {
   name: string;
   scope: string; // 'global' | 'widget' | 'script' | 'automation'
-  scope_id: string; // '' para global
+  scope_id: string; // '' for global
   type: string; // 'text' | 'numeric' | 'bool' | 'color'
-  value: string; // serializado como texto
-  unavailable: number; // 1 = fuente no disponible
-  bindings: string | null; // JSON { read?, write? } o null
+  value: string; // serialized as text
+  unavailable: number; // 1 = source unavailable
+  bindings: string | null; // JSON { read?, write? } or null
   updated_at: number;
 }
 
@@ -660,11 +660,11 @@ const SQL_SCHEMA = `
 `;
 
 export async function initDatabase() {
-  // Snapshot SINCRÓNICO del data-dir ANTES de cualquier await: process.env es
-  // global al proceso y `bun test` comparte proceso entre ficheros (el orden
-  // de descubrimiento depende del SO: alfabético en Windows/NTFS, hash en
-  // Linux/ext4). Leerlo después del primer await podía inicializar la DB en
-  // el TMP de otro fichero y mezclar filas entre suites (flakes solo-CI en
+  // SYNCHRONOUS snapshot of the data-dir BEFORE any await: process.env is
+  // global to the process and `bun test` shares a process across files (the order
+  // of discovery depends on the OS: alphabetical on Windows/NTFS, hash on
+  // Linux/ext4). Reading it after the first await could initialize the DB in
+  // another file's TMP and mix rows across suites (CI-only flakes in
   // backups/devices).
   const dataDir = getDataDir();
   const dbPath = join(dataDir, 'db.sqlite');
@@ -674,13 +674,13 @@ export async function initDatabase() {
 
   db = new Database(dbPath);
 
-  // WAL + busy_timeout: lectores nunca bloqueados por escritores y los
-  // escritores esperan (5 s) en vez de fallar con SQLITE_BUSY al primer
-  // intento. Sin esto, dos accesos concurrentes (p. ej. segunda instancia
-  // olvidada, backup, o escritura larga + API) abortan con code 5.
+  // WAL + busy_timeout: readers never blocked by writers and writers
+  // wait (5 s) instead of failing with SQLITE_BUSY on the first
+  // attempt. Without this, two concurrent accesses (e.g. a second
+  // forgotten instance, backup, or long write + API) abort with code 5.
   try {
     db.exec('PRAGMA journal_mode=WAL;');
-  } catch { /* noop: sigue en rollback journal */ }
+  } catch { /* noop: stays on rollback journal */ }
   try {
     db.exec('PRAGMA busy_timeout=5000;');
   } catch { /* noop */ }
@@ -688,13 +688,13 @@ export async function initDatabase() {
     db.exec('PRAGMA synchronous=NORMAL;');
   } catch { /* noop */ }
 
-  // Ejecutar schema
+  // Run schema
   db.exec(SQL_SCHEMA);
 
   // Run migrations
   runMigrations(db);
 
-  // Insertar configuración por defecto
+  // Insert default configuration
   const defaultSettings = [
     { key: 'app.version', value: '0.1.0' },
     { key: 'api.port', value: '3001' },
@@ -702,13 +702,13 @@ export async function initDatabase() {
     { key: 'security.cors_origins', value: 'http://localhost:4321,http://127.0.0.1:4321' },
     { key: 'current.profile_id', value: '' },
     { key: 'current.page_id', value: '' },
-    // Preferencia de arranque con el sistema (ver system-autostart.ts):
-    // la web la edita, el launcher Rust la aplica en el SO.
+    // System-startup preference (see system-autostart.ts):
+    // the web UI edits it, the Rust launcher applies it at the OS level.
     { key: 'system.autostart', value: 'false' },
-    // Iniciar minimizado (solo tray) cuando arranca por autostart.
-    // Default ON: el arranque automático no debe robar la ventana.
+    // Start minimized (tray only) when starting via autostart.
+    // Default ON: automatic startup must not steal the window.
     { key: 'system.start_minimized', value: 'true' },
-    // Retención/activación de logs por pulsación (migración 10).
+    // Press-log retention/enablement (migration 10).
     { key: 'logs.press_enabled', value: 'true' },
     { key: 'logs.press_keep_max', value: '10000' },
     { key: 'logs.press_keep_days', value: '30' }
@@ -718,26 +718,26 @@ export async function initDatabase() {
   for (const setting of defaultSettings) {
     insertSetting.run(setting.key, setting.value);
   }
-  // La versión efectiva de la app la define root package.json (getVersion()).
-  // El seed '0.1.0' es solo default para DBs nuevas; aquí se actualiza al
-  // arrancar para no dejar versiones rancias en DBs existentes.
+  // The app's effective version is defined by the root package.json (getVersion()).
+  // The '0.1.0' seed is only a default for new DBs; here it is updated on
+  // startup so existing DBs are not left with stale versions.
   try {
     db.prepare('UPDATE settings SET value = ? WHERE key = ?').run(getVersion(), 'app.version');
-  } catch { /* mejor esfuerzo: la app sigue sin versión en DB */ }
+  } catch { /* best-effort: the app continues without a version in the DB */ }
 
-  // Instalar plugins integrados
+  // Install built-in plugins
   await installBuiltInPlugins(db);
 
-  // Retención de logs: el polling dinámico y ejecuciones generaban cientos
-  // de miles de filas (120 MB). Conservar solo las últimas 5000.
+  // Log retention: dynamic polling and executions were generating hundreds
+  // of thousands of rows (120 MB). Keep only the latest 5000.
   try {
     db.exec('DELETE FROM logs WHERE id NOT IN (SELECT id FROM logs ORDER BY id DESC LIMIT 5000)');
-  } catch { /* mejor esfuerzo: la app sigue sin poda */ }
+  } catch { /* best-effort: the app continues without pruning */ }
 
-  // Los dispositivos ya NO se crean a mano: el HW detectado y los
-  // navegadores aceptados se auto-aprovisionan al identificarse por WS
-  // (ver buildUnifiedDevices/ensureDeviceRow). Sin semilla: la migración 9
-  // ya eliminó las filas heredadas sin sesión en DBs existentes.
+  // Devices are NO longer created by hand: detected HW and accepted
+  // browsers auto-provision when they identify themselves over WS
+  // (see buildUnifiedDevices/ensureDeviceRow). No seed: migration 9
+  // already removed the legacy session-less rows from existing DBs.
 
   console.log('Database initialized at:', dbPath);
 }
@@ -759,7 +759,7 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 1 failed:', error);
   }
 
-  // Migration 2: plugin lifecycle columns (marketplace / actualizaciones)
+  // Migration 2: plugin lifecycle columns (marketplace / updates)
   try {
     const prow = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='plugins'").get() as { sql: string } | undefined;
     const psql = prow?.sql ?? '';
@@ -783,9 +783,9 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 2 failed:', error);
   }
 
-  // Migration 3: evitar posiciones duplicadas de botones dentro de una página.
-  // 1) Reubica duplicados existentes a posiciones libres (conserva datos).
-  // 2) Crea índice UNIQUE (page_id, position) para que no vuelvan a ocurrir.
+  // Migration 3: avoid duplicate button positions within a page.
+  // 1) Relocate existing duplicates to free positions (preserves data).
+  // 2) Create a UNIQUE (page_id, position) index so they do not recur.
   try {
     const dupGroups = db.prepare(`
       SELECT page_id, position, COUNT(*) as c FROM buttons
@@ -798,7 +798,7 @@ function runMigrations(db: Database) {
           const rows = db.prepare(
             'SELECT id FROM buttons WHERE page_id = ? AND position = ? ORDER BY rowid'
           ).all(g.page_id, g.position) as { id: string }[];
-          // La primera fila conserva su posición; el resto va a posiciones libres
+          // The first row keeps its position; the rest go to free positions
           const used = new Set(
             (db.prepare('SELECT position FROM buttons WHERE page_id = ?').all(g.page_id) as { position: number }[])
               .map(r => r.position)
@@ -823,9 +823,9 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 3 failed:', error);
   }
 
-  // Migration 4a: tabla de variables tipadas con scopes (servicio daemon).
-  // (Hay otros bloques "Migration 4" para device_sessions y flows/widgets;
-  //  todos usan IF NOT EXISTS y son independientes entre sí.)
+  // Migration 4a: typed-variables table with scopes (daemon service).
+  // (There are other "Migration 4" blocks for device_sessions and flows/widgets;
+  //  all use IF NOT EXISTS and are independent of each other.)
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS variables (
       name TEXT NOT NULL,
@@ -843,8 +843,8 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 4 failed:', error);
   }
 
-  // Migration 4: tabla de sesiones por dispositivo (vista profile/page propia
-  // por cliente: browser/HW/relay). IF NOT EXISTS → idempotente en DBs nuevas.
+  // Migration 4: per-device sessions table (own profile/page view
+  // per client: browser/HW/relay). IF NOT EXISTS → idempotent on new DBs.
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS device_sessions (
       device_id TEXT PRIMARY KEY,
@@ -860,8 +860,8 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 4 failed:', error);
   }
 
-  // Migration 4: tablas de widgets/flows/automatizaciones/variables.
-  // (Para DBs nuevas ya las crea SQL_SCHEMA; aquí solo faltantes.)
+  // Migration 4: widgets/flows/automations/variables tables.
+  // (On new DBs SQL_SCHEMA already creates them; here only missing ones.)
   try {
     db.exec(`
       CREATE TABLE IF NOT EXISTS variables (
@@ -900,13 +900,13 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 4 failed:', error);
   }
 
-  // Migration 5 (Fase 1): perfiles → carpetas anidadas → widgets
-  // redimensionables + triggers/flows + sesiones por cliente.
-  // - pages.parent_id / grid_cols / grid_rows (carpetas anidadas; NULL = raíz).
+  // Migration 5 (Phase 1): profiles → nested folders → resizable
+  // widgets + triggers/flows + per-client sessions.
+  // - pages.parent_id / grid_cols / grid_rows (nested folders; NULL = root).
   // - buttons.widget_type / x / y / w / h / parent_widget_id / created_at /
-  //   updated_at (el botón legacy se lee como widget `action_button`).
-  // - flow_runs.flow_id / trigger_id / output (extiende la tabla del motor).
-  // - tablas nuevas: triggers, client_sessions.
+  //   updated_at (the legacy button is read as an `action_button` widget).
+  // - flow_runs.flow_id / trigger_id / output (extends the engine table).
+  // - new tables: triggers, client_sessions.
   try {
     const pagesSql = (db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='pages'"
@@ -938,8 +938,8 @@ function runMigrations(db: Database) {
     ensureButtonsCol('created_at', 'created_at INTEGER');
     ensureButtonsCol('updated_at', 'updated_at INTEGER');
 
-    // Extiende flow_runs del motor de flujos (si la tabla aún no existe en
-    // DBs intermedias, el CREATE de abajo la crea ya completa).
+    // Extends the flow engine's flow_runs (if the table does not exist yet in
+    // intermediate DBs, the CREATE below creates it complete).
     const flowRunsSql = (db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='flow_runs'"
     ).get() as { sql: string } | undefined)?.sql ?? '';
@@ -953,8 +953,8 @@ function runMigrations(db: Database) {
     ensureFlowRunCol('trigger_id', 'trigger_id TEXT');
     ensureFlowRunCol('output', 'output TEXT');
 
-    // Backfill: los botones legacy son widgets action_button 1x1 con
-    // timestamps (la vista ButtonWidget deriva x/y de position si son NULL).
+    // Backfill: legacy buttons are 1x1 action_button widgets with
+    // timestamps (the ButtonWidget view derives x/y from position if NULL).
     try {
       const now = Date.now();
       db.exec(
@@ -1014,10 +1014,10 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 5 failed:', error);
   }
 
-  // Migration 6: tablas propias del motor de flujos (no colisionan con las
-  // tablas `flows`/`automations` de Fase 1, de esquema distinto).
-  // En DBs nuevas ya las crea el schema base; aquí solo se cubren DBs
-  // antiguas que se crearon con un schema sin estas tablas.
+  // Migration 6: flow-engine-owned tables (they do not collide with the
+  // Phase 1 `flows`/`automations` tables, which have a different schema).
+  // On new DBs the base schema already creates them; here we only cover
+  // old DBs created with a schema lacking these tables.
   try {
     db.exec(`
       CREATE TABLE IF NOT EXISTS flow_scripts (
@@ -1055,9 +1055,9 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 6 failed:', error);
   }
 
-  // Migration 7: dispositivos lógicos + asignaciones pantalla-por-perfil.
-  // En DBs nuevas ya las crea el schema base; aquí solo se cubren DBs
-  // antiguas. IF NOT EXISTS = idempotente.
+  // Migration 7: logical devices + per-profile screen assignments.
+  // On new DBs the base schema already creates them; here we only cover
+  // old ones. IF NOT EXISTS = idempotent.
   try {
     db.exec(`
       CREATE TABLE IF NOT EXISTS devices (
@@ -1089,18 +1089,18 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 7 failed:', error);
   }
 
-  // Migration 8 (Fase C+D): índices para rutas calientes sin tocar datos.
-  // - loadButtons: buttons(page_id) + UNIQUE(page_id, position) ya existen;
-  //   se redeclaran como IF NOT EXISTS por si una DB intermedia los perdió.
-  // - loadProfile/paralelo: pages(profile_id, parent_id) para getChildPages.
-  // - assignments: idx existentes + cobertura por si faltan.
-  // - variables: (scope, scope_id) prefijo del PK (listVariableRows filtra por ambos).
-  // - flow_runs(last_seen/started): historial ordenado por fecha.
-  // Todo CREATE INDEX IF NOT EXISTS = idempotente, nunca rompe reset.
-  // OJO: cada índice en su propio exec con try/catch. En DBs antiguas una
-  // tabla puede existir con otro shape (p.ej. variables sin scope, pages sin
-  // parent_id si la migración 5 no aplicó): un fallo no debe impedir el
-  // resto ni abortar el arranque (ver phase1-model.test.ts).
+  // Migration 8 (Phases C+D): indexes for hot paths without touching data.
+  // - loadButtons: buttons(page_id) + UNIQUE(page_id, position) already exist;
+  //   they are redeclared as IF NOT EXISTS in case an intermediate DB lost them.
+  // - loadProfile/parallel: pages(profile_id, parent_id) for getChildPages.
+  // - assignments: existing indexes + coverage in case any are missing.
+  // - variables: (scope, scope_id) PK prefix (listVariableRows filters by both).
+  // - flow_runs(last_seen/started): history ordered by date.
+  // Every CREATE INDEX IF NOT EXISTS is idempotent and never breaks reset.
+  // WARNING: each index in its own exec with try/catch. On old DBs a
+  // table may exist with a different shape (e.g. variables without scope, pages without
+  // parent_id if migration 5 did not apply): a failure must not prevent the
+  // rest or abort startup (see phase1-model.test.ts).
   try {
     const idx = [
       'CREATE INDEX IF NOT EXISTS idx_pages_profile_id ON pages(profile_id)',
@@ -1123,11 +1123,11 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 8 failed:', error);
   }
 
-  // Migration 9: los dispositivos ya NO se crean a mano (son HW detectado o
-  // navegadores aceptados, auto-aprovisionados). Purga las filas heredadas
-  // sin respaldo: sin sesión persistida y sin `hw_path` (semilla y altas
-  // manuales antiguas). Las asignaciones huérfanas las repara el próximo
-  // GET /profiles/:id/assignments. Idempotente.
+  // Migration 9: devices are NO longer created by hand (they are detected HW or
+  // accepted browsers, auto-provisioned). Purges the legacy rows
+  // with no backing: no persisted session and no `hw_path` (seed and old
+  // manual creations). Orphan assignments are repaired by the next
+  // GET /profiles/:id/assignments. Idempotent.
   try {
     const removed = purgeManualDevices(new DatabaseService());
     console.log(`✅ Migration 9 completed: ${removed.length} dispositivos manuales heredados eliminados`);
@@ -1135,10 +1135,10 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 9 failed:', error);
   }
 
-  // Migration 10: logs por pulsación × acción (una fila por acción
-  // ejecutada en cada press). Tabla + índices, uno por uno con try/catch
-  // (patrón migración 8: un índice fallido no aborta el arranque).
-  // Semillas: logs.press_enabled='true', keep_max='10000', keep_days='30'.
+  // Migration 10: press × action logs (one row per action
+  // executed on each press). Table + indexes, one by one with try/catch
+  // (migration 8 pattern: a failed index does not abort startup).
+  // Seeds: logs.press_enabled='true', keep_max='10000', keep_days='30'.
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS button_press_logs (
       id TEXT PRIMARY KEY, ts INTEGER NOT NULL, button_id TEXT NOT NULL,
@@ -1177,9 +1177,9 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 10 failed (settings):', error);
   }
 
-  // Migration 11: webhooks LAN (endpoints HTTP con token que ejecutan
-  // acciones). En DBs nuevas ya lo crea el schema base; aquí solo faltantes.
-  // Idempotente.
+  // Migration 11: LAN webhooks (HTTP endpoints with a token that execute
+  // actions). On new DBs the base schema already creates them; here only missing ones.
+  // Idempotent.
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS webhooks (
       id TEXT PRIMARY KEY,
@@ -1207,11 +1207,11 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 11 failed (indexes):', error);
   }
 
-  // Migration 12: keypads externos ("Stream Deck sin pantallas").
-  // - Columnas nuevas en `devices` (identidad USB, captura, layout).
-  //   En DBs nuevas ya las crea el schema base; aquí solo faltantes.
-  // - Tabla `keypad_models` + semilla de genéricos documentados.
-  // Todo idempotente (ALTER por columna con try/catch, INSERT OR IGNORE).
+  // Migration 12: external keypads ("Stream Deck without screens").
+  // - New columns in `devices` (USB identity, capture, layout).
+  //   On new DBs the base schema already creates them; here only missing ones.
+  // - `keypad_models` table + seed of documented generics.
+  // Everything idempotent (per-column ALTER with try/catch, INSERT OR IGNORE).
   try {
     const devSql = (db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='devices'"
@@ -1291,10 +1291,10 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 13 failed (index):', error);
   }
 
-  // Migration 14 (item 231): encoders por página (diales + tira del +).
-  // Tabla nueva y vacía en DBs antiguas: CREATE IF NOT EXISTS no toca
-  // buttons/pages ni duplica nada al re-ejecutar. En DBs nuevas ya la
-  // crea el schema base; aquí solo se cubren las existentes.
+  // Migration 14 (item 231): encoders per page (dials + the encoder strip).
+  // New, empty table on old DBs: CREATE IF NOT EXISTS does not touch
+  // buttons/pages or duplicate anything on re-run. On new DBs the base schema
+  // already creates it; here we only cover existing ones.
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS encoders (
       id TEXT PRIMARY KEY,
@@ -1321,9 +1321,9 @@ function runMigrations(db: Database) {
 }
 
 /**
- * Purga filas `devices` sin respaldo (sin `device_sessions` y sin `hw_path`):
- * semilla y altas manuales de versiones anteriores. Devuelve los ids
- * eliminados. No toca HW ni navegadores aceptados (tienen sesión).
+ * Purges `devices` rows with no backing (no `device_sessions` and no `hw_path`):
+ * seed and manual creations from earlier versions. Returns the removed ids.
+ * Does not touch HW or accepted browsers (they have a session).
  */
 export function purgeManualDevices(svc: DatabaseService): string[] {
   const removed: string[] = [];
@@ -1332,22 +1332,22 @@ export function purgeManualDevices(svc: DatabaseService): string[] {
     for (const d of svc.listDevices()) {
       if (backed.has(d.id)) continue;
       if ((d as any).hw_path) continue;
-      // Los keypads tienen respaldo HW (helper bundeck-input), no sesión WS:
-      // no son semilla heredada; el manager los mantiene.
+      // Keypads have HW backing (bundeck-input helper), not a WS session:
+      // they are not legacy seed; the manager maintains them.
       if ((d as any).kind === 'keypad') continue;
       try {
         svc.deleteDevice(d.id);
         removed.push(d.id);
-      } catch { /* fila fantasma: seguir */ }
+      } catch { /* ghost row: continue */ }
     }
-  } catch { /* sin tablas: noop */ }
+  } catch { /* no tables: noop */ }
   return removed;
 }
 
 type BuiltInPluginEntry = { id: string; class: any };
 
 async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
-  // Import estático para evitar problemas de dynamic import
+  // Static import to avoid dynamic-import problems
   const { ShellPlugin, HttpPlugin, HotkeyPlugin, TypeTextPlugin, InputMacroPlugin, MultimediaPlugin, OpenAppPlugin, PagePlugin, UtilityPlugin, BrowserPlugin, PCVitalsPlugin, ObsPlugin, HomeAssistantPlugin, SpotifyPlugin, DiscordPlugin, TwitchPlugin, YoutubePlugin, SoundboardPlugin, VoicemodPlugin, VoicemeeterPlugin, ShadowplayPlugin, WebcamPlugin, PhotoshopPlugin, PremierePlugin, DavinciPlugin, BlenderPlugin, MidiOscPlugin, SteamPlugin, MinecraftPlugin, HueExtraPlugin, WledPlugin, NanoleafPlugin, ShellyPlugin, GoveePlugin, TuyaPlugin, TapoPlugin, AudioMixerPlugin, WindowManagerPlugin, MeetingsPlugin, SlackPlugin, CalendarPlugin, TimerPlugin, ClipboardPlugin, FlowControlPlugin, MultiactionPlugin, ProfileAutoPlugin, WeatherPlugin, EmailPlugin, NotifyPlugin, SystemPowerPlugin, DisplayPlugin, NetPlugin, PushToTalkPlugin, VoicePlugin, PresenterPlugin, OfficeCapturePlugin, StreamingExtraPlugin, KeylightPlugin, MqttGenericPlugin, DockerDevPlugin, LaunchersExtraPlugin, AiQuickPlugin, DiceShoutoutPlugin, SimhubTelemetryPlugin, VtuberStudioPlugin, GitDeckPlugin, VlcProPlugin, TelegramBotPlugin } = await import('./plugins/index');
 
   return [
@@ -1423,9 +1423,9 @@ async function loadBuiltInPluginEntries(): Promise<BuiltInPluginEntry[]> {
   ];
 }
 
-/** Plugins built-in desactivados por defecto en instalaciones frescas (Tier 3: nicho/pro).
- * Se instalan igual (1 clic para activar) pero no registran acciones ni ruido en el picker.
- * Los existentes se preservan: `seedBuiltInPlugins` solo aplica esto al insertar. */
+/** Built-in plugins disabled by default on fresh installs (Tier 3: niche/pro).
+ * They are installed anyway (1 click to enable) but register no actions and add no noise to the picker.
+ * Existing ones are preserved: `seedBuiltInPlugins` applies this only on insert. */
 export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'audio-mixer',
   'blender',
@@ -1470,7 +1470,7 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'telegram-bot',
 ]);
 
-/** Inserta/actualiza los plugins built-in (preserva `enabled` en existentes). */
+/** Inserts/updates built-in plugins (preserves `enabled` on existing ones). */
 function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) {
   const insertIgnore = db.prepare(`
     INSERT OR IGNORE INTO plugins (id, name, version, manifest, enabled, installed_at, updated_at, source_type, origin, status)
@@ -1487,9 +1487,9 @@ function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) 
       const manifest = pluginInstance.getManifest();
 
       const existing = getVersion.get(manifest.id) as { version: string; enabled: number; source_type: string | null } | undefined;
-      // Override externo instalado (source_type != 'builtin'): no pisarlo.
-      // El externo vive en <data>/plugins/<id>/ y `loadPlugin` lo prefiere;
-      // el seed solo preserva `enabled` si el override lo cambió.
+      // Installed external override (source_type != 'builtin'): do not overwrite it.
+      // The external one lives in <data>/plugins/<id>/ and `loadPlugin` prefers it;
+      // the seed only preserves `enabled` if the override changed it.
       if (existing && existing.source_type && existing.source_type !== 'builtin') {
         console.log(`⏭️ Built-in ${manifest.id} con override externo (${existing.source_type}): se preserva`);
         continue;
@@ -1499,11 +1499,11 @@ function seedBuiltInPlugins(db: Database, builtInPlugins: BuiltInPluginEntry[]) 
         insertIgnore.run(manifest.id, manifest.name, manifest.version, JSON.stringify(manifest), enabledDefault, Date.now(), Date.now(), enabledDefault ? 'active' : 'disabled');
         console.log(`✅ Installed built-in plugin: ${manifest.name} v${manifest.version}`);
       } else if (existing.version !== manifest.version) {
-        // Actualizar solo si versión cambió, preservando enabled
+        // Update only if the version changed, preserving enabled
         updateIfNewer.run(manifest.name, manifest.version, JSON.stringify(manifest), Date.now(), manifest.id, manifest.version);
         console.log(`🔄 Updated built-in plugin: ${manifest.name} ${existing.version} → ${manifest.version}`);
       } else {
-        // Solo actualizar manifest si cambió sin bump (ej. permisos)
+        // Update the manifest only if it changed without a bump (e.g. permissions)
         db.prepare('UPDATE plugins SET manifest = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(manifest), Date.now(), manifest.id);
       }
     } catch (error) {
@@ -1527,24 +1527,24 @@ export interface FactoryResetResult {
 }
 
 /**
- * Restablecimiento total a valores de fábrica.
+ * Full reset to factory defaults.
  *
- * Vacía TODO el contenido (perfiles, páginas, botones/widgets, flows,
- * automatizaciones, variables, plugins, assets, sesiones, logs y ajustes)
- * y vuelve a ejecutar la semilla de instalación fresca: ajustes por
- * defecto + plugins built-in + perfiles/páginas por defecto
- * (`ensureDefaultProfile`: `default`, `work` y `gaming`). Los vetos
- * `<perfil>.dismissed` se ignoran: un reseteo de fábrica siempre recrea
- * los perfiles semilla.
+ * Empties ALL content (profiles, pages, buttons/widgets, flows,
+ * automations, variables, plugins, assets, sessions, logs and settings)
+ * and re-runs the fresh-install seed: default settings +
+ * built-in plugins + default profiles/pages
+ * (`ensureDefaultProfile`: `default`, `work` and `gaming`). The
+ * `<profile>.dismissed` vetoes are ignored: a factory reset always
+ * recreates the seed profiles.
  *
- * Idioma: el ajuste `ui.language` (o `ui.locale` heredado) se preserva
- * durante el borrado para que el seed se recree en el idioma del usuario
- * (ver `resolveSeedLocale` en `default-profile.ts`). `opts.locale`
- * (`'es'`/`'en'`, p. ej. desde `POST /api/v1/admin/reset { locale }`)
- * tiene prioridad sobre el guardado.
+ * Language: the `ui.language` setting (or the legacy `ui.locale`) is preserved
+ * during the wipe so the seed is recreated in the user's language
+ * (see `resolveSeedLocale` in `default-profile.ts`). `opts.locale`
+ * (`'es'`/`'en'`, e.g. from `POST /api/v1/admin/reset { locale }`)
+ * takes priority over the saved one.
  *
- * Todo el borrado+reseed corre en UNA transacción: o queda como una
- * instalación fresca, o no toca nada (nunca deja la BD vacía).
+ * The whole wipe+reseed runs in ONE transaction: it either leaves a
+ * fresh install, or touches nothing (never leaves the DB empty).
  */
 export async function resetDatabaseToDefaults(opts?: { locale?: string | null }): Promise<FactoryResetResult> {
   const { ensureDefaultProfile, SEED_PROFILE_IDS, normalizeSeedLocale } = await import('./default-profile');
@@ -1555,11 +1555,11 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
     preservedLocale = normalizeSeedLocale(opts?.locale)
       ?? normalizeSeedLocale(svc.getSetting('ui.language'))
       ?? normalizeSeedLocale(svc.getSetting('ui.locale'));
-  } catch { /* sin lectura: el seed resuelve su fallback */ }
+  } catch { /* no read: the seed resolves its fallback */ }
 
   const summary = svc.transaction(() => {
     const raw = getDatabase();
-    // Borrado: hijos antes que padres (las FK son documentales en SQLite).
+    // Wipe: children before parents (FKs are documentary in SQLite).
     const wipes = [
       'DELETE FROM encoders',
       'DELETE FROM buttons',
@@ -1586,10 +1586,10 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
       'DELETE FROM settings',
     ];
     for (const sql of wipes) {
-      try { raw.prepare(sql).run(); } catch { /* tabla ausente en DBs antiguas: noop */ }
+      try { raw.prepare(sql).run(); } catch { /* missing table on old DBs: noop */ }
     }
 
-    // Ajustes por defecto (misma semilla que initDatabase).
+    // Default settings (same seed as initDatabase).
     const defaultSettings = [
       { key: 'app.version', value: '0.1.0' },
       { key: 'api.port', value: '3001' },
@@ -1604,18 +1604,18 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
     for (const setting of defaultSettings) {
       insertSetting.run(setting.key, setting.value);
     }
-    // El idioma del usuario sobrevive al reset para resembrar en su locale.
+    // The user's language survives the reset so it reseeds in their locale.
     if (preservedLocale) {
-      try { insertSetting.run('ui.language', preservedLocale); } catch { /* mejor esfuerzo */ }
+      try { insertSetting.run('ui.language', preservedLocale); } catch { /* best-effort */ }
     }
     try {
       raw.prepare('UPDATE settings SET value = ? WHERE key = ?').run(getVersion(), 'app.version');
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
 
-    // Plugins built-in frescos (todos activados, como instalación nueva).
+    // Fresh built-in plugins (all enabled, like a new install).
     seedBuiltInPlugins(raw, entries);
 
-    // El reseteo ignora los vetos de borrado de los perfiles semilla.
+    // The reset ignores the seed profiles' deletion vetoes.
     for (const pid of SEED_PROFILE_IDS) {
       try { raw.prepare('DELETE FROM settings WHERE key = ?').run(`${pid}.dismissed`); } catch { /* noop */ }
     }
@@ -1624,7 +1624,7 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
     return r;
   });
 
-  // Ficheros de assets: best-effort fuera de la transacción.
+  // Asset files: best-effort outside the transaction.
   try {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
@@ -1635,7 +1635,7 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
         try { fs.rmSync(path.join(dir, f), { recursive: true, force: true }); } catch { /* noop */ }
       }
     }
-  } catch { /* noop: los metadatos ya están limpios */ }
+  } catch { /* noop: the metadata is already clean */ }
 
   try {
     svc.addLog({ level: 'info', message: 'admin:factory-reset', meta: { profileId: summary.profileId }, ts: Date.now() });
@@ -1652,7 +1652,7 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
   return { profileId: summary.profileId, profiles: profiles.length, pages, buttons, plugins: svc.getPlugins().length };
 }
 
-// Funciones de utilidad para acceso a datos
+// Utility functions for data access
 
 export function getDatabase(): Database {
   if (!db) {
@@ -1674,10 +1674,10 @@ function parseJsonSafe(text: any): any {
 }
 
 /**
- * Normaliza un campo JSON antes de guardarlo: si ya viene serializado
- * (string), lo deserializa —incluso con doble/triple capa histórica— para
- * que el `JSON.stringify` posterior guarde UNA sola capa. Evita que cada
- * `updatePage` sin `data` explícita añada una capa de escaping.
+ * Normalizes a JSON field before storing it: if it already arrives serialized
+ * (string), it deserializes it —even with a historical double/triple layer— so
+ * that the later `JSON.stringify` stores ONE single layer. Prevents each
+ * `updatePage` without explicit `data` from adding an escaping layer.
  */
 function normalizeJsonData(d: any): any {
   let cur: any = d;
@@ -1694,10 +1694,10 @@ function normalizeJsonData(d: any): any {
 }
 
 /**
- * Valida/normaliza el `data` de un encoder (item 231): debe ser un objeto
- * JSON (se acepta ya serializado, una sola capa tras parsear) y, si vienen
- * `triggers`/`push`/`feedback`, objetos. El contenido de los triggers es
- * opaco hasta la Fase 2. Sin data → `{}`.
+ * Validates/normalizes an encoder's `data` (item 231): it must be a JSON
+ * object (already-serialized input is accepted, one layer after parsing) and, if
+ * `triggers`/`push`/`feedback` are present, objects. Trigger content is
+ * opaque until Phase 2. With no data → `{}`.
  */
 function normalizeEncoderData(d: any): EncoderData {
   let cur: any = d;
@@ -1733,8 +1733,8 @@ function normalizeFlowRow(r: any): Flow {
 }
 
 /**
- * Normaliza una fila `devices` (DBs antiguas/migración parcial pueden no
- * traer las columnas keypad: se coaccionan a null en vez de undefined).
+ * Normalizes a `devices` row (old DBs/partial migration may lack
+ * the keypad columns: they are coerced to null instead of undefined).
  */
 function normalizeDeviceRow(r: any): LogicalDevice {
   return {
@@ -1758,9 +1758,9 @@ function normalizeDeviceRow(r: any): LogicalDevice {
 }
 
 /**
- * Normaliza `layout_map` antes de guardar (JSON-as-TEXT, como `data` en
- * profiles/pages/buttons): acepta objeto o string, guarda un TEXT con una
- * sola capa de serialización (o NULL).
+ * Normalizes `layout_map` before saving (JSON-as-TEXT, like `data` in
+ * profiles/pages/buttons): accepts an object or string, saves TEXT with one
+ * single serialization layer (or NULL).
  */
 function normalizeLayoutMapParam(v: unknown): string | null {
   if (v === null || v === undefined) return null;
@@ -1821,7 +1821,7 @@ function normalizeWebhookRow(r: any): Webhook {  let actions: any[] = [];
   };
 }
 
-// Funciones de utilidad para acceso a datos
+// Utility functions for data access
 export class DatabaseService {
   private db: Database;
 
@@ -1830,15 +1830,15 @@ export class DatabaseService {
   }
 
   /**
-   * Checkpoint WAL para que el backup de db.sqlite sea consistente.
-   * Best-effort: lo llama POST /api/v1/admin/prepare-update antes de un
-   * update gestionado. Nunca lanza.
+   * WAL checkpoint so the db.sqlite backup stays consistent.
+   * Best-effort: called by POST /api/v1/admin/prepare-update before a
+   * managed update. Never throws.
    */
   checkpoint(): void {
     try {
       this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch {
-      // noop: no bloquear el update por esto
+      // noop: do not block the update over this
     }
   }
 
@@ -1858,7 +1858,7 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
   }
 
-  /** Todos los ajustes como mapa clave → valor (para MCP list_settings). */
+  /** All settings as a key → value map (for MCP list_settings). */
   getAllSettings(): Record<string, string> {
     const rows = this.db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
     const out: Record<string, string> = {};
@@ -1867,10 +1867,10 @@ export class DatabaseService {
   }
 
   /**
-   * Lectura acotada por prefijo (`WHERE key LIKE 'prefix%'`): evita el
-   * volcado completo de `getAllSettings()` en caminos calientes (resync del
-   * túnel, listados de sesiones). El prefijo viaja como parámetro (sin
-   * interpolación SQL); `%`/`_` literales del prefijo se escapan.
+   * Prefix-bounded read (`WHERE key LIKE 'prefix%'`): avoids the
+   * full dump of `getAllSettings()` on hot paths (tunnel resync,
+   * session listings). The prefix travels as a parameter (no
+   * SQL interpolation); literal `%`/`_` in the prefix are escaped.
    */
   getSettingsByPrefix(prefix: string): Record<string, string> {
     const esc = String(prefix ?? '').replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -1882,7 +1882,7 @@ export class DatabaseService {
     return out;
   }
 
-  // ---- Motor de flujos: scripts reutilizables ----
+  // ---- Flow engine: reusable scripts ----
 
   listFlowScripts(): Array<{ id: string; name: string; inputs?: string[]; timeout?: number; nodes: any[]; created_at: number; updated_at: number }> {
     const rows = this.db.prepare('SELECT * FROM flow_scripts ORDER BY updated_at DESC').all() as any[];
@@ -1915,8 +1915,8 @@ export class DatabaseService {
     } catch { return { nodes: [] }; }
   }
 
-  // ---- Motor de flujos: automatizaciones globales (tabla propia
-  // `flow_automations`; no confundir con `automations` de Fase 1) ----
+  // ---- Flow engine: global automations (own
+  // `flow_automations` table; do not confuse with Phase 1 `automations`) ----
 
   listFlowAutomations(): Array<{ id: string; name: string; enabled: boolean; trigger: any; scriptId?: string; nodes?: any[]; inputs?: any; scope?: any; created_at: number; updated_at: number }> {
     const rows = this.db.prepare('SELECT * FROM flow_automations ORDER BY updated_at DESC').all() as any[];
@@ -1949,7 +1949,7 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM flow_automations WHERE id = ?').run(id);
   }
 
-  // ---- Motor de flujos: variables globales ----
+  // ---- Flow engine: global variables ----
 
   listFlowVars(): Array<{ name: string; type: 'num' | 'bool' | 'txt'; value: any }> {
     const rows = this.db.prepare('SELECT * FROM flow_vars ORDER BY name').all() as any[];
@@ -1976,7 +1976,7 @@ export class DatabaseService {
     try { return JSON.parse(text); } catch { return text; }
   }
 
-  // ---- Motor de flujos: historial de ejecuciones ----
+  // ---- Flow engine: execution history ----
 
   createFlowRun(r: { id: string; kind: string; label: string; status: string; started_at: number; finished_at?: number; error?: string }): void {
     this.db.prepare(
@@ -2002,9 +2002,9 @@ export class DatabaseService {
     return this.db.prepare('SELECT * FROM flow_runs ORDER BY started_at DESC LIMIT ?').all(n) as any[];
   }
 
-  // Variables tipadas persistentes (servicio daemon de variables).
-  // `value` se guarda serializado como TEXT; la coerción vive en
-  // variables/types.ts. `bindings` es JSON ({ read?, write? }) o null.
+  // Persistently typed variables (daemon variables service).
+  // `value` is stored serialized as TEXT; coercion lives in
+  // variables/types.ts. `bindings` is JSON ({ read?, write? }) or null.
   listVariableRows(scope?: string, scopeId?: string): VariableRow[] {
     let sql = 'SELECT * FROM variables';
     const params: any[] = [];
@@ -2094,24 +2094,24 @@ export class DatabaseService {
 
   deleteProfile(id: string): void {
     this.transaction(() => {
-      // Cascada manual (las FK son documentales: SQLite no las aplica sin PRAGMA).
-      // Borra todas las páginas del perfil con su árbol (botones+hijas+asignaciones).
+      // Manual cascade (FKs are documentary: SQLite does not enforce them without PRAGMA).
+      // Deletes all of a profile's pages with their tree (buttons+children+assignments).
       const rows = this.db.prepare('SELECT id FROM pages WHERE profile_id = ?').all(id) as { id: string }[];
       for (const r of rows) {
-        try { this.deletePageCascade(r.id); } catch { /* fila ya borrada como hija: seguir */ }
+        try { this.deletePageCascade(r.id); } catch { /* row already deleted as a child: continue */ }
       }
       this.db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
       this.db.prepare('DELETE FROM profile_assignments WHERE profile_id = ?').run(id);
     });
   }
 
-  // ---- Dispositivos lógicos + asignaciones por perfil ----
+  // ---- Logical devices + per-profile assignments ----
 
   listDevices(): LogicalDevice[] {
     return (this.db.prepare('SELECT * FROM devices ORDER BY created_at').all() as any[]).map(normalizeDeviceRow);
   }
 
-  /** Todas las asignaciones con pantalla (para backups). */
+  /** All assignments with a screen (for backups). */
   listAllAssignments(): Array<{ profile_id: string; device_id: string; page_id: string }> {
     return this.db.prepare(
       'SELECT profile_id, device_id, page_id FROM profile_assignments WHERE page_id IS NOT NULL'
@@ -2272,7 +2272,7 @@ export class DatabaseService {
     } catch { return null; }
   }
 
-  /** deviceId → pageId (solo filas con página asignada). */
+  /** deviceId → pageId (only rows with an assigned page). */
   getAssignments(profileId: string): Record<string, string> {
     const rows = this.db.prepare(
       'SELECT device_id, page_id FROM profile_assignments WHERE profile_id = ? AND page_id IS NOT NULL'
@@ -2282,7 +2282,7 @@ export class DatabaseService {
     return out;
   }
 
-  /** Fija (o quita con pageId null) la pantalla de un dispositivo en un perfil. */
+  /** Sets (or clears with a null pageId) a device's screen in a profile. */
   setAssignment(profileId: string, deviceId: string, pageId: string | null): void {
     this.db.prepare(`
       INSERT INTO profile_assignments (profile_id, device_id, page_id, updated_at)
@@ -2295,7 +2295,7 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM profile_assignments WHERE profile_id = ? AND device_id = ?').run(profileId, deviceId);
   }
 
-  // ---- Catálogo de modelos de keypad (semilla, migración 12) ----
+  // ---- Keypad model catalog (seed, migration 12) ----
 
   listKeypadModels(): KeypadModelRow[] {
     try {
@@ -2325,10 +2325,10 @@ export class DatabaseService {
   }
 
   /**
-   * Repara las asignaciones de un perfil: quita las inválidas (dispositivo
-   * o página inexistente, página incompatible) y auto-asigna la primera
-   * raíz compatible a cada dispositivo sin pantalla. Devuelve el detalle
-   * para que la API lo difunda (toasts/deshacer en el frontend).
+   * Repairs a profile's assignments: removes invalid ones (device
+   * or page missing, incompatible page) and auto-assigns the first
+   * compatible root to each device with no screen. Returns the detail
+   * for the API to broadcast it (frontend toasts/undo).
    */
   repairAssignments(profileId: string): import('./devices').AssignmentFix {
     const profile = this.getProfile(profileId);
@@ -2359,7 +2359,7 @@ export class DatabaseService {
     }));
     const current = this.getAssignments(profileId);
     const fixed = fixAssignments({ pages, devices, assignments: current, profileData: profile?.data });
-    // Persistir: reescribir las asignaciones del perfil con el resultado.
+    // Persist: rewrite the profile's assignments with the result.
     this.db.prepare('DELETE FROM profile_assignments WHERE profile_id = ?').run(profileId);
     for (const [deviceId, pageId] of Object.entries(fixed.assignments)) {
       this.setAssignment(profileId, deviceId, pageId);
@@ -2389,8 +2389,8 @@ export class DatabaseService {
   }
 
   createPage(page: Page): void {
-    // Check+insert atómicos: dos POST concurrentes con el mismo nombre no
-    // deben colar dos filas (el check de nombre no es atómico por sí solo).
+    // Atomic check+insert: two concurrent POSTs with the same name must not
+    // sneak in two rows (the name check alone is not atomic).
     const tx = this.db.transaction(() => {
       // Check if a page with the same name already exists in this profile
       const existingStmt = this.db.prepare('SELECT id FROM pages WHERE profile_id = ? AND name = ?');
@@ -2400,7 +2400,7 @@ export class DatabaseService {
         throw new Error(`A page with the name "${page.name}" already exists in this profile`);
       }
 
-      // Fase 1: valida el padre (misma profile, sin ciclos) antes de insertar.
+      // Phase 1: validate the parent (same profile, no cycles) before inserting.
       if (page.parent_id !== undefined && page.parent_id !== null) {
         this.assertValidPageParent(page.parent_id, page.profile_id, page.id);
       }
@@ -2451,7 +2451,7 @@ export class DatabaseService {
     }
 
     if (updates.parent_id !== undefined) {
-      // Mover a raíz (null) o a otra carpeta: valida mismo perfil y sin ciclos.
+      // Move to root (null) or another folder: validates same profile and no cycles.
       const self = this.db.prepare('SELECT profile_id FROM pages WHERE id = ?').get(id) as { profile_id: string } | undefined;
       if (!self) throw new Error(`Página no encontrada: ${id}`);
       if (updates.parent_id !== null) {
@@ -2486,32 +2486,32 @@ export class DatabaseService {
   }
 
   deletePage(id: string): void {
-    // Transacción única: el borrado recursivo usa savepoints anidados de
-    // bun:sqlite (igual que resetDatabaseToDefaults ya anida transaction).
+    // Single transaction: recursive deletion uses nested savepoints from
+    // bun:sqlite (same as resetDatabaseToDefaults already nests transaction).
     this.transaction(() => {
       this.deletePageCascade(id);
     });
   }
 
-  /** Borrado en cascada de una página: hijas, botones y asignaciones. Sin transacción propia. */
+  /** Cascade deletion of a page: children, buttons and assignments. No transaction of its own. */
   private deletePageCascade(id: string): void {
     const children = this.db.prepare('SELECT id FROM pages WHERE parent_id = ?').all(id) as { id: string }[];
     for (const c of children) {
       this.deletePageCascade(c.id);
     }
     this.db.prepare('DELETE FROM buttons WHERE page_id = ?').run(id);
-    // Encoders de la página (item 231); try/catch por si la tabla aún no
-    // existe en una DB anterior a la migración 14 sin re-arrancar.
+    // The page's encoders (item 231); try/catch in case the table does not yet
+    // exist on a DB from before migration 14 without restarting.
     try { this.db.prepare('DELETE FROM encoders WHERE page_id = ?').run(id); } catch { /* noop */ }
     this.db.prepare('DELETE FROM pages WHERE id = ?').run(id);
-    // Las asignaciones que apuntaban a esta página quedan sin pantalla.
+    // Assignments pointing to this page are left with no screen.
     this.db.prepare('DELETE FROM profile_assignments WHERE page_id = ?').run(id);
   }
 
-  // ---- Fase 1: carpetas anidadas (pages con is_folder=1 + parent_id) ----
-  // El perfil es la raíz; parent_id NULL = nivel raíz del perfil.
+  // ---- Phase 1: nested folders (pages with is_folder=1 + parent_id) ----
+  // The profile is the root; parent_id NULL = profile root level.
 
-  /** Hijas directas de una carpeta (o de la raíz si parentId es null). */
+  /** Direct children of a folder (or of the root if parentId is null). */
   getChildPages(profileId: string, parentId: string | null): Page[] {
     const stmt = parentId === null
       ? this.db.prepare('SELECT * FROM pages WHERE profile_id = ? AND parent_id IS NULL ORDER BY order_idx')
@@ -2521,27 +2521,27 @@ export class DatabaseService {
   }
 
   /**
-   * Valida que `parentId` pueda ser padre de `childId` dentro de `profileId`:
-   * existe, pertenece al mismo perfil y no crea ciclos. Lanza Error si no.
+   * Validates that `parentId` can be the parent of `childId` within `profileId`:
+   * it exists, belongs to the same profile and creates no cycles. Throws Error if not.
    */
   assertValidPageParent(parentId: string, profileId: string, childId: string): void {
     if (parentId === childId) throw new Error('Una página no puede ser su propia carpeta padre');
     const parent = this.db.prepare('SELECT id, profile_id FROM pages WHERE id = ?').get(parentId) as { id: string; profile_id: string } | undefined;
     if (!parent) throw new Error(`Carpeta padre no encontrada: ${parentId}`);
     if (parent.profile_id !== profileId) throw new Error('La carpeta padre pertenece a otro perfil');
-    // Camina hacia arriba desde el padre: si alcanza childId hay ciclo.
+    // Walks up from the parent: if it reaches childId there is a cycle.
     let cursor: string | null = parentId;
     const seen = new Set<string>();
     while (cursor) {
       if (cursor === childId) throw new Error('Mover aquí crearía un ciclo de carpetas');
-      if (seen.has(cursor)) break; // grafo corrupto: no colgar
+      if (seen.has(cursor)) break; // corrupt graph: do not hang
       seen.add(cursor);
       const row = this.db.prepare('SELECT parent_id FROM pages WHERE id = ?').get(cursor) as { parent_id: string | null } | undefined;
       cursor = row?.parent_id ?? null;
     }
   }
 
-  /** Mueve una página/carpeta a otra carpeta (o a la raíz con null). */
+  /** Moves a page/folder to another folder (or to the root with null). */
   setPageParent(id: string, parentId: string | null): void {
     const self = this.getPage(id);
     if (!self) throw new Error(`Página no encontrada: ${id}`);
@@ -2549,7 +2549,7 @@ export class DatabaseService {
     this.db.prepare('UPDATE pages SET parent_id = ? WHERE id = ?').run(parentId, id);
   }
 
-  /** Árbol de páginas/carpetas de un perfil (hijos anidados en `children`). */
+  /** Page/folder tree of a profile (children nested in `children`). */
   getPageTree(profileId: string): Array<Page & { children: Array<Page & { children: any[] }> }> {
     const all = this.db.prepare('SELECT * FROM pages WHERE profile_id = ? ORDER BY order_idx').all(profileId) as Page[];
     const byParent = new Map<string | null, Page[]>();
@@ -2558,7 +2558,7 @@ export class DatabaseService {
       if (!byParent.has(key)) byParent.set(key, []);
       byParent.get(key)!.push(p);
     }
-    // Huerfanos (padre inexistente): se cuelgan de la raíz para no perderlos.
+    // Orphans (missing parent): hung from the root so they are not lost.
     const known = new Set(all.map(p => p.id));
     for (const p of all) {
       if (p.parent_id !== null && p.parent_id !== undefined && !known.has(p.parent_id)) {
@@ -2572,9 +2572,9 @@ export class DatabaseService {
     return build(null);
   }
 
-  // ---- Fase 1: botones como widgets redimensionables ----
-  // La fila `buttons` ES el widget. Compat API v1: `position` se conserva
-  // y los endpoints /api/v1/buttons* no cambian.
+  // ---- Phase 1: buttons as resizable widgets ----
+  // The `buttons` row IS the widget. API v1 compat: `position` is kept
+  // and the /api/v1/buttons* endpoints do not change.
 
   private parseButtonRow(button: any): Button {
     return {
@@ -2587,8 +2587,8 @@ export class DatabaseService {
   }
 
   /**
-   * Vista widget de una fila de botón. Un botón legacy (x/y NULL) deriva
-   * su geometría de `position` en una rejilla de LEGACY_GRID_COLS columnas.
+   * Widget view of a button row. A legacy button (x/y NULL) derives
+   * its geometry from `position` on a LEGACY_GRID_COLS-column grid.
    */
   toButtonWidget(button: Button): ButtonWidget {
     const x = button.x ?? (button.position % LEGACY_GRID_COLS);
@@ -2606,7 +2606,7 @@ export class DatabaseService {
     };
   }
 
-  /** Todos los widgets (botones) de una página, con geometría resuelta. */
+  /** All widgets (buttons) of a page, with resolved geometry. */
   getButtonWidgetsByPage(pageId: string): ButtonWidget[] {
     return this.getButtonsByPage(pageId).map(b => this.toButtonWidget(b));
   }
@@ -2624,15 +2624,15 @@ export class DatabaseService {
     }
   }
 
-  /** Siguiente position libre en una página (max + 1, o 0 si vacía). */
+  /** Next free position on a page (max + 1, or 0 if empty). */
   nextButtonPosition(pageId: string): number {
     const row = this.db.prepare('SELECT MAX(position) as m FROM buttons WHERE page_id = ?').get(pageId) as { m: number | null } | undefined;
     return (row?.m ?? -1) + 1;
   }
 
   /**
-   * Crea un botón-widget. Si no se da `position`, ocupa el siguiente slot
-   * libre (compat con el UNIQUE(page_id, position) de la migración 3).
+   * Creates a button-widget. If `position` is not given, it takes the next
+   * free slot (compat with migration 3's UNIQUE(page_id, position)).
    */
   createButtonWidget(input: {
     id: string; page_id: string; position?: number; kind?: string;
@@ -2658,7 +2658,7 @@ export class DatabaseService {
     return this.getButton(input.id)!;
   }
 
-  /** Actualiza geometría/tipo/datos/posición de un botón-widget. */
+  /** Updates geometry/type/data/position of a button-widget. */
   updateButtonWidget(id: string, updates: {
     kind?: string; x?: number | null; y?: number | null; w?: number | null; h?: number | null;
     parent_widget_id?: string | null; data?: any; position?: number; page_id?: string;
@@ -2691,13 +2691,13 @@ export class DatabaseService {
     return this.getButton(id)!;
   }
 
-  /** Borra un botón-widget. Devuelve true si existía. */
+  /** Deletes a button-widget. Returns true if it existed. */
   deleteButtonWidget(id: string): boolean {
     const r = this.db.prepare('DELETE FROM buttons WHERE id = ?').run(id);
     return Number((r as any)?.changes ?? 0) > 0;
   }
 
-  // ---- Fase 1: triggers de flows (la tabla `flows` ya existe) ----
+  // ---- Phase 1: flow triggers (the `flows` table already exists) ----
 
   private normalizeTriggerRow(r: any): Trigger {
     return {
@@ -2750,8 +2750,8 @@ export class DatabaseService {
   }
 
   /**
-   * Crea un flow con sus triggers de forma ATÓMICA (una transacción).
-   * Si algún trigger falla (p.ej. kind vacío), nada se persiste (rollback).
+   * Creates a flow with its triggers ATOMICALLY (one transaction).
+   * If any trigger fails (e.g. empty kind), nothing is persisted (rollback).
    */
   createFlowWithTriggers(flow: { id: string; name: string; data?: any }, triggers: Array<{ id: string; kind: string; config?: any; enabled?: number }>): { flow: Flow; triggers: Trigger[] } {
     const tx = this.db.transaction(() => {
@@ -2765,10 +2765,10 @@ export class DatabaseService {
     return tx();
   }
 
-  // ---- Fase 1: historial de ejecuciones de flows ----
-  // Reutiliza la tabla `flow_runs` del motor de flujos (columnas base:
-  // kind/label/status/started_at/finished_at/error) extendida en la
-  // migración 5 con flow_id/trigger_id/output para vincular al flow.
+  // ---- Phase 1: flow execution history ----
+  // Reuses the flow engine's `flow_runs` table (base columns:
+  // kind/label/status/started_at/finished_at/error) extended in
+  // migration 5 with flow_id/trigger_id/output to link to the flow.
 
   private normalizeFlowExecutionRow(r: any): FlowExecution {
     return {
@@ -2812,10 +2812,10 @@ export class DatabaseService {
     return rows.map(r => this.normalizeFlowExecutionRow(r));
   }
 
-  // ---- Fase 1: sesiones por cliente ----
-  // Complementa a `device_sessions` (vista persistente por dispositivo):
-  // client_sessions registra conexiones con presencia (heartbeat) y permite
-  // listar/expulsar clientes conectados a este daemon.
+  // ---- Phase 1: per-client sessions ----
+  // Complements `device_sessions` (persistent per-device view):
+  // client_sessions tracks connections with presence (heartbeat) and allows
+  // listing/expelling clients connected to this daemon.
 
   private normalizeClientSessionRow(r: any): ClientSession {
     return {
@@ -2858,7 +2858,7 @@ export class DatabaseService {
     return rows.map(r => this.normalizeClientSessionRow(r));
   }
 
-  /** Presencia: marca actividad y opcionalmente la vista actual. */
+  /** Presence: marks activity and optionally the current view. */
   heartbeatClientSession(id: string, view?: { profile_id?: string | null; page_id?: string | null }): ClientSession {
     const existing = this.getClientSession(id);
     if (!existing) throw new Error(`Sesión no encontrada: ${id}`);
@@ -2882,7 +2882,7 @@ export class DatabaseService {
     return Number((r as any)?.changes ?? 0) > 0;
   }
 
-  /** Expulsa sesiones inactivas (last_seen anterior a `before`). Devuelve nº. */
+  /** Expels inactive sessions (last_seen before `before`). Returns count. */
   purgeStaleClientSessions(before: number): number {
     const r = this.db.prepare('DELETE FROM client_sessions WHERE last_seen_at < ?').run(before);
     return Number((r as any)?.changes ?? 0);
@@ -2892,7 +2892,7 @@ export class DatabaseService {
   getButtonsByPage(pageId: string): Button[] {
     const stmt = this.db.prepare('SELECT * FROM buttons WHERE page_id = ? ORDER BY position');
     const buttons = stmt.all(pageId) as Button[];
-    // Parse JSON data field (+ defaults de widget Fase 1)
+    // Parse JSON data field (+ Phase 1 widget defaults)
     return buttons.map(button => this.parseButtonRow(button));
   }
 
@@ -2900,7 +2900,7 @@ export class DatabaseService {
     const stmt = this.db.prepare('SELECT * FROM buttons WHERE id = ?');
     const button = stmt.get(id) as Button;
     if (!button) return null;
-    // Parse JSON data field (+ defaults de widget Fase 1)
+    // Parse JSON data field (+ Phase 1 widget defaults)
     return this.parseButtonRow(button);
   }
 
@@ -2945,12 +2945,12 @@ export class DatabaseService {
     stmt.run(id);
   }
 
-  // Encoders (item 231): diales por página, misma forma que Buttons
-  // (data JSON-as-TEXT, UNIQUE(page_id, encoder_index)). El rango válido
-  // de encoder_index por modelo NO se valida aquí —igual que buttons no
-  // valida `position` contra la rejilla—: una página puede mostrarse en
-  // varios dispositivos/modelos; el rango lo aplica la capa de ejecución
-  // (Fase 2) con la geometría viva. Aquí solo entero >= 0.
+  // Encoders (item 231): per-page dials, same shape as Buttons
+  // (JSON-as-TEXT data, UNIQUE(page_id, encoder_index)). The valid range
+  // of encoder_index per model is NOT validated here —just as buttons do not
+  // validate `position` against the grid—: a page can be shown on
+  // several devices/models; the range is enforced by the execution layer
+  // (Phase 2) with the live geometry. Here only an integer >= 0.
   private parseEncoderRow(row: any): Encoder {
     let data: any = row.data;
     if (typeof data === 'string') {
@@ -2997,10 +2997,10 @@ export class DatabaseService {
   }
 
   /**
-   * Upsert por (page_id, encoder_index): si ya hay encoder en ese índice
-   * se actualiza su data (conserva su id); si se pasa un `id` existente
-   * para otro índice/página, se actualiza esa fila. Si id e índice
-   * apuntan a filas distintas, lanza (conflicto para el llamador).
+   * Upsert by (page_id, encoder_index): if an encoder already exists at that index
+   * its data is updated (keeps its id); if an existing `id` is passed
+   * for another index/page, that row is updated. If id and index
+   * point to different rows, it throws (conflict for the caller).
    */
   upsertEncoder(input: { id?: string; page_id: string; encoder_index: number; data?: any }): Encoder {
     if (!input.page_id || typeof input.page_id !== 'string') throw new Error('page_id requerido (string)');
@@ -3038,7 +3038,7 @@ export class DatabaseService {
     return this.getEncoder(id)!;
   }
 
-  /** Como updateButtonComplete: data y/o encoder_index (misma página). */
+  /** Like updateButtonComplete: data and/or encoder_index (same page). */
   updateEncoderComplete(id: string, updates: { data?: any; encoder_index?: number }): Encoder {
     const existing = this.getEncoder(id);
     if (!existing) throw new Error(`Encoder no encontrado: ${id}`);
@@ -3066,8 +3066,8 @@ export class DatabaseService {
   }
 
   /**
-   * Mueve un botón a otra página (y/o posición) en una sola sentencia.
-   * La violación del UNIQUE(page_id, position) la debe gestionar el llamador.
+   * Moves a button to another page (and/or position) in a single statement.
+   * The UNIQUE(page_id, position) violation must be handled by the caller.
    */
   moveButton(id: string, pageId: string, position?: number): void {
     const existing = this.db.prepare('SELECT id FROM pages WHERE id = ?').get(pageId);
@@ -3080,12 +3080,12 @@ export class DatabaseService {
   }
 
   /**
-   * Reordena botones de una página de forma ATÓMICA (una transacción).
-   * Usa posiciones temporales negativas para no colisionar con el índice
-   * UNIQUE(page_id, position) durante swaps/ciclos (0→1→2→0).
-   * Valida que todos los ids existan y pertenezcan a la página, y que no
-   * haya posiciones destino duplicadas. Lanza Error si algo no cuadra
-   * (la transacción hace rollback y la BD queda intacta).
+   * Reorders a page's buttons ATOMICALLY (one transaction).
+   * Uses negative temporary positions so as not to collide with the
+   * UNIQUE(page_id, position) index during swaps/cycles (0→1→2→0).
+   * Validates that all ids exist and belong to the page, and that there are no
+   * duplicate target positions. Throws Error if anything is off
+   * (the transaction rolls back and the DB is left intact).
    */
   reorderButtons(pageId: string, orders: Array<{ id: string; position: number }>): Button[] {
     if (!Array.isArray(orders) || orders.length === 0) {
@@ -3103,26 +3103,26 @@ export class DatabaseService {
     }
 
     const tx = this.db.transaction(() => {
-      // Validar pertenencia antes de tocar nada
+      // Validate membership before touching anything
       const getPage = this.db.prepare('SELECT page_id FROM buttons WHERE id = ?');
       for (const o of orders) {
         const row = getPage.get(o.id) as { page_id: string } | undefined;
         if (!row) throw new Error(`Botón no encontrado: ${o.id}`);
         if (row.page_id !== pageId) throw new Error(`Botón ${o.id} no pertenece a la página ${pageId}`);
       }
-      // Fase 1: posiciones temporales negativas (fuera de colisión)
+      // Phase 1: negative temporary positions (collision-free)
       const toTemp = this.db.prepare('UPDATE buttons SET position = ? WHERE id = ?');
       orders.forEach((o, i) => toTemp.run(-1 - i, o.id));
-      // Fase 2: posiciones finales
+      // Phase 2: final positions
       const toFinal = this.db.prepare('UPDATE buttons SET position = ? WHERE id = ?');
       for (const o of orders) toFinal.run(o.position, o.id);
     });
     tx();
 
-    // La página COMPLETA en su orden final: el `order` de entrada suele ser
-    // parcial (solo los movidos) y tanto la respuesta HTTP como el broadcast
-    // `buttons.reordered` la consumen como lista de la vista (ver
-    // `applyButtonsReordered` en web). Filtrar por seenPos encogía el remoto.
+    // The FULL page in its final order: the incoming `order` is usually
+    // partial (only the moved ones) and both the HTTP response and the broadcast
+    // `buttons.reordered` consume it as the view list (see
+    // `applyButtonsReordered` in web). Filtering by seenPos shrank the remote.
     return this.getButtonsByPage(pageId);
   }
 
@@ -3197,9 +3197,9 @@ export class DatabaseService {
 
   upsertPluginRecord(rec: Partial<Plugin> & { id: string }): void {
     const existing = this.getPlugin(rec.id) as any;
-    // `in` distingue "no pasar el campo" (conservar) de null explícito (limpiar).
-    // Con `??` un null explícito resucitaba el valor viejo (p.ej. last_error
-    // rancio tras una reinstalación que ya compila bien).
+    // `in` distinguishes "not passing the field" (keep) from an explicit null (clear).
+    // With `??` an explicit null revived the old value (e.g. a stale last_error
+    // after a reinstall that already compiles fine).
     const pick = (key: string, fallback: any): any =>
       (rec as any) && key in (rec as any) ? (rec as any)[key] : (existing?.[key] ?? fallback);
     const pickCommit = (): any => {
@@ -3225,7 +3225,7 @@ export class DatabaseService {
       previous_version: pick('previous_version', null),
       previous_manifest: pick('previous_manifest', null),
     };
-    // Mapear commit -> commit_sha
+    // Map commit -> commit_sha
     const stmt = this.db.prepare(`
       INSERT OR REPLACE INTO plugins (id, name, version, manifest, enabled, installed_at, updated_at, source_type, origin, ref, commit_sha, checksum, status, last_error, previous_version, previous_manifest)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -3250,7 +3250,7 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM plugins WHERE id = ?').run(id);
   }
 
-  /** Limpieza por sección (restore en modo 'clean'). Nunca lanza si la tabla falta. */
+  /** Cleanup by section (restore in 'clean' mode). Never throws if the table is missing. */
   clearSection(section: string): void {
     const stmts: Record<string, string[]> = {
       profiles: ['DELETE FROM encoders', 'DELETE FROM buttons', 'DELETE FROM pages', 'DELETE FROM profiles'],
@@ -3267,7 +3267,7 @@ export class DatabaseService {
       assignments: ['DELETE FROM profile_assignments'],
     };
     for (const sql of stmts[section] ?? []) {
-      try { this.db.prepare(sql).run(); } catch { /* tabla ausente: noop */ }
+      try { this.db.prepare(sql).run(); } catch { /* missing table: noop */ }
     }
   }
 
@@ -3275,7 +3275,7 @@ export class DatabaseService {
     return `plugin.${pluginId}.${key}`;
   }
 
-  /** Ajustes generales del plugin (los del menú ⋯): mapa clave → valor. */
+  /** General plugin settings (those in the ⋯ menu): key → value map. */
   getPluginSettings(pluginId: string): Record<string, string> {
     const out: Record<string, string> = {};
     try {
@@ -3284,11 +3284,11 @@ export class DatabaseService {
         const k = String(r.key).slice(`plugin.${pluginId}.`.length);
         if (k && !k.includes('.')) out[k] = r.value;
       }
-    } catch { /* sin tabla: {} */ }
+    } catch { /* no table: {} */ }
     return out;
   }
 
-  /** Guarda ajustes (solo claves simples [a-zA-Z0-9_-]+; valor vacío/null elimina). */
+  /** Saves settings (simple keys only [a-zA-Z0-9_-]+; empty/null value deletes). */
   setPluginSettings(pluginId: string, values: Record<string, any>): void {
     for (const [key, value] of Object.entries(values ?? {})) {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) throw new Error(`Clave de ajuste inválida: ${key}`);
@@ -3307,7 +3307,7 @@ export class DatabaseService {
     try {
       this.db.prepare('UPDATE plugins SET status = ?, last_error = ?, updated_at = ? WHERE id = ?')
         .run(status, lastError, Date.now(), id);
-    } catch { /* DB antigua sin columnas: ignorar */ }
+    } catch { /* old DB without columns: ignore */ }
   }
 
   // Logs
@@ -3317,9 +3317,9 @@ export class DatabaseService {
       VALUES (?, ?, ?, ?)
     `);
     stmt.run(entry.level, entry.message, JSON.stringify(entry.meta), entry.ts);
-    // Tiempo real: avisa a los suscritos a 'logs' (CLI --follow, panel).
-    // Sin importar ws (evita ciclo db↔ws): el server registra el manager
-    // en globalThis al arrancar; si no hay WS, se omite en silencio.
+    // Real time: notifies subscribers to 'logs' (CLI --follow, panel).
+    // Without importing ws (avoids a db↔ws cycle): the server registers the manager
+    // in globalThis at startup; with no WS, it is silently skipped.
     try {
       (globalThis as any).__bundeckWs?.broadcastLog?.({
         level: entry.level,
@@ -3327,7 +3327,7 @@ export class DatabaseService {
         meta: entry.meta,
         ts: entry.ts,
       });
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
   }
 
   getLogs(limit: number = 100, level?: string): LogEntry[] {
@@ -3346,15 +3346,15 @@ export class DatabaseService {
     return stmt.all(...params) as LogEntry[];
   }
 
-  // ---- Logs por pulsación × acción (tabla `button_press_logs`) ----
-  // Una fila por acción ejecutada en cada press. NUNCA se persisten
-  // `parameters` (pueden contener secretos): solo tipo/resultado.
+  // ---- Press × action logs (`button_press_logs` table) ----
+  // One row per action executed on each press. NEVER persisted:
+  // `parameters` (may contain secrets): type/result only.
 
   /**
-   * pressType canónico (`short|long|double|triple|touch-start|touch-end`).
-   * El cliente web histórico envía `press`/`click` (legado de useKeyEngine):
-   * se normalizan a `short` en el borde de escritura para que los filtros
-   * del diálogo de Registros (que solo ofrecen canónicos) siempre casen.
+   * Canonical pressType (`short|long|double|triple|touch-start|touch-end`).
+   * The historical web client sends `press`/`click` (useKeyEngine legacy):
+   * they are normalized to `short` at the write boundary so the
+   * Logs dialog filters (which only offer canonical values) always match.
    */
   static normalizePressType(v: unknown): string {
     if (v === 'press' || v === 'click') return 'short';
@@ -3404,7 +3404,7 @@ export class DatabaseService {
     );
   }
 
-  /** Lista con filtros combinables + total (para paginación). */
+  /** List with combinable filters + total (for pagination). */
   listPressLogs(f: PressLogFilters = {}): { items: PressLog[]; total: number } {
     const where: string[] = [];
     const params: any[] = [];
@@ -3425,7 +3425,7 @@ export class DatabaseService {
     return { items: rows.map((r) => this.pressRowToLog(r)), total: totalRow?.c ?? 0 };
   }
 
-  /** Borra por filtros (sin filtros = todo). Devuelve filas eliminadas. */
+  /** Deletes by filters (no filters = all). Returns deleted rows. */
   clearPressLogs(f: { buttonId?: string; actionType?: string; before?: number } = {}): number {
     const where: string[] = [];
     const params: any[] = [];
@@ -3438,9 +3438,9 @@ export class DatabaseService {
   }
 
   /**
-   * Poda por antigüedad (ts < ahora - keepDays) y por tope (conserva los
-   * `keepMax` más recientes). Valores <= 0 o no finitos = esa poda no aplica.
-   * Devuelve filas eliminadas.
+   * Prunes by age (ts < now - keepDays) and by cap (keeps the
+   * most recent `keepMax`). Values <= 0 or non-finite = that pruning does not apply.
+   * Returns deleted rows.
    */
   prunePressLogs(keepMax: number, keepDays: number): number {
     let deleted = 0;
@@ -3455,7 +3455,7 @@ export class DatabaseService {
           (SELECT id FROM button_press_logs ORDER BY ts DESC, rowid DESC LIMIT ?)`).run(Math.floor(keepMax));
         deleted += Number((r as any)?.changes ?? 0);
       }
-    } catch { /* mejor esfuerzo */ }
+    } catch { /* best-effort */ }
     return deleted;
   }
 
@@ -3490,15 +3490,15 @@ export class DatabaseService {
     return stmt.get(id) as Asset || null;
   }
 
-  // ---- Transacciones (batch atómico MCP, restore) ----
-  /** Ejecuta fn dentro de una transacción SQLite (rollback si lanza). */
+  // ---- Transactions (atomic MCP batch, restore) ----
+  /** Runs fn inside a SQLite transaction (rollback if it throws). */
   transaction<T>(fn: () => T): T {
     const tx = (this.db as any).transaction(fn);
     return tx();
   }
 
-  // ---- Variables globales (scope 'global' sobre la tabla `variables`
-  // con scopes del servicio de variables; el backup cubre todos los scopes) ----
+  // ---- Global variables (scope 'global' on the `variables` table
+  // with scopes from the variables service; the backup covers all scopes) ----
   listVariables(scope?: string, scopeId?: string): Variable[] {
     const rows = this.listVariableRows(scope ?? 'global', scopeId ?? '');
     return rows.map((r) => ({
@@ -3532,7 +3532,7 @@ export class DatabaseService {
     return Number((r as any)?.changes ?? 0) > 0;
   }
 
-  // ---- Flows (secuencias de acciones con nombre) ----
+  // ---- Flows (named action sequences) ----
   listFlows(): Flow[] {
     const rows = this.db.prepare('SELECT * FROM flows ORDER BY name').all() as any[];
     return rows.map(normalizeFlowRow);
@@ -3568,7 +3568,7 @@ export class DatabaseService {
     return Number((r as any)?.changes ?? 0) > 0;
   }
 
-  // ---- Automations (trigger + acciones) ----
+  // ---- Automations (trigger + actions) ----
   listAutomations(): Automation[] {
     const rows = this.db.prepare('SELECT * FROM automations ORDER BY name').all() as any[];
     return rows.map(normalizeAutomationRow);
@@ -3643,7 +3643,7 @@ export class DatabaseService {
     return Number((r as any)?.changes ?? 0) > 0;
   }
 
-  /** Restauración exacta (INSERT OR REPLACE con la fila completa; para undo). */
+  /** Exact restore (INSERT OR REPLACE with the full row; for undo). */
   replaceWidget(w: { id: string; name: string; kind?: string | null; data?: any; created_at?: number; updated_at?: number | null }): void {
     const existing = this.getWidget(w.id);
     const now = Date.now();
@@ -3651,7 +3651,7 @@ export class DatabaseService {
       .run(w.id, w.name, w.kind ?? null, JSON.stringify(w.data ?? {}), w.created_at ?? existing?.created_at ?? now, w.updated_at ?? now);
   }
 
-  /** Restauración exacta de un flow (para undo). */
+  /** Exact restore of a flow (for undo). */
   replaceFlow(f: { id: string; name: string; data?: any; created_at?: number; updated_at?: number | null }): void {
     const existing = this.getFlow(f.id);
     const now = Date.now();
@@ -3659,7 +3659,7 @@ export class DatabaseService {
       .run(f.id, f.name, JSON.stringify(f.data ?? { steps: [] }), f.created_at ?? existing?.created_at ?? now, f.updated_at ?? now);
   }
 
-  /** Restauración exacta de una automatización (para undo). */
+  /** Exact restore of an automation (for undo). */
   replaceAutomation(a: { id: string; name: string; enabled?: number; trigger?: any; data?: any; created_at?: number; updated_at?: number | null }): void {
     const existing = this.getAutomation(a.id);
     const now = Date.now();
@@ -3667,7 +3667,7 @@ export class DatabaseService {
       .run(a.id, a.name, a.enabled ?? existing?.enabled ?? 1, JSON.stringify(a.trigger ?? {}), JSON.stringify(a.data ?? { actions: [] }), a.created_at ?? existing?.created_at ?? now, a.updated_at ?? now);
   }
 
-  // ---- Webhooks LAN (endpoints HTTP con token → lista de acciones) ----
+  // ---- LAN webhooks (HTTP endpoints with token → list of actions) ----
   listWebhooks(): Webhook[] {
     const rows = this.db.prepare('SELECT * FROM webhooks ORDER BY name').all() as any[];
     return rows.map(normalizeWebhookRow);
@@ -3756,9 +3756,9 @@ export class DatabaseService {
     this.setSetting('current.page_id', pageId);
   }
 
-  // ---- Sesiones por dispositivo/cliente (vistas independientes) ----
-  // Cada browser/hardware/relay tiene su propio profileId/pageId. La tabla
-  // sobrevive a reconexiones: el deviceId estable restaura la vista.
+  // ---- Sessions per device/client (independent views) ----
+  // Each browser/hardware/relay has its own profileId/pageId. The table
+  // survives reconnections: the stable deviceId restores the view.
 
   getDeviceSession(deviceId: string): DeviceSession | null {
     try {
@@ -3779,8 +3779,8 @@ export class DatabaseService {
   }
 
   /**
-   * Crea o actualiza la sesión de un dispositivo. Solo se sobrescriben los
-   * campos presentes en `patch` (los ausentes conservan su valor anterior).
+   * Creates or updates a device's session. Only fields present in
+   * `patch` are overwritten (missing ones keep their previous value).
    */
   upsertDeviceSession(patch: Partial<DeviceSession> & { device_id: string }): DeviceSession {
     const existing = this.getDeviceSession(patch.device_id);
@@ -3802,7 +3802,7 @@ export class DatabaseService {
     return merged;
   }
 
-  /** Vista actual (profile/page) del dispositivo. */
+  /** Current view (profile/page) of the device. */
   setDeviceView(deviceId: string, view: { profileId?: string | null; pageId?: string | null }): DeviceSession {
     return this.upsertDeviceSession({
       device_id: deviceId,
@@ -3811,7 +3811,7 @@ export class DatabaseService {
     });
   }
 
-  /** Perfil de arranque asignable (se aplica al registrarse/reconectar). */
+  /** Assignable startup profile (applied on register/reconnect). */
   setDeviceStartupProfile(deviceId: string, startupProfileId: string | null): DeviceSession {
     return this.upsertDeviceSession({ device_id: deviceId, startup_profile_id: startupProfileId });
   }
@@ -3819,14 +3819,14 @@ export class DatabaseService {
   deleteDeviceSession(deviceId: string): void {
     try {
       this.db.prepare('DELETE FROM device_sessions WHERE device_id = ?').run(deviceId);
-    } catch { /* sin tabla: noop */ }
+    } catch { /* no table: noop */ }
   }
 
   /**
-   * Higiene contra acumulación fantasma: borra las sesiones sin actividad
-   * desde `beforeMs` (ms epoch). Cada contexto efímero (incógnito, origen de
-   * prueba, invitado antiguo) dejaba una fila permanente que la auto-reparación
-   * del listado resucitaba como dispositivo. Devuelve filas borradas.
+   * Hygiene against ghost accumulation: deletes sessions inactive
+   * since `beforeMs` (epoch ms). Each ephemeral context (incognito, test
+   * origin, old guest) left a permanent row that the listing's auto-repair
+   * resurrected as a device. Returns deleted rows.
    */
   purgeStaleDeviceSessions(beforeMs: number): number {
     try {

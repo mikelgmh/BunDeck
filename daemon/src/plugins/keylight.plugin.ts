@@ -254,7 +254,7 @@ export class KeylightPlugin {
             const raw = this.context.getSetting?.('port')
             const n = Number(raw)
             if (Number.isInteger(n) && n > 0) port = n
-        } catch { /* puerto por defecto */ }
+        } catch { /* default port */ }
         if (params?.port !== undefined) port = Number(params.port)
         return baseUrlOf(host, port)
     }
@@ -303,6 +303,6 @@ export class KeylightPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

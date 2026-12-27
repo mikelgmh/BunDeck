@@ -1,11 +1,11 @@
 /**
  * Native Push-To-Talk Plugin
- * Silencio universal del micro: apaga el micro del sistema Y envía el
- * atajo de silencio a Zoom, Teams, Meet y Discord a la vez (no solo el
- * dispositivo de `audio-mixer.mic-mute`).
- * El micro del sistema se delega en `audio-mixer.mic-mute` (una sola
- * implementación del control por SO); los atajos por app intentan traer
- * cada app al frente antes de pulsar (best-effort con resultado por app).
+ * Universal mic mute: turns off the system mic AND sends the
+ * mute shortcut to Zoom, Teams, Meet and Discord at the same time (not only the
+ * `audio-mixer.mic-mute` device).
+ * The system mic is delegated to `audio-mixer.mic-mute` (a single
+ * implementation of the per-OS control); the per-app shortcuts try to bring
+ * each app to the front before pressing (best-effort with a per-app result).
  */
 
 import { runCommand } from './sysrun'
@@ -27,7 +27,7 @@ export type PttTarget = 'system' | 'zoom' | 'teams' | 'meet' | 'discord'
 
 const TARGETS: PttTarget[] = ['system', 'zoom', 'teams', 'meet', 'discord']
 
-/** Atajos de silencio por defecto (deben coincidir con los ajustes de cada app). */
+/** Default mute shortcuts (must match each app's settings). */
 export const PTT_PRESETS: Record<Exclude<PttTarget, 'system'>, string> = {
     zoom: 'Alt+A',
     teams: 'Ctrl+Shift+M',
@@ -43,12 +43,12 @@ export class PushToTalkPlugin {
         this.context = context
     }
 
-    /** El ActionRunner inyecta su executeAction (como en multiaction). */
+    /** The ActionRunner injects its executeAction (as in multiaction). */
     public setActionExecutor(executor: (action: any, context: any) => Promise<any>): void {
         this.actionExecutor = executor
     }
 
-    /** Punto de inyección para tests (envío real de hotkeys por app). */
+    /** Injection point for tests (real hotkey sending per app). */
     protected async sendAppHotkey(target: PttTarget, key: string, modifiers: string[]): Promise<any> {
         const platform = process.platform
         if (platform === 'win32') return this.winSendApp(target, key, modifiers)
@@ -192,7 +192,7 @@ export class PushToTalkPlugin {
         if (hotkey !== undefined && (typeof hotkey !== 'string' || hotkey.trim().length === 0)) {
             throw new Error('El "hotkey" debe ser un atajo no vacío (ej. "Ctrl+Shift+M").')
         }
-        // Valida el formato antes de tocar nada.
+        // Validate the format before touching anything.
         if (typeof hotkey === 'string' && hotkey.trim().length > 0) parseCombo(hotkey.trim())
         const next = muted ?? !(this.context.getSetting?.('muted') === '1')
         this.context.log('info', `Silencio universal: ${next ? 'mutear' : 'abrir'} [${targets.join(', ')}]`)
@@ -207,7 +207,7 @@ export class PushToTalkPlugin {
             throw new Error(`Fase no válida: "${phase}". Usa "start" (al pulsar) o "stop" (al soltar).`)
         }
         const targets = this.normalizeTargets(params?.targets)
-        const next = phase === 'stop' // stop -> cerrar el micro
+        const next = phase === 'stop' // stop -> close the mic
         this.context.log('info', `Pulsar para hablar: ${phase} [${targets.join(', ')}]`)
         const out = await this.applyMute(next, targets, undefined, context)
         this.context.setSetting?.('muted', next ? '1' : '0')
@@ -261,7 +261,7 @@ export class PushToTalkPlugin {
         return { ...(platform ? { platform } : {}), ...(method ? { method } : {}), ...(note ? { note } : {}) }
     }
 
-    // ---------- envío por plataforma (trae la app al frente) ----------
+    // ---------- sending per platform (brings the app to the front) ----------
 
     private async winSendApp(target: PttTarget, key: string, modifiers: string[]): Promise<any> {
         const titles: Partial<Record<PttTarget, string>> = { zoom: 'Zoom', teams: 'Teams', discord: 'Discord' }
@@ -360,6 +360,6 @@ export class PushToTalkPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

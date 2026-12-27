@@ -1,8 +1,8 @@
 /**
  * Native System Power Plugin
- * Apagar, reiniciar, suspender, bloquear y cerrar sesión.
- * Windows primero (shutdown.exe / rundll32); Linux (systemd/loginctl) y
- * macOS (osascript) con degradación en español cuando no hay soporte.
+ * Power off, restart, suspend, lock and log out.
+ * Windows first (shutdown.exe / rundll32); Linux (systemd/loginctl) and
+ * macOS (osascript) with graceful degradation in Spanish when unsupported.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -30,7 +30,7 @@ export class SystemPowerPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (por defecto runCommand real). */
+    /** Injection point for tests (real runCommand by default). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 30000, ...opts })
     }
@@ -227,6 +227,6 @@ export class SystemPowerPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

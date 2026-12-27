@@ -1,23 +1,23 @@
 /**
- * system-apps.ts — escáner de aplicaciones instaladas (reutilizable).
+ * system-apps.ts — installed-apps scanner (reusable).
  *
- * Windows (orden StartMenu > Registry > PATH):
- * - Menús inicio (`*.lnk` de ProgramData + %APPDATA%), resolviendo destino
- *   con WScript.Shell en una sola llamada PowerShell.
- * - `HKLM\SOFTWARE\...\Uninstall` (DisplayName/DisplayIcon vía `reg query`).
- * - `*.exe` de primer nivel en %PATH%.
+ * Windows (StartMenu > Registry > PATH order):
+ * - Start menus (`*.lnk` from ProgramData + %APPDATA%), resolving the target
+ *   with WScript.Shell in a single PowerShell call.
+ * - `HKLM\SOFTWARE\...\Uninstall` (DisplayName/DisplayIcon via `reg query`).
+ * - Top-level `*.exe` files in %PATH%.
  * Unix: `.desktop` (linux) / `/Applications/*.app` (macOS).
  *
- * Caché en memoria de 60 s (el escaneo spawnea procesos y recorre disco).
- * Límite 200, filtro `q` case-insensitive sobre nombre+ruta.
+ * 60 s in-memory cache (scanning spawns processes and walks the disk).
+ * Limit 200, `q` filter case-insensitive over name+path.
  */
 
 export interface SystemApp {
-  /** Ruta ejecutable (o destino del .lnk). Es el `value` de la opción. */
+  /** Executable path (or .lnk target). It is the option's `value`. */
   path: string;
-  /** Nombre visible. Es el `label` de la opción. */
+  /** Visible name. It is the option's `label`. */
   name: string;
-  /** Origen: 'startmenu' | 'registry' | 'path' | 'desktop' | 'applications'. */
+  /** Origin: 'startmenu' | 'registry' | 'path' | 'desktop' | 'applications'. */
   source: string;
 }
 
@@ -31,7 +31,7 @@ const DEFAULT_LIMIT = 200;
 
 let cache: { at: number; apps: SystemApp[] } | null = null;
 
-/** Solo tests: limpia la caché del escáner. */
+/** Tests only: clears the scanner cache. */
 export function __resetSystemAppsCacheForTests(): void {
   cache = null;
 }
@@ -85,7 +85,7 @@ async function listFilesRecursive(root: string, ext: string, maxFiles = 600): Pr
   return out;
 }
 
-/** Resuelve destinos de .lnk en lote (una solapowershell, límite de entradas). */
+/** Resolves .lnk targets in bulk (one PowerShell, entry limit). */
 async function resolveLnkTargets(lnkPaths: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   const slice = lnkPaths.slice(0, 400);
@@ -94,7 +94,7 @@ async function resolveLnkTargets(lnkPaths: string[]): Promise<Map<string, string
   const { writeFile, unlink } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
-  // Lista por fichero temporal: evita problemas de escape/arg-length.
+  // List via temp file: avoids escape/arg-length problems.
   const listFile = path.join(tmpdir(), `bundeck-lnk-${Date.now()}-${Math.floor(Math.random() * 1e6)}.txt`);
   const psFile = `${listFile}.ps1`;
   try {
@@ -122,7 +122,7 @@ async function resolveLnkTargets(lnkPaths: string[]): Promise<Map<string, string
       }
     }
   } catch {
-    /* best-effort: los .lnk sin resolver se omiten */
+    /* best-effort: unresolved .lnk files are skipped */
   } finally {
     try { await unlink(listFile); } catch { /* noop */ }
     try { await unlink(psFile); } catch { /* noop */ }
@@ -164,7 +164,7 @@ async function scanWindowsRegistry(): Promise<SystemApp[]> {
   for (const key of keys) {
     const out = await runCmd(['reg', 'query', key, '/s'], 20_000);
     if (out.exitCode !== 0 || !out.stdout.trim()) continue;
-    // Bloques separados por línea en blanco; dentro `DisplayName    REG_SZ    X`.
+    // Blocks separated by a blank line; inside `DisplayName    REG_SZ    X`.
     const blocks = out.stdout.split(/\r?\n\r?\n/);
     for (const b of blocks) {
       const nameM = /^[ \t]*DisplayName[ \t]+REG_\w+[ \t]+(.+?)\s*$/im.exec(b);
@@ -173,7 +173,7 @@ async function scanWindowsRegistry(): Promise<SystemApp[]> {
       if (!name) continue;
       const iconM = /^[ \t]*DisplayIcon[ \t]+REG_\w+[ \t]+(.+?)\s*$/im.exec(b);
       let iconPath = (iconM?.[1] ?? '').trim();
-      // DisplayIcon puede ser "exe,0": quedarse con el ejecutable.
+      // DisplayIcon may be "exe,0": keep the executable.
       const exeM = /^("?[^",]+\.(?:exe|bat|cmd|com|msi))"?/i.exec(iconPath);
       if (exeM) iconPath = exeM[1].replace(/^"|"$/g, '');
       if (!iconPath || !/\.(exe|bat|cmd|com)$/i.test(iconPath)) continue;
@@ -229,7 +229,7 @@ async function scanUnix(): Promise<SystemApp[]> {
     }
     return apps;
   }
-  // Linux: .desktop (sistema + usuario).
+  // Linux: .desktop (system + user).
   const { readdir } = await import('node:fs/promises');
   const path = await import('node:path');
   const home = process.env.HOME ?? '';
@@ -267,7 +267,7 @@ async function scanAll(): Promise<SystemApp[]> {
   const groups: SystemApp[][] = isWin
     ? [await scanWindowsStartMenu(), await scanWindowsRegistry(), await scanWindowsPath()]
     : [await scanUnix()];
-  // Orden StartMenu > Registry > PATH (en unix, el único grupo manda).
+  // StartMenu > Registry > PATH order (on unix, the single group wins).
   const out: SystemApp[] = [];
   const seen = new Set<string>();
   for (const g of groups) {
@@ -283,8 +283,8 @@ async function scanAll(): Promise<SystemApp[]> {
 }
 
 /**
- * Lista aplicaciones instaladas con caché de 60 s.
- * Filtro `q` case-insensitive (nombre o ruta), límite 200 por defecto.
+ * Lists installed apps with a 60 s cache.
+ * `q` filter case-insensitive (name or path), limit 200 by default.
  */
 export async function listInstalledApps(query: SystemAppQuery = {}): Promise<{ options: Array<{ value: string; label: string }>; count: number; total: number }> {
   const now = Date.now();

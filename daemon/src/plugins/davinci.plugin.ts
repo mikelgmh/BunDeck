@@ -1,9 +1,9 @@
 /**
  * Native DaVinci Resolve Plugin
- * Controla DaVinci Resolve mediante atajos de teclado configurables:
- * transporte, edición en la línea de tiempo, marcadores, inicio de
- * render, guardado y cambio de página (Media/Edit/Fusion/Color/
- * Fairlight/Deliver). Sin dependencias nuevas.
+ * Controls DaVinci Resolve via configurable keyboard shortcuts:
+ * transport, timeline editing, markers, starting a
+ * render, saving and page switching (Media/Edit/Fusion/Color/
+ * Fairlight/Deliver). No new dependencies.
  */
 
 export interface PluginContext {
@@ -49,7 +49,7 @@ function parseCombo(hotkey: string): { key: string; modifiers: string[] } {
     return { key: parts[parts.length - 1], modifiers: parts.slice(0, -1) }
 }
 
-/** Presets de transporte de DaVinci. */
+/** DaVinci transport presets. */
 export const DAVINCI_TRANSPORT: Record<string, string> = {
     'play-pause': 'space',
     'play-reverse': 'j',
@@ -61,7 +61,7 @@ export const DAVINCI_TRANSPORT: Record<string, string> = {
     'go-end': 'end',
 }
 
-/** Presets de edición en la línea de tiempo. */
+/** Timeline editing presets. */
 export const DAVINCI_EDIT: Record<string, string> = {
     'cut': 'ctrl+x',
     'copy': 'ctrl+c',
@@ -72,7 +72,7 @@ export const DAVINCI_EDIT: Record<string, string> = {
     'blade': 'ctrl+\\',
 }
 
-/** Presets de páginas (Media/Edit/Fusion/Color/Fairlight/Deliver). */
+/** Page presets (Media/Edit/Fusion/Color/Fairlight/Deliver). */
 export const DAVINCI_PAGES: Record<string, string> = {
     'media': 'shift+2',
     'edit': 'shift+3',
@@ -415,12 +415,12 @@ export class DavinciPlugin {
                 await proc.exited
                 if (proc.exitCode === 0) return { hotkey, simulated: true, platform: 'linux', method: tool }
                 this.context.log('warn', `${tool} falló para "${hotkey}": ${stderr.slice(0, 120)}`)
-            } catch { /* siguiente herramienta */ }
+            } catch { /* next tool */ }
         }
         throw new Error(`No se pudo enviar el atajo "${hotkey}" en Linux: instala xdotool o ydotool`)
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

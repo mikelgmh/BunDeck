@@ -1,10 +1,10 @@
 /**
- * Rutas `/api/v1/buttons/press`, `/api/v1/flows/*`, `/api/v1/flow-scripts/*`,
- * `/api/v1/flow-automations/*` y `/api/v1/flow-vars/*` — motor de flujos.
+ * Routes `/api/v1/buttons/press`, `/api/v1/flows/*`, `/api/v1/flow-scripts/*`,
+ * `/api/v1/flow-automations/*` and `/api/v1/flow-vars/*` — flow engine.
  *
- * Camino canónico de ejecución de teclas (web y StreamDeck HW): resuelve el
- * botón en BD y ejecuta sus acciones + reglas como flujo (pressType
- * short/long/double/touch-start/touch-end). Funciona con la UI cerrada.
+ * Canonical key-execution path (web and StreamDeck HW): resolves the
+ * button in the DB and runs its actions + rules as a flow (pressType
+ * short/long/double/touch-start/touch-end). Works with the UI closed.
  */
 import { jsonResponse } from './http-helpers';
 import { resolveNavTargets } from '../sessions';
@@ -18,7 +18,7 @@ function normalizePressType(v: unknown): string {
   return 'short';
 }
 
-/** Replica los side-effects de navegación de /actions/execute para presses. */
+/** Replicates the navigation side-effects of /actions/execute for presses. */
 export function broadcastNavSideEffects(services: any, flowResult: any, context: any): void {
   const results = flowResult?.results ?? [];
   const flat: any[] = [];
@@ -46,7 +46,7 @@ export function broadcastNavSideEffects(services: any, flowResult: any, context:
         });
         try {
           (globalThis as any).__bundeckRunner?.handlePageLoad?.(leaf.pageId);
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
       } else {
         services.wsManager.broadcast('page.navigate', { pageId: leaf.pageId, pageName: leaf.pageName, context }, 'pages');
       }
@@ -73,7 +73,7 @@ export function broadcastNavSideEffects(services: any, flowResult: any, context:
 export const handleFlows: ApiHandler = async (_req, { url, method, path, db, services }) => {
   const runner: any = services.actionRunner;
 
-  // ---- Press canónico de tecla (web + HW) ----
+  // ---- Canonical key press (web + HW) ----
   if (path === '/api/v1/buttons/press' && method === 'POST') {
     const body: any = await _req.json().catch(() => ({}));
     const pressType = normalizePressType(body.pressType ?? body.context?.pressType);
@@ -96,7 +96,7 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     return jsonResponse({ ...result, pressType });
   }
 
-  // ---- Ejecutar flujo ad-hoc o script ----
+  // ---- Run an ad-hoc flow or script ----
   if (path === '/api/v1/flows/execute' && method === 'POST') {
     const body: any = await _req.json().catch(() => ({}));
     const context = { ...(body.context ?? {}), timestamp: Date.now() };
@@ -113,7 +113,7 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     return jsonResponse(result);
   }
 
-  // ---- Cancelar ejecución ----
+  // ---- Cancel a run ----
   if (path === '/api/v1/flows/cancel' && method === 'POST') {
     const body: any = await _req.json().catch(() => ({}));
     if (!body.runId) return jsonResponse({ error: 'runId requerido' }, 400);
@@ -134,7 +134,7 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     return jsonResponse(runner.flowStore?.listRuns?.(limit) ?? []);
   }
 
-  // ---- Scripts reutilizables ----
+  // ---- Reusable scripts ----
   if (path === '/api/v1/flow-scripts' && method === 'GET') {
     return jsonResponse(runner.listFlowScripts());
   }
@@ -167,7 +167,7 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     }
   }
 
-  // ---- Automatizaciones globales ----
+  // ---- Global automations ----
   if (path === '/api/v1/flow-automations' && method === 'GET') {
     return jsonResponse(runner.listAutomations());
   }
@@ -210,7 +210,7 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     }
   }
 
-  // ---- Variables globales del motor ----
+  // ---- Flow-engine global variables ----
   if (path === '/api/v1/flow-vars' && method === 'GET') {
     return jsonResponse(runner.listFlowVars());
   }

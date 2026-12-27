@@ -1,8 +1,8 @@
 /**
  * Native Minecraft Plugin
- * Consulta el estado de servidores vía la API pública mcsrvstat.us
- * (sin credenciales) y abre el launcher de Minecraft.
- * Sin dependencias nuevas (fetch con timeout + apertura por SO).
+ * Queries server status via the public mcsrvstat.us API
+ * (no credentials) and opens the Minecraft launcher.
+ * No new dependencies (fetch with timeout + OS launch).
  */
 
 export interface PluginContext {
@@ -252,6 +252,6 @@ export class MinecraftPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

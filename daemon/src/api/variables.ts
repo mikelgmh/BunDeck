@@ -1,15 +1,15 @@
 /**
- * Rutas `/api/v1/variables*` — servicio daemon de variables tipadas.
+ * Routes `/api/v1/variables*` — typed variables daemon service.
  *
- * GET    /api/v1/variables[?scope&scopeId]        lista
- * POST   /api/v1/variables                        define {name,type?,scope?,scopeId?,value?,unavailable?,bindings?}
- * POST   /api/v1/variables/render                 renderiza {template,scope?,scopeId?}
- * GET    /api/v1/variables/:name[?scope&scopeId]  obtiene (con fallback global)
+ * GET    /api/v1/variables[?scope&scopeId]        list
+ * POST   /api/v1/variables                        defines {name,type?,scope?,scopeId?,value?,unavailable?,bindings?}
+ * POST   /api/v1/variables/render                 renders {template,scope?,scopeId?}
+ * GET    /api/v1/variables/:name[?scope&scopeId]  gets (with global fallback)
  * PUT    /api/v1/variables/:name                  {value?,type?,unavailable?,bindings?,scope?,scopeId?}
- * DELETE /api/v1/variables/:name[?scope&scopeId]  elimina
+ * DELETE /api/v1/variables/:name[?scope&scopeId]  deletes
  * POST   /api/v1/variables/:name/toggle           toggle
  *
- * WS: cada cambio emite `variable.changed` / `variable.deleted` (topic `variables`).
+ * WS: every change emits `variable.changed` / `variable.deleted` (topic `variables`).
  */
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
@@ -27,7 +27,7 @@ export const handleVariables: ApiHandler = async (req, { url, method, path }) =>
   if (!path.startsWith('/api/v1/variables')) return null;
   const store = getVariableStore();
 
-  // POST /api/v1/variables/render (antes que :name)
+  // POST /api/v1/variables/render (before :name)
   if (path === '/api/v1/variables/render' && method === 'POST') {
     try {
       const body = await req.json() as any;
@@ -39,7 +39,7 @@ export const handleVariables: ApiHandler = async (req, { url, method, path }) =>
     }
   }
 
-  // GET /api/v1/variables/render?template=… (atajo de lectura)
+  // GET /api/v1/variables/render?template=… (read shortcut)
   if (path === '/api/v1/variables/render' && method === 'GET') {
     try {
       const template = url.searchParams.get('template') ?? '';

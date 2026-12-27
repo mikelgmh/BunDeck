@@ -1,17 +1,17 @@
 /**
- * Rutas `/api/v1/input/*` — keypads/numpads externos ("Stream Deck sin
- * pantallas", helper `bundeck-input` por stdio).
+ * Routes `/api/v1/input/*` — external keypads/numpads ("Stream Deck without
+ * screens", `bundeck-input` helper over stdio).
  *
  * - `GET /api/v1/input/keyboards` → `{keyboards, registered, helper:{alive,version,caps}, permissions}`
- *   `keyboards`: teclados DETECTADOS por el helper (crudos, para onboarding;
- *   `isPrimary` tal cual del helper —siempre `false`, sin auto-marcado—);
- *   `registered`: keypads lógicos configurados (con cols/rows, present/grabbed).
+ *   `keyboards`: keyboards DETECTED by the helper (raw, for onboarding;
+ *   `isPrimary` as-is from the helper —always `false`, no auto-marking—);
+ *   `registered`: configured logical keypads (with cols/rows, present/grabbed).
  * - `POST /api/v1/input/learn/start {deviceId}` → `{ok, sessionId}`
  * - `POST /api/v1/input/learn/stop` → `{ok, stopped}`
  * - `POST /api/v1/input/detect/start` → `{ok, sessionId, expiresAt}`
- *   (paso 1 del wizard: monitor-grabs `swallow=false` inocuos en los
- *   no-primarios sin vincular; la selección ocurre en el cliente con el
- *   primer `input.key`)
+ *   (wizard step 1: harmless `swallow=false` monitor-grabs on the
+ *   unlinked non-primaries; the selection happens in the client with the
+ *   first `input.key`)
  * - `POST /api/v1/input/detect/stop` → `{ok, stopped}`
  * - `GET /api/v1/input/status` → `{helper, permissions, learning, detect, detected, registered, safeMode}`
  */

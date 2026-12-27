@@ -1,7 +1,7 @@
 /**
- * Native Multi-action Plugin (CRÍTICO)
- * run-sequence: ejecuta una lista de {pluginId, actionId, params, delayMs, continueOnError}
- * usando el ActionRunner inyectado (igual que utility.macro). Incluye dry-run y validación.
+ * Native Multi-action Plugin (CRITICAL)
+ * run-sequence: executes a list of {pluginId, actionId, params, delayMs, continueOnError}
+ * using the injected ActionRunner (same as utility.macro). Includes dry-run and validation.
  */
 
 export interface PluginContext {
@@ -15,14 +15,14 @@ export interface ActionHandler {
 export interface MultiStep {
     pluginId?: string
     actionId?: string
-    /** Alternativa compacta: "pluginId.actionId" (ej. "utility.delay"). */
+    /** Compact alternative: "pluginId.actionId" (e.g. "utility.delay"). */
     type?: string
     params?: Record<string, any>
-    /** Pausa previa en ms (0-60000). */
+    /** Delay before the step in ms (0-60000). */
     delayMs?: number
-    /** Si es true, el fallo de este paso no detiene la secuencia. */
+    /** If true, this step's failure does not stop the sequence. */
     continueOnError?: boolean
-    /** Tiempo límite del paso en ms (opcional). */
+    /** Step timeout in ms (optional). */
     timeout?: number
 }
 
@@ -30,7 +30,7 @@ const MAX_STEPS = 50
 const GLOBAL_TIMEOUT_MS = 120000
 const MAX_DELAY_MS = 60000
 
-/** IDs que no pueden aparecer como paso (recursión). */
+/** IDs that must not appear as a step (recursion). */
 function isNestedType(type: string): boolean {
     return type === 'multiaction.run-sequence' || type === 'utility.macro'
 }
@@ -171,7 +171,7 @@ export class MultiactionPlugin {
         return handlers
     }
 
-    /** Resuelve y valida un paso a descriptor {type, parameters}. Lanza si es inválido. */
+    /** Resolves and validates a step into a {type, parameters} descriptor. Throws if invalid. */
     private resolveStep(step: MultiStep, index: number): { type: string; parameters: Record<string, any> } {
         if (!step || typeof step !== 'object') {
             throw new Error(`El paso ${index} debe ser un objeto con pluginId+actionId (o "type").`)
@@ -306,6 +306,6 @@ export class MultiactionPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

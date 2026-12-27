@@ -1,21 +1,21 @@
 /**
- * Discord RPC transport — control de voz en background sin ventana en foco.
+ * Discord RPC transport — background voice control with no focused window.
  *
- * Replica el comportamiento del plugin oficial de Elgato: en vez de enviar
- * teclas a la ventana con foco, habla con el cliente Discord local a través
- * de su pipe IPC (`discord-ipc-0..9`, primario) con fallback al servidor RPC
- * WebSocket en 127.0.0.1:6463-6472 usando comandos SET_VOICE_SETTINGS / AUTHENTICATE /
- * SUBSCRIBE, con OAuth2 (scopes `identify`, `rpc` y `rpc.voice.write`).
- * Zero-config para el usuario final: SOLO pulsa Autorizar. La app de Discord
- * la crea el maintainer una vez (docs/discord-app-setup.md) y el
- * client_secret vive únicamente en el relay (DEFAULT_DISCORD_PROXY_URL),
- * nunca en el binario. Camino power-user intacto: si el usuario pone su
- * propio Client ID + Secret en ajustes, el intercambio es directo con
- * discord.com. Discord pide permiso explícito UNA vez (popup "Authorize");
- * el token se guarda en local y se renueva.
+ * Replicates the official Elgato plugin's behaviour: instead of sending
+ * keys to the focused window, it talks to the local Discord client through
+ * its IPC pipe (`discord-ipc-0..9`, primary) with fallback to the RPC WebSocket
+ * server on 127.0.0.1:6463-6472 using the SET_VOICE_SETTINGS / AUTHENTICATE /
+ * SUBSCRIBE commands, with OAuth2 (scopes `identify`, `rpc` and `rpc.voice.write`).
+ * Zero-config for the end user: they ONLY press Authorize. The Discord app
+ * is created once by the maintainer (docs/discord-app-setup.md) and the
+ * client_secret lives only in the relay (DEFAULT_DISCORD_PROXY_URL),
+ * never in the binary. Power-user path intact: if the user puts their
+ * own Client ID + Secret in settings, the exchange is direct with
+ * discord.com. Discord asks for explicit permission ONCE ("Authorize" popup);
+ * the token is stored locally and renewed.
  *
- * Sin dependencias externas: solo builtins (WebSocket/fetch/node:net). Todo lo
- * específico de Bun/Node se inyecta para poder testear sin red.
+ * No external dependencies: built-ins only (WebSocket/fetch/node:net). Everything
+ * Bun/Node-specific is injected so it can be tested without a network.
  */
 
 export const DISCORD_RPC_PORTS = [6463, 6464, 6465, 6466, 6467, 6468, 6469, 6470, 6471, 6472] as const
@@ -24,51 +24,51 @@ export const DISCORD_API_BASE = 'https://discord.com/api'
 export const DISCORD_OAUTH_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize'
 export const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`
 
-/** Scopes mínimos para voz en background (los mismos que pide Elgato). */
+/** Minimum scopes for background voice (the same ones Elgato requests). */
 export const DISCORD_RPC_SCOPES = ['identify', 'rpc', 'rpc.voice.write'] as const
 
-/** Redirect por defecto: callback https del relay con auto-entrega al daemon
- * local (el flujo diseñado: popup → callback https → POST a
- * 127.0.0.1:<apiPort>/api/v1/plugins/discord/token-capture, con fallback a
- * copiar el code a mano). Debe coincidir EXACTO con el registrado en el portal.
- * Los loopback (`http://127.0.0.1:6463`, `http://localhost:6463`) siguen
- * registrados y son válidos como override manual, pero 127.0.0.1:6463 es
- * además el puerto del propio RPC de Discord y nada escucha ahí para OAuth,
- * así que ya no es el default. */
+/** Default redirect: the relay's https callback with auto-delivery to the local daemon
+ * (the designed flow: popup → https callback → POST to
+ * 127.0.0.1:<apiPort>/api/v1/plugins/discord/token-capture, with fallback to
+ * copying the code by hand). It must match EXACTLY the one registered in the portal.
+ * The loopback URLs (`http://127.0.0.1:6463`, `http://localhost:6463`) remain
+ * registered and are valid as a manual override, but 127.0.0.1:6463 is
+ * also Discord's own RPC port and nothing listens there for OAuth,
+ * so it is no longer the default. */
 export const DISCORD_DEFAULT_REDIRECT_URI = 'https://relay.bundeck.app/api/discord/callback'
 
 /**
- * Zero-config (BunDeck): el usuario final SOLO pulsa Autorizar.
+ * Zero-config (BunDeck): the end user ONLY presses Authorize.
  *
- * La app de Discord la crea el MAINTAINER una sola vez
- * (ver docs/discord-app-setup.md) y rellena los valores baked-in de abajo
- * + despliega el relay que custodia el client_secret. El daemon NUNCA lleva
- * el secret embebido (se extraería del binario): el intercambio code→token
- * y la renovación van contra el relay, nunca contra discord.com con secret.
+ * The Discord app is created by the MAINTAINER exactly once
+ * (see docs/discord-app-setup.md), who fills in the baked-in values below
+ * and deploys the relay that custodies the client_secret. The daemon NEVER carries
+ * the embedded secret (it would be extracted from the binary): the code→token exchange
+ * and renewal go through the relay, never against discord.com with the secret.
  *
- * Resolución: ajuste del usuario si lo puso (power-user) ?? env ?? baked-in.
+ * Resolution: the user's setting if set (power-user) ?? env ?? baked-in.
  */
 export const DISCORD_MAINTAINER_CLIENT_ID = '1575201215791497256'
 export const DEFAULT_DISCORD_CLIENT_ID = DISCORD_MAINTAINER_CLIENT_ID
-/** Redirect registrado en OAuth2 → Redirects de la app (ver docs/discord-app-setup.md).
- * Default: callback https del relay. Los 2 loopback siguen válidos (registrados). */
+/** Redirect registered in OAuth2 → app Redirects (see docs/discord-app-setup.md).
+ * Default: the relay's https callback. Both loopbacks remain valid (registered). */
 export const DEFAULT_DISCORD_REDIRECT_URI = DISCORD_DEFAULT_REDIRECT_URI
-/** Redirects válidos a registrar en el portal de Discord (callback https + 2 loopback). */
+/** Valid redirects to register in the Discord portal (https callback + 2 loopbacks). */
 export const DISCORD_VALID_REDIRECT_URIS = [
     DISCORD_DEFAULT_REDIRECT_URI,
     'http://127.0.0.1:6463',
     'http://localhost:6463',
 ] as const
-/** Ruta del callback https del relay: reenvía el code al daemon local (sin secret). */
+/** Path of the relay's https callback: forwards the code to the local daemon (no secret). */
 export const DISCORD_CALLBACK_PATH = '/api/discord/callback'
 export const DEFAULT_DISCORD_CALLBACK_URL = 'https://relay.bundeck.app/api/discord/callback'
-/** Relay que custodia el client_secret e intercambia code→token (o BUNDECK_DISCORD_PROXY_URL). */
+/** Relay that custodies the client_secret and exchanges code→token (or BUNDECK_DISCORD_PROXY_URL). */
 export const DEFAULT_DISCORD_PROXY_URL = 'https://relay.bundeck.app/api/discord/rpc-token'
-// TODO(maintainer): si cambias de dominio del relay, actualiza
-// DEFAULT_DISCORD_PROXY_URL y DEFAULT_DISCORD_CALLBACK_URL (y registra el
-// nuevo callback en OAuth2 → Redirects del portal).
+// TODO(maintainer): if you change the relay domain, update
+// DEFAULT_DISCORD_PROXY_URL and DEFAULT_DISCORD_CALLBACK_URL (and register the
+// new callback in OAuth2 → portal Redirects).
 
-/** Margen de seguridad antes de considerar el token caducado (60 s). */
+/** Safety margin before considering the token expired (60 s). */
 export const DISCORD_TOKEN_EXPIRY_SKEW_MS = 60_000
 
 export type DiscordRpcErrorCode =
@@ -101,8 +101,8 @@ export interface DiscordAuthorizeParams {
 }
 
 /**
- * URL de autorización OAuth2. Abrir en el navegador: Discord muestra el
- * popup de permiso explícito ("Authorize") una sola vez por app.
+ * OAuth2 authorization URL. Open it in the browser: Discord shows the
+ * explicit-permission popup ("Authorize") only once per app.
  */
 export function buildDiscordAuthorizeUrl(params: DiscordAuthorizeParams): string {
     const clientId = String(params.clientId ?? '').trim()
@@ -129,8 +129,8 @@ export interface DiscordStoredToken {
 }
 
 /**
- * Normaliza la respuesta del token endpoint (o un pegado manual) al
- * formato plano que se guarda en settings. Función pura, testeable.
+ * Normalizes the token endpoint response (or a manual paste) to the
+ * flat format stored in settings. Pure function, testable.
  */
 export function normalizeDiscordTokenCapture(payload: any, nowMs: number = Date.now()): DiscordStoredToken {
     const accessToken = payload?.access_token ?? payload?.accessToken ?? payload?.token
@@ -151,10 +151,10 @@ export function normalizeDiscordTokenCapture(payload: any, nowMs: number = Date.
     }
 }
 
-/** ¿El token guardado está caducado (con margen de seguridad)? */
+/** Is the stored token expired (with a safety margin)? */
 export function isDiscordTokenExpired(values: Record<string, any>, nowMs: number = Date.now()): boolean {
     const exp = Number(values?.tokenExpiresAt ?? values?.expiresAt)
-    if (!Number.isFinite(exp) || exp <= 0) return false // sin metadata: no bloquear, el RPC dirá 401
+    if (!Number.isFinite(exp) || exp <= 0) return false // no metadata: do not block, the RPC will return 401
     return nowMs + DISCORD_TOKEN_EXPIRY_SKEW_MS >= exp
 }
 
@@ -186,7 +186,7 @@ async function postTokenForm(body: Record<string, string>, fetchFn: typeof fetch
     return data
 }
 
-/** Intercambia el `code` OAuth por access+refresh token y lo normaliza. */
+/** Exchanges the OAuth `code` for access+refresh tokens and normalizes them. */
 export async function exchangeDiscordCode(ex: DiscordTokenExchange, nowMs: number = Date.now()): Promise<DiscordStoredToken> {
     const clientId = String(ex.clientId ?? '').trim()
     const clientSecret = String(ex.clientSecret ?? '').trim()
@@ -205,7 +205,7 @@ export async function exchangeDiscordCode(ex: DiscordTokenExchange, nowMs: numbe
     return normalizeDiscordTokenCapture(data, nowMs)
 }
 
-/** ¿El valor es un placeholder sin rellenar (`__BUNDECK_*__`) o está vacío? */
+/** Is the value an unfilled placeholder (`__BUNDECK_*__`) or empty? */
 export function isDiscordPlaceholder(value: unknown): boolean {
     const v = String(value ?? '').trim()
     return v.length === 0 || /^__BUNDECK_.*__$/.test(v)
@@ -229,8 +229,8 @@ function firstUsable(...candidates: Array<string | null | undefined>): string | 
 }
 
 /**
- * Resolución zero-config: ajuste del usuario (power-user) ?? env ?? baked-in.
- * Devuelve null si el maintainer aún no rellenó el valor (placeholder).
+ * Zero-config resolution: user setting (power-user) ?? env ?? baked-in.
+ * Returns null if the maintainer has not filled in the value yet (placeholder).
  */
 export function resolveDiscordClientId(userValue?: unknown): string | null {
     return firstUsable(
@@ -240,7 +240,7 @@ export function resolveDiscordClientId(userValue?: unknown): string | null {
     )
 }
 
-/** Igual que el Client ID; el redirect siempre tiene fallback local. */
+/** Same as the Client ID; the redirect always has a local fallback. */
 export function resolveDiscordRedirectUri(userValue?: unknown): string {
     return firstUsable(
         String(userValue ?? ''),
@@ -250,7 +250,7 @@ export function resolveDiscordRedirectUri(userValue?: unknown): string {
     ) ?? DISCORD_DEFAULT_REDIRECT_URI
 }
 
-/** URL del relay code→token: ajuste proxyUrl ?? env ?? baked-in. */
+/** Relay URL for code→token: proxyUrl setting ?? env ?? baked-in. */
 export function resolveDiscordProxyUrl(userValue?: unknown): string | null {
     return firstUsable(
         String(userValue ?? ''),
@@ -259,12 +259,12 @@ export function resolveDiscordProxyUrl(userValue?: unknown): string | null {
     )
 }
 
-/** ¿Hay zero-config utilizable (Client ID real disponible sin settings)? */
+/** Is there usable zero-config (a real Client ID available without settings)? */
 export function isDiscordZeroConfigReady(userClientId?: unknown): boolean {
     return resolveDiscordClientId(userClientId) !== null
 }
 
-/** Mensaje estándar cuando el maintainer aún no configuró app/relay. */
+/** Standard message when the maintainer has not configured an app/relay yet. */
 export function discordNotConfiguredMessage(): string {
     return 'Discord zero-config no disponible (discord-not-configured): el maintainer aún no rellenó '
         + 'DEFAULT_DISCORD_CLIENT_ID / DEFAULT_DISCORD_REDIRECT_URI / DEFAULT_DISCORD_PROXY_URL '
@@ -300,8 +300,8 @@ async function postProxyJson(proxyUrl: string, payload: Record<string, unknown>,
 }
 
 /**
- * Intercambia el `code` OAuth vía el relay de BunDeck (sin secret en el
- * cliente). El secret vive solo en el servidor del relay.
+ * Exchanges the OAuth `code` via the BunDeck relay (no secret in the
+ * client). The secret lives only on the relay server.
  */
 export async function exchangeDiscordCodeViaProxy(ex: DiscordProxyExchange, nowMs: number = Date.now()): Promise<DiscordStoredToken> {
     const code = String(ex.code ?? '').trim()
@@ -316,7 +316,7 @@ export async function exchangeDiscordCodeViaProxy(ex: DiscordProxyExchange, nowM
     return normalizeDiscordTokenCapture(data, nowMs)
 }
 
-/** Renueva el access token vía el relay (el refresh usa el secret del servidor). */
+/** Renews the access token via the relay (the refresh uses the server-side secret). */
 export async function refreshDiscordTokenViaProxy(
     opts: { refreshToken: string; proxyUrl: string; fetchFn?: typeof fetch },
     nowMs: number = Date.now(),
@@ -336,12 +336,12 @@ export async function refreshDiscordTokenViaProxy(
         'refresh_token',
     )
     const normalized = normalizeDiscordTokenCapture(data, nowMs)
-    // Algunos intercambios no devuelven refresh nuevo: conserva el anterior.
+    // Some exchanges return no new refresh token: keep the previous one.
     if (!normalized.refreshToken) normalized.refreshToken = refreshToken
     return normalized
 }
 
-/** Renueva el access token con el refresh token + secret (solo power-user con app propia). */
+/** Renews the access token with the refresh token + secret (power-user with own app only). */
 export async function refreshDiscordToken(
     opts: { clientId: string; clientSecret: string; refreshToken: string; fetchFn?: typeof fetch },
     nowMs: number = Date.now(),
@@ -361,12 +361,12 @@ export async function refreshDiscordToken(
         'refresh_token',
     )
     const normalized = normalizeDiscordTokenCapture(data, nowMs)
-    // Algunos intercambios no devuelven refresh nuevo: conserva el anterior.
+    // Some exchanges return no new refresh token: keep the previous one.
     if (!normalized.refreshToken) normalized.refreshToken = refreshToken
     return normalized
 }
 
-// ---------------- Protocolo RPC (opcodes + comandos) ----------------
+// ---------------- RPC protocol (opcodes + commands) ----------------
 
 export const RPC_OP_HANDSHAKE = 0
 export const RPC_OP_FRAME = 1
@@ -379,24 +379,24 @@ export function nextRpcNonce(): string {
     return `bundeck-${Date.now().toString(36)}-${rpcNonceCounter}`
 }
 
-/** HANDSHAKE inicial: versión + client_id (JSON PLANO, sin envoltorio `{op,d}`).
- * El formato `{op:0,d:{...}}` es del gateway, NO del RPC: el pipe lo rechaza
- * (`4000 No Client ID Specified`) y el WS documentado también usa JSON plano.
- * El opcode viaja fuera del JSON (header del frame en pipe, implícito en WS). */
+/** Initial HANDSHAKE: version + client_id (FLAT JSON, no `{op,d}` wrapper).
+ * The `{op:0,d:{...}}` format belongs to the gateway, NOT the RPC: the pipe rejects it
+ * (`4000 No Client ID Specified`) and the documented WS also uses flat JSON.
+ * The opcode travels outside the JSON (frame header on the pipe, implicit on WS). */
 export function buildRpcHandshake(clientId: string): { v: number; client_id: string } {
     const id = String(clientId ?? '').trim()
     if (!id) throw new Error('Falta el Client ID para el handshake RPC.')
     return { v: 1, client_id: id }
 }
 
-/** AUTHENTICATE: valida el access token contra el cliente (payload plano). */
+/** AUTHENTICATE: validates the access token against the client (flat payload). */
 export function buildRpcAuthenticate(accessToken: string, nonce: string = nextRpcNonce()): Record<string, unknown> {
     const token = String(accessToken ?? '').trim()
     if (!token) throw new Error('Falta el access token para AUTHENTICATE.')
     return { cmd: 'AUTHENTICATE', args: { access_token: token }, nonce }
 }
 
-/** SET_VOICE_SETTINGS: mute/deaf reales, sin foco ni teclas (payload plano). */
+/** SET_VOICE_SETTINGS: real mute/deafen, no focus or keys (flat payload). */
 export function buildRpcSetVoiceSettings(
     voice: { mute?: boolean | null; deaf?: boolean | null },
     nonce: string = nextRpcNonce(),
@@ -410,12 +410,12 @@ export function buildRpcSetVoiceSettings(
     return { cmd: 'SET_VOICE_SETTINGS', args, nonce }
 }
 
-/** SUBSCRIBE a VOICE_SETTINGS_UPDATE: estado real de voz (para toggles). */
+/** SUBSCRIBE to VOICE_SETTINGS_UPDATE: real voice state (for toggles). */
 export function buildRpcSubscribeVoiceSettings(nonce: string = nextRpcNonce()): Record<string, unknown> {
     return { cmd: 'SUBSCRIBE', evt: 'VOICE_SETTINGS_UPDATE', args: {}, nonce }
 }
 
-/** SELECT_VOICE_CHANNEL: mover al usuario a un canal de voz (payload plano). */
+/** SELECT_VOICE_CHANNEL: move the user to a voice channel (flat payload). */
 export function buildRpcSelectVoiceChannel(
     sel: { guildId?: string | null; channelId: string | null; timeout?: number | null },
     nonce: string = nextRpcNonce(),
@@ -428,9 +428,9 @@ export function buildRpcSelectVoiceChannel(
     return { cmd: 'SELECT_VOICE_CHANNEL', args, nonce }
 }
 
-// ---------------- Pipe IPC (transporte primario) ----------------
+// ---------------- Pipe IPC (primary transport) ----------------
 
-/** Índices IPC que se prueban, en orden (0..9, según Docs de Discord). */
+/** IPC indices to try, in order (0..9, per Discord's Docs). */
 export const DISCORD_IPC_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 
 function readIpcEnv(name: string): string | null {
@@ -443,7 +443,7 @@ function readIpcEnv(name: string): string | null {
 }
 
 /**
- * Ruta del pipe IPC n según Docs de Discord:
+ * IPC pipe path for n per Discord's Docs:
  * - Windows: `\\?\pipe\discord-ipc-{n}`
  * - Linux/macOS: `${XDG_RUNTIME_DIR|TMPDIR|TMP|TEMP|/tmp}/discord-ipc-{n}`
  */
@@ -459,7 +459,7 @@ export function discordIpcPipePath(n: number): string {
     return `${base.replace(/\/+$/, '')}/discord-ipc-${idx}`
 }
 
-/** Codifica un frame de pipe: `[opcode u32LE][len u32LE][JSON utf8]`. */
+/** Encodes a pipe frame: `[opcode u32LE][len u32LE][JSON utf8]`. */
 export function encodeRpcPipeFrame(opcode: number, payload: unknown): Uint8Array {
     const json = typeof payload === 'string' ? payload : JSON.stringify(payload)
     const body = typeof Buffer !== 'undefined' ? Buffer.from(json, 'utf8') : new TextEncoder().encode(json)
@@ -472,8 +472,8 @@ export function encodeRpcPipeFrame(opcode: number, payload: unknown): Uint8Array
 }
 
 /**
- * Infiere el opcode de un payload JSON plano para el pipe:
- * handshake (`{v,client_id}` sin `cmd`) → 0, resto (con `cmd`) → 1.
+ * Infers the opcode of a flat JSON payload for the pipe:
+ * handshake (`{v,client_id}` without `cmd`) → 0, everything else (with `cmd`) → 1.
  */
 export function inferRpcPipeOpcode(payloadJson: string): number {
     try {
@@ -482,13 +482,13 @@ export function inferRpcPipeOpcode(payloadJson: string): number {
             if (typeof (o as any).cmd === 'string') return RPC_OP_FRAME
             if ('client_id' in (o as any) && !('cmd' in (o as any))) return RPC_OP_HANDSHAKE
         }
-    } catch { /* noop: por defecto frame */ }
+    } catch { /* noop: default frame */ }
     return RPC_OP_FRAME
 }
 
 /**
- * Reensambla frames de pipe a partir de chunks arbitrarios (un `data` puede
- * traer medio frame o varios). `push()` devuelve los JSON completos en orden.
+ * Reassembles pipe frames from arbitrary chunks (a `data` may
+ * carry half a frame or several). `push()` returns the complete JSON payloads in order.
  */
 export class RpcPipeFrameDecoder {
     private buf: Uint8Array = new Uint8Array(0)
@@ -504,11 +504,11 @@ export class RpcPipeFrameDecoder {
             const opcode = view.getUint32(0, true)
             const len = view.getUint32(4, true)
             if (!Number.isFinite(len) || len > 16 * 1024 * 1024) {
-                // Longitud absurda: descarta el buffer para no atascarse.
+                // Absurd length: discard the buffer to avoid getting stuck.
                 this.buf = new Uint8Array(0)
                 break
             }
-            if (this.buf.length < 8 + len) break // frame parcial: espera más data
+            if (this.buf.length < 8 + len) break // partial frame: wait for more data
             const body = this.buf.slice(8, 8 + len)
             this.buf = this.buf.slice(8 + len)
             let json = ''
@@ -532,9 +532,9 @@ export type RpcParsedFrame =
     | { kind: 'unknown'; raw: any }
 
 /**
- * Clasifica un frame JSON del socket RPC. Función pura: no toca red.
- * - READY → listo para AUTHENTICATE.
- * - data.code numérico → error (401x auth, voz bloqueada, …).
+ * Classifies a JSON frame from the RPC socket. Pure function: no network access.
+ * - READY → ready for AUTHENTICATE.
+ * - numeric data.code → error (401x auth, blocked voice, …).
  */
 export function parseRpcFrame(raw: string | Record<string, unknown>): RpcParsedFrame {
     let msg: any = raw
@@ -569,7 +569,7 @@ export interface RpcVoiceState {
     deaf: boolean | null
 }
 
-/** Extrae mute/deaf del payload VOICE_SETTINGS_UPDATE (o de SET result). */
+/** Extracts mute/deaf from the VOICE_SETTINGS_UPDATE payload (or from the SET result). */
 export function normalizeRpcVoiceSettings(data: any): RpcVoiceState {
     if (!data || typeof data !== 'object') return { mute: null, deaf: null }
     const mute = typeof data.mute === 'boolean' ? data.mute : null
@@ -577,7 +577,7 @@ export function normalizeRpcVoiceSettings(data: any): RpcVoiceState {
     return { mute, deaf }
 }
 
-/** Clasifica un mensaje de error RPC a un código accionable. */
+/** Classifies an RPC error message into an actionable code. */
 export function classifyRpcError(code: number | null, message: string): DiscordRpcErrorCode {
     const msg = String(message ?? '').toLowerCase()
     if (code === 4006 || code === 4007 || /unauthor|invalid.*token|expired|401/.test(msg)) return 'token-expired'
@@ -585,7 +585,7 @@ export function classifyRpcError(code: number | null, message: string): DiscordR
     return 'rpc-error'
 }
 
-// ---------------- Transporte (socket inyectable) ----------------
+// ---------------- Transport (injectable socket) ----------------
 
 export interface MinimalRpcSocket {
     send(data: string): void
@@ -598,7 +598,7 @@ export interface MinimalRpcSocket {
 
 export type RpcConnectFn = (port: number, clientId: string) => Promise<MinimalRpcSocket>
 
-/** Conecta al pipe IPC n (`discord-ipc-{n}`): framing + reensamblado + handshake. */
+/** Connects to IPC pipe n (`discord-ipc-{n}`): framing + reassembly + handshake. */
 export type RpcPipeConnectFn = (ipcIndex: number, clientId: string) => Promise<MinimalRpcSocket>
 
 async function defaultWsConnectFn(port: number, clientId: string, timeoutMs = 3000): Promise<MinimalRpcSocket> {
@@ -626,12 +626,12 @@ async function defaultWsConnectFn(port: number, clientId: string, timeoutMs = 30
 }
 
 /**
- * Conexión real al pipe IPC de Discord (transporte primario).
- * Usa `Bun.connect({ unix })` cuando está disponible (verificado en Windows
- * contra `\\?\pipe\discord-ipc-0`) y cae a `node:net` en otros runtimes.
- * Envuelve el socket crudo en `MinimalRpcSocket`: `send(jsonPlano)` infiere
- * el opcode (handshake → 0, resto → 1) y los chunks entrantes se reensamblan
- * por frame antes de llamar a `onmessage({ data: json })`.
+ * Real connection to Discord's IPC pipe (primary transport).
+ * Uses `Bun.connect({ unix })` when available (verified on Windows
+ * against `\\?\pipe\discord-ipc-0`) and falls back to `node:net` on other runtimes.
+ * Wraps the raw socket in `MinimalRpcSocket`: `send(jsonPlano)` infers
+ * the opcode (handshake → 0, everything else → 1) and incoming chunks are reassembled
+ * per frame before calling `onmessage({ data: json })`.
  */
 export async function defaultPipeConnectFn(ipcIndex: number, _clientId: string, timeoutMs = 3000): Promise<MinimalRpcSocket> {
     const pipePath = discordIpcPipePath(ipcIndex)
@@ -710,7 +710,7 @@ export async function defaultPipeConnectFn(ipcIndex: number, _clientId: string, 
             })
         })
     }
-    // Fallback sin Bun (Node): named pipe / unix socket vía node:net.
+    // Fallback without Bun (Node): named pipe / unix socket via node:net.
     const { createConnection } = await import('node:net')
     return new Promise<MinimalRpcSocket>((resolve, reject) => {
         const decoder = new RpcPipeFrameDecoder()
@@ -762,9 +762,9 @@ export type RpcTransport = 'pipe' | 'ws'
 
 export interface RpcConnectResult {
     transport: RpcTransport
-    /** Puerto WS (solo cuando transport === 'ws'). */
+    /** WS port (only when transport === 'ws'). */
     port: number | null
-    /** Ruta del pipe IPC (solo cuando transport === 'pipe'). */
+    /** IPC pipe path (only when transport === 'pipe'). */
     pipe: string | null
 }
 
@@ -772,9 +772,9 @@ export interface RpcConnectionOptions {
     clientId: string
     accessToken?: string | null
     ports?: readonly number[] | number[]
-    /** WS (fallback). Alias histórico: `connectFn` sigue siendo el WS. */
+    /** WS (fallback). Historical alias: `connectFn` is still the WS one. */
     connectFn?: RpcConnectFn
-    /** Pipe IPC (primario). Si se omite se usa el pipe real. */
+    /** IPC pipe (primary). If omitted, the real pipe is used. */
     pipeConnectFn?: RpcPipeConnectFn
     ipcIds?: readonly number[] | number[]
     timeoutMs?: number
@@ -787,13 +787,13 @@ interface PendingRequest {
 }
 
 /**
- * Conexión RPC mínima al cliente Discord local. Prueba los pipes IPC
- * `discord-ipc-0..9` PRIMERO (transporte primario: funciona en Bun vía
- * `Bun.connect({ unix })`) y cae al WebSocket 127.0.0.1:6463-6472 como
- * fallback. Hace handshake plano, espera READY y expone comandos con
- * promesas por nonce. Ambos transportes se abstraen bajo MinimalRpcSocket
- * (el pipe encaja: send/close/onmessage/onerror/onclose). Los sockets se
- * inyectan en tests (`pipeConnectFn` / `connectFn`).
+ * Minimal RPC connection to the local Discord client. It tries the IPC pipes
+ * `discord-ipc-0..9` FIRST (primary transport: works on Bun via
+ * `Bun.connect({ unix })`) and falls back to the WebSocket 127.0.0.1:6463-6472 as
+ * fallback. It does a flat handshake, waits for READY and exposes commands with
+ * promises by nonce. Both transports are abstracted under MinimalRpcSocket
+ * (the pipe fits: send/close/onmessage/onerror/onclose). Sockets are
+ * injected in tests (`pipeConnectFn` / `connectFn`).
  */
 export class DiscordRpcConnection {
     private readonly clientId: string
@@ -816,8 +816,8 @@ export class DiscordRpcConnection {
      * app itself without polling. Never throws into the socket path.
      */
     public onVoiceSettings: ((state: RpcVoiceState) => void) | null = null
-    /** Token con el que esta conexión ya hizo AUTHENTICATE (evita el
-     *  "Already authenticated" de Discord al reutilizar la conexión). */
+    /** Token this connection has already done AUTHENTICATE with (avoids Discord's
+     *  "Already authenticated" error when reusing the connection). */
     private authedToken: string | null = null
 
     constructor(opts: RpcConnectionOptions) {
@@ -834,7 +834,7 @@ export class DiscordRpcConnection {
     public get connectedPort(): number | null { return this.port }
     public get connectedPipe(): string | null { return this.pipePath }
     public get connectedTransport(): RpcTransport | null { return this.transport }
-    /** Etiqueta legible del transporte activo (ruta pipe o `ws:port`). */
+    /** Human-readable label of the active transport (pipe path or `ws:port`). */
     public get connectedLabel(): string | null {
         if (this.transport === 'pipe' && this.pipePath) return this.pipePath
         if (this.transport === 'ws' && this.port !== null) return `ws:127.0.0.1:${this.port}`
@@ -844,14 +844,14 @@ export class DiscordRpcConnection {
     public get lastVoiceState(): RpcVoiceState { return { ...this.voiceCache } }
 
     /**
-     * Conecta al primer transporte disponible (pipes 0..9 primero, luego WS
-     * 6463..6472) y espera READY. Misma API que antes: `ensureRpc()` y las
-     * sondas no cambian, solo ganan el pipe.
+     * Connects to the first available transport (pipes 0..9 first, then WS
+     * 6463..6472) and waits for READY. Same API as before: `ensureRpc()` and the
+     * probes are unchanged, they only gain the pipe.
      */
     public async connect(): Promise<RpcConnectResult> {
         if (this.isReady && this.transport !== null) return { transport: this.transport, port: this.port, pipe: this.pipePath }
         let lastError: unknown = null
-        // 1) Pipes IPC (primario).
+        // 1) IPC pipes (primary).
         for (const ipcIndex of this.ipcIds) {
             try {
                 const socket = await this.pipeConnectFn(ipcIndex, this.clientId)
@@ -860,10 +860,10 @@ export class DiscordRpcConnection {
                 this.pipePath = discordIpcPipePath(ipcIndex)
                 this.port = null
                 this.attach(socket)
-                // Handshake PLANO (sin `{op,d}`): el pipe lo exige.
+                // Flat handshake (no `{op,d}`): the pipe requires it.
                 socket.send(JSON.stringify(buildRpcHandshake(this.clientId)))
                 await this.waitReady()
-                this.authedToken = null // conexión nueva: hay que autenticar
+                this.authedToken = null // new connection: authentication is required
                 return { transport: 'pipe', port: null, pipe: this.pipePath }
             } catch (err) {
                 lastError = err
@@ -874,10 +874,10 @@ export class DiscordRpcConnection {
                 this.ready = false
                 this.authedToken = null
                 if (err instanceof DiscordRpcError && (err.code === 'needs-auth' || err.code === 'token-expired')) throw err
-                continue // probar siguiente pipe
+                continue // try the next pipe
             }
         }
-        // 2) WebSocket (fallback donde funcione).
+        // 2) WebSocket (fallback where it works).
         for (const port of this.ports) {
             try {
                 const socket = await this.wsConnectFn(port, this.clientId)
@@ -886,10 +886,10 @@ export class DiscordRpcConnection {
                 this.port = port
                 this.pipePath = null
                 this.attach(socket)
-                // Handshake plano también en WS (JSON por mensaje, sin `{op,d}`).
+                // Flat handshake on WS too (JSON per message, no `{op,d}`).
                 socket.send(JSON.stringify(buildRpcHandshake(this.clientId)))
                 await this.waitReady()
-                this.authedToken = null // conexión nueva: hay que autenticar
+                this.authedToken = null // new connection: authentication is required
                 return { transport: 'ws', port, pipe: null }
             } catch (err) {
                 lastError = err
@@ -900,7 +900,7 @@ export class DiscordRpcConnection {
                 this.ready = false
                 this.authedToken = null
                 if (err instanceof DiscordRpcError && (err.code === 'needs-auth' || err.code === 'token-expired')) throw err
-                continue // probar siguiente puerto
+                continue // try the next port
             }
         }
         if (lastError instanceof DiscordRpcError) throw lastError
@@ -916,9 +916,9 @@ export class DiscordRpcConnection {
         if (!token) {
             throw new DiscordRpcError('needs-auth', 'Falta el access token: autoriza la app en Discord primero.', { retryable: false })
         }
-        // Idempotente: Discord rechaza ("Already authenticated") re-autenticar
-        // la misma conexión con el mismo token. Sin este guard, reutilizar la
-        // conexión persistente rompía la 2ª acción seguida (caía a hotkey).
+        // Idempotent: Discord rejects ("Already authenticated") re-authenticating
+        // the same connection with the same token. Without this guard, reusing the
+        // persistent connection broke the 2nd action in a row (it fell back to hotkey).
         if (this.authedToken === token && this.socket !== null) {
             return { alreadyAuthenticated: true }
         }
@@ -937,7 +937,7 @@ export class DiscordRpcConnection {
         const data = await this.request(buildRpcSetVoiceSettings(voice), 'SET_VOICE_SETTINGS')
         const state = normalizeRpcVoiceSettings(data)
         if (state.mute !== null || state.deaf !== null) this.voiceCache = { ...this.voiceCache, ...state }
-        // Si el servidor no devuelve estado, conserva lo pedido como mejor esfuerzo.
+        // If the server returns no state, keep what was requested as best-effort.
         if (state.mute === null && typeof voice.mute === 'boolean') this.voiceCache.mute = voice.mute
         if (state.deaf === null && typeof voice.deaf === 'boolean') this.voiceCache.deaf = voice.deaf
         return { ...this.voiceCache }
@@ -963,7 +963,7 @@ export class DiscordRpcConnection {
 
     private attach(socket: MinimalRpcSocket): void {
         socket.onmessage = (ev) => this.handleMessage(String((ev as any)?.data ?? ''))
-        socket.onerror = () => { /* el timeout de request ya cubre el fallo */ }
+        socket.onerror = () => { /* the request timeout already covers the failure */ }
         socket.onclose = () => {
             this.ready = false
             for (const [, p] of this.pending) {
@@ -981,8 +981,8 @@ export class DiscordRpcConnection {
                 return
             }
             const timer = setTimeout(() => {
-                // El socket puede ser null si disconnect() corrió antes (p. ej.
-                // una sonda best-effort abandonó la conexión): no debe reventar.
+                // The socket may be null if disconnect() ran beforehand (e.g.
+                // a best-effort probe abandoned the connection): it must not blow up.
                 try { if (this.socket) this.socket.onmessage = null } catch { /* noop */ }
                 reject(new DiscordRpcError('discord-closed', 'Discord no completó el handshake RPC a tiempo: ¿está abierto y actualizado?', { retryable: true }))
             }, this.timeoutMs)
@@ -1001,7 +1001,7 @@ export class DiscordRpcConnection {
                     reject(new DiscordRpcError(classifyRpcError(frame.code, frame.message), `Discord RPC rechazó el handshake: ${frame.message}`, { detail: frame.data }))
                     return
                 }
-                // Otros frames durante el handshake: se ignoran.
+                // Other frames during the handshake: ignored.
             }
         })
     }
@@ -1069,18 +1069,18 @@ export class DiscordRpcConnection {
                 ))
                 return
             }
-            // Error sin nonce (p. ej. en handshake): se propaga como fallo genérico.
+            // Error without a nonce (e.g. during handshake): propagated as a generic failure.
             return
         }
-        // unknown / result sin nonce: se ignora (eventos no suscritos).
+        // unknown / result without nonce: ignored (unsubscribed events).
     }
 }
 
-// ---------------- Modo + needs-auth (lógica compartida) ----------------
+// ---------------- Mode + needs-auth (shared logic) ----------------
 
 export type DiscordMode = 'auto' | 'rpc' | 'hotkey'
 
-/** Normaliza el ajuste `mode`: por defecto `auto` (RPC y cae a hotkey sin auth). */
+/** Normalizes the `mode` setting: defaults to `auto` (RPC and falls back to hotkey without auth). */
 export function resolveDiscordMode(raw: unknown): DiscordMode {
     const v = String(raw ?? 'auto').trim().toLowerCase()
     if (v === 'rpc' || v === 'hotkey' || v === 'auto') return v
@@ -1104,8 +1104,8 @@ export interface NeedsAuthResult {
 }
 
 /**
- * Construye el payload `needs-auth`: URL de autorización (si hay Client ID),
- * qué falta y el aviso de permiso explícito. Nunca es silencioso.
+ * Builds the `needs-auth` payload: authorization URL (if there is a Client ID),
+ * what is missing and the explicit-permission warning. It is never silent.
  */
 export function buildDiscordNeedsAuth(params: NeedsAuthParams): NeedsAuthResult {
     const clientId = String(params.clientId ?? '').trim()
@@ -1138,7 +1138,7 @@ export function buildDiscordNeedsAuth(params: NeedsAuthParams): NeedsAuthResult 
     }
 }
 
-/** Guía paso a paso: 1 clic Autorizar (zero-config) + fallback + avanzado. */
+/** Step-by-step guide: 1 click on Authorize (zero-config) + fallback + advanced. */
 export function getDiscordSetupInstructions(authorizeUrl: string | null): string {
     return [
         'Conectar Discord en background (sin teclas ni foco): UN SOLO CLIC.',

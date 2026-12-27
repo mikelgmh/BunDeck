@@ -1,42 +1,42 @@
 /**
- * press-tracker.ts — Lógica compartida down/up → short/long/double.
+ * press-tracker.ts — Shared down/up → short/long/double logic.
  *
- * Extraído del StreamDeck HW driver (`hw-driver/streamdeck-driver.ts`) para
- * reutilizarlo en el keypad-manager (teclas de numpads/macropads externos):
- * misma semántica sin depender del HW Elgato.
+ * Extracted from the StreamDeck HW driver (`hw-driver/streamdeck-driver.ts`) to
+ * reuse it in the keypad-manager (external numpad/macropad keys):
+ * same semantics without depending on Elgato HW.
  *
- * Reglas (idénticas al driver original):
- * - Al soltar antes del umbral `longMs` → `short`, salvo que la tecla
- *   distinga `double`: entonces el short se retrasa `doubleGapMs` por si
- *   viene la segunda pulsación.
- * - Dos `up` con gap ≤ `doubleGapMs` (y la tecla con trigger `double`) →
- *   `double` (cancela el short pendiente de la primera).
- * - Si la tecla sigue pulsada al cumplirse `longMs` → `long` (el `up`
- *   posterior no dispara nada más).
+ * Rules (identical to the original driver):
+ * - On release before the `longMs` threshold → `short`, unless the key
+ *   distinguishes `double`: then the short is delayed by `doubleGapMs` in case
+ *   the second press comes.
+ * - Two `up`s with gap ≤ `doubleGapMs` (and the key with a `double` trigger) →
+ *   `double` (cancels the first one's pending short).
+ * - If the key is still held when `longMs` is reached → `long` (the later `up`
+ *   fires nothing else).
  *
- * El tracker posee los timers (inyectables para tests); el llamador decide
- * `hasDouble` por tecla y recibe cada disparo por `onFire`.
+ * The tracker owns the timers (injectable for tests); the caller decides
+ * `hasDouble` per key and receives each firing via `onFire`.
  */
 
 export type PressOutcome = 'short' | 'long' | 'double' | 'triple';
 
 export interface PressTrackerOptions {
-  /** Umbral de pulsación larga en ms (por defecto 500). */
+  /** Long-press threshold in ms (default 500). */
   longMs?: number;
-  /** Ventana de doble pulsación en ms (por defecto 350). */
+  /** Double-press window in ms (default 350). */
   doubleGapMs?: number;
-  /** Reloj inyectable (tests). */
+  /** Injectable clock (tests). */
   now?: () => number;
-  /** Planificador inyectable (tests con relojes falsos). */
+  /** Injectable scheduler (tests with fake clocks). */
   schedule?: (fn: () => void, ms: number) => unknown;
-  /** Cancelador del planificador. */
+  /** Scheduler canceller. */
   clearScheduled?: (t: unknown) => void;
   /**
-   * Versión extendida con triple (item 232, pulsación de encoder): si
-   * devuelve true para una tecla, los toques cortos se cuentan (1→short,
-   * 2→double, 3→triple) esperando `doubleGapMs` entre toque y toque. Sin
-   * esta opción (o devolviendo false) el comportamiento es el histórico
-   * short/long/double, intacto para teclas y keypads.
+   * Extended version with triple (item 232, encoder press): if it
+   * returns true for a key, short taps are counted (1→short,
+   * 2→double, 3→triple) waiting `doubleGapMs` between tap and tap. Without
+   * this option (or returning false) the behavior is the historic
+   * short/long/double, untouched for keys and keypads.
    */
   hasTriple?: (key: K) => boolean;
 }
@@ -47,7 +47,7 @@ export class PressTracker<K extends string | number = number> {
   private longFired = new Set<K>();
   private pendingShort = new Map<K, unknown>();
   private lastUpAt = new Map<K, number>();
-  /** Toques cortos acumulados en modo triple (solo si hasTriple). */
+  /** Short taps accumulated in triple mode (only if hasTriple). */
   private tapCount = new Map<K, number>();
 
   longMs: number;
@@ -81,7 +81,7 @@ export class PressTracker<K extends string | number = number> {
     this.clearScheduled = opts?.clearScheduled ?? ((t: unknown) => clearTimeout(t as any));
   }
 
-  /** Tecla pulsada: cancela un short pendiente y arma el long. */
+  /** Key pressed: cancels a pending short and arms the long. */
   down(key: K): void {
     this.downAt.set(key, this.now());
     this.longFired.delete(key);
@@ -93,14 +93,14 @@ export class PressTracker<K extends string | number = number> {
     const ms = this.longMs;
     const timer = this.schedule(() => {
       this.longTimers.delete(key);
-      if (this.downAt.get(key) === undefined) return; // ya se soltó
+      if (this.downAt.get(key) === undefined) return; // already released
       this.longFired.add(key);
       this.onFire(key, 'long');
     }, ms);
     this.longTimers.set(key, timer);
   }
 
-  /** Tecla soltada: resuelve short/double/nada según el estado. */
+  /** Key released: resolves short/double/nothing according to state. */
   up(key: K): void {
     const timer = this.longTimers.get(key);
     if (timer !== undefined) {
@@ -110,16 +110,16 @@ export class PressTracker<K extends string | number = number> {
     this.downAt.delete(key);
     if (this.longFired.has(key)) {
       this.longFired.delete(key);
-      this.tapCount.delete(key); // el long consume los toques cortos acumulados
-      return; // el long ya se disparó al cumplirse el umbral
+      this.tapCount.delete(key); // the long consumes the accumulated short taps
+      return; // the long already fired when the threshold was reached
     }
     const now = this.now();
     const lastUp = this.lastUpAt.get(key) ?? 0;
     this.lastUpAt.set(key, now);
-    // Modo triple (item 232): cuenta toques y difiere la resolución al
-    // estilo del engine web (useKeyEngine): 1 toque → short, 2 → double,
-    // 3 → triple, esperando `doubleGapMs` tras el último toque. Solo
-    // entra si hasTriple(key); sin ello, la lógica histórica de abajo.
+    // Triple mode (item 232): counts taps and defers resolution in
+    // web engine style (useKeyEngine): 1 tap → short, 2 → double,
+    // 3 → triple, waiting `doubleGapMs` after the last tap. Only
+    // enters if hasTriple(key); without it, the historic logic below.
     if (this.hasTriple(key)) {
       const prevPending = this.pendingShort.get(key);
       const chained = prevPending !== undefined || (this.tapCount.get(key) ?? 0) > 0;
@@ -163,12 +163,12 @@ export class PressTracker<K extends string | number = number> {
     this.onFire(key, 'short');
   }
 
-  /** ¿Hay timers pendientes para esta tecla? (solo tests/diagnóstico). */
+  /** Are there pending timers for this key? (tests/diagnostics only). */
   hasPending(key: K): boolean {
     return this.longTimers.has(key) || this.pendingShort.has(key);
   }
 
-  /** Limpia todo el estado (desconexión del dispositivo). */
+  /** Clears all state (device disconnect). */
   reset(): void {
     for (const t of [...this.longTimers.values(), ...this.pendingShort.values()]) {
       try { this.clearScheduled(t); } catch { /* noop */ }

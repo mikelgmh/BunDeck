@@ -1,25 +1,25 @@
 /**
- * virtual-streamdeck.ts — Falso objeto Julusian para el simulador dev
- * (item 234, informe 229 Parte D).
+ * virtual-streamdeck.ts — Fake Julusian object for the dev simulator
+ * (item 234, report 229 Part D).
  *
- * Vive ENTRE la librería `@elgato-stream-deck/node` y el driver: expone
- * la misma superficie que el driver consume de un `StreamDeck` real
- * (`CONTROLS`/`modelInfo`, eventos `down`/`up`/`rotate`/`lcdShortPress`/
- * `lcdLongPress`/`lcdSwipe`, y métodos de pintado como CAPTURA). Así el
- * camino completo driver → PressTracker → flujos → pintado se ejercita
- * sin hardware, y lo pintado queda accesible para la UI dev y los tests.
+ * It lives BETWEEN the `@elgato-stream-deck/node` library and the driver: it exposes
+ * the same surface the driver consumes from a real `StreamDeck`
+ * (`CONTROLS`/`modelInfo`, `down`/`up`/`rotate`/`lcdShortPress`/
+ * `lcdLongPress`/`lcdSwipe` events, and painting methods as CAPTURE). So the
+ * full driver → PressTracker → flows → painting path is exercised
+ * without hardware, and what was painted stays accessible for the dev UI and tests.
  *
- * Geometría: se intenta leer `DEVICE_MODEL_INFO[modelId].controls` de la
- * propia librería instalada (plus y plus-xl salen de las mismas
- * CONTROLS, sin geometría propia); si el import falla (binario
- * compilado sin el paquete, entorno sin binding), se usa un espejo
- * verificado de esas CONTROLS (plus: 8 botones 4×2 @120px, 4 encoders,
- * tira 800×100; plus-xl: 36 botones 9×4 @112px, 6 encoders, tira
- * 1200×100). El espejo NO es una segunda fuente de verdad en tiempo de
- * ejecución más allá del fallback: en dev normal manda la librería.
+ * Geometry: tries to read `DEVICE_MODEL_INFO[modelId].controls` from the
+ * installed library itself (plus and plus-xl come from the same
+ * CONTROLS, with no geometry of their own); if the import fails (compiled
+ * binary without the package, environment without binding), a verified
+ * mirror of those CONTROLS is used (plus: 8 buttons 4×2 @120px, 4 encoders,
+ * strip 800×100; plus-xl: 36 buttons 9×4 @112px, 6 encoders, strip
+ * 1200×100). The mirror is NOT a second source of truth at runtime
+ * beyond the fallback: in normal dev the library wins.
  *
- * Sin timers propios: los únicos tempos son los del PressTracker real
- * del driver (esperas cortas reales en guiones/tests; ver el manager).
+ * No timers of its own: the only timings are the real driver's
+ * PressTracker ones (short real waits in scripts/tests; see the manager).
  */
 
 import { EventEmitter } from 'node:events';
@@ -29,7 +29,7 @@ export type VirtualDeckModelId = 'plus' | 'plus-xl';
 
 export const VIRTUAL_DECK_MODEL_IDS: VirtualDeckModelId[] = ['plus', 'plus-xl'];
 
-/** deviceId de sesión del simulador por modelo (inconfundible, no `virt:`). */
+/** Simulator session deviceId per model (unmistakable, not `virt:`). */
 export function virtualDeckDeviceId(modelId: VirtualDeckModelId): string {
   return `virtual-${modelId}-1`;
 }
@@ -50,9 +50,9 @@ export interface VirtualControl {
   [key: string]: unknown;
 }
 
-/** Evento emitido por el falso (log en vivo de la UI dev y de tests). */
+/** Event emitted by the fake (live log of the dev UI and tests). */
 export interface VirtualDeckEvent {
-  /** Secuencia monótona por instancia (determinista entre ejecuciones). */
+  /** Monotonic sequence per instance (deterministic across runs). */
   seq: number;
   ts: number;
   type:
@@ -61,14 +61,14 @@ export interface VirtualDeckEvent {
   controlType?: string;
   index?: number;
   encoderIndex?: number;
-  /** Solo `rotate`: ticks con signo (positivo = horario). */
+  /** `rotate` only: signed ticks (positive = clockwise). */
   amount?: number;
   position?: { x: number; y: number };
   from?: { x: number; y: number };
   to?: { x: number; y: number };
 }
 
-/** Evento ya RESUELTO por el driver (pressType/trigger), vía tap. */
+/** Event already RESOLVED by the driver (pressType/trigger), via tap. */
 export interface VirtualResolvedEvent {
   seq: number;
   ts: number;
@@ -82,16 +82,16 @@ export interface VirtualResolvedEvent {
 
 export interface CapturedKey {
   index: number;
-  /** Firma corta del contenido capturado (hash del buffer o `color:r,g,b`). */
+  /** Short signature of the captured content (buffer hash or `color:r,g,b`). */
   sig: string;
   format: string;
   width: number | null;
   height: number | null;
   len: number;
   color: [number, number, number] | null;
-  /** Buffer RGB copiado (null en fills por color sólido). */
+  /** Copied RGB buffer (null on solid-color fills). */
   buffer: Buffer | null;
-  /** Nº de escrituras capturadas en esta tecla (fills). */
+  /** No. of writes captured on this key (fills). */
   writes: number;
 }
 
@@ -109,7 +109,7 @@ export interface CapturedSegment {
 
 const MAX_EVENT_LOG = 500;
 
-/** Espejo verificado de `DEVICE_MODEL_INFO` 7.9 (solo fallback sin lib). */
+/** Verified mirror of `DEVICE_MODEL_INFO` 7.9 (fallback only, without lib). */
 function fallbackControls(modelId: VirtualDeckModelId): VirtualControl[] {
   if (modelId === 'plus-xl') {
     const btns: VirtualControl[] = Array.from({ length: 36 }, (_, i) => ({
@@ -139,7 +139,7 @@ function fallbackControls(modelId: VirtualDeckModelId): VirtualControl[] {
   return [...btns, lcd, ...encs];
 }
 
-/** Clona las CONTROLS de la librería (objetos planos JSON) o el espejo. */
+/** Clones the library's CONTROLS (plain JSON objects) or the mirror. */
 async function loadControls(modelId: VirtualDeckModelId): Promise<VirtualControl[]> {
   try {
     const mod: any = await import('@elgato-stream-deck/node');
@@ -148,7 +148,7 @@ async function loadControls(modelId: VirtualDeckModelId): Promise<VirtualControl
     if (Array.isArray(controls) && controls.length > 0) {
       return JSON.parse(JSON.stringify(controls)) as VirtualControl[];
     }
-  } catch { /* binario sin paquete/binding: espejo verificado */ }
+  } catch { /* binary without package/binding: verified mirror */ }
   return fallbackControls(modelId);
 }
 
@@ -165,11 +165,11 @@ function sigOf(buf: Buffer): string {
 export class VirtualStreamDeck extends EventEmitter {
   readonly modelId: VirtualDeckModelId;
   readonly deviceId: string;
-  /** Superficie Julusian: controles del modelo (mismos que la lib). */
+  /** Julusian surface: model controls (same as the lib). */
   CONTROLS: VirtualControl[];
-  /** Superficie Julusian: identidad del modelo (`modelInfo.id`). */
+  /** Julusian surface: model identity (`modelInfo.id`). */
   modelInfo: { id: string; name: string; controls: VirtualControl[] };
-  /** Compat con el campo deprecado que el driver también lee. */
+  /** Compat with the deprecated field the driver also reads. */
   MODEL: string;
 
   private closed = false;
@@ -193,7 +193,7 @@ export class VirtualStreamDeck extends EventEmitter {
       controls,
     };
     this.MODEL = modelId;
-    // Teclas/segmentos arrancan sin pintar (pantalla en blanco).
+    // Keys/segments start unpainted (blank screen).
     for (const c of controls) {
       if (c.type === 'button') {
         this.keys.set(c.index, {
@@ -217,8 +217,8 @@ export class VirtualStreamDeck extends EventEmitter {
   }
 
   /**
-   * Crea un virtual del modelo dado: CONTROLS desde la librería Julusian
-   * instalada si es importable; espejo verificado en caso contrario.
+   * Creates a virtual deck for the given model: CONTROLS from the installed
+   * Julusian library if importable; verified mirror otherwise.
    */
   static async create(modelId: VirtualDeckModelId = 'plus'): Promise<VirtualStreamDeck> {
     const id = modelId === 'plus-xl' ? 'plus-xl' : 'plus';
@@ -226,7 +226,7 @@ export class VirtualStreamDeck extends EventEmitter {
     return new VirtualStreamDeck(id, controls);
   }
 
-  // ---- Geometría (para API/UI/tests) -------------------------------------
+  // ---- Geometry (for API/UI/tests) -------------------------------------
 
   get buttons(): VirtualControl[] {
     return this.CONTROLS.filter((c) => c.type === 'button');
@@ -287,7 +287,7 @@ export class VirtualStreamDeck extends EventEmitter {
     return c;
   }
 
-  // ---- Registro de eventos ------------------------------------------------
+  // ---- Event log ------------------------------------------------
 
   private record(e: Omit<VirtualDeckEvent, 'seq' | 'ts'>): VirtualDeckEvent {
     const full: VirtualDeckEvent = { ...e, seq: ++this.seq, ts: Date.now() };
@@ -299,13 +299,13 @@ export class VirtualStreamDeck extends EventEmitter {
     return full;
   }
 
-  /** Escucha TODOS los eventos emitidos y resueltos (log en vivo dev). */
+  /** Listens to ALL emitted and resolved events (dev live log). */
   onAny(cb: (e: VirtualDeckEvent | VirtualResolvedEvent) => void): () => void {
     this.anyListeners.add(cb);
     return () => { this.anyListeners.delete(cb); };
   }
 
-  /** Lo llama el manager vía el tap del driver con el gesto ya resuelto. */
+  /** Called by the manager via the driver's tap with the gesture already resolved. */
   recordResolved(e: Omit<VirtualResolvedEvent, 'seq' | 'ts'>): VirtualResolvedEvent {
     const full: VirtualResolvedEvent = { ...e, seq: ++this.seq, ts: Date.now() };
     this.resolvedLog.push(full);
@@ -324,7 +324,7 @@ export class VirtualStreamDeck extends EventEmitter {
     return [...this.resolvedLog];
   }
 
-  /** Limpia capturas y logs (guiones deterministas: misma secuencia ×2). */
+  /** Clears captures and logs (deterministic scripts: same sequence ×2). */
   resetCaptures(): void {
     for (const k of this.keys.values()) {
       k.sig = ''; k.format = ''; k.len = 0; k.color = null; k.buffer = null; k.writes = 0;
@@ -342,7 +342,7 @@ export class VirtualStreamDeck extends EventEmitter {
     if (this.closed) throw new Error(`virtual deck ${this.deviceId} is closed`);
   }
 
-  // ---- Emisión de eventos (superficie Julusian) ----------------------------
+  // ---- Event emission (Julusian surface) ----------------------------
 
   buttonDown(index: number): void {
     this.assertOpen();
@@ -372,7 +372,7 @@ export class VirtualStreamDeck extends EventEmitter {
     this.emit('up', control);
   }
 
-  /** Rotación: `amount` con signo (positivo = horario, como la lib). */
+  /** Rotation: signed `amount` (positive = clockwise, like the lib). */
   rotate(index: number, amount: number): void {
     this.assertOpen();
     const control = this.encoderControl(index);
@@ -407,7 +407,7 @@ export class VirtualStreamDeck extends EventEmitter {
     this.emit('lcdSwipe', control, f, t);
   }
 
-  // ---- Captura de pintado (superficie Julusian de escritura) ---------------
+  // ---- Painting capture (Julusian write surface) ---------------
 
   async fillKeyBuffer(index: number, buffer: unknown, opts?: { format?: string }): Promise<void> {
     this.assertOpen();
@@ -438,11 +438,11 @@ export class VirtualStreamDeck extends EventEmitter {
     const buf = toBuffer(buffer);
     const prevWrites = this.fullWindow?.writes ?? 0;
     this.fullWindow = { lcdIndex, buffer: buf, sig: sigOf(buf), writes: prevWrites + 1 };
-    // La ventana completa define también el contenido por segmento en la
-    // UI: se refleja en cada segmento capturable si el formato es RGB de
-    // la ventana entera (filas entrelazadas: la UI decodifica la ventana;
-    // el buffer por segmento queda como la ventana para no inventar
-    // píxeles). Los fills por región (fillLcdRegion) sí son por segmento.
+    // The full window also defines the per-segment content in the
+    // UI: it is reflected in each capturable segment if the format is RGB of
+    // the whole window (interleaved rows: the UI decodes the window;
+    // the per-segment buffer stays as the window so as not to invent
+    // pixels). Region fills (fillLcdRegion) are per-segment.
     void opts;
   }
 
@@ -506,7 +506,7 @@ export class VirtualStreamDeck extends EventEmitter {
     return this.closed;
   }
 
-  // ---- Snapshot para API/UI/tests -------------------------------------------
+  // ---- Snapshot for API/UI/tests -------------------------------------------
 
   getCapturedKey(index: number): CapturedKey | null {
     const k = this.keys.get(index);

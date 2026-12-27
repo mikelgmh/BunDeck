@@ -1,18 +1,18 @@
 /**
- * Rutas `/api/v1/encoders*` — CRUD de diales por página (item 231).
- * Mismo patrón que buttons.ts (jsonResponse, 400/404/409, broadcasts):
- * - GET    /api/v1/encoders?pageId=<id>        lista de la página
+ * Routes `/api/v1/encoders*` — per-page dial CRUD (item 231).
+ * Same pattern as buttons.ts (jsonResponse, 400/404/409, broadcasts):
+ * - GET    /api/v1/encoders?pageId=<id>        list for the page
  * - POST   /api/v1/encoders {page_id, encoder_index, data, id?}
- *          upsert por (page_id, encoder_index): 201 si crea, 200 si actualiza
+ *          upsert by (page_id, encoder_index): 201 if it creates, 200 if it updates
  * - GET    /api/v1/encoders/:id
  * - PUT    /api/v1/encoders/:id {data?, encoder_index?}
  * - DELETE /api/v1/encoders/:id
- * El `data` es la forma EncoderData de db.ts (validación mínima: objeto
- * JSON). La ejecución de gestos de dial (item 232, Fase 2) va por
- * POST /api/v1/encoders/press, el camino interno que usa el driver HW;
- * el pintado de la tira es Fase 3 (item 233), cuyos gestos
- * touch/longTouch/swipe también entran por este press (con position
- * y from/to de swipe en el contexto).
+ * `data` is the EncoderData shape from db.ts (minimal validation: JSON
+ * object). Dial gesture execution (item 232, Phase 2) goes through
+ * POST /api/v1/encoders/press, the internal path used by the HW driver;
+ * strip painting is Phase 3 (item 233), whose
+ * touch/longTouch/swipe gestures also enter through this press (with position
+ * and swipe from/to in the context).
  */
 import { jsonResponse, isUniqueConstraintError } from './http-helpers';
 import { broadcastNavSideEffects } from './flows';
@@ -25,7 +25,7 @@ function sendEncoderError(error: unknown, fallback409?: string): Response {
   if (error instanceof Error) {
     if (/conflicto/i.test(error.message)) return jsonResponse({ error: error.message }, 409);
     if (/no encontrad[ao]/i.test(error.message)) return jsonResponse({ error: error.message }, 404);
-    // Payload inválido (encoder_index, data no objeto, page_id ausente…): 400, no 500.
+    // Invalid payload (encoder_index, non-object data, missing page_id…): 400, not 500.
     if (/inv[aá]lid|requerido|objeto/i.test(error.message)) {
       return jsonResponse({ error: error.message }, 400);
     }
@@ -35,7 +35,7 @@ function sendEncoderError(error: unknown, fallback409?: string): Response {
 
 const ENCODER_TRIGGERS = ['cw', 'ccw', 'push', 'touch', 'longTouch', 'swipe'] as const;
 
-/** Posición {x,y} finita desde el body/contexto (null si no vale). */
+/** Finite {x,y} position from the body/context (null if invalid). */
 function validPosition(v: any): { x: number; y: number } | null {
   if (!v || typeof v !== 'object') return null;
   const x = Number(v.x);
@@ -45,12 +45,12 @@ function validPosition(v: any): { x: number; y: number } | null {
 const ENCODER_PUSH_TYPES = ['short', 'long', 'double', 'triple'] as const;
 
 export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, services }) => {
-  // ---- Ejecución de un gesto de dial (item 232): camino canónico del
-  // driver HW (POST interno) y del "Probar" de la UI. Resuelve el
-  // encoder persistido y ejecuta UNA vez su flujo para el trigger:
-  // cw/ccw por rotación discreta (ticks con signo en el contexto) o
-  // push por pressType. Antes del bloque /:id para que `press` no se
-  // confunda con un id de encoder. ----
+  // ---- Execution of a dial gesture (item 232): canonical path of the
+  // HW driver (internal POST) and of the UI "Probar". Resolves the
+  // persisted encoder and runs its flow ONCE for the trigger:
+  // cw/ccw on discrete rotation (signed ticks in the context) or
+  // push by pressType. Before the /:id block so `press` is not
+  // mistaken for an encoder id. ----
   if (path === '/api/v1/encoders/press' && method === 'POST') {
     const body: any = await _req.json().catch(() => ({}));
     const triggerRaw = body.trigger ?? body.context?.trigger;
@@ -80,10 +80,10 @@ export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, 
     }
     let profileId: string | undefined = body.context?.profileId;
     if (!profileId) {
-      try { profileId = db.getPage(encoder.page_id)?.profile_id ?? undefined; } catch { /* sin perfil */ }
+      try { profileId = db.getPage(encoder.page_id)?.profile_id ?? undefined; } catch { /* no profile */ }
     }
     const ticksRaw = Number(body.context?.ticks);
-    // Tira táctil (item 233): position/from/to saneados (x/y finitos).
+    // Touch strip (item 233): sanitized position/from/to (finite x/y).
     const stripPosition = validPosition(body.context?.position ?? body.position);
     const stripFrom = validPosition(body.context?.from ?? body.from);
     const stripTo = validPosition(body.context?.to ?? body.to);
@@ -135,8 +135,8 @@ export const handleEncoders: ApiHandler = async (_req, { url, method, path, db, 
       if (!db.getPage(body.page_id)) {
         return jsonResponse({ error: 'Page not found' }, 404);
       }
-      // Upsert: 201 si nace la fila, 200 si sobrescribe (201/200 como el
-      // resto de la API: POST crea, PUT/actualización devuelve 200).
+      // Upsert: 201 if the row is born, 200 if it overwrites (201/200 like the
+      // rest of the API: POST creates, PUT/update returns 200).
       const byIndex = db.getEncoderByIndex(body.page_id, body.encoder_index);
       const byId = typeof body?.id === 'string' ? db.getEncoder(body.id) : null;
       const created = !byIndex && !byId;

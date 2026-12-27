@@ -1,6 +1,6 @@
 /**
- * Utilidades compartidas de los plugins de sistema.
- * Sin dependencias nuevas: solo Bun.spawn + fetch global.
+ * Shared utilities for the system plugins.
+ * No new dependencies: only Bun.spawn + the global fetch.
  */
 
 export interface RunResult {
@@ -10,16 +10,16 @@ export interface RunResult {
 }
 
 export interface RunOptions {
-    /** Tiempo límite en ms (por defecto 15000). */
+    /** Timeout in ms (default 15000). */
     timeoutMs?: number
-    /** Entrada estándar para el proceso. */
+    /** Standard input for the process. */
     stdin?: string
-    /** Directorio de trabajo (por defecto el del proceso). */
+    /** Working directory (defaults to the process's). */
     cwd?: string
     /**
-     * Variables de entorno extra (se fusionan sobre `process.env`).
-     * Útil para forzar salida en inglés (`{ LC_ALL: 'C' }`) en
-     * herramientas localizadas como `pactl`.
+     * Extra environment variables (merged over `process.env`).
+     * Useful to force English output (`{ LC_ALL: 'C' }`) in
+     * localized tools such as `pactl`.
      */
     env?: Record<string, string>
 }
@@ -27,8 +27,8 @@ export interface RunOptions {
 const DEFAULT_TIMEOUT_MS = 15000
 
 /**
- * Ejecuta un comando del sistema y devuelve stdout/stderr/exitCode.
- * Lanza si el binario no existe (para degradación elegante en el llamador).
+ * Runs a system command and returns stdout/stderr/exitCode.
+ * Throws if the binary does not exist (for graceful degradation in the caller).
  */
 export async function runCommand(cmd: string[], opts: RunOptions = {}): Promise<RunResult> {
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -51,13 +51,13 @@ export async function runCommand(cmd: string[], opts: RunOptions = {}): Promise<
                 if (typeof writer.close === 'function') writer.close()
             }
         } catch {
-            // mejor esfuerzo: la mayoría de comandos no necesitan stdin
+            // best-effort: most commands do not need stdin
         }
     }
     let timedOut = false
     const timer = setTimeout(() => {
         timedOut = true
-        try { proc.kill() } catch { /* ya terminó */ }
+        try { proc.kill() } catch { /* already finished */ }
     }, timeoutMs)
     let stdout = ''
     let stderr = ''
@@ -74,7 +74,7 @@ export async function runCommand(cmd: string[], opts: RunOptions = {}): Promise<
     return { stdout, stderr, exitCode: proc.exitCode ?? 0 }
 }
 
-/** ¿El error indica que el binario no existe? */
+/** Does the error indicate that the binary does not exist? */
 export function isCommandNotFound(error: unknown): boolean {
     const msg = error instanceof Error ? `${error.message} ${String((error as any).code ?? '')}` : String(error)
     return /ENOENT|not found|no such file|no se encontr|nicht gefunden|command not found|fue reconocido/i.test(msg)
@@ -87,7 +87,7 @@ function commandNotFoundError(cmd: string, cause: unknown): Error {
     return err
 }
 
-/** Abre una URL con la aplicación predeterminada del sistema. */
+/** Opens a URL with the system's default application. */
 export async function openUrl(url: string, run: typeof runCommand = runCommand): Promise<void> {
     if (!/^https?:\/\//i.test(url)) {
         throw new Error(`URL no válida para abrir: "${url}" (debe empezar por http:// o https://)`)
@@ -102,7 +102,7 @@ export async function openUrl(url: string, run: typeof runCommand = runCommand):
     }
 }
 
-/** Lanza un error amigable cuando falta una herramienta del sistema. */
+/** Throws a friendly error when a system tool is missing. */
 export function missingToolError(tool: string, installHint: string): Error {
     return new Error(
         `No se encontró "${tool}" en este equipo. ${installHint} ` +

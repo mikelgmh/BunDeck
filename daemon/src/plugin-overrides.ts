@@ -1,15 +1,15 @@
 /**
- * Overrides de built-ins por plugins externos (fase barata).
+ * Built-in overrides via external plugins (cheap phase).
  *
- * Permite que `<data>/plugins/<builtin-id>/` con versión mayor reemplace al
- * nativo sin release de la app, con opt-in explícito:
+ * Allows `<data>/plugins/<builtin-id>/` with a higher version to replace the
+ * native one without an app release, with explicit opt-in:
  * setting `plugins.allowBuiltinOverride=1`.
  *
- * - Instalación por la vía normal (zip/git/dir) con el mismo id que un
- *   built-in: se guarda como override (`source_type != 'builtin'`).
- * - `loadPlugin` prefiere el externo cuando hay override válido.
- * - `uninstall` del override restaura el nativo (no borra el built-in).
- * - El seed de built-ins preserva overrides (no los pisa al arrancar).
+ * - Installation through the normal path (zip/git/dir) with the same id as a
+ *   built-in: saved as an override (`source_type != 'builtin'`).
+ * - `loadPlugin` prefers the external one when there is a valid override.
+ * - Uninstalling the override restores the native one (does not delete the built-in).
+ * - The built-in seed preserves overrides (does not overwrite them at startup).
  */
 
 import { compareSemver } from './plugin-system/validator';
@@ -32,13 +32,13 @@ export interface OverrideCheck {
 }
 
 /**
- * ¿Debe preferirse el externo sobre el nativo?
- * - overrideEnabled: setting opt-in (pero un record ya instalado como
- *   override (`source_type != 'builtin'`) siempre se respeta para no
- *   romper lo instalado).
- * - diskManifest: manifest leído de `<data>/plugins/<id>/manifest.json`.
- * - builtinManifest: manifest nativo (DB o nativo en código).
- * - record: fila DB (source_type/origin).
+ * Should the external one be preferred over the native one?
+ * - overrideEnabled: opt-in setting (but a record already installed as an
+ *   override (`source_type != 'builtin'`) is always respected so as not to
+ *   break what is installed).
+ * - diskManifest: manifest read from `<data>/plugins/<id>/manifest.json`.
+ * - builtinManifest: native manifest (DB or native in code).
+ * - record: DB row (source_type/origin).
  */
 export function shouldPreferExternalOverride(opts: {
   builtinManifest: any | null;
@@ -58,8 +58,8 @@ export function shouldPreferExternalOverride(opts: {
   if (diskManifest.id && opts.builtinManifest?.id && diskManifest.id !== opts.builtinManifest.id) {
     return { overridden: false, reason: 'id-no-coincide', diskVersion, builtinVersion };
   }
-  // Override ya instalado: respetarlo aunque el setting se apague (si no,
-  // un reinicio con el setting off tumbaría lo instalado sin aviso).
+  // Override already installed: respect it even if the setting is turned off (otherwise,
+  // a restart with the setting off would bring down what is installed without warning).
   if (installedAsOverride) {
     return { overridden: true, reason: 'override-instalado', diskVersion, builtinVersion };
   }

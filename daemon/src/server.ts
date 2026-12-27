@@ -22,11 +22,11 @@ import { stopServers, requestShutdown, abortStartup, installSignalHandlers } fro
 import fs from 'fs';
 
 /**
- * ¿Debe el daemon abrir el navegador solo al arrancar?
- * No cuando lo gestiona el launcher (BUNDECK_MANAGED=1, el panel lo abre el
- * usuario desde "Panel web") ni durante un apply (BUNDECK_NO_AUTO_OPEN=1,
- * que pone el launcher al spawnear: una pestaña por update era el síntoma
- * de "el front se queda levantado"/se duplica).
+ * Should the daemon open the browser on its own at startup?
+ * No when the launcher manages it (BUNDECK_MANAGED=1, the panel is opened by the
+ * user from "Panel web") nor during an apply (BUNDECK_NO_AUTO_OPEN=1,
+ * set by the launcher when spawning: one tab per update was the symptom
+ * of "the front end stays up"/getting duplicated).
  */
 export function shouldAutoOpenBrowser(env: NodeJS.ProcessEnv = process.env): boolean {
   if (DEV_MODE) return false;
@@ -36,17 +36,17 @@ export function shouldAutoOpenBrowser(env: NodeJS.ProcessEnv = process.env): boo
 }
 
 /**
- * Backoff del retry de StreamDeck en autostart (testeable sin timers).
+ * StreamDeck autostart retry backoff (testable without timers).
  *
- * El USB/HID puede no estar listo cuando el launcher arranca el daemon
- * (Elgato abierto en exclusiva, hub sin enumerar): un solo intento dejaba
- * el deck desconectado para siempre. Secuencia: intento inmediato tras el
- * boot-delay, luego 5s, 15s, 30s y cada 60s indefinido hasta conectar.
- * `BUNDECK_HW_RETRY_DELAY_MS` (>=1000) fija un intervalo único (tests/lab).
+ * USB/HID may not be ready when the launcher starts the daemon
+ * (Elgato open exclusively, hub not yet enumerated): a single attempt left
+ * the deck disconnected forever. Sequence: immediate attempt after the
+ * boot-delay, then 5s, 15s, 30s and every 60s indefinitely until connected.
+ * `BUNDECK_HW_RETRY_DELAY_MS` (>=1000) fixes a single interval (tests/lab).
  *
- * OJO KVM: una vez conectado el loop NO para (ver `hwWatchMs`): cada
- * `attemptStreamDeckConnect` con HW conectado verifica presencia USB y
- * reabre el handle si el KVM lo movió, en vez de dar el deck por bueno.
+ * NOTE KVM: once connected the loop does NOT stop (see `hwWatchMs`): each
+ * `attemptStreamDeckConnect` with HW connected checks USB presence and
+ * reopens the handle if the KVM moved it, instead of trusting the deck.
  */
 export function hwRetryDelayMsForAttempt(
   attempt: number,
@@ -62,9 +62,9 @@ export function hwRetryDelayMsForAttempt(
 }
 
 /**
- * Intervalo del watchdog con HW conectado (testeable sin timers).
- * Cada X ms se comprueba que el path USB siga listado; si el KVM movió el
- * deck se reabre y repinta solo. `BUNDECK_HW_WATCH_MS` (>=2000) lo ajusta.
+ * Connected-HW watchdog interval (testable without timers).
+ * Every X ms it checks that the USB path is still listed; if the KVM moved the
+ * deck it reopens it and repaints on its own. `BUNDECK_HW_WATCH_MS` (>=2000) adjusts it.
  */
 export function hwWatchMs(env: NodeJS.ProcessEnv = process.env): number {
   const override = Number(env.BUNDECK_HW_WATCH_MS);
@@ -73,8 +73,8 @@ export function hwWatchMs(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 /**
- * Delay inicial solo para autostart/minimizado (`BUNDECK_BOOT_DELAY_SECS`,
- * tope 120s). En arranque manual vale 0: el intento 1 es inmediato.
+ * Initial delay only for autostart/minimized (`BUNDECK_BOOT_DELAY_SECS`,
+ * cap 120s). On manual start it is 0: attempt 1 is immediate.
  */
 export function hwBootDelayMs(env: NodeJS.ProcessEnv = process.env): number {
   const secs = Number(env.BUNDECK_BOOT_DELAY_SECS ?? 0);
@@ -103,14 +103,14 @@ class BunDeckDaemon {
 
   private async initializeServices() {
     try {
-      // Inicializar base de datos
+      // Initialize database
       await initDatabase();
       console.log('✓ Database initialized');
 
-      // Bind efectivo: el env explícito manda, si no el setting persistente
-      // `network.lan_enabled` (Ajustes → Acceso remoto). Por defecto loopback
-      // para no disparar el firewall de Windows sin necesidad.
-      // Se calcula aquí (tras initDatabase) y se usa para WS + API + frontend.
+      // Effective bind: an explicit env wins; otherwise the persistent setting
+      // `network.lan_enabled` (Ajustes → Acceso remoto). Loopback by default
+      // so as not to trigger the Windows firewall unnecessarily.
+      // Computed here (after initDatabase) and used for WS + API + frontend.
       let bindHost = BIND_HOST;
       try {
         const dbForBind = new DatabaseService();
@@ -121,31 +121,31 @@ class BunDeckDaemon {
         console.log(`[config] effective BIND_HOST=${bindHost}`);
       }
 
-      // Crear perfil inicial si no existe ninguno
+      // Create the initial profile if none exists
       await this.initializeDefaultProfile();
 
-      // Inicializar sistemas
+      // Initialize systems
       this.pluginLoader = new PluginLoader();
       this.actionRunner = new ActionRunner(this.pluginLoader);
 
-      // Cargar plugins
+      // Load plugins
       await this.pluginLoader.loadAllPlugins();
 
-      // StreamDeck en background: conectar el HW (HID + repintado inicial)
-      // puede tardar segundos y no debe retrasar que la API/WS escuchen.
+      // StreamDeck in the background: connect the HW (HID + initial repaint)
+      // may take seconds and must not delay the API/WS from listening.
       void this.initializeStreamDeck();
 
-      // Configurar WebSocket (con el bind efectivo: loopback salvo LAN opt-in)
+      // Configure WebSocket (with the effective bind: loopback unless LAN opt-in)
       this.wsManager = new WebSocketManager(WS_PORT, (this as any).bindHost ?? BIND_HOST);
-      // Exponer el manager para broadcast best-effort (p.ej. db.addLog → 'log.created').
+      // Expose the manager for best-effort broadcast (e.g. db.addLog → 'log.created').
       (globalThis as any).__bundeckWs = this.wsManager;
-      // Propagar eventos de plugins externos (api.emitEvent) por WS
+      // Propagate external plugin events (api.emitEvent) over WS
       this.pluginLoader.setWebSocketManager(this.wsManager);
 
-      // Chequeo periódico de updates de plugins externos (opt-in por settings:
-      // plugins.updateCheckEnabled=1 por defecto, plugins.autoUpdate=0).
-      // Solo avisa por WS (`plugin.update-available` / `plugin.updates-checked`);
-      // el auto-update solo corre si plugins.autoUpdate=1.
+      // Periodic check for external plugin updates (opt-in via settings:
+      // plugins.updateCheckEnabled=1 by default, plugins.autoUpdate=0).
+      // Only notifies over WS (`plugin.update-available` / `plugin.updates-checked`);
+      // auto-update only runs if plugins.autoUpdate=1.
       try {
         const { startPluginUpdateChecker, isUpdateCheckEnabled, updateCheckIntervalMs } = await import('./plugin-updates');
         const dbForUpdates = new DatabaseService();
@@ -163,11 +163,11 @@ class BunDeckDaemon {
         console.warn('⚠️ Plugin update checker failed to start (sigue sin auto-check):', e);
       }
 
-      // Módulo remoto E2E (relay client + pairing + allowlist). Por defecto
-      // usa el relay público; el centinela `remote.relay.url` =
-      // 'off'/'none'/'disabled' lo deja en 'disabled' (el pairing
-      // local/QR y la policy siguen por REST). `null`/ausente (getSetting
-      // coacciona '' a null) = relay público por defecto.
+      // Remote module E2E (relay client + pairing + allowlist). By default it
+      // uses the public relay; the sentinel `remote.relay.url` =
+      // 'off'/'none'/'disabled' leaves it in 'disabled' (pairing
+      // local/QR and the policy continue over REST). `null`/absent (getSetting
+      // coerces '' to null) = public relay by default.
       try {
         const { initRemote } = await import('./remote/index');
         const dbForRemote = new DatabaseService();
@@ -176,9 +176,9 @@ class BunDeckDaemon {
           wsManager: this.wsManager,
           actionRunner: this.actionRunner,
         });
-        // El túnel sirve la MISMA respuesta que el Bun.serve local
-        // (http/handler.ts): se inyecta aquí porque necesita los servicios
-        // ya inicializados (ws/plugin/actionRunner/windowWatcher).
+        // The tunnel serves the SAME response as the local Bun.serve
+        // (http/handler.ts): it is injected here because it needs the services
+        // already initialized (ws/plugin/actionRunner/windowWatcher).
         try {
           (globalThis as any).__bundeckRemote?.tunnel?.setHttpHandler?.(
             createDaemonFetch({
@@ -189,18 +189,18 @@ class BunDeckDaemon {
               onShutdown: () => this.requestShutdown(),
             }),
           );
-        } catch { /* best-effort: el túnel responde 503 sin handler */ }
+        } catch { /* best-effort: the tunnel replies 503 without a handler */ }
         console.log('✓ Remote E2E module initialized');
       } catch (e) {
         console.error('⚠️ Remote E2E module failed to init (sigue sin relay):', e);
       }
 
-      // Inicializar auto-profile switching si hay configuración guardada
+      // Initialize auto-profile switching if there is saved configuration
       await this.initializeAutoProfileSwitching();
 
-      // Servicio daemon de variables + bus de eventos persistente:
-      // el store usa la BD real, el FlowEngine ejecuta flujos del
-      // ActionRunner ante eventos, y el WS puentea el bus a topics.
+      // Daemon variables service + persistent event bus:
+      // the store uses the real DB, the FlowEngine executes flows from the
+      // ActionRunner on events, and WS bridges the bus to topics.
       try {
         const { VariableStore, setVariableStore } = await import('./variables/store');
         const { getFlowEngine } = await import('./automation/flows');
@@ -216,10 +216,10 @@ class BunDeckDaemon {
         console.error('⚠️ Variables service failed to init (sigue sin variables):', e);
       }
 
-      // Motor de flujos persistente (nodos If/Else/Switch/Repeat, scripts
-      // reutilizables, automatizaciones por evento/timer/variable y triggers
-      // short/long/double/touch): arranca timers, marca runs interrumpidos
-      // y sincroniza reglas load/timer/var de las teclas.
+      // Persistent flow engine (If/Else/Switch/Repeat nodes, scripts
+      // reusable, automations by event/timer/variable and triggers
+      // short/long/double/touch): starts timers, marks interrupted runs as such
+      // and syncs the keys' load/timer/var rules.
       (globalThis as any).__bundeckRunner = this.actionRunner;
       try {
         await this.actionRunner!.initFlows();
@@ -228,9 +228,9 @@ class BunDeckDaemon {
         console.error('⚠️ Flow engine failed to init (sigue sin flujos):', e);
       }
 
-      // Keypads externos ("Stream Deck sin pantallas"): helper bundeck-input
-      // por stdio. Sin binario queda degradado con estado claro (la API
-      // /input/status lo informa); nunca tumba el arranque.
+      // External keypads ("Stream Deck without screens"): bundeck-input helper
+      // over stdio. Without a binary it degrades with a clear state (the API
+      // /input/status reports it); it never brings down startup.
       try {
         const { keypadManager } = await import('./input/keypad-manager');
         keypadManager.attachWs(this.wsManager!);
@@ -428,9 +428,9 @@ class BunDeckDaemon {
 
       console.log('✓ Services initialized');
 
-      // DEV: vigilar web/src y reconstruir web-dist al guardar (el túnel y el
-      // frontend embebido sirven web/dist; sin esto la UI remota quedaba
-      // obsoleta hasta el siguiente .html + rebuild perezoso en caliente).
+      // DEV: watch web/src and rebuild web-dist on save (the tunnel and the
+      // embedded frontend serve web/dist; without this the remote UI stayed
+      // stale until the next .html + hot lazy rebuild).
       try {
         const { startWebDistWatcher } = await import('./http/handler');
         startWebDistWatcher();
@@ -454,8 +454,8 @@ class BunDeckDaemon {
           windowWatcher.on('profile-switch', (profileId: string, window: any) => {
             // Update current profile in database and window watcher
             const db = new DatabaseService();
-            // Cambio global (auto-perfil): reasigna por dispositivo en vez de
-            // solo difundir. Sin WS se degrada al camino antiguo.
+            // Global change (auto-profile): reassigns per device instead of
+            // just broadcasting. Without WS it degrades to the old path.
             if (this.wsManager && typeof (this.wsManager as any).navigateProfileTo === 'function') {
               (this.wsManager as any).navigateProfileTo({
                 profileId, originDeviceId: null, targets: { kind: 'all' as const },
@@ -480,7 +480,7 @@ class BunDeckDaemon {
   private streamDeckRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private streamDeckRetryStopped = false;
 
-  /** Detiene el loop de reintento (tests / shutdown). */
+  /** Stops the retry loop (tests / shutdown). */
   public stopStreamDeckRetry(): void {
     this.streamDeckRetryStopped = true;
     if (this.streamDeckRetryTimer) {
@@ -503,19 +503,19 @@ class BunDeckDaemon {
 
   private async attemptStreamDeckConnect(attempt: number): Promise<void> {
     if (this.streamDeckRetryStopped) return;
-    // Watchdog persistente (KVM): aunque `isConnected()` sea true, el path
-    // USB puede haber desaparecido (KVM al otro PC) o cambiado al volver.
-    // `checkHwPresenceAndReconnect` cierra el handle muerto, reabre y
-    // repinta vía connect() → applyProfileAssignment; emite online/offline
-    // para que la UI se refresque sin re-asignar a mano.
+    // Persistent watchdog (KVM): even if `isConnected()` is true, the USB path
+    // may have disappeared (KVM switched to the other PC) or changed on return.
+    // `checkHwPresenceAndReconnect` closes the dead handle, reopens it and
+    // repaints via connect() → applyProfileAssignment; emits online/offline
+    // so the UI refreshes without manual reassignment.
     if (streamDeckDriver.isConnected()) {
       try {
         const stillOk = await streamDeckDriver.checkHwPresenceAndReconnect();
         // Multi-deck (item 234): reponer conexiones secundarias cuyo path
-        // reaparezca (best-effort; con un solo deck es no-op si ya está).
+        // reappears (best-effort; with a single deck it is a no-op if already there).
         try { await syncAdditionalPhysicalDecks(); } catch { /* noop */ }
-        // Siguiente vuelta del watchdog (el contador de intentos solo cuenta
-        // para el backoff sin HW: con HW se mantiene para no deformarlo).
+        // Next watchdog round (the attempt counter only counts
+        // for the no-HW backoff: with HW it is kept so as not to distort it).
         this.scheduleStreamDeckAttempt(stillOk ? attempt : attempt + 1);
         return;
       } catch (error) {
@@ -526,8 +526,8 @@ class BunDeckDaemon {
     }
     console.log(`🔌 StreamDeck: intento de conexión ${attempt}...`);
     try {
-      // tryReconnectIfNeeded = load real del binding + list ligero dentro
-      // de connect() (devuelve false sin abrir si no hay dispositivos).
+      // tryReconnectIfNeeded = real load of the binding + light listing inside
+      // connect() (returns false without opening if there are no devices).
       const ok = await streamDeckDriver.tryReconnectIfNeeded();
       if (ok || streamDeckDriver.isConnected()) {
         console.log(`✓ StreamDeck conectado en el intento ${attempt}`);
@@ -537,15 +537,15 @@ class BunDeckDaemon {
             { deviceId: streamDeckDriver.getDeviceId(), online: true, late: attempt > 1, attempt },
             'devices',
           );
-        } catch { /* best-effort: la UI refresca por polling de status */ }
-        // Segundo deck físico enumerado: su propia conexión (item 234).
+        } catch { /* best-effort: the UI refreshes by polling status */ }
+        // Second physical deck enumerated: its own connection (item 234).
         try { void syncAdditionalPhysicalDecks(); } catch { /* noop */ }
-        // Seguir vigilando (KVM): el watchdog pasa a intervalo corto.
+        // Keep watching (KVM): the watchdog switches to a short interval.
         this.scheduleStreamDeckAttempt(attempt);
         return;
       }
-      // Fallo: pista de conflicto (cacheada 30s, no spawnea de más) o USB
-      // aún no listo. Solo se loguea; el siguiente intento ya está en cola.
+      // Failure: conflict hint (cached 30s, does not spawn more) or USB
+      // not yet ready. It is only logged; the next attempt is already queued.
       try {
         const { getConflictProcessesCached } = await import('./hw-driver/streamdeck-conflict');
         const conflicts = await getConflictProcessesCached();
@@ -567,28 +567,28 @@ class BunDeckDaemon {
 
   private async initializeStreamDeck() {
     try {
-      // Delay inicial solo en autostart/minimizado: da tiempo al SO a
-      // enumerar el USB antes del primer intento (en manual es 0).
+      // Initial delay only on autostart/minimized: gives the OS time to
+      // enumerate the USB before the first attempt (0 on manual start).
       const bootDelay = hwBootDelayMs();
       if (bootDelay > 0) {
         console.log(`⏳ StreamDeck: esperando ${Math.round(bootDelay / 1000)}s (BUNDECK_BOOT_DELAY_SECS) antes del primer intento`);
         await sleep(bootDelay);
       }
-      // Loop con backoff 0/5s/15s/30s y luego cada 60s indefinido hasta
-      // conectar, y watchdog cada `hwWatchMs()` (10 s) una vez conectado
-      // (KVM: reabre el handle y repinta solo). No bloquea el arranque.
+      // Loop with backoff 0/5s/15s/30s and then every 60s indefinitely until
+      // connected, and watchdog every `hwWatchMs()` (10 s) once connected
+      // (KVM: reopens the handle and repaints on its own). Does not block startup.
       this.scheduleStreamDeckAttempt(1);
-      // Virtual Deck SIMULADOR dev (item 234): SOLO con
-      // BUNDECK_VIRTUAL_DECK=1. Con flag conecta el modelo por defecto
-      // (coexiste con el físico); sin flag limpia restos de sesiones
-      // anteriores para que nunca aparezca en la home del usuario final.
+      // Virtual Deck dev SIMULATOR (item 234): ONLY with
+      // BUNDECK_VIRTUAL_DECK=1. With the flag it connects the default model
+      // (coexists with the physical deck); without the flag it cleans up remains of
+      // previous sessions so it never appears in the end user's home.
       try {
         if (virtualDeckManager.isEnabled()) {
           void virtualDeckManager.autoConnect();
         } else {
           virtualDeckManager.cleanupStaleWithoutFlag();
         }
-      } catch { /* best-effort: jamás tumba el arranque */ }
+      } catch { /* best-effort: never brings down startup */ }
     } catch (error) {
       console.error('❌ Failed to initialize StreamDeck driver:', error);
       this.scheduleStreamDeckAttempt(1);
@@ -610,7 +610,7 @@ class BunDeckDaemon {
     }
   }
 
-  /** Apagado diferido (el host/la ruta admin responden antes de morir). */
+  /** Deferred shutdown (the host/admin route respond before dying). */
   public requestShutdown(delayMs: number = 2000) {
     requestShutdown(() => this.serversSnapshot(), delayMs);
   }
@@ -619,10 +619,10 @@ class BunDeckDaemon {
     await this.initializeServices();
     const bindHost: string = (this as any).bindHost ?? BIND_HOST;
 
-    // Crear servidor API (fetch compartido con el túnel: ver http/handler.ts)
+    // Create the API server (fetch shared with the tunnel: see http/handler.ts)
     this.httpServer = Bun.serve({
-      // Bind efectivo (config.ts): loopback por defecto; 0.0.0.0 solo con
-      // LAN opt-in (`network.lan_enabled=1` o BUNDECK_BIND_LAN=1 / BUNDECK_BIND).
+      // Effective bind (config.ts): loopback by default; 0.0.0.0 only with
+      // LAN opt-in (`network.lan_enabled=1` or BUNDECK_BIND_LAN=1 / BUNDECK_BIND).
       hostname: bindHost,
       port: PORT,
       fetch: createDaemonFetch({
@@ -639,7 +639,7 @@ class BunDeckDaemon {
       },
     });
 
-    // Crear servidor frontend (solo en producción)
+    // Create the frontend server (production only)
     if (!DEV_MODE) {
       this.frontendServer = Bun.serve({
         hostname: bindHost,
@@ -649,13 +649,13 @@ class BunDeckDaemon {
           const origin = req.headers.get('origin');
           const corsHeaders = buildCorsHeaders(origin);
 
-          // Manejar preflight OPTIONS
+          // Handle preflight OPTIONS
           if (isPreflight(req)) {
             return preflightResponse(req);
           }
 
-          // Guardia LAN solo-por-invitación (misma que la API): sin
-          // invitación la UI embebida responde "Sin permiso".
+          // LAN invitation-only guard (same as the API's): without an
+          // invitation the embedded UI replies "Sin permiso".
           const peerIp = getPeerIp(req, server);
           let verdict;
           try {
@@ -675,7 +675,7 @@ class BunDeckDaemon {
             return new Response(withCookie.body, { status: withCookie.status, headers });
           };
 
-          // Servir config (puertos + identidad pública fp/dev, sin secretos).
+          // Serve config (ports + public fp/dev identity, no secrets).
           if (url.pathname === '/config') {
             let fp = '';
             let dev = '';
@@ -684,7 +684,7 @@ class BunDeckDaemon {
               const pub = publicIdentity(new DatabaseService());
               fp = pub.fingerprint;
               dev = pub.deviceId;
-            } catch { /* sin BD: config sin identidad */ }
+            } catch { /* without DB: config without identity */ }
             const config: any = {
               wsPort: WS_PORT,
               apiPort: PORT,
@@ -701,7 +701,7 @@ class BunDeckDaemon {
             }));
           }
 
-          // Servir web-dist (UI embebida) — candidatos centralizados en http/static.
+          // Serve web-dist (embedded UI) — candidates centralized in http/static.
           try {
             const filePath = url.pathname === '/' ? '/index.html' : url.pathname;
             const found = await findWebDistFile(filePath);
@@ -718,7 +718,7 @@ class BunDeckDaemon {
             console.error('Error serving web file:', error);
           }
 
-          // Fallback a index.html para SPA
+          // Fallback to index.html for SPA
           const indexPath = await findWebDistIndex();
           if (indexPath) {
             return finish(new Response(Bun.file(indexPath), {
@@ -730,7 +730,7 @@ class BunDeckDaemon {
             }));
           }
 
-          // Debug info si no se encuentra nada
+          // Debug info if nothing is found
           const debugInfo = resolveWebDistIndexCandidates()
             .map((p) => `${p}: ${fs.existsSync(p)}`)
             .join('<br>');
@@ -755,9 +755,9 @@ class BunDeckDaemon {
     console.log(`📡 API Server: http://localhost:${PORT}`);
     if (!DEV_MODE) {
       console.log(`🌐 Frontend Server: http://localhost:${FRONTEND_PORT}`);
-      // Fail-loud en arranque: si el embebido no encuentra la UI, el panel
-      // muestra la página de diagnóstico en vez de la interfaz. Avisar aquí
-      // (una vez) en lugar de descubrirlo al abrir el navegador.
+      // Fail-loud at startup: if the embedded server does not find the UI, the panel
+      // shows the diagnostic page instead of the interface. Warn here
+      // (once) instead of discovering it when opening the browser.
       void findWebDistIndex().then((idx) => {
         if (!idx) {
           console.warn(
@@ -772,20 +772,20 @@ class BunDeckDaemon {
     console.log(`🔌 WebSocket: ws://localhost:${WS_PORT}`);
     console.log(`🩺 Health: http://localhost:${PORT}/health`);
 
-    // Abrir navegador automáticamente solo en producción (siempre localhost;
-    // el bind LAN opt-in no cambia: solo afecta a la URL abierta, no a la escucha).
-    // El launcher es el dueño del ciclo de vida: cuando el daemon lo spawnea
-    // él (BUNDECK_MANAGED=1) o durante un apply (BUNDECK_NO_AUTO_OPEN=1), no
-    // abre pestañas solo — el panel lo abre el usuario desde el launcher.
+    // Open the browser automatically in production only (always localhost;
+    // the LAN opt-in bind does not change: it only affects the opened URL, not the listening).
+    // The launcher owns the lifecycle: when it spawns the daemon
+    // itself (BUNDECK_MANAGED=1) or during an apply (BUNDECK_NO_AUTO_OPEN=1), it does not
+    // open tabs on its own — the user opens the panel from the launcher.
     if (shouldAutoOpenBrowser()) {
       const { spawn } = require('child_process');
       try {
         const url = `http://localhost:${FRONTEND_PORT}`;
         const platform = process.platform;
         // Windows: `cmd /c start`, macOS: `open`, Linux: `xdg-open`.
-        // Antes era solo `cmd`, que en macOS/Linux moría con
-        // "Executable not found in $PATH: cmd" DESPUÉS de levantar los
-        // servidores (el error del hijo no lo pilla el try/catch).
+        // It used to be just `cmd`, which on macOS/Linux died with
+        // "Executable not found in $PATH: cmd" AFTER bringing up the
+        // servers (the child's error is not caught by the try/catch).
         const child =
           platform === 'win32'
             ? spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true } as any)
@@ -826,7 +826,7 @@ class BunDeckDaemon {
   }
 }
 
-// Manejo de señales del sistema — solo auto-arranca si es entrypoint directo (no cuando es importado por Electrobun)
+// System signal handling — auto-starts only if it is the direct entrypoint (not when imported by Electrobun)
 export const daemon = new BunDeckDaemon();
 
 installSignalHandlers(() => ({
@@ -837,13 +837,13 @@ installSignalHandlers(() => ({
 
 import { getUpdateChannel, getVersion, isVersionFlag, formatVersionLine } from './version';
 
-// Iniciar daemon solo si este archivo es el entrypoint (Bun --watch / bun run)
+// Start the daemon only if this file is the entrypoint (Bun --watch / bun run)
 if (import.meta.main) {
-  // `--version` / `-V`: imprime la versión horneada y sale SIN arrancar
-  // servidores ni tocar la DB (lo usa el gate fail-fast de CI: un binario
-  // que mienta sobre su versión no debe publicarse nunca más).
-  // `process.argv` en dev = [bun, server.ts, ...flags]; en binario
-  // compilado = [exe, ...flags]: mirar desde el índice 1 cubre ambos.
+  // `--version` / `-V`: prints the baked-in version and exits WITHOUT starting
+  // servers or touching the DB (used by CI's fail-fast gate: a binary
+  // that lies about its version must never be published again).
+  // `process.argv` in dev = [bun, server.ts, ...flags]; in a compiled
+  // binary = [exe, ...flags]: looking from index 1 covers both.
   if (isVersionFlag(process.argv.slice(1))) {
     console.log(formatVersionLine('bundeck-daemon', getVersion(), getUpdateChannel()));
     process.exit(0);

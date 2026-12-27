@@ -1,47 +1,47 @@
 /**
- * Modo seguro E2E: convierte las acciones con efectos fuera de la app en
- * no-ops logueados mientras la suite Playwright corre contra el daemon de
- * dev (misma DB real que usa el usuario).
+ * E2E safe mode: turns actions with effects outside the app into
+ * logged no-ops while the Playwright suite runs against the dev
+ * daemon (the same real DB the user uses).
  *
- * Por qué existe: los specs e2e (`web/tests/e2e/*.spec.ts`) ejecutan teclas
- * de verdad — clic en modo uso, tap en kiosco, botón «Probar», reglas
- * `load`/`timer` al abrir la página — y cada pulsación no-local viaja por
- * `POST /actions/execute` (o `/buttons/press`) hasta el ActionRunner, que
- * ejecuta la acción de verdad: `window-manager.minimize` minimiza la
- * ventana activa del PC, `hotkey` inyecta teclas, `shell` lanza procesos,
- * `audio-mixer` cambia el volumen, etc. Las fixtures actuales usan
- * `local.toast` (se ejecuta en el cliente, inocuo), pero basta un clic en
- * una tecla del usuario con acción de sistema para molestar.
+ * Why it exists: e2e specs (`web/tests/e2e/*.spec.ts`) execute keys
+ * for real — click in use mode, tap in kiosk, «Probar» button, `load`/`timer`
+ * rules when the page opens — and each non-local press travels via
+ * `POST /actions/execute` (or `/buttons/press`) to the ActionRunner, which
+ * executes the action for real: `window-manager.minimize` minimizes the
+ * PC's active window, `hotkey` injects keys, `shell` launches processes,
+ * `audio-mixer` changes the volume, etc. Current fixtures use
+ * `local.toast` (runs on the client, harmless), but a single click on
+ * a user key with a system action is enough to be a nuisance.
  *
- * Activación (solo bajo e2e, ver `web/tests/e2e/global-setup.ts`):
- *   - variable de entorno `E2E_NO_SIDE_EFFECTS=1` (o `BUNDECK_E2E_SAFE=1`)
- *     para daemons arrancados ad-hoc, o
- *   - ajuste persistente `e2e.safe_mode='1'` en SQLite (el daemon de dev ya
- *     está corriendo: no se le puede inyectar env desde fuera, así que el
- *     global-setup lo activa por API y el global-teardown lo desactiva).
+ * Activation (e2e only, see `web/tests/e2e/global-setup.ts`):
+ *   - `E2E_NO_SIDE_EFFECTS=1` environment variable (or `BUNDECK_E2E_SAFE=1`)
+ *     for ad-hoc started daemons, or
+ *   - persistent `e2e.safe_mode='1'` setting in SQLite (the dev daemon is already
+ *     running: env cannot be injected from outside, so
+ *     global-setup activates it via the API and global-teardown deactivates it).
  *
- * Política (allowlist mínima): solo se ejecutan acciones internas de la
- * app; todo lo demás se omite con `success:true + skipped:'e2e-safe-mode'`
- * (éxito para no romper los flujos que encadenan acciones, pero sin tocar
- * el sistema). Los contenedores (`utility.macro`, `multiaction.*`) pasan
- * porque cada paso anidado vuelve a filtrarse en `executeAction`.
+ * Policy (minimal allowlist): only internal app actions run;
+ * everything else is skipped with `success:true + skipped:'e2e-safe-mode'`
+ * (success so as not to break flows that chain actions, but without touching
+ * the system). Containers (`utility.macro`, `multiaction.*`) pass through
+ * because each nested step is filtered again in `executeAction`.
  */
 
 export const E2E_SAFE_MODE_SETTING = 'e2e.safe_mode';
 
-/** Prefijos de acción seguros: efectos solo dentro de la app. */
+/** Safe action prefixes: effects only inside the app. */
 const SAFE_PREFIXES = [
-  'local.', // set-var / toggle-var / toast (lógica interna)
-  'page.', // navegación entre páginas
-  'flow.', // primitivas del motor (vars, control)
-  'profile-auto.', // cambio de perfil (navegación interna)
-  'utility.', // delay / macro (la macro refiltra cada paso)
-  'multiaction.', // contenedor (cada sub-acción se refiltra)
+  'local.', // set-var / toggle-var / toast (internal logic)
+  'page.', // navigation between pages
+  'flow.', // engine primitives (vars, control)
+  'profile-auto.', // profile change (internal navigation)
+  'utility.', // delay / macro (the macro re-filters each step)
+  'multiaction.', // container (each sub-action is re-filtered)
 ] as const;
 
 /**
- * ¿Está activo el modo seguro? Env manda sobre el ajuste en BD.
- * `db` es opcional: sin BD accesible solo se mira el entorno.
+ * Is safe mode active? Env wins over the DB setting.
+ * `db` is optional: with no accessible DB only the environment is checked.
  */
 export function isSafeModeEnabled(
   db?: { getSetting?: (key: string) => string | null } | null,
@@ -60,8 +60,8 @@ export function isSafeModeEnabled(
 }
 
 /**
- * ¿Debe omitirse este tipo de acción en modo seguro? `true` = peligroso
- * (efectos fuera de la app: ventanas, teclas, shell, sonido, red, hogar…).
+ * Should this action type be skipped in safe mode? `true` = dangerous
+ * (effects outside the app: windows, keys, shell, sound, network, home…).
  */
 export function isGatedActionType(type: unknown): boolean {
   if (typeof type !== 'string' || !type) return true;
@@ -70,11 +70,11 @@ export function isGatedActionType(type: unknown): boolean {
 }
 
 /**
- * Captura de entrada de bajo nivel (grab exclusivo de teclados, hooks
- * globales) en modo seguro: desactivada. El keypad-manager la consulta
- * antes de enviar `grab` al helper `bundeck-input`: en E2E el daemon no
- * debe aislar el teclado del SO ni inyectar hooks (el runner ya neutraliza
- * las acciones con efectos fuera de la app).
+ * Low-level input capture (exclusive keyboard grab, global hooks)
+ * in safe mode: disabled. The keypad manager checks this
+ * before sending `grab` to the `bundeck-input` helper: in E2E the daemon must not
+ * isolate the OS keyboard or inject hooks (the runner already neutralizes
+ * actions with effects outside the app).
  */
 export function isInputCaptureBlocked(
   db?: { getSetting?: (key: string) => string | null } | null,

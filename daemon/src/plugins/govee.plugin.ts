@@ -1,8 +1,8 @@
 /**
  * Native Govee Plugin
- * Controla luces Govee vía Govee Cloud API v1 (apikey en cabecera
- * Govee-API-Key): encendido/apagado, brillo, color y escenas.
- * Sin credenciales se degrada con un error legible.
+ * Controls Govee lights via the Govee Cloud API v1 (apikey in the
+ * Govee-API-Key header): on/off, brightness, colour and scenes.
+ * Without credentials it degrades with a readable error.
  */
 
 export interface PluginContext {
@@ -281,6 +281,6 @@ export class GoveePlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar
+        // No resources to release
     }
 }

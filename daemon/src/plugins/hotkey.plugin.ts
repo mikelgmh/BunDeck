@@ -128,8 +128,8 @@ export class HotkeyPlugin {
     }
 
     /**
-     * "ctrl+shift+m" (+ modifiers legacy) -> { key: 'm', modifiers: ['ctrl','shift'] }.
-     * Acepta una sola tecla ("f5", "enter") y es insensible a mayúsculas.
+     * "ctrl+shift+m" (+ legacy modifiers) -> { key: 'm', modifiers: ['ctrl','shift'] }.
+     * Accepts a single key ("f5", "enter") and is case-insensitive.
      */
     public static parseCombo(rawKeys: unknown, rawModifiers: unknown = []): { key: string; modifiers: string[] } {
         const parts = String(rawKeys ?? '')
@@ -155,9 +155,9 @@ export class HotkeyPlugin {
     }
 
     private async executeHotkeyAction(params: any, context: any): Promise<any> {
-        // `keys` puede traer el combo completo ("ctrl+c") porque la UI de
-        // grabación escribe todo en un solo campo; `modifiers` queda como
-        // vía legacy. Se fusionan para no romper botones ya guardados.
+        // `keys` may carry the full combo ("ctrl+c") because the recording
+        // UI writes everything into a single field; `modifiers` remains as
+        // the legacy path. They are merged so already-saved buttons do not break.
         const { keys: rawKeys, modifiers: rawModifiers = [] } = params
         const { key: keys, modifiers } = HotkeyPlugin.parseCombo(rawKeys, rawModifiers)
 
@@ -204,9 +204,9 @@ export class HotkeyPlugin {
     private async executeWindowsHotkey(keys: string, modifiers: string[]): Promise<any> {
         this.context.log('info', 'Executing Windows hotkey', { keys, modifiers })
 
-        // Mapeo de teclas especiales a códigos VK de Windows
+        // Mapping of special keys to Windows VK codes
         const keyMap: Record<string, string> = {
-            // Letras y números se usan directamente
+            // Letters and numbers are used directly
             'enter': '{ENTER}',
             'return': '{ENTER}',
             'tab': '{TAB}',
@@ -238,10 +238,10 @@ export class HotkeyPlugin {
             'f9': '{F9}', 'f10': '{F10}', 'f11': '{F11}', 'f12': '{F12}',
         }
 
-        // Construir la combinación de teclas para PowerShell SendKeys
+        // Build the key combination for PowerShell SendKeys
         let keySequence = ''
 
-        // Agregar modificadores
+        // Add modifiers
         if (modifiers.includes('ctrl') || modifiers.includes('control')) {
             keySequence += '^'
         }
@@ -252,18 +252,18 @@ export class HotkeyPlugin {
             keySequence += '+'
         }
         if (modifiers.includes('win') || modifiers.includes('meta')) {
-            // Windows key no es soportado directamente por SendKeys
-            // Usaremos VBScript para simular Windows key
+            // The Windows key is not supported directly by SendKeys
+            // We will use VBScript to simulate the Windows key
             return await this.executeWindowsKeyWithVBS(keys, modifiers)
         }
 
-        // Agregar la tecla principal
+        // Add the main key
         const normalizedKey = keys.toLowerCase()
         const mappedKey = keyMap[normalizedKey] || keys.toUpperCase()
         keySequence += mappedKey
 
         try {
-            // Usar PowerShell con SendKeys
+            // Use PowerShell with SendKeys
             const psCommand = `(New-Object -ComObject WScript.Shell).SendKeys('${keySequence}')`
 
             const proc = Bun.spawn({ windowsHide: true, 
@@ -298,15 +298,15 @@ export class HotkeyPlugin {
     }
 
     private async executeWindowsKeyWithVBS(keys: string, modifiers: string[]): Promise<any> {
-        // Para combinaciones con tecla Windows, usamos un enfoque alternativo
-        // Crear un script VBS temporal
+        // For combinations with the Windows key, we use an alternative approach
+        // Create a temporary VBS script
         const vbsScript = `
 Set WshShell = CreateObject("WScript.Shell")
 WshShell.SendKeys "^{ESC}"
 WScript.Sleep 100
         `.trim()
 
-        // Por simplicidad, usamos PowerShell para simular Win key como Ctrl+Esc
+        // For simplicity, we use PowerShell to simulate the Win key as Ctrl+Esc
         this.context.log('warn', 'Windows key combinations have limited support', { keys, modifiers })
 
         return {
@@ -321,7 +321,7 @@ WScript.Sleep 100
     private async executeMacHotkey(keys: string, modifiers: string[]): Promise<any> {
         this.context.log('info', 'Executing macOS hotkey', { keys, modifiers })
 
-        // Mapeo de teclas especiales a key codes de macOS
+        // Mapping of special keys to macOS key codes
         const keyCodeMap: Record<string, number> = {
             'a': 0, 'b': 11, 'c': 8, 'd': 2, 'e': 14, 'f': 3, 'g': 5, 'h': 4,
             'i': 34, 'j': 38, 'k': 40, 'l': 37, 'm': 46, 'n': 45, 'o': 31,
@@ -337,7 +337,7 @@ WScript.Sleep 100
             'home': 115, 'end': 119, 'pageup': 116, 'pagedown': 121
         }
 
-        // Mapeo de modificadores a flags de macOS
+        // Mapping of modifiers to macOS flags
         const modifierFlags: string[] = []
 
         if (modifiers.includes('cmd') || modifiers.includes('meta') || modifiers.includes('command')) {
@@ -361,7 +361,7 @@ WScript.Sleep 100
         }
 
         try {
-            // Construir comando AppleScript
+            // Build the AppleScript command
             const modifierString = modifierFlags.length > 0 ? `using {${modifierFlags.join(', ')}}` : ''
             const appleScript = `tell application "System Events" to key code ${keyCode} ${modifierString}`
 
@@ -401,7 +401,7 @@ WScript.Sleep 100
     private async executeLinuxHotkey(keys: string, modifiers: string[]): Promise<any> {
         this.context.log('info', 'Executing Linux hotkey', { keys, modifiers })
 
-        // Normalizar modificadores para xdotool
+        // Normalize modifiers for xdotool
         const normalizedModifiers = modifiers.map(mod => {
             const modMap: Record<string, string> = {
                 'ctrl': 'ctrl',
@@ -416,7 +416,7 @@ WScript.Sleep 100
             return modMap[mod.toLowerCase()] || mod
         })
 
-        // Mapeo de nombres de teclas especiales
+        // Mapping of special key names
         const keyMap: Record<string, string> = {
             'return': 'Return',
             'enter': 'Return',
@@ -449,10 +449,10 @@ WScript.Sleep 100
         const normalizedKey = keys.toLowerCase()
         const mappedKey = keyMap[normalizedKey] || keys
 
-        // Construir la combinación de teclas
+        // Build the key combination
         const keyCombo = [...normalizedModifiers, mappedKey].join('+')
 
-        // Intentar con xdotool primero
+        // Try xdotool first
         try {
             const proc = Bun.spawn({ windowsHide: true, 
                 cmd: ['xdotool', 'key', keyCombo],
@@ -482,7 +482,7 @@ WScript.Sleep 100
         } catch (xdotoolError) {
             this.context.log('warn', 'xdotool failed, trying ydotool', { error: xdotoolError })
 
-            // Intentar con ydotool como alternativa (para Wayland)
+            // Try ydotool as an alternative (for Wayland)
             try {
                 const proc = Bun.spawn({ windowsHide: true, 
                     cmd: ['ydotool', 'key', keyCombo],

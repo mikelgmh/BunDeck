@@ -1,10 +1,10 @@
 /**
- * streamdeck-conflict.ts — Detección y cierre de la app oficial de Elgato.
+ * streamdeck-conflict.ts — Detection and closing of the official Elgato app.
  *
- * La app oficial (StreamDeck.exe en Windows, "Stream Deck" en macOS) se queda
- * el HID en exclusiva y BunDeck no puede abrir el dispositivo. Este módulo
- * solo conoce una allowlist de nombres de proceso oficiales: nunca expone
- * el listado general de procesos ni permite cerrar nada fuera de la lista.
+ * The official app (StreamDeck.exe on Windows, "Stream Deck" on macOS) holds
+ * the HID exclusively and BunDeck cannot open the device. This module
+ * only knows an allowlist of official process names: it never exposes
+ * the general process list nor allows closing anything outside the list.
  */
 
 export interface ConflictProcess {
@@ -12,14 +12,14 @@ export interface ConflictProcess {
   pid: number | null;
 }
 
-/** Nombres oficiales por plataforma (comparación case-insensitive). */
+/** Official names per platform (case-insensitive comparison). */
 export const CONFLICT_PROCESS_NAMES: Record<string, string[]> = {
   win32: ['streamdeck.exe', 'stream deck.exe', 'elgato stream deck.exe'],
   darwin: ['stream deck', 'elgato stream deck'],
   linux: ['streamdeck', 'elgato-streamdeck', 'stream deck'],
 };
 
-/** Nombres conocidos en cualquier plataforma (para tests y logs). */
+/** Known names on any platform (for tests and logs). */
 export const ALL_CONFLICT_NAMES: string[] = [
   ...new Set(Object.values(CONFLICT_PROCESS_NAMES).flat()),
 ];
@@ -30,13 +30,13 @@ function wantedForThisPlatform(): string[] {
   return ALL_CONFLICT_NAMES;
 }
 
-/** ¿Es un proceso de la app oficial? Comparación exacta case-insensitive
- *  (con o sin extensión / ruta). */
+/** Is it a process of the official app? Exact case-insensitive comparison
+ *  (with or without extension / path). */
 export function isConflictProcessName(raw: string | null | undefined): boolean {
   if (!raw) return false;
   let base = String(raw).trim().toLowerCase();
   if (!base) return false;
-  // Quitar ruta: `C:\...\StreamDeck.exe` → `streamdeck.exe`, y normalizar `/`.
+  // Strip the path: `C:\...\StreamDeck.exe` → `streamdeck.exe`, and normalize `/`.
   base = base.replace(/\\/g, '/');
   const slash = base.lastIndexOf('/');
   if (slash >= 0) base = base.slice(slash + 1);
@@ -52,7 +52,7 @@ function parseNamesFromLines(lines: string[]): ConflictProcess[] {
   return out;
 }
 
-/** Filtra una lista `nombre,pid` quedándose solo con la app oficial. */
+/** Filters a `name,pid` list keeping only the official app. */
 export function filterConflictProcesses(entries: Array<{ name: string; pid?: number | null }>): ConflictProcess[] {
   const out: ConflictProcess[] = [];
   for (const e of entries) {
@@ -80,7 +80,7 @@ async function runCmd(cmd: string[], timeoutMs = 8000): Promise<{ exitCode: numb
 }
 
 async function listWindows(): Promise<ConflictProcess[]> {
-  // PowerShell con JSON: robusto ante nombres con espacios y rutas.
+  // PowerShell with JSON: robust against names with spaces and paths.
   const ps = `Get-Process | Where-Object { $_.ProcessName -match '^(StreamDeck|Stream Deck|Elgato Stream Deck)$' } | Select-Object ProcessName, Id, Path | ConvertTo-Json -Compress`;
   const out = await runCmd(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ps]);
   if (out.exitCode !== 0 || !out.stdout.trim()) return [];
@@ -100,15 +100,15 @@ async function listWindows(): Promise<ConflictProcess[]> {
 }
 
 async function listUnix(): Promise<ConflictProcess[]> {
-  // `ps` es universal (macOS y Linux); pgrep no siempre existe.
+  // `ps` is universal (macOS and Linux); pgrep does not always exist.
   const out = await runCmd(['ps', '-ax', '-o', 'comm=,pid=']);
   if (out.exitCode !== 0 || !out.stdout.trim()) return [];
   const found: ConflictProcess[] = [];
   for (const line of out.stdout.split('\n')) {
     const m = line.trim().match(/^(.*?)\s+(\d+)\s*$/);
     if (!m) continue;
-    // `ps -o comm=,pid=`: en algunas variantes el orden puede invertirse;
-    // aceptar ambos anclando el pid al grupo numérico.
+    // `ps -o comm=,pid=`: in some variants the order may be reversed;
+    // accept both by anchoring the pid to the numeric group.
     const a = m[1].trim();
     const b = m[2].trim();
     const nameFirst = isConflictProcessName(a);
@@ -122,7 +122,7 @@ async function listUnix(): Promise<ConflictProcess[]> {
   return filterConflictProcesses(found);
 }
 
-/** Procesos de la app oficial en ejecución (allowlist estricta). */
+/** Official app processes currently running (strict allowlist). */
 export async function listConflictProcesses(): Promise<ConflictProcess[]> {
   try {
     if (process.platform === 'win32') return await listWindows();
@@ -132,11 +132,11 @@ export async function listConflictProcesses(): Promise<ConflictProcess[]> {
   }
 }
 
-/** Caché: la UI sondea el status y cada sondeo costaría un powershell nuevo
- *  en Windows (~0.5-2 s por arranque, bloquea percepción de todo el panel
- *  por el límite de 6 conexiones). TTL 30 s + deduplicación in-flight.
- *  Además el endpoint omite el scan por completo cuando ya estamos
- *  conectados (si tenemos el HID abierto, la app oficial no lo tiene). */
+/** Cache: the UI polls the status and each poll would cost a new powershell
+ *  on Windows (~0.5-2 s per start, blocking perception of the whole panel due
+ *  to the 6-connection limit). TTL 30 s + in-flight deduplication.
+ *  Also the endpoint skips the scan entirely when already
+ *  connected (if we have the HID open, the official app does not). */
 let cache: { ts: number; data: ConflictProcess[] } | null = null;
 let inFlight: Promise<ConflictProcess[]> | null = null;
 const CACHE_TTL_MS = 30_000;
@@ -151,7 +151,7 @@ export async function getConflictProcessesCached(): Promise<ConflictProcess[]> {
     try {
       return await inFlight;
     } catch {
-      // cae a la recolección de abajo
+      // falls through to the collection below
     }
   }
   const p = listConflictProcesses();
@@ -166,8 +166,8 @@ export async function getConflictProcessesCached(): Promise<ConflictProcess[]> {
 }
 
 /**
- * Cierra la app oficial (solo nombres de la allowlist, nunca PIDs
- * arbitrarios). Devuelve lo cerrado y lo que sigue en ejecución.
+ * Closes the official app (allowlist names only, never arbitrary PIDs).
+ * Returns what was closed and what is still running.
  */
 export async function closeConflictProcesses(): Promise<{
   closed: ConflictProcess[];
@@ -179,7 +179,7 @@ export async function closeConflictProcesses(): Promise<{
   const wanted = wantedForThisPlatform();
   try {
     if (process.platform === 'win32') {
-      // taskkill por nombre de imagen (solo allowlist).
+      // taskkill by image name (allowlist only).
       for (const name of wanted) {
         const exe = name.toLowerCase().endsWith('.exe') ? name : `${name}.exe`;
         await runCmd(['taskkill.exe', '/F', '/IM', exe]);
@@ -194,12 +194,12 @@ export async function closeConflictProcesses(): Promise<{
       }
     }
   } catch {
-    // best-effort: lo que quede se reporta como remaining
+    // best-effort: whatever remains is reported as remaining
   }
 
-  // Sin caché: comprobar el estado real tras el cierre.
+  // No cache: check the real state after closing.
   clearConflictCache();
-  // Pequeña espera: el proceso tarda ~1 s en morir.
+  // Short wait: the process takes ~1 s to die.
   await new Promise((r) => setTimeout(r, 1200));
   const after = await listConflictProcesses();
   cache = { ts: Date.now(), data: after };
@@ -208,7 +208,7 @@ export async function closeConflictProcesses(): Promise<{
   return { closed, remaining: after };
 }
 
-/** Para tests: parsear la salida de `ps` sin spawnear nada. */
+/** For tests: parse `ps` output without spawning anything. */
 export function parsePsOutput(stdout: string): ConflictProcess[] {
   const found: ConflictProcess[] = [];
   for (const line of stdout.split('\n')) {
@@ -227,7 +227,7 @@ export function parsePsOutput(stdout: string): ConflictProcess[] {
 
 export { parseNamesFromLines };
 
-/** Motivo del conflicto para el endpoint de status (puro, testeable). */
+/** Reason for the conflict for the status endpoint (pure, testable). */
 export type ConflictReason = 'none' | 'process' | 'hid-busy' | 'both';
 export function conflictReason(detected: boolean, hidBusyHint: boolean): ConflictReason {
   if (detected) return hidBusyHint ? 'both' : 'process';

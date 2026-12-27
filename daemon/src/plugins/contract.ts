@@ -1,10 +1,10 @@
 /**
- * contract.ts — Helpers del contrato público de plugins v2.2.
+ * contract.ts — Helpers for the public v2.2 plugin contract.
  *
- * Los plugins nativos declaran el mismo contrato que los externos:
- * `apiVersion` + `engine` versionados, `category`/`os`, `states` por acción
- * (iconos dinámicos), `optionsFrom` (opciones dinámicas) y `widgets` básicos.
- * Sin dependencias nuevas.
+ * Native plugins declare the same contract as external ones:
+ * versioned `apiVersion` + `engine`, `category`/`os`, per-action `states`
+ * (dynamic icons), `optionsFrom` (dynamic options) and basic `widgets`.
+ * No new dependencies.
  */
 
 import { PLUGIN_API_VERSION, RECOMMENDED_ENGINE_RANGE } from '../plugin-system/types';
@@ -12,7 +12,7 @@ import { PLUGIN_API_VERSION, RECOMMENDED_ENGINE_RANGE } from '../plugin-system/t
 export const CONTRACT_API_VERSION = PLUGIN_API_VERSION;
 export const CONTRACT_ENGINE = RECOMMENDED_ENGINE_RANGE;
 
-/** Inyecta apiVersion/engine sin romper manifests actuales (no pisa si existen). */
+/** Injects apiVersion/engine without breaking current manifests (does not overwrite if present). */
 export function withContract<T extends Record<string, any>>(manifest: T): T {
   return {
     apiVersion: CONTRACT_API_VERSION,
@@ -21,7 +21,7 @@ export function withContract<T extends Record<string, any>>(manifest: T): T {
   };
 }
 
-/** Mapea un valor numérico a estado discreto por umbrales (iconos dinámicos). */
+/** Maps a numeric value to a discrete state by thresholds (dynamic icons). */
 export function thresholdState(
   value: number,
   levels: Array<{ max: number; state: string }>
@@ -32,12 +32,12 @@ export function thresholdState(
   return levels.length > 0 ? levels[levels.length - 1].state : 'unknown';
 }
 
-/** Opciones `{value,label}` desde una lista de strings (opciones dinámicas). */
+/** `{value,label}` options from a list of strings (dynamic options). */
 export function optionsFromStrings(values: string[]): Array<{ value: string; label: string }> {
   return values.map((v) => ({ value: v, label: v }));
 }
 
-/** Valida que un resultado de `sourceAction` tenga forma `{options: [...]}`. */
+/** Validates that a `sourceAction` result has the `{options: [...]}` shape. */
 export function normalizeOptionsResult(res: any): Array<{ value: string; label: string }> {
   const list = Array.isArray(res?.options) ? res.options : [];
   return list

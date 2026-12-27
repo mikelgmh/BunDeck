@@ -1,10 +1,10 @@
 /**
- * Expresiones de reglas y variables (intérprete propio, sin eval).
- * Port daemon de web/src/composables/useExpressions.ts: misma sintaxis.
- * Operadores: + - * / % · == != < > <= >= · y/o/no (o && || !) · cond ? a : b
- * Funciones: abs min max round floor ceil aleatorio(n) longitud mayus minus
- *            contiene texto numero. Incorporadas: hora minuto segundo dia
- *            perfil pagina. Además expone `vars` (objeto) para {{vars.x}}.
+ * Rule and variable expressions (own interpreter, no eval).
+ * Daemon port of web/src/composables/useExpressions.ts: same syntax.
+ * Operators: + - * / % · == != < > <= >= · y/o/no (o && || !) · cond ? a : b
+ * Functions: abs min max round floor ceil aleatorio(n) longitud mayus minus
+ *            contiene texto numero. Built-ins: hora minuto segundo dia
+ *            perfil pagina. Also exposes the `vars` object for {{vars.x}}.
  */
 
 export const IDRE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
@@ -41,7 +41,7 @@ function tokenize(src: string): Tok[] {
       if (j >= src.length) throw new Error('Texto sin cerrar');
       t.push({ k: 's', v: x }); i = j + 1; continue;
     }
-    // Propiedad `vars.nombre` (o a.b.c genérico sobre objetos del entorno)
+    // Property `vars.nombre` (or generic a.b.c over environment objects)
     const m = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(src.slice(i));
     if (m) { t.push({ k: 'id', v: m[0] }); i += m[0].length; continue; }
     const o = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||'].find((x) => src.startsWith(x, i)) ||
@@ -133,7 +133,7 @@ function parse(src: string): Fn {
         if (!f) throw new Error(`Función desconocida «${n}»`);
         return (e) => f(...args.map((a) => a(e)));
       }
-      // Acceso por puntos: vars.nombre (o cualquier objeto del entorno)
+      // Dot access: vars.nombre (or any environment object)
       if (isO('.')) {
         const parts = [n];
         while (isO('.')) {
@@ -178,7 +178,7 @@ export const evb = (src: string, E: Env): boolean => {
   try { return !!ev(src, E); } catch { return false; }
 };
 
-/** Entorno de evaluación: variables resueltas + objeto `vars` + incorporadas. */
+/** Evaluation environment: resolved variables + `vars` object + built-ins. */
 export function baseEnv(
   vars: Array<{ n: string; v: any }>,
   perfil = '',

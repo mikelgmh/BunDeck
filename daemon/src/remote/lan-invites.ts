@@ -1,25 +1,25 @@
 /**
- * Invitaciones LAN por QR/enlace (acceso solo-por-invitación en red local).
+ * LAN invites via QR/link (invite-only access on the local network).
  *
- * Modelo (reutiliza los patrones de `remote/ui-policy.ts`, sin segundo
- * sistema para el relay: son claves distintas con el mismo diseño):
- * - `remote.lan.invite` = JSON `{code, createdAt, expiresAt, label}`. Solo
- *   existe UNA invitación vigente (como `ui.code`): generarla sustituye a la
- *   anterior. El QR y el enlace copiable llevan la MISMA URL con el MISMO
- *   `?invite=<code>`; no hay dos sistemas.
- * - El código es de UN SOLO USO y caducidad corta (15 min): al canjearse
- *   (`redeemLanInvite`) se consume (tombstone `remote.lan.consumed.<code>`)
- *   y se crea una sesión.
+ * Model (reuses the `remote/ui-policy.ts` patterns, with no second
+ * relay system: different keys with the same design):
+ * - `remote.lan.invite` = JSON `{code, createdAt, expiresAt, label}`. Only
+ *   ONE current invite exists (like `ui.code`): generating it replaces the
+ *   previous one. The QR and the copyable link carry the SAME URL with the SAME
+ *   `?invite=<code>`; there are not two systems.
+ * - The code is SINGLE USE with a short expiry (15 min): when redeemed
+ *   (`redeemLanInvite`) it is consumed (tombstone `remote.lan.consumed.<code>`)
+ *   and a session is created.
  * - `remote.lan.session.<token>` = JSON `{createdAt, exp, ua, ip, label,
- *   revoked}`. Sesión portadora (bearer) de 24 h, revocable, listable por
- *   prefijo (el token completo NUNCA sale del servidor salvo al canjear).
+ *   revoked}`. Bearer session of 24 h, revocable, listable by
+ *   prefix (the full token NEVER leaves the server except on redeem).
  *
- * Seguridad:
- * - Código: 16 bytes aleatorios (128 bits) en base64url; sesión: 32 bytes
- *   (256 bits) en hex. `node:crypto` (disponible en Bun).
- * - Comparación con `timingSafeEqual` (como `relay/src/relay.ts`).
- * - Auditoría con prefijos (8 chars), NUNCA el secreto completo.
- * - Sin tablas nuevas: `settings` (las migrations ya existen).
+ * Security:
+ * - Code: 16 random bytes (128 bits) in base64url; session: 32 bytes
+ *   (256 bits) in hex. `node:crypto` (available in Bun).
+ * - Comparison with `timingSafeEqual` (like `relay/src/relay.ts`).
+ * - Audit with prefixes (8 chars), NEVER the full secret.
+ * - No new tables: `settings` (the migrations already exist).
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { DatabaseService } from '../db';
@@ -28,8 +28,8 @@ export const LAN_INVITE_KEY = 'remote.lan.invite';
 const LAN_CONSUMED_PREFIX = 'remote.lan.consumed.';
 const LAN_SESSION_PREFIX = 'remote.lan.session.';
 
-export const LAN_INVITE_TTL_MS = 15 * 60 * 1000; // 15 min, como pairing/urlCode
-export const LAN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 h, como ui sessions
+export const LAN_INVITE_TTL_MS = 15 * 60 * 1000; // 15 min, like pairing/urlCode
+export const LAN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 h, like ui sessions
 export const LAN_PENDING_TTL_MS = 2 * 60 * 1000; // same window as UI approval (ui-policy UI_PENDING_TTL_MS)
 export const LAN_APPROVAL_PENDING_CODE = 'LAN_APPROVAL_PENDING';
 
@@ -58,7 +58,7 @@ export interface LanSession {
 }
 
 export interface LanSessionView {
-  tokenPrefix: string; // 8 chars, NUNCA el token completo
+  tokenPrefix: string; // 8 chars, NEVER the full token
   createdAt: number;
   exp: number;
   ua: string;
@@ -84,7 +84,7 @@ function audit(db: DatabaseService, message: string, meta?: Record<string, unkno
   } catch { /* noop */ }
 }
 
-/** Comparación constante-tiempo (evita oráculos de timing). */
+/** Constant-time comparison (avoids timing oracles). */
 export function safeEqual(a: string, b: string): boolean {
   try {
     const ab = Buffer.from(a, 'utf8');
@@ -121,8 +121,8 @@ function markConsumed(db: DatabaseService, code: string): void {
 }
 
 /**
- * Crea (o regenera) la invitación LAN vigente. Sustituye a la anterior
- * (un solo QR/enlace válido a la vez). Solo la llama el anfitrión local.
+ * Creates (or regenerates) the current LAN invite. Replaces the previous one
+ * (a single valid QR/link at a time). Only called by the local host.
  */
 export function createLanInvite(db: DatabaseService, label = ''): LanInvite {
   const cur = readInvite(db);
@@ -142,7 +142,7 @@ export function createLanInvite(db: DatabaseService, label = ''): LanInvite {
   return invite;
 }
 
-/** Metadatos de la invitación vigente (SIN el código: el secreto solo sale al crear). */
+/** Metadata of the current invite (WITHOUT the code: the secret only leaves on creation). */
 export function getLanInviteMeta(db: DatabaseService): LanInviteMeta {
   const cur = readInvite(db);
   if (!cur) return { present: false, createdAt: null, expiresAt: null, redeemed: false, label: '' };
@@ -154,7 +154,7 @@ export function getLanInviteMeta(db: DatabaseService): LanInviteMeta {
   return { present: true, createdAt: cur.createdAt, expiresAt: cur.expiresAt, redeemed: false, label: cur.label };
 }
 
-/** Revoca la invitación vigente. Devuelve true si había alguna. */
+/** Revokes the current invite. Returns true if there was one. */
 export function revokeLanInvite(db: DatabaseService): boolean {
   const cur = readInvite(db);
   try { db.deleteSetting(LAN_INVITE_KEY); } catch { /* noop */ }
@@ -185,9 +185,9 @@ export function peekLanInvite(
 }
 
 /**
- * Canjea un código de invitación por una sesión portadora. Un solo uso:
- * éxito o caducidad consumen el código. Devuelve el token COMPLETO (mostrar
- * UNA vez / fijar como cookie UNA vez); el listado solo expone prefijos.
+ * Redeems an invite code for a bearer session. Single use:
+ * success or expiry consume the code. Returns the FULL token (show
+ * ONCE / set as a cookie ONCE); the listing only exposes prefixes.
  */
 export function redeemLanInvite(
   db: DatabaseService,
@@ -210,7 +210,7 @@ export function redeemLanInvite(
     audit(db, '[lan] canje rechazado: código caducado');
     return { ok: false, error: 'Código caducado: pide un QR nuevo al anfitrión' };
   }
-  // Un solo uso: consumir ANTES de crear la sesión.
+  // Single use: consume BEFORE creating the session.
   try { db.deleteSetting(LAN_INVITE_KEY); } catch { /* noop */ }
   markConsumed(db, c);
   const token = randomBytes(32).toString('hex'); // 256 bits
@@ -231,7 +231,7 @@ export function redeemLanInvite(
 function readSession(db: DatabaseService, token: string): { key: string; session: LanSession } | null {
   const t = String(token ?? '');
   if (!t) return null;
-  // Comparación constante-tiempo contra cada candidata (pocas sesiones).
+  // Constant-time comparison against each candidate (few sessions).
   let all: Record<string, string> = {};
   try { all = db.getAllSettings(); } catch { return null; }
   for (const [k, v] of Object.entries(all)) {
@@ -245,7 +245,7 @@ function readSession(db: DatabaseService, token: string): { key: string; session
   return null;
 }
 
-/** Valida una sesión portadora. Caducada → inválida + auditoría; resto → silenciosa. */
+/** Validates a bearer session. Expired → invalid + audit; otherwise → silent. */
 export function validateLanSession(db: DatabaseService, token: string): { ok: boolean; reason?: string } {
   const hit = readSession(db, String(token ?? ''));
   if (!hit) return { ok: false, reason: 'desconocida' };
@@ -257,8 +257,8 @@ export function validateLanSession(db: DatabaseService, token: string): { ok: bo
   return { ok: true };
 }
 
-/** Lista sesiones activas SIN el token completo (solo prefijo de 8 chars).
- *  Las revocadas no salen: ya no valen y solo harían ruido en el panel. */
+/** Lists active sessions WITHOUT the full token (8-char prefix only).
+ *  Revoked ones are not listed: they no longer work and would only clutter the panel. */
 export function listLanSessions(db: DatabaseService): LanSessionView[] {
   const out: LanSessionView[] = [];
   let all: Record<string, string> = {};
@@ -278,12 +278,12 @@ export function listLanSessions(db: DatabaseService): LanSessionView[] {
         label: s.label,
         revoked: s.revoked,
       });
-    } catch { /* corrupta: ignorar */ }
+    } catch { /* corrupt: ignore */ }
   }
   return out.sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Revoca por prefijo (8 chars). */
+/** Revokes by prefix (8 chars). */
 export function revokeLanSessionByPrefix(db: DatabaseService, prefix: string): boolean {
   let all: Record<string, string> = {};
   try { all = db.getAllSettings(); } catch { return false; }
@@ -301,7 +301,7 @@ export function revokeLanSessionByPrefix(db: DatabaseService, prefix: string): b
   return false;
 }
 
-/** Solo tests: purga invitaciones/sesiones LAN. */
+/** Tests only: purges LAN invites/sessions. */
 export function clearLanForTests(db: DatabaseService): void {
   try {
     for (const k of Object.keys(db.getAllSettings())) {
@@ -358,7 +358,7 @@ function pruneLanPending(): void {
   }
 }
 
-/** Solo tests: vacia la cola de pendientes LAN. */
+/** Tests only: empties the LAN pending queue. */
 export function clearLanPendingForTests(): void {
   lanPending.clear();
   lanApproved.clear();

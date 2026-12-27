@@ -1,7 +1,7 @@
 /**
  * Native Voicemod Plugin
- * Controla Voicemod mediante su API local HTTP (fetch, sin dependencias).
- * Requiere Voicemod abierto con el control local activado.
+ * Controls Voicemod via its local HTTP API (fetch, no dependencies).
+ * Requires Voicemod open with local control enabled.
  */
 
 export interface PluginContext {
@@ -219,7 +219,7 @@ export class VoicemodPlugin {
     private async executeGetStatus(params: any, _context: any): Promise<any> {
         const conn = this.connection(params)
         try {
-            // Intento principal + alternativa de ruta (según versión de Voicemod).
+            // Main attempt + path alternative (depending on Voicemod version).
             let body: any = null
             let pathUsed = ''
             for (const path of ['/api/status', '/status']) {
@@ -294,6 +294,6 @@ export class VoicemodPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

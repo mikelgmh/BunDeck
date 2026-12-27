@@ -1,7 +1,7 @@
 /**
  * Native Multimedia Plugin
  * Provides multimedia control actions (play, pause, volume, etc.)
- * con timeout real vía sysrun (sin colgar el ActionRunner).
+ * with a real timeout via sysrun (without hanging the ActionRunner).
  */
 
 import { runCommand, isCommandNotFound } from './sysrun'
@@ -100,12 +100,12 @@ export class MultimediaPlugin {
     private async executeMultimediaAction(params: any, context: any): Promise<any> {
         const { action } = params
 
-        // Normalizar el nombre de la acción (convertir a lowercase para comparación)
+        // Normalize the action name (convert to lowercase for comparison)
         const normalizedAction = action?.toLowerCase() || ''
 
         this.context.log('info', `Multimedia action: ${action}`, { normalizedAction })
 
-        // Detectar sistema operativo
+        // Detect the operating system
         const isWindows = process.platform === 'win32'
         const isMac = process.platform === 'darwin'
         const isLinux = process.platform === 'linux'
@@ -123,13 +123,13 @@ export class MultimediaPlugin {
 
     /**
      * Execute multimedia actions on Windows using PowerShell
-     * con timeout real (sysrun mata el proceso si se cuelga).
+     * with a real timeout (sysrun kills the process if it hangs).
      */
     private async executeWindowsMultimedia(action: string): Promise<any> {
         const command = 'powershell.exe'
         let args: string[] = []
 
-        // Códigos de teclas multimedia de Windows
+        // Windows multimedia key codes
         switch (action) {
             case 'mute':
             case 'volumemute':

@@ -1,4 +1,4 @@
-/** Barrel del shim Elgato (Worker actual, sin procesos extra). */
+/** Barrel for the Elgato shim (current Worker, no extra processes). */
 export * from './sdk';
 export { DialNotSupportedError, isDialOnlyAction, isDialOnlyManifest } from './dial-stub';
 export {

@@ -1,22 +1,22 @@
 /**
- * Rutas `/api/v1/update/*`: estado y disparo de actualizaciones para el front.
+ * Routes `/api/v1/update/*`: update status and triggering for the front-end.
  *
- * El dueño de la actualización sigue siendo el launcher Rust en gestión
- * (`launcher/src/updater.rs` + `bundeck-updater`): este módulo NO descarga ni
- * aplica nada. Lee el estado que el tray deja en disco (`update-status.json`,
- * `active.json`, `pending-update.json`, `launcher-update.log`) y escribe
- * peticiones (`update-request.json`) que el tray consume en su bucle de fondo
- * (~5s). Así el front (`SystemUpdateDialog.vue`) muestra versión activa,
- * disponible y progreso sin hablar con ningún puerto del launcher.
+ * The owner of the update remains the Rust launcher in managed mode
+ * (`launcher/src/updater.rs` + `bundeck-updater`): this module does NOT download or
+ * apply anything. It reads the state the tray leaves on disk (`update-status.json`,
+ * `active.json`, `pending-update.json`, `launcher-update.log`) and writes
+ * requests (`update-request.json`) that the tray consumes in its background loop
+ * (~5s). So the front-end (`SystemUpdateDialog.vue`) shows active version,
+ * available version and progress without talking to any launcher port.
  *
- * - `GET  /api/v1/update/status` → estado legible para cualquiera (útil en
- *   remoto/túnel: solo lectura, sin rutas sensibles).
- * - `POST /api/v1/update/check` → consulta el manifiesto oficial y compara.
- *   Sin efectos secundarios. Requiere red.
- * - `POST /api/v1/update/download {version?}` → solo anfitrión. Encola la
- *   descarga en el tray.
- * - `POST /api/v1/update/apply {version}` → solo anfitrión. Encola el apply
- *   (backup + health-check + rollback los hace el launcher).
+ * - `GET  /api/v1/update/status` → state readable by anyone (useful over
+ *   remote/tunnel: read-only, no sensitive routes).
+ * - `POST /api/v1/update/check` → queries the official manifest and compares.
+ *   No side effects. Requires network.
+ * - `POST /api/v1/update/download {version?}` → host-only. Queues the
+ *   download in the tray.
+ * - `POST /api/v1/update/apply {version}` → host-only. Queues the apply
+ *   (backup + health-check + rollback are done by the launcher).
  */
 import { join, dirname } from 'path';
 import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync, copyFileSync, renameSync } from 'fs';
@@ -34,7 +34,7 @@ const UPDATE_STATUS_FILE = 'update-status.json';
 const ACTIVE_FILE = 'active.json';
 const PENDING_FILE = 'pending-update.json';
 
-/** Solo-anfitrión para download/apply (mismo criterio que admin reset/shutdown). */
+/** Host-only for download/apply (same criterion as admin reset/shutdown). */
 function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
   const via = getLanContext(req)?.via;
   if (via === 'invite' || via === 'public' || via === 'denied') {
@@ -46,26 +46,26 @@ function denyLanGuest(req: Request): ReturnType<typeof jsonResponse> | null {
   return null;
 }
 
-/** Raíz de instalación gestionada o null (dev / standalone sin layout). */
+/** Managed installation root or null (dev / standalone without layout). */
 export function resolveInstallRoot(): string | null {
   const custom = (process.env.BUNDECK_INSTALL_DIR || '').trim();
   if (custom) {
-    // BUNDECK_INSTALL_DIR apunta al layout gestionado (active.json +
-    // versions/): si no hay rastro del layout (dir vacío/inexistente de un
-    // test o de un standalone), se trata como no gestionado para no afirmar
-    // `managed:true` ni escribir `update-request.json` en un dir arbitrario.
+    // BUNDECK_INSTALL_DIR points to the managed layout (active.json +
+    // versions/): if there is no trace of the layout (empty/nonexistent dir from a
+    // test or a standalone), it is treated as unmanaged so as not to claim
+    // `managed:true` nor write `update-request.json` in an arbitrary dir.
     try {
       if (existsSync(join(custom, ACTIVE_FILE)) || existsSync(join(custom, 'versions'))) return custom;
-      // Instalación plana legacy (daemon suelto sin versions/): se migra
-      // sola a `versions/<current>/` + flip atómico de active.json, igual
-      // que hacen el instalador y los scripts (ver migrateLegacyLayout).
-      // Dir vacío o sin binarios → null (no managed fantasma).
+      // Legacy flat installation (loose daemon without versions/): migrated
+      // automatically to `versions/<current>/` + atomic flip of active.json, just as
+      // the installer and scripts do (see migrateLegacyLayout).
+      // Empty dir or no binaries → null (no ghost managed).
       if (migrateLegacyLayout(custom)) return custom;
     } catch { /* noop */ }
     return null;
   }
-  // El daemon gestionado vive en `<root>/versions/<ver>/bundeck-daemon(.exe)`
-  // o junto al launcher en `<root>/`. Se sube buscando `active.json` o `versions/`.
+  // The managed daemon lives at `<root>/versions/<ver>/bundeck-daemon(.exe)`
+  // or next to the launcher at `<root>/`. Walk up looking for `active.json` or `versions/`.
   try {
     let dir = dirname(process.execPath || '');
     for (let i = 0; i < 4 && dir && dir !== dirname(dir); i++) {
@@ -79,9 +79,9 @@ export function resolveInstallRoot(): string | null {
 }
 
 /**
- * Escritura atómica de `active.json`: tmp + rename (mismo patrón que
- * `queueRequest` y que el launcher en `updater.rs::write_active`). Guarda
- * `.bak` del anterior válido para recovery ante un kill a mitad del flip.
+ * Atomic write of `active.json`: tmp + rename (same pattern as
+ * `queueRequest` and the launcher in `updater.rs::write_active`). Stores
+ * a `.bak` of the previous valid one for recovery if killed mid-flip.
  */
 export function writeActiveAtomic(root: string, version: string): void {
   if (!validVersionName(version)) throw new Error(`versión inválida para active.json: ${version}`);
@@ -90,7 +90,7 @@ export function writeActiveAtomic(root: string, version: string): void {
   try {
     const raw = readFileSync(dest, 'utf8');
     if (readJsonFile(dest) !== null) writeFileSync(join(root, `${ACTIVE_FILE}.bak`), raw);
-  } catch { /* sin anterior válido: nada que respaldar */ }
+  } catch { /* no valid previous one: nothing to back up */ }
   writeFileSync(tmp, JSON.stringify({ version }));
   try {
     if (existsSync(dest)) rmSync(dest, { force: true });
@@ -98,22 +98,22 @@ export function writeActiveAtomic(root: string, version: string): void {
   renameSync(tmp, dest);
 }
 
-/** Binarios planos legacy que una instalación fresca versionada archiva. */
+/** Legacy flat binaries that a fresh versioned installation archives. */
 const LEGACY_FLAT_BINS = ['bundeck-daemon', 'libredeck-daemon', 'bundeck-cli', 'bundeck-updater', 'bundeck-spotify-auth', 'bundeck-input'];
 
 /**
- * Migra una instalación plana legacy (`bundeck-daemon` suelto en `root`,
- * sin `active.json` ni `versions/`) al layout versionado:
- * copia los exes + `web-dist/` a `versions/<current>/` y hace flip
- * atómico de `active.json`. Devuelve la versión migrada o null si no
- * había nada que migrar (dir vacío, sin binarios, o ya versionado).
+ * Migrates a legacy flat installation (loose `bundeck-daemon` in `root`,
+ * without `active.json` or `versions/`) to the versioned layout:
+ * copies the exes + `web-dist/` to `versions/<current>/` and atomically flips
+ * `active.json`. Returns the migrated version or null if there was
+ * nothing to migrate (empty dir, no binaries, or already versioned).
  *
- * Se COPIA (no se mueve): el daemon en ejecución puede ser el propio exe
- * plano y en Windows un fichero bloqueado no se puede renombrar. El
- * launcher archiva con rename al aplicar (proceso parado); aquí basta la
- * copia para que `resolve_daemon_exe` prefiera el versionado.
- * `version` explícita (instalador/scripts la conocen); por defecto la que
- * responde el propio daemon (`getVersion()`).
+ * It COPIES (does not move): the running daemon may be the flat exe itself
+ * and on Windows a locked file cannot be renamed. The launcher archives
+ * with rename when applying (process stopped); here copying is enough
+ * for `resolve_daemon_exe` to prefer the versioned one.
+ * Explicit `version` (installer/scripts know it); by default the one the
+ * daemon itself reports (`getVersion()`).
  */
 export function migrateLegacyLayout(root: string, version?: string): string | null {
   try {
@@ -130,7 +130,7 @@ export function migrateLegacyLayout(root: string, version?: string): string | nu
       const dst = join(dest, `${b}${suffix}`);
       try {
         if (existsSync(src) && !existsSync(dst)) copyFileSync(src, dst);
-      } catch { /* mejor esfuerzo por binario */ }
+      } catch { /* best-effort per binary */ }
     }
     const flatWeb = join(root, 'web-dist', 'index.html');
     const destWeb = join(dest, 'web-dist', 'index.html');
@@ -169,7 +169,7 @@ function versionParts(s: string): number[] {
     });
 }
 
-/** true si `latest` es más nuevo que `installed` ("dev" siempre actualiza). */
+/** true if `latest` is newer than `installed` ("dev" always updates). */
 export function isNewerVersion(installed: string, latest: string): boolean {
   const a = versionParts(installed);
   const b = versionParts(latest);
@@ -216,7 +216,7 @@ async function fetchManifest(): Promise<UpdateManifest> {
   return data;
 }
 
-/** Últimas N líneas del log del launcher (best-effort). */
+/** Last N lines of the launcher log (best-effort). */
 function launcherLogTail(lines = 30): string[] {
   try {
     const custom = (process.env.BUNDECK_DATA_DIR || '').trim();
@@ -252,7 +252,7 @@ function buildStatus(): Record<string, unknown> {
   const active = typeof activeDoc?.version === 'string' ? activeDoc.version : null;
   const pendingDoc = readJsonFile(join(root, PENDING_FILE)) as { version?: unknown } | null;
   const pendingRaw = typeof pendingDoc?.version === 'string' ? pendingDoc.version : null;
-  // `pending` solo cuenta si el stage está íntegro (daemon+cli+launcher+updater+web-dist).
+  // `pending` only counts if the stage is complete (daemon+cli+launcher+updater+web-dist).
   let stagedComplete = false;
   if (pendingRaw && validVersionName(pendingRaw)) {
     const stage = join(root, 'versions', pendingRaw);
@@ -300,7 +300,7 @@ function queueRequest(action: 'check' | 'download' | 'apply', version?: string):
   try {
     rmSync(dest, { force: true });
   } catch { /* noop */ }
-  // Flip atómico: el lector (tray) nunca ve un update-request.json a medias.
+  // Atomic flip: the reader (tray) never sees a half-written update-request.json.
   renameSync(tmp, dest);
 }
 

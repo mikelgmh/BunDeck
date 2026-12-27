@@ -1,14 +1,14 @@
 /**
- * Detección solo-lectura de perfiles Stream Deck (Elgato) instalados.
+ * Read-only detection of installed Stream Deck (Elgato) profiles.
  *
  * - win32: `%APPDATA%/Elgato/StreamDeck/ProfilesV2`
  * - macOS: `~/Library/Application Support/com.elgato.StreamDeck`
- *   (dentro puede haber `ProfilesV2/` o los perfiles directamente)
- * - linux: `[]` (la app oficial no existe ahí)
+ *   (it may contain `ProfilesV2/` or the profiles directly)
+ * - linux: `[]` (the official app does not exist there)
  *
- * Solo lectura: jamás escribe en las carpetas de Elgato. Si un fichero
- * está bloqueado (la app oficial lo tiene abierto en Windows), se copia
- * a temp y se lee la copia.
+ * Read-only: never writes to the Elgato folders. If a file
+ * is locked (the official app has it open on Windows), it is copied
+ * to temp and the copy is read.
  */
 
 import fs from 'node:fs';
@@ -16,15 +16,15 @@ import os from 'node:os';
 import path from 'node:path';
 
 export interface DetectedStreamDeckProfile {
-  /** UUID de la carpeta del perfil en ProfilesV2. */
+  /** UUID of the profile folder in ProfilesV2. */
   uuid: string;
-  /** Nombre visible del perfil (o de la carpeta si no hay manifest). */
+  /** Visible profile name (or folder name if there is no manifest). */
   name: string;
-  /** DeviceType tal cual viene en el Manifest (número o texto). */
+  /** DeviceType exactly as it comes in the Manifest (number or text). */
   deviceType: string | number | null;
-  /** Dónde se encontró. */
+  /** Where it was found. */
   source: 'profilesv2';
-  /** Carpeta del perfil (informativo, para importar). */
+  /** Profile folder (informational, for importing). */
   path: string;
   updatedAt: number | null;
 }
@@ -46,8 +46,8 @@ function homeDir(env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
- * Carpeta base donde buscar perfiles según plataforma.
- * `null` = plataforma sin soporte (linux) → no hay nada que escanear.
+ * Base folder to search for profiles, by platform.
+ * `null` = unsupported platform (linux) → nothing to scan.
  */
 export function streamDeckBaseDir(
   platform: string = process.platform,
@@ -66,7 +66,7 @@ export function streamDeckBaseDir(
   return null;
 }
 
-/** Lee un JSON sin bloquear al dueño: ante EPERM/EBUSY/EACCES lo copia a temp. */
+/** Reads a JSON without blocking its owner: on EPERM/EBUSY/EACCES it copies it to temp. */
 export function readJsonTolerant(filePath: string): any | null {
   const parse = (buf: Buffer): any | null => {
     try {
@@ -109,8 +109,8 @@ function mtimeOf(p: string): number | null {
 }
 
 /**
- * Escanea la carpeta base (solo lectura) y devuelve los perfiles
- * encontrados. Nunca lanza: sin carpeta o sin permiso → `[]`.
+ * Scans the base folder (read-only) and returns the profiles
+ * found. Never throws: no folder or no permission → `[]`.
  */
 export function detectStreamDeckProfiles(opts?: {
   platform?: string;
@@ -121,7 +121,7 @@ export function detectStreamDeckProfiles(opts?: {
   const env = opts?.env ?? process.env;
   const base = opts?.baseDir ?? streamDeckBaseDir(platform, env);
   if (!base) return [];
-  // macOS: la base puede contener `ProfilesV2/` o los perfiles sueltos.
+  // macOS: the base may contain `ProfilesV2/` or the loose profiles.
   const candidates = [path.join(base, 'ProfilesV2'), base];
   for (const dir of candidates) {
     let entries: fs.Dirent[];
@@ -141,7 +141,7 @@ export function detectStreamDeckProfiles(opts?: {
       } catch {
         manifest = null;
       }
-      // Sin manifest.json no es un perfil válido: se omite en silencio.
+      // Without manifest.json it is not a valid profile: skipped silently.
       if (!manifest) continue;
       out.push({
         uuid: e.name,

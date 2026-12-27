@@ -1,12 +1,12 @@
 /**
- * Plantilla de plugin externo BunDeck (Plugin API 2.1).
+ * BunDeck external plugin template (Plugin API 2.1).
  *
- * - Este archivo corre en SU PROPIO Worker. No hay acceso directo a
- *   SQLite, al FS del daemon ni a la red salvo vía `api`.
- * - `register(api)` se llama una vez al arrancar. Registra acciones
- *   declaradas en manifest.json con `api.onAction`.
- * - Las acciones reciben (params, context). `context` trae buttonId,
- *   pageId, profileId y timestamp.
+ * - This file runs in its OWN Worker. There is no direct access to
+ *   SQLite, the daemon's FS or the network except via `api`.
+ * - `register(api)` is called once at startup. It registers actions
+ *   declared in manifest.json with `api.onAction`.
+ * - Actions receive (params, context). `context` carries buttonId,
+ *   pageId, profileId and timestamp.
  */
 
 export function register(api) {

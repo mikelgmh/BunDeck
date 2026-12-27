@@ -1,12 +1,12 @@
 /**
- * Build del daemon con la versión horneada en el binario.
+ * Daemon build with the version baked into the binary.
  *
- * `bun build --compile` NO propaga process.env del momento del build al
- * binario: sin --define, el ejecutable reportaría el package.json previo al
- * bump de semantic-release (CI construye ANTES de publicar la release) y el
- * updater haría rollback ("la API responde como vX, no como vY").
- * Por eso BUNDECK_VERSION se inyecta con --define (reemplazo textual).
- * En dev (bun run src/server.ts) se sigue leyendo el env / package.json en vivo.
+ * `bun build --compile` does NOT propagate process.env from build time into the
+ * binary: without --define, the executable would report the package.json from before the
+ * semantic-release bump (CI builds BEFORE publishing the release) and the
+ * updater would roll back ("the API responds as vX, not as vY").
+ * That's why BUNDECK_VERSION is injected with --define (textual replacement).
+ * In dev (bun run src/server.ts) the env / package.json is still read live.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -18,10 +18,10 @@ const daemonDir = join(dir, "..");
 const rootPkg = JSON.parse(readFileSync(join(daemonDir, "..", "package.json"), "utf8"));
 const version = process.env.BUNDECK_VERSION || rootPkg.version;
 /**
- * Provision de device-claim horneada en el binario (`--define`, reemplazo
- * textual como BUNDECK_VERSION). Vacía en dev: el relay la exige solo si
- * configura claim con provisión; `RELAY_PROVISION_TOKEN` en runtime tiene
- * prioridad (ver `resolveProvisionToken` en `src/remote/public-relay.ts`).
+ * Provisioning for device-claim baked into the binary (`--define`, textual
+ * replacement like BUNDECK_VERSION). Empty in dev: the relay requires it only if
+ * it configures claim with provisioning; `RELAY_PROVISION_TOKEN` at runtime has
+ * priority (see `resolveProvisionToken` in `src/remote/public-relay.ts`).
  */
 const provision = process.env.BUNDECK_RELAY_PROVISION_TOKEN || process.env.RELAY_PROVISION_TOKEN || "";
 const defineEscape = (s) =>
@@ -33,12 +33,12 @@ let bunTarget = process.env.BUNDECK_BUN_TARGET || "";
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--target=")) bunTarget = a.slice("--target=".length);
-    // soporta `--target <valor>` además de `--target=<valor>`
+    // supports `--target <value>` in addition to `--target=<value>`
     else if (a === "--target" && argv[i + 1]) bunTarget = argv[++i];
   }
 }
 // Mapeo target BunDeck (darwin-arm64) -> target bun (bun-darwin-arm64).
-// Si ya viene como bun-*, se respeta literal.
+// If it already comes as bun-*, leave it literal.
 if (bunTarget && !bunTarget.startsWith("bun-")) {
   const map = {
     "windows-x64": "bun-windows-x64",

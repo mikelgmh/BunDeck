@@ -1,29 +1,29 @@
 /**
- * CORS centralizado para los servidores HTTP del daemon (API + frontend embebido).
+ * Centralized CORS for the daemon HTTP servers (API + embedded frontend).
  *
- * Política:
- * - Si el `Origin` es local (localhost / 127.0.0.1 / ::1 / LAN 10/8, 172.16/12,
- *   192.168/16, en http o https) se hace eco del origen y se permite
- *   `Access-Control-Allow-Credentials: true`. Mantiene compatibilidad LAN
- *   (dev.sh, panel en móvil/QR).
- * - En cualquier otro caso se responde `Access-Control-Allow-Origin: *`
- *   SIN credentials (combinar `*` con `Allow-Credentials: true` viola la
- *   especificación Fetch y los navegadores lo rechazan).
+ * Policy:
+ * - If the `Origin` is local (localhost / 127.0.0.1 / ::1 / LAN 10/8, 172.16/12,
+ *   192.168/16, over http or https) the origin is echoed and
+ *   `Access-Control-Allow-Credentials: true` is allowed. Keeps LAN compatibility
+ *   (dev.sh, panel on mobile/QR).
+ * - In any other case the response is `Access-Control-Allow-Origin: *`
+ *   WITHOUT credentials (combining `*` with `Allow-Credentials: true` violates the
+ *   Fetch spec and browsers reject it).
  *
- * Además se responde siempre `Access-Control-Allow-Private-Network: true`:
- * la página de callback del relay (`https://relay.bundeck.app`, red pública)
- * hace fetch a `http://127.0.0.1:<apiPort>` (red privada) y Chrome
- * (Private Network Access) exige ese header en el preflight; sin él el
- * navegador bloquea la petición antes de llegar a la API.
+ * `Access-Control-Allow-Private-Network: true` is also always sent:
+ * the relay callback page (`https://relay.bundeck.app`, public network)
+ * fetches `http://127.0.0.1:<apiPort>` (private network) and Chrome
+ * (Private Network Access) requires that header on preflight; without it the
+ * browser blocks the request before it reaches the API.
  */
 
-/** Hosts considerados locales (sin puerto). */
+/** Hosts considered local (no port). */
 const LOCAL_HOST_RE =
   /^(localhost|127\.0\.0\.1|::1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+)$/i;
 
 /**
- * ¿El Origin es local? Acepta `null`/ausente como NO local
- * (el llamador decidirá la respuesta segura para esos casos).
+ * Is the Origin local? Accepts `null`/absent as NOT local
+ * (the caller will decide the safe response for those cases).
  */
 export function isLocalOrigin(origin: string | null): boolean {
   if (!origin || origin === 'null') return false;
@@ -36,14 +36,14 @@ export function isLocalOrigin(origin: string | null): boolean {
   }
 }
 
-/** Cabeceras CORS para responder a `origin`. */
+/** CORS headers to respond to `origin`. */
 export function buildCorsHeaders(origin: string | null): Record<string, string> {
   const base = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Lan-Invite',
-    // Private Network Access: permite que una página pública (el callback
-    // https del relay) llame a este daemon en loopback/LAN. Chrome exige
-    // este header en el preflight para https→http://127.0.0.1.
+    // Private Network Access: allows a public page (the relay's
+    // https callback) to call this daemon on loopback/LAN. Chrome requires
+    // this header on preflight for https→http://127.0.0.1.
     'Access-Control-Allow-Private-Network': 'true',
   };
   if (origin && isLocalOrigin(origin)) {
@@ -54,25 +54,25 @@ export function buildCorsHeaders(origin: string | null): Record<string, string> 
       Vary: 'Origin',
     };
   }
-  // Origen no local, ausente o `null`: abierto pero SIN credentials.
+  // Non-local, absent or `null` origin: open but WITHOUT credentials.
   return {
     'Access-Control-Allow-Origin': '*',
     ...base,
   };
 }
 
-/** ¿Es una petición preflight OPTIONS? */
+/** Is it a preflight OPTIONS request? */
 export function isPreflight(req: Request): boolean {
   return req.method === 'OPTIONS';
 }
 
-/** Respuesta 204 para preflight con las cabeceras CORS adecuadas. */
+/** 204 response for preflight with the appropriate CORS headers. */
 export function preflightResponse(req: Request): Response {
   const origin = req.headers.get('origin');
   return new Response(null, { status: 204, headers: buildCorsHeaders(origin) });
 }
 
-/** Devuelve una copia de `res` con las cabeceras CORS añadidas. */
+/** Returns a copy of `res` with the CORS headers added. */
 export function withCors(res: Response, origin: string | null): Response {
   const headers = new Headers(res.headers);
   for (const [key, value] of Object.entries(buildCorsHeaders(origin))) {

@@ -1,8 +1,8 @@
 /**
  * Native ShadowPlay Plugin (NVIDIA Share / GeForce Experience overlay)
- * Guarda la repetición instantánea y controla la grabación mediante los
- * atajos globales de NVIDIA (Alt+F9, Alt+F10…). Sin dependencias externas.
- * Solo tiene sentido en Windows con GPU NVIDIA.
+ * Saves the instant replay and controls recording via NVIDIA's
+ * global shortcuts (Alt+F9, Alt+F10…). No external dependencies.
+ * Only makes sense on Windows with an NVIDIA GPU.
  */
 
 export interface PluginContext {
@@ -232,6 +232,6 @@ export class ShadowplayPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

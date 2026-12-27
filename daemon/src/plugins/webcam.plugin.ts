@@ -1,7 +1,7 @@
 /**
  * Native Webcam Plugin
- * Utilidades de cámara: listar cámaras del sistema, foto rápida (si hay
- * ffmpeg) y abrir los ajustes de cámara del SO. Sin dependencias externas.
+ * Camera utilities: list system cameras, quick photo (if any
+ * ffmpeg) and open the OS camera settings. No external dependencies.
  */
 
 export interface PluginContext {
@@ -121,9 +121,9 @@ export class WebcamPlugin {
                     'powershell.exe', '-NoProfile', '-Command',
                     "Get-PnpDevice -Class Camera,Image -Status OK -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FriendlyName",
                 ])
-                // Sin cámaras (o sin clase PnP de cámara en el equipo)
-                // Get-PnpDevice sale con código != 0 y stderr vacío: es lista
-                // vacía, no error. Solo se lanza si hay mensaje de error real.
+                // No cameras (or no camera PnP class on this machine)
+                // Get-PnpDevice exits with code != 0 and empty stderr: it is an empty
+                // list, not an error. It is only thrown if there is a real error message.
                 if (exitCode !== 0 && stderr.trim()) throw new Error(`PowerShell no pudo enumerar cámaras: ${stderr.trim()}`)
                 const cameras = stdout.split('\n').map((l) => l.trim()).filter(Boolean)
                 return {
@@ -151,7 +151,7 @@ export class WebcamPlugin {
                     if (v4l.exitCode === 0 && v4l.stdout.trim()) {
                         names = v4l.stdout.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('/')).map((name) => ({ name }))
                     }
-                } catch { /* v4l2-ctl opcional */ }
+                } catch { /* optional v4l2-ctl */ }
                 return {
                     action: 'list-cameras', platform: 'linux', count: devices.length,
                     cameras: names.length > 0 ? names : devices.map((d) => ({ name: d })),
@@ -168,7 +168,7 @@ export class WebcamPlugin {
     private async executeSnapshot(params: any, _context: any): Promise<any> {
         const platform = process.platform
         const device = typeof params?.device === 'string' && params.device.trim() ? params.device.trim() : null
-        // ffmpeg debe existir.
+        // ffmpeg must exist.
         try {
             const check = await runCmd(['ffmpeg', '-version'])
             if (check.exitCode !== 0) throw new Error('no disponible')
@@ -189,7 +189,7 @@ export class WebcamPlugin {
         const { join } = await import('node:path')
         let outputPath = typeof params?.outputPath === 'string' && params.outputPath.trim() ? params.outputPath.trim() : null
         if (!outputPath) {
-            try { await mkdir(snapshotDir as string, { recursive: true }) } catch { /* se verá en ffmpeg */ }
+            try { await mkdir(snapshotDir as string, { recursive: true }) } catch { /* will surface in ffmpeg */ }
             const stamp = new Date().toISOString().replace(/[:.]/g, '-')
             outputPath = join(snapshotDir as string, `webcam-${stamp}.jpg`)
         }
@@ -231,7 +231,7 @@ export class WebcamPlugin {
                         const proc = Bun.spawn({ windowsHide: true,  cmd: [...app], stdio: ['ignore', 'pipe', 'pipe'] })
                         await proc.exited
                         if (proc.exitCode === 0) return { action: 'open-settings', opened: true, target: app[0] }
-                    } catch { /* prueba el siguiente */ }
+                    } catch { /* try the next one */ }
                 }
                 throw new Error('No se encontró guvcview ni cheese: instálalos (sudo apt install guvcview) o usa la configuración de tu escritorio.')
             }
@@ -243,6 +243,6 @@ export class WebcamPlugin {
     }
 
     public dispose(): void {
-        // Sin estado persistente.
+        // No persistent state.
     }
 }

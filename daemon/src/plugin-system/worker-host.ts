@@ -1,19 +1,19 @@
 /**
- * worker-host.ts — Entry point que corre DENTRO del Bun Worker (un proceso
- * lógico aislado por plugin externo).
+ * worker-host.ts — Entry point that runs INSIDE the Bun Worker (a logical
+ * process isolated per external plugin).
  *
- * - Recibe `init` con la ruta del `main.js`, lo importa y llama a
- *   `register(api)` con un API proxy compatible con el API histórico
+ * - Receives `init` with the `main.js` path, imports it and calls
+ *   `register(api)` with a proxy API compatible with the historical API
  *   (`onAction`, `emitEvent`, `getSetting/setSetting/deleteSetting`, `log`,
  *   `http.fetch`, `fs.*`).
- * - El proxy NO toca SQLite ni la red directamente para operaciones
- *   mediadas: envía `op` al padre y espera `op-result`.
- * - Recibe `invoke` y ejecuta el handler registrado, devolviendo
+ * - The proxy does NOT touch SQLite or the network directly for mediated
+ *   operations: it sends `op` to the parent and waits for `op-result`.
+ * - Receives `invoke` and runs the registered handler, returning
  *   `invoke-result`.
  *
- * NOTA DE COMPATIBILIDAD: `getSetting/setSetting/deleteSetting` pasan a ser
- * asíncronos (devuelven Promise) porque la DB vive en el padre. El resto del
- * API mantiene su forma (`onAction`, `emitEvent`, `log`, `http.fetch`, `fs.*`).
+ * COMPATIBILITY NOTE: `getSetting/setSetting/deleteSetting` become
+ * asynchronous (they return a Promise) because the DB lives in the parent. The rest of the
+ * API keeps its shape (`onAction`, `emitEvent`, `log`, `http.fetch`, `fs.*`).
  */
 
 import type {
@@ -36,7 +36,7 @@ const pendingOps = new Map<string, PendingOp>();
 const handlers = new Map<string, (params: any, context: any) => any>();
 let pluginId = 'unknown';
 
-/** Petición al padre con respuesta. */
+/** Request to the parent with a response. */
 function requestParent(op: WorkerOpName, args: any): Promise<any> {
   const opId = nextMsgId('op');
   return new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@ function requestParent(op: WorkerOpName, args: any): Promise<any> {
   });
 }
 
-/** Notificación al padre sin esperar respuesta (log, eventos). */
+/** Notification to the parent without waiting for a response (log, events). */
 function notifyParent(op: WorkerOpName, args: any): void {
   post({ kind: 'op', opId: null, op, args });
 }
@@ -81,15 +81,15 @@ function buildAPI(id: string, apiVersion = '2.2'): any {
     emitEvent(eventName: string, payload: any): void {
       notifyParent('emit-event', { eventName, payload });
     },
-    /** Contrato v2.2: estado del botón para iconos dinámicos (topic plugins). */
+    /** Contract v2.2: button state for dynamic icons (topic plugins). */
     setButtonState(buttonId: string, state: string | { state: string; label?: string; icon?: string; value?: string | number }): void {
       notifyParent('button-state', { buttonId, state });
     },
-    /** Contrato v2.2: actualización de widget personalizado básico. */
+    /** Contract v2.2: basic custom widget update. */
     setWidget(widgetId: string, data: unknown): void {
       notifyParent('widget-update', { widgetId, data });
     },
-    /** Contrato v2.2: todos los ajustes de una vez. */
+    /** Contract v2.2: all settings at once. */
     getSettings(keys: string[]): Promise<Record<string, string | null>> {
       return requestParent('get-settings', { keys });
     },
@@ -127,13 +127,13 @@ function buildAPI(id: string, apiVersion = '2.2'): any {
         requestParent('fs-exists', { relativePath }),
     },
   };
-  // Compat: getSetting/setSetting històricos eran síncronos; ahora son async.
+  // Compat: historical getSetting/setSetting were synchronous; now they are async.
   return api;
 }
 
 async function handleInit(mainPath: string, apiVersion?: string): Promise<void> {
   handlers.clear();
-  // Importar el main del plugin dentro del worker (file:// para Windows-safe)
+  // Import the plugin's main inside the worker (file:// for Windows safety)
   const { pathToFileURL } = await import('node:url');
   const mod = await import(pathToFileURL(mainPath).href);
   const register =
@@ -194,7 +194,7 @@ async function handleInvoke(callId: string, actionId: string, params: any, conte
         break;
     }
   } catch (e) {
-    // Nunca tumbar el worker por un error de protocolo
+    // Never take down the worker over a protocol error
     try {
       if ((msg as any).kind === 'invoke') {
         post({ kind: 'invoke-result', callId: (msg as any).callId, ok: false, error: String(e) });
@@ -203,5 +203,5 @@ async function handleInvoke(callId: string, actionId: string, params: any, conte
   }
 };
 
-// Señal de vida: el padre espera `ready` antes de enviar `init`.
+// Liveness signal: the parent waits for `ready` before sending `init`.
 post({ kind: 'ready' });

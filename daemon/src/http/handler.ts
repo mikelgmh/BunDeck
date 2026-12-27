@@ -1,9 +1,9 @@
 /**
- * Manejador HTTP compartido del daemon (API + estáticos + /config + /health).
+ * Shared HTTP handler of the daemon (API + statics + /config + /health).
  *
- * Extraído de `server.ts` sin cambiar comportamiento: el `Bun.serve` de la
- * API y el CLIENTE DEL TÚNEL (`remote/tunnel.ts`) usan la misma función para
- * que lo servido por el relay sea idéntico a lo local.
+ * Extracted from `server.ts` without changing behavior: the API's `Bun.serve`
+ * and the TUNNEL CLIENT (`remote/tunnel.ts`) use the same function so that
+ * what the relay serves is identical to the local one.
  */
 import { setupAPIRoutes } from '../api/routes';
 import { buildCorsHeaders, isPreflight, preflightResponse, withCors } from './cors';
@@ -32,13 +32,13 @@ import type { APIServices } from '../api/types';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Intervalo mínimo entre auto-rebuilds del frontend en DEV. */
+/** Minimum interval between frontend auto-rebuilds in DEV. */
 export const WEB_BUILD_MIN_INTERVAL_MS = 60_000;
 
 let webBuildRunning = false;
 let webBuildLastTrigger = 0;
 
-/** Solo tests: resetea el estado del auto-rebuild. */
+/** Tests only: resets the auto-rebuild state. */
 export function __resetWebDistRebuildForTests(): void {
   webBuildRunning = false;
   webBuildLastTrigger = 0;
@@ -47,10 +47,10 @@ export function __resetWebDistRebuildForTests(): void {
 let webDistWatcher: chokidar.FSWatcher | null = null;
 let webDistDebounce: ReturnType<typeof setTimeout> | null = null;
 
-/** Debounce del watcher: reconstruye X ms después del último cambio. */
+/** Watcher debounce: rebuilds X ms after the last change. */
 export const WEBDIST_WATCH_DEBOUNCE_MS = 8000;
 
-/** Solo tests: cierra el watcher y limpia el debounce. */
+/** Tests only: closes the watcher and clears the debounce. */
 export function __resetWebDistWatcherForTests(): void {
   if (webDistDebounce) clearTimeout(webDistDebounce);
   webDistDebounce = null;
@@ -63,18 +63,18 @@ export function __resetWebDistWatcherForTests(): void {
 }
 
 /**
- * DEV: vigila `web/src` y reconstruye `web/dist` en segundo plano al guardar.
+ * DEV: watches `web/src` and rebuilds `web/dist` in the background on save.
  *
- * El rebuild perezoso (al pedir un .html) llegaba tarde — en pleno test del
- * kiosco por relay — y quemaba CPU en el peor momento. El watcher reconstruye
- * justo después de editar (con debounce) y respeta el guard de "ya hay un
- * build en curso" de `maybeRebuildWebDist`. Solo arranca si existe `web/src`
- * (en prod/instalado no hay fuentes: no hace nada).
+ * The lazy rebuild (when an .html was requested) arrived too late — mid-test of the
+ * relay kiosk — and burned CPU at the worst moment. The watcher rebuilds
+ * right after editing (with debounce) and respects the "a build is already
+ * in progress" guard of `maybeRebuildWebDist`. It only starts if `web/src` exists
+ * (in prod/installed there are no sources: it does nothing).
  */
 export function startWebDistWatcher(opts?: {
   debounceMs?: number;
   spawnFn?: (webDir: string) => void;
-  /** Solo tests: directorio src a vigilar (sin esto usa los candidatos reales). */
+  /** Tests only: src directory to watch (without this it uses the real candidates). */
   srcDir?: string;
 }): void {
   if (webDistWatcher) return;
@@ -89,8 +89,8 @@ export function startWebDistWatcher(opts?: {
       }
     }) ?? null);
   if (!srcDir) return;
-  // En tests, el dist va junto al srcDir inyectado; en real se resuelve
-  // con los candidatos (web/dist primero en DEV).
+  // In tests, dist goes next to the injected srcDir; in real runs it is resolved
+  // with the candidates (web/dist first in DEV).
   const testing = opts?.srcDir !== undefined;
   const sibling = path.join(path.dirname(srcDir), 'dist', 'index.html');
   const distIndex = testing ? (fs.existsSync(sibling) ? sibling : null) : undefined;
@@ -98,7 +98,7 @@ export function startWebDistWatcher(opts?: {
     ...(opts?.spawnFn ? { spawnFn: opts.spawnFn } : {}),
     ...(testing ? { srcDir, distIndex } : {}),
   };
-  // Si ya está obsoleto al arrancar, una reconstrucción inicial en segundo plano.
+  // If already stale at startup, an initial background rebuild.
   void maybeRebuildWebDist(base).catch(() => {});
   const debounceMs = opts?.debounceMs ?? WEBDIST_WATCH_DEBOUNCE_MS;
   webDistWatcher = chokidar.watch(srcDir, {
@@ -139,16 +139,16 @@ function defaultSpawnWebBuild(webDir: string): void {
 }
 
 /**
- * DEV_MODE: si `web/src` es más nuevo que `web/dist`, dispara `npm run build`
- * en segundo plano (máx. 1 vez por minuto, sin solapar). Así el túnel sirve UI
- * fresca sin intervención. No bloquea: se sirve el build actual mientras se
- * reconstruye (Vite vacía `dist` al empezar: puede haber un hueco breve de
- * 404 que se cura recargando).
+ * DEV_MODE: if `web/src` is newer than `web/dist`, fires `npm run build`
+ * in the background (max. 1 per minute, no overlap). So the tunnel serves a fresh UI
+ * with no intervention. Non-blocking: the current build is served while it
+ * rebuilds (Vite empties `dist` at start: there may be a brief 404
+ * gap that clears on reload).
  */
 export async function maybeRebuildWebDist(opts?: {
   nowMs?: number;
   spawnFn?: (webDir: string) => void;
-  /** Solo tests: override de src/dist (por defecto, candidatos reales). */
+  /** Tests only: src/dist override (by default, real candidates). */
   srcDir?: string | null;
   distIndex?: string | null;
 }): Promise<boolean> {
@@ -189,29 +189,29 @@ export interface DaemonHttpDeps {
   onShutdown?: () => void;
 }
 
-/** Construye el `fetch` que usa `Bun.serve` para la API. Reutilizable por el túnel. */
+/** Builds the `fetch` used by `Bun.serve` for the API. Reusable by the tunnel. */
 export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?: any) => Promise<Response> {
   return async (req: Request, server?: any): Promise<Response> => {
     const url = new URL(req.url);
     const origin = req.headers.get('origin');
     const corsHeaders = buildCorsHeaders(origin);
 
-    // Manejar preflight OPTIONS
+    // Handle preflight OPTIONS
     if (isPreflight(req)) {
       return preflightResponse(req);
     }
 
-    // Guardia LAN solo-por-invitación (ver http/lan-guard.ts). El túnel del
-    // relay llama sin socket (server undefined → via 'tunnel', ya autenticado
-    // por el relay) y localhost queda exento.
+    // Invite-only LAN guard (see http/lan-guard.ts). The relay tunnel
+    // calls with no socket (server undefined → via 'tunnel', already authenticated
+    // by the relay) and localhost is exempt.
     const peerIp = getPeerIp(req, server);
     let verdict;
     try {
-      // Sin socket (túnel del relay) la IP es null por diseño: el relay ya
-      // autenticó. Con socket real, null se deniega (ver lan-guard).
+      // With no socket (relay tunnel) the IP is null by design: the relay already
+      // authenticated. With a real socket, null is denied (see lan-guard).
       verdict = evaluateLanAccess(new DatabaseService(), req, peerIp, { allowNullPeer: server == null });
     } catch {
-      // Sin BD (tests de handler puro): solo loopback/túnel/público.
+      // No DB (pure handler tests): loopback/tunnel/public only.
       verdict = { ok: false as const, status: 401 as const, code: 'LAN_INVITE_REQUIRED', message: 'Sin permiso' };
       if (peerIp === null && server == null) verdict = { ok: true as const, via: 'tunnel' as const };
     }
@@ -221,7 +221,7 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
     }
     const finish = (res: Response): Response => withCors(withLanCookie(res, verdict), origin);
 
-    // Servir assets estáticos (subidos por el usuario en <data>/assets)
+    // Serve static assets (uploaded by the user in <data>/assets)
     if (url.pathname.startsWith('/assets/')) {
       const served = await serveDataAsset(url.pathname.replace('/assets/', ''), corsHeaders);
       if (served) return finish(served);
@@ -232,7 +232,7 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
       }));
     }
 
-    // Manejar rutas API
+    // Handle API routes
     if (url.pathname.startsWith('/api/')) {
       const response = await setupAPIRoutes(req, {
         wsManager: deps.wsManager!,
@@ -245,9 +245,9 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
       return finish(response);
     }
 
-    // Config para el frontend (puertos centralizados).
-    // También servido por el frontend embebido en prod; aquí para DEV_MODE.
-    // `fp`/`dev` son identidad PÚBLICA (ya expuesta en QR/status, sin secretos).
+    // Config for the frontend (centralized ports).
+    // Also served by the embedded frontend in prod; here for DEV_MODE.
+    // `fp`/`dev` are PUBLIC identity (already exposed in QR/status, no secrets).
     if (url.pathname === '/config') {
       let fp = '';
       let dev = '';
@@ -256,7 +256,7 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
         const pub = publicIdentity(new DatabaseService());
         fp = pub.fingerprint;
         dev = pub.deviceId;
-      } catch { /* sin BD: config sin identidad */ }
+      } catch { /* no DB: config without identity */ }
       return finish(new Response(
         JSON.stringify({
           wsPort: WS_PORT,
@@ -282,8 +282,8 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
           timestamp: Date.now(),
           version: getVersion(),
           websocket: WS_PORT,
-          // Diagnóstico HID: sin esto, un binding ausente en producción era
-          // indistinguible de "no hay StreamDeck conectada".
+          // HID diagnostics: without this, a missing binding in production was
+          // indistinguishable from "no StreamDeck connected".
           hid: getHidSupportStatus(),
         }),
         {
@@ -295,19 +295,19 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
       ));
     }
 
-    // Frontend embebido (web-dist): lo mismo que el servidor dedicado de
-    // `server.ts`, para que el túnel (`/t/<token>/…`) sirva la UI real en el
-    // móvil en vez del texto plano de la API. OJO: en DEV el túnel NO proxya
-    // a Astro dev aunque sea más fresco: los bundles dev (`/@id/`, HMR…)
-    // no sobreviven al reescritor de URLs del relay y la app quedaría sin
-    // JS; se sirve el build y se reconstruye solo si está obsoleto (abajo).
+    // Embedded frontend (web-dist): same as the dedicated `server.ts` server,
+    // so the tunnel (`/t/<token>/…`) serves the real UI on the
+    // mobile instead of the API's plain text. NOTE: in DEV the tunnel does NOT proxy
+    // to Astro dev even if fresher: dev bundles (`/@id/`, HMR…)
+    // do not survive the relay's URL rewriter and the app would be left without
+    // JS; the build is served and rebuilt only if stale (below).
     try {
       const filePath = url.pathname === '/' ? '/index.html' : url.pathname;
       const found = await findWebDistFile(filePath);
       if (found) {
         if (filePath.endsWith('.html')) {
-          // Solo en documentos (no en cada asset): si el build está viejo,
-          // reconstruir en segundo plano para la próxima carga.
+          // Documents only (not every asset): if the build is stale,
+          // rebuild in the background for the next load.
           void maybeRebuildWebDist().catch(() => {});
         }
         return finish(new Response(Bun.file(found), {
@@ -319,10 +319,10 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
         }));
       }
     } catch {
-      /* cae al fallback SPA */
+      /* falls through to the SPA fallback */
     }
 
-    // Fallback SPA a index.html (rutas del frontend sin fichero propio).
+    // SPA fallback to index.html (frontend routes with no file of their own).
     try {
       const indexPath = await findWebDistIndex();
       if (indexPath) {
@@ -336,7 +336,7 @@ export function createDaemonFetch(deps: DaemonHttpDeps): (req: Request, server?:
         }));
       }
     } catch {
-      /* sin web-dist: mensaje de diagnóstico */
+      /* no web-dist: diagnostic message */
     }
 
     return finish(new Response('BunDeck API Server', {

@@ -1,16 +1,16 @@
 /**
- * detect.ts — Clasifica el estilo de un CodePath Elgato sin ejecutarlo.
+ * detect.ts — Classifies an Elgato CodePath's style without running it.
  *
- * - `'sdk'`: importa el SDK (`@elgato/streamdeck` o `streamdeck.*`) → el
- *   bridge clásico lo auto-registra en el falso SDK (`sdk.ts`).
- * - `'raw'`: habla el protocolo WebSocket en crudo (estilo AUS-UV:
- *   `new WebSocket` + `registerEvent`/`registerPlugin` + envíos
- *   `setTitle`/`setImage`/`getSettings`/...) sin importar el SDK → necesita
- *   el adaptador raw en-Worker (`raw-transport.ts`).
- * - `'unknown'`: no hay marcadores claros (se trata como SDK por
- *   compatibilidad: el bridge clásico es el camino por defecto).
+ * - `'sdk'`: imports the SDK (`@elgato/streamdeck` or `streamdeck.*`) → the
+ *   classic bridge auto-registers it in the fake SDK (`sdk.ts`).
+ * - `'raw'`: speaks the WebSocket protocol raw (AUS-UV style:
+ *   `new WebSocket` + `registerEvent`/`registerPlugin` + sends
+ *   `setTitle`/`setImage`/`getSettings`/...) without importing the SDK → needs
+ *   the in-Worker raw adapter (`raw-transport.ts`).
+ * - `'unknown'`: no clear markers (treated as SDK for
+ *   compatibility: the classic bridge is the default path).
  *
- * Heurística sobre el texto fuente, sin dependencias.
+ * Heuristic over the source text, with no dependencies.
  */
 
 export type ElgatoCodeStyle = 'sdk' | 'raw' | 'unknown';
@@ -24,13 +24,13 @@ const REGISTER_EVENT = /register(?:Event|Plugin)/;
 const RAW_VERB = /\b(?:setTitle|setImage|setState|showAlert|showOk|getSettings|setSettings|setGlobalSettings|getGlobalSettings|sendToPropertyInspector|sendToPlugin|logMessage|openUrl|switchToProfile)\b/;
 const RAW_EVENT_LITERAL = /['"]\b(?:willAppear|keyDown|keyUp|didReceiveSettings|didReceiveGlobalSettings|willDisappear|propertyInspectorDidAppear)\b['"]/;
 
-/** ¿El fuente importa el SDK Elgato? */
+/** Does the source import the Elgato SDK? */
 export function importsElgatoSdk(code: string): boolean {
   if (typeof code !== 'string') return false;
   return SDK_FROM.test(code) || SDK_IMPORT_CALL.test(code) || SDK_REQUIRE.test(code) || STREAMDECK_DOT.test(code);
 }
 
-/** ¿El fuente habla el protocolo crudo (WebSocket + register + verbos)? */
+/** Does the source speak the raw protocol (WebSocket + register + verbs)? */
 export function looksLikeRawProtocol(code: string): boolean {
   if (typeof code !== 'string') return false;
   if (!WS_NEW.test(code)) return false;
@@ -39,8 +39,8 @@ export function looksLikeRawProtocol(code: string): boolean {
 }
 
 /**
- * Clasifica el estilo del CodePath. El SDK manda: un plugin que importa el
- * SDK y además abre sockets se considera `'sdk'` (el falso SDK ya cubre
+ * Classifies the CodePath's style. The SDK wins: a plugin that imports the
+ * SDK and also opens sockets is considered `'sdk'` (the fake SDK already covers
  * `streamDeck.connect()`).
  */
 export function detectElgatoCodeStyle(code: string | null | undefined): ElgatoCodeStyle {

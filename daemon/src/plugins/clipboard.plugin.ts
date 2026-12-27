@@ -1,8 +1,8 @@
 /**
  * Native Clipboard Plugin
- * Portapapeles multi-slot: guarda/pega/lista slots e historial reciente.
- * Los slots viven en los ajustes del plugin; el sistema se lee/escribe con
- * PowerShell (Windows), pbpaste/pbcopy (macOS) o xclip/xsel/wl-clipboard (Linux).
+ * Multi-slot clipboard: save/paste/list slots and recent history.
+ * Slots live in the plugin settings; the system clipboard is read/written with
+ * PowerShell (Windows), pbpaste/pbcopy (macOS) or xclip/xsel/wl-clipboard (Linux).
  */
 
 import { runCommand, isCommandNotFound } from './sysrun'
@@ -49,7 +49,7 @@ export class ClipboardPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (lectura real del portapapeles). */
+    /** Injection point for tests (real clipboard read). */
     protected async readSystemClipboard(): Promise<string> {
         const platform = process.platform
         if (platform === 'win32') {
@@ -74,7 +74,7 @@ export class ClipboardPlugin {
         throw new Error('No hay herramienta de portapapeles en Linux: instala xclip, xsel o wl-clipboard (ej. "sudo apt install xclip").')
     }
 
-    /** Punto de inyección para tests (escritura real al portapapeles). */
+    /** Injection point for tests (real clipboard write). */
     protected async writeSystemClipboard(text: string): Promise<void> {
         const platform = process.platform
         if (platform === 'win32') {
@@ -88,8 +88,8 @@ export class ClipboardPlugin {
             const proc = Bun.spawn(['pbcopy'], { windowsHide: true,  stdin: 'pipe', stdout: 'ignore', stderr: 'pipe' } as any)
             try {
                 await new Response(proc.stdin as any).text().catch(() => {})
-            } catch { /* pbcopy lee de stdin de otra forma */ }
-            // Fallback simple: printf por tubería mediante shell
+            } catch { /* pbcopy reads from stdin differently */ }
+            // Simple fallback: printf piped through the shell
             const r = await runCommand(['sh', '-c', 'pbcopy'], { stdin: text } as any).catch(() => null)
             if (!r || r.exitCode !== 0) throw new Error('No se pudo escribir en el portapapeles con pbcopy.')
             await proc.exited.catch(() => {})
@@ -448,6 +448,6 @@ export class ClipboardPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

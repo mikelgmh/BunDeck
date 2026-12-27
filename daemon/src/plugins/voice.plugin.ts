@@ -1,17 +1,17 @@
 /**
- * Native Voice Plugin — texto a voz (TTS) + dictado local (Whisper STT).
+ * Native Voice Plugin — text to speech (TTS) + local dictation (Whisper STT).
  *
  * - TTS: Windows (System.Speech), macOS (`say`), Linux (`espeak-ng` →
- *   `espeak` → `spd-say`). Sin dependencias extra.
- * - `speak-clipboard`: lee en voz alta el portapapeles actual (misma
- *   lectura que clipboard.save-slot sin texto: PowerShell/pbpaste/xclip).
- * - `transcribe`: STT local con binario Whisper si está instalado
- *   (`whisper-cli` → `whisper` → `faster-whisper`); si no, error amable
- *   con instrucciones de instalación. Nunca sube audio a la nube.
+ *   `espeak` → `spd-say`). No extra dependencies.
+ * - `speak-clipboard`: reads aloud the current clipboard (same
+ *   reading as clipboard.save-slot with no text: PowerShell/pbpaste/xclip).
+ * - `transcribe`: local STT with the Whisper binary if installed
+ *   (`whisper-cli` → `whisper` → `faster-whisper`); otherwise, a friendly error
+ *   with installation instructions. It never uploads audio to the cloud.
  *
- * Reutiliza la infra de notify (mensajes del SO) y soundboard (audio
- * local): el TTS sale por la salida predeterminada y `notify` documenta
- * el aviso opcional al terminar.
+ * Reuses the notify infra (OS messages) and soundboard (local audio):
+ * TTS goes out through the default output and `notify` documents
+ * the optional notice when finished.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -40,17 +40,17 @@ export class VoicePlugin {
         this.context = context
     }
 
-    /** Plataforma efectiva (punto de inyección para tests). */
+    /** Effective platform (injection point for tests). */
     protected platform(): NodeJS.Platform {
         return process.platform as NodeJS.Platform
     }
 
-    /** Ejecutor de comandos (punto de inyección para tests). */
+    /** Command executor (injection point for tests). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, opts)
     }
 
-    /** Lectura del portapapeles (punto de inyección para tests). */
+    /** Clipboard reading (injection point for tests). */
     protected async readClipboard(): Promise<string> {
         const platform = this.platform()
         if (platform === 'win32') {
@@ -346,7 +346,7 @@ export class VoicePlugin {
 
     protected async speakLinux(text: string, voice: string | null, rate: number | null): Promise<void> {
         const attempts: Array<{ name: string; cmd: string[] }> = []
-        // espeak-ng / espeak: -v voz -s velocidad
+        // espeak-ng / espeak: -v voice -s speed
         for (const bin of ['espeak-ng', 'espeak']) {
             const cmd = [bin]
             if (voice) cmd.push('-v', voice)
@@ -354,7 +354,7 @@ export class VoicePlugin {
             cmd.push(text)
             attempts.push({ name: bin, cmd })
         }
-        // spd-say: -o voz -r offset (-100..100); se mapea rate 50..600 → -100..100.
+        // spd-say: -o voice -r offset (-100..100); rate 50..600 maps to -100..100.
         if (rate !== null) {
             const off = Math.max(-100, Math.min(100, Math.round(((rate - 175) / 425) * 100)))
             attempts.push({ name: 'spd-say', cmd: voice ? ['spd-say', '-o', voice, '-r', String(off), text] : ['spd-say', '-r', String(off), text] })
@@ -403,7 +403,7 @@ export class VoicePlugin {
             if (model) args.push('--model', model)
             return args
         }
-        // whisper-cli / whisper (whisper.cpp): -m modelo -l idioma -f archivo --output-txt a stdout.
+        // whisper-cli / whisper (whisper.cpp): -m model -l language -f file --output-txt to stdout.
         const args = [bin, '-f', file]
         if (model) args.push('-m', model)
         if (language) args.push('-l', language)
@@ -411,6 +411,6 @@ export class VoicePlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

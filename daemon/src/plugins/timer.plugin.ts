@@ -1,7 +1,7 @@
 /**
  * Native Timer Plugin (Pomodoro)
- * start/stop/status con estado en memoria + persistencia en ajustes.
- * Emite tick por WS (best-effort) mientras corre y avisa al terminar.
+ * start/stop/status with in-memory state + persistence in settings.
+ * Emits a tick over WS (best-effort) while running and notifies when it finishes.
  */
 
 export interface PluginContext {
@@ -39,7 +39,7 @@ export function remainingOf(state: TimerState, nowMs: number = Date.now()): numb
     return Math.max(0, state.endsAt - nowMs)
 }
 
-/** "25:00" / "04:07". Función pura (testeable). */
+/** "25:00" / "04:07". Pure function (testable). */
 export function formatRemaining(ms: number): string {
     const total = Math.max(0, Math.ceil(ms / 1000))
     const m = Math.floor(total / 60)
@@ -52,7 +52,7 @@ export class TimerPlugin {
     private state: TimerState = { ...IDLE }
     private ticker: ReturnType<typeof setInterval> | null = null
     private executor: ((action: { type: string; parameters?: Record<string, any> }, context: any) => Promise<any>) | null = null
-    /** Acción de finalización (auto page-switch al terminar): se fija en start. */
+    /** Completion action (auto page-switch on finish): set at start. */
     private finishGotoPageId: string | null = null
     private finishNotifyFlag = true
 
@@ -280,7 +280,7 @@ export class TimerPlugin {
     private persist(): void {
         try {
             this.context.setSetting?.('state', JSON.stringify(this.state))
-        } catch { /* mejor esfuerzo */ }
+        } catch { /* best-effort */ }
     }
 
     private restore(): void {
@@ -300,10 +300,10 @@ export class TimerPlugin {
                 this.state = { ...s, endsAt: null }
             }
             this.persist()
-        } catch { /* estado corrupto: se ignora */ }
+        } catch { /* corrupt state: ignored */ }
     }
 
-    /** Estado discreto para iconos dinámicos del botón (Pomodoro real). */
+    /** Discrete state for dynamic button icons (real Pomodoro). */
     private discreteState(): string {
         if (this.state.status === 'running') return this.state.mode === 'break' ? 'running-break' : 'running-work'
         if (this.state.status === 'paused') return 'paused'
@@ -439,7 +439,7 @@ export class TimerPlugin {
         this.ticker = null
     }
 
-    /** Avance del reloj: emite tick y detecta el fin. Público para tests. */
+    /** Clock advance: emits tick and detects the end. Public for tests. */
     public tick(nowMs: number = Date.now()): void {
         if (this.state.status !== 'running') return
         if (this.state.endsAt && nowMs >= this.state.endsAt) {
@@ -450,20 +450,20 @@ export class TimerPlugin {
             this.context.log('info', `Temporizador terminado: ${this.state.mode}${this.state.label ? ` (${this.state.label})` : ''}`)
             const snap = this.snapshot(nowMs)
             this.broadcast('timer.finished', snap)
-            // Auto page-switch + aviso al terminar (best-effort, no rompe el tick).
+            // Auto page-switch + notice on finish (best-effort, does not break the tick).
             if (this.executor) {
                 if (pageId) {
                     try {
                         void (this.executor({ type: 'page.page', parameters: { pageId } }, { source: 'timer.finished' }) as Promise<any>)
                             ?.catch?.(() => {})
-                    } catch { /* sin executor: solo broadcast */ }
+                    } catch { /* no executor: broadcast only */ }
                 }
                 if (this.finishNotifyFlag) {
                     try {
                         const label = this.state.mode === 'break' ? 'Descanso terminado' : 'Pomodoro terminado'
                         void (this.executor({ type: 'notify.show', parameters: { title: label, message: this.state.label || snap.remaining } }, { source: 'timer.finished' }) as Promise<any>)
                             ?.catch?.(() => {})
-                    } catch { /* mejor esfuerzo */ }
+                    } catch { /* best-effort */ }
                 }
             }
             return
@@ -480,7 +480,7 @@ export class TimerPlugin {
     private broadcast(type: string, payload: any): void {
         try {
             ;(globalThis as any).__bundeckWs?.broadcast?.(type, payload, 'timers')
-        } catch { /* sin WS: mejor esfuerzo */ }
+        } catch { /* without WS: best-effort */ }
     }
 
     public dispose(): void {

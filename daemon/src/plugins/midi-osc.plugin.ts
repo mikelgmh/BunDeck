@@ -1,9 +1,9 @@
 /**
  * Native MIDI/OSC Plugin
- * Envía mensajes OSC sobre UDP (protocolo OSC 1.0 codificado a mano,
- * sin dependencias nuevas, vía node:dgram) e informa sobre MIDI.
- * MIDI: placeholder degradado — BunDeck aún no incluye librería MIDI
- * nativa, así que send-midi devuelve instrucciones en vez de fallar.
+ * Sends OSC messages over UDP (OSC 1.0 protocol hand-
+ * encoded, with no new dependencies, via node:dgram) and reports on MIDI.
+ * MIDI: degraded placeholder — BunDeck does not yet include a native
+ * MIDI library, so send-midi returns instructions instead of failing.
  */
 
 export interface PluginContext {
@@ -27,7 +27,7 @@ function encodeOscString(s: string): Uint8Array {
     const total = bytes.length + 1 + padTo4(bytes.length + 1)
     const out = Buffer.alloc(total)
     bytes.copy(out, 0)
-    // El resto queda a cero (terminador + relleno)
+    // The rest stays at zero (terminator + padding)
     return new Uint8Array(out)
 }
 
@@ -106,9 +106,9 @@ export function midiFeedbackResult(input: MidiFeedbackInput): { state: 'active' 
 }
 
 /**
- * Codifica un mensaje OSC 1.0: dirección + type tags + argumentos.
- * Soporta int32 ('i'), float32 ('f') y string ('s'). Función pura,
- * testeable sin red.
+ * Encodes an OSC 1.0 message: address + type tags + arguments.
+ * Supports int32 ('i'), float32 ('f') and string ('s'). Pure function,
+ * testable without network.
  */
 export function encodeOscMessage(address: string, args: OscArg[] = []): Uint8Array {
     if (typeof address !== 'string' || !address.startsWith('/')) {
@@ -397,6 +397,6 @@ export class MidiOscPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos que liberar (cada envío abre y cierra su socket)
+        // No resources to release (each send opens and closes its own socket)
     }
 }

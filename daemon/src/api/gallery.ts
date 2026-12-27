@@ -1,12 +1,12 @@
 /**
- * Rutas `/api/v1/gallery*` — galería de plantillas demo instalables en 1 clic.
+ * Routes `/api/v1/gallery*` — gallery of demo templates installable in 1 click.
  *
- * Las plantillas salen de los specs semilla (`default-profile.ts`: default,
- * work, gaming) en el locale efectivo, sin tocar la BD:
+ * Templates come from the seed specs (`default-profile.ts`: default,
+ * work, gaming) in the effective locale, without touching the DB:
  * - `GET /api/v1/gallery` → { templates: [{ id, name, description, locale,
  *   pages: [{ name, cols, rows, layoutMode, buttons }], counts }] }.
- * - `POST /api/v1/gallery/install` { templateId } → crea SIEMPRE un perfil
- *   nuevo («{Nombre}» + sufijo si colisiona) con IDs nuevos y devuelve
+ * - `POST /api/v1/gallery/install` { templateId } → ALWAYS creates a new profile
+ *   («{Name}» + suffix if there is a collision) with fresh IDs and returns
  *   { profileId, profileName, pages: [{ id, name }] }.
  */
 import crypto from 'node:crypto';

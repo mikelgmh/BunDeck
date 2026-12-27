@@ -1,22 +1,22 @@
 /**
- * Historial/undo propio del servidor MCP.
+ * The MCP server's own history/undo.
  *
- * Cada mutación por MCP registra su inversa (p.ej. crear → borrar con el
- * mismo id, borrar → recrear el snapshot, actualizar → restaurar el
- * snapshot previo). `undo_last` aplica la inversa de la última entrada no
- * deshecha del mismo token (o global en llamadas internas sin auth).
+ * Each MCP mutation records its inverse (e.g. create → delete with the
+ * same id, delete → recreate the snapshot, update → restore the
+ * previous snapshot). `undo_last` applies the inverse of the last not-yet-undone
+ * entry for the same token (or global for internal unauthenticated calls).
  *
- * En memoria y acotado (últimas 200 entradas): es "propio" del MCP, no
- * toca la BD salvo al deshacer. Best-effort: si la inversa falla (p.ej.
- * el objeto ya no existe), se marca como deshecha con el error.
+ * In memory and bounded (last 200 entries): it is the MCP's "own", it does not
+ * touch the DB except when undoing. Best-effort: if the inverse fails (e.g.
+ * the object no longer exists), it is marked as undone with the error.
  */
 import { randomUUID } from 'node:crypto';
 
 export interface HistoryInverse {
-  /** Tool a invocar para deshacer. */
+  /** Tool to invoke to undo. */
   tool: string;
   arguments: any;
-  /** Entradas extra para batch (aplicar en orden inverso). */
+  /** Extra entries for a batch (apply in reverse order). */
   batch?: HistoryInverse[];
 }
 
@@ -26,7 +26,7 @@ export interface HistoryEntry {
   ts: number;
   tokenId: string | null;
   tokenName: string | null;
-  /** Tool original que mutó (p.ej. 'create_button', 'execute_batch'). */
+  /** Original tool that mutated (e.g. 'create_button', 'execute_batch'). */
   tool: string;
   label: string;
   inverse: HistoryInverse;
@@ -73,7 +73,7 @@ export function listHistory(auth: { tokenId?: string } | null | undefined, limit
   return mine.slice(-n).reverse().map((e) => ({ ...e }));
 }
 
-/** Última entrada no deshecha del token (o global si no hay auth). */
+/** Last not-yet-undone entry for the token (or global if there is no auth). */
 export function peekUndo(auth: { tokenId?: string } | null | undefined): HistoryEntry | null {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
@@ -84,9 +84,9 @@ export function peekUndo(auth: { tokenId?: string } | null | undefined): History
     }
     if (e.tokenId === auth.tokenId) return e;
   }
-  // Los tokens admin (sin scope-list o con history.write + todo) también
-  // pueden deshacer la última global si no tienen propia: se resuelve en
-  // server.ts pasando auth=null solo para internas. Aquí: estricto por token.
+  // Admin tokens (with no scope list, or with history.write + everything) can also
+  // undo the last global entry if they have none of their own: resolved in
+  // server.ts by passing auth=null for internal calls only. Here: strict per token.
   return null;
 }
 
@@ -109,7 +109,7 @@ export function clearHistory(auth: { tokenId?: string } | null | undefined): num
   return n;
 }
 
-/** Solo tests: vacía todo el historial global. */
+/** Tests only: clears the entire global history. */
 export function __resetHistoryForTests(): void {
   entries.length = 0;
   seq = 0;

@@ -1,24 +1,24 @@
 /**
- * Estado de configuración de plugins (a prueba de futuro).
+ * Plugin configuration state (future-proof).
  *
- * Regla genérica: un plugin "requiere configuración" si su manifest
- * declara `settingsSchema.required` con al menos un campo. Un plugin
- * está "configurado" cuando todos esos campos tienen valor no vacío
- * en los ajustes guardados (`plugin.<id>.<campo>`).
+ * Generic rule: a plugin "requires configuration" if its manifest
+ * declares `settingsSchema.required` with at least one field. A plugin
+ * is "configured" when all of those fields have a non-empty value
+ * in the saved settings (`plugin.<id>.<campo>`).
  *
- * No hay lista hardcodeada de plugins: cualquier plugin futuro que
- * declare `required` entra automáticamente en el gating del drawer.
- * Si un plugin necesita lógica custom (p. ej. OAuth con validación
- * extra), puede añadir `manifest.requiresConfiguration` explícito o
- * implementar su propio chequeo; este módulo es el fallback genérico.
+ * There is no hardcoded list of plugins: any future plugin that
+ * declares `required` automatically enters the drawer gating.
+ * If a plugin needs custom logic (e.g. OAuth with extra
+ * validation), it can add an explicit `manifest.requiresConfiguration` or
+ * implement its own check; this module is the generic fallback.
  */
 
 export interface ConfiguredStatus {
-  /** true si no requiere nada o si todo lo requerido tiene valor. */
+  /** true if it requires nothing or everything required has a value. */
   configured: boolean
-  /** Campos required sin valor (vacío si configured). */
+  /** Required fields without a value (empty if configured). */
   missing: string[]
-  /** true si el manifest declara required no vacío. */
+  /** true if the manifest declares a non-empty required. */
   requiresConfiguration: boolean
 }
 
@@ -27,8 +27,8 @@ function isEmptyValue(v: unknown): boolean {
 }
 
 /**
- * Extrae los campos required del settingsSchema de un manifest.
- * Soporta `settingsSchema` y legacy `ui.settingsSchema`.
+ * Extracts the required fields from a manifest's settingsSchema.
+ * Supports `settingsSchema` and legacy `ui.settingsSchema`.
  */
 export function getRequiredSettings(manifest: any): string[] {
   const schema = manifest?.settingsSchema ?? manifest?.ui?.settingsSchema ?? null
@@ -37,12 +37,12 @@ export function getRequiredSettings(manifest: any): string[] {
 }
 
 /**
- * Determina si un plugin está configurado dados su manifest y sus valores.
- * `values` es el mapa plano `Record<campo, string>` de getPluginSettings.
+ * Determines whether a plugin is configured given its manifest and values.
+ * `values` is the flat `Record<campo, string>` map from getPluginSettings.
  */
 export function getPluginConfiguredStatus(manifest: any, values: Record<string, any> | null | undefined): ConfiguredStatus {
-  // Override explícito futuro: manifest.requiresConfiguration = false
-  // desactiva el gating aunque haya required (p. ej. plugin con defaults válidos).
+  // Explicit future override: manifest.requiresConfiguration = false
+  // disables gating even with required fields (e.g. a plugin with valid defaults).
   if (manifest && typeof manifest.requiresConfiguration === 'boolean' && manifest.requiresConfiguration === false) {
     return { configured: true, missing: [], requiresConfiguration: false }
   }

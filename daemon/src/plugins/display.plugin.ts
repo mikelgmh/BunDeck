@@ -1,10 +1,10 @@
 /**
  * Native Display Plugin
- * Brillo, luz nocturna, apagado de pantallas, conmutación de monitores y
- * fuente de entrada (HDMI/DP por DDC/CI donde el equipo lo permite).
+ * Brightness, night light, turning screens off, monitor switching and
+ * input source (HDMI/DP via DDC/CI where the hardware allows it).
  * Windows (WMI/DisplaySwitch/ControlMyMonitor), Linux (brightnessctl/xrandr,
- * gsettings, xset, ddcutil) y macOS (pmset/osascript). Degrada con errores
- * amigables en español cuando el sistema o el monitor no lo soportan.
+ * gsettings, xset, ddcutil) and macOS (pmset/osascript). It degrades with
+ * friendly errors in Spanish when the system or monitor does not support it.
  */
 
 import { runCommand, isCommandNotFound, missingToolError } from './sysrun'
@@ -27,7 +27,7 @@ type InputSource = 'hdmi1' | 'hdmi2' | 'displayport' | 'usbc'
 const SWITCH_MODES: DisplaySwitchMode[] = ['internal', 'external', 'extend', 'duplicate']
 const INPUT_SOURCES: InputSource[] = ['hdmi1', 'hdmi2', 'displayport', 'usbc']
 
-/** Códigos DDC/CI VCP 0x60 (fuente de entrada) por conector. */
+/** DDC/CI VCP 0x60 codes (input source) per connector. */
 const DDC_INPUT_CODES: Record<InputSource, number> = { hdmi1: 17, hdmi2: 18, displayport: 15, usbc: 27 }
 
 const BRIGHTCTL_HINT = 'Instala brightnessctl (ej. "sudo apt install brightnessctl") para pantallas de portátil.'
@@ -41,7 +41,7 @@ export class DisplayPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (por defecto runCommand real). */
+    /** Injection point for tests (real runCommand by default). */
     protected async run(cmd: string[], opts?: { timeoutMs?: number }): Promise<{ stdout: string; stderr: string; exitCode: number }> {
         return runCommand(cmd, { timeoutMs: opts?.timeoutMs ?? 15000, ...opts })
     }
@@ -290,7 +290,7 @@ export class DisplayPlugin {
             return { platform: 'linux', method: 'brightnessctl', level: Math.round(level), applied: true }
         } catch (error) {
             if (!(isCommandNotFound(error) || (error as any)?.code === 'COMMAND_NOT_FOUND')) throw error
-            // Sin brightnessctl (sobremesa): xrandr como alternativa.
+            // No brightnessctl (desktop): xrandr as an alternative.
             try {
                 const outs = await this.run(['xrandr', '--query'])
                 this.checkOk(outs, 'listar las salidas')
@@ -461,6 +461,6 @@ export class DisplayPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

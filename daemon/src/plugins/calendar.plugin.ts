@@ -1,7 +1,7 @@
 /**
  * Native Calendar Plugin
- * Próximo evento, cuenta atrás y apertura desde un .ics local
- * o desde Google Calendar (API Key opcional).
+ * Next event, countdown and opening from a local .ics
+ * or from Google Calendar (optional API Key).
  */
 
 import { openUrl } from './sysrun'
@@ -28,7 +28,7 @@ export interface CalEvent {
 
 const REQUEST_TIMEOUT_MS = 15000
 
-/** Despliega líneas plegadas del ICS (las que empiezan por espacio). */
+/** Unfolds folded ICS lines (those starting with a space). */
 export function unfoldIcs(text: string): string[] {
     return text.replace(/\r\n/g, '\n').split('\n').reduce<string[]>((acc, line) => {
         if (/^[ \t]/.test(line) && acc.length > 0) acc[acc.length - 1] += line.slice(1)
@@ -37,7 +37,7 @@ export function unfoldIcs(text: string): string[] {
     }, [])
 }
 
-/** Parsea DTSTART básico: YYYYMMDDTHHMMSSZ, con offset o fecha sola (todo el día). */
+/** Parses basic DTSTART: YYYYMMDDTHHMMSSZ, with offset or date only (all day). */
 export function parseIcsDate(value: string): Date | null {
     const v = value.trim()
     let m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z|[+-]\d{4})?$/)
@@ -56,7 +56,7 @@ export function parseIcsDate(value: string): Date | null {
     return null
 }
 
-/** Extrae VEVENTs de un texto .ics. Función pura (testeable). */
+/** Extracts VEVENTs from an .ics text. Pure function (testable). */
 export function parseIcs(text: string): CalEvent[] {
     const lines = unfoldIcs(text)
     const events: CalEvent[] = []
@@ -89,7 +89,7 @@ function unescapeIcs(v: string): string {
     return v.replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\')
 }
 
-/** Próximos eventos ordenados (solo futuros). Función pura (testeable). */
+/** Upcoming events sorted (future ones only). Pure function (testable). */
 export function upcomingEvents(events: CalEvent[], nowMs: number = Date.now(), limit: number = 5): CalEvent[] {
     return events
         .filter(e => e.start && e.start.getTime() >= nowMs - 60_000)
@@ -97,7 +97,7 @@ export function upcomingEvents(events: CalEvent[], nowMs: number = Date.now(), l
         .slice(0, Math.max(1, limit))
 }
 
-/** "en 2 h 15 min" / "en 3 días" / "ahora mismo". Función pura (testeable). */
+/** "en 2 h 15 min" / "en 3 días" / "ahora mismo" formats. Pure function (testable). */
 export function humanCountdown(targetMs: number, nowMs: number = Date.now()): string {
     const diff = targetMs - nowMs
     if (diff <= 60_000) return 'ahora mismo'
@@ -123,7 +123,7 @@ export class CalendarPlugin {
         this.context = context
     }
 
-    /** Punto de inyección para tests (apertura real de URL). */
+    /** Injection point for tests (real URL opening). */
     protected async open(target: string): Promise<void> {
         return openUrl(target)
     }
@@ -377,7 +377,7 @@ export class CalendarPlugin {
         return { found: true, countdown, event: this.serialize(target) }
     }
 
-    /** Contador de eventos de hoy (widget): hoy 00:00 → mañana 00:00 local. */
+    /** Today's event counter (widget): today 00:00 → tomorrow 00:00 local. */
     private async executeTodayCount(params: any, _context: any): Promise<any> {
         const events = await this.loadEvents(params?.icsPath)
         const now = new Date()
@@ -410,6 +410,6 @@ export class CalendarPlugin {
     }
 
     public dispose(): void {
-        // Sin recursos persistentes
+        // No persistent resources
     }
 }

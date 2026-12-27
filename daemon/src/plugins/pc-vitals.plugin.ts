@@ -314,9 +314,9 @@ export class PCVitalsPlugin {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('monitor', this.monitorVitals.bind(this))
         handlers.set('summary', this.systemSummary.bind(this))
-        // Aliases de compatibilidad (no aparecen en el picker desde 1.4.0:
-        // todo eso lo cubre `monitor` con component+metric). Se conservan para
-        // no romper botones ya guardados con esos tipos.
+        // Compatibility aliases (not shown in the picker since 1.4.0:
+        // all that is covered by `monitor` with component+metric). Kept so
+        // already-saved buttons with those types do not break.
         handlers.set('gpu-temp', this.gpuTemp.bind(this))
         handlers.set('cpu-temp', this.cpuTemp.bind(this))
         handlers.set('gpu-usage', this.gpuUsage.bind(this))
@@ -336,12 +336,12 @@ export class PCVitalsPlugin {
             throw new Error('Component and metric are required for PC vitals monitoring')
         }
 
-        // Sin log por sondeo: monitor se ejecuta cada updateInterval (p. ej.
-        // 1 s) por cada botón dinámico; loguear cada vez llenaba la BD
-        // (105k+ filas "Monitoring cpu/ram usage"). Solo se loguean errores.
+        // No per-poll logging: monitor runs every updateInterval (e.g.
+        // 1 s) per dynamic button; logging every time filled the DB
+        // (105k+ rows "Monitoring cpu/ram usage"). Only errors are logged.
 
         try {
-            // Fetch current system metrics — puerto dinámico
+            // Fetch current system metrics — dynamic port
             const { API_PORT } = await import('../config');
             const response = await fetch(`http://localhost:${API_PORT}/api/v1/system/metrics`)
             if (!response.ok) {
@@ -417,9 +417,9 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Temperatura de la GPU: nvidia-smi → rocm-smi (AMD Linux) →
-     * endpoint del daemon (GPU Engine / LHM-WMI / LHM-remote) →
-     * degradado honesto (sin lanzar).
+     * GPU temperature: nvidia-smi → rocm-smi (AMD Linux) →
+     * daemon endpoint (GPU Engine / LHM-WMI / LHM-remote) →
+     * honest degradation (does not throw).
      */
     private async gpuTemp(params: any, _context: any): Promise<any> {
         try {
@@ -428,7 +428,7 @@ export class PCVitalsPlugin {
             if (smi.exitCode === 0 && Number.isFinite(value)) {
                 return { action: 'gpu-temp', component: 'gpu', metric: 'temperature', value, unit: '°C', monitored: true, source: 'nvidia-smi' }
             }
-        } catch { /* sin nvidia-smi: sigue */ }
+        } catch { /* no nvidia-smi: continue */ }
         if (process.platform === 'linux') {
             try {
                 const rocm = await runCommand(['rocm-smi', '--showtemp'])
@@ -437,7 +437,7 @@ export class PCVitalsPlugin {
                 if (rocm.exitCode === 0 && Number.isFinite(value)) {
                     return { action: 'gpu-temp', component: 'gpu', metric: 'temperature', value, unit: '°C', monitored: true, source: 'rocm-smi' }
                 }
-            } catch { /* sin rocm-smi */ }
+            } catch { /* no rocm-smi */ }
         }
         try {
             const metrics = await this.fetchEndpointMetrics()
@@ -445,12 +445,12 @@ export class PCVitalsPlugin {
             if (typeof value === 'number') {
                 return { action: 'gpu-temp', component: 'gpu', metric: 'temperature', value: Math.round(value * 10) / 10, unit: '°C', monitored: true, source: metrics?.sources?.gpuTemp ?? 'system-metrics' }
             }
-        } catch { /* sin endpoint: degradado */ }
+        } catch { /* no endpoint: degraded */ }
         this.context.log('warn', 'gpu-temp: sin sensor de GPU disponible (ni nvidia-smi/rocm-smi ni endpoint)')
         return degraded('gpu-temp', 'Sin sensor de GPU: en NVIDIA instala drivers (nvidia-smi); en AMD usa LibreHardwareMonitor/HWiNFO o rocm-smi en Linux')
     }
 
-    /** Lee métricas del endpoint local con timeout corto. Devuelve null si falla. */
+    /** Reads metrics from the local endpoint with a short timeout. Returns null on failure. */
     private async fetchEndpointMetrics(): Promise<any | null> {
         try {
             const { API_PORT } = await import('../config')
@@ -468,11 +468,11 @@ export class PCVitalsPlugin {
         }
     }
 
-    /** Sensores LHM/OHM vía WMI (Windows). Requiere LHM corriendo + driver/admin para CPU/fans. */
+    /** LHM/OHM sensors via WMI (Windows). Requires LHM running + driver/admin for CPU/fans. */
     private async readLhmWmi(): Promise<{ temps: number[]; fans: any[]; voltages: any[]; source: string | null }> {
         const empty = { temps: [] as number[], fans: [] as any[], voltages: [] as any[], source: null as string | null };
         if (process.platform !== 'win32') return empty
-        // Un solo spawn de PowerShell que prueba ambos namespaces (antes eran 2).
+        // A single PowerShell spawn that tries both namespaces (there used to be 2).
         try {
             const ps = `$s = $null; $nsUsed = $null; ` +
                 `foreach ($ns in @('root/LibreHardwareMonitor','root/OpenHardwareMonitor')) { ` +
@@ -496,7 +496,7 @@ export class PCVitalsPlugin {
         } catch { return empty }
     }
 
-    /** Temperatura CPU en Linux/macOS sin driver: sysfs thermal/hwmon o `sensors`. */
+    /** CPU temperature on Linux/macOS without a driver: sysfs thermal/hwmon or `sensors`. */
     private async readUnixCpuTemp(): Promise<{ value: number | null; source: string | null }> {
         if (process.platform === 'win32') return { value: null, source: null }
         try {
@@ -536,9 +536,9 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Temperatura CPU dedicada (Fase 2, paridad Macro-Deck LHM):
+     * Dedicated CPU temperature (Phase 2, Macro-Deck LHM parity):
      * LHM/OHM-WMI → endpoint (ACPI/LHM-remote) → sysfs/sensors (Linux) →
-     * degradado honesto explicando PawnIO/admin (igual que Macro-Deck).
+     * honest degradation explaining PawnIO/admin (same as Macro-Deck).
      */
     private async cpuTemp(_params: any, _context: any): Promise<any> {
         const lhm = await this.readLhmWmi()
@@ -626,7 +626,7 @@ export class PCVitalsPlugin {
         return degraded('fan-speed', 'Sin ventiladores visibles: requiere LHM/OHM con driver (PawnIO/WinRing0) y admin en Windows, o lm-sensors/hwmon en Linux', { fans: [] })
     }
 
-    /** Catálogo de sensores (paridad con el catalog LHM de Macro-Deck): qué hay y de dónde viene. */
+    /** Sensor catalog (parity with Macro-Deck's LHM catalog): what exists and where it comes from. */
     private async allSensors(_params: any, _context: any): Promise<any> {
         const metrics = (await this.fetchEndpointMetrics()) ?? {}
         const lhm = await this.readLhmWmi()
@@ -655,9 +655,9 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Uso de disco: df -k en Linux/macOS; en Windows wmic (si existe) y si no
-     * PowerShell Get-CimInstance Win32_LogicalDisk (wmic está eliminado en
-     * Windows 11 modernos). Sin comando disponible devuelve degradado.
+     * Disk usage: df -k on Linux/macOS; on Windows wmic (if present), else
+     * PowerShell Get-CimInstance Win32_LogicalDisk (wmic was removed in
+     * modern Windows 11). With no available command, return degraded.
      */
     private async diskUsage(params: any, _context: any): Promise<any> {
         const target = typeof params?.path === 'string' && params.path.trim() ? params.path.trim() : (process.platform === 'win32' ? 'C:' : '/')
@@ -669,7 +669,7 @@ export class PCVitalsPlugin {
         try {
             if (process.platform === 'win32') {
                 const drive = /^[a-zA-Z]:/.test(target) ? target.slice(0, 2).toUpperCase() : 'C:'
-                // 1) wmic (legacy; el binario no existe en Win11 moderno → throw → se sigue con CIM)
+                // 1) wmic (legacy; the binary does not exist on modern Win11 → throw → continue with CIM)
                 try {
                     const out = await runCommand(['wmic', 'logicaldisk', 'where', `DeviceID='${drive}'`, 'get', 'Size,FreeSpace', '/format:csv'])
                     const line = out.stdout.split('\n').map((l) => l.trim()).filter(Boolean).find((l) => /^\S+,\d*,\d*$/.test(l) || /^[^,]+,\d+,\d+/.test(l))
@@ -681,8 +681,8 @@ export class PCVitalsPlugin {
                             return diskResult(size, free, drive, 'wmic')
                         }
                     }
-                } catch { /* sin wmic: se prueba CIM abajo */ }
-                // 2) CIM vía PowerShell (funciona sin wmic ni admin)
+                } catch { /* no wmic: CIM is tried below */ }
+                // 2) CIM via PowerShell (works without wmic or admin)
                 try {
                     const ps = `Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${drive}'" | Select-Object Size,FreeSpace | ConvertTo-Json -Compress`
                     const cim = await runCommand(['powershell.exe', '-NoProfile', '-Command', ps])
@@ -694,7 +694,7 @@ export class PCVitalsPlugin {
                             return diskResult(size, free, drive, 'cim-logicaldisk')
                         }
                     }
-                } catch { /* degradado abajo */ }
+                } catch { /* degraded below */ }
             } else {
                 const out = await runCommand(['df', '-k', '-P', target])
                 const row = out.stdout.split('\n').slice(1).map((l) => l.trim()).filter(Boolean)[0]
@@ -709,7 +709,7 @@ export class PCVitalsPlugin {
                     }
                 }
             }
-        } catch { /* degradado abajo */ }
+        } catch { /* degraded below */ }
         this.context.log('warn', `disk-usage: no se pudo medir ${target}`)
         return degraded('disk-usage', `No se pudo medir el disco de "${target}" en ${process.platform}`, { path: target })
     }
@@ -747,7 +747,7 @@ export class PCVitalsPlugin {
                 }
                 return out.exitCode === 0 ? { rx, tx } : null
             }
-            // Windows: netstat -e (bytes recibidos/enviados)
+            // Windows: netstat -e (bytes received/sent)
             const out = await runCommand(['netstat', '-e'])
             const m = out.stdout.match(/Bytes\s+(\d+)\s+(\d+)/i)
             if (out.exitCode === 0 && m) return { rx: Number(m[1]), tx: Number(m[2]) }
@@ -758,8 +758,8 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Velocidad de red: dos lecturas de contadores separadas sampleMs.
-     * Sin contadores devuelve degradado (sin lanzar).
+     * Network speed: two counter reads separated by sampleMs.
+     * With no counters, return degraded (does not throw).
      */
     private async netSpeed(params: any, _context: any): Promise<any> {
         const sampleMsRaw = params?.sampleMs
@@ -782,7 +782,7 @@ export class PCVitalsPlugin {
         return { action: 'net-speed', value: kbps, unit: 'KB/s', downKBs: Math.round(Math.max(0, second.rx - first.rx) / 1024 / (sampleMs / 1000) * 10) / 10, upKBs: Math.round(Math.max(0, second.tx - first.tx) / 1024 / (sampleMs / 1000) * 10) / 10, monitored: true, source: process.platform }
     }
 
-    /** Tiempo encendido: siempre disponible vía node:os. */
+    /** Uptime: always available via node:os. */
     private async uptime(_params: any, _context: any): Promise<any> {
         const { uptime } = await import('node:os')
         const seconds = Math.floor(uptime())
@@ -794,11 +794,11 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Resumen del sistema en una llamada (widgets gauge v2.2).
-     * Foto global: CPU/RAM/GPU vía endpoint, disco y uptime con los helpers
-     * propios (rápidos, sin muestreo). `state` por el peor valor: usos en %
-     * y temperaturas en °C comparten umbrales 75/90 (90% de carga o 90 °C
-     * son críticos en ambos casos). El widget gauge muestra el pico.
+     * System summary in one call (gauge widgets v2.2).
+     * Global snapshot: CPU/RAM/GPU via the endpoint, disk and uptime with the local
+     * helpers (fast, no sampling). `state` from the worst value: usages in %
+     * and temperatures in °C share 75/90 thresholds (90% load or 90 °C
+     * are critical in both cases). The gauge widget shows the peak.
      */
     private async systemSummary(params: any, _context: any): Promise<any> {
         let cpu: number | null = null
@@ -824,17 +824,17 @@ export class PCVitalsPlugin {
         } catch (e) {
             this.context.log('warn', `summary: sin endpoint de métricas (${e instanceof Error ? e.message : String(e)})`)
         }
-        // Disco y uptime con helpers propios (no dependen del endpoint)
+        // Disk and uptime with local helpers (they do not depend on the endpoint)
         let disk: any = null
         let uptimeInfo: any = null
         try {
             const d = await this.diskUsage(params?.diskPath ? { path: params.diskPath } : {}, {})
             if (d?.monitored) disk = { path: d.path, value: d.value, unit: d.unit, usedGB: d.usedGB, totalGB: d.totalGB, source: d.source }
-        } catch { /* summary sigue sin disco */ }
+        } catch { /* summary still has no disk */ }
         try {
             const u = await this.uptime({}, {})
             if (u?.monitored) uptimeInfo = { value: u.value, unit: u.unit, human: u.human }
-        } catch { /* summary sigue sin uptime */ }
+        } catch { /* summary still has no uptime */ }
         const peak = Math.max(cpu ?? 0, ram ?? 0, gpuUsage ?? 0, gpuTemp ?? 0)
         const state = peak >= 90 ? 'crit' : peak >= 75 ? 'warn' : 'ok'
         return {
@@ -854,8 +854,8 @@ export class PCVitalsPlugin {
     }
 
     /**
-     * Top de procesos: ps en Linux/macOS, tasklist en Windows.
-     * Sin comando disponible devuelve degradado.
+     * Top processes: ps on Linux/macOS, tasklist on Windows.
+     * With no available command, return degraded.
      */
     private async processTop(params: any, _context: any): Promise<any> {
         const limitRaw = params?.limit
