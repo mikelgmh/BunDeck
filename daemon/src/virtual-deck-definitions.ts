@@ -27,6 +27,14 @@ export interface VirtualDeckSettings {
   scaleFactor: number;
   /** Spawn at launcher start (default OFF: opt-in start). */
   autostart: boolean;
+  /**
+   * Last reported window visibility (item 245): `true` after the
+   * binary's hello / tray Show, `false` after the in-window Close
+   * button / tray Hide, `null` when never reported. The launcher
+   * supervisor reads it so a Close is not respawned on the next poll
+   * (an explicit `false` sticks even for autostart decks).
+   */
+  windowShown: boolean | null;
 }
 
 export const VIRTUAL_DECK_DEFAULT_SETTINGS: VirtualDeckSettings = {
@@ -36,6 +44,7 @@ export const VIRTUAL_DECK_DEFAULT_SETTINGS: VirtualDeckSettings = {
   scale: 'M',
   scaleFactor: 1,
   autostart: false,
+  windowShown: null,
 };
 
 export const VIRTUAL_DECK_SCALE_FACTORS: Record<VirtualDeckScale, number> = {
@@ -124,6 +133,8 @@ export function parseVirtualDeckSettings(raw: string | null | undefined): Virtua
     scale,
     scaleFactor: VIRTUAL_DECK_SCALE_FACTORS[scale],
     autostart: asBool(v.autostart, d.autostart),
+    // Tri-state: absent/null in storage stays `null` (never reported).
+    windowShown: typeof v.windowShown === 'boolean' ? v.windowShown : null,
   };
 }
 
@@ -198,6 +209,10 @@ export function cleanVirtualDeckPatch(body: any): { ok: boolean; error?: string;
   if (!auto.ok) return { ok: false, error: auto.error };
   if (auto.value !== undefined) settings.autostart = auto.value;
 
+  const shown = cleanBoolField(body, 'windowShown');
+  if (!shown.ok) return { ok: false, error: shown.error };
+  if (shown.value !== undefined) settings.windowShown = shown.value;
+
   if (body?.scale !== undefined) {
     const s = String(body.scale).trim().toUpperCase();
     if (s !== 'S' && s !== 'M' && s !== 'L') {
@@ -260,6 +275,7 @@ export function buildVirtualDeckDefinition(opts: {
     scale: s.scale,
     scaleFactor: s.scaleFactor,
     autostart: s.autostart,
+    windowShown: s.windowShown ?? null,
     online: !!opts.online,
     lastSeen: opts.lastSeen ?? null,
     testRequestedAt: opts.testRequestedAt ?? null,
