@@ -1045,3 +1045,157 @@ export function ensureDefaultProfile(db: DatabaseService, opts?: { locale?: stri
     seeded,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Estilo del wizard de primer arranque (Fase 1, tarea 1.2): Minimal/Complete.
+//
+// `complete` no toca nada (es el seed actual de 3 perfiles). `minimal` SOLO
+// retira `work`/`gaming` cuando TODOS los perfiles semilla presentes siguen
+// intactos (ids, nombre, datos, páginas y botones/widgets exactamente como
+// salió del seed, en su locale): si cualquier semilla fue modificada por el
+// usuario no se toca NADA. La retirada usa el mismo patrón que el DELETE de
+// perfiles: veto `<id>.dismissed=1` + deleteProfile (el veto impide que el
+// arranque re-siembre lo retirado). Idempotente: perfiles ya ausentes con
+// veto se quedan como están; un perfil no-semilla con el mismo nombre nunca
+// se toca (solo se mira por id semilla).
+// ---------------------------------------------------------------------------
+
+export type OnboardingStyle = 'minimal' | 'complete';
+
+export interface OnboardingStyleResult {
+  style: OnboardingStyle;
+  applied: boolean;
+  removedProfileIds: string[];
+  reason: 'applied' | 'complete-noop' | 'seed-modified';
+}
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const keys = Object.keys(value as Record<string, unknown>).sort();
+  return `{${keys
+    .filter((k) => (value as any)[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${stableStringify((value as any)[k])}`)
+    .join(',')}}`;
+}
+
+function parseProfileData(raw: any): any {
+  if (raw == null) return {};
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw); } catch { return {}; }
+  }
+  return raw;
+}
+
+function seedProfileMatchesSpec(db: DatabaseService, spec: SeedProfileSpec, locale: SeedLocale): boolean {
+  const profile: any = db.getProfile(spec.profileId);
+  if (!profile) return false;
+  if (profile.name !== spec.name) return false;
+  const data = parseProfileData(profile.data);
+  const expectedData = {
+    isDefault: spec.profileId === DEFAULT_PROFILE_ID,
+    description: spec.description,
+    gridCols: spec.gridCols,
+    gridRows: spec.gridRows,
+    seed: { v: SEED_I18N_VERSION, locale },
+  };
+  if (stableStringify(data) !== stableStringify(expectedData)) return false;
+
+  const pages = db.getPagesByProfile(spec.profileId);
+  if (pages.length !== spec.pages.length) return false;
+
+  for (const pg of spec.pages) {
+    const page: any = db.getPage(pg.id);
+    if (!page || page.profile_id !== spec.profileId) return false;
+    if (page.name !== pg.name || page.order_idx !== pg.order) return false;
+    if ((page.is_folder ?? 0) !== 0) return false;
+    if (page.parent_id != null) return false;
+    if (page.grid_cols !== pg.cols || page.grid_rows !== pg.rows) return false;
+    const pageData = parseProfileData(page.data);
+    if (pageData.layoutMode !== pg.layoutMode || pageData.description !== pg.description) return false;
+
+    const rows = db.getButtonsByPage(pg.id) as any[];
+    if (pg.widgets) {
+      if (rows.length !== pg.widgets.length) return false;
+      for (let i = 0; i < pg.widgets.length; i++) {
+        const w = pg.widgets[i];
+        const row = rows.find((r) => r.id === `${pg.id}-w-${i}`);
+        if (!row) return false;
+        // El spec omite `kind` en widgets action_button (default al persistir).
+        if ((row.widget_type ?? row.kind ?? 'action_button') !== (w.kind ?? 'action_button')) return false;
+        if (row.x !== w.x || row.y !== w.y || row.w !== w.w || row.h !== w.h) return false;
+        if (stableStringify(row.data ?? {}) !== stableStringify(w.data ?? {})) return false;
+      }
+    } else {
+      if (rows.length !== pg.buttons.length) return false;
+      for (const b of pg.buttons) {
+        const row = rows.find((r) => r.id === `${pg.id}-btn-${String(b.position).padStart(2, '0')}`);
+        if (!row) return false;
+        if (row.position !== b.position) return false;
+        if ((row.widget_type ?? 'action_button') !== 'action_button') return false;
+        if (stableStringify(row.data ?? {}) !== stableStringify(b.data ?? {})) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * ¿Sigue un perfil semilla exactamente como salió del seed?
+ * El locale comparado es el estampado en `data.seed.locale` al crear; sin
+ * marca (DBs heredadas) se acepta coincidencia exacta en cualquier locale
+ * soportado. Cualquier diferencia (renombre, página/botón añadido o
+ * editado, dato distinto) devuelve false: es la guarda que impide que
+ * Minimal pise trabajo del usuario.
+ */
+export function isSeedProfileIntact(db: DatabaseService, profileId: string): boolean {
+  const profile: any = db.getProfile(profileId);
+  if (!profile) return false;
+  const data = parseProfileData(profile.data);
+  const stamped = normalizeSeedLocale(data?.seed?.locale);
+  const locales: SeedLocale[] = stamped ? [stamped] : [...SUPPORTED_SEED_LOCALES];
+  for (const locale of locales) {
+    const spec = buildSeedSpecs(locale).find((s) => s.profileId === profileId);
+    if (spec && seedProfileMatchesSpec(db, spec, locale)) return true;
+  }
+  return false;
+}
+
+/**
+ * Aplica el estilo elegido en el wizard. Ver cabecera de la sección:
+ * Minimal es todo-o-nada sobre las semillas y nunca toca perfiles ajenos.
+ */
+export function applyOnboardingStyle(db: DatabaseService, style: OnboardingStyle): OnboardingStyleResult {
+  if (style === 'complete') {
+    return { style, applied: false, removedProfileIds: [], reason: 'complete-noop' };
+  }
+  // Guarda todo-o-nada: default presente e intacto; cada no-default
+  // PRESENTE también intacto (ausente = ya retirado a mano, no bloquea).
+  if (!db.getProfile(DEFAULT_PROFILE_ID) || !isSeedProfileIntact(db, DEFAULT_PROFILE_ID)) {
+    return { style, applied: false, removedProfileIds: [], reason: 'seed-modified' };
+  }
+  const nonDefaultSpecs = buildSeedSpecs('es').filter((s) => s.profileId !== DEFAULT_PROFILE_ID);
+  for (const spec of nonDefaultSpecs) {
+    if (db.getProfile(spec.profileId) && !isSeedProfileIntact(db, spec.profileId)) {
+      return { style, applied: false, removedProfileIds: [], reason: 'seed-modified' };
+    }
+  }
+
+  const removedProfileIds: string[] = [];
+  try {
+    const current = db.getSetting('current.profile_id');
+    if (current && nonDefaultSpecs.some((s) => s.profileId === current)) {
+      db.setSetting('current.profile_id', DEFAULT_PROFILE_ID);
+    }
+  } catch { /* noop: deleteProfile no depende de esto */ }
+
+  for (const spec of nonDefaultSpecs) {
+    // Mismo patrón que DELETE /profiles/:id: veto primero, borrado después.
+    db.setSetting(spec.dismissedKey, '1');
+    if (db.getProfile(spec.profileId)) {
+      db.deleteProfile(spec.profileId);
+      removedProfileIds.push(spec.profileId);
+    }
+  }
+  return { style, applied: true, removedProfileIds, reason: 'applied' };
+}

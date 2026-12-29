@@ -15,69 +15,89 @@ vi.mock('../composables/useI18n', () => ({
 
 const stepBtn = (w: ReturnType<typeof mount>, id: string) =>
   w.find(`[data-cy="bd-onboarding-step-${id}"]`)
+const counter = (w: ReturnType<typeof mount>) =>
+  w.find('[data-cy="bd-onboarding-step-counter"]').text()
+const clickContinue = async (w: ReturnType<typeof mount>) =>
+  w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
+const clickSkipStep = async (w: ReturnType<typeof mount>) =>
+  w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
 
-describe('OnboardingWizard (shell Fase 0)', () => {
-  it('rail numerado: paso actual con aria-current, futuros deshabilitados, placeholder i18n', () => {
+describe('OnboardingWizard (Fase 1: idioma/estilo/apps/connect)', () => {
+  it('rail de 4 pasos: actual con aria-current, futuros deshabilitados, arranca en idioma', () => {
     const w = mount(OnboardingWizard)
     expect(w.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
-    expect(w.findAll('.bd-obw-step-btn')).toHaveLength(5)
+    expect(w.findAll('.bd-obw-step-btn')).toHaveLength(4)
 
-    const welcome = stepBtn(w, 'welcome')
-    expect(welcome.attributes('aria-current')).toBe('step')
-    expect(welcome.attributes('disabled')).toBeUndefined()
+    const language = stepBtn(w, 'language')
+    expect(language.attributes('aria-current')).toBe('step')
+    expect(language.attributes('disabled')).toBeUndefined()
 
-    for (const id of ['language', 'style', 'apps', 'connect']) {
+    for (const id of ['style', 'apps', 'connect']) {
       expect(stepBtn(w, id).attributes('disabled')).toBeDefined()
       expect(stepBtn(w, id).attributes('aria-current')).toBeUndefined()
     }
 
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:1/5')
-    expect(w.find('[data-cy="bd-onboarding-placeholder"]').text()).toBe('bd.onboardingPlaceholderBody')
-    // Título del paso actual vía i18n (clave, no literal en el componente).
-    expect(w.find('.bd-obw-title').text()).toBe('bd.onboardingStepWelcome')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/4')
+    expect(w.find('.bd-obw-title').text()).toBe('bd.onboardingStepLanguage')
+    expect(w.find('[data-cy="bd-onboarding-language-step"]').exists()).toBe(true)
     w.unmount()
   })
 
   it('Continue avanza y habilita volver atrás por el rail; futuros siguen bloqueados', async () => {
     const w = mount(OnboardingWizard)
-    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:2/5')
-    expect(stepBtn(w, 'language').attributes('aria-current')).toBe('step')
-    expect(stepBtn(w, 'welcome').attributes('disabled')).toBeUndefined()
-    expect(stepBtn(w, 'style').attributes('disabled')).toBeDefined()
+    await clickContinue(w)
+    expect(counter(w)).toBe('bd.onboardingStepOf:2/4')
+    expect(stepBtn(w, 'style').attributes('aria-current')).toBe('step')
+    expect(stepBtn(w, 'language').attributes('disabled')).toBeUndefined()
+    expect(stepBtn(w, 'apps').attributes('disabled')).toBeDefined()
 
     // Volver a un paso ya alcanzado funciona (botón real, teclado usable).
-    await stepBtn(w, 'welcome').trigger('click')
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:1/5')
+    await stepBtn(w, 'language').trigger('click')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/4')
     expect(w.emitted('complete')).toBeFalsy()
     w.unmount()
   })
 
-  it('Skip de paso avanza; en el último paso completa', async () => {
+  it('finish emite payload con el estilo elegido (minimal) registrado en sesión', async () => {
     const w = mount(OnboardingWizard)
-    await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:2/5')
+    await clickContinue(w) // idioma → estilo
+    await w.find('[data-cy="bd-onboarding-style-minimal"]').trigger('click')
+    await clickContinue(w) // estilo → apps
+    await clickContinue(w) // apps → connect
+    expect(counter(w)).toBe('bd.onboardingStepOf:4/4')
+    await clickContinue(w) // finish
+    const emitted = w.emitted('complete')
+    expect(emitted).toBeTruthy()
+    expect(emitted![0]).toEqual([{ style: 'minimal', pluginToggles: [] }])
+    w.unmount()
+  })
 
-    for (let i = 0; i < 3; i++) {
-      await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
-    }
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:5/5')
-    await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
+  it('saltar el paso style descarta la elección (finish aplica complete)', async () => {
+    const w = mount(OnboardingWizard)
+    await clickContinue(w) // → estilo
+    await w.find('[data-cy="bd-onboarding-style-minimal"]').trigger('click')
+    await clickSkipStep(w) // salta style SIN aplicar → apps
+    expect(counter(w)).toBe('bd.onboardingStepOf:3/4')
+    await clickContinue(w) // → connect
+    await clickContinue(w) // finish
+    expect(w.emitted('complete')![0]).toEqual([{ style: 'complete', pluginToggles: [] }])
+    w.unmount()
+  })
+
+  it('Skip de paso avanza; en el último paso completa con payload', async () => {
+    const w = mount(OnboardingWizard)
+    for (let i = 0; i < 3; i++) await clickSkipStep(w)
+    expect(counter(w)).toBe('bd.onboardingStepOf:4/4')
+    await clickSkipStep(w)
     expect(w.emitted('complete')).toBeTruthy()
     w.unmount()
   })
 
-  it('Continue en el último paso emite complete; Skip setup emite skipAll', async () => {
+  it('Skip setup emite skipAll (el padre no aplica elecciones)', async () => {
     const w = mount(OnboardingWizard)
-    for (let i = 0; i < 4; i++) {
-      await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
-    }
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:5/5')
-    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
-    expect(w.emitted('complete')).toBeTruthy()
-
     await w.find('[data-cy="bd-onboarding-skip-all"]').trigger('click')
     expect(w.emitted('skipAll')).toBeTruthy()
+    expect(w.emitted('complete')).toBeFalsy()
     w.unmount()
   })
 
@@ -86,7 +106,7 @@ describe('OnboardingWizard (shell Fase 0)', () => {
     await w.find('[data-cy="bd-onboarding-wizard"]').trigger('keydown', { key: 'Escape' })
     expect(w.emitted('complete')).toBeFalsy()
     expect(w.emitted('skipAll')).toBeFalsy()
-    expect(w.find('[data-cy="bd-onboarding-step-counter"]').text()).toBe('bd.onboardingStepOf:1/5')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/4')
     w.unmount()
   })
 
@@ -101,15 +121,6 @@ describe('OnboardingWizard (shell Fase 0)', () => {
     const alertBox = w.find('[data-cy="bd-onboarding-error"]')
     expect(alertBox.attributes('role')).toBe('alert')
     expect(alertBox.text()).toBe('bd.onboardingSaveError')
-    w.unmount()
-  })
-
-  it('slot por defecto sustituye al placeholder y recibe el paso actual', () => {
-    const w = mount(OnboardingWizard, {
-      slots: { default: '<p data-cy="bd-onboarding-slot">contenido-fase1</p>' },
-    })
-    expect(w.find('[data-cy="bd-onboarding-slot"]').exists()).toBe(true)
-    expect(w.find('[data-cy="bd-onboarding-placeholder"]').exists()).toBe(false)
     w.unmount()
   })
 })

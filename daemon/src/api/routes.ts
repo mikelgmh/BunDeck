@@ -21,6 +21,7 @@ import { handlePressLogs } from './press-logs';
 import { handleFlows } from './flows';
 import { handleVariables } from './variables';
 import { handleCatalog } from './catalog';
+import { handleOnboarding } from './onboarding';
 import { handlePlugins } from './plugins';
 import { handleSystem } from './system';
 import { handleFiles } from './files';
@@ -54,6 +55,7 @@ const HANDLERS: ApiHandler[] = [
   handleFlows, // /api/v1/buttons/press, /flows/*, /flow-scripts/*, /flow-automations/*, /flow-vars/*
   handleVariables, // /api/v1/variables (servicio daemon de variables)
   handleCatalog, // /api/v1/catalog (solo lectura, offline)
+  handleOnboarding, // /api/v1/onboarding/* (wizard primer arranque: style + detect)
   handlePlugins, // incluye /marketplace y /plugins/* (excluye /plugins/actions del prefijo)
   handleMcp,
   handleBackups, // /api/v1/backups/* (export/validate/restore + progreso WS)

@@ -37,11 +37,17 @@
       <div class="bd-obw-body">
         <h1 class="bd-obw-title">{{ t(currentStep.titleKey) }}</h1>
         <p class="bd-obw-desc">{{ t(currentStep.descKey) }}</p>
-        <slot :step="currentStep.id" :index="currentIndex">
-          <p class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
-            {{ t('bd.onboardingPlaceholderBody') }}
-          </p>
-        </slot>
+        <OnboardingLanguageStep
+          v-if="currentStep.id === 'language'"
+          :api-base="apiBase"
+        />
+        <OnboardingStyleStep
+          v-else-if="currentStep.id === 'style'"
+          v-model="styleChoice"
+        />
+        <p v-else class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
+          {{ t('bd.onboardingPlaceholderBody') }}
+        </p>
       </div>
 
       <footer class="bd-obw-foot">
@@ -90,21 +96,26 @@
 import { computed, ref } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
+import type { OnboardingCompletePayload, OnboardingStyleChoice } from '../../composables/useOnboarding'
+import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
+import OnboardingStyleStep from './OnboardingStyleStep.vue'
 
 /**
- * OnboardingWizard — shell de Fase 0 del wizard de primer arranque.
+ * OnboardingWizard — shell + pasos de la Fase 1 del wizard de primer
+ * arranque. Pasos visibles: language, style, apps, connect (el array es
+ * extensible: la Fase 2 insertará profiles/pages/settings entre apps y
+ * connect). Cada paso registra su elección en sesión al pulsar Continue
+ * (idioma es inmediata vía el store i18n); nada destructivo se aplica
+ * hasta `complete`, que delega en el padre con el payload acumulado.
  *
- * Solo estructura/navegación: los pasos son placeholders extensibles
- * (array de ids + claves i18n alineado con la Fase 1: welcome, language,
- * style, apps, connect). El contenido real de cada paso llegará como
- * slot con scope (`:step`, `:index`) sin tocar este shell.
- *
- * Semántica de salida: `complete` (último paso con Continuar/Saltar) y
- * `skipAll` (saltar todo). El PADRE persiste `onboarded=true` en el
- * servidor y cierra; mientras tanto pasa `busy` (inert + botones
- * deshabilitados) y `error` (se muestra con role="alert"). Esc no hace
- * nada: ni completa ni salta (solo se detiene aquí para que el atajo
- * global de la app no cierre nada por accidente).
+ * Semántica de salida: `complete` (último paso con Continuar/Saltar,
+ * payload con estilo y toggles de apps) y `skipAll` (saltar todo sin
+ * aplicar elecciones pendientes). El PADRE aplica en orden, persiste
+ * `onboarded=true` solo tras el resto sin error y cierra; mientras tanto
+ * pasa `busy` (inert + botones deshabilitados) y `error` (role="alert").
+ * Esc no hace nada: ni completa ni salta (solo se detiene aquí para que
+ * el atajo global de la app no cierre nada por accidente). Saltar un paso
+ * avanza sin aplicar la elección de ESE paso (en style vuelve a complete).
  */
 export interface OnboardingStepDef {
   id: string
@@ -118,25 +129,31 @@ const props = withDefaults(
     busy?: boolean
     /** Error de guardado ya traducido por el padre (role="alert"). */
     error?: string
+    /** Base API (`.../api/v1`) para idioma/apps/connect del host. */
+    apiBase?: string
   }>(),
-  { busy: false, error: '' },
+  { busy: false, error: '', apiBase: '' },
 )
 
 const emit = defineEmits<{
-  (e: 'complete'): void
+  (e: 'complete', payload: OnboardingCompletePayload): void
   (e: 'skipAll'): void
 }>()
 
 const { t } = useI18nStore()
 
-/** Pasos de la Fase 1 (idiomas/estilo/apps/connect), cuerpo placeholder. */
+/** Pasos visibles de la Fase 1, en orden. Fase 2 insertará
+ *  profiles/pages/settings entre apps y connect sin tocar la navegación. */
 const steps: OnboardingStepDef[] = [
-  { id: 'welcome', titleKey: 'bd.onboardingStepWelcome', descKey: 'bd.onboardingStepWelcomeDesc' },
   { id: 'language', titleKey: 'bd.onboardingStepLanguage', descKey: 'bd.onboardingStepLanguageDesc' },
   { id: 'style', titleKey: 'bd.onboardingStepStyle', descKey: 'bd.onboardingStepStyleDesc' },
   { id: 'apps', titleKey: 'bd.onboardingStepApps', descKey: 'bd.onboardingStepAppsDesc' },
   { id: 'connect', titleKey: 'bd.onboardingStepConnect', descKey: 'bd.onboardingStepConnectDesc' },
 ]
+
+/** Elección del paso style en sesión (default complete = seed actual).
+ *  Saltar el paso la devuelve a complete (sin aplicar nada). */
+const styleChoice = ref<OnboardingStyleChoice>('complete')
 
 const currentIndex = ref(0)
 /** Mayor índice alcanzado: futuros (>reached) deshabilitados, anteriores
@@ -159,17 +176,24 @@ function advance() {
   }
 }
 
+function completePayload(): OnboardingCompletePayload {
+  return { style: styleChoice.value, pluginToggles: [] }
+}
+
 function continueNext() {
   if (props.busy) return
-  if (isLast.value) emit('complete')
+  // onReady del paso saliente: idioma ya persistió al elegir; style/apps
+  // solo registran en sesión (este estado). Nada se aplica hasta finish.
+  if (isLast.value) emit('complete', completePayload())
   else advance()
 }
 
 function skipStep() {
   if (props.busy) return
-  // Saltar un paso avanza igual que Continuar; en el último, equivale a
-  // terminar el setup (el padre persiste onboarded=true).
-  if (isLast.value) emit('complete')
+  // Saltar un paso avanza SIN aplicar su elección: en style se descarta
+  // la elección (vuelve al default complete, que no toca perfiles).
+  if (currentStep.value.id === 'style') styleChoice.value = 'complete'
+  if (isLast.value) emit('complete', completePayload())
   else advance()
 }
 

@@ -29,6 +29,22 @@
  * nunca se atrapa a un usuario en el wizard por una respuesta ambigua.
  */
 
+/** Estilo elegido en el paso 1.2 (se aplica en finish, nunca al entrar). */
+export type OnboardingStyleChoice = 'minimal' | 'complete'
+
+/** Toggle de plugin movido explícitamente en el paso apps (1.3). */
+export interface PluginToggleChange {
+  id: string
+  enabled: boolean
+}
+
+/** Payload de salida `complete` del wizard (1.5): el padre aplica estilo y
+ *  toggles en orden y persiste onboarded solo tras el resto sin error. */
+export interface OnboardingCompletePayload {
+  style: OnboardingStyleChoice
+  pluginToggles: PluginToggleChange[]
+}
+
 export const ONBOARDED_SETTING_KEY = 'onboarded'
 export const ONBOARDING_V1_SETTING_KEY = 'onboarding.v1'
 /** Valor sembrado/persistido de `onboarding.v1` (versión del payload). */

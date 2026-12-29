@@ -57,8 +57,9 @@
       v-else-if="showOnboardingWizard"
       :busy="onboardingBusy"
       :error="onboardingError"
-      @complete="onOnboardingFinished"
-      @skip-all="onOnboardingFinished"
+      :api-base="API_BASE"
+      @complete="onOnboardingComplete"
+      @skip-all="onOnboardingSkipAll"
     />
     <template v-else>
     <TitleBar v-if="!kiosk" />
@@ -704,7 +705,8 @@ import {
 } from '../../composables/useBunDeckUi'
 import {
   decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface,
-  ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE
+  ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE,
+  type OnboardingCompletePayload
 } from '../../composables/useOnboarding'
 import { cleanKey, collectPageIds, parseSharedDoc, firstFreePosition, type SharedDoc } from '../../composables/useKeyShare'
 import {
@@ -994,13 +996,15 @@ const resolveOnboardingGuard = async () => {
   }
 }
 
-/** Salida del wizard (complete o skipAll): el padre persiste y cierra.
- *  Si el guardado falla, el wizard se queda visible con el error. */
-const onOnboardingFinished = async () => {
+/** Cierre común del wizard: solo tras aplicar todo sin error se persiste
+ *  `onboarded` y se cierra. Si algo falla, el wizard se queda visible con
+ *  el error (onboarded sigue false) y reintentar es idempotente. */
+const closeOnboardingWizard = async (apply: () => Promise<void>) => {
   if (onboardingBusy.value) return
   onboardingBusy.value = true
   onboardingError.value = ''
   try {
+    await apply()
     await persistOnboardedToServer()
     showOnboardingWizard.value = false
     // onboarded=true ⇒ comportamiento actual intacto también en esta
@@ -1013,6 +1017,25 @@ const onOnboardingFinished = async () => {
     onboardingBusy.value = false
   }
 }
+
+/** Finish (1.5): aplica en orden estilo → toggles de apps (1.3) y solo
+ *  entonces persiste onboarded. Complete no manda nada al daemon. */
+const onOnboardingComplete = (payload: OnboardingCompletePayload) =>
+  closeOnboardingWizard(async () => {
+    if (payload.style === 'minimal') {
+      await apiRequest('/onboarding/style', {
+        method: 'POST',
+        body: JSON.stringify({ style: 'minimal' }),
+      })
+    }
+    for (const toggle of payload.pluginToggles) {
+      await setPluginEnabled(toggle.id, toggle.enabled)
+    }
+  })
+
+/** Skip setup: salta al final SIN aplicar elecciones pendientes (estilo/
+ *  toggles); el idioma ya era inmediato. Persiste onboarded y cierra. */
+const onOnboardingSkipAll = () => closeOnboardingWizard(async () => {})
 let transportBannerTimer: ReturnType<typeof setTimeout> | null = null
 let transportConnectTimer: ReturnType<typeof setTimeout> | null = null
 // Re-sync de apariencia al recuperar foco/visibilidad/red (ver onMounted):
