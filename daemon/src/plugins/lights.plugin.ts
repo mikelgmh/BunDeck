@@ -140,7 +140,7 @@ export class LightsPlugin {
             wiz: new WizDriver(), lifx: new LifxDriver(), kasa: new KasaDriver(), yeelight: new YeelightDriver(),
         };
         for (const [brand, driver] of Object.entries({ ...defaults, ...(deps.drivers ?? {}) })) {
-            this.drivers.set(brand, driver);
+            if (driver) this.drivers.set(brand, driver);
         }
     }
 

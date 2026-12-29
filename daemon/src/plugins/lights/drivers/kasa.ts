@@ -146,8 +146,8 @@ export class KasaDriver implements LightDriver {
         };
     }
 
-    private sysinfoRequest(address: string, port = KASA_PORT): { packet: Buffer; address: string; port: number } {
-        return { packet: buildKasaPacket({ system: { get_sysinfo: {} } }), address, port };
+    private sysinfoRequest(address: string, port = KASA_PORT): { data: Buffer; address: string; port: number } {
+        return { data: buildKasaPacket({ system: { get_sysinfo: {} } }), address, port };
     }
 
     async discover(): Promise<DiscoveredLight[]> {
