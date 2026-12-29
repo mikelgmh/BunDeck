@@ -30,33 +30,33 @@
       </div>
       <div class="bd-tgrp bd-mid">
         <div v-if="mode === 'edit'" class="bd-seg" role="group" aria-label="layout">
-          <button :aria-pressed="(layoutMode ?? 'classic') === 'classic'" data-cy="bd-layout-classic" :disabled="!currentPage || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : '')" @click="$emit('layout-mode-change', 'classic')">
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'classic'" data-cy="bd-layout-classic" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : ''))" @click="$emit('layout-mode-change', 'classic')">
             {{ t('bd.layoutClassic') }}
           </button>
-          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : '')" @click="$emit('layout-mode-change', 'gridstack')">
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : ''))" @click="$emit('layout-mode-change', 'gridstack')">
             {{ t('bd.layoutGridstack') }}
           </button>
         </div>
 
         <div class="bd-step" v-if="mode === 'edit'" data-cy="bd-grid-rows">
           <span>{{ t('bd.rows') }}</span>
-          <button data-d="r-1" :aria-label="t('bd.decreaseRow')" :disabled="!canDecRow || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (decRowBlocked ? t('bd.gridShrinkBlocked') : undefined)" @click="$emit('grid-size-change', 0, -1)">−</button>
+          <button data-d="r-1" :aria-label="t('bd.decreaseRow')" :disabled="!canDecRow || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (decRowBlocked ? t('bd.gridShrinkBlocked') : undefined))" @click="$emit('grid-size-change', 0, -1)">−</button>
           <output>{{ gridRows }}</output>
-          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= GRID_ROWS_MAX || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined" @click="$emit('grid-size-change', 0, 1)">+</button>
+          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= GRID_ROWS_MAX || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 0, 1)">+</button>
         </div>
         <div class="bd-step" v-if="mode === 'edit'" data-cy="bd-grid-cols">
           <span>{{ t('bd.columns') }}</span>
-          <button data-d="c-1" :aria-label="t('bd.decreaseCol')" :disabled="!canDecCol || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (decColBlocked ? t('bd.gridShrinkBlocked') : undefined)" @click="$emit('grid-size-change', -1, 0)">−</button>
+          <button data-d="c-1" :aria-label="t('bd.decreaseCol')" :disabled="!canDecCol || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (decColBlocked ? t('bd.gridShrinkBlocked') : undefined))" @click="$emit('grid-size-change', -1, 0)">−</button>
           <output>{{ gridCols }}</output>
-          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= GRID_COLS_MAX || isLayoutLocked" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined" @click="$emit('grid-size-change', 1, 0)">+</button>
+          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= GRID_COLS_MAX || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 1, 0)">+</button>
         </div>
         <button
           v-if="isGsMode && mode === 'edit'"
           type="button"
           class="bd-btn bd-pri bd-gs-add-tool"
           data-cy="bd-gs-add-tool"
-          :disabled="!currentPage || busy || isLayoutLocked"
-          :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (!currentPage ? t('bd.layoutLoadingPage') : t('bd.gsAddHint'))"
+          :disabled="!currentPage || busy || isLayoutLocked || !!editingLayoutKey"
+          :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : t('bd.gsAddHint')))"
           @click="$emit('gs-add')"
         >
           <Plus :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.gsAddKey') }}
@@ -115,6 +115,7 @@
       <template v-else>
       <div v-if="showFreeNote" class="bd-freenote" data-cy="bd-free-note"><Smartphone :size="15" stroke-width="1.75" aria-hidden="true" /><span><b>{{ t('bd.freeNote') }}</b></span></div>
       <div v-if="showLockedNote" class="bd-locknote" data-cy="bd-locked-note"><Lock :size="15" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.hardwareLockedNote', { device: lockedDeviceName }) }}</span></div>
+      <div v-if="isEditingLayout" class="bd-lnote" data-cy="bd-layout-editing"><component :is="editingLayoutDef?.scroll ? Smartphone : Monitor" :size="15" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.layoutEditing', { name: editingLayoutKey, size: `${editingLayoutDef!.cols}×${editingLayoutDef!.rows}` }) }}</span><button type="button" class="bd-btn bd-btn-sm" data-cy="bd-layout-exit" @click="$emit('layout-edit-exit')">{{ t('bd.layoutExit') }}</button></div>
       <div v-if="navTrail.length > 1" class="bd-crumb">
         <button class="bd-btn" @click="$emit('nav-back')">
           <ArrowLeft :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.back') }}
@@ -358,6 +359,49 @@
               <button role="menuitem" @click="openRename(page.id)">
                 <Pencil :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.rename') }}
               </button>
+              <template v-if="page.id === currentPage?.id && pageLayoutOf(page) === 'gridstack'">
+                <button
+                  role="menuitem"
+                  data-cy="bd-layout-edit-phone"
+                  :disabled="isLayoutLocked"
+                  :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined"
+                  @click="menuPageId = null; $emit('layout-edit-start', 'phone')"
+                >
+                  <Smartphone :size="16" stroke-width="1.75" aria-hidden="true" />{{ layoutsOfPage(page).phone ? t('bd.layoutEditPhone') : t('bd.layoutNewPhone') }}
+                </button>
+                <button
+                  role="menuitem"
+                  data-cy="bd-layout-edit-screen"
+                  :disabled="isLayoutLocked"
+                  :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined"
+                  @click="menuPageId = null; $emit('layout-edit-start', screenLayoutKey)"
+                >
+                  <Monitor :size="16" stroke-width="1.75" aria-hidden="true" />{{ layoutsOfPage(page)[screenLayoutKey] ? t('bd.layoutEditScreen', { size: screenLayoutKey }) : t('bd.layoutNewScreen', { size: screenLayoutKey }) }}
+                </button>
+                <button
+                  v-for="key in namedLayoutKeysOf(page)"
+                  :key="key"
+                  role="menuitem"
+                  :data-cy="`bd-layout-edit-${key}`"
+                  :disabled="isLayoutLocked"
+                  :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined"
+                  @click="menuPageId = null; $emit('layout-edit-start', key)"
+                >
+                  <MonitorSmartphone :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.layoutEditNamed', { name: key }) }}
+                </button>
+                <button
+                  v-for="key in existingLayoutKeysOf(page)"
+                  :key="`del-${key}`"
+                  role="menuitem"
+                  class="bd-dng"
+                  :data-cy="`bd-layout-delete-${key}`"
+                  :disabled="isLayoutLocked"
+                  :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : undefined"
+                  @click="menuPageId = null; $emit('layout-delete', key)"
+                >
+                  <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.layoutDeleteNamed', { name: key }) }}
+                </button>
+              </template>
               <button
                 role="menuitem"
                 class="bd-dng"
@@ -421,7 +465,7 @@ import { createPressFx, playPressFx, clearHoldFx } from '../../composables/usePr
 import { pressFeedback } from '../../composables/useFeedback'
 import { hasLongContent } from '../../composables/usePressActions'
 import { checkPageCompatibility, parseLayoutMode, resolvePageSize, resolveDeckSize, pageLockedBy, type LogicalDevice, type CompatView } from '../../composables/useDevices'
-import { pageLayoutsOf, resolvePageLayout, type ResolvedPageLayout } from '../../utils/pageLayouts'
+import { pageLayoutsOf, resolvePageLayout, screenSizeKey, type ResolvedPageLayout } from '../../utils/pageLayouts'
 import { fetchKeyboards, groupKeyboards, baseHwPath, hasHwBinding, liveNameForKeypad, type InputKeyboard } from '../../composables/useKeypads'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import type { ButtonEntity, PageData } from '../../types/streamdeck'
@@ -473,6 +517,9 @@ interface Props {
   /** Nombre de la pantalla/sesión actual (preview o propia): clave de
    *  layout por nombre en la resolución por dispositivo. */
   screenName?: string
+  /** Layout por dispositivo en edición (solo modo edit): el lienzo muestra
+   *  sus placements y los gestos escriben en at[clave], nunca en la base. */
+  editingLayoutKey?: string | null
 }
 
 interface Emits {
@@ -512,6 +559,12 @@ interface Emits {
   (e: 'device-add-screen', deviceId: string): void
   /** Crear OTRA página para un device ya asignado (mismo tamaño) y asignarla. */
   (e: 'device-add-page', deviceId: string): void
+  /** Abrir/crear el layout por dispositivo `key` de la página actual (libre). */
+  (e: 'layout-edit-start', key: string): void
+  /** Borrar el layout por dispositivo `key` de la página actual. */
+  (e: 'layout-delete', key: string): void
+  /** Salir de la edición de layout (vuelve la vista base, sin recargar). */
+  (e: 'layout-edit-exit'): void
   (e: 'preview-device-change', deviceId: string | null): void
   (e: 'manage-devices'): void
 }
@@ -577,6 +630,12 @@ onUnmounted(() => {
 const currentPageLayouts = computed(() => pageLayoutsOf((props.currentPage as any)?.data))
 const hasCurrentPageLayouts = computed(() => Object.keys(currentPageLayouts.value).length > 0)
 
+const screenInfo = computed(() => ({
+  name: props.screenName ?? null,
+  width: viewportSize.value.w,
+  height: viewportSize.value.h,
+}))
+
 /** Resolución para la pantalla actual: SOLO en uso/kiosco y SOLO si la
  *  página declara layouts (migración cero: sin layouts, ni auto-stack ni
  *  recolocación — la placa se pinta exactamente como hasta ahora). */
@@ -589,11 +648,32 @@ const resolvedUseLayout = computed<ResolvedPageLayout | null>(() => {
     cols: props.gridCols,
     rows: props.gridRows,
     layouts: currentPageLayouts.value,
-    screen: { name: props.screenName ?? null, width: viewportSize.value.w, height: viewportSize.value.h },
+    screen: screenInfo.value,
   })
 })
-const gsCols = computed(() => resolvedUseLayout.value?.cols ?? Math.max(1, props.gridCols))
-const gsRowsLayout = computed(() => resolvedUseLayout.value?.rows ?? Math.max(1, props.gridRows))
+
+/** Resolución del layout en edición (forzada por clave, sin segregación):
+ *  incluye los recolocados para que el usuario los vea y pueda moverlos. */
+const editingLayoutDef = computed(() => {
+  const key = props.editingLayoutKey
+  return key ? (currentPageLayouts.value[key] ?? null) : null
+})
+const isEditingLayout = computed(() => props.mode === 'edit' && !!props.editingLayoutKey && !!editingLayoutDef.value)
+const resolvedEditLayout = computed<ResolvedPageLayout | null>(() => {
+  if (!isEditingLayout.value || !props.currentPage) return null
+  return resolvePageLayout({
+    widgets: baseGeomItems.value,
+    cols: props.gridCols,
+    rows: props.gridRows,
+    layouts: currentPageLayouts.value,
+    screen: screenInfo.value,
+    forceKey: props.editingLayoutKey,
+  })
+})
+/** Resolución activa del lienzo: edición de layout manda sobre uso. */
+const activeResolvedLayout = computed(() => resolvedEditLayout.value ?? resolvedUseLayout.value)
+const gsCols = computed(() => activeResolvedLayout.value?.cols ?? Math.max(1, props.gridCols))
+const gsRowsLayout = computed(() => activeResolvedLayout.value?.rows ?? Math.max(1, props.gridRows))
 /** Alto visible (view) con scroll en uso: el resto desplaza en el viewport. */
 const gsViewStyle = computed<Record<string, string> | undefined>(() => {
   const r = resolvedUseLayout.value
@@ -629,7 +709,7 @@ const baseGeomItems = computed(() => {
  *  En uso con layouts por dispositivo: placements resueltos para esta
  *  pantalla (los leftOut no se renderizan); en el resto, la base intacta. */
 const gsItems = computed(() => {
-  const resolved = resolvedUseLayout.value
+  const resolved = activeResolvedLayout.value
   if (!resolved) return baseGeomItems.value
   const byId = new Map(baseGeomItems.value.map((b) => [b.id, b]))
   return resolved.placements
@@ -775,6 +855,13 @@ const pageViewOf = (p: PageData): CompatView => ({
 const compatOf = (p: PageData, d: LogicalDevice) =>
   checkPageCompatibility(pageViewOf(p), d, props.profileData)
 const pageLayoutOf = (p: PageData) => parseLayoutMode((p as any).data)
+const layoutsOfPage = (p: PageData) => pageLayoutsOf((p as any).data)
+/** Clave `WxH` del viewport actual (para "esta pantalla" en el menú). */
+const screenLayoutKey = computed(() => screenSizeKey(viewportSize.value.w, viewportSize.value.h))
+/** Claves con botón propio en el menú (phone/esta pantalla): el resto son "denominadas". */
+const namedLayoutKeysOf = (p: PageData): string[] =>
+  Object.keys(layoutsOfPage(p)).filter((k) => k !== 'phone' && k !== screenLayoutKey.value)
+const existingLayoutKeysOf = (p: PageData): string[] => Object.keys(layoutsOfPage(p))
 const pageDevices = (p: PageData) =>
   deviceList.value.filter((d) => props.assignments?.[d.id] === p.id)
 const deviceIcon = (kind: string) =>
@@ -1716,6 +1803,9 @@ const onGsDragOver = (event: DragEvent) => {
 
 const onGsDrop = (event: DragEvent) => {
   if (props.mode !== 'edit') return
+  // Editando un layout: soltar acciones crearía teclas base en coordenadas
+  // del layout; no tiene destino claro ahí (salir para añadir).
+  if (isEditingLayout.value) return
   // Los drops sobre teclas existentes los procesa onDrop; no crear una segunda.
   if ((event.target as HTMLElement).closest?.('.grid-stack-item')) return
   try {
@@ -1955,5 +2045,23 @@ const commitRename = (name: string) => {
 .bd-gs-viewport.bd-gs-view-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* Banner de edición de layout por dispositivo: como .bd-locknote (global)
+   pero scoped para no tocar bundeck.css; borde punteado = modo especial. */
+.bd-lnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: var(--bd-as);
+  border: 1px dashed var(--bd-ac);
+  font-size: 12px;
+  color: var(--bd-ink);
+  align-self: flex-start;
+}
+.bd-lnote svg {
+  color: var(--bd-ac);
+  flex: none;
 }
 </style>

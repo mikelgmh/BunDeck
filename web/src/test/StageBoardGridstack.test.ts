@@ -448,3 +448,68 @@ describe('StageBoard: layouts por dispositivo en modo uso', () => {
     wrapper.unmount()
   })
 })
+
+describe('StageBoard: edición de layout por dispositivo (tarea 5)', () => {
+  const editPage = {
+    id: 'p',
+    name: 'P',
+    data: {
+      layoutMode: 'gridstack',
+      layouts: {
+        phone: { cols: 4, rows: 8, scroll: true, at: { a: [1, 2, 2, 1] } },
+      },
+    },
+  }
+  const editProps = {
+    ...baseProps,
+    currentPage: editPage,
+    currentPages: [editPage],
+    layoutMode: 'gridstack',
+    mode: 'edit',
+    editingLayoutKey: 'phone',
+  } as any
+
+  it('el lienzo muestra las placements DEL LAYOUT (con recolocados) y el banner con Salir', async () => {
+    const wrapper = mount(StageBoard, { props: editProps })
+    const itemA = wrapper.find('[data-gs-id="a"]')
+    expect(itemA.attributes('gs-x')).toBe('1')
+    expect(itemA.attributes('gs-y')).toBe('2')
+    expect(itemA.attributes('gs-w')).toBe('2')
+    // b no está en at[]: se recoloca para verlo/moverlo en el editor.
+    expect(wrapper.find('[data-gs-id="b"]').exists()).toBe(true)
+    const banner = wrapper.find('[data-cy="bd-layout-editing"]')
+    expect(banner.exists()).toBe(true)
+    await wrapper.find('[data-cy="bd-layout-exit"]').trigger('click')
+    expect(wrapper.emitted('layout-edit-exit')).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('menú de página: opciones de layout solo para la página libre actual', async () => {
+    const wrapper = mount(StageBoard, { props: { ...editProps, editingLayoutKey: null } })
+    await wrapper.find('[data-cy="bd-page-menu-p"]').trigger('click')
+    expect(wrapper.find('[data-cy="bd-layout-edit-phone"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-layout-edit-screen"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-layout-delete-phone"]').exists()).toBe(true)
+    await wrapper.find('[data-cy="bd-layout-edit-phone"]').trigger('click')
+    expect(wrapper.emitted('layout-edit-start')![0]).toEqual(['phone'])
+    wrapper.unmount()
+  })
+
+  it('mover en edición emite layout-change igual que la base (el padre decide el destino)', async () => {
+    const mockedInit = vi.mocked(GridStack.init)
+    mockedInit.mockClear()
+    const wrapper = mount(StageBoard, { props: editProps })
+    await vi.waitFor(() => expect(mockedInit).toHaveBeenCalled())
+    const instance = mockedInit.mock.results[0]?.value as any
+    const dragstop = (instance.on.mock.calls as any[]).find((c) => c[0] === 'dragstop')?.[1]
+    const el = document.createElement('div')
+    el.setAttribute('gs-id', 'a')
+    ;(el as any).gridstackNode = { id: 'a', x: 0, y: 5, w: 2, h: 1 }
+    dragstop(null, el)
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('layout-change')).toBeTruthy()
+    })
+    expect(wrapper.emitted('layout-change')?.[0]).toEqual([[{ id: 'a', x: 0, y: 5, w: 2, h: 1 }]])
+    wrapper.unmount()
+  })
+})

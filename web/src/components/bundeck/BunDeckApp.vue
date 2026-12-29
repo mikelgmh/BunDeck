@@ -342,6 +342,7 @@
         :hw-connected="devStore.hwStatus.value.connected"
         :preview-device-id="previewDeviceId"
         :screen-name="kioskDeviceName || undefined"
+        :editing-layout-key="mode === 'edit' ? editingLayoutKey : null"
         :busy="pageBusy"
         :long-press-ms="bdLongPressMs"
         @button-click="(pos) => selectButton(pos)"
@@ -358,6 +359,9 @@
         @kiosk-enter="enterKiosk"
         @layout-mode-change="onLayoutModeChange"
         @layout-change="onGsLayoutChange"
+        @layout-edit-start="onLayoutEditStart"
+        @layout-delete="onLayoutDelete"
+        @layout-edit-exit="onLayoutEditExit"
         @gs-add="onGsAdd"
         @action-drop-empty="onGsActionDrop"
         @page-select="onPageSelectGuard"
@@ -762,6 +766,7 @@ import {
 } from '../../composables/useProfileBackup'
 import { planFreeWidget, gridResizeFits } from '../../composables/useDeckLayouts'
 import { resolveActionSize } from '../../utils/actionSize'
+import { pageLayoutsOf, snapshotLayout, applyItemsToLayout, withoutLayoutKey, type PageLayoutsMap } from '../../utils/pageLayouts'
 import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
@@ -3213,6 +3218,27 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
   // Página bloqueada por hardware: GridStack ya va en estático, pero si llega
   // un eco tardío no se persiste nada (el layout lo mandan sus ajustes).
   if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) return
+  // Editando un layout por dispositivo: los gestos escriben en
+  // `layouts[clave].at` vía el guardado de página, NUNCA en los widgets base.
+  if (editingLayoutKey.value && currentPage.value && mode.value === 'edit' && pageLayoutMode.value === 'gridstack') {
+    const editKey = editingLayoutKey.value
+    const pid = (currentPage.value as any).id as string
+    const knownIds = new Set((currentButtons.value ?? []).map((b: any) => b?.id).filter((id) => typeof id === 'string'))
+    const targets = (items ?? []).filter((it) => it?.id && knownIds.has(String(it.id)))
+    if (!targets.length) return
+    const curLayouts = pageLayoutsOf((currentPage.value as any)?.data)
+    const curLayout = curLayouts[editKey]
+    if (!curLayout) { editingLayoutKey.value = null; return }
+    const nextLayouts: PageLayoutsMap = { ...curLayouts, [editKey]: applyItemsToLayout(curLayout, targets) }
+    // Optimista local (StageBoard re-pinta desde page.data.layouts al
+    // instante, sin esperar al PUT): misma referencia en lista y actual.
+    const optimistic = { ...(currentPage.value as any), data: { ...parsePageData((currentPage.value as any)?.data), layouts: nextLayouts } }
+    const idx = currentPages.value.findIndex((p: any) => p.id === pid)
+    if (idx > -1) currentPages.value[idx] = optimistic as any
+    if ((currentPage.value as any)?.id === pid) currentPage.value = optimistic as any
+    scheduleLayoutSave(pid, nextLayouts)
+    return
+  }
   const known = new Set((currentButtons.value ?? []).map((b: any) => b?.id).filter((id) => typeof id === 'string'))
   const targets = (items ?? []).filter((it) => it?.id && known.has(String(it.id)))
   if (!targets.length) {
@@ -3253,6 +3279,121 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
     loadProfile().catch(() => {})
   }
 }
+
+// ---- Layouts por dispositivo (páginas libres): edición en el editor ----
+// El estado vive aquí; StageBoard solo pinta/emite. Persistencia: el mismo
+// PUT de página (updatePage con data fusionada), validado en el daemon.
+const editingLayoutKey = ref<string | null>(null)
+let layoutSaveTimer: ReturnType<typeof setTimeout> | null = null
+let pendingLayoutSave: { pageId: string; layouts: PageLayoutsMap } | null = null
+
+const flushLayoutSave = async () => {
+  if (layoutSaveTimer) { clearTimeout(layoutSaveTimer); layoutSaveTimer = null }
+  const pending = pendingLayoutSave
+  pendingLayoutSave = null
+  if (!pending) return
+  try {
+    const page = currentPages.value.find((p: any) => p.id === pending.pageId)
+    const base = page ? parsePageData((page as any).data) : {}
+    await updatePage(pending.pageId, { data: { ...base, layouts: pending.layouts } } as any)
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+    loadProfile().catch(() => {})
+  }
+}
+const scheduleLayoutSave = (pageId: string, layouts: PageLayoutsMap) => {
+  pendingLayoutSave = { pageId, layouts }
+  if (layoutSaveTimer) clearTimeout(layoutSaveTimer)
+  layoutSaveTimer = setTimeout(() => { void flushLayoutSave() }, 300)
+}
+
+/** Geometría base de los widgets actuales (espejo de la derivación de
+ *  StageBoard: x/y/w/h guardados o position enrollada) para el snapshot. */
+const baseGeomForSnapshot = () => {
+  const cols = Math.max(1, gridCols.value)
+  const rows = Math.max(1, gridRows.value)
+  return (currentButtons.value ?? [])
+    .filter((b: any) => typeof b?.id === 'string' && b.id)
+    .map((b: any) => {
+      const w = Math.min(cols, Math.max(1, Math.round(Number(b.w) || 1)))
+      const h = Math.max(1, Math.round(Number(b.h) || 1))
+      const pos = Number.isInteger(b.position) ? (b.position as number) : 0
+      const rawX = Number.isFinite(b.x) ? Number(b.x) : pos % cols
+      const rawY = Number.isFinite(b.y) ? Number(b.y) : Math.floor(pos / cols) % rows
+      return {
+        id: String(b.id),
+        x: Math.min(Math.max(0, Math.floor(rawX)), Math.max(0, cols - w)),
+        y: Math.max(0, Math.floor(rawY)),
+        w, h,
+      }
+    })
+}
+
+const onLayoutEditStart = async (key: string) => {
+  if (!currentPage.value || mode.value !== 'edit' || pageLayoutMode.value !== 'gridstack') return
+  if (pageLockedBy((currentPage.value as any)?.data)) {
+    bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
+    return
+  }
+  const pid = (currentPage.value as any).id as string
+  const layouts = pageLayoutsOf((currentPage.value as any)?.data)
+  if (!layouts[key]) {
+    if (Object.keys(layouts).length >= 8) {
+      bdShowToast(t('bd.layoutsMax'))
+      return
+    }
+    // Al crear: snapshot de las placements base actuales (cols/rows base);
+    // `phone` nace con scroll=true (su segregación en la resolución).
+    const snap = snapshotLayout(baseGeomForSnapshot(), gridCols.value, gridRows.value, {
+      scroll: key === 'phone' ? true : undefined,
+    })
+    try {
+      await updatePage(pid, {
+        data: { ...parsePageData((currentPage.value as any)?.data), layouts: { ...layouts, [key]: snap } },
+      } as any)
+    } catch (e) {
+      bdShowToast(String((e as Error)?.message ?? e))
+      return
+    }
+  }
+  editingLayoutKey.value = key
+}
+
+const onLayoutEditExit = () => {
+  void flushLayoutSave()
+  editingLayoutKey.value = null
+}
+
+const onLayoutDelete = async (key: string) => {
+  if (!currentPage.value || pageLayoutMode.value !== 'gridstack') return
+  const ok = await askConfirm(t('bd.layoutDeleteTitle'), t('bd.layoutDeleteMsg', { name: key }), t('bd.layoutDeleteOk'))
+  if (!ok) return
+  const pid = (currentPage.value as any).id as string
+  if (editingLayoutKey.value === key) {
+    // Cancelar el guardado pendiente de ese layout antes de borrarlo.
+    if (pendingLayoutSave?.pageId === pid) pendingLayoutSave = null
+    if (layoutSaveTimer) { clearTimeout(layoutSaveTimer); layoutSaveTimer = null }
+    editingLayoutKey.value = null
+  }
+  const layouts = withoutLayoutKey(pageLayoutsOf((currentPage.value as any)?.data), key)
+  try {
+    await updatePage(pid, {
+      data: { ...parsePageData((currentPage.value as any)?.data), layouts },
+    } as any)
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+    loadProfile().catch(() => {})
+  }
+}
+
+// Cambiar de página saliendo de la edición (con flush del guardado pendiente
+// de la página anterior, que lleva su propio pageId capturado).
+watch(() => (currentPage.value as any)?.id, (id, prev) => {
+  if (editingLayoutKey.value && prev && id !== prev) {
+    void flushLayoutSave()
+    editingLayoutKey.value = null
+  }
+})
 
 /** Crear tecla libre. Una petición acotada + finally evita dejar Añadir
  *  deshabilitado indefinidamente si el daemon no responde. */
