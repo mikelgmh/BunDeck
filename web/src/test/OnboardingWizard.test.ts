@@ -76,7 +76,7 @@ describe('OnboardingWizard (Fase 2B: settings entre pages y connect)', () => {
     await clickContinue(w) // finish
     const emitted = w.emitted('complete')
     expect(emitted).toBeTruthy()
-    expect(emitted![0]).toEqual([{ style: 'minimal', pluginToggles: [], packIds: [], pageSpecIds: [] }])
+    expect(emitted![0]).toEqual([{ style: 'minimal', pluginToggles: [], packIds: [], pageSpecIds: [], autosEnabled: true, packAutomations: [] }])
     w.unmount()
   })
 
@@ -93,7 +93,7 @@ describe('OnboardingWizard (Fase 2B: settings entre pages y connect)', () => {
     await clickContinue(w) // → connect
     await clickContinue(w) // finish
     expect(w.emitted('complete')![0]).toEqual([
-      { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [] },
+      { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [], autosEnabled: true, packAutomations: [] },
     ])
     w.unmount()
   })

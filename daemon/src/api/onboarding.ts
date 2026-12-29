@@ -23,7 +23,7 @@ import { buildOnboardingDetection } from '../onboarding-detect';
 import { applyOnboardingPacks, buildPacks } from '../packs';
 import type { ApiHandler } from './types';
 
-export const handleOnboarding: ApiHandler = async (_req, { method, path, db }) => {
+export const handleOnboarding: ApiHandler = async (_req, { method, path, db, services }) => {
   if (path === '/api/v1/onboarding/style') {
     if (method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
     let body: any = null;
@@ -49,8 +49,20 @@ export const handleOnboarding: ApiHandler = async (_req, { method, path, db }) =
     try { body = await _req.json(); } catch { body = null; }
     const packIds = Array.isArray(body?.packIds) ? body.packIds.map(String) : [];
     const pageSpecIds = Array.isArray(body?.pageSpecIds) ? body.pageSpecIds.map(String) : [];
+    // Fase C4: autos del pack (opción b: el wizard materializa; el daemon
+    // valida en applyOnboardingPacks contra pack.autos y persiste).
+    const autosEnabled = body?.autosEnabled !== false;
+    const packAutomations = Array.isArray(body?.packAutomations) ? body.packAutomations.slice(0, 100) : [];
     try {
-      const result = applyOnboardingPacks(db, { packIds, pageSpecIds });
+      const result = applyOnboardingPacks(db, { packIds, pageSpecIds, autosEnabled, packAutomations }, undefined, {
+        isPluginUsable: (id: string) => {
+          const detailed = (services as any)?.pluginLoader?.listDetailed?.() as any[] | undefined;
+          const det = detailed?.find((p: any) => String(p?.id) === id);
+          if (det) return det.enabled !== false && !(Array.isArray(det.missing) && det.missing.length);
+          const row: any = db.getPlugin(id);
+          return !!row && row.enabled !== 0 && row.enabled !== false;
+        },
+      });
       return jsonResponse(result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

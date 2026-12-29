@@ -1169,12 +1169,14 @@ const onOnboardingComplete = (payload: OnboardingCompletePayload) =>
     for (const toggle of payload.pluginToggles) {
       await setPluginEnabled(toggle.id, toggle.enabled)
     }
-    if (payload.packIds?.length || payload.pageSpecIds?.length) {
+    if (payload.packIds?.length || payload.pageSpecIds?.length || payload.packAutomations?.length) {
       await apiRequest('/onboarding/packs/apply', {
         method: 'POST',
         body: JSON.stringify({
           packIds: payload.packIds ?? [],
           pageSpecIds: payload.pageSpecIds ?? [],
+          autosEnabled: payload.autosEnabled ?? true,
+          packAutomations: payload.packAutomations ?? [],
         }),
       })
     }

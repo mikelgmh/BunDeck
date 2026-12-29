@@ -2,7 +2,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import OnboardingPacksStep from '../components/bundeck/OnboardingPacksStep.vue'
 import OnboardingPagesStep from '../components/bundeck/OnboardingPagesStep.vue'
-import type { OnboardingPack } from '../composables/useOnboarding'
+import {
+  buildPackAutomationPayload, loadWizardState, saveWizardState,
+  type OnboardingPack,
+} from '../composables/useOnboarding'
 
 vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({
@@ -226,5 +229,65 @@ describe('OnboardingPacksStep match W3', () => {
     expect(tiles[0].attributes('data-cy')).toBe('bd-onboarding-pack-media')
     expect(w.find('[data-cy="bd-onboarding-pack-foryou-streaming"]').exists()).toBe(false)
     w.unmount()
+  })
+})
+
+describe('C4: switch de automatizaciones del pack', () => {
+  const PACKS_AUTOS: OnboardingPack[] = [
+    { ...PACKS[0], autos: ['mic-ready'] },
+    PACKS[1],
+  ]
+
+  it('visible solo si algún pack trae autos; emite update al alternar', async () => {
+    const w = mount(OnboardingPacksStep, {
+      props: { packs: PACKS_AUTOS, status: 'ready', modelValue: [], autosEnabled: true },
+    })
+    await flushPromises()
+    const sw = w.find('[data-cy="bd-onboarding-packs-autos"]')
+    expect(sw.exists()).toBe(true)
+    expect((sw.element as HTMLInputElement).checked).toBe(true)
+    await sw.setValue(false)
+    const emitted = (w.emitted('update:autosEnabled') ?? []) as any[]
+    expect(emitted.length).toBeGreaterThanOrEqual(1)
+    expect(emitted[emitted.length - 1][0]).toBe(false)
+    w.unmount()
+
+    const w2 = mount(OnboardingPacksStep, { props: { packs: PACKS, status: 'ready', modelValue: [] } })
+    await flushPromises()
+    expect(w2.find('[data-cy="bd-onboarding-packs-autos"]').exists()).toBe(false)
+    w2.unmount()
+  })
+
+  it('buildPackAutomationPayload materializa solo packs elegidos y respeta el switch', () => {
+    const on = buildPackAutomationPayload(PACKS_AUTOS, ['streaming'], true, (id) => `Nombre:${id}`)
+    expect(on.length).toBe(1)
+    expect(on[0]).toMatchObject({ templateId: 'mic-ready', packId: 'streaming', kind: 'sequence', name: 'Nombre:mic-ready' })
+    expect(Array.isArray(on[0].data.nodes)).toBe(true)
+    expect(buildPackAutomationPayload(PACKS_AUTOS, ['streaming'], false, (id) => id)).toEqual([])
+    expect(buildPackAutomationPayload(PACKS_AUTOS, ['office'], true, (id) => id)).toEqual([])
+  })
+
+  it('sesión: autosEnabled se persiste y un estado viejo sin el campo restaura como ON (undefined)', () => {
+    const storage = {
+      data: new Map<string, string>(),
+      getItem(k: string) { return this.data.get(k) ?? null },
+      setItem(k: string, v: string) { this.data.set(k, v) },
+      removeItem(k: string) { this.data.delete(k) },
+    }
+    saveWizardState({
+      v: 1, currentStepId: 'packs', reachedStepId: 'packs', style: 'complete',
+      appToggles: {}, packIds: ['streaming'], pageSpecIds: [], settingsVisited: false,
+      autosEnabled: false,
+    }, storage as any)
+    expect(loadWizardState(storage as any)?.autosEnabled).toBe(false)
+
+    // Estado v1 anterior a C4 (sin autosEnabled): no rompe y queda undefined (= ON en el wizard).
+    storage.data.set('bd-onboarding-wizard-state-v1', JSON.stringify({
+      v: 1, currentStepId: 'packs', reachedStepId: 'packs', style: 'complete',
+      appToggles: {}, packIds: [], pageSpecIds: [], settingsVisited: false,
+    }))
+    const restored = loadWizardState(storage as any)
+    expect(restored).toBeTruthy()
+    expect(restored?.autosEnabled).toBeUndefined()
   })
 })

@@ -76,7 +76,9 @@
           :packs="packs"
           :status="packsStatus"
           :plugin-signals="detectionSignals"
+          :autos-enabled="autosEnabled"
           :on-retry="loadPacks"
+          @update:autos-enabled="(v: boolean) => { autosEnabled = v }"
         />
         <OnboardingPagesStep
           v-show="currentStep.id === 'pages'"
@@ -151,7 +153,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { bdAnimations } from '../../composables/useBunDeckUi'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
-import { loadWizardState, saveWizardState, type OnboardingCompletePayload, type OnboardingLookChoice, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
+import { loadWizardState, saveWizardState, buildPackAutomationPayload, type OnboardingCompletePayload, type OnboardingLookChoice, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
 import OnboardingLookStep from './OnboardingLookStep.vue'
@@ -293,6 +295,8 @@ const laterPluginIds = computed<string[]>(() =>
  *  escrito en BD hasta finish; saltar cada paso la descarta. Al restaurar
  *  (2.5) arrancan con lo persistido y se podan contra el catálogo al cargar. */
 const selectedPackIds = ref<string[]>(restoredState?.packIds ?? [])
+/** Fase C4: switch de automatizaciones de pack; estados viejos sin campo = ON. */
+const autosEnabled = ref<boolean>(restoredState?.autosEnabled ?? true)
 const selectedPageSpecIds = ref<string[]>(restoredState?.pageSpecIds ?? [])
 const restoredAppToggles = ref<Record<string, boolean>>(restoredState?.appToggles ?? {})
 const appSessionToggles = ref<Record<string, boolean>>({ ...restoredAppToggles.value })
@@ -379,7 +383,7 @@ watch(
  *  Se actualiza al cambiar cada elección o paso; al recargar NO se borra
  *  (ese es su propósito) y al finish/skip con éxito el padre lo limpia. */
 watch(
-  [currentIndex, reachedIndex, styleChoice, selectedPackIds, selectedPageSpecIds, settingsVisited, appSessionToggles, lookChoice],
+  [currentIndex, reachedIndex, styleChoice, selectedPackIds, selectedPageSpecIds, settingsVisited, appSessionToggles, lookChoice, autosEnabled],
   () => {
     saveWizardState({
       v: 1,
@@ -391,6 +395,7 @@ watch(
       pageSpecIds: [...selectedPageSpecIds.value],
       settingsVisited: settingsVisited.value,
       look: lookChoice.value,
+      autosEnabled: autosEnabled.value,
     })
   },
   { deep: true },
@@ -428,6 +433,13 @@ function completePayload(): OnboardingCompletePayload {
     pluginToggles: appsStepRef.value?.getChangedToggles() ?? [],
     packIds: [...selectedPackIds.value],
     pageSpecIds: [...selectedPageSpecIds.value],
+    autosEnabled: autosEnabled.value,
+    packAutomations: buildPackAutomationPayload(
+      packs.value,
+      selectedPackIds.value,
+      autosEnabled.value,
+      (templateId) => t(`bd.tpl_${templateId}`),
+    ),
   }
 }
 

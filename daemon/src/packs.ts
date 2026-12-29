@@ -20,7 +20,9 @@
  * El pack `gaming` DERIVA sus páginas de buildSeedSpecs('gaming') del seed
  * (no es copia a mano): mismas páginas/botones/acciones, nuevos ids.
  */
+import { randomUUID } from 'node:crypto';
 import type { DatabaseService } from './db';
+import { validateAutomationInput } from './flow/validate';
 import {
   buildSeedSpecs,
   resolveSeedLocale,
@@ -61,6 +63,9 @@ export interface PackSpec {
   description: string;
   icon: string;
   pages: PackPageSpec[];
+  /** Fase C4: ids de plantillas de automatización (web/src/automationTemplates.ts)
+   *  que este pack adjunta al aplicar. Ausente = el pack no trae ninguna. */
+  autos?: string[];
 }
 
 // --- Forma exacta de botón/acción del seed (ver default-profile.ts) -------
@@ -139,6 +144,7 @@ function streamingPack(): PackSpec {
     name: 'Streaming',
     description: 'OBS, voz, chat y sonido para transmitir sin salir del deck.',
     icon: 'Radio',
+    autos: ['mic-ready', 'presentation'],
     pages: [
       classicPage('streaming', 'directo', 'Directo', 'Escenas, directo y grabación en OBS', 3, [
         { position: 0, data: btn('Directo', 'Radio', P.stream, [obsStream()]) },
@@ -181,6 +187,7 @@ function officePack(): PackSpec {
     name: 'Oficina',
     description: 'Foco, reuniones y documentos: lo esencial para trabajar.',
     icon: 'Briefcase',
+    autos: ['day-end', 'meeting-mode', 'water-reminder', 'day-end-lock'],
     pages: [
       classicPage('office', 'foco', 'Foco', 'Pomodoro y utilidades de concentración', 3, [
         { position: 0, data: btn('Foco 25’', 'Timer', P.focus, [pomo('work', { label: 'Foco profundo' })]) },
@@ -223,6 +230,7 @@ function homePack(): PackSpec {
     name: 'Hogar',
     description: 'Luces, estado de la casa y ambiente desde el panel.',
     icon: 'Home',
+    autos: ['backup-night'],
     pages: [
       classicPage('home', 'luces', 'Luces', 'Hue y Home Assistant (ids de luz editables)', 3, [
         { position: 0, data: btn('Luz salón', 'Lightbulb', P.light, [act('hue-extra.toggle', 'hue-extra', { lightId: '1', action: 'toggle' })]) },
@@ -297,6 +305,7 @@ function gamingPack(locale: SeedLocale): PackSpec {
       ? 'The seed gaming profile as an optional pack: OBS, Discord, ShadowPlay and Steam.'
       : 'El perfil gaming del seed como pack opcional: OBS, Discord, ShadowPlay y Steam.',
     icon: 'Gamepad2',
+    autos: ['gaming-mode'],
     pages: spec.pages.map((pg) => ({
       specId: `gaming/${pg.id}`,
       sourcePageId: pg.id,
@@ -433,6 +442,85 @@ export interface ApplyPacksResult {
   createdProfileIds: string[];
   createdPageIds: string[];
   skippedPageSpecIds: string[];
+  /** Fase C4 (aditivo): contadores de automatizaciones/secuencias de pack. */
+  automationsCreated: number;
+  automationsSkippedExisting: number;
+  automationsSkippedBlocked: number;
+  sequencesCreated: number;
+  sequencesSkippedExisting: number;
+  sequencesSkippedBlocked: number;
+}
+
+/**
+ * Entrada de plantilla resuelta por el wizard (opción (b) de C4: el
+ * catálogo vive en web; el servidor valida forma/refs y persiste, sin
+ * confiar en `needs` del cliente — solo adjunta si el pack declara el id
+ * en su `autos` y los plugins están utilizables en esta instalación).
+ */
+export interface PackAutomationEntry {
+  templateId: string;
+  packId: string;
+  kind: 'automation' | 'sequence';
+  name?: string;
+  needs?: string[];
+  data: Record<string, any>;
+}
+
+/**
+ * Lista EXPLÍCITA de acciones sensibles de pack (C4). Una automatización
+ * con alguna (o con un parámetro obligatorio vacío de la lista TODO) nace
+ * apagada + review + onApproval; una secuencia sensible se crea igual con
+ * review informativo (no se ejecuta sola).
+ */
+export const PACK_SENSITIVE_ACTION_RE =
+  /^(shell\.|system-power\.|http\.|homeassistant\.|twitch\.|youtube\.|kick\.|type-text\.|hotkey\.|input-macro\.record)/;
+const PACK_TODO_PARAMS = ['command', 'url', 'host', 'scriptId', 'pageId', 'profileId', 'keys'];
+
+function packEntryIsSensitive(data: Record<string, any>): boolean {
+  let found = false;
+  const walk = (v: any): void => {
+    if (found || v === null || typeof v !== 'object') return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    const type = typeof v.type === 'string' ? v.type : '';
+    const params = v.parameters && typeof v.parameters === 'object' ? v.parameters : null;
+    if (type && PACK_SENSITIVE_ACTION_RE.test(type)) { found = true; return; }
+    if (type && params) {
+      for (const k of PACK_TODO_PARAMS) {
+        if (params[k] === '') { found = true; return; }
+      }
+    }
+    for (const x of Object.values(v)) walk(x);
+  };
+  walk(data?.nodes ?? []);
+  return found;
+}
+
+function packEntryNeeds(entry: PackAutomationEntry): string[] {
+  const needs = new Set<string>(Array.isArray(entry.needs) ? entry.needs.filter((n) => typeof n === 'string' && n) : []);
+  const walk = (v: any): void => {
+    if (v === null || typeof v !== 'object') return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    if (typeof v.type === 'string' && v.type.includes('.')) needs.add(v.type.slice(0, v.type.indexOf('.')));
+    for (const x of Object.values(v)) walk(x);
+  };
+  walk(entry.data?.nodes ?? []);
+  return [...needs];
+}
+
+function uniqueAutomationName(db: DatabaseService, base: string): string {
+  const taken = new Set(db.listFlowAutomations().map((a: any) => a.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
+}
+
+function uniqueScriptName(db: DatabaseService, base: string): string {
+  const taken = new Set(db.listFlowScripts().map((s: any) => s.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
 }
 
 function parseData(raw: any): any {
@@ -536,8 +624,9 @@ function ensurePackPageButtons(
  */
 export function applyOnboardingPacks(
   db: DatabaseService,
-  input: { packIds?: string[]; pageSpecIds?: string[] },
+  input: { packIds?: string[]; pageSpecIds?: string[]; autosEnabled?: boolean; packAutomations?: PackAutomationEntry[] },
   locale?: SeedLocale,
+  opts?: { isPluginUsable?: (pluginId: string) => boolean },
 ): ApplyPacksResult {
   const loc = locale ?? resolveSeedLocale(db);
   const packs = buildPacks(loc);
@@ -560,7 +649,11 @@ export function applyOnboardingPacks(
   );
   const looseSpecIds = requestedPages.filter((s) => !selectedPackSpecIds.has(s));
 
-  const result: ApplyPacksResult = { createdProfileIds: [], createdPageIds: [], skippedPageSpecIds: [] };
+  const result: ApplyPacksResult = {
+    createdProfileIds: [], createdPageIds: [], skippedPageSpecIds: [],
+    automationsCreated: 0, automationsSkippedExisting: 0, automationsSkippedBlocked: 0,
+    sequencesCreated: 0, sequencesSkippedExisting: 0, sequencesSkippedBlocked: 0,
+  };
   const remap = new Map<string, string>();
 
   const registerRemap = (page: PackPageSpec, destId: string) => {
@@ -650,6 +743,68 @@ export function applyOnboardingPacks(
       const { packId, page } = catalog.get(specId)!;
       createOrCompletePage(destProfileId, packById.get(packId)!, page, destBySpec.get(specId)!, baseOrder + i);
     });
+  }
+
+  // Fase C4: automatizaciones/secuencias de los packs aplicados (opción b:
+  // el wizard materializa las plantillas; aquí se valida y persiste con
+  // marcadores packId+templateId para idempotencia). Un fallo por entrada
+  // cuenta como bloqueada y no tumba el resto del apply.
+  if (input.autosEnabled !== false && Array.isArray(input.packAutomations) && input.packAutomations.length) {
+    const isUsable = opts?.isPluginUsable ?? ((id: string) => {
+      const row: any = db.getPlugin(id);
+      return !!row && row.enabled !== 0 && row.enabled !== false;
+    });
+    const requested = new Set(requestedPacks);
+    for (const entry of input.packAutomations.slice(0, 100)) {
+      if (!entry || typeof entry.templateId !== 'string' || typeof entry.packId !== 'string') continue;
+      if (!requested.has(entry.packId)) continue;
+      const pack = packById.get(entry.packId);
+      if (!pack?.autos?.includes(entry.templateId)) continue;
+      const needs = packEntryNeeds(entry);
+      const blocked = needs.some((id) => !isUsable(id));
+      const sensitive = packEntryIsSensitive(entry.data ?? {});
+      if (entry.kind === 'automation') {
+        const exists = db.listFlowAutomations().some((a: any) => a.packId === entry.packId && a.templateId === entry.templateId);
+        if (exists) { result.automationsSkippedExisting++; continue; }
+        if (blocked) { result.automationsSkippedBlocked++; continue; }
+        try {
+          validateAutomationInput({ name: entry.name || entry.templateId, ...(entry.data ?? {}) });
+        } catch { result.automationsSkippedBlocked++; continue; }
+        const data: any = entry.data ?? {};
+        db.saveFlowAutomation({
+          id: randomUUID(),
+          name: uniqueAutomationName(db, String(entry.name || entry.templateId).slice(0, 120)),
+          enabled: sensitive ? false : true,
+          trigger: data.trigger,
+          ...(Array.isArray(data.also) && data.also.length ? { also: data.also } : {}),
+          ...(data.only ? { only: data.only } : {}),
+          ...(data.cooldown ? { cooldown: Number(data.cooldown) } : {}),
+          ...(data.repeat ? { repeat: data.repeat } : {}),
+          ...(sensitive ? { review: true, onApproval: true } : {}),
+          packId: entry.packId,
+          templateId: entry.templateId,
+          scriptId: data.scriptId,
+          nodes: Array.isArray(data.nodes) ? data.nodes : [],
+          inputs: data.inputs ?? {},
+        } as any);
+        result.automationsCreated++;
+      } else if (entry.kind === 'sequence') {
+        const exists = db.listFlowScripts().some((s: any) => s.packId === entry.packId && s.templateId === entry.templateId);
+        if (exists) { result.sequencesSkippedExisting++; continue; }
+        if (blocked || !Array.isArray(entry.data?.nodes)) { result.sequencesSkippedBlocked++; continue; }
+        db.saveFlowScript({
+          id: randomUUID(),
+          name: uniqueScriptName(db, String(entry.name || entry.templateId).slice(0, 120)),
+          inputs: Array.isArray(entry.data.inputs) ? entry.data.inputs : [],
+          timeout: typeof entry.data.timeout === 'number' ? entry.data.timeout : undefined,
+          nodes: entry.data.nodes,
+          packId: entry.packId,
+          templateId: entry.templateId,
+          ...(sensitive ? { review: true } : {}),
+        } as any);
+        result.sequencesCreated++;
+      }
+    }
   }
 
   return result;

@@ -29,6 +29,40 @@
  * nunca se atrapa a un usuario en el wizard por una respuesta ambigua.
  */
 
+import { templateById } from '../automationTemplates'
+
+/**
+ * Materializa las plantillas de los packs elegidos para el payload de
+ * finish (C4 opción b). Puro y testeable: `nameOf(templateId)` pone el
+ * nombre localizado; ids desconocidos en el catálogo se omiten.
+ * Con autosEnabled=false devuelve [] (el daemon tampoco crea nada).
+ */
+export function buildPackAutomationPayload(
+  packs: OnboardingPack[],
+  selectedPackIds: string[],
+  autosEnabled: boolean,
+  nameOf: (templateId: string) => string,
+): PackAutomationPayloadEntry[] {
+  if (!autosEnabled) return []
+  const out: PackAutomationPayloadEntry[] = []
+  for (const packId of selectedPackIds) {
+    const pack = packs.find((p) => p.id === packId)
+    for (const templateId of pack?.autos ?? []) {
+      const tpl = templateById(templateId)
+      if (!tpl) continue
+      out.push({
+        templateId: tpl.id,
+        packId,
+        kind: tpl.kind,
+        name: nameOf(tpl.id),
+        needs: [...(tpl.needs ?? [])],
+        data: tpl.make(),
+      })
+    }
+  }
+  return out
+}
+
 /** Estilo elegido en el paso 1.2 (se aplica en finish, nunca al entrar). */
 export type OnboardingStyleChoice = 'minimal' | 'complete'
 
@@ -111,6 +145,18 @@ export interface OnboardingPack {
   description: string
   icon: string
   pages: OnboardingPackPage[]
+  /** Fase C4: ids de plantillas de automatización que el pack adjunta. */
+  autos?: string[]
+}
+
+/** Plantilla de automatización ya materializada para el apply (C4, opción b). */
+export interface PackAutomationPayloadEntry {
+  templateId: string
+  packId: string
+  kind: 'automation' | 'sequence'
+  name: string
+  needs: string[]
+  data: Record<string, any>
 }
 
 /** Payload de salida `complete` del wizard (1.5): el padre aplica estilo y
@@ -122,6 +168,10 @@ export interface OnboardingCompletePayload {
   packIds: string[]
   /** Páginas sueltas elegidas (2A): van al perfil default en finish. */
   pageSpecIds: string[]
+  /** Fase C4: incluir automatizaciones de los packs (defecto ON). */
+  autosEnabled?: boolean
+  /** Plantillas resueltas de los packs elegidos (solo si autosEnabled). */
+  packAutomations?: PackAutomationPayloadEntry[]
 }
 
 export const ONBOARDED_SETTING_KEY = 'onboarded'
@@ -152,6 +202,8 @@ export interface WizardSessionState {
   settingsVisited: boolean
   /** Elección look ya aplicada (W1); ausente en estados v1 anteriores a 8 pasos. */
   look?: OnboardingLookChoice | null
+  /** Fase C4: switch de automatizaciones de pack; ausente en estados viejos = ON. */
+  autosEnabled?: boolean
 }
 
 type SessionStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -184,6 +236,7 @@ function sanitizeWizardState(raw: any): WizardSessionState | null {
     pageSpecIds: strArray(raw.pageSpecIds),
     settingsVisited: raw.settingsVisited === true,
     look: sanitizeLookChoice(raw.look),
+    autosEnabled: raw.autosEnabled === false ? false : raw.autosEnabled === true ? true : undefined,
   }
 }
 

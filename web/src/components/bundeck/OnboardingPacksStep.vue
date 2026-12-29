@@ -53,6 +53,22 @@
         <OnboardingPackPreview :page="previewPage" :loading="status === 'loading'" />
       </div>
     </div>
+
+    <div v-if="anyAutos" class="bd-obpacks-autos">
+      <label class="bd-sw" :title="t('bd.onboardingPacksAutos')">
+        <input
+          type="checkbox"
+          :checked="autosEnabled"
+          :aria-label="t('bd.onboardingPacksAutos')"
+          data-cy="bd-onboarding-packs-autos"
+          @change="emit('update:autosEnabled', ($event.target as HTMLInputElement).checked)"
+        /><span></span>
+      </label>
+      <span>
+        <b>{{ t('bd.onboardingPacksAutos') }}</b>
+        <span class="bd-obpacks-tile-desc bd-obpacks-autos-hint">{{ t('bd.onboardingPacksAutosHint') }}</span>
+      </span>
+    </div>
   </div>
 </template>
 
@@ -81,11 +97,19 @@ const props = withDefaults(
     modelValue: string[]
     /** Señales de detección para el orden «para ti» (W3); sin ellas, orden actual. */
     pluginSignals?: Record<string, PackPluginSignal>
+    /** Fase C4: switch global de automatizaciones de pack (defecto ON). */
+    autosEnabled?: boolean
     onRetry?: () => void
   }>(),
-  { onRetry: undefined, pluginSignals: undefined },
+  { onRetry: undefined, pluginSignals: undefined, autosEnabled: true },
 )
-const emit = defineEmits<{ (e: 'update:modelValue', v: string[]): void }>()
+const emit = defineEmits<{
+  (e: 'update:modelValue', v: string[]): void
+  (e: 'update:autosEnabled', v: boolean): void
+}>()
+
+/** El switch solo se muestra si algún pack del catálogo adjunta automatizaciones. */
+const anyAutos = computed(() => props.packs.some((p) => (p.autos?.length ?? 0) > 0))
 
 const { t } = useI18nStore()
 const icons = LucideIcons as Record<string, any>
@@ -246,6 +270,17 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 1.45;
 }
+.bd-obpacks-autos {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--bd-ln, #2f333a);
+  border-radius: 12px;
+  background: var(--bd-sf, #202226);
+}
+.bd-obpacks-autos-hint { display: block; margin-top: 2px; }
 .bd-obpacks-preview-col {
   min-width: 0;
   display: flex;
