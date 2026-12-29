@@ -1069,6 +1069,7 @@ import {
   bdSetPalette, bdSetColorMode, bdSetColorHours, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
   bdShowLeft, bdShowRight, bdSetPanels
 } from '../../composables/useBunDeckUi'
+import { paletteSwatchOptions } from '../../utils/paletteOptions'
 import { useAutoProfile } from '../../composables/useAutoProfile'
 import { loadAutostart, saveAutostart } from '../../composables/useAutostart'
 import { loadStartMinimized, saveStartMinimized } from '../../composables/useStartMinimized'
@@ -1309,20 +1310,20 @@ const goToResult = (r: SearchEntry) => {
   })
 }
 
+const PALETTE_LABEL_KEYS: Record<string, string> = {
+  auto: 'bd.palAuto', grafito: 'bd.palGrafito', papel: 'bd.palPapel',
+  medianoche: 'bd.palMedianoche', bosque: 'bd.palBosque', arena: 'bd.palArena', custom: 'bd.palCustom',
+}
+// Muestras compartidas con el paso look del wizard (utils/paletteOptions).
+// La custom se enseña siempre aquí (con fallback si aún no hay ninguna
+// guardada, como hasta hoy); en el wizard solo si existe (W1).
 const palettes = computed(() => [
-  { id: 'auto' as const, label: t('bd.palAuto'), colors: ['#121315', '#f3f3f1', '#e0a84a', '#2d5be3'] },
-  { id: 'grafito' as const, label: t('bd.palGrafito'), colors: ['#121315', '#1a1c1f', '#2d3036', '#e0a84a'] },
-  { id: 'papel' as const, label: t('bd.palPapel'), colors: ['#f3f3f1', '#fbfbfa', '#2b2d31', '#2d5be3'] },
-  { id: 'medianoche' as const, label: t('bd.palMedianoche'), colors: ['#0d131f', '#141c2c', '#1e2943', '#5ea2ff'] },
-  { id: 'bosque' as const, label: t('bd.palBosque'), colors: ['#0f140f', '#161d16', '#212b20', '#a3d16b'] },
-  { id: 'arena' as const, label: t('bd.palArena'), colors: ['#f0ebe2', '#f8f5ee', '#3a362e', '#5b7b38'] },
-  {
+  ...paletteSwatchOptions(bdCustomPalette.value).map((o) => ({ ...o, label: t(PALETTE_LABEL_KEYS[o.id]) })),
+  ...(bdCustomPalette.value ? [] : [{
     id: 'custom' as const,
     label: t('bd.palCustom'),
-    colors: bdCustomPalette.value
-      ? [bdCustomPalette.value.bg, bdCustomPalette.value.tile, bdCustomPalette.value.text, bdCustomPalette.value.accent]
-      : ['#121315', '#1a1c1f', '#e8e9eb', '#e0a84a'],
-  },
+    colors: ['#121315', '#1a1c1f', '#e8e9eb', '#e0a84a'],
+  }]),
 ])
 
 // (Sin estado mock: todos los ajustes de este diálogo son reales —
