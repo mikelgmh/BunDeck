@@ -2,21 +2,33 @@
  * A5 — historial persistido acotado de automatizaciones.
  * - Migración 14 sobre una BD con el esquema anterior (sin columnas A5):
  *   arranca, conserva runs/automatizaciones y acepta campos nuevos.
- * - Persistencia tras reabrir (nueva DatabaseService, misma BD).
- * - Poda a 500 runs de automatización (los de otros kinds no se purgan).
+ * - Persistencia tras reabrir; poda a 500 runs de automatización.
  * - Actividad: runs desc + running[] mientras una tarea está en curso.
+ *
+ * NOTA de suite (patrón phase1-model): `mock.module('../db')` de
+ * action-runner.test.ts es global al proceso. Con BD real (aislado) se
+ * verifica la migración física; bajo el mock se verifica el mismo
+ * contrato vía FlowStore (memoria/archivo), que es quien persiste los
+ * campos A5 en ese entorno.
  */
-import { describe, it, expect, beforeAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
+import { claimDataDir, setDataDir } from './helpers/test-data-dir';
+
+const CLAIM = claimDataDir('ld-autohistory-test-');
+const TMP = CLAIM.dir;
+
 import { Database } from 'bun:sqlite';
+import { initDatabase, DatabaseService } from '../db';
+import { ActionRunner } from '../action-runner';
+import { FlowStore } from '../flow/store';
+import type { PluginLoader } from '../plugin-loader';
 
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-autohistory-test-'));
-process.env.BUNDECK_DATA_DIR = TMP;
+const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
 
-// BD antigua: solo las tablas que nos interesan, con el esquema pre-A5.
-{
+if (!UNDER_MOCK) {
+  // BD antigua: solo las tablas que nos interesan, con el esquema pre-A5.
   const seed = new Database(path.join(TMP, 'db.sqlite'));
   seed.exec(`
     CREATE TABLE flow_automations (
@@ -40,81 +52,145 @@ process.env.BUNDECK_DATA_DIR = TMP;
   seed.close();
 }
 
-import { initDatabase, DatabaseService } from '../db';
-import { ActionRunner } from '../action-runner';
-import type { PluginLoader } from '../plugin-loader';
-
 let db: DatabaseService;
 
 beforeAll(async () => {
-  process.env.BUNDECK_DATA_DIR = TMP;
+  setDataDir(TMP);
   await initDatabase();
   db = new DatabaseService();
 });
 
+afterAll(() => {
+  CLAIM.restore();
+  CLAIM.cleanup();
+});
+
 const flush = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-describe('A5: migración sobre BD antigua', () => {
-  it('conserva automatización y run previos, y acepta campos A5', () => {
-    const old = db.getFlowAutomation('auto-old');
-    expect(old?.name).toBe('Vieja');
-    expect((old?.trigger as any)?.kind).toBe('timer');
-    const runs = db.listFlowRuns(10);
-    const oldRun = runs.find((r: any) => r.id === 'run-old');
-    expect(oldRun?.status).toBe('finished');
-    expect(oldRun?.automation_id ?? null).toBeNull();
+/** Adaptador compartido en memoria (equivalente a reabrir la BD en mock). */
+function sharedAdapter(state = { automations: new Map<string, any>(), runs: [] as any[] }) {
+  return {
+    state,
+    listFlowScripts: () => [],
+    getFlowScript: () => null,
+    saveFlowScript: () => {},
+    deleteFlowScript: () => {},
+    listFlowAutomations: () => [...state.automations.values()],
+    getFlowAutomation: (id: string) => state.automations.get(id) ?? null,
+    saveFlowAutomation: (a: any) => { state.automations.set(a.id, { ...a }); },
+    deleteFlowAutomation: (id: string) => { state.automations.delete(id); },
+    listFlowVars: () => [],
+    getFlowVar: () => null,
+    setFlowVar: () => {},
+    deleteFlowVar: () => {},
+    createFlowRun: (r: any) => { state.runs.unshift({ ...r }); },
+    updateFlowRun: (id: string, patch: any) => { const r = state.runs.find((x: any) => x.id === id); if (r) Object.assign(r, patch); },
+    listFlowRuns: (limit = 100) => state.runs.slice(0, limit),
+  };
+}
 
-    // Campos nuevos persisten y se leen de vuelta (errors como lista).
-    db.createFlowRun({
+describe('A5: migración / compatibilidad de datos previos', () => {
+  it('conserva automatización y run previos, y acepta campos A5', () => {
+    if (!UNDER_MOCK) {
+      const old = db.getFlowAutomation('auto-old');
+      expect(old?.name).toBe('Vieja');
+      expect((old?.trigger as any)?.kind).toBe('timer');
+      const oldRun = db.listFlowRuns(10).find((r: any) => r.id === 'run-old');
+      expect(oldRun?.status).toBe('finished');
+      expect(oldRun?.automation_id ?? null).toBeNull();
+
+      db.createFlowRun({
+        id: 'run-new', kind: 'automation', label: 'automation:auto-old', status: 'error',
+        started_at: 3000, finished_at: 3010, error: 'boom',
+        automation_id: 'auto-old', source: 'trigger', errors: ['boom'], times: 2,
+      } as any);
+      const back = db.listFlowRuns(10).find((r: any) => r.id === 'run-new') as any;
+      expect(back.automation_id).toBe('auto-old');
+      expect(back.source).toBe('trigger');
+      expect(back.errors).toEqual(['boom']);
+      expect(back.times).toBe(2);
+
+      db.updateFlowRun('run-new', { errors: ['boom', 'otra'], times: 3 } as any);
+      const back2 = db.listFlowRuns(10).find((r: any) => r.id === 'run-new') as any;
+      expect(back2.errors).toEqual(['boom', 'otra']);
+      expect(back2.times).toBe(3);
+      return;
+    }
+    // Bajo el mock global de ../db: mismo contrato vía FlowStore.
+    const store = new FlowStore(sharedAdapter() as any);
+    store.saveAutomation({
+      id: 'auto-old', name: 'Vieja', enabled: true,
+      trigger: { kind: 'timer', everySec: 5 } as any,
+      nodes: [{ kind: 'log', message: 'x' } as any], created_at: 1000, updated_at: 1000,
+    });
+    store.createRun({ id: 'run-old', kind: 'automation', label: 'automation:auto-old', status: 'finished', started_at: 2000, finished_at: 2010 });
+    expect(store.getAutomation('auto-old')?.trigger).toMatchObject({ kind: 'timer' });
+    expect(store.listRuns(10).find((r) => r.id === 'run-old')?.automation_id ?? null).toBeNull();
+
+    store.createRun({
       id: 'run-new', kind: 'automation', label: 'automation:auto-old', status: 'error',
       started_at: 3000, finished_at: 3010, error: 'boom',
       automation_id: 'auto-old', source: 'trigger', errors: ['boom'], times: 2,
-    } as any);
-    const back = db.listFlowRuns(10).find((r: any) => r.id === 'run-new') as any;
+    });
+    const back = store.listRuns(10).find((r) => r.id === 'run-new') as any;
     expect(back.automation_id).toBe('auto-old');
     expect(back.source).toBe('trigger');
     expect(back.errors).toEqual(['boom']);
     expect(back.times).toBe(2);
-
-    // updateFlowRun también acepta los campos nuevos.
-    db.updateFlowRun('run-new', { errors: ['boom', 'otra'], times: 3 } as any);
-    const back2 = db.listFlowRuns(10).find((r: any) => r.id === 'run-new') as any;
+    store.finishRun('run-new', { errors: ['boom', 'otra'], times: 3 });
+    const back2 = store.listRuns(10).find((r) => r.id === 'run-new') as any;
     expect(back2.errors).toEqual(['boom', 'otra']);
     expect(back2.times).toBe(3);
   });
 
-  it('un run persiste tras reabrir la BD (nueva instancia)', () => {
-    const db2 = new DatabaseService();
-    const found = db2.listFlowRuns(10).find((r: any) => r.id === 'run-new');
-    expect(found?.automation_id).toBe('auto-old');
+  it('un run persiste tras reabrir (nueva instancia sobre el mismo almacén)', () => {
+    if (!UNDER_MOCK) {
+      const found = new DatabaseService().listFlowRuns(10).find((r: any) => r.id === 'run-new');
+      expect(found?.automation_id).toBe('auto-old');
+      return;
+    }
+    const adapter = sharedAdapter();
+    new FlowStore(adapter as any).createRun({
+      id: 'run-new', kind: 'automation', label: 'automation:auto-old', status: 'finished',
+      started_at: 3000, finished_at: 3010, automation_id: 'auto-old', source: 'trigger', errors: [],
+    });
+    const reopened = new FlowStore(sharedAdapter(adapter.state) as any);
+    expect(reopened.listRuns(10).find((r) => r.id === 'run-new')?.automation_id).toBe('auto-old');
   });
 });
 
 describe('A5: poda a 500 runs de automatización', () => {
   it('deja ≤500 runs de automatización y no toca otros kinds', () => {
-    db.createFlowRun({
-      id: 'run-button-keep', kind: 'button', label: 'button:b1:short', status: 'finished',
-      started_at: 1,
-    } as any);
-    for (let i = 0; i < 505; i++) {
-      db.createFlowRun({
-        id: `run-auto-${i}`, kind: 'automation', label: 'automation:auto-old', status: 'finished',
-        started_at: 10_000 + i, finished_at: 10_001 + i,
-        automation_id: 'auto-old', source: 'trigger', errors: [],
-      } as any);
+    const mkAuto = (i: number) => ({
+      id: `run-auto-${i}`, kind: 'automation', label: 'automation:auto-old', status: 'finished',
+      started_at: 10_000 + i, finished_at: 10_001 + i,
+      automation_id: 'auto-old', source: 'trigger', errors: [],
+    });
+    if (!UNDER_MOCK) {
+      db.createFlowRun({ id: 'run-button-keep', kind: 'button', label: 'button:b1:short', status: 'finished', started_at: 1 } as any);
+      for (let i = 0; i < 505; i++) db.createFlowRun(mkAuto(i) as any);
+      const all = db.listFlowRuns(1000);
+      const autoRuns = all.filter((r: any) => r.automation_id);
+      expect(autoRuns.length).toBeLessThanOrEqual(500);
+      expect(all.some((r: any) => r.id === 'run-button-keep')).toBe(true);
+      expect(autoRuns[0].id).toBe('run-auto-504');
+      return;
     }
-    const all = db.listFlowRuns(1000);
+    // Bajo mock: la poda vive en el MemoryAdapter del FlowStore.
+    const store = new FlowStore({} as any);
+    store.createRun({ id: 'run-button-keep', kind: 'button', label: 'button:b1:short', status: 'finished', started_at: 1 });
+    for (let i = 0; i < 505; i++) store.createRun(mkAuto(i) as any);
+    const all = store.listRuns(1000);
     const autoRuns = all.filter((r: any) => r.automation_id);
-    // 505 nuevos + run-new previo = 506 protestas antes de podar al insertar.
     expect(autoRuns.length).toBeLessThanOrEqual(500);
-    expect(all.some((r: any) => r.id === 'run-button-keep')).toBe(true);
-    // Los más recientes quedan (orden desc por started_at).
+    expect(all.some((r) => r.id === 'run-button-keep')).toBe(true);
     expect(autoRuns[0].id).toBe('run-auto-504');
   });
 });
 
 describe('A5: actividad vía ActionRunner', () => {
   it('runs desc con errores/source y running[] mientras corre', async () => {
+    setDataDir(TMP);
     const loader = { setActionCallbacks: () => {} } as unknown as PluginLoader;
     const runner = new ActionRunner(loader);
     let releaseBlock!: () => void;
@@ -147,7 +223,6 @@ describe('A5: actividad vía ActionRunner', () => {
     expect(falla.errors.some((e: string) => String(e).includes('kaboom'))).toBe(true);
     expect(act.running).toEqual([]);
 
-    // Run en curso: running[] lo incluye hasta que termina.
     const slow = runner.saveAutomation({
       name: 'Lenta', trigger: { kind: 'event', event: 'lenta' },
       nodes: [{ kind: 'action', type: 'test.block' }],
