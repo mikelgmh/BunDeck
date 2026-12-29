@@ -93,7 +93,7 @@ describe('nanoleaf: registration', () => {
         const plugin = new NanoleafPlugin(memContext());
         const handlers = plugin.getActionHandlers();
         for (const a of ['nanoleaf', 'pair']) expect(handlers.has(a)).toBe(true);
-        expect(plugin.getManifest().actions.map((a: any) => a.id).sort()).toEqual(['nanoleaf', 'pair']);
+        expect(plugin.getManifest().actions.map((a: any) => a.id).sort()).toEqual(['nanoleaf', 'pair', 'scenes-list']);
         expect(() => plugin.dispose()).not.toThrow();
     });
 

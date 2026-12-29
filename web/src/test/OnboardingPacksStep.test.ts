@@ -170,3 +170,61 @@ describe('OnboardingPagesStep (2.3)', () => {
     w.unmount()
   })
 })
+
+describe('OnboardingPacksStep match W3', () => {
+  const obsBtn = {
+    position: 0,
+    data: {
+      label: 'Directo', icon: 'Radio', emoji: '', textTop: '', textBottom: '',
+      backgroundColor: '#6d28d9', textColor: '#ffffff',
+      actions: [{ type: 'obs.stream', pluginId: 'obs', parameters: {} }],
+    },
+  }
+  const mmBtn = {
+    position: 0,
+    data: {
+      label: 'Play', icon: 'Play', emoji: '', textTop: '', textBottom: '',
+      backgroundColor: '#15803d', textColor: '#ffffff',
+      actions: [{ type: 'multimedia.multimedia', pluginId: 'multimedia', parameters: { action: 'playpause' } }],
+    },
+  }
+  const MATCH_PACKS: OnboardingPack[] = [
+    {
+      id: 'media', name: 'Media', description: 'Música', icon: 'Music',
+      pages: [{ specId: 'media/home', name: 'Home', description: '', cols: 5, rows: 3, layoutMode: 'classic', buttons: [mmBtn as any] }],
+    },
+    {
+      id: 'streaming', name: 'Streaming', description: 'OBS', icon: 'Radio',
+      pages: [{ specId: 'streaming/directo', name: 'Directo', description: '', cols: 5, rows: 3, layoutMode: 'classic', buttons: [obsBtn as any] }],
+    },
+  ]
+
+  it('con señales: el pack con plugin detectado/en uso sube primero y lleva «Para ti»', async () => {
+    const w = mount(OnboardingPacksStep, {
+      props: {
+        packs: MATCH_PACKS, status: 'ready', modelValue: [],
+        pluginSignals: {
+          obs: { detected: true, inUse: true, enabled: true },
+          multimedia: { detected: false, inUse: false, enabled: false },
+        },
+      },
+    })
+    await flushPromises()
+    const tiles = w.findAll('[data-cy^="bd-onboarding-pack-"]')
+      .filter((el) => !el.attributes('data-cy')!.includes('foryou') && !el.attributes('data-cy')!.includes('page'))
+    expect(tiles[0].attributes('data-cy')).toBe('bd-onboarding-pack-streaming')
+    expect(w.find('[data-cy="bd-onboarding-pack-foryou-streaming"]').exists()).toBe(true)
+    expect(w.find('[data-cy="bd-onboarding-pack-foryou-media"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('sin señales: orden del catálogo intacto y sin etiqueta', async () => {
+    const w = mount(OnboardingPacksStep, { props: { packs: MATCH_PACKS, status: 'ready', modelValue: [] } })
+    await flushPromises()
+    const tiles = w.findAll('[data-cy^="bd-onboarding-pack-"]')
+      .filter((el) => !el.attributes('data-cy')!.includes('foryou') && !el.attributes('data-cy')!.includes('page'))
+    expect(tiles[0].attributes('data-cy')).toBe('bd-onboarding-pack-media')
+    expect(w.find('[data-cy="bd-onboarding-pack-foryou-streaming"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

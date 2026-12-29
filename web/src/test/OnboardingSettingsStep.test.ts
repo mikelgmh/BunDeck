@@ -63,6 +63,10 @@ function stubFetch() {
       if (falloFails) throw new Error('bundle caído')
       return json(OBS_BUNDLE)
     }
+    if (u.includes('/plugins/laterplug/settings')) return json({
+      schema: { properties: { token: { type: 'string', title: 'Token' } }, required: ['token'] },
+      values: {}, secretFields: [], missing: ['token'], requiresConfiguration: true,
+    })
     if (u.includes('/plugins/homeassistant/settings')) return json(HA_BUNDLE)
     if (u.includes('/plugins/spotify/settings')) return json(SPOTIFY_BUNDLE)
     if (u.includes('/plugins/obs/settings')) return json(OBS_BUNDLE)
@@ -140,6 +144,32 @@ describe('OnboardingSettingsStep (2.4)', () => {
     await flushPromises()
     await flushPromises()
     expect(w.find('[data-cy="bd-onboarding-settings-retry-failed"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('W4: el pendiente no elegido va colapsado en «Después» y el contador solo cuenta elegidos', async () => {
+    const w = mount(OnboardingSettingsStep, {
+      props: {
+        apiBase: 'http://daemon/api/v1',
+        chosenPluginIds: ['homeassistant'],
+        laterPluginIds: ['laterplug'],
+        active: true,
+        pluginNames: { homeassistant: 'Home Assistant', laterplug: 'Later Plug' },
+      },
+    })
+    await flushPromises()
+    await flushPromises()
+    // Elegido visible fuera del colapsado…
+    expect(w.find('[data-cy="bd-onboarding-settings-plugin-homeassistant"]').exists()).toBe(true)
+    const later = w.find('[data-cy="bd-onboarding-settings-later"]')
+    expect(later.exists()).toBe(true)
+    expect(later.text()).toContain('bd.onboardingSettingsLater')
+    expect(later.find('[data-cy="bd-onboarding-settings-later-plugin-laterplug"]').exists()).toBe(true)
+    expect(later.find('[data-cy="bd-onboarding-settings-plugin-homeassistant"]').exists()).toBe(false)
+    // …y el contador (paso/rail) cuenta SOLO los 2 requeridos del elegido.
+    expect(w.find('[data-cy="bd-onboarding-settings-count"]').text()).toBe('bd.onboardingSettingsPendingCount:2')
+    const counts = (w.emitted('pending-change') ?? []).map((c) => c[0])
+    expect(counts[counts.length - 1]).toBe(2)
     w.unmount()
   })
 

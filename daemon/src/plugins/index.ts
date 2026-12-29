@@ -71,6 +71,11 @@ import { VtuberStudioPlugin } from './vtuber-studio.plugin'
 import { GitDeckPlugin } from './git-deck.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
+import { LightsPlugin } from './lights.plugin'
+import { UptimePlugin } from './uptime.plugin'
+import { RssPlugin } from './rss.plugin'
+import { ProxmoxPlugin } from './proxmox.plugin'
+import { BatteryPlugin } from './battery.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -162,6 +167,11 @@ export function getNativeManifests(): any[] {
     new GitDeckPlugin(noop),
     new VlcProPlugin(noop),
     new TelegramBotPlugin(noop),
+    new LightsPlugin(noop),
+    new UptimePlugin(noop),
+    new RssPlugin(noop),
+    new ProxmoxPlugin(noop),
+    new BatteryPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -243,5 +253,10 @@ export {
     VtuberStudioPlugin,
     GitDeckPlugin,
     VlcProPlugin,
-    TelegramBotPlugin
+    TelegramBotPlugin,
+    LightsPlugin,
+    UptimePlugin,
+    RssPlugin,
+    ProxmoxPlugin,
+    BatteryPlugin
 }

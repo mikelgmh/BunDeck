@@ -33,13 +33,14 @@ type CatalogBody = {
   }>;
 };
 
-/** Fake mínimo de DatabaseService: solo lo que `handleCatalog` usa (best-effort). */
-function fakeDb(rows: Array<{ id: string; enabled: number; version?: string }>) {
+/** Fake mínimo de DatabaseService: solo lo que `handleCatalog` usa (best-effort).
+ *  Las filas pueden traer manifest/source_type/previous_version (merge T1.2). */
+function fakeDb(rows: Array<Record<string, unknown> & { id: string; enabled: number; version?: string }>) {
   return {
-    getPlugins: () => rows.map((r) => ({ id: r.id, enabled: r.enabled, version: r.version ?? '1.0.0' })),
+    getPlugins: () => rows.map((r) => ({ version: '1.0.0', ...r })),
     getPlugin: (id: string) => {
       const r = rows.find((x) => x.id === id);
-      return r ? { id: r.id, enabled: r.enabled, version: r.version ?? '1.0.0' } : null;
+      return r ? { version: '1.0.0', ...r } : null;
     },
   } as unknown as DatabaseService;
 }
@@ -171,5 +172,40 @@ describe('catalog e2e: plugin deshabilitado → installed pero no enabled', () =
     const { status, body } = await get('/api/v1/catalog/obs', fakeDb([]));
     expect(status).toBe(200);
     expect(body).toMatchObject({ id: 'obs', installed: false, enabled: false });
+  });
+});
+
+describe('catalog e2e: mergeado tienda T1.2 (externos en la API)', () => {
+  const extManifest = {
+    id: 'com.ejemplo.mi-plugin', name: 'Mi Plugin', version: '1.2.0',
+    description: 'Externo de ejemplo', author: 'Alguien', permissions: ['shell'],
+    actions: [{ id: 'saludo', name: 'Saludar', size: { w: 2, h: 1 } }],
+  };
+  const rows = [
+    { id: extManifest.id, enabled: 1, version: '1.2.0', source_type: 'zip', previous_version: '1.1.0', manifest: extManifest },
+    { id: 'obs', enabled: 1, version: '2.0.1', source_type: 'builtin' },
+  ];
+
+  it('la lista incluye el externo con source external y conserva builtins', async () => {
+    const { status, body } = await get('/api/v1/catalog', fakeDb(rows));
+    expect(status).toBe(200);
+    const list = body as unknown as { plugins: Array<Record<string, any>> };
+    const ext = list.plugins.find((p) => p.id === extManifest.id);
+    expect(ext).toBeDefined();
+    expect(ext).toMatchObject({
+      source: 'external', installed: true, enabled: true, installedVersion: '1.2.0',
+      previousVersion: '1.1.0', rollbackAvailable: true,
+    });
+    expect(ext!.actions[0].size).toEqual({ w: 2, h: 1 });
+    expect(list.plugins.find((p) => p.id === 'obs')?.source).toBe('builtin');
+  });
+
+  it('el detalle del externo resuelve y su checksum valida contra su manifest', async () => {
+    const { status, body } = await get(`/api/v1/catalog/${encodeURIComponent(extManifest.id)}`, fakeDb(rows));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: extManifest.id, source: 'external', installed: true, enabled: true });
+    const sum = await get(`/api/v1/catalog/${encodeURIComponent(extManifest.id)}/checksum`, fakeDb(rows));
+    expect(sum.status).toBe(200);
+    expect(sum.body).toMatchObject({ id: extManifest.id, valid: true });
   });
 });

@@ -115,14 +115,14 @@ describe('Manifiests creativos/gaming/domotica', () => {
         const m = new MinecraftPlugin(noop).getManifest()
         expectSpanishManifest(m, 'minecraft', 3)
     })
-    it('hue-extra: 5 acciones con ajustes bridgeIp+apiKey', () => {
+    it('hue-extra: 6 acciones con ajustes bridgeIp+apiKey', () => {
         const m = new HueExtraPlugin(noop).getManifest()
-        expectSpanishManifest(m, 'hue-extra', 5)
+        expectSpanishManifest(m, 'hue-extra', 6)
         expect(m.settingsSchema.required).toEqual(expect.arrayContaining(['bridgeIp', 'apiKey']))
     })
-    it('govee: 4 acciones con ajustes apiKey', () => {
+    it('govee: 5 acciones con ajustes apiKey', () => {
         const m = new GoveePlugin(noop).getManifest()
-        expectSpanishManifest(m, 'govee', 4)
+        expectSpanishManifest(m, 'govee', 5)
         expect(m.settingsSchema.required).toEqual(expect.arrayContaining(['apiKey']))
     })
 })

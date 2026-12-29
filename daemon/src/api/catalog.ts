@@ -9,7 +9,7 @@
  * Enriquecimiento installed/enabled vía DatabaseService (best-effort).
  */
 import { getVersion } from '../version';
-import { getCatalog, getCatalogEntry, searchCatalog, isCompatible } from '../catalog';
+import { getCatalog, buildMergedCatalog, searchCatalog, isCompatible } from '../catalog';
 import { getNativeManifests } from '../plugins/index';
 import { manifestChecksum } from '../catalog';
 import { jsonResponse } from './http-helpers';
@@ -30,8 +30,15 @@ export const handleCatalog: ApiHandler = async (_req, { url, method, path, db })
     const category = url.searchParams.get('category') ?? undefined;
     const compatible = parseCompatibleFlag(url.searchParams.get('compatible'));
     const appVersion = getVersion();
-    const { entries, generatedAt } = getCatalog();
-    const found = searchCatalog(entries, { q, category, compatible, appVersion });
+    const { generatedAt } = getCatalog();
+    // Tienda T1: catálogo mergeado (builtins + externos/overrides de la DB).
+    // Aditivo: sin DB queda el catálogo builtin de siempre y el enriquecimiento
+    // installed/enabled de abajo sigue aplicando igual que antes.
+    let records: any[] | null = null;
+    try { records = db.getPlugins(); } catch { /* sin DB: solo builtins */ }
+    const entries = buildMergedCatalog(records);
+    const source = url.searchParams.get('source') ?? undefined;
+    const found = searchCatalog(entries, { q, category, compatible, source, appVersion });
 
     // Estado instalado/activado (best-effort: sin DB en tests → todo false).
     let installedById = new Map<string, { installed: boolean; enabled: boolean; installedVersion: string | null }>();
@@ -62,12 +69,19 @@ export const handleCatalog: ApiHandler = async (_req, { url, method, path, db })
     if (method !== 'GET') return null;
     const rest = decodeURIComponent(path.slice('/api/v1/catalog/'.length));
     const [rawId, sub] = rest.split('/');
-    const entry = getCatalogEntry(rawId);
+    // Entrada mergeada (incluye externos/overrides); sin DB, builtin de siempre.
+    let records: any[] | null = null;
+    try { records = db.getPlugins(); } catch { /* sin DB: solo builtins */ }
+    const entry = buildMergedCatalog(records).find((e) => e.id === rawId) ?? null;
     if (!entry) return jsonResponse({ error: `Plugin '${rawId}' no está en el catálogo` }, 404);
 
     if (sub === 'checksum') {
       // Recomputa el sha256 desde el manifest vivo (detecta manipulación).
-      const live = getNativeManifests().find((m: any) => m?.id === entry.id) ?? null;
+      // Para externos/overrides el "vivo" es el manifest del registro en DB.
+      let live = getNativeManifests().find((m: any) => m?.id === entry.id) ?? null;
+      const recManifest = (records ?? []).map((r: any) => r?.manifest).find((m: any) => m && typeof m === 'object' && m.id === entry.id) ?? null;
+      // En override manda el manifest externo registrado, no el nativo.
+      if (recManifest && (entry.source === 'override' || entry.source === 'external' || !live)) live = recManifest;
       const sha256 = live ? manifestChecksum(live) : entry.checksum;
       return jsonResponse({
         id: entry.id,

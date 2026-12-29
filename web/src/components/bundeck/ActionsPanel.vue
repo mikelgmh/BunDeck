@@ -4,22 +4,56 @@
       <h1 class="bd-ttl">{{ t('bd.actionsTitle') }}</h1>
       <div class="bd-srch">
         <Search :size="16" stroke-width="1.75" aria-hidden="true" />
-        <label class="bd-sr" for="bd-q">{{ t('bd.searchActions') }}</label>
+        <label class="bd-sr" for="bd-q">{{ drawerTab === 'store' ? t('bd.searchStore') : t('bd.searchActions') }}</label>
         <input
           ref="searchInput"
           type="text"
           id="bd-q"
           class="bd-inp"
-          :placeholder="t('bd.searchActions')"
+          :placeholder="drawerTab === 'store' ? t('bd.searchStore') : t('bd.searchActions')"
           autocomplete="off"
           v-model="query"
           @input="onQueryInput"
         />
       </div>
-      <p class="bd-hint">{{ t('bd.actionsHint') }}</p>
+      <p class="bd-hint">{{ drawerTab === 'store' ? t('bd.storeHint') : t('bd.actionsHint') }}</p>
     </div>
 
-    <div class="bd-lib2-cols">
+    <!-- Biblioteca | Tienda (T1.3): la búsqueda se comparte y se conserva al
+         cambiar de tab (patrón drawer de DashHub); el panel a dos columnas
+         de Biblioteca queda intacto debajo de su tab. -->
+    <div class="bd-dtabs bd-drawer-tabs" role="tablist" :aria-label="t('bd.actionsTitle')">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="drawerTab === 'library'"
+        :class="{ on: drawerTab === 'library' }"
+        data-cy="bd-drawer-tab-library"
+        @click="drawerTab = 'library'"
+      ><LayoutGrid :size="15" stroke-width="1.75" aria-hidden="true" />{{ t('bd.libraryTab') }}</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="drawerTab === 'store'"
+        :class="{ on: drawerTab === 'store' }"
+        data-cy="bd-drawer-tab-store"
+        @click="drawerTab = 'store'"
+      ><Store :size="15" stroke-width="1.75" aria-hidden="true" />{{ t('bd.storeTab') }}</button>
+    </div>
+
+    <StorePanel
+      v-if="drawerTab === 'store'"
+      :api-base="apiBase"
+      :query="query"
+      :detailed="detailed"
+      :main-actions="mainActionsByPid"
+      @toggle-plugin="(id, on) => emit('toggle-plugin', id, on)"
+      @open-plugin-settings="(id) => emit('open-plugin-settings', id)"
+      @add-action="onStoreAddAction"
+      @clear-query="clearQuery"
+    />
+
+    <div v-else class="bd-lib2-cols">
       <!-- Columna 1: navegación por plugin (drawer a dos columnas). Los
            avisos de no-configurado/deshabilitado van como badge en el item. -->
       <nav class="bd-lib2-nav" :aria-label="t('bd.pluginsNav')">
@@ -199,9 +233,10 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { Search, Settings, Ellipsis, BookOpen, TriangleAlert, Variable, ToggleLeft, MessageSquare, ScrollText, SlidersHorizontal, Smartphone, Activity } from 'lucide-vue-next'
+import { Search, Settings, Ellipsis, BookOpen, TriangleAlert, Variable, ToggleLeft, MessageSquare, ScrollText, SlidersHorizontal, Smartphone, Activity, LayoutGrid, Store } from 'lucide-vue-next'
 import ContextMenu from '../ContextMenu.vue'
 import DeckWidgetView from './DeckWidgetView.vue'
+import StorePanel from './StorePanel.vue'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
@@ -221,6 +256,8 @@ interface Props {
   /** Modo de la página destino: decide el tamaño anunciado en el Peek y
    *  (vía BunDeckApp) el de creación en libre/celdas. Classic = siempre 1×1. */
   layoutMode?: 'classic' | 'gridstack' | 'cells'
+  /** Base de la API para el catálogo mergeado de la Tienda (patrón PluginCatalog). */
+  apiBase?: string
 }
 
 interface Emits {
@@ -229,6 +266,7 @@ interface Emits {
   (e: 'open-plugin-settings', pluginId: string): void
   (e: 'open-plugin-instructions', pluginId: string): void
   (e: 'enable-plugin', pluginId: string): void
+  (e: 'toggle-plugin', pluginId: string, on: boolean): void
 }
 
 const props = defineProps<Props>()
@@ -236,6 +274,14 @@ const emit = defineEmits<Emits>()
 
 const query = ref('')
 const debouncedQuery = ref('')
+// Biblioteca | Tienda (T1.3): la query y la selección de plugin de Biblioteca
+// viven fuera del swap de tab y se conservan al volver.
+const drawerTab = ref<'library' | 'store'>('library')
+const clearQuery = () => {
+  query.value = ''
+  debouncedQuery.value = ''
+  if (queryTimer) clearTimeout(queryTimer)
+}
 let queryTimer: ReturnType<typeof setTimeout> | null = null
 const onQueryInput = () => {
   // La lista se reconstruye (plugins × acciones) por tecla: sin debounce el
@@ -573,6 +619,8 @@ const onItemBlur = (e: FocusEvent) => {
 }
 // Al buscar, la lista se reconstruye: la tarjeta anclada perdería su item.
 watch(debouncedQuery, () => clearPeek())
+// Al cambiar de tab el Peek (anclado a un item de Biblioteca) no tiene sentido.
+watch(drawerTab, () => clearPeek())
 // El scroll mueve los items bajo la tarjeta fija: se oculta (luego vuelve
 // al re-entrar/focar). Captura: el scroll del panel no burbujea siempre.
 const onWindowScroll = () => { if (peek.value) clearPeek() }
@@ -585,6 +633,24 @@ const onDragStart = (event: DragEvent, action: { type: string; name: string; pid
   }
   event.dataTransfer?.setData('application/json', JSON.stringify({ type: action.type, name: action.name }))
   event.dataTransfer!.effectAllowed = 'copy'
+}
+
+/** Primera fila de la Biblioteca por pid: la "acción principal" de cada
+ *  ficha de la Tienda (mismo orden y mismos adata que añadiría el drawer). */
+const mainActionsByPid = computed(() => {
+  const out: Record<string, { type: string; name: string; iconName?: string; surface: string; kind: DeckWidgetKind; size: ActionSize }> = {}
+  for (const a of all.value) {
+    if (a.pid === 'local' || out[a.pid]) continue
+    out[a.pid] = { type: a.type, name: a.name, iconName: a.iconName, surface: a.surface, kind: a.kind, size: a.size }
+  }
+  return out
+})
+
+/** Añadir desde la Tienda = mismo camino que pulsar la fila en Biblioteca
+ *  (`onPick`: deshabilitado→activar, sin configurar→ajustes, resto→action-pick). */
+const onStoreAddAction = (actionType: string) => {
+  const item = all.value.find((a) => a.type === actionType)
+  if (item) onPick(item)
 }
 
 const onPick = (action: { type: string; pid: string; disabled?: boolean }) => {
@@ -786,5 +852,11 @@ defineExpose({ focusSearch })
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: var(--bd-tx);
+}
+/* Segmented Biblioteca|Tienda: reutiliza .bd-dtabs global (patrón de la casa
+   en PluginsPane/Ajustes); aquí solo el aire sobre el contenido. */
+.bd-drawer-tabs {
+  margin: 2px 0 10px;
+  padding: 0;
 }
 </style>

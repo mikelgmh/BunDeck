@@ -26,6 +26,13 @@ function isValidId(id: string): boolean {
   return SIMPLE_ID.test(id) || SCOPED_ID.test(id);
 }
 
+/** size libre (drawer/tienda): {w,h} enteros en [1,24]. Compartida por acciones y widgets. */
+export function isValidSize(size: unknown): boolean {
+  const s = size as any;
+  const okDim = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 24;
+  return !!s && typeof s === 'object' && okDim(s.w) && okDim(s.h);
+}
+
 function validateActionSchema(actionId: string, schema: any, errors: string[]): void {
   if (!schema || typeof schema !== 'object') {
     errors.push(`action ${actionId} schema debe ser objeto`);
@@ -110,12 +117,8 @@ export function validateManifest(manifest: any): ValidationResult {
       }
       // size (drawer Fase 1): tamaño libre opcional en celdas enteras. Aditivo:
       // ausente es válido; presente debe ser {w,h} enteros en [1,24].
-      if (a.size !== undefined) {
-        const s = a.size as any;
-        const okDim = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 24;
-        if (!s || typeof s !== 'object' || !okDim(s.w) || !okDim(s.h)) {
-          errors.push(`action ${a.id} size debe ser {w,h} enteros 1-24`);
-        }
+      if (a.size !== undefined && !isValidSize(a.size)) {
+        errors.push(`action ${a.id} size debe ser {w,h} enteros 1-24`);
       }
       if (a.pollMs !== undefined && (typeof a.pollMs !== 'number' || a.pollMs < 250 || a.pollMs > 3600000)) {
         errors.push(`action ${a.id} pollMs 250-3600000`);
@@ -188,6 +191,10 @@ export function validateManifest(manifest: any): ValidationResult {
         }
         if (w.refreshMs !== undefined && (typeof w.refreshMs !== 'number' || w.refreshMs < 500 || w.refreshMs > 3600000)) {
           errors.push(`widget '${w.id}' refreshMs 500-3600000`);
+        }
+        // size (tienda T1): misma regla 1-24 que las acciones; ausente es válido.
+        if (w.size !== undefined && !isValidSize(w.size)) {
+          errors.push(`widget '${w.id}' size debe ser {w,h} enteros 1-24`);
         }
       }
     }

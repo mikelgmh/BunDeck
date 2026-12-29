@@ -155,11 +155,14 @@ describe('StageBoard en kiosco', () => {
     wrapper.unmount()
   })
 
-  it('sin kiosco se ve todo como antes', () => {
+  it('sin kiosco se ve todo como antes (en uso, el rail sustituye a la tira de páginas — B3)', () => {
     const wrapper = mount(StageBoard, { props: { ...baseProps } })
     expect(wrapper.find('[data-cy="bd-kiosk-grid"]').exists()).toBe(false)
     expect(wrapper.find('.bd-tool').exists()).toBe(true)
-    expect(wrapper.find('.bd-pages').exists()).toBe(true)
+    // baseProps usa mode:'use': la tira .bd-pages solo queda en edición;
+    // en uso la navegación de páginas la hace el NavRail (B3).
+    expect(wrapper.find('.bd-pages').exists()).toBe(false)
+    expect(wrapper.find('.bd-nav-rail').exists()).toBe(true)
     wrapper.unmount()
   })
 

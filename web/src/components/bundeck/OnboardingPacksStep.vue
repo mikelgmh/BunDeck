@@ -14,7 +14,7 @@
     </p>
     <div v-else class="bd-obpacks-layout">
       <ul class="bd-obpacks-list" data-cy="bd-onboarding-packs-list">
-        <li v-for="pack in packs" :key="pack.id">
+        <li v-for="pack in scoredPacks" :key="pack.id">
           <button
             type="button"
             class="bd-obpacks-tile"
@@ -29,7 +29,7 @@
               <component :is="iconOf(pack)" :size="20" stroke-width="1.75" />
             </span>
             <span class="bd-obpacks-tile-text">
-              <span class="bd-obpacks-tile-name">{{ pack.name }}</span>
+              <span class="bd-obpacks-tile-name">{{ pack.name }} <span v-if="packScore(pack) > 0" class="bd-obpacks-foryou" :data-cy="`bd-onboarding-pack-foryou-${pack.id}`">{{ t('bd.onboardingPackForYou') }}</span></span>
               <span class="bd-obpacks-tile-desc">{{ pack.description }}</span>
             </span>
           </button>
@@ -61,7 +61,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import * as LucideIcons from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 import type { OnboardingPack, OnboardingPackPage } from '../../composables/useOnboarding'
+import { collectPluginIdsFromActions } from '../../utils/pluginSettings'
 import OnboardingPackPreview from './OnboardingPackPreview.vue'
+
+/** Señales de detección del daemon por plugin (W3), tal como las expone apps. */
+export interface PackPluginSignal { detected: boolean | null; inUse: boolean; enabled: boolean }
 
 /**
  * Paso packs (2.2): lista multi-selección SIN preselección (ninguno viene
@@ -75,15 +79,44 @@ const props = withDefaults(
     packs: OnboardingPack[]
     status: 'loading' | 'error' | 'ready'
     modelValue: string[]
+    /** Señales de detección para el orden «para ti» (W3); sin ellas, orden actual. */
+    pluginSignals?: Record<string, PackPluginSignal>
     onRetry?: () => void
   }>(),
-  { onRetry: undefined },
+  { onRetry: undefined, pluginSignals: undefined },
 )
 const emit = defineEmits<{ (e: 'update:modelValue', v: string[]): void }>()
 
 const { t } = useI18nStore()
 const icons = LucideIcons as Record<string, any>
 const iconOf = (pack: OnboardingPack) => icons[pack.icon] ?? icons.Package
+
+/**
+ * Match simple (W3): por cada plugin referenciado por las acciones de las
+ * páginas del pack, +2 si está detectado en este PC y +3 si está en uso o
+ * habilitado (señales ya cargadas en el wizard, sin llamadas nuevas).
+ * Orden estable: empate conserva el orden del catálogo; sin señales, el
+ * orden actual intacto y sin etiqueta «Para ti».
+ */
+function packScore(pack: OnboardingPack): number {
+  const signals = props.pluginSignals
+  if (!signals) return 0
+  const ids = new Set<string>()
+  for (const page of pack.pages) collectPluginIdsFromActions(page.buttons, ids)
+  let score = 0
+  for (const id of ids) {
+    const s = signals[id]
+    if (!s) continue
+    if (s.detected === true) score += 2
+    if (s.inUse || s.enabled) score += 3
+  }
+  return score
+}
+
+const scoredPacks = computed(() => {
+  if (!props.pluginSignals) return props.packs
+  return [...props.packs].sort((a, b) => packScore(b) - packScore(a))
+})
 
 const previewPackId = ref('')
 const previewPageSpecId = ref('')
@@ -203,6 +236,10 @@ onBeforeUnmount(() => {
 .bd-obpacks-tile-name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.bd-obpacks-foryou {
+  font-size: 11px; font-weight: 600; color: var(--bd-ac, #e0a84a);
+  border: 1px solid var(--bd-ac, #e0a84a); border-radius: 999px; padding: 1px 7px; white-space: nowrap;
 }
 .bd-obpacks-tile-desc {
   color: var(--bd-mu, #9aa0a8);

@@ -38,6 +38,12 @@ function steamPaths(env: Record<string, string | undefined>): string[] {
   return roots.map((r) => join(r, 'Steam', 'steam.exe'));
 }
 
+/** GOG Galaxy (W2): la ruta es GOG_DEFAULT_EXE de launchers-extra.plugin.ts:24. */
+function gogPaths(env: Record<string, string | undefined>): string[] {
+  const roots = [env['ProgramFiles(x86)'], env.ProgramFiles].filter(Boolean) as string[];
+  return roots.map((r) => join(r, 'GOG Galaxy', 'GalaxyClient.exe'));
+}
+
 /** Allowlist de señales declaradas por plugin (solo built-ins conocidos). */
 export const DETECT_SIGNAL_ALLOWLIST: Record<string, SignalDecl> = {
   obs: { process: ['obs64.exe', 'obs.exe', 'obs'], binary: ['obs'] },
@@ -53,6 +59,14 @@ export const DETECT_SIGNAL_ALLOWLIST: Record<string, SignalDecl> = {
   photoshop: { process: ['photoshop.exe', 'photoshop'] },
   premiere: { process: ['adobe premiere pro.exe'] },
   davinci: { process: ['resolve.exe'] },
+  // W2 (item 255): entradas nuevas SOLO con la señal que el propio plugin ya
+  // usa en su código — verificado uno a uno, nada adivinado:
+  // - docker-dev ejecuta el CLI `docker` (docker-dev.plugin.ts:35-46,301).
+  'docker-dev': { binary: ['docker'] },
+  // - git-deck ejecuta `git` (git-deck.plugin.ts:167).
+  'git-deck': { binary: ['git'] },
+  // - launchers-extra abre GOG Galaxy por su exe (launchers-extra.plugin.ts:24).
+  'launchers-extra': { process: ['galaxyclient.exe'], paths: gogPaths(process.env) },
 };
 
 export interface PluginDetectResult {
@@ -63,6 +77,12 @@ export interface PluginDetectResult {
   detected: boolean | null;
   signal: DetectSignalKind;
   signalAvailable: boolean;
+  /**
+   * W2 (item 255): «Te puede servir» — detectado de verdad (true) pero ni en
+   * uso ni habilitado. Unknown/false nunca es sugerido; sugerir no habilita
+   * nada por sí solo (la preselección sigue siendo enabled||inUse).
+   */
+  suggested: boolean;
 }
 
 export interface DetectDeps {
@@ -242,12 +262,15 @@ export async function buildOnboardingDetection(
     const id = String(manifest?.id ?? '');
     if (!id) continue;
     const evaluated = evaluateDetectSignal(id, resolved, processNames);
+    const enabled = enabledById.get(id) ?? false;
+    const inUse = used.has(id);
     plugins.push({
       id,
       name: typeof manifest?.name === 'string' && manifest.name ? manifest.name : id,
-      enabled: enabledById.get(id) ?? false,
-      inUse: used.has(id),
+      enabled,
+      inUse,
       ...evaluated,
+      suggested: evaluated.detected === true && !inUse && !enabled,
     });
   }
   return { plugins };

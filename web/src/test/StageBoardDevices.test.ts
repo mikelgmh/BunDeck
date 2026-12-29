@@ -115,8 +115,9 @@ describe('StageBoard: dispositivos y pantallas', () => {
     })
     // El deck simulado no tiene pantalla → estado sin pantalla.
     expect(wrapper.find('[data-cy=bd-no-screen]').exists()).toBe(true)
-    // …y la página libre aparece deshabilitada en la lista.
-    const chip = wrapper.find('[data-cy=bd-page-g2]')
+    // …y la página libre aparece deshabilitada en la lista (en uso la lista
+    // de páginas es el NavRail desde B3: mismo pageBlocked, otro data-cy).
+    const chip = wrapper.find('[data-cy=bd-nav-rail-page-g2]')
     expect((chip.element as HTMLButtonElement).disabled).toBe(true)
     // Selector "Probar en" emite el cambio.
     await wrapper.find('[data-cy=bd-preview-dev] select').setValue('m1')

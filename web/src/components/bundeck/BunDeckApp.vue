@@ -297,11 +297,13 @@
             :plugins="plugins"
             :detailed="pluginsDetailed"
             :layout-mode="pageLayoutMode"
+            :api-base="API_BASE"
             @action-pick="onActionPick"
             @action-logs="(p) => onActionTypeLogs(p)"
             @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
             @open-plugin-instructions="(id) => openPluginSettings(id, 'instructions')"
             @enable-plugin="onEnablePlugin"
+            @toggle-plugin="onTogglePlugin"
           />
         </div>
         <div v-else class="bd-collapsed-hit" aria-hidden="true"></div>
@@ -345,6 +347,8 @@
         :hw-connected="devStore.hwStatus.value.connected"
         :preview-device-id="previewDeviceId"
         :screen-name="kioskDeviceName || undefined"
+        :profiles="profiles"
+        :selected-profile-id="selectedProfile"
         :editing-layout-key="mode === 'edit' ? editingLayoutKey : null"
         :busy="pageBusy"
         :long-press-ms="bdLongPressMs"
@@ -368,6 +372,7 @@
         @gs-add="onGsAdd"
         @action-drop-empty="onGsActionDrop"
         @page-select="onPageSelectGuard"
+        @profile-select="handleProfileChange"
         @page-create="onPageCreate"
         @page-delete="onPageDelete"
         @page-rename="onPageRename"
@@ -453,29 +458,10 @@
         aria-hidden="true"
         @click="onKioskCornerTap"
       ></div>
-      <KioskBarShell
-        bar-id="kbartop"
-        position="top-left"
-        :collapsed="kioskTopCollapsed"
-        collapse-cy="bd-kiosk-topcollapse"
-        :collapse-label="t('bd.kioskBarCollapse')"
-        :expand-label="t('bd.kioskBarExpand')"
-        :aria-label="t('bd.kioskNavBar')"
-        @toggle="kioskTopCollapsed = !kioskTopCollapsed"
-      >
-        <KioskNavBar
-          :profiles="profiles"
-          :pages="availablePages"
-          :selected-profile-id="selectedProfile"
-          :selected-page-id="currentPage?.id ?? null"
-          :profiles-label="t('bd.kioskProfiles')"
-          :pages-label="t('bd.kioskPages')"
-          :no-profiles-label="t('bd.kioskNoProfiles')"
-          :no-pages-label="t('bd.kioskNoPages')"
-          @select-profile="(id) => selectProfile(id)"
-          @select-page="(id) => selectPage(id)"
-        />
-      </KioskBarShell>
+      <!-- La navegación de perfiles/páginas del kiosco la hace ahora el
+           NavRail (B3, montado en StageBoard en uso/kiosco): sustituye a la
+           antigua fila superior KioskNavBar (el componente se conserva).
+           La barra inferior (conexión/fullscreen/salir) permanece intacta. -->
       <KioskBarShell
         bar-id="kbar"
         position="bottom"
@@ -838,7 +824,6 @@ import TunnelTransportBanner from './TunnelTransportBanner.vue'
 import TunnelConnectDialog from './TunnelConnectDialog.vue'
 import KioskConnDialog from './KioskConnDialog.vue'
 import KioskBarShell from './KioskBarShell.vue'
-import KioskNavBar from './KioskNavBar.vue'
 import KeyInspector from './KeyInspector.vue'
 import ActionsPanel from './ActionsPanel.vue'
 import IosWarningDialog from './IosWarningDialog.vue'
@@ -1801,7 +1786,6 @@ const kioskMarqueeScroll = ref(false)
 // Barra colapsable en todos los viewports: contraída queda el icono.
 // En móvil además flota sobre el grid (ver CSS) para no restar espacio.
 const kioskBarCollapsed = ref(false)
-const kioskTopCollapsed = ref(false)
 let marqueeRO: ResizeObserver | null = null
 const measureMarquee = () => {
   const el = kmarqRef.value
