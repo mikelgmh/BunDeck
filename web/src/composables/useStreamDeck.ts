@@ -2922,7 +2922,11 @@ export function useStreamDeck() {
     }
   }
 
-  const createPage = async (name: string, isFolder: boolean = false) => {
+  const createPage = async (
+    name: string,
+    isFolder: boolean = false,
+    opts?: { data?: Record<string, any>; gridCols?: number | null; gridRows?: number | null },
+  ) => {
     if (!selectedProfile.value) {
       throw new Error('No profile selected')
     }
@@ -2936,10 +2940,12 @@ export function useStreamDeck() {
           order_idx: currentPages.value.length,
           is_folder: isFolder ? 1 : 0,
           // Tamaño propio en columnas (hereda la vista actual); el daemon
-          // ya no lo lee de `data`.
-          grid_cols: gridCols.value,
-          grid_rows: gridRows.value,
-          data: {}
+          // ya no lo lee de `data`. Las páginas nuevas genéricas nacen en
+          // modo CELDAS (predeterminado de la fase final); la restauración
+          // (Deshacer) pasa data/tamaño del snapshot para conservar el modo.
+          grid_cols: opts?.gridCols ?? gridCols.value,
+          grid_rows: opts?.gridRows ?? gridRows.value,
+          data: opts?.data ?? (isFolder ? {} : { layoutMode: 'cells' })
         })
       })
 

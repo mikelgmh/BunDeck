@@ -60,10 +60,12 @@ export function resolveActionSize(adata: any): ActionSize {
   return explicitActionSize(adata) ?? { ...FREE_KIND_DEFAULT_SIZES[actionPreviewKind(adata)] }
 }
 
-/** Tamaño que REALMENTE se colocará según el modo de la página destino. */
+/** Tamaño que REALMENTE se colocará según el modo de la página destino.
+ *  Classic: siempre 1×1 (un slot). Libre y celdas: el resuelto (en celdas
+ *  la creación puede encogerlo si no cabe; ver planCellsWidget). */
 export function announcedActionSize(
   adata: any,
-  layoutMode: 'classic' | 'gridstack' | string | undefined,
+  layoutMode: 'classic' | 'gridstack' | 'cells' | string | undefined,
 ): ActionSize {
-  return layoutMode === 'gridstack' ? resolveActionSize(adata) : { w: 1, h: 1 }
+  return layoutMode === 'gridstack' || layoutMode === 'cells' ? resolveActionSize(adata) : { w: 1, h: 1 }
 }

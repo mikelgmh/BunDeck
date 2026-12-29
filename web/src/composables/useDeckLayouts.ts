@@ -140,13 +140,13 @@ export function duplicateWidget(layout: DeckLayout, id: string): DeckLayout {
  *  Punto único para steppers, `onGridSizeChange` y tests: en clásico mandan
  *  las posiciones; en libre, la geometría (derivando de position si falta). */
 export function gridResizeFits(
-  layoutMode: 'classic' | 'gridstack',
+  layoutMode: 'classic' | 'gridstack' | 'cells',
   classicPositions: Array<unknown>,
   freeButtons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
   cols: number,
   rows: number,
 ): boolean {
-  if (layoutMode === 'gridstack') {
+  if (layoutMode !== 'classic') {
     const c = Math.max(1, Math.floor(Number(cols)) || 1)
     const b = freeContentBounds(freeButtons, c)
     return b.cols <= c && b.rows <= Math.max(1, Math.floor(Number(rows)) || 1)
@@ -301,7 +301,10 @@ export function planFreeWidget(
   if (drop && Number.isFinite(Number(drop.x)) && Number.isFinite(Number(drop.y))) {
     const ox = Math.min(c - ww, Math.max(0, Math.floor(Number(drop.x))))
     const oy = Math.min(Math.max(0, r - wh), Math.max(0, Math.floor(Number(drop.y))))
-    if (rectFree(ox, oy)) return planAt(ox, oy)
+    // Con filas fijas (celdas, maxExtraRows=0) el rectángulo de drop debe
+    // caber ENTERO en las filas declaradas; en libre puede extenderse.
+    const dropFits = maxExtraRows > 0 || (oy + wh <= r && ox + ww <= c)
+    if (dropFits && rectFree(ox, oy)) return planAt(ox, oy)
   }
   for (let y = 0; y + wh <= r + maxExtraRows; y++) {
     for (let x = 0; x + ww <= c; x++) {
@@ -309,6 +312,44 @@ export function planFreeWidget(
     }
   }
   return null
+}
+
+/**
+ * Plan para páginas CELDAS (filas declaradas fijas): como planFreeWidget
+ * pero sin extensión bajo el grid y encogiendo el tamaño paso a paso
+ * (lado mayor primero; en empate el alto) hasta 1×1 si el pedido no cabe
+ * ni en el drop ni en el primer hueco. null = sin espacio (no crear).
+ */
+export function planCellsWidget(
+  buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
+  cols: number,
+  rows: number,
+  w: number,
+  h: number,
+  drop?: { x: unknown; y: unknown } | null,
+): FreeWidgetPlan | null {
+  const c = Math.max(1, Math.floor(Number(cols)) || 1)
+  let ww = Math.min(c, Math.max(1, Math.round(Number(w)) || 1))
+  let wh = Math.max(1, Math.round(Number(h)) || 1)
+  for (;;) {
+    const plan = planFreeWidget(buttons, c, rows, ww, wh, drop, 0)
+    if (plan) return plan
+    if (ww === 1 && wh === 1) return null
+    if (wh >= ww && wh > 1) wh--
+    else if (ww > 1) ww--
+    else wh--
+  }
+}
+
+/** Filas declaradas al pasar una libre a celdas: ni una menos que las
+ *  ocupadas hoy (ningún widget se pierde por la conversión). */
+export function cellsDeclaredRows(
+  buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
+  cols: number,
+  currentRows: number,
+): number {
+  const bottom = freeContentBounds(buttons, Math.max(1, Math.floor(Number(cols)) || 1)).rows
+  return Math.max(1, Math.floor(Number(currentRows)) || 1, bottom)
 }
 
 /** Migración suave: el grid fijo legacy (cols×rows, N teclas) se convierte en un layout. */

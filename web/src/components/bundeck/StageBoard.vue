@@ -30,11 +30,14 @@
       </div>
       <div class="bd-tgrp bd-mid">
         <div v-if="mode === 'edit'" class="bd-seg" role="group" aria-label="layout">
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'cells'" data-cy="bd-layout-cells" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : t('bd.layoutCellsHint')))" @click="$emit('layout-mode-change', 'cells')">
+            {{ t('bd.layoutCells') }}
+          </button>
           <button :aria-pressed="(layoutMode ?? 'classic') === 'classic'" data-cy="bd-layout-classic" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : ''))" @click="$emit('layout-mode-change', 'classic')">
             {{ t('bd.layoutClassic') }}
           </button>
-          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : ''))" @click="$emit('layout-mode-change', 'gridstack')">
-            {{ t('bd.layoutGridstack') }}
+          <button :aria-pressed="(layoutMode ?? 'classic') === 'gridstack'" data-cy="bd-layout-gridstack" :disabled="!currentPage || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (!currentPage ? t('bd.layoutLoadingPage') : t('bd.layoutGridstackHint')))" @click="$emit('layout-mode-change', 'gridstack')">
+            {{ t('bd.layoutGridstack') }}<span class="bd-segbadge">{{ t('bd.advancedBadge') }}</span>
           </button>
         </div>
 
@@ -340,7 +343,7 @@
               :data-cy="`bd-page-${page.id}`"
               @click="$emit('page-select', page.id)"
             >
-              <Folder v-if="page.is_folder === 1" :size="14" stroke-width="1.75" aria-hidden="true" /><Move v-else-if="pageLayoutOf(page) === 'gridstack'" :size="14" stroke-width="1.75" aria-hidden="true" />{{ page.name }}<span v-if="pageDevices(page).length" class="bd-dvs" :title="t('bd.shownOn', { devices: pageDevices(page).map((d) => displayName(d)).join(', ') })"><component v-for="d in pageDevices(page).slice(0, 1)" :key="d.id" :is="deviceIcon(d.kind)" :size="12" stroke-width="1.75" aria-hidden="true" /></span>
+              <Folder v-if="page.is_folder === 1" :size="14" stroke-width="1.75" aria-hidden="true" /><Move v-else-if="pageLayoutOf(page) !== 'classic'" :size="14" stroke-width="1.75" aria-hidden="true" />{{ page.name }}<span v-if="pageDevices(page).length" class="bd-dvs" :title="t('bd.shownOn', { devices: pageDevices(page).map((d) => displayName(d)).join(', ') })"><component v-for="d in pageDevices(page).slice(0, 1)" :key="d.id" :is="deviceIcon(d.kind)" :size="12" stroke-width="1.75" aria-hidden="true" /></span>
             </button>
             <button
               v-if="mode === 'edit'"
@@ -541,7 +544,7 @@ interface Emits {
   (e: 'grid-size-change', deltaX: number, deltaY: number): void
   (e: 'mode-change', mode: 'edit' | 'use'): void
   (e: 'kiosk-enter'): void
-  (e: 'layout-mode-change', mode: 'classic' | 'gridstack'): void
+  (e: 'layout-mode-change', mode: 'classic' | 'gridstack' | 'cells'): void
   /** GridStack: widgets movidos/redimensionados [{id,x,y,w,h}]. */
   (e: 'layout-change', items: Array<{ id: string; x: number; y: number; w: number; h: number }>): void
   /** GridStack: pedir una tecla nueva 1×1 en la primera celda libre. */
@@ -721,7 +724,13 @@ const gsTotalRows = computed(() =>
   Math.max(gsRowsLayout.value, 1, ...gsItems.value.map((item) => item.y + item.h))
 )
 
-const isGsMode = computed(() => (props.layoutMode ?? 'classic') === 'gridstack')
+/** Libre y celdas comparten render/motor GridStack; difieren en filas
+ *  (celdas: declaradas fijas vía gsMaxRow) y validación (daemon). */
+const isGsMode = computed(() => {
+  const m = props.layoutMode ?? 'classic'
+  return m === 'gridstack' || m === 'cells'
+})
+const isCellsMode = computed(() => (props.layoutMode ?? 'classic') === 'cells')
 
 /** Aviso "modo libre": solo si hay un Stream Deck detectado. Criterio OR:
  *  - algún dispositivo lógico con kind === 'deck' (HW con fila lógica), O
@@ -883,6 +892,7 @@ const reasonText = (p: PageData, d: LogicalDevice): string | null => {
   const c = compatOf(p, d)
   if (c.ok) return null
   if (c.why === 'free-mode') return t('bd.deviceCompatFree')
+  if (c.why === 'cells-mode') return t('bd.deviceCompatCells')
   const size = resolvePageSize(pageViewOf(p), props.profileData)
   const want = resolveDeckSize(d)
   return t('bd.deviceCompatSize', {
@@ -892,6 +902,7 @@ const reasonText = (p: PageData, d: LogicalDevice): string | null => {
 }
 const pageViewLabel = (p: PageData): string => {
   if (pageLayoutOf(p) === 'gridstack') return t('bd.layoutGridstack')
+  if (pageLayoutOf(p) === 'cells') return t('bd.layoutCells')
   const size = resolvePageSize(pageViewOf(p), props.profileData)
   return `${size.cols}×${size.rows}`
 }
@@ -1245,6 +1256,16 @@ const decColBlocked = computed(() => props.gridCols > GRID_COLS_MIN && !canDecCo
  *  recoloca nada a la fuerza; el usuario lo recoge creciendo el grid o
  *  subiendo widgets, y ya no puede encoger debajo del contenido). */
 const gsMaxRow = computed(() => {
+  // Celdas (sin estar editando un layout): filas DECLARADAS fijas — el motor
+  // no deja arrastrar/crear más allá y los huecos quedan vacíos sin
+  // compactar (float:true ya lo garantiza). Editando un layout manda su
+  // declaración; en libre/clásico, el fondo real como hasta ahora.
+  if (editingLayoutDef.value) {
+    let bottom = Math.max(1, editingLayoutDef.value.rows)
+    for (const item of gsItems.value) bottom = Math.max(bottom, item.y + item.h)
+    return bottom
+  }
+  if (isCellsMode.value) return Math.max(1, props.gridRows)
   let bottom = Math.max(1, props.gridRows)
   for (const item of gsItems.value) bottom = Math.max(bottom, item.y + item.h)
   return bottom
@@ -2042,6 +2063,19 @@ const commitRename = (name: string) => {
 /* Layout por dispositivo con scroll+view (uso): el viewport recorta a las
    filas visibles (max-height inline desde el tamaño de celda) y el resto
    desplaza. Sin view el viewport sigue visible como siempre. */
+/* Distintivo "Avanzado" del modo libre en el selector Fija/Libre/Celdas. */
+.bd-segbadge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--bd-ln);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bd-mu);
+  vertical-align: 1px;
+}
 .bd-gs-viewport.bd-gs-view-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;

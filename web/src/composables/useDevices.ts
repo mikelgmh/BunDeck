@@ -8,7 +8,7 @@
 import { ref } from 'vue'
 
 export type DeviceKind = 'deck' | 'keypad' | 'phone' | 'tablet' | 'browser'
-export type DevicePageLayout = 'classic' | 'gridstack'
+export type DevicePageLayout = 'classic' | 'gridstack' | 'cells'
 
 /** Origen del dispositivo (la UI ya no crea dispositivos a mano). */
 export type DeviceSource = 'hardware' | 'browser' | 'manual'
@@ -124,7 +124,10 @@ function parseData(d: any): Record<string, any> {
 }
 
 export function parseLayoutMode(pageData: any): DevicePageLayout {
-  return parseData(pageData)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic'
+  const m = parseData(pageData)?.layoutMode
+  if (m === 'gridstack') return 'gridstack'
+  if (m === 'cells') return 'cells'
+  return 'classic'
 }
 
 /**
@@ -167,6 +170,11 @@ export function checkPageCompatibility(
   hwGrid?: { cols: number; rows: number } | null
 ): CompatResult {
   if (device.kind !== 'deck' && device.kind !== 'keypad') return { ok: true }
+  // Celdas: página de pantalla con tamaño declarado fijo; el HW de teclas
+  // slots 1×1 no la admite (solo classic; convertirla es decisión expresa).
+  if (parseLayoutMode(page.data) === 'cells') {
+    return { ok: false, why: 'cells-mode', short: 'cells-mode' }
+  }
   if (parseLayoutMode(page.data) !== 'classic') {
     // Página libre bloqueada por hardware ("add screen" en un keypad): solo
     // vale para el dispositivo que la bloquea y con su tamaño exacto.

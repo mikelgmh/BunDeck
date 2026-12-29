@@ -73,6 +73,21 @@ describe('useDevices: compatibilidad pagina-dispositivo', () => {
     expect(resolvePageSize({}, {})).toEqual({ cols: 5, rows: 3 })
   })
 
+  it('modo celdas: parsea cells y es de pantalla, no de hardware de teclas', () => {
+    expect(parseLayoutMode({ layoutMode: 'cells' })).toBe('cells')
+    expect(parseLayoutMode(JSON.stringify({ layoutMode: 'cells' }))).toBe('cells')
+    expect(parseLayoutMode({ layoutMode: 'desconocido' })).toBe('classic')
+    const cells = mkPage({ data: { layoutMode: 'cells' }, grid_cols: 8, grid_rows: 4 })
+    expect(checkPageCompatibility(cells, mkDeck()).why).toBe('cells-mode')
+    expect(checkPageCompatibility(cells, mkDeck()).ok).toBe(false)
+    expect(checkPageCompatibility(cells, mkPhone()).ok).toBe(true)
+    expect(checkPageCompatibility(cells, mkPhone({ kind: 'tablet' })).ok).toBe(true)
+    // firstCompatibleRoot salta las de celdas para un deck, no para un móvil.
+    const pages = [mkPage({ id: 'c1', data: { layoutMode: 'cells' } }), mkPage({ id: 'g1' })]
+    expect(firstCompatibleRoot(pages, mkDeck())?.id).toBe('g1')
+    expect(firstCompatibleRoot(pages, mkPhone())?.id).toBe('c1')
+  })
+
   it('resolveDeckSize usa modelo o medidas propias', () => {
     expect(resolveDeckSize(mkDeck())).toEqual({ cols: 5, rows: 3 })
     expect(resolveDeckSize(mkDeck({ cols: 8, rows: 4 }))).toEqual({ cols: 8, rows: 4 })

@@ -764,7 +764,7 @@ import {
   fetchProfileBackup, triggerJsonDownload, safeProfileFilename, isProfileBackup,
   cloneBackupAsCopy, validateProfileBackup, restoreProfileBackup,
 } from '../../composables/useProfileBackup'
-import { planFreeWidget, gridResizeFits } from '../../composables/useDeckLayouts'
+import { planFreeWidget, planCellsWidget, cellsDeclaredRows, gridResizeFits } from '../../composables/useDeckLayouts'
 import { resolveActionSize } from '../../utils/actionSize'
 import { pageLayoutsOf, snapshotLayout, applyItemsToLayout, withoutLayoutKey, type PageLayoutsMap } from '../../utils/pageLayouts'
 import {
@@ -2418,6 +2418,12 @@ const onPageDelete = async (page: PageData | null) => {
   const snapshot = {
     name: page.name,
     isFolder: page.is_folder === 1,
+    // Restaurar conserva modo y tamaño declarados de la página borrada
+    // (la creación genérica nacería celdas; una libre/clásica restaurada
+    // no debe convertirse por accidente).
+    layoutMode: parsePageData((page as any)?.data)?.layoutMode as string | undefined,
+    gridCols: (page as any).grid_cols ?? null,
+    gridRows: (page as any).grid_rows ?? null,
     buttons: snapButtons,
   }
   const ok = await withPageOp(async () => {
@@ -2427,7 +2433,11 @@ const onPageDelete = async (page: PageData | null) => {
   bdShowToast(t('bd.pageDeleted', { name: snapshot.name }), async () => {
     pageBusy.value = true
     try {
-      const restored = await createPage(uniquePageName(snapshot.name), snapshot.isFolder)
+      const restored = await createPage(uniquePageName(snapshot.name), snapshot.isFolder, {
+        data: snapshot.layoutMode ? { layoutMode: snapshot.layoutMode } : {},
+        gridCols: snapshot.gridCols,
+        gridRows: snapshot.gridRows,
+      })
       for (const btn of snapshot.buttons) {
         // apiPost (no fetch crudo): antes se usaba `${API_BASE}/buttons` con el
         // ComputedRef sin desenvolver → URL "[object Object]/buttons", el POST
@@ -3084,14 +3094,16 @@ const parsePageData = (d: any): Record<string, any> => {
 }
 /** Override optimista: la UI cambia al instante al pulsar Fija/Libre,
  *  aunque el PUT al daemon tarde o falle (entonces se revierte). */
-const layoutModeOverride = ref<Record<string, 'classic' | 'gridstack'>>({})
-const pageLayoutMode = computed<'classic' | 'gridstack'>(() => {
+const layoutModeOverride = ref<Record<string, 'classic' | 'gridstack' | 'cells'>>({})
+const pageLayoutMode = computed<'classic' | 'gridstack' | 'cells'>(() => {
   const pid = (currentPage.value as any)?.id
   if (pid && layoutModeOverride.value[pid]) return layoutModeOverride.value[pid]
   const m = parsePageData((currentPage.value as any)?.data)?.layoutMode
-  return m === 'gridstack' ? 'gridstack' : 'classic'
+  if (m === 'gridstack') return 'gridstack'
+  if (m === 'cells') return 'cells'
+  return 'classic'
 })
-const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
+const onLayoutModeChange = async (mode: 'classic' | 'gridstack' | 'cells') => {
   if (!currentPage.value || pageLayoutMode.value === mode) return
   // Página bloqueada por hardware: la disposición la manda el diseño de sus
   // ajustes, no se puede pasar a fija (el aviso visible está en el panel).
@@ -3099,19 +3111,25 @@ const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
     bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
   }
-  // Pasar a libre una página asignada a un deck pide confirmación y la desasigna.
-  if (mode === 'gridstack') {
+  // Pasar a libre/celdas una página asignada a un deck pide confirmación y
+  // la desasigna (ninguno de los dos modos es classic compatible con HW).
+  if (mode !== 'classic') {
     const hw = decksOfCurrentChain.value.filter((d) =>
       (devStore.assignments.value[d.id] === (currentPage.value as any).id)
     )
     if (hw.length) {
       const ok = await askConfirm(
-        t('bd.confirmFreeTitle'),
-        t('bd.confirmFreeMsg', {
-          page: (currentPage.value as any).name,
-          devices: hw.map((d) => d.name).join(', '),
-        }),
-        t('bd.confirmFreeOk'),
+        mode === 'cells' ? t('bd.confirmCellsTitle') : t('bd.confirmFreeTitle'),
+        mode === 'cells'
+          ? t('bd.confirmCellsMsg', {
+            page: (currentPage.value as any).name,
+            devices: hw.map((d) => d.name).join(', '),
+          })
+          : t('bd.confirmFreeMsg', {
+            page: (currentPage.value as any).name,
+            devices: hw.map((d) => d.name).join(', '),
+          }),
+        mode === 'cells' ? t('bd.confirmCellsOk') : t('bd.confirmFreeOk'),
       )
       if (!ok) return
       try {
@@ -3133,7 +3151,14 @@ const onLayoutModeChange = async (mode: 'classic' | 'gridstack') => {
   layoutModeOverride.value[pid] = mode
   try {
     const data = { ...parsePageData((currentPage.value as any)?.data), layoutMode: mode }
-    await updatePage(pid, { data } as any)
+    const updates: Record<string, any> = { data }
+    // Libre -> celdas: cols se conserva; las rows declaradas cubren todo lo
+    // ocupado hoy (ningún widget se pierde por la conversión). El resto de
+    // conversiones reusan la derivación clásica-por-position existente.
+    if (mode === 'cells' && prev === 'gridstack') {
+      updates.grid_rows = cellsDeclaredRows((currentButtons.value ?? []) as any[], gridCols.value, gridRows.value)
+    }
+    await updatePage(pid, updates as any)
     // Sincronizado: soltar el override para que mande el servidor.
     if (layoutModeOverride.value[pid] === mode) delete layoutModeOverride.value[pid]
   } catch (e) {

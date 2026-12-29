@@ -24,7 +24,7 @@ export function isKeypadCaptureMode(v: unknown): v is KeypadCaptureMode {
 export function isGenericScreenKind(kind: unknown): boolean {
   return kind === 'phone' || kind === 'tablet' || kind === 'browser';
 }
-export type PageLayout = 'classic' | 'gridstack';
+export type PageLayout = 'classic' | 'gridstack' | 'cells';
 
 /** Modelos físicos conocidos (tamaño fijo en teclas: cols × rows). */
 export interface DeckModel {
@@ -362,9 +362,13 @@ function parseData(d: any): Record<string, any> {
   return cur;
 }
 
-/** `layoutMode` de página: 'gridstack' (libre) o 'classic' (cuadrícula). */
+/** `layoutMode` de página: 'gridstack' (libre), 'cells' (celdas con tamaño
+ *  declarado fijo, solo pantallas) o 'classic' (cuadrícula; defecto). */
 export function parseLayoutMode(pageData: any): PageLayout {
-  return parseData(pageData)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic';
+  const m = parseData(pageData)?.layoutMode;
+  if (m === 'gridstack') return 'gridstack';
+  if (m === 'cells') return 'cells';
+  return 'classic';
 }
 
 /**
@@ -429,6 +433,15 @@ export function checkPageCompatibility(
   if (device.kind !== 'deck' && device.kind !== 'keypad') return { ok: true };
   const noun = device.kind === 'keypad' ? 'un keypad' : 'un Stream Deck';
   const view = resolvePageView(page, profileData);
+  // Celdas: tamaño declarado fijo para pantallas; el HW de teclas slots 1×1
+  // no la admite (solo classic; convertir es decisión expresa del usuario).
+  if (view.layout === 'cells') {
+    return {
+      ok: false,
+      why: `está en modo celdas y ${noun} solo admite cuadrícula`,
+      short: 'modo celdas',
+    };
+  }
   if (view.layout !== 'classic') {
     // Página libre bloqueada por hardware ("add screen" en un keypad): el
     // layout lo fija el diseño de sus ajustes, sin drag/resize. Solo vale

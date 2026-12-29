@@ -197,6 +197,30 @@ describe('StageBoard GridStack por página', () => {
     wrapper.unmount()
   })
 
+  it('toggle ofrece Celdas (emite cells) y Libre lleva el distintivo Avanzado', async () => {
+    const wrapper = mount(StageBoard, { props: { ...baseProps, layoutMode: 'classic' } })
+    const cellsBtn = wrapper.find('[data-cy=bd-layout-cells]')
+    expect(cellsBtn.exists()).toBe(true)
+    await cellsBtn.trigger('click')
+    expect(wrapper.emitted('layout-mode-change')).toEqual([['cells']])
+    const freeBtn = wrapper.find('[data-cy=bd-layout-gridstack]')
+    expect(freeBtn.find('.bd-segbadge').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('con layoutMode cells el selector marca Celdas y la placa usa GridStack con filas fijas', async () => {
+    const wrapper = mount(StageBoard, { props: { ...baseProps, layoutMode: 'cells' } })
+    expect(wrapper.find('[data-cy=bd-layout-cells]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-cy=bd-layout-gridstack]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[data-cy=bd-gs-plate]').exists()).toBe(true)
+    const mockedInit = vi.mocked(GridStack.init)
+    await vi.waitFor(() => expect(mockedInit).toHaveBeenCalled())
+    // maxRow = filas declaradas (3 en baseProps), sin extenderse al crecer.
+    const opts = mockedInit.mock.calls[mockedInit.mock.calls.length - 1]?.[0] as any
+    expect(opts.maxRow).toBe(3)
+    wrapper.unmount()
+  })
+
   it('no muestra ningún aviso de hardware en modo libre', () => {
     const plain = mount(StageBoard, { props: { ...baseProps, layoutMode: 'gridstack' } })
     expect(plain.find('[data-cy=bd-gs-hw-warn]').exists()).toBe(false)

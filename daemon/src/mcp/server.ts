@@ -1524,8 +1524,8 @@ function gridDim(v: any, key: string): number | null {
 }
 
 /** Valida layout_mode. */
-function layoutMode(v: any): 'classic' | 'gridstack' {
-  if (v !== 'classic' && v !== 'gridstack') throw new Error(`layout_mode debe ser 'classic' o 'gridstack'`);
+function layoutMode(v: any): 'classic' | 'gridstack' | 'cells' {
+  if (v !== 'classic' && v !== 'gridstack' && v !== 'cells') throw new Error(`layout_mode debe ser 'classic', 'gridstack' o 'cells'`);
   return v;
 }
 
@@ -1572,15 +1572,18 @@ const APPEARANCE_FIELDS = [
 ] as const;
 
 /** Aplica layoutMode dentro de page.data (fuente canónica: data.layoutMode). */
-function withLayoutMode(data: any, mode: 'classic' | 'gridstack' | undefined): any {
+function withLayoutMode(data: any, mode: 'classic' | 'gridstack' | 'cells' | undefined): any {
   const base = { ...parseData(data) };
   if (mode !== undefined) base.layoutMode = mode;
   return base;
 }
 
 /** Lee layoutMode canónico de una página. */
-function readLayoutMode(page: any): 'classic' | 'gridstack' {
-  return parseData(page?.data)?.layoutMode === 'gridstack' ? 'gridstack' : 'classic';
+function readLayoutMode(page: any): 'classic' | 'gridstack' | 'cells' {
+  const m = parseData(page?.data)?.layoutMode;
+  if (m === 'gridstack') return 'gridstack';
+  if (m === 'cells') return 'cells';
+  return 'classic';
 }
 
 /** Normaliza una fila de página para respuestas MCP (data parseada). */

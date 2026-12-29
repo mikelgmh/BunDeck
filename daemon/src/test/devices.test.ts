@@ -83,6 +83,18 @@ describe('compatibilidad página ↔ dispositivo (pura)', () => {
     expect(parseLayoutMode(JSON.stringify({ layoutMode: 'gridstack' }))).toBe('gridstack');
     expect(parseLayoutMode(null)).toBe('classic');
   });
+  it('parseLayoutMode reconoce cells; desconocido cae a classic', () => {
+    expect(parseLayoutMode({ layoutMode: 'cells' })).toBe('cells');
+    expect(parseLayoutMode(JSON.stringify({ layoutMode: 'cells' }))).toBe('cells');
+    expect(parseLayoutMode({ layoutMode: 'otro' })).toBe('classic');
+  });
+  it('celdas: incompatible con deck/keypad, compatible con pantallas', () => {
+    const cells = gridPage({ data: { layoutMode: 'cells' }, grid_cols: 8, grid_rows: 4 });
+    const deckRes = checkPageCompatibility(cells, deck());
+    expect(deckRes.ok).toBe(false);
+    expect(deckRes.why).toContain('modo celdas');
+    expect(checkPageCompatibility(cells, phone()).ok).toBe(true);
+  });
   it('resolvePageSize hereda del perfil y cae a 5×3', () => {
     expect(resolvePageSize({ grid_cols: 8, grid_rows: 4 }, {})).toEqual({ cols: 8, rows: 4 });
     expect(resolvePageSize({}, { gridCols: 8, gridRows: 4 })).toEqual({ cols: 8, rows: 4 });
