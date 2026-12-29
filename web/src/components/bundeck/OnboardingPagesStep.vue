@@ -30,6 +30,9 @@
         </p>
         <p v-else-if="query.trim() && !filtered.length" class="bd-obpages-status" data-cy="bd-onboarding-pages-noresult">
           {{ t('bd.onboardingAppsNoResults') }}
+          <button type="button" class="bd-btn" data-cy="bd-onboarding-pages-clearsearch" @click="query = ''">
+            {{ t('bd.onboardingAppsClearSearch') }}
+          </button>
         </p>
         <ul v-else class="bd-obpages-list" data-cy="bd-onboarding-pages-list">
           <li v-for="entry in filtered" :key="entry.page.specId">
@@ -150,6 +153,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.bd-obpages {
+  min-width: 0;
+}
 .bd-obpages-tools {
   margin-bottom: 12px;
   max-width: 480px;

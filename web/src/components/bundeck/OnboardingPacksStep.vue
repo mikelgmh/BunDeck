@@ -132,6 +132,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.bd-obpacks {
+  min-width: 0;
+}
 .bd-obpacks-status {
   color: var(--bd-mu, #9aa0a8);
   line-height: 1.5;

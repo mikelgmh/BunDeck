@@ -147,6 +147,8 @@ describe('OnboardingPagesStep (2.3)', () => {
     expect(w.find('[data-cy="bd-onboarding-page-office-foco"]').exists()).toBe(true)
     await w.find('[data-cy="bd-onboarding-pages-search"]').setValue('zzz')
     expect(w.find('[data-cy="bd-onboarding-pages-noresult"]').exists()).toBe(true)
+    await w.find('[data-cy="bd-onboarding-pages-clearsearch"]').trigger('click')
+    expect(w.find('[data-cy="bd-onboarding-page-office-foco"]').exists()).toBe(true)
 
     await w.find('[data-cy="bd-onboarding-pages-search"]').setValue('')
     await w.find('[data-cy="bd-onboarding-page-office-foco"]').setValue(true)

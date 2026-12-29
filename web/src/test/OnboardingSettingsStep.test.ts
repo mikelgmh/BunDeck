@@ -39,6 +39,7 @@ const SPOTIFY_BUNDLE = {
 
 let putValues: Array<{ id: string; values: any }> = []
 let savedValues: Record<string, Record<string, any>> = {}
+let falloFails = true
 
 function stubFetch() {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -58,6 +59,10 @@ function stubFetch() {
       if (missing.length) return json({ error: `Ajuste requerido: ${missing[0]}` }, false, 400)
       return json({ success: true, values: merged })
     }
+    if (u.includes('/plugins/fallo/settings')) {
+      if (falloFails) throw new Error('bundle caído')
+      return json(OBS_BUNDLE)
+    }
     if (u.includes('/plugins/homeassistant/settings')) return json(HA_BUNDLE)
     if (u.includes('/plugins/spotify/settings')) return json(SPOTIFY_BUNDLE)
     if (u.includes('/plugins/obs/settings')) return json(OBS_BUNDLE)
@@ -68,6 +73,7 @@ function stubFetch() {
 beforeEach(() => {
   putValues = []
   savedValues = {}
+  falloFails = true
   stubFetch()
 })
 
@@ -118,6 +124,22 @@ describe('OnboardingSettingsStep (2.4)', () => {
     expect(w.find('[data-cy="bd-onboarding-settings-alldone"]').exists()).toBe(true)
     const counts = (w.emitted('pending-change') ?? []).map((c) => c[0])
     expect(counts[counts.length - 1]).toBe(0)
+    w.unmount()
+  })
+
+  it('fallo parcial de un bundle: aviso con Reintentar que de verdad reintenta', async () => {
+    const w = mountStep(['homeassistant', 'fallo'])
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-cy="bd-onboarding-settings-partial-error"]').exists()).toBe(true)
+    expect(w.find('[data-cy="bd-onboarding-settings-plugin-homeassistant"]').exists()).toBe(true)
+    expect(w.find('[data-cy="bd-onboarding-settings-retry-failed"]').exists()).toBe(true)
+
+    falloFails = false
+    await w.find('[data-cy="bd-onboarding-settings-retry-failed"]').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-cy="bd-onboarding-settings-retry-failed"]').exists()).toBe(false)
     w.unmount()
   })
 

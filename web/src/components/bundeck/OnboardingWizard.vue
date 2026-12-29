@@ -41,7 +41,7 @@
     </nav>
 
     <div class="bd-obw-main">
-      <div class="bd-obw-body">
+      <div ref="stepBodyRef" class="bd-obw-body bd-obw-anim">
         <h1 class="bd-obw-title">{{ t(currentStep.titleKey) }}</h1>
         <p class="bd-obw-desc">{{ t(currentStep.descKey) }}</p>
         <OnboardingLanguageStep
@@ -136,6 +136,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { bdAnimations } from '../../composables/useBunDeckUi'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
 import { loadWizardState, saveWizardState, type OnboardingCompletePayload, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
@@ -310,10 +311,22 @@ const reachedIndex = ref(restoredReachedIdx)
 const currentStep = computed(() => steps[currentIndex.value])
 const isLast = computed(() => currentIndex.value === steps.length - 1)
 
+const stepBodyRef = ref<HTMLElement | null>(null)
+
 watch(
   () => currentStep.value.id,
   (id) => {
     if (id === 'settings') settingsVisited.value = true
+    // Entrada animada del paso (3.3): reinicia la animación sin remontar los
+    // cuerpos siempre-montados (apps/packs/pages/settings/connect). Con el
+    // ajuste de animaciones apagado no se aplica; prefers-reduced-motion
+    // anula la animación en el CSS scoped de abajo.
+    const el = stepBodyRef.value
+    if (el && bdAnimations.value) {
+      el.classList.remove('bd-obw-anim')
+      void el.offsetWidth
+      el.classList.add('bd-obw-anim')
+    }
   },
   { immediate: true },
 )
@@ -516,6 +529,20 @@ defineExpose({ steps })
   margin: 0 auto;
   padding: 40px 28px 24px;
   box-sizing: border-box;
+  min-width: 0;
+}
+@keyframes bd-obw-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.bd-obw-anim {
+  animation: bd-obw-in 260ms ease-out;
 }
 .bd-obw-title {
   font-size: clamp(26px, 4vw, 40px);
@@ -566,6 +593,18 @@ defineExpose({ steps })
   .bd-obw {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+  }
+  .bd-obw-foot {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .bd-obw-foot-row {
+    gap: 8px;
+  }
+  .bd-obw-counter {
+    order: 5;
+    width: 100%;
+    text-align: right;
   }
   .bd-obw-rail {
     border-right: none;

@@ -29,6 +29,9 @@
     <template v-else>
       <p v-if="query.trim() && !filtered.length" class="bd-obw-apps-status" data-cy="bd-onboarding-apps-noresult">
         {{ t('bd.onboardingAppsNoResults') }}
+        <button type="button" class="bd-btn" data-cy="bd-onboarding-apps-clearsearch" @click="query = ''">
+          {{ t('bd.onboardingAppsClearSearch') }}
+        </button>
       </p>
       <template v-else-if="query.trim()">
         <ul class="bd-obw-apps-list">
@@ -184,6 +187,7 @@ defineExpose({ getChangedToggles, resetToggles, load, getFinalEnabledIds, getSes
 <style scoped>
 .bd-obw-apps {
   max-width: 640px;
+  min-width: 0;
 }
 .bd-obw-apps-tools {
   margin-bottom: 12px;

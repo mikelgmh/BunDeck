@@ -122,6 +122,15 @@ describe('OnboardingWizard (Fase 2B: settings entre pages y connect)', () => {
     w.unmount()
   })
 
+  it('entrada de paso animada: el cuerpo lleva bd-obw-anim y la re-aplica al cambiar de paso', async () => {
+    const w = mount(OnboardingWizard)
+    const body = w.find('[data-cy="bd-onboarding-wizard"] .bd-obw-body')
+    expect(body.classes()).toContain('bd-obw-anim')
+    await clickContinue(w)
+    expect(body.classes()).toContain('bd-obw-anim')
+    w.unmount()
+  })
+
   it('busy deshabilita footer y marca aria-busy; error se muestra con role=alert', () => {
     const w = mount(OnboardingWizard, { props: { busy: true, error: 'bd.onboardingSaveError' } })
     const root = w.find('[data-cy="bd-onboarding-wizard"]')

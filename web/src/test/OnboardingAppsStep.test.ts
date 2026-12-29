@@ -91,6 +91,8 @@ describe('OnboardingAppsStep (1.3)', () => {
     expect(toggle(w, 'obs').exists()).toBe(false)
     await w.find('[data-cy="bd-onboarding-apps-search"]').setValue('zzz')
     expect(w.find('[data-cy="bd-onboarding-apps-noresult"]').exists()).toBe(true)
+    await w.find('[data-cy="bd-onboarding-apps-clearsearch"]').trigger('click')
+    expect(toggle(w, 'obs').exists()).toBe(true)
     w.unmount()
   })
 

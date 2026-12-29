@@ -896,6 +896,7 @@
         "onboardingAppsLoading": "Detectando apps…",
         "onboardingAppsEmpty": "No se encontraron plugins.",
         "onboardingAppsNoResults": "Sin resultados para esa búsqueda.",
+        "onboardingAppsClearSearch": "Limpiar búsqueda",
         "onboardingAppsError": "No se pudo detectar las apps en este equipo.",
         "onboardingStepPacks": "Packs",
         "onboardingStepPacksDesc": "Elige packs opcionales para añadir perfiles nuevos.",

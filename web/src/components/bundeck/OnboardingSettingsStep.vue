@@ -31,6 +31,12 @@
     <p v-else-if="!pending.length" class="bd-obsettings-status" data-cy="bd-onboarding-settings-alldone">
       {{ t('bd.onboardingSettingsAllDone') }}
     </p>
+    <div v-if="status === 'ready' && failedIds.size" class="bd-obsettings-status" data-cy="bd-onboarding-settings-partial-error">
+      <p class="bd-obsettings-error-text" role="alert">{{ t('bd.onboardingSettingsError') }}</p>
+      <button type="button" class="bd-btn" data-cy="bd-onboarding-settings-retry-failed" @click="loadAll">
+        {{ t('bd.catalogRetry') }}
+      </button>
+    </div>
 
     <section
       v-for="plugin in pending"
@@ -344,6 +350,9 @@ defineExpose({ flushCompletedSettings, loadAll, getPendingCount: () => pendingCo
   line-height: 1.5;
   margin: 0 0 10px;
 }
+.bd-obsettings {
+  min-width: 0;
+}
 .bd-obsettings-plugin {
   border: 1px solid var(--bd-ln, #2f333a);
   border-radius: 14px;
@@ -351,6 +360,17 @@ defineExpose({ flushCompletedSettings, loadAll, getPendingCount: () => pendingCo
   padding: 14px 16px;
   margin-bottom: 12px;
   max-width: 560px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 720px) {
+  .bd-obsettings-plugin {
+    max-width: none;
+  }
+  .bd-obsettings-plugin .bd-inp {
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 .bd-obsettings-plugin-name {
   font-size: 16px;
