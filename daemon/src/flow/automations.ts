@@ -360,9 +360,8 @@ export class AutomationManager {
     const running = this.runningByAuto.get(a.id);
     if (running) {
       if (a.repeat && source === 'trigger') {
-        // Gancho A4: re-disparar para un loop again/until en curso = parar.
-        running.stopRequested = true;
-        if (running.runId) { try { this.runner.cancel?.(running.runId); } catch { /* noop */ } }
+        // Re-disparar un loop again/until en curso = parar (semántica DashHub).
+        this.requestStop(a.id);
         return;
       }
       this.recordGate(a, 'busy');
@@ -396,7 +395,7 @@ export class AutomationManager {
     };
     this.runningByAuto.set(a.id, entry);
     this.lastRunAt.set(a.id, this.now());
-    entry.promise = this.executeOnce(a, { ...ctx, source });
+    entry.promise = this.executeWithRepeat(a, { ...ctx, source }, entry);
     try {
       await entry.promise;
     } catch { /* executeOnce ya loguea; el manager nunca propaga */ }
@@ -405,18 +404,83 @@ export class AutomationManager {
     }
   }
 
-  private async executeOnce(a: Automation, ctx: FlowContext): Promise<any> {
+  /**
+   * Detiene la ejecución viva de una automatización: marca stop (corta
+   * entre rondas) y cancela el run en curso si hay runId asignado.
+   * Devuelve false si no había nada corriendo.
+   */
+  requestStop(automationId: string): boolean {
+    const entry = this.runningByAuto.get(automationId);
+    if (!entry) return false;
+    entry.stopRequested = true;
+    if (entry.runId) {
+      try { this.runner.cancel?.(entry.runId); } catch { /* noop */ }
+    }
+    return true;
+  }
+
+  /** IDs de automatizaciones en ejecución (actividad A5/A6). */
+  runningIds(): string[] {
+    return [...this.runningByAuto.keys()];
+  }
+
+  private sleepMs(ms: number): Promise<void> {
+    if (this.deps.sleep) return this.deps.sleep(ms);
+    return new Promise((r) => { const t = setTimeout(r, ms); if (typeof (t as any).unref === 'function') (t as any).unref(); });
+  }
+
+  /**
+   * Ejecuta la automatización (1 ronda sin repeat; bucle con repeat).
+   * again: hasta stop/error. until: hasta times/seconds/cond entre rondas.
+   * Pausa clamp [0.05, 3600]s (respiro mínimo anti-CPU de DashHub).
+   * Cada ronda lleva runId propio (cancelable) y `times` = nº de ronda.
+   */
+  private async executeWithRepeat(a: Automation, ctx: FlowContext, entry: { stopRequested: boolean; runId?: string }): Promise<any> {
+    this.runner.emit('automation.triggered', { automationId: a.id, name: a.name, trigger: a.trigger, timestamp: this.now() });
+    const nodes = a.scriptId ? [{ kind: 'script', scriptId: a.scriptId, inputs: a.inputs } as FlowNode] : (a.nodes ?? []);
+    const repeat = a.repeat ?? null;
+    const pauseMs = Math.min(Math.max(Number(repeat?.pauseSec ?? 1) || 1, 0.05), 3600) * 1000;
+    const begun = this.now();
+    let rounds = 0;
+    let last: any = { success: true, cancelled: false, results: [], duration: 0 };
     try {
-      this.runner.emit('automation.triggered', { automationId: a.id, name: a.name, trigger: a.trigger, timestamp: this.now() });
-      const nodes = a.scriptId ? [{ kind: 'script', scriptId: a.scriptId, inputs: a.inputs } as FlowNode] : (a.nodes ?? []);
-      const r = await this.runner.execute(nodes, ctx, { runLabel: `automation:${a.id}` });
-      if (!r.success) {
-        this.runner.log('error', `Automatización fallida: ${a.name}`, { automationId: a.id, error: (r as any).error });
+      for (;;) {
+        if (entry.stopRequested) break;
+        const runId = globalThis.crypto?.randomUUID?.() ?? `run-${this.now()}-${rounds}`;
+        entry.runId = runId;
+        const r: any = await this.runner.execute(nodes, ctx, {
+          runLabel: `automation:${a.id}`, runId,
+          automationId: a.id, source: (ctx as any)?.source,
+          ...(repeat ? { times: rounds + 1 } : {}),
+        });
+        rounds += 1;
+        last = r ?? { success: true };
+        entry.runId = undefined;
+        if (!last.success || entry.stopRequested) break;
+        if (!repeat) break;
+        if (repeat.mode === 'until') {
+          if (repeat.times !== undefined && rounds >= repeat.times) break;
+          if (repeat.seconds !== undefined && this.now() - begun >= repeat.seconds * 1000) break;
+          if (repeat.cond) {
+            let done = false;
+            try { done = this.evalExpression(repeat.cond); }
+            catch (e) {
+              this.runner.log('error', `repeat.cond inválida en ${a.name}: ${e instanceof Error ? e.message : e}`, { automationId: a.id });
+              break;
+            }
+            if (done) break;
+          }
+        }
+        await this.sleepMs(pauseMs);
+        if (entry.stopRequested) break;
       }
-      return r;
     } catch (error) {
       this.runner.log('error', `Automatización error: ${a.name} - ${error instanceof Error ? error.message : error}`, { automationId: a.id });
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return { success: false, cancelled: false, error: error instanceof Error ? error.message : String(error), times: rounds };
     }
+    if (!last?.success) {
+      this.runner.log('error', `Automatización fallida: ${a.name}`, { automationId: a.id, error: last?.error });
+    }
+    return { ...last, times: rounds };
   }
 }

@@ -224,6 +224,7 @@ export class ActionRunner {
       getVar: (name) => this.getFlowVar(name) ?? undefined,
       listVars: () => this.listFlowVars(),
       recordGate: (info) => this.recordAutomationGate(info),
+      cancel: (runId) => this.cancelFlow(runId),
     });
     this.loadNativePlugins();
     this.setupBuiltInActions();
@@ -764,9 +765,9 @@ export class ActionRunner {
     label: string,
     nodes: FlowNode[],
     ctx: FlowContext,
-    opts: { timeout?: number; canExecute?: (type: string) => boolean } = {},
+    opts: { timeout?: number; canExecute?: (type: string) => boolean; runId?: string; automationId?: string; source?: string; times?: number } = {},
   ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number }> {
-    const runId = uuidv4();
+    const runId = opts.runId ?? uuidv4();
     const started = Date.now();
     try {
       this.flowStore.createRun({ id: runId, kind, label, status: 'running', started_at: started });
