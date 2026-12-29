@@ -107,10 +107,10 @@ describe('uptime: pure helpers', () => {
     it('variable names are valid VariableStore names (no dots, <= 40 chars)', () => {
         const names = uptimeVarNames('kuma-home');
         expect(names).toEqual({
-            up: 'uptime_kuma-home_up',
-            status: 'uptime_kuma-home_status',
-            ms: 'uptime_kuma-home_ms',
-            transition: 'uptime_kuma-home_transition',
+            up: 'uptime_kuma_home_up',
+            status: 'uptime_kuma_home_status',
+            ms: 'uptime_kuma_home_ms',
+            transition: 'uptime_kuma_home_transition',
         });
         for (const n of Object.values(names)) {
             expect(n.length).toBeLessThanOrEqual(40);

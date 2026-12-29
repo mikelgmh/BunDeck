@@ -81,13 +81,14 @@ export function normalizeSlug(raw: unknown): string | null {
     return SLUG_RE.test(s) ? s : null
 }
 
-/** Variable names published for a monitor. Pure. */
+/** Variable names published for a monitor (VariableStore rejects '-'; sanitized to '_'). Pure. */
 export function uptimeVarNames(slug: string): { up: string; status: string; ms: string; transition: string } {
+    const clean = String(slug).replace(/[^A-Za-z0-9_]/g, '_')
     return {
-        up: `uptime_${slug}_up`,
-        status: `uptime_${slug}_status`,
-        ms: `uptime_${slug}_ms`,
-        transition: `uptime_${slug}_transition`,
+        up: `uptime_${clean}_up`,
+        status: `uptime_${clean}_status`,
+        ms: `uptime_${clean}_ms`,
+        transition: `uptime_${clean}_transition`,
     }
 }
 
