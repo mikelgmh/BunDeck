@@ -49,11 +49,47 @@ export interface OnboardingDetectPlugin {
   signalAvailable: boolean
 }
 
+/** Botón tal como viaja en el catálogo de packs (GET /onboarding/packs). */
+export interface OnboardingPackButton {
+  position?: number
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+  kind?: string
+  data: Record<string, any>
+}
+
+/** Página de un pack (spec inmutable; specId estable para idempotencia). */
+export interface OnboardingPackPage {
+  specId: string
+  sourcePageId?: string
+  name: string
+  description: string
+  cols: number
+  rows: number
+  layoutMode: 'classic' | 'gridstack'
+  buttons: OnboardingPackButton[]
+}
+
+/** Pack opcional del catálogo (2.1): sin preselección, aditivo al aplicar. */
+export interface OnboardingPack {
+  id: string
+  name: string
+  description: string
+  icon: string
+  pages: OnboardingPackPage[]
+}
+
 /** Payload de salida `complete` del wizard (1.5): el padre aplica estilo y
  *  toggles en orden y persiste onboarded solo tras el resto sin error. */
 export interface OnboardingCompletePayload {
   style: OnboardingStyleChoice
   pluginToggles: PluginToggleChange[]
+  /** Packs elegidos (2A): ninguno preseleccionado; skip del paso = []. */
+  packIds: string[]
+  /** Páginas sueltas elegidas (2A): van al perfil default en finish. */
+  pageSpecIds: string[]
 }
 
 export const ONBOARDED_SETTING_KEY = 'onboarded'

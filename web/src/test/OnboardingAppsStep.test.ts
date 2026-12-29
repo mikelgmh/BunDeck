@@ -119,9 +119,13 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await toggle(w, 'spotify').trigger('click')
     // Saltar este paso: no se aplica el toggle.
-    await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
+    await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click') // → packs
+    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages
+    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
-    expect(w.emitted('complete')![0]).toEqual([{ style: 'complete', pluginToggles: [] }])
+    expect(w.emitted('complete')![0]).toEqual([
+      { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [] },
+    ])
     w.unmount()
 
     const w2 = mount(OnboardingWizard, { props: { apiBase: 'http://daemon/api/v1' } })
@@ -130,10 +134,17 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await toggle(w2, 'spotify').trigger('click')
+    await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → packs
+    await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
     expect(w2.emitted('complete')![0]).toEqual([
-      { style: 'complete', pluginToggles: [{ id: 'spotify', enabled: false }] },
+      {
+        style: 'complete',
+        pluginToggles: [{ id: 'spotify', enabled: false }],
+        packIds: [],
+        pageSpecIds: [],
+      },
     ])
     w2.unmount()
   })

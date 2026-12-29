@@ -132,8 +132,8 @@ describe('BunDeckApp: guard de onboarding', () => {
     await flushPromises()
     expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
 
-    // idioma → estilo → apps → connect → finish
-    for (let i = 0; i < 4; i++) {
+    // idioma → estilo → apps → packs → pages → connect → finish
+    for (let i = 0; i < 6; i++) {
       await wrapper.find('[data-cy="bd-onboarding-continue"]').trigger('click')
       await flushPromises()
     }

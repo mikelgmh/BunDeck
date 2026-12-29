@@ -52,6 +52,21 @@
           ref="appsStepRef"
           :api-base="apiBase"
         />
+        <OnboardingPacksStep
+          v-show="currentStep.id === 'packs'"
+          v-model="selectedPackIds"
+          :packs="packs"
+          :status="packsStatus"
+          :on-retry="loadPacks"
+        />
+        <OnboardingPagesStep
+          v-show="currentStep.id === 'pages'"
+          v-model="selectedPageSpecIds"
+          :packs="packs"
+          :status="packsStatus"
+          :selected-pack-ids="selectedPackIds"
+          :on-retry="loadPacks"
+        />
         <OnboardingConnectStep
           v-show="currentStep.id === 'connect'"
           :api-base="apiBase"
@@ -102,14 +117,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
-import type { OnboardingCompletePayload, OnboardingStyleChoice } from '../../composables/useOnboarding'
+import type { OnboardingCompletePayload, OnboardingPack, OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
 import OnboardingAppsStep from './OnboardingAppsStep.vue'
 import OnboardingConnectStep from './OnboardingConnectStep.vue'
+import OnboardingPacksStep from './OnboardingPacksStep.vue'
+import OnboardingPagesStep from './OnboardingPagesStep.vue'
 
 /**
  * OnboardingWizard — shell + pasos de la Fase 1 del wizard de primer
@@ -153,12 +170,15 @@ const emit = defineEmits<{
 
 const { t } = useI18nStore()
 
-/** Pasos visibles de la Fase 1, en orden. Fase 2 insertará
- *  profiles/pages/settings entre apps y connect sin tocar la navegación. */
+/** Pasos visibles: Fase 1 (language/style/apps) + Fase 2A (packs/pages)
+ *  + connect. El paso settings de Fase 2B se insertará entre pages y
+ *  connect sin tocar la navegación. */
 const steps: OnboardingStepDef[] = [
   { id: 'language', titleKey: 'bd.onboardingStepLanguage', descKey: 'bd.onboardingStepLanguageDesc' },
   { id: 'style', titleKey: 'bd.onboardingStepStyle', descKey: 'bd.onboardingStepStyleDesc' },
   { id: 'apps', titleKey: 'bd.onboardingStepApps', descKey: 'bd.onboardingStepAppsDesc' },
+  { id: 'packs', titleKey: 'bd.onboardingStepPacks', descKey: 'bd.onboardingStepPacksDesc' },
+  { id: 'pages', titleKey: 'bd.onboardingStepPages', descKey: 'bd.onboardingStepPagesDesc' },
   { id: 'connect', titleKey: 'bd.onboardingStepConnect', descKey: 'bd.onboardingStepConnectDesc' },
 ]
 
@@ -167,6 +187,57 @@ const steps: OnboardingStepDef[] = [
 const styleChoice = ref<OnboardingStyleChoice>('complete')
 
 const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
+
+/** Selección de packs/páginas en sesión (2A): nada preseleccionado y nada
+ *  escrito en BD hasta finish; saltar cada paso la descarta. */
+const selectedPackIds = ref<string[]>([])
+const selectedPageSpecIds = ref<string[]>([])
+
+/** Catálogo de packs cargado una vez al abrir el wizard (packs y pages lo
+ *  comparten; la preview lo consume en memoria). */
+const packs = ref<OnboardingPack[]>([])
+const packsStatus = ref<'loading' | 'error' | 'ready'>('loading')
+
+async function loadPacks() {
+  if (!props.apiBase) {
+    packsStatus.value = 'error'
+    return
+  }
+  packsStatus.value = 'loading'
+  try {
+    const res = await fetch(`${props.apiBase}/onboarding/packs`, {
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const body = await res.json()
+    if (!Array.isArray(body?.packs)) throw new Error('Respuesta de packs inválida')
+    packs.value = body.packs as OnboardingPack[]
+    packsStatus.value = 'ready'
+  } catch {
+    packsStatus.value = 'error'
+  }
+}
+
+onMounted(() => {
+  void loadPacks()
+})
+
+watch(
+  () => props.apiBase,
+  (base) => {
+    if (base && packsStatus.value === 'error' && !packs.value.length) void loadPacks()
+  },
+)
+
+// Si un pack pasa a estar seleccionado, sus páginas salen de la selección
+// de sueltas (el servidor también lo guarda, pero la sesión queda limpia).
+watch(selectedPackIds, (packIds) => {
+  if (!selectedPageSpecIds.value.length) return
+  const excluded = new Set(
+    packs.value.filter((p) => packIds.includes(p.id)).flatMap((p) => p.pages.map((pg) => pg.specId)),
+  )
+  selectedPageSpecIds.value = selectedPageSpecIds.value.filter((s) => !excluded.has(s))
+})
 
 const currentIndex = ref(0)
 /** Mayor índice alcanzado: futuros (>reached) deshabilitados, anteriores
@@ -193,6 +264,8 @@ function completePayload(): OnboardingCompletePayload {
   return {
     style: styleChoice.value,
     pluginToggles: appsStepRef.value?.getChangedToggles() ?? [],
+    packIds: [...selectedPackIds.value],
+    pageSpecIds: [...selectedPageSpecIds.value],
   }
 }
 
@@ -211,6 +284,8 @@ function skipStep() {
   // apps se restauran los toggles iniciales sin tocar el servidor.
   if (currentStep.value.id === 'style') styleChoice.value = 'complete'
   if (currentStep.value.id === 'apps') appsStepRef.value?.resetToggles()
+  if (currentStep.value.id === 'packs') selectedPackIds.value = []
+  if (currentStep.value.id === 'pages') selectedPageSpecIds.value = []
   if (isLast.value) emit('complete', completePayload())
   else advance()
 }

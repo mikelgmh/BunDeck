@@ -1060,8 +1060,9 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
   }
 }
 
-/** Finish (1.5): aplica en orden estilo → toggles de apps (1.3) y solo
- *  entonces persiste onboarded. Complete no manda nada al daemon. */
+/** Finish (1.5 + 2A): aplica en orden estilo → toggles de apps → packs/
+ *  páginas (endpoint idempotente) y solo entonces persiste onboarded.
+ *  Complete no manda nada al daemon. */
 const onOnboardingComplete = (payload: OnboardingCompletePayload) =>
   closeOnboardingWizard(async () => {
     if (payload.style === 'minimal') {
@@ -1072,6 +1073,15 @@ const onOnboardingComplete = (payload: OnboardingCompletePayload) =>
     }
     for (const toggle of payload.pluginToggles) {
       await setPluginEnabled(toggle.id, toggle.enabled)
+    }
+    if (payload.packIds?.length || payload.pageSpecIds?.length) {
+      await apiRequest('/onboarding/packs/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          packIds: payload.packIds ?? [],
+          pageSpecIds: payload.pageSpecIds ?? [],
+        }),
+      })
     }
   })
 
