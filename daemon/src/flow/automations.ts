@@ -355,17 +355,23 @@ export class AutomationManager {
    * - only: expresión falsa o inválida ⇒ no ejecuta (manual también respeta).
    * - cooldown: solo disparos por trigger (manual lo salta: lo pide ahora).
    */
-  private async fire(a: Automation, ctx: FlowContext): Promise<void> {
+  private fire(a: Automation, ctx: FlowContext): void {
+    this.launch(a, ctx);
+  }
+
+  private launch(a: Automation, ctx: FlowContext):
+    | { kind: 'started'; entry: { stopRequested: boolean; runId?: string; promise: Promise<any> }; promise: Promise<any> }
+    | { kind: 'skipped'; reason: string; detail?: string } {
     const source = (ctx as any)?.source === 'manual' ? 'manual' : 'trigger';
     const running = this.runningByAuto.get(a.id);
     if (running) {
       if (a.repeat && source === 'trigger') {
         // Re-disparar un loop again/until en curso = parar (semántica DashHub).
         this.requestStop(a.id);
-        return;
+        return { kind: 'skipped', reason: 'busy' };
       }
       this.recordGate(a, 'busy');
-      return;
+      return { kind: 'skipped', reason: 'busy' };
     }
     if (a.only?.cond) {
       let ok = false;
@@ -375,18 +381,18 @@ export class AutomationManager {
         const msg = e instanceof Error ? e.message : String(e);
         this.runner.log('error', `Puerta only inválida en ${a.name}: ${msg}`, { automationId: a.id });
         this.recordGate(a, `only:error:${msg}`);
-        return;
+        return { kind: 'skipped', reason: 'only', detail: `only:error:${msg}` };
       }
       if (!ok) {
         this.recordGate(a, 'only:false');
-        return;
+        return { kind: 'skipped', reason: 'only' };
       }
     }
     if (source !== 'manual' && a.cooldown) {
       const last = this.lastRunAt.get(a.id);
       if (last !== undefined && this.now() - last < a.cooldown * 1000) {
         this.recordGate(a, 'cooldown');
-        return;
+        return { kind: 'skipped', reason: 'cooldown' };
       }
     }
     const entry: { stopRequested: boolean; runId?: string; promise: Promise<any> } = {
@@ -395,12 +401,53 @@ export class AutomationManager {
     };
     this.runningByAuto.set(a.id, entry);
     this.lastRunAt.set(a.id, this.now());
-    entry.promise = this.executeWithRepeat(a, { ...ctx, source }, entry);
-    try {
-      await entry.promise;
-    } catch { /* executeOnce ya loguea; el manager nunca propaga */ }
-    finally {
+    const promise = this.executeWithRepeat(a, { ...ctx, source }, entry);
+    entry.promise = promise;
+    const cleanup = () => {
       if (this.runningByAuto.get(a.id) === entry) this.runningByAuto.delete(a.id);
+    };
+    promise.then(cleanup, cleanup);
+    return { kind: 'started', entry, promise };
+  }
+
+  /**
+   * Run-manual (A6): respeta `only`, salta `cooldown` (decisión PM).
+   * - busy (ya corre, también en loops) ⇒ {skipped:'busy'}
+   * - only ⇒ {skipped:'conditions', errors:['only:false'|error]}
+   * - loop again/until ⇒ {started:true, runId} sin esperar
+   * - resto: espera hasta 5s por la ronda y devuelve su resultado;
+   *   si no termina, {started:true, runId}.
+   * No mira `enabled`: el endpoint es una orden explícita del usuario.
+   */
+  async runNow(a: Automation): Promise<any> {
+    const out = this.launch(a, { trigger: 'manual', source: 'manual', timestamp: this.now() });
+    if (out.kind === 'skipped') {
+      if (out.reason === 'busy') return { skipped: 'busy', errors: [] as string[] };
+      if (out.reason === 'cooldown') return { started: true }; // inalcanzable: manual salta cooldown
+      return { skipped: 'conditions', errors: [out.detail ?? 'only:false'] };
+    }
+    const isLoop = !!a.repeat && (a.repeat.mode === 'again' || a.repeat.mode === 'until');
+    if (isLoop) return { started: true, runId: out.entry.runId };
+    const TIMEOUT = Symbol('timeout');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<typeof TIMEOUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMEOUT), 5000);
+      if (typeof (timer as any).unref === 'function') (timer as any).unref();
+    });
+    try {
+      const res: any = await Promise.race([out.promise, timeoutPromise]);
+      if (res === TIMEOUT) return { started: true, runId: out.entry.runId };
+      return {
+        success: res?.success !== false,
+        cancelled: !!res?.cancelled,
+        runId: res?.runId ?? out.entry.runId,
+        duration: res?.duration ?? 0,
+        results: res?.results ?? [],
+        errors: res?.error ? [res.error] : [],
+        times: res?.times ?? 1,
+      };
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 

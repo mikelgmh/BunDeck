@@ -1205,6 +1205,21 @@ export class ActionRunner {
     return { runs, running };
   }
 
+  /** Run-manual de una automatización por id (A6). null si no existe. */
+  public async runAutomationNow(id: string): Promise<any | null> {
+    const a = this.flowStore.getAutomation(id) as Automation | null;
+    if (!a) return null;
+    return this.automationManager.runNow(a);
+  }
+
+  /** Stop de la ejecución viva de una automatización (A6). null si no existe. */
+  public stopAutomation(id: string): { stopped: boolean; running: boolean } | null {
+    const a = this.flowStore.getAutomation(id) as Automation | null;
+    if (!a) return null;
+    const stopped = this.automationManager.requestStop(id);
+    return { stopped, running: this.automationManager.runningIds().includes(id) };
+  }
+
   /** Dispara automatizaciones `event` manualmente (API/UI). */
   public emitAutomationEvent(event: string, payload: any = {}): void {
     try {

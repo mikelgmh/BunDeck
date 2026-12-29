@@ -194,6 +194,22 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
   }
   if (path.startsWith('/api/v1/flow-automations/')) {
     const id = decodeURIComponent(path.slice('/api/v1/flow-automations/'.length));
+    // A6: run/stop por automatización (antes del CRUD por id).
+    const sub = id.match(/^([^/]+)\/(run|stop)$/);
+    if (sub && method === 'POST') {
+      const aid = decodeURIComponent(sub[1]);
+      if (sub[2] === 'run') {
+        if (typeof runner.runAutomationNow !== 'function') return jsonResponse({ error: 'Automatización no encontrada' }, 404);
+        const result = await runner.runAutomationNow(aid);
+        if (result === null || result === undefined) return jsonResponse({ error: 'Automatización no encontrada' }, 404);
+        broadcastNavSideEffects(services, result, { source: 'automation.manual' });
+        return jsonResponse(result);
+      }
+      if (typeof runner.stopAutomation !== 'function') return jsonResponse({ error: 'Automatización no encontrada' }, 404);
+      const stopped = runner.stopAutomation(aid);
+      if (stopped === null || stopped === undefined) return jsonResponse({ error: 'Automatización no encontrada' }, 404);
+      return jsonResponse({ automationId: aid, ...stopped });
+    }
     if (method === 'GET') {
       const a = runner.flowStore?.getAutomation?.(id);
       if (!a) return jsonResponse({ error: 'Automatización no encontrada' }, 404);

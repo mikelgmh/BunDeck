@@ -90,13 +90,16 @@ describe('A3: cooldown', () => {
     const h = makeHarness(); hs.push(h);
     const a = auto({ cooldown: 600, only: { cond: 'x == 1' } });
     const fire: any = (mgr: any, au: any, ctx: any) => (mgr as any).fire(au, ctx);
-    await fire(h.mgr, a, { trigger: 'event:go', source: 'trigger' });
+    fire(h.mgr, a, { trigger: 'event:go', source: 'trigger' });
+    await flush();
     // Manual inmediato (dentro de cooldown): ejecuta igualmente.
-    await fire(h.mgr, a, { trigger: 'manual', source: 'manual' });
+    fire(h.mgr, a, { trigger: 'manual', source: 'manual' });
+    await flush();
     expect(h.executed.length).toBe(2);
     // Manual con only falsa: gate, no ejecuta.
     h.vars.set('x', 9);
-    await fire(h.mgr, a, { trigger: 'manual', source: 'manual' });
+    fire(h.mgr, a, { trigger: 'manual', source: 'manual' });
+    await flush();
     expect(h.executed.length).toBe(2);
     expect(h.gates.map((g) => g.reason)).toEqual(['only:false']);
   });
