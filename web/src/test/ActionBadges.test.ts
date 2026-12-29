@@ -29,9 +29,17 @@ const plugins = [
   ]
 ]
 
+/** Drawer a dos columnas: elegir plugin en la nav (columna 1). */
+async function selectPlugin(wrapper: any, pid: string) {
+  const nav = wrapper.find(`[data-cy="bd-plugin-nav-item"][data-pid="${pid}"]`)
+  expect(nav.exists()).toBe(true)
+  await nav.trigger('click')
+}
+
 describe('Badges de presentación (Control / Dato / Solo libre)', () => {
-  it('la biblioteca marca el control con Solo libre y el dato dinámico', () => {
+  it('la biblioteca marca el control con Solo libre y el dato dinámico', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins } })
+    await selectPlugin(wrapper, 'audio-mixer')
     const controls = wrapper.findAll('[data-cy="bd-action-badge-control"]')
     expect(controls).toHaveLength(1)
     // Iconos compactos agrupados con tooltip nativo (los globos CSS se
@@ -44,13 +52,14 @@ describe('Badges de presentación (Control / Dato / Solo libre)', () => {
     const frees = wrapper.findAll('[data-cy="bd-action-badge-free"]')
     expect(frees).toHaveLength(1)
     expect(frees[0].attributes('title')).toBe('bd.actFreeOnlyHint')
-    const datas = wrapper.findAll('[data-cy="bd-action-badge-data"]')
-    expect(datas).toHaveLength(1)
-    expect(datas[0].attributes('title')).toBe('bd.actDataHint')
     // La acción de ejecución no lleva badge.
     const items = wrapper.findAll('[data-cy="bd-action-item"]')
     const appVol = items.find((i) => i.text().includes('Volumen de app'))!
     expect(appVol.find('[data-cy="bd-action-badge-control"]').exists()).toBe(false)
+    await selectPlugin(wrapper, 'pc-vitals')
+    const datas = wrapper.findAll('[data-cy="bd-action-badge-data"]')
+    expect(datas).toHaveLength(1)
+    expect(datas[0].attributes('title')).toBe('bd.actDataHint')
     wrapper.unmount()
   })
 
@@ -85,8 +94,11 @@ describe('Acciones ocultas (legacy)', () => {
     ]
   ]
 
-  it('la biblioteca no lista run-sequence ni macro (siguen funcionando)', () => {
+  it('la biblioteca no lista run-sequence ni macro (siguen funcionando)', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins: hiddenPlugins } })
+    // multiaction solo tiene la acción oculta: ni siquiera sale en la nav.
+    expect(wrapper.find('[data-cy="bd-plugin-nav-item"][data-pid="multiaction"]').exists()).toBe(false)
+    await selectPlugin(wrapper, 'utility')
     const texts = wrapper.findAll('[data-cy="bd-action-item"]').map((i) => i.text())
     expect(texts.some((t) => t.includes('Ejecutar secuencia'))).toBe(false)
     expect(texts.some((t) => t.includes('Macro rápida'))).toBe(false)

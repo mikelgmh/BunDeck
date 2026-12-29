@@ -148,10 +148,11 @@ describe('ActionsPanel registros', () => {
 
   it('la fila lleva data-action-type y el contextmenu emite action-logs', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins } })
+    // Drawer a dos columnas: se elige el plugin en la nav (columna 1).
+    await wrapper.find('[data-cy="bd-plugin-nav-item"][data-pid="page"]').trigger('click')
     const rows = wrapper.findAll('[data-cy="bd-action-item"]')
-    // 3 locales + 1 de plugin.
-    expect(rows).toHaveLength(4)
-    const pageRow = rows[3]
+    expect(rows).toHaveLength(1)
+    const pageRow = rows[0]
     expect(pageRow.attributes('data-action-type')).toBe('page.page')
 
     await pageRow.trigger('contextmenu', { clientX: 10, clientY: 20 } as any)

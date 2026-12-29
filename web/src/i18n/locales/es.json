@@ -354,6 +354,7 @@
         "kioskKeepAwakeFallback": "Pantalla siempre encendida por vídeo (modo compatibilidad)",
         "kioskKeepAwakeOff": "La pantalla podría apagarse: toca la pantalla o pon Bloqueo automático en Nunca",
         "actionsTitle": "Acciones",
+        "pluginsNav": "Plugins",
         "searchActions": "Buscar acción…",
         "showAllActions": "Mostrar todo ({n} más)",
         "actionsHint": "Arrastra una acción a una tecla o púlsala para añadirla a la seleccionada. También con Ctrl + K.",

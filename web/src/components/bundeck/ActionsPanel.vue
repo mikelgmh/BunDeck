@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div @pointerleave="onPanelPointerLeave">
     <div class="bd-lib-head" data-cy="bd-actions-head">
       <h1 class="bd-ttl">{{ t('bd.actionsTitle') }}</h1>
       <div class="bd-srch">
@@ -18,96 +18,146 @@
       </div>
       <p class="bd-hint">{{ t('bd.actionsHint') }}</p>
     </div>
-    <div>
-      <template v-for="group in groups" :key="group.name">
-        <div v-if="group.items.length" class="bd-grp" :data-cy="group.pid === '__intent' ? 'bd-intent-group' : undefined">
+
+    <div class="bd-lib2-cols">
+      <!-- Columna 1: navegación por plugin (drawer a dos columnas). Los
+           avisos de no-configurado/deshabilitado van como badge en el item. -->
+      <nav class="bd-lib2-nav" :aria-label="t('bd.pluginsNav')">
+        <button
+          v-for="nav in navGroups"
+          :key="nav.pid"
+          type="button"
+          class="bd-lib2-navitem"
+          :class="{ 'is-active': nav.pid === selectedPid }"
+          :aria-pressed="nav.pid === selectedPid ? 'true' : undefined"
+          data-cy="bd-plugin-nav-item"
+          :data-pid="nav.pid"
+          @click="selectPlugin(nav.pid)"
+        >
+          <span class="bd-lib2-navname">{{ nav.name }}</span>
+          <span
+            v-if="isUnconfigured(nav.pid)"
+            class="bd-lib2-navbadge bd-lib2-navwarn"
+            data-cy="bd-nav-unconfigured"
+            :title="t('bd.pluginNotConfigured')"
+          ><TriangleAlert :size="13" stroke-width="1.75" aria-hidden="true" /></span>
+          <span
+            v-else-if="isDisabled(nav.pid)"
+            class="bd-lib2-navbadge"
+            data-cy="bd-nav-disabled"
+          >{{ t('bd.pluginDisabled') }}</span>
+        </button>
+      </nav>
+
+      <!-- Columna 2: acciones del plugin elegido; con búsqueda, resultados
+           aplanados de todos los plugins con su origen visible. -->
+      <div class="bd-lib2-items" data-cy="bd-actions-items">
+        <div v-if="!searching && selectedGroup" class="bd-grp" data-cy="bd-plugin-head">
           <button
-            v-if="isUnconfigured(group.pid)"
+            v-if="isUnconfigured(selectedGroup.pid)"
             class="bd-ibtn bd-warn"
             :aria-label="t('bd.pluginNotConfigured')"
             :title="t('bd.pluginNotConfigured')"
             data-cy="bd-plugin-unconfigured"
-            @click.stop="emit('open-plugin-settings', group.pid)"
+            @click.stop="emit('open-plugin-settings', selectedGroup.pid)"
           >
             <TriangleAlert :size="16" stroke-width="1.75" aria-hidden="true" />
           </button>
-          <h3 class="bd-sh">{{ group.name }}</h3>
-          <span v-if="isDisabled(group.pid)" class="bd-chip" data-cy="bd-plugin-disabled-badge">{{ t('bd.pluginDisabled') }}</span>
+          <h3 class="bd-sh">{{ selectedGroup.name }}</h3>
+          <span v-if="isDisabled(selectedGroup.pid)" class="bd-chip" data-cy="bd-plugin-disabled-badge">{{ t('bd.pluginDisabled') }}</span>
           <span class="bd-sp"></span>
           <button
-            v-if="isDisabled(group.pid)"
+            v-if="isDisabled(selectedGroup.pid)"
             class="bd-btn bd-btn-sm"
             data-cy="bd-plugin-enable"
-            @click.stop="emit('enable-plugin', group.pid)"
+            @click.stop="emit('enable-plugin', selectedGroup.pid)"
           >{{ t('bd.activate') }}</button>
-          <div v-if="pluginHasSettings(group.pid) || pluginHasInstructions(group.pid)" class="bd-menuwrap">
+          <div v-if="pluginHasSettings(selectedGroup.pid) || pluginHasInstructions(selectedGroup.pid)" class="bd-menuwrap">
             <button
               class="bd-ibtn bd-dots"
               :aria-label="t('bd.pluginMenu')"
-              :aria-expanded="openMenuFor === group.pid"
-              @click.stop="openMenuFor = openMenuFor === group.pid ? null : group.pid"
+              :aria-expanded="openMenuFor === selectedGroup.pid"
+              @click.stop="openMenuFor = openMenuFor === selectedGroup.pid ? null : selectedGroup.pid"
               data-cy="bd-plugin-menu"
             >
               <Ellipsis :size="16" stroke-width="1.75" aria-hidden="true" />
             </button>
-            <div v-if="openMenuFor === group.pid" class="bd-menu" role="menu">
-              <button v-if="pluginHasSettings(group.pid)" role="menuitem" @click="openMenuFor = null; emit('open-plugin-settings', group.pid)">
+            <div v-if="openMenuFor === selectedGroup.pid" class="bd-menu" role="menu">
+              <button v-if="pluginHasSettings(selectedGroup.pid)" role="menuitem" @click="openMenuFor = null; emit('open-plugin-settings', selectedGroup.pid)">
                 <Settings :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.pluginSettings') }}
               </button>
-              <button v-if="pluginHasInstructions(group.pid)" role="menuitem" @click="openMenuFor = null; emit('open-plugin-instructions', group.pid)">
+              <button v-if="pluginHasInstructions(selectedGroup.pid)" role="menuitem" @click="openMenuFor = null; emit('open-plugin-instructions', selectedGroup.pid)">
                 <BookOpen :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.pluginInstructions') }}
               </button>
             </div>
           </div>
         </div>
+
+        <template v-for="section in displaySections" :key="section.key">
+          <div
+            v-if="section.title"
+            class="bd-grp"
+            :data-cy="section.intent ? 'bd-intent-group' : undefined"
+          >
+            <h3 class="bd-sh">{{ section.title }}</h3>
+          </div>
+          <button
+            v-for="action in section.items"
+            :key="action.type"
+            class="bd-act"
+            :class="{ 'is-disabled': isUnconfigured(action.pid) || action.disabled }"
+            :draggable="!isUnconfigured(action.pid) && !action.disabled"
+            :aria-disabled="isUnconfigured(action.pid) || action.disabled"
+            :title="action.disabled ? t('bd.pluginDisabledHint') : (isUnconfigured(action.pid) ? t('bd.pluginNotConfigured') : action.name)"
+            data-cy="bd-action-item"
+            :data-action-type="action.type"
+            :data-intent="section.intent ? 'true' : undefined"
+            :data-plugin-disabled="action.disabled ? 'true' : undefined"
+            @dragstart="onDragStart($event, action)"
+            @click="onPick(action)"
+            @contextmenu.prevent="onCtx($event, action)"
+            @pointerdown="onItemPointerDown($event)"
+            @pointerenter="onItemPointerEnter($event, action)"
+            @pointerleave="onItemPointerLeave"
+            @focus="onItemFocus($event, action)"
+            @blur="onItemBlur($event)"
+          >
+            <component :is="action.icon" :size="18" stroke-width="1.75" aria-hidden="true" />
+            <span class="bd-lib2-name">{{ action.name }}</span>
+            <span v-if="searching" class="bd-lib2-origin">{{ action.group }}</span>
+            <span v-if="action.surface === 'control' || action.surface === 'data'" class="bd-icogrp">
+              <span
+                v-if="action.surface === 'control'"
+                class="bd-ico"
+                :title="action.freeModeOnly ? t('bd.actFreeOnlyHint') : t('bd.actControlHint')"
+                data-cy="bd-action-badge-control"
+              ><SlidersHorizontal :size="13" stroke-width="2" aria-hidden="true" /></span>
+              <span
+                v-if="action.surface === 'control' && action.freeModeOnly"
+                class="bd-ico"
+                :title="t('bd.actFreeOnlyHint')"
+                data-cy="bd-action-badge-free"
+              ><Smartphone :size="13" stroke-width="2" aria-hidden="true" /></span>
+              <span
+                v-else-if="action.surface === 'data'"
+                class="bd-ico"
+                :title="t('bd.actDataHint')"
+                data-cy="bd-action-badge-data"
+              ><Activity :size="13" stroke-width="2" aria-hidden="true" /></span>
+            </span>
+          </button>
+        </template>
+
+        <p v-if="searching && !flat.length" class="bd-hint">{{ t('bd.noActionMatch') }}</p>
         <button
-          v-for="action in group.items"
-          :key="action.type"
-          class="bd-act"
-          :class="{ 'is-disabled': isUnconfigured(action.pid) || action.disabled }"
-          :draggable="!isUnconfigured(action.pid) && !action.disabled"
-          :aria-disabled="isUnconfigured(action.pid) || action.disabled"
-          :title="action.disabled ? t('bd.pluginDisabledHint') : (isUnconfigured(action.pid) ? t('bd.pluginNotConfigured') : action.name)"
-          data-cy="bd-action-item"
-          :data-action-type="action.type"
-          :data-intent="group.pid === '__intent' ? 'true' : undefined"
-          :data-plugin-disabled="action.disabled ? 'true' : undefined"
-          @dragstart="onDragStart($event, action)"
-          @click="onPick(action)"
-          @contextmenu.prevent="onCtx($event, action)"
-        >
-          <component :is="action.icon" :size="18" stroke-width="1.75" aria-hidden="true" />
-          <span>{{ action.name }}</span>
-          <span v-if="action.surface === 'control' || action.surface === 'data'" class="bd-icogrp">
-            <span
-              v-if="action.surface === 'control'"
-              class="bd-ico"
-              :title="action.freeModeOnly ? t('bd.actFreeOnlyHint') : t('bd.actControlHint')"
-              data-cy="bd-action-badge-control"
-            ><SlidersHorizontal :size="13" stroke-width="2" aria-hidden="true" /></span>
-            <span
-              v-if="action.surface === 'control' && action.freeModeOnly"
-              class="bd-ico"
-              :title="t('bd.actFreeOnlyHint')"
-              data-cy="bd-action-badge-free"
-            ><Smartphone :size="13" stroke-width="2" aria-hidden="true" /></span>
-            <span
-              v-else-if="action.surface === 'data'"
-              class="bd-ico"
-              :title="t('bd.actDataHint')"
-              data-cy="bd-action-badge-data"
-            ><Activity :size="13" stroke-width="2" aria-hidden="true" /></span>
-          </span>
-        </button>
-      </template>
-      <p v-if="!flat.length" class="bd-hint">{{ t('bd.noActionMatch') }}</p>
-      <button
-        v-else-if="hiddenCount > 0"
-        class="bd-btn bd-wide"
-        data-cy="bd-actions-show-all"
-        @click="showAll"
-      >{{ t('bd.showAllActions', { n: hiddenCount }) }}</button>
+          v-else-if="hiddenCount > 0"
+          class="bd-btn bd-wide"
+          data-cy="bd-actions-show-all"
+          @click="showAll"
+        >{{ t('bd.showAllActions', { n: hiddenCount }) }}</button>
+      </div>
     </div>
+
     <ContextMenu
       :show="menu.show"
       :x="menu.x"
@@ -116,6 +166,34 @@
       @item-click="onMenuItem"
       @close="menu.show = false"
     />
+
+    <!-- Peek (Fase 1): widget real con DeckWidgetView en contenedor inert;
+         decorativo a propósito (sin aria-live: el item ya va etiquetado).
+         position:fixed como ContextMenu, sin Teleport: hereda las vars
+         --bd-* de .bundeck y el gating [data-anim]. -->
+    <div
+      v-if="peek"
+      class="bd-peek"
+      data-cy="bd-action-peek"
+      aria-hidden="true"
+      :style="{ left: `${peek.x}px`, top: `${peek.y}px` }"
+    >
+      <div
+        class="bd-peek-stage"
+        inert
+        :style="{
+          width: `${peekStage.w}px`,
+          height: `${peekStage.h}px`,
+          gridTemplateColumns: `repeat(${peek.size.w}, minmax(0, 1fr))`,
+        }"
+      >
+        <DeckWidgetView :widget="peek.widget" readonly />
+      </div>
+      <div class="bd-peek-cap">
+        <span class="bd-lib2-navname">{{ peek.plugin }}</span>
+        <span class="bd-peek-size" data-cy="bd-action-peek-size">{{ peek.size.w }}×{{ peek.size.h }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -123,12 +201,16 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, Settings, Ellipsis, BookOpen, TriangleAlert, Variable, ToggleLeft, MessageSquare, ScrollText, SlidersHorizontal, Smartphone, Activity } from 'lucide-vue-next'
 import ContextMenu from '../ContextMenu.vue'
+import DeckWidgetView from './DeckWidgetView.vue'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import { useI18nStore } from '../../composables/useI18n'
 import { usePluginLocale } from '../../composables/usePluginLocale'
 import { actionSurfaceKind, matchesActionQuery } from '../../composables/useActionPresentation'
 import { intentTypesFor, matchesActionQueryWithIntent } from '../../composables/useActionIntent'
 import { LOCAL_ACTIONS } from '../../composables/useKeyEngine'
+import { resolveActionSize, actionPreviewKind, type ActionSize } from '../../utils/actionSize'
+import { actionToDeckWidget } from '../../utils/packPreview'
+import type { DeckWidget, DeckWidgetKind } from '../../composables/useDeckLayouts'
 
 const { t } = useI18nStore()
 const { currentLocale, localizeActionField, localizeManifestField } = usePluginLocale()
@@ -136,6 +218,9 @@ const { currentLocale, localizeActionField, localizeManifestField } = usePluginL
 interface Props {
   plugins: any[]
   detailed?: any[]
+  /** Modo de la página destino: decide el tamaño anunciado en el Peek y
+   *  (vía BunDeckApp) el de creación en libre. Classic = siempre 1×1. */
+  layoutMode?: 'classic' | 'gridstack'
 }
 
 interface Emits {
@@ -213,11 +298,31 @@ const isDisabled = (pid: string) => {
   return false
 }
 
-const all = computed(() => {
-  const list: Array<{ type: string; name: string; group: string; pid: string; icon: any; surface: string; freeModeOnly: boolean; disabled: boolean }> = []
+interface ActionItem {
+  type: string
+  name: string
+  group: string
+  pid: string
+  icon: any
+  iconName?: string
+  surface: string
+  freeModeOnly: boolean
+  disabled: boolean
+  /** Sección real del manifiesto (`section`), si la declara. */
+  section?: string
+  /** Tamaño libre resuelto (metadato > default de tipo > 1×1). */
+  size: ActionSize
+  kind: DeckWidgetKind
+}
+
+const sectionOf = (adata: any): string | undefined =>
+  typeof adata?.section === 'string' && adata.section.trim() ? adata.section : undefined
+
+const all = computed<ActionItem[]>(() => {
+  const list: ActionItem[] = []
   const logicGroup = t('bd.logicGroup')
   for (const l of LOCAL_ACTIONS) {
-    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: resolveIcon(l.icon), surface: 'plain', freeModeOnly: false, disabled: false })
+    list.push({ type: l.type, name: t(l.nameKey), group: logicGroup, pid: 'local', icon: resolveIcon(l.icon), iconName: l.icon, surface: 'plain', freeModeOnly: false, disabled: false, size: resolveActionSize(null), kind: 'action' })
   }
   const seen = new Set<string>()
   for (const entry of props.plugins ?? []) {
@@ -234,10 +339,14 @@ const all = computed(() => {
         group,
         pid,
         icon: resolveIcon(adata?.icon),
+        iconName: typeof adata?.icon === 'string' ? adata.icon : undefined,
         // Clase de presentación: ejecución | dato dinámico | control.
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
-        disabled
+        disabled,
+        section: sectionOf(adata),
+        size: resolveActionSize(adata),
+        kind: actionPreviewKind(adata),
       })
     }
   }
@@ -261,9 +370,13 @@ const all = computed(() => {
         group,
         pid,
         icon: resolveIcon((adata as any)?.icon),
+        iconName: typeof (adata as any)?.icon === 'string' ? (adata as any).icon : undefined,
         surface: actionSurfaceKind(adata),
         freeModeOnly: (adata as any)?.freeModeOnly === true,
-        disabled: true
+        disabled: true,
+        section: sectionOf(adata),
+        size: resolveActionSize(adata),
+        kind: actionPreviewKind(adata),
       })
     }
   }
@@ -279,8 +392,8 @@ const flat = computed(() => {
 
 /**
  * Rescatadas por intención: el tipo está sugerido para la consulta pero el
- * nombre/grupo no matchea el texto. Van en un grupo "Sugeridas" primero,
- * sin duplicarse en su grupo de plugin.
+ * nombre/grupo no matchea el texto. Van en un grupo "Sugeridas" primero, sin
+ * duplicarse en el resto de resultados (como antes de las dos columnas).
  */
 const intentOnly = computed(() => {
   const q = debouncedQuery.value.trim().toLowerCase()
@@ -290,24 +403,37 @@ const intentOnly = computed(() => {
   return all.value.filter((a) => wanted.includes(a.type) && !matchesActionQuery(a, q))
 })
 
-const groups = computed(() => {
-  const rescued = new Set(intentOnly.value.map((a) => a.type))
-  const map = new Map<string, { name: string; pid: string; items: typeof flat.value }>()
-  if (intentOnly.value.length) {
-    map.set('__intent', { name: t('bd.intentGroup'), pid: '__intent', items: intentOnly.value })
-  }
-  for (const a of shownFlat.value) {
-    if (rescued.has(a.type)) continue
-    if (!map.has(a.group)) map.set(a.group, { name: a.group, pid: a.pid, items: [] })
-    map.get(a.group)!.items.push(a)
+// --- Dos columnas: nav por plugin + items del elegido -------------------
+interface NavGroup { pid: string; name: string; items: ActionItem[] }
+const navGroups = computed<NavGroup[]>(() => {
+  const map = new Map<string, NavGroup>()
+  for (const a of all.value) {
+    if (!map.has(a.pid)) map.set(a.pid, { pid: a.pid, name: a.group, items: [] })
+    map.get(a.pid)!.items.push(a)
   }
   return [...map.values()]
 })
 
+const searching = computed(() => debouncedQuery.value.trim().length > 0)
+const selectedPid = ref<string | null>(null)
+// Selección por defecto: el primer grupo (lógica local, como el primer item
+// histórico). Si el plugin elegido desaparece (p. ej. se desactiva del
+// todo), se vuelve al primero; al limpiar la búsqueda se recuerda la
+// selección de nav (no se toca selectedPid al buscar).
+watch(navGroups, (gs) => {
+  if (!gs.some((g) => g.pid === selectedPid.value)) {
+    selectedPid.value = gs[0]?.pid ?? null
+  }
+}, { immediate: true })
+
+const selectedGroup = computed(() => navGroups.value.find((g) => g.pid === selectedPid.value) ?? null)
+const selectedItems = computed(() => selectedGroup.value?.items ?? [])
+
 /**
  * Render progresivo: la biblioteca (plugins × acciones) supera las 50 filas
  * fácil; el grid clásico no (máx 8×6 = 48 celdas), así que la ventana vive
- * aquí. Las rescatadas por intención siempre entran en la primera ventana.
+ * aquí. En modo nav acota la lista del plugin; buscando, los resultados.
+ * Las rescatadas por intención siempre entran en la primera ventana.
  */
 const VISIBLE_PAGE = 50
 const visibleLimit = ref(VISIBLE_PAGE)
@@ -319,10 +445,140 @@ const shownFlat = computed(() => {
   const room = Math.max(0, visibleLimit.value - head.length)
   return [...head, ...flat.value.filter((a) => !rescued.has(a.type)).slice(0, room)]
 })
-const hiddenCount = computed(() => Math.max(0, flat.value.length - shownFlat.value.length))
+const shownNavItems = computed(() => selectedItems.value.slice(0, visibleLimit.value))
+const hiddenCount = computed(() => searching.value
+  ? Math.max(0, flat.value.length - shownFlat.value.length)
+  : Math.max(0, selectedItems.value.length - shownNavItems.value.length))
 const showAll = () => { visibleLimit.value = Number.POSITIVE_INFINITY }
 
+interface DisplaySection { key: string; title?: string; intent?: boolean; items: ActionItem[] }
+const displaySections = computed<DisplaySection[]>(() => {
+  if (searching.value) {
+    const secs: DisplaySection[] = []
+    if (intentOnly.value.length) {
+      secs.push({ key: '__intent', title: t('bd.intentGroup'), intent: true, items: intentOnly.value })
+    }
+    const rescued = new Set(intentOnly.value.map((a) => a.type))
+    secs.push({ key: '__search', items: shownFlat.value.filter((a) => !rescued.has(a.type)) })
+    return secs
+  }
+  const items = shownNavItems.value
+  // Agrupar por `section` SOLO si algún item la declara de verdad; si no,
+  // lista plana (no se inventan secciones).
+  if (!items.some((a) => a.section)) return [{ key: '__plugin', items }]
+  const secs: DisplaySection[] = []
+  const byKey = new Map<string, DisplaySection>()
+  for (const a of items) {
+    const key = a.section ?? ''
+    if (!byKey.has(key)) {
+      const sec: DisplaySection = { key: `sec:${key}`, title: key || undefined, items: [] }
+      byKey.set(key, sec)
+      secs.push(sec)
+    }
+    byKey.get(key)!.items.push(a)
+  }
+  return secs
+})
+
+const selectPlugin = (pid: string) => {
+  selectedPid.value = pid
+  visibleLimit.value = VISIBLE_PAGE
+  openMenuFor.value = null
+  clearPeek()
+}
+
+// --- Peek al hover/foco (DashHub, Fase 1) --------------------------------
+// Ratón fino (mouse/pen) o foco: tras ~220 ms reteniendo la anterior;
+// al salir, ~120 ms. Táctil nunca (pointerType touch + foco tras tap).
+const PEEK_SHOW_MS = 220
+const PEEK_HIDE_MS = 120
+interface Peek { action: ActionItem; widget: DeckWidget; size: ActionSize; plugin: string; x: number; y: number }
+const peek = ref<Peek | null>(null)
+let peekShowTimer: ReturnType<typeof setTimeout> | null = null
+let peekHideTimer: ReturnType<typeof setTimeout> | null = null
+let suppressFocusPeek = false
+
+const peekStage = computed(() => {
+  const s = peek.value?.size ?? { w: 1, h: 1 }
+  return {
+    w: Math.min(280, Math.max(124, s.w * 96)),
+    h: Math.min(210, Math.max(68, s.h * 78)),
+  }
+})
+
+function clearPeekTimers() {
+  if (peekShowTimer) { clearTimeout(peekShowTimer); peekShowTimer = null }
+  if (peekHideTimer) { clearTimeout(peekHideTimer); peekHideTimer = null }
+}
+// Declarada como función para poder usarla antes en selectPlugin/watch.
+function clearPeek() {
+  clearPeekTimers()
+  peek.value = null
+}
+function schedulePeekHide() {
+  if (peekHideTimer) clearTimeout(peekHideTimer)
+  peekHideTimer = setTimeout(() => { peek.value = null }, PEEK_HIDE_MS)
+}
+function setPeek(action: ActionItem, el: HTMLElement) {
+  const size: ActionSize = props.layoutMode === 'gridstack' ? action.size : { w: 1, h: 1 }
+  const rect = el.getBoundingClientRect()
+  const cardW = Math.min(304, Math.max(150, size.w * 96 + 24))
+  const vw = window.innerWidth || rect.right + cardW
+  const vh = window.innerHeight || 600
+  let x = rect.right + 10
+  if (x + cardW > vw - 8) x = Math.max(8, rect.left - cardW - 10)
+  const y = Math.max(8, Math.min(rect.top, Math.max(8, vh - 240)))
+  peek.value = {
+    action,
+    widget: actionToDeckWidget({ type: action.type, name: action.name, icon: action.iconName, kind: action.kind }, size),
+    size,
+    plugin: action.group,
+    x,
+    y,
+  }
+}
+function schedulePeek(action: ActionItem, el: HTMLElement) {
+  if (peekHideTimer) { clearTimeout(peekHideTimer); peekHideTimer = null }
+  if (peekShowTimer) clearTimeout(peekShowTimer)
+  peekShowTimer = setTimeout(() => setPeek(action, el), PEEK_SHOW_MS)
+}
+const onItemPointerDown = (e: PointerEvent) => {
+  suppressFocusPeek = e.pointerType === 'touch'
+}
+const onItemPointerEnter = (e: PointerEvent, action: ActionItem) => {
+  if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
+  suppressFocusPeek = false
+  schedulePeek(action, e.currentTarget as HTMLElement)
+}
+const onItemPointerLeave = () => {
+  if (peekShowTimer) { clearTimeout(peekShowTimer); peekShowTimer = null }
+  schedulePeekHide()
+}
+const onPanelPointerLeave = () => {
+  if (peekShowTimer) { clearTimeout(peekShowTimer); peekShowTimer = null }
+  schedulePeekHide()
+}
+const onItemFocus = (e: FocusEvent, action: ActionItem) => {
+  if (suppressFocusPeek) return
+  schedulePeek(action, e.currentTarget as HTMLElement)
+}
+const onItemBlur = (e: FocusEvent) => {
+  // Al pasar el foco a OTRO item, su handler de foco programa el nuevo
+  // Peek (cancelando la ocultación); a cualquier otro destino, se oculta.
+  const next = e.relatedTarget as HTMLElement | null
+  const nextItem = next?.closest?.('[data-cy="bd-action-item"]')
+  if (nextItem && nextItem !== (e.currentTarget as HTMLElement)) return
+  if (peekShowTimer) { clearTimeout(peekShowTimer); peekShowTimer = null }
+  schedulePeekHide()
+}
+// Al buscar, la lista se reconstruye: la tarjeta anclada perdería su item.
+watch(debouncedQuery, () => clearPeek())
+// El scroll mueve los items bajo la tarjeta fija: se oculta (luego vuelve
+// al re-entrar/focar). Captura: el scroll del panel no burbujea siempre.
+const onWindowScroll = () => { if (peek.value) clearPeek() }
+
 const onDragStart = (event: DragEvent, action: { type: string; name: string; pid: string; disabled?: boolean }) => {
+  clearPeek()
   if (isUnconfigured(action.pid) || (action as any).disabled || isDisabled(action.pid)) {
     event.preventDefault()
     return
@@ -369,8 +625,166 @@ const onMenuItem = () => {
 const onDocClick = (e: MouseEvent) => {
   if (!(e.target as HTMLElement).closest?.('.bd-menuwrap')) openMenuFor.value = null
 }
-onMounted(() => document.addEventListener('click', onDocClick))
-onUnmounted(() => document.removeEventListener('click', onDocClick))
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  window.addEventListener('scroll', onWindowScroll, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onDocClick)
+  window.removeEventListener('scroll', onWindowScroll, true)
+  clearPeekTimers()
+  if (queryTimer) clearTimeout(queryTimer)
+})
 
 defineExpose({ focusSearch })
 </script>
+
+<style scoped>
+/* Drawer a dos columnas (Fase 1): nav de plugins estrecha + lista. El panel
+   mide ~280 px útiles en escritorio: la nav se trunca con ellipsis y la
+   lista ocupa el resto sin scroll horizontal del panel. Estilos nuevos
+   scoped (bundeck.css intacto); se reutilizan las clases globales .bd-act,
+   .bd-grp, .bd-chip, .bd-btn, .bd-ibtn del panel. */
+.bd-lib2-cols {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+.bd-lib2-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bd-lib2-navitem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--bd-mu);
+  background: transparent;
+}
+.bd-lib2-navitem:hover {
+  background: var(--bd-sf);
+  color: var(--bd-tx);
+}
+.bd-lib2-navitem.is-active {
+  background: var(--bd-sf);
+  color: var(--bd-tx);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--bd-ln);
+}
+.bd-lib2-navitem:focus-visible {
+  outline: 2px solid var(--bd-ac);
+  outline-offset: 1px;
+}
+.bd-lib2-navname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-lib2-navbadge {
+  flex: none;
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bd-mu);
+}
+.bd-lib2-navwarn {
+  display: inline-flex;
+  color: var(--bd-warn, #e0a84a);
+}
+.bd-lib2-items {
+  min-width: 0;
+}
+.bd-lib2-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-lib2-origin {
+  flex: none;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--bd-mu);
+}
+
+/* Estrecho (patrón .bd-dnav de la casa a 700 px): una columna, la nav pasa
+   a fila horizontal con scroll propio; el panel no gana scroll horizontal. */
+@media (max-width: 700px) {
+  .bd-lib2-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bd-lib2-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .bd-lib2-navitem {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+/* Peek del drawer: fija junto al item, flipping por JS si no cabe. La
+   entrada solo anima con el ajuste de animaciones ON ([data-anim='1'] en
+   .bundeck, patrón Fase 3) y nunca con reduced-motion. */
+.bd-peek {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  background: var(--bd-bg);
+  border: 1px solid var(--bd-ln);
+  border-radius: 12px;
+  padding: 10px;
+  color: var(--bd-tx);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.bundeck[data-anim='1'] .bd-peek {
+  animation: bd-peek-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes bd-peek-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bundeck[data-anim='1'] .bd-peek {
+    animation: none;
+  }
+}
+.bd-peek-stage {
+  display: grid;
+  gap: 6px;
+  margin: 0 auto;
+}
+.bd-peek-cap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--bd-mu);
+}
+.bd-peek-size {
+  margin-left: auto;
+  flex: none;
+  font-family: var(--bd-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--bd-tx);
+}
+</style>

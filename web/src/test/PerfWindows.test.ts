@@ -19,20 +19,26 @@ const bulk = (n: number) => [
 describe('ActionsPanel: ventana progresiva past 50', () => {
   it('muestra 50 y “mostrar todo” con el resto', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins: bulk(60) } })
-    // 3 locales + 60 = 63; ventana de 50.
+    // Drawer a dos columnas: primero se elige el plugin en la nav.
+    expect(wrapper.findAll('[data-cy="bd-plugin-nav-item"][data-pid="bulk"]')).toHaveLength(1)
+    await wrapper.find('[data-cy="bd-plugin-nav-item"][data-pid="bulk"]').trigger('click')
+    // Ventana de 50 sobre las 60 acciones del plugin.
     expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(50)
     const more = wrapper.find('[data-cy="bd-actions-show-all"]')
     expect(more.exists()).toBe(true)
-    expect(more.text()).toContain('13')
+    expect(more.text()).toContain('10')
     await more.trigger('click')
-    expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(63)
+    expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(60)
     expect(wrapper.find('[data-cy="bd-actions-show-all"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('con pocas acciones no hay botón', () => {
+  it('con pocas acciones no hay botón', async () => {
     const wrapper = mount(ActionsPanel, { props: { plugins: bulk(2) } })
-    expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(5)
+    // Por defecto, la columna de Lógica (3 locales).
+    expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(3)
+    await wrapper.find('[data-cy="bd-plugin-nav-item"][data-pid="bulk"]').trigger('click')
+    expect(wrapper.findAll('[data-cy="bd-action-item"]')).toHaveLength(2)
     expect(wrapper.find('[data-cy="bd-actions-show-all"]').exists()).toBe(false)
     wrapper.unmount()
   })

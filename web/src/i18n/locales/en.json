@@ -354,6 +354,7 @@
         "kioskKeepAwakeFallback": "Screen kept on via video (compatibility mode)",
         "kioskKeepAwakeOff": "The screen may turn off: tap the screen or set Auto-Lock to Never",
         "actionsTitle": "Actions",
+        "pluginsNav": "Plugins",
         "searchActions": "Search actions…",
         "showAllActions": "Show all ({n} more)",
         "actionsHint": "Drag an action onto a key or press it to add it to the selected one. Also with Ctrl + K.",
