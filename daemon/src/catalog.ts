@@ -78,6 +78,8 @@ export interface CatalogEntry {
   previousVersion?: string | null;
   /** True si el registro guarda versión previa (rollback de un nivel). */
   rollbackAvailable?: boolean;
+  /** Icono declarado en el manifest (nombre), si lo trae. */
+  icon?: string;
 }
 
 export interface CatalogSearchOptions {
@@ -239,6 +241,7 @@ export function toCatalogEntry(manifest: any): CatalogEntry {
     validation: validateManifest(manifest),
     apiVersion: typeof manifest?.apiVersion === 'string' ? manifest.apiVersion : undefined,
     engine: typeof manifest?.engine === 'string' ? manifest.engine : undefined,
+    ...(typeof manifest?.icon === 'string' ? { icon: manifest.icon } : {}),
     widgets: Array.isArray(manifest?.widgets) ? manifest.widgets.map((w: any) => String(w?.id ?? '')) : undefined,
     widgetDetails: Array.isArray(manifest?.widgets)
       ? manifest.widgets.map((w: any) => ({
