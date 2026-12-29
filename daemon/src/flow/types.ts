@@ -22,7 +22,8 @@ export function legacyTriggerToPress(trigger: string): PressType | null {
 
 export type FlowNode =
   | { kind: 'action'; type: string; parameters?: Record<string, any>; delayMs?: number; timeout?: number; continueOnError?: boolean }
-  | { kind: 'wait'; ms: number }
+  | { kind: 'wait'; ms: number; until?: string; timeoutMs?: number; pollMs?: number }
+  | { kind: 'try'; try: FlowNode[]; catch?: FlowNode[] }
   | { kind: 'if'; cond: string; then: FlowNode[]; else?: FlowNode[] }
   | { kind: 'switch'; expr: string; cases: Array<{ value?: any; cond?: string; nodes: FlowNode[] }>; default?: FlowNode[] }
   | { kind: 'repeat'; count?: number; while?: string; nodes: FlowNode[]; delayMs?: number }

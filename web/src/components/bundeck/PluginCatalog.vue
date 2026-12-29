@@ -33,6 +33,16 @@
     </div>
 
     <p v-if="loading" class="bd-hint" role="status">{{ t('bd.catalogLoading') }}</p>
+    <div v-if="loading" class="bd-cat-list" aria-hidden="true" data-cy="bd-catalog-skeleton">
+      <div v-for="n in 6" :key="n" class="bd-lrow bd-cat-item bd-sk">
+        <div class="bd-tile bd-sk-tile"></div>
+        <div class="bd-cat-content">
+          <b class="bd-sk-line" style="width: 42%"></b>
+          <p class="bd-sk-line" style="width: 78%"></p>
+          <p class="bd-sk-line" style="width: 55%"></p>
+        </div>
+      </div>
+    </div>
     <p v-else-if="loadError" class="bd-err" role="alert">
       {{ t('bd.catalogLoadError') }}
       <button class="bd-btn" @click="refresh" data-cy="bd-catalog-retry">{{ t('bd.catalogRetry') }}</button>

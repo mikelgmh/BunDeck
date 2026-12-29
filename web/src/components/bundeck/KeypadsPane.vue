@@ -613,7 +613,7 @@ const openDeviceSettings = (row: UnifiedRow): void => {
     return
   }
   if (row.kind === 'keypad' && row.kp) {
-    deviceDialog.value?.show(row.kp)
+    deviceDialog.value?.show({ ...(row.kp as object), online: (row.kp as any).online ?? row.connected, connected: row.connected } as any)
   }
 }
 

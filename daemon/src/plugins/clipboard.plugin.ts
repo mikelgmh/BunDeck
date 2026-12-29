@@ -115,8 +115,8 @@ export class ClipboardPlugin {
         return {
             id: 'clipboard',
             name: 'Portapapeles',
-            version: '1.0.4',
-            description: 'Slots de portapapeles: guarda, pega, lista e historial',
+            version: '1.1.0',
+            description: 'Slots de portapapeles: guarda, pega, lista, historial con búsqueda y búsqueda unificada',
             i18n: { es: { name: 'Portapapeles', description: 'Slots de portapapeles: guarda, pega, lista e historial', instructions: 'Varios portapapeles con nombre.\n\n· "save-slot": guarda texto en un slot (si no indicas texto, captura el portapapeles actual).\n· "paste-slot": copia el contenido del slot al portapapeles del sistema (listo para pegar con Ctrl+V).\n· "history": últimos textos guardados/pegados (máx. 50).\nEn Linux necesitas xclip, xsel o wl-clipboard.' }, en: { name: 'Clipboard', description: 'Clipboard slots: save, paste, list and history', instructions: 'Named clipboards.\n\n· "save-slot": save text into a slot (without text, it captures the current clipboard).\n· "paste-slot": copy the slot content to the system clipboard (ready to paste with Ctrl+V).\n· "history": latest saved/pasted texts (max 50).\nOn Linux you need xclip, xsel or wl-clipboard.' } },
             author: 'BunDeck',
             permissions: ['system'],
@@ -184,6 +184,12 @@ export class ClipboardPlugin {
                     schema: {
                         type: 'object',
                         properties: {
+                            query: {
+                                type: 'string', title: 'Buscar',
+                                description: 'Filtra slots por nombre o contenido (insensible a mayúsculas). Vacío = sin filtro.',
+                                ui: { component: 'input', type: 'text', placeholder: 'firma…' }
+                            ,
+                                i18n: { es: { 'title': 'Buscar', 'description': 'Filtra slots por nombre o contenido (insensible a mayúsculas). Vacío = sin filtro.', 'placeholder': 'firma…' }, en: { 'title': 'Search', 'description': 'Filter slots by name or content (case-insensitive). Empty = no filter.', 'placeholder': 'signature…' } },},
                             carouselMs: {
                                 type: 'number', title: 'Rotación (ms)',
                                 description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
@@ -217,7 +223,61 @@ export class ClipboardPlugin {
                                 default: 10, minimum: 1, maximum: 50,
                                 ui: { component: 'input', type: 'number', min: 1, max: 50, placeholder: '10' }
                             ,
-                                i18n: { es: { 'title': 'Límite', 'placeholder': '10' }, en: { 'title': 'Limit', 'placeholder': '10' } },}
+                                i18n: { es: { 'title': 'Límite', 'placeholder': '10' }, en: { 'title': 'Limit', 'placeholder': '10' } },},
+                            query: {
+                                type: 'string', title: 'Buscar',
+                                description: 'Filtra por texto (insensible a mayúsculas). Vacío = sin filtro.',
+                                ui: { component: 'input', type: 'text', placeholder: 'firma, enlace…' }
+                            ,
+                                i18n: { es: { 'title': 'Buscar', 'description': 'Filtra por texto (insensible a mayúsculas). Vacío = sin filtro.', 'placeholder': 'firma, enlace…' }, en: { 'title': 'Search', 'description': 'Filter by text (case-insensitive). Empty = no filter.', 'placeholder': 'signature, link…' } },},
+                            includeText: {
+                                type: 'boolean', title: 'Incluir texto completo',
+                                description: 'Devuelve el texto completo además de la vista previa (útil para pegar desde el deck)',
+                                default: false,
+                                ui: { component: 'switch' }
+                            ,
+                                i18n: { es: { 'title': 'Incluir texto completo', 'description': 'Devuelve el texto completo además de la vista previa (útil para pegar desde el deck)' }, en: { 'title': 'Include full text', 'description': 'Return the full text in addition to the preview (useful for pasting from the deck)' } },}
+                        }
+                    }
+                },
+                {
+                    id: 'search',
+                    name: 'Buscar en el deck',
+                    description: 'Búsqueda unificada en slots e historial desde el deck (sin salir del panel)',
+                    i18n: { es: { name: 'Buscar en el deck', description: 'Búsqueda unificada en slots e historial desde el deck (sin salir del panel)' }, en: { name: 'Search from deck', description: 'Unified search over slots and history from the deck (without leaving the panel)' } },
+                    icon: 'Search',
+                    dynamic: true,
+                    surface: 'control',
+                    component: 'workflow-control',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            query: {
+                                type: 'string', title: 'Buscar',
+                                description: 'Texto a buscar en slots e historial (insensible a mayúsculas)',
+                                ui: { component: 'input', type: 'text', placeholder: 'firma, enlace…' }
+                            ,
+                                i18n: { es: { 'title': 'Buscar', 'description': 'Texto a buscar en slots e historial (insensible a mayúsculas)', 'placeholder': 'firma, enlace…' }, en: { 'title': 'Search', 'description': 'Text to search in slots and history (case-insensitive)', 'placeholder': 'signature, link…' } },},
+                            limit: {
+                                type: 'number', title: 'Límite',
+                                default: 10, minimum: 1, maximum: 50,
+                                ui: { component: 'input', type: 'number', min: 1, max: 50, placeholder: '10' }
+                            ,
+                                i18n: { es: { 'title': 'Límite', 'placeholder': '10' }, en: { 'title': 'Limit', 'placeholder': '10' } },},
+                            carouselMs: {
+                                type: 'number', title: 'Rotación (ms)',
+                                description: 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)',
+                                minimum: 0, default: 4000,
+                                ui: { component: 'input', type: 'number', placeholder: '4000' }
+                            ,
+                                i18n: { es: { 'title': 'Rotación (ms)', 'description': 'Cada cuántos ms rota el carrusel en teclas pequeñas (0 = desactivado; vacío = 4000)', 'placeholder': '4000' }, en: { 'title': 'Rotation (ms)', 'description': 'Carousel rotation period in ms on small keys (0 = disabled; empty = 4000)', 'placeholder': '4000' } },},
+                            includeText: {
+                                type: 'boolean', title: 'Incluir texto completo',
+                                description: 'Devuelve el texto completo de cada coincidencia',
+                                default: false,
+                                ui: { component: 'switch' }
+                            ,
+                                i18n: { es: { 'title': 'Incluir texto completo', 'description': 'Devuelve el texto completo de cada coincidencia' }, en: { 'title': 'Include full text', 'description': 'Return the full text of each match' } },}
                         }
                     }
                 }
@@ -231,6 +291,7 @@ export class ClipboardPlugin {
         handlers.set('paste-slot', this.executePasteSlot.bind(this))
         handlers.set('list-slots', this.executeListSlots.bind(this))
         handlers.set('history', this.executeHistory.bind(this))
+        handlers.set('search', this.executeSearch.bind(this))
         return handlers
     }
 
@@ -304,13 +365,24 @@ export class ClipboardPlugin {
         return { slot, pasted: true, length: entry.text.length, preview: this.preview(entry.text), hint: 'Contenido en el portapapeles: pega con Ctrl+V (o Cmd+V en macOS).' }
     }
 
-    private async executeListSlots(_params: any, _context: any): Promise<any> {
+    private matchesQuery(text: string, query: unknown): boolean {
+        const q = typeof query === 'string' ? query.trim().toLowerCase() : ''
+        if (!q) return true
+        return text.toLowerCase().includes(q)
+    }
+
+    private async executeListSlots(params: any, _context: any): Promise<any> {
         const slots = this.readSlots()
+        const query = typeof params?.query === 'string' ? params.query : ''
+        const all = Object.entries(slots).map(([name, e]) => ({
+            slot: name, length: e.text.length, preview: this.preview(e.text), updatedAt: e.updatedAt,
+        }))
+        const filtered = all.filter((s) => this.matchesQuery(`${s.slot} ${slots[s.slot]?.text ?? ''}`, query))
         return {
-            slots: Object.entries(slots).map(([name, e]) => ({
-                slot: name, length: e.text.length, preview: this.preview(e.text), updatedAt: e.updatedAt,
-            })),
-            count: Object.keys(slots).length,
+            slots: filtered,
+            count: filtered.length,
+            total: all.length,
+            query: query.trim(),
         }
     }
 
@@ -319,10 +391,59 @@ export class ClipboardPlugin {
         if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_HISTORY) {
             throw new Error(`El "limit" debe ser un entero entre 1 y ${MAX_HISTORY}.`)
         }
-        const hist = this.readHistory().slice(0, limit)
+        const query = typeof params?.query === 'string' ? params.query : ''
+        const includeText = params?.includeText === true
+        const hist = this.readHistory().filter((h) => this.matchesQuery(h.text, query)).slice(0, limit)
         return {
-            entries: hist.map(h => ({ preview: this.preview(h.text, 80), length: h.text.length, ts: h.ts, source: h.source })),
+            entries: hist.map(h => ({
+                preview: this.preview(h.text, 80),
+                length: h.text.length,
+                ts: h.ts,
+                source: h.source,
+                ...(includeText ? { text: h.text.slice(0, MAX_TEXT) } : {}),
+            })),
             count: hist.length,
+            query: query.trim(),
+        }
+    }
+
+    private async executeSearch(params: any, _context: any): Promise<any> {
+        const limit = params?.limit ?? 10
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_HISTORY) {
+            throw new Error(`El "limit" debe ser un entero entre 1 y ${MAX_HISTORY}.`)
+        }
+        const query = typeof params?.query === 'string' ? params.query.trim() : ''
+        if (!query) throw new Error('Indica "query" para buscar en slots e historial.')
+        const includeText = params?.includeText === true
+        const slots = this.readSlots()
+        const slotHits = Object.entries(slots)
+            .filter(([name, e]) => this.matchesQuery(`${name} ${e.text}`, query))
+            .map(([name, e]) => ({
+                kind: 'slot' as const,
+                slot: name,
+                preview: this.preview(e.text, 80),
+                length: e.text.length,
+                updatedAt: e.updatedAt,
+                hint: `Pega el slot "${name}" con clipboard.paste-slot`,
+                ...(includeText ? { text: e.text.slice(0, MAX_TEXT) } : {}),
+            }))
+        const histHits = this.readHistory()
+            .filter((h) => this.matchesQuery(h.text, query))
+            .map((h) => ({
+                kind: 'history' as const,
+                preview: this.preview(h.text, 80),
+                length: h.text.length,
+                ts: h.ts,
+                source: h.source,
+                ...(includeText ? { text: h.text.slice(0, MAX_TEXT) } : {}),
+            }))
+        const matches = [...slotHits, ...histHits].slice(0, limit)
+        return {
+            query,
+            matches,
+            count: matches.length,
+            slotsMatched: slotHits.length,
+            historyMatched: histHits.length,
         }
     }
 

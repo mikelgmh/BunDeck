@@ -67,6 +67,12 @@ export interface ValidationResult {
 export interface RestoreOptions {
   sections?: string[];
   mode?: RestoreMode;
+  /**
+   * Restaura solo estas páginas (+ sus botones) aunque la instantánea
+   * traiga más. Con `mode: 'clean'` solo se reemplazan esas páginas
+   * (no se vacía el resto).
+   */
+  pages?: string[];
   onProgress?: (stage: string, done: number, total: number, message: string) => void;
 }
 
@@ -470,7 +476,24 @@ export function restoreBackup(
   const prog = (stage: string, done: number, message: string) => {
     try { opts?.onProgress?.(stage, done, total, message); } catch { /* noop */ }
   };
-  const data = obj.data ?? {};
+  const rawData = isObj(obj.data) ? obj.data : {};
+  // Alcance por páginas: filtra páginas + botones de la instantánea.
+  const scopedPages = Array.isArray(opts?.pages)
+    ? [...new Set(opts.pages.filter((p): p is string => typeof p === 'string' && !!p))]
+    : null;
+  let data: Record<string, any> = rawData;
+  if (scopedPages && scopedPages.length) {
+    const keep = new Set(scopedPages);
+    const pages = Array.isArray(rawData.pages) ? rawData.pages.filter((p: any) => p && keep.has(p.id)) : [];
+    const pageIds = new Set(pages.map((p: any) => p.id));
+    data = {
+      ...rawData,
+      pages,
+      buttons: Array.isArray(rawData.buttons)
+        ? rawData.buttons.filter((b: any) => b && pageIds.has(b.page_id))
+        : [],
+    };
+  }
   const restored: Record<string, number> = {};
   const warnings: string[] = [...v.warnings];
 
@@ -478,10 +501,22 @@ export function restoreBackup(
 
   db.transaction(() => {
     if (mode === 'clean') {
+      const pageScoped = !!scopedPages?.length && (order.includes('pages') || order.includes('buttons'));
       for (const s of order) {
         if (s === 'settings') continue; // settings se pisan por clave abajo
         if (s === 'assets') continue; // ficheros + tabla se tratan fuera/fuera-tx
+        // Alcance por páginas: no se vacía todo, se reemplazan esas páginas.
+        if (pageScoped && (s === 'pages' || s === 'buttons')) continue;
         db.clearSection(s);
+      }
+      if (pageScoped) {
+        for (const pid of scopedPages!) {
+          try {
+            db.deletePage(pid);
+          } catch {
+            warnings.push(`Página ${pid} no vaciada (ausente?)`);
+          }
+        }
       }
       if (order.includes('settings')) {
         // Limpieza de settings: borra todo y restaura (conserva mcp.tokens si el backup no lo trae).

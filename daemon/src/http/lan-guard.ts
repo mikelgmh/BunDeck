@@ -10,8 +10,10 @@
  *   abierta para que el invitado pueda arrancar y canjear.
  * - Resto (`/api/*` de control, UI, assets, WS): solo con sesión LAN válida
  *   (header `Authorization: Bearer`, `x-lan-invite`, cookie `ld_lan` o query
- *   `?invite=`) o canjeando al vuelo un código de invitación vigente vía
- *   `?invite=<code>` (un solo uso: crea sesión + fija cookie).
+ *   `?invite=`). La API además canjea al vuelo un código vigente vía
+ *   `?invite=<code>` (un solo uso: crea sesión + fija cookie); la UI solo
+ *   valida el código sin consumirlo (peek) para que el canje explícito del
+ *   guest JS (POST /lan-redeem) siga siendo el único que lo consume.
  * - Gestión de invitaciones/sesiones (`/lan-invite*`, `/lan-sessions*`) y
  *   operaciones destructivas (`POST /api/v1/admin/reset`,
  *   `POST /api/v1/admin/shutdown` — ver `api/admin.ts::denyLanGuest`):
@@ -32,8 +34,10 @@
  */
 import type { DatabaseService } from '../db';
 import {
-  redeemLanInvite,
+  peekLanInvite,
+  requestLanApproval,
   validateLanSession,
+  LAN_APPROVAL_PENDING_CODE,
 } from '../remote/lan-invites';
 import { RateLimiter } from './rate-limit';
 
@@ -42,6 +46,7 @@ export const LAN_TOKEN_HEADER = 'x-lan-invite';
 export const LAN_COOKIE = 'ld_lan';
 export const LAN_DENIED_CODE = 'LAN_INVITE_REQUIRED';
 export const LAN_HOST_ONLY_CODE = 'LAN_HOST_ONLY';
+export const LAN_PENDING_CODE = LAN_APPROVAL_PENDING_CODE;
 
 /** Canjes por minuto y por IP (código de 128 bits: el límite es anti-escaneo). */
 export const lanRedeemLimiter = new RateLimiter(10, 60_000);
@@ -118,6 +123,7 @@ export function isLanPublicPath(path: string, method: string): boolean {
   if (m === 'GET' && (path === '/health' || path === '/config')) return true;
   if (m === 'GET' && path === '/api/v1/network/ips') return true;
   if (m === 'POST' && path === '/api/v1/remote/lan-redeem') return true;
+  if (m === 'GET' && path === '/api/v1/remote/lan-status') return true;
   return false;
 }
 
@@ -136,6 +142,8 @@ export type LanVerdict =
 
 const DENIED_MSG =
   'Sin permiso: entra con el QR del anfitrión. Pide al anfitrión que te lo enseñe desde Ajustes → Acceso remoto o con el botón de QR de la barra superior (Abrir en el móvil), o que te pase el enlace de invitación, y vuelve a intentarlo.';
+const PENDING_MSG =
+  'Waiting for host approval: the host has received your request from the QR/invite link. Stay on this page until the host approves or denies it.';
 const HOST_ONLY_MSG =
   'Solo el anfitrión (localhost) puede gestionar invitaciones.';
 
@@ -172,10 +180,15 @@ export function evaluateLanAccess(
     return { ok: true, via: 'invite' };
   }
 
-  // 2) ¿Código de invitación de un solo uso? Se canjea al vuelo (sirve la
-  // UI + fija cookie de sesión). Se prueban el valor presentado y el resto
-  // de params (un token de sesión ajeno falla sin efectos: redeem solo
-  // muta ante el código vigente exacto).
+  // 2) Invite code handling (approval required). The QR/link code NEVER
+  // mints a session by itself: it creates (or reuses) a PENDING approval on
+  // the host, same as internet UI approval. Split by surface:
+  // - API (`/api/*`): denied with LAN_APPROVAL_PENDING until the host
+  //   approves (the guest polls lan-status by reqId, then retries with the
+  //   approved session token). Ensures no direct entry with just the code.
+  // - UI/documents/assets: peek only (validate without consuming) to serve
+  //   the HTML shell so the guest can wait; the pending request is still
+  //   created for the host dialog. Control (API/WS) stays blocked.
   if (!isLanManagementPath(path, method)) {
     const candidates: string[] = [];
     if (presented) candidates.push(presented);
@@ -185,10 +198,16 @@ export function evaluateLanAccess(
         if (v && !candidates.includes(v)) candidates.push(v);
       }
     } catch { /* noop */ }
+    const isApi = path.startsWith('/api/');
     for (const code of candidates) {
-      const r = redeemLanInvite(db, code, { ua: opts?.ua ?? req.headers.get('user-agent') ?? '', ip: peerIp });
-      if (r.ok && r.token && r.exp) {
-        return { ok: true, via: 'invite', setCookie: { token: r.token, exp: r.exp } };
+      if (peekLanInvite(db, code).ok) {
+        try {
+          requestLanApproval(db, code, { ua: opts?.ua ?? req.headers.get('user-agent') ?? '', ip: peerIp });
+        } catch { /* approval request is best-effort here; redeem endpoint reports errors */ }
+        if (!isApi) {
+          return { ok: true, via: 'invite' };
+        }
+        return { ok: false, status: 401, code: LAN_PENDING_CODE, message: PENDING_MSG };
       }
     }
   }

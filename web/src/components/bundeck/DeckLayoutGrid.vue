@@ -69,6 +69,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { createSwapy, type Swapy } from 'swapy'
 import DeckWidgetView from './DeckWidgetView.vue'
 import type { DeckLayout, DeckWidget } from '../../composables/useDeckLayouts'
+import { interpretGridKey } from '../../composables/useGridKeyboard'
 import { useI18nStore } from '../../composables/useI18n'
 
 const { t } = useI18nStore()
@@ -85,6 +86,7 @@ interface Emits {
   (e: 'widget-press', widget: DeckWidget): void
   (e: 'widget-select', id: string | null): void
   (e: 'widget-move', widgetId: string, x: number, y: number): void
+  (e: 'widget-duplicate', widgetId: string): void
   (e: 'resize-widget', widgetId: string, w: number, h: number): void
   (e: 'remove-widget', widgetId: string): void
   (e: 'resize-layout', cols: number, rows: number): void
@@ -152,7 +154,28 @@ const onDrop = (e: DragEvent, cell: number) => {
 }
 
 const onKeyNav = (e: KeyboardEvent) => {
-  if (props.readonly || !props.selectedWidgetId) return
+  if (props.readonly) return
+  // Supr (eliminar), Ctrl+D (duplicar), Esc (deseleccionar). preventDefault
+  // en duplicar: Ctrl+D es el marcador del navegador.
+  const action = interpretGridKey(e.key, e, {
+    hasSelection: !!props.selectedWidgetId,
+    readonly: props.readonly,
+  })
+  if (action === 'deselect') {
+    if (props.selectedWidgetId) emit('widget-select', null)
+    return
+  }
+  if (action === 'delete' && selectedWidget.value) {
+    e.preventDefault()
+    emit('remove-widget', selectedWidget.value.id)
+    return
+  }
+  if (action === 'duplicate' && selectedWidget.value) {
+    e.preventDefault()
+    emit('widget-duplicate', selectedWidget.value.id)
+    return
+  }
+  if (!props.selectedWidgetId) return
   const w = selectedWidget.value
   if (!w) return
   const d: Record<string, [number, number]> = {

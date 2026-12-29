@@ -118,7 +118,7 @@ async function defaultFetchJson(url: string): Promise<any> {
 }
 
 async function defaultLsRemote(url: string): Promise<string[]> {
-  const proc = Bun.spawn(['git', 'ls-remote', '--tags', url], { stdout: 'pipe', stderr: 'pipe' } as any);
+  const proc = Bun.spawn(['git', 'ls-remote', '--tags', url], { stdout: 'pipe', stderr: 'pipe', windowsHide: true } as any);
   await proc.exited;
   if (proc.exitCode !== 0) {
     const err = await new Response((proc as any).stderr).text().catch(() => '');

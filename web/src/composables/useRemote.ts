@@ -78,6 +78,15 @@ export interface UiPendingItem {
   ua: string
   ip: string
   createdAt: number
+  kind?: 'ui' | 'lan'
+}
+
+export interface LanPendingItem {
+  reqId: string
+  ua: string
+  ip: string
+  createdAt: number
+  kind: 'lan'
 }
 
 export interface UiSessionItem {
@@ -266,10 +275,11 @@ export function useRemote() {
   const uiJustToken = ref('')
 
   // ---------- Invitaciones LAN (QR/enlace solo-por-invitación) ----------
-  // Mismo sistema que el QR local de QrDialog: un solo código vigente
-  // (?invite=) que el daemon canjea por sesión. Gestión solo-anfitrión.
+  // Same approval model as internet UI: a QR/link attempt creates a PENDING
+  // host approval (lan-pending). Approve mints the session, deny blocks it.
   const lanInvite = ref<{ code: string; expiresAt: number } | null>(null)
   const lanSessions = ref<UiSessionItem[]>([])
+  const lanPending = ref<LanPendingItem[]>([])
   const lanLoading = ref(false)
   const lanError = ref('')
 
@@ -313,6 +323,26 @@ export function useRemote() {
     lanError.value = ''
     await api(`/remote/lan-sessions/${encodeURIComponent(prefix)}`, { method: 'DELETE' })
     await loadLanSessions().catch(() => {})
+  }
+
+  const loadLanPending = async () => {
+    const data = await api('/remote/lan-pending').catch(() => ({ pending: [] }))
+    lanPending.value = Array.isArray((data as { pending?: unknown }).pending)
+      ? ((data as { pending: LanPendingItem[] }).pending ?? [])
+      : []
+    return lanPending.value
+  }
+
+  const allowLanPending = async (reqId: string) => {
+    lanError.value = ''
+    await api(`/remote/lan-pending/${encodeURIComponent(reqId)}/allow`, { method: 'POST' })
+    await Promise.all([loadLanPending().catch(() => {}), loadLanSessions().catch(() => {})])
+  }
+
+  const denyLanPending = async (reqId: string) => {
+    lanError.value = ''
+    await api(`/remote/lan-pending/${encodeURIComponent(reqId)}/deny`, { method: 'POST' })
+    await loadLanPending().catch(() => {})
   }
   const remoteListeners = new Set<(msg: { type: string; payload: unknown }) => void>()
 
@@ -852,11 +882,15 @@ export function useRemote() {
     // Invitaciones LAN (QR/enlace)
     lanInvite,
     lanSessions,
+    lanPending,
     lanLoading,
     lanError,
     requestLanInvite,
     revokeLanInvite,
     loadLanSessions,
+    loadLanPending,
+    allowLanPending,
+    denyLanPending,
     revokeLanSession
   }
 }

@@ -14,6 +14,14 @@ export interface RunOptions {
     timeoutMs?: number
     /** Entrada estándar para el proceso. */
     stdin?: string
+    /** Directorio de trabajo (por defecto el del proceso). */
+    cwd?: string
+    /**
+     * Variables de entorno extra (se fusionan sobre `process.env`).
+     * Útil para forzar salida en inglés (`{ LC_ALL: 'C' }`) en
+     * herramientas localizadas como `pactl`.
+     */
+    env?: Record<string, string>
 }
 
 const DEFAULT_TIMEOUT_MS = 15000
@@ -26,8 +34,11 @@ export async function runCommand(cmd: string[], opts: RunOptions = {}): Promise<
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
     let proc: any
     try {
-        proc = Bun.spawn(cmd as any, { windowsHide: true, 
+        proc = Bun.spawn(cmd as any, {
+            windowsHide: true,
             stdio: ['pipe', 'pipe', 'pipe'],
+            ...(opts.cwd ? { cwd: opts.cwd } : {}),
+            ...(opts.env ? { env: { ...process.env, ...opts.env } as any } : {}),
         } as any)
     } catch (error) {
         throw commandNotFoundError(cmd[0], error)

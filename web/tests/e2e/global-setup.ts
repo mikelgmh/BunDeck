@@ -7,7 +7,8 @@ import { RUNNER_PROFILE, sweepTestResidue } from './cleanup';
 export { RUNNER_PROFILE };
 export const RUNNER_STATE_FILE = path.join(os.tmpdir(), 'bundeck-e2e-runner.json');
 
-const API = 'http://localhost:3001/api/v1';
+const API = process.env.BUNDECK_E2E_API ?? 'http://localhost:3001/api/v1';
+const HEALTH = `${API.replace(/\/api\/v1\/?$/, '')}/health`;
 
 async function api() {
   const ctx = await baseRequest.newContext();
@@ -17,10 +18,12 @@ async function api() {
 async function globalSetup(_config: FullConfig) {
   const ctx = await api();
   try {
+    // eslint-disable-next-line no-console
+    console.log(`[e2e] api=${API} health=${HEALTH} baseURL=${_config.projects[0]?.use?.baseURL}`);
     // Daemon arriba o nada tiene sentido.
-    const health = await ctx.get('http://localhost:3001/health');
+    const health = await ctx.get(HEALTH);
     if (!health.ok()) {
-      throw new Error('El daemon no responde en http://localhost:3001 (arráncalo antes del e2e)');
+      throw new Error(`El daemon no responde en ${HEALTH} (arráncalo antes del e2e)`);
     }
 
     // Recordar la vista del usuario para restaurarla al terminar.

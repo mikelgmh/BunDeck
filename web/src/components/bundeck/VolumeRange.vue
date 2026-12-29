@@ -135,6 +135,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Volume2, VolumeX } from 'lucide-vue-next'
 import { normalizeApiBase } from '../../composables/useKeyShare'
 import { useI18nStore } from '../../composables/useI18n'
+import { getVar, onVarChange } from '../../composables/useVars'
 
 const { t } = useI18nStore()
 
@@ -143,6 +144,8 @@ interface Props {
   apiBase?: string
   /** App objetivo (ej. spotify.exe). Vacío = volumen maestro. */
   app?: string | null
+  /** Destino (master | locked | focused-now | custom). Vacío = maestro/legacy. */
+  target?: string | null
   /** Solo lectura: muestra el nivel sin permitir cambios. */
   readonly?: boolean
   /** Etiqueta accesible. */
@@ -152,6 +155,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   apiBase: '',
   app: null,
+  target: null,
   readonly: false,
   label: ''
 })
@@ -161,13 +165,16 @@ const muted = ref(false)
 const pending = ref<number | null>(null)
 const root = ref<HTMLElement | null>(null)
 const arcSvg = ref<SVGSVGElement | null>(null)
-/** Espejo JS de la orientación (las queries CSS mandan en el layout;
- *  esto solo expone data-orient para tests/ARIA). */
+/** JS mirror of the orientation (CSS queries own the layout;
+ *  this only exposes data-orient for tests/ARIA). */
 const orient = ref<'square' | 'h' | 'v'>('square')
 let ro: ResizeObserver | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let setTimer: ReturnType<typeof setTimeout> | null = null
-/** Evita que el poll pise un ajuste en curso (respuestas viejas). */
+let offLiveVars: (() => void) | null = null
+/** Last live (WS) update: lets in-flight REST responses lose to newer live values. */
+let liveAt = 0
+/** Keeps the poll from stomping an in-progress adjustment (stale responses). */
 let applying = false
 
 const shown = computed(() => {
@@ -197,25 +204,41 @@ const runAction = async (type: string, parameters: Record<string, any> = {}) => 
   return res.json()
 }
 
+/** Is this widget bound to the stored audio focus lock? */
+const isFocusTarget = computed(() => String(props.target ?? '').trim() === 'locked')
+/** Params every level/volume call carries (target + app when set). */
+const targetParams = (): Record<string, any> => {
+  const out: Record<string, any> = {}
+  const t = String(props.target ?? '').trim()
+  if (t) out.target = t
+  if (props.app) out.app = props.app
+  return out
+}
+
 const refresh = async () => {
-  // No pisar lo que el usuario está arrastrando ni una escritura en curso:
-  // ya se sincroniza al soltar (flush).
+  // Don't stomp what the user is dragging or an in-flight write:
+  // it re-syncs on release (flush).
   if (applying || pending.value !== null) return
+  const t0 = Date.now()
   try {
-    const r = await runAction('audio-mixer.get-levels', {})
-    const lv = r?.result?.master ?? r?.master
+    const r = await runAction('audio-mixer.get-levels', targetParams())
+    // A live (WS) update that arrived while this request was in flight
+    // is newer than this response: keep the live values.
+    if (liveAt > t0) return
+    // Focus-targeted reads carry volume/muted at the top level; master
+    // reads use master/muted.
+    const lv = r?.result?.focusVolume ?? r?.focusVolume ?? r?.result?.volume ?? r?.volume ?? r?.result?.master ?? r?.master
     const n = Number(lv)
     if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
-    const m = r?.result?.muted ?? r?.muted
+    const m = r?.result?.focusMuted ?? r?.focusMuted ?? r?.result?.muted ?? r?.muted
     if (typeof m === 'boolean') muted.value = m
   } catch {
-    /* sin daemon o sin herramienta: se conserva el último valor optimista */
+    /* without a daemon or tooling the last optimistic value is kept */
   }
 }
 
 const applyVolume = async (v: number) => {
-  const body: Record<string, any> = { volume: Math.min(100, Math.max(0, Math.round(v))) }
-  if (props.app) body.app = props.app
+  const body: Record<string, any> = { ...targetParams(), volume: Math.min(100, Math.max(0, Math.round(v))) }
   await runAction('audio-mixer.app-volume', body)
 }
 
@@ -249,8 +272,7 @@ const flush = async () => {
 
 const toggleMute = async () => {
   if (props.readonly || applying) return
-  const body: Record<string, any> = { mute: 'toggle' }
-  if (props.app) body.app = props.app
+  const body: Record<string, any> = { ...targetParams(), mute: 'toggle' }
   applying = true
   try {
     await runAction('audio-mixer.app-volume', body)
@@ -330,10 +352,45 @@ const updateOrient = () => {
 }
 
 watch(() => props.app, () => void refresh())
+watch(() => props.target, () => void refresh())
 
 onMounted(() => {
   void refresh()
   pollTimer = setInterval(() => void refresh(), 5000)
+  // Live sync (daemon audio watcher → `variable.changed` → vars store):
+  // external OS changes update the slider/mute without waiting for the
+  // 5 s REST poll. Never fights an in-progress drag (pending/applying).
+  // Focus-targeted widgets follow audioFocusVolume/audioFocusMuted.
+  try {
+    offLiveVars = onVarChange((name) => {
+      if (applying || pending.value !== null) return
+      if (isFocusTarget.value) {
+        if (name === 'audioFocusVolume') {
+          const v = getVar('audioFocusVolume')
+          const n = Number((v as any)?.v)
+          if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
+          liveAt = Date.now()
+        } else if (name === 'audioFocusMuted') {
+          const v = getVar('audioFocusMuted')
+          if (v) muted.value = (v as any).v === true || (v as any).v === 1 || (v as any).v === 'true'
+          liveAt = Date.now()
+        }
+        return
+      }
+      if (name === 'multimediaVolume') {
+        const v = getVar('multimediaVolume')
+        const n = Number((v as any)?.v)
+        if (Number.isFinite(n)) volume.value = Math.min(100, Math.max(0, Math.round(n)))
+        liveAt = Date.now()
+      } else if (name === 'multimediaMuted') {
+        const v = getVar('multimediaMuted')
+        if (v) muted.value = (v as any).v === true || (v as any).v === 1 || (v as any).v === 'true'
+        liveAt = Date.now()
+      }
+    })
+  } catch {
+    /* best-effort: the REST poll still works */
+  }
   updateOrient()
   if (typeof ResizeObserver !== 'undefined' && root.value) {
     ro = new ResizeObserver(() => updateOrient())
@@ -344,6 +401,12 @@ onMounted(() => {
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (setTimer) clearTimeout(setTimer)
+  try {
+    offLiveVars?.()
+  } catch {
+    /* noop */
+  }
+  offLiveVars = null
   ro?.disconnect()
 })
 </script>

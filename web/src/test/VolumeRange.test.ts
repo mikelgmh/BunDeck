@@ -96,4 +96,56 @@ describe('VolumeRange (modo libre)', () => {
     expect(muteCalls.some((c) => c.parameters?.mute === 'toggle')).toBe(true)
     wrapper.unmount()
   })
+
+  it('con target locked lee y escribe con target (vars de focus)', async () => {
+    const calls: any[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: any) => {
+        const body = JSON.parse(init.body)
+        calls.push(body.action)
+        if (body.action?.type === 'audio-mixer.get-levels') {
+          expect(body.action.parameters).toMatchObject({ target: 'locked' })
+          return { ok: true, json: async () => ({ result: { focusVolume: 33, focusMuted: false } }) } as any
+        }
+        return { ok: true, json: async () => ({ result: { applied: true } }) } as any
+      })
+    )
+    const wrapper = mount(VolumeRange, { props: { apiBase: 'http://localhost:3001', target: 'locked' } })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-cy="vol-arc-slider"]').attributes('aria-valuenow')).toBe('33')
+    const input = wrapper.find('[data-cy="vol-slider-h"]')
+    await input.setValue('70')
+    await new Promise((r) => setTimeout(r, 300))
+    await flushPromises()
+    const setCalls = calls.filter((c) => c?.type === 'audio-mixer.app-volume')
+    expect(setCalls[setCalls.length - 1]).toMatchObject({
+      type: 'audio-mixer.app-volume',
+      parameters: { target: 'locked', volume: 70 },
+    })
+    wrapper.unmount()
+  })
+
+  it('con target locked sigue audioFocusVolume/audioFocusMuted en vivo', async () => {
+    const { upsertRemoteVar, vars } = await import('../composables/useVars')
+    vars.value = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => ({ result: { focusVolume: 10, focusMuted: false } }) }) as any)
+    )
+    const wrapper = mount(VolumeRange, { props: { apiBase: 'http://localhost:3001', target: 'locked' } })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    upsertRemoteVar('audioFocusVolume', 77, 'numeric')
+    upsertRemoteVar('audioFocusMuted', true, 'bool')
+    // focus vars move the widget; master vars must not.
+    upsertRemoteVar('multimediaVolume', 5, 'numeric')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-cy="vol-arc-slider"]').attributes('aria-valuenow')).toBe('77')
+    expect(wrapper.find('[data-cy="vol-muted"]').exists()).toBe(true)
+    wrapper.unmount()
+    vars.value = []
+  })
 })

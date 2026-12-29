@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import { RUNNER_STATE_FILE } from './global-setup';
 import { sweepTestResidue } from './cleanup';
 
-const API = 'http://localhost:3001/api/v1';
+const API = process.env.BUNDECK_E2E_API ?? 'http://localhost:3001/api/v1';
 
 async function globalTeardown(_config: FullConfig) {
   const ctx = await baseRequest.newContext();

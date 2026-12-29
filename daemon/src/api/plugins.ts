@@ -7,6 +7,7 @@
  */
 import { importElgatoPlugin } from '../elgato/import';
 import { jsonResponse } from './http-helpers';
+import { localizeManifest, localizeSettingsBundle, localizeTextValue } from '../plugins/plugin-i18n';
 import type { ApiHandler } from './types';
 
 /** Resultado de la sonda RPC inmediata tras guardar el token (best-effort). */
@@ -311,7 +312,23 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
     if (sub === 'settings') {
       if (method === 'GET') {
         try {
-          return jsonResponse(services.pluginLoader.getPluginSettingsBundle(pluginId));
+          // Locale-aware: ?locale=es|en localiza schema (locale → en → plano)
+          // e instructions desde el dict i18n del manifiesto. Sin locale,
+          // bundle crudo (compatibilidad).
+          const bundle = services.pluginLoader.getPluginSettingsBundle(pluginId);
+          const blocale = url.searchParams.get('locale');
+          if (blocale === 'es' || blocale === 'en') {
+            try {
+              const loaded = services.pluginLoader.getPlugin(pluginId) as any;
+              const manifest = loaded?.manifest ?? null;
+              const localized = localizeSettingsBundle(bundle, blocale);
+              if (manifest && typeof bundle.instructions === 'string') {
+                (localized as any).instructions = localizeTextValue(manifest, 'instructions', blocale, bundle.instructions);
+              }
+              return jsonResponse(localized);
+            } catch { /* fallback al crudo */ }
+          }
+          return jsonResponse(bundle);
         } catch (e) {
           return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 404);
         }
@@ -660,6 +677,19 @@ export const handlePlugins: ApiHandler = async (_req, { url, method, path, db, s
         }
       } catch { /* sin DB: solo cargados, como antes */ }
 
+      // Locale-aware output: ?locale=es|en devuelve copias localizadas
+      // (locale -> en -> valor plano, ver plugin-i18n). Sin locale se
+      // devuelve el manifiesto crudo (compatibilidad).
+      const locale = url.searchParams.get('locale');
+      if (locale === 'es' || locale === 'en') {
+        try {
+          const localized = (pluginsWithActions as any[]).map(([pid, entry]: any) => [
+            pid,
+            { ...entry, manifest: localizeManifest(entry.manifest, locale) },
+          ]);
+          return jsonResponse(localized);
+        } catch { /* fallback al crudo */ }
+      }
       return jsonResponse(pluginsWithActions);
     }
   }

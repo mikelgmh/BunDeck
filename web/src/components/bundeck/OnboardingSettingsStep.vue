@@ -103,6 +103,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18nStore } from '../../composables/useI18n'
+import { usePluginLocale } from '../../composables/usePluginLocale'
 import {
   computePendingPlugins,
   type PluginSettingsEntry,
@@ -140,6 +141,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18nStore()
+const { currentLocale, localizeProp } = usePluginLocale()
+const localizeField = (p: any) => localizeProp(p, currentLocale.value)
 
 interface Bundle {
   schema: any
@@ -179,7 +182,7 @@ const entries = computed<PluginSettingsEntry[]>(() =>
   }),
 )
 
-const pending = computed(() => computePendingPlugins(entries.value))
+const pending = computed(() => computePendingPlugins(entries.value, localizeField))
 const pendingCountTotal = computed(() =>
   pending.value.reduce((acc, p) => acc + p.missingKeys.length, 0),
 )
@@ -308,7 +311,7 @@ async function flushCompletedSettings() {
     if (!Object.keys(edits.value[id] ?? {}).length) continue
     const entry = entries.value.find((e) => e.id === id)
     if (!entry) continue
-    const stillPending = computePendingPlugins([entry])
+    const stillPending = computePendingPlugins([entry], localizeField)
     if (stillPending.length) continue
     await trySave(id)
   }

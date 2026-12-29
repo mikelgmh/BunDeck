@@ -10,17 +10,23 @@ export interface SharedAction {
   type: string
   pluginId?: string | null
   parameters?: Record<string, any>
+  /** Fila apagada desde el inspector: el motor la omite (`enabled: false`). */
+  enabled?: boolean
 }
 
 export interface SharedRule {
   id?: string
   on?: boolean
   when?: string
+  op?: 'if' | 'wait-until' | 'loop' | 'try-catch'
   every?: number
   vn?: string
   cond?: string
   then?: SharedAction[]
   else?: SharedAction[]
+  timeoutMs?: number
+  count?: number
+  while?: string
 }
 
 export interface SharedLook {
@@ -68,6 +74,8 @@ export interface SharedButtonData {
     double?: SharedAction[]
     triple?: SharedAction[]
     long?: SharedAction[]
+    press?: SharedAction[]
+    release?: SharedAction[]
   }
   rules?: SharedRule[]
   looks?: SharedLook[]
@@ -141,7 +149,8 @@ const num = (v: any, lo: number, hi: number, fb: number) => {
 }
 
 const MODES = ['seq', 'par', 'alt']
-const WHEN = ['press', 'double', 'triple', 'long', 'load', 'timer', 'var']
+const WHEN = ['press', 'double', 'triple', 'long', 'touch-start', 'touch-end', 'load', 'timer', 'var']
+const RULE_OPS = ['if', 'wait-until', 'loop', 'try-catch']
 const VARTYPES = ['num', 'txt', 'bool']
 /** Color libre `#rrggbb`: se conserva tal cual en exportar/importar. */
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
@@ -157,7 +166,10 @@ export function cleanAction(a: any): SharedAction {
     id: str(a?.id ?? Date.now().toString(), 48),
     type,
     pluginId: a?.pluginId == null ? null : str(a.pluginId, 64),
-    parameters: params
+    parameters: params,
+    // On/off por fila (ver KeyInspector): se conserva en exportar/importar
+    // para no re-encender filas apagadas en el round-trip.
+    ...(typeof a?.enabled === 'boolean' ? { enabled: a.enabled } : {}),
   }
 }
 
@@ -165,15 +177,23 @@ const cleanActions = (l: any): SharedAction[] =>
   (Array.isArray(l) ? l : []).slice(0, 32).map(cleanAction)
 
 export function cleanRule(r: any): SharedRule {
+  const countRaw = r?.count
+  const countNum = Number(countRaw)
   return {
     id: str(r?.id, 48),
     on: r?.on !== false,
     when: WHEN.includes(r?.when) ? r.when : 'press',
+    op: (RULE_OPS as string[]).includes(r?.op) ? r.op : 'if',
     every: num(r?.every, 1, 3600, 5),
     vn: str(r?.vn, 40),
     cond: str(r?.cond, 300),
     then: cleanActions(r?.then),
-    else: cleanActions(r?.else)
+    else: cleanActions(r?.else),
+    timeoutMs: num(r?.timeoutMs, 0, 120000, 10000),
+    ...(countRaw === undefined || countRaw === null || String(countRaw).trim() === ''
+      ? {}
+      : { count: Number.isFinite(countNum) ? Math.min(1000, Math.max(0, Math.floor(countNum))) : 0 }),
+    while: typeof r?.while === 'string' ? r.while.slice(0, 300) : undefined,
   }
 }
 
@@ -211,6 +231,8 @@ export function cleanKey(k: any): SharedButtonData {
     double: cleanActions(rawPa.double),
     triple: cleanActions(rawPa.triple),
     long: cleanActions(rawPa.long),
+    press: cleanActions(rawPa.press),
+    release: cleanActions(rawPa.release),
   }
   const actions = cleanActions(k?.actions)
   // Espejo click legacy: el que tenga contenido manda; si no, vacío.

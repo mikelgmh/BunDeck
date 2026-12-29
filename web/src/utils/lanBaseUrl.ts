@@ -11,7 +11,7 @@
  */
 import { getTunnelToken, tunnelApiBase } from '../composables/useTunnel'
 import { withKioskParam } from '../composables/useKiosk'
-import { buildLanInviteUrl } from './lanInvite'
+import { buildLanInviteUrl, rankLanIps } from './lanInvite'
 
 export const getDaemonLanIp = async (): Promise<string | null> => {
   try {
@@ -23,10 +23,9 @@ export const getDaemonLanIp = async (): Promise<string | null> => {
     if (!res.ok) return null
     const data = await res.json()
     const ips: string[] = Array.isArray(data?.ips) ? data.ips : []
-    const rank = (ip: string) =>
-      ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3
-    ips.sort((a, b) => rank(a) - rank(b))
-    return ips[0] ?? null
+    // Rank compartido con el resto de la app (develop): rangos hogareños
+    // primero, resto al final; orden estable dentro de cada rango.
+    return rankLanIps(ips)[0] ?? null
   } catch {
     return null
   }

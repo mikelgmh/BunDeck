@@ -36,7 +36,7 @@
         <span class="bd-pvov" aria-hidden="true"><ImagePlus :size="20" stroke-width="1.75" /></span>
       </button>
       <div class="bd-it">
-        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}</p>
+        <p class="bd-mono bd-cap">F{{ row + 1 }} Â· C{{ col + 1 }}<span v-if="isDisabled" class="bd-tag-def" data-cy="bd-key-disabled-badge" style="margin-left:8px">{{ t('bd.keyDisabledBadge') }}</span></p>
         <label class="bd-sr" for="bd-ft">{{ t('bd.keyTitle') }}</label>
         <input
           type="text"
@@ -53,6 +53,7 @@
         <button
           ref="menuBtn"
           class="bd-ibtn"
+          data-cy="bd-key-menu-btn"
           :aria-label="t('bd.keyOptions')"
           :title="t('bd.keyOptions')"
           aria-haspopup="menu"
@@ -74,6 +75,24 @@
           </button>
           <button role="menuitem" @click="onMenuAction('import')">
             <FileDown :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.importKey') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-maintenance" @click="onMenuAction('maintenance')">
+            <Pause v-if="!isDisabled" :size="16" stroke-width="1.75" aria-hidden="true" /><Play v-else :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ isDisabled ? t('bd.keyResume') : t('bd.keyMaintenance') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-copy" @click="onMenuAction('copy')">
+            <Copy :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyCopy') }}</span>
+          </button>
+          <button role="menuitem" data-cy="bd-key-menu-paste" @click="onMenuAction('paste')">
+            <ClipboardPaste :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyPaste') }}</span>
+          </button>
+          <button v-if="hasButton" role="menuitem" data-cy="bd-key-menu-duplicate" @click="onMenuAction('duplicate')">
+            <CopyPlus :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyDuplicate') }}</span>
+          </button>
+          <button v-if="canUndo" role="menuitem" data-cy="bd-key-menu-undo" @click="onMenuAction('undo')">
+            <Undo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyUndo') }}</span>
+          </button>
+          <button v-if="canRedo" role="menuitem" data-cy="bd-key-menu-redo" @click="onMenuAction('redo')">
+            <Redo2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.keyRedo') }}</span>
           </button>
           <button v-if="hasButton" role="menuitem" class="bd-dng" @click="onMenuAction('clear')">
             <Trash2 :size="16" stroke-width="1.75" aria-hidden="true" /><span>{{ t('bd.clear') }}</span>
@@ -131,21 +150,73 @@
         <!-- Subtabs por tipo de pulsación: cada tipo tiene su propia lista.
              `click` equivale al `actions[]` legacy (espejo en lectura y
              escritura). Las reglas `when: double/triple` conviven: se
-             ejecutan DESPUÉS de la lista del mismo tipo. -->
-        <div class="bd-seg bd-seg--kinds" role="tablist" :aria-label="t('bd.pressKind')" style="margin-bottom: 12px">
+             ejecutan DESPUÉS de la lista del mismo tipo.
+             `press`/`release` son el pulsar/soltar físico (hold-to-mute):
+             el daemon los ejecuta como touch-start/touch-end. -->
+        <div class="bd-kinds" ref="kindsRoot" style="margin-bottom: 12px">
           <button
-            v-for="k in pressKinds"
-            :key="k"
-            role="tab"
-            :data-cy="`bd-press-kind-${k}`"
-            :aria-selected="pressTab === k"
-            :aria-pressed="pressTab === k"
-            @click="pressTab = k"
+            type="button"
+            class="bd-kinds-nav"
+            :class="{ 'is-off': !kindsCanPrev }"
+            data-cy="bd-presskinds-prev"
+            :disabled="!kindsCanPrev"
+            :aria-label="t('bd.pressKindsPrev')"
+            :title="t('bd.pressKindsPrev')"
+            tabindex="0"
+            @click="slideKinds(-1)"
           >
-            {{ t(pressKindLabel[k]) }} <span class="bd-cnt">{{ pressCount(k) }}</span>
+            <ChevronLeft :size="16" stroke-width="2" aria-hidden="true" />
+          </button>
+          <Swiper
+            class="bd-kinds-swiper"
+            data-cy="bd-presskinds-swiper"
+            role="tablist"
+            :aria-label="t('bd.pressKind')"
+            :slides-per-view="'auto'"
+            :space-between="4"
+            :slides-per-group="2"
+            :watch-overflow="true"
+            :resistance-ratio="0.85"
+            :speed="kindsInstant ? 0 : 220"
+            @swiper="onKindsSwiper"
+            @slide-change="syncKindsNav"
+            @reach-beginning="syncKindsNav"
+            @reach-end="syncKindsNav"
+            @from-edge="syncKindsNav"
+            @lock="syncKindsNav"
+            @unlock="syncKindsNav"
+            @resize="syncKindsNav"
+          >
+            <SwiperSlide v-for="k in pressKinds" :key="k" class="bd-kinds-slide">
+              <button
+                role="tab"
+                :data-cy="`bd-press-kind-${k}`"
+                :aria-selected="pressTab === k"
+                :aria-pressed="pressTab === k"
+                :title="t(pressKindTip[k])"
+                @click="pressTab = k"
+                @keydown="onKindKey($event, k)"
+              >
+                {{ t(pressKindLabel[k]) }} <span class="bd-cnt">{{ pressCount(k) }}</span>
+              </button>
+            </SwiperSlide>
+          </Swiper>
+          <button
+            type="button"
+            class="bd-kinds-nav"
+            :class="{ 'is-off': !kindsCanNext }"
+            data-cy="bd-presskinds-next"
+            :disabled="!kindsCanNext"
+            :aria-label="t('bd.pressKindsNext')"
+            :title="t('bd.pressKindsNext')"
+            tabindex="0"
+            @click="slideKinds(1)"
+          >
+            <ChevronRight :size="16" stroke-width="2" aria-hidden="true" />
           </button>
         </div>
         <p class="bd-hint" style="margin: 0 0 12px">{{ t('bd.pressKindHint') }}</p>
+        <p v-if="statsText" class="bd-hint" :class="{ 'bd-err': statsFailing }" style="margin: 0 0 12px" data-cy="bd-key-stats" role="status">{{ statsText }}</p>
         <div class="bd-fld" style="margin: 0 0 12px">
           <label class="bd-lb" for="bd-exec-mode">{{ t('bd.onPress') }}</label>
           <select
@@ -170,52 +241,39 @@
             <li
               v-for="(action, i) in pressList"
               :key="action.id ?? i"
-              class="bd-ac"
-              data-cy="bd-action-row"
               :data-swapy-slot="`slot-${action.id ?? i}`"
-              @contextmenu.prevent="onActionCtx($event, pressTab, i, action?.type)"
             >
-              <div :data-swapy-item="`item-${action.id ?? i}`">
+              <div
+                class="bd-ac"
+                data-cy="bd-action-row"
+                :data-swapy-item="`item-${action.id ?? i}`"
+                @contextmenu.prevent="onActionCtx($event, pressTab, i, action?.type)"
+              >
                 <ActionCard
                   :action="action"
                   :index="i"
                   :plugins="plugins"
                   :available-pages="availablePages"
+                  :api-base="props.apiBase"
+                  :start-collapsed="(pressList?.length ?? 0) > 4"
                   @update-param="(idx, k, v) => updPressParam(idx, k, v)"
                   @update-params="(idx, p) => updPressParams(idx, p)"
                   @remove="(idx) => rmPressAction(idx)"
+                  @test="(idx) => emit('test-action', pressTab, idx)"
+                  @toggle-enabled="(idx) => togglePressEnabled(idx)"
                   @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
                 >
                   <template #handle>
                     <button
                       data-swapy-handle
                       class="bd-grip"
-                      :data-gi="i"
+                      :data-cy="`bd-action-drag-${action.id ?? i}`"
                       :aria-label="`${t('bd.dragToReorder')} ${i + 1}`"
                       :title="t('bd.dragToReorder')"
-                      @keydown="onGripKey($event, i)"
                     >
                       <GripVertical :size="16" stroke-width="1.75" aria-hidden="true" />
                     </button>
                     <span class="bd-n">{{ i + 1 }}</span>
-                  </template>
-                  <template #extra-buttons>
-                    <button
-                      :disabled="i === 0"
-                      aria-label="Subir"
-                      title="Subir"
-                      @click="movePressAction(i, -1)"
-                    >
-                      <ChevronUp :size="16" stroke-width="1.75" aria-hidden="true" />
-                    </button>
-                    <button
-                      :disabled="i === (pressList?.length ?? 0) - 1"
-                      aria-label="Bajar"
-                      title="Bajar"
-                      @click="movePressAction(i, 1)"
-                    >
-                      <ChevronDown :size="16" stroke-width="1.75" aria-hidden="true" />
-                    </button>
                   </template>
                 </ActionCard>
               </div>
@@ -256,6 +314,8 @@
               <option value="double">{{ t('bd.whenDouble') }}</option>
               <option value="triple">{{ t('bd.whenTriple') }}</option>
               <option value="long">{{ t('bd.whenLong') }}</option>
+              <option value="touch-start">{{ t('bd.whenTouchStart') }}</option>
+              <option value="touch-end">{{ t('bd.whenTouchEnd') }}</option>
               <option value="load">{{ t('bd.whenLoad') }}</option>
               <option value="timer">{{ t('bd.whenTimer') }}</option>
               <option value="var">{{ t('bd.whenVar') }}</option>
@@ -283,6 +343,57 @@
               <option v-for="v in varList" :key="v.n" :value="v.n">{{ v.n }}</option>
             </select>
           </div>
+          <div class="bd-fld" style="margin-top: 8px">
+            <label class="bd-lb" :for="`bd-ro-${ri}`">{{ t('bd.ruleOp') }}</label>
+            <select :id="`bd-ro-${ri}`" class="bd-inp" :data-cy="`bd-rule-op-${ri}`" :value="r.op ?? 'if'" @change="setRule(ri, { op: ($event.target as HTMLSelectElement).value })">
+              <option value="if">{{ t('bd.ruleOpIf') }}</option>
+              <option value="wait-until">{{ t('bd.ruleOpWaitUntil') }}</option>
+              <option value="loop">{{ t('bd.ruleOpLoop') }}</option>
+              <option value="try-catch">{{ t('bd.ruleOpTryCatch') }}</option>
+            </select>
+            <p class="bd-hint" style="margin: 4px 0 0">{{ t('bd.ruleOpHint') }}</p>
+          </div>
+          <div v-if="(r.op ?? 'if') === 'wait-until'" class="bd-fld">
+            <label class="bd-lb" :for="`bd-rt-${ri}`">{{ t('bd.ruleTimeoutMs') }}</label>
+            <input
+              :id="`bd-rt-${ri}`"
+              type="number"
+              class="bd-inp"
+              :value="r.timeoutMs ?? 10000"
+              min="0"
+              max="120000"
+              step="100"
+              @input="setRule(ri, { timeoutMs: Math.min(120000, Math.max(0, +($event.target as HTMLInputElement).value || 0)) })"
+            />
+          </div>
+          <template v-if="(r.op ?? 'if') === 'loop'">
+            <div class="bd-fld">
+              <label class="bd-lb" :for="`bd-rlc-${ri}`">{{ t('bd.ruleLoopCount') }}</label>
+              <input
+                :id="`bd-rlc-${ri}`"
+                type="number"
+                class="bd-inp bd-mono"
+                :value="r.count ?? ''"
+                min="0"
+                max="1000"
+                :placeholder="t('bd.ruleLoopCountPh')"
+                @input="setRule(ri, { count: ($event.target as HTMLInputElement).value === '' ? undefined : Math.min(1000, Math.max(0, +($event.target as HTMLInputElement).value || 0)) })"
+              />
+            </div>
+            <div class="bd-fld">
+              <label class="bd-lb" :for="`bd-rlw-${ri}`">{{ t('bd.ruleLoopWhile') }}</label>
+              <input
+                :id="`bd-rlw-${ri}`"
+                type="text"
+                class="bd-inp bd-mono"
+                :value="r.while ?? ''"
+                :placeholder="t('bd.ruleLoopWhilePh')"
+                spellcheck="false"
+                autocomplete="off"
+                @input="setRule(ri, { while: ($event.target as HTMLInputElement).value })"
+              />
+            </div>
+          </template>
           <div class="bd-fld">
             <label class="bd-lb" :for="`bd-rc-${ri}`">{{ t('bd.ruleIf') }}</label>
             <input
@@ -305,10 +416,14 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'then', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'then', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'then', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.then`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'then', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
+                :api-base="props.apiBase"
               />
             </div>
           </div>
@@ -323,10 +438,14 @@
                 :index="i"
                 :plugins="plugins"
                 :available-pages="availablePages"
+                :start-collapsed="true"
                 @update-param="(idx, k, v) => updRuleParam(ri, 'else', idx, k, v)"
                 @update-params="(idx, p) => updRuleParams(ri, 'else', idx, p)"
                 @remove="(idx) => delRuleAction(ri, 'else', idx)"
+                @test="(idx) => emit('test-action', `r${ri}.else`, idx)"
+                @toggle-enabled="(idx) => toggleRuleEnabled(ri, 'else', idx)"
                 @open-plugin-settings="(pluginId) => emit('open-plugin-settings', pluginId)"
+                :api-base="props.apiBase"
               />
             </div>
           </div>
@@ -528,24 +647,18 @@
         <div class="bd-fld">
           <span class="bd-lb">{{ t('bd.iconColor') }}</span>
           <div class="bd-cols">
-            <button
-              v-for="(hex, j) in SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="activeSwatch === j"
-              :aria-label="`Color ${j + 1}`"
-              @click="emit('update-field', 'textColor', hex)"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="toColorInput(buttonConfig.textColor)"
-              :aria-label="t('bd.iconCustom')"
-              :title="t('bd.iconCustom')"
-              data-cy="bd-icon-custom-color"
-              @input="emit('update-field', 'textColor', ($event.target as HTMLInputElement).value)"
+            <ColorSwatches
+              :swatches="SWATCHES"
+              :active-index="activeSwatch"
+              :custom-hex="iconCustomHex"
+              custom-cy="bd-icon-custom-color"
+              :custom-label="t('bd.iconCustom')"
+              :swatch-label="(i: number) => `Color ${i + 1}`"
+              popover-cy="bd-color-icon"
+              :popover-color="toColorInput(buttonConfig.textColor)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => emit('update-field', 'textColor', SWATCHES[i])"
+              @custom="(hex: string) => emit('update-field', 'textColor', hex)"
             />
           </div>
         </div>
@@ -553,31 +666,20 @@
         <div class="bd-fld">
           <span class="bd-lb">{{ t('bd.keyBackground') }}</span>
           <div class="bd-cols">
-            <button
-              type="button"
-              class="bd-cs bd-bg-default"
-              :aria-pressed="!buttonConfig.backgroundColor"
-              :aria-label="t('bd.keyBackgroundDefault')"
-              :title="t('bd.keyBackgroundDefault')"
-              data-cy="bd-bg-default"
-              @click="emit('update-field', 'backgroundColor', '')"
-            ></button>
-            <button
-              v-for="(hex, j) in BG_SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="activeBg === j"
-              :aria-label="`${t('bd.background')} ${j + 1}`"
-              @click="emit('update-field', 'backgroundColor', hex)"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="toColorInput(buttonConfig.backgroundColor, '#374151')"
-              :aria-label="t('bd.background')"
-              @input="emit('update-field', 'backgroundColor', ($event.target as HTMLInputElement).value)"
+            <ColorSwatches
+              :swatches="BG_SWATCHES"
+              :active-index="activeBg"
+              :custom-hex="bgCustomHex"
+              :default-chip="{ active: !buttonConfig.backgroundColor, label: t('bd.keyBackgroundDefault'), cy: 'bd-bg-default' }"
+              custom-cy="bd-bg-custom-color"
+              :custom-label="t('bd.background')"
+              :swatch-label="(i: number) => `${t('bd.background')} ${i + 1}`"
+              popover-cy="bd-color-bg"
+              :popover-color="toColorInput(buttonConfig.backgroundColor, '#374151')"
+              :api-base="props.apiBase"
+              @default="emit('update-field', 'backgroundColor', '')"
+              @swatch="(i: number) => emit('update-field', 'backgroundColor', BG_SWATCHES[i])"
+              @custom="(hex: string) => emit('update-field', 'backgroundColor', hex)"
             />
           </div>
         </div>
@@ -882,47 +984,33 @@
             </template>
           </div>
           <div v-if="lookHas(li, 'c')" class="bd-cols" style="margin-bottom: 12px" role="group" :aria-label="t('bd.iconColor')">
-            <button
-              v-for="(hex, j) in SWATCHES"
-              :key="hex"
-              class="bd-cs"
-              :style="{ '--bd-s': hex }"
-              :aria-pressed="l.c === j"
-              :aria-label="`Color ${j + 1}`"
-              @click="setLook(li, { c: l.c === j ? null : j })"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="lookCustomColor(li)"
-              :aria-pressed="isLookCustomColor(li)"
-              :aria-label="t('bd.iconCustom')"
-              :title="t('bd.iconCustom')"
-              :data-cy="`bd-look-custom-color-${li}`"
-              @input="setLook(li, { c: ($event.target as HTMLInputElement).value })"
+            <ColorSwatches
+              :swatches="SWATCHES"
+              :active-index="typeof lookList[li]?.c === 'number' ? (lookList[li].c as number) : -1"
+              :custom-hex="lookHex(lookList[li]?.c)"
+              :custom-cy="`bd-look-custom-color-${li}`"
+              :custom-label="t('bd.iconCustom')"
+              :swatch-label="(i: number) => `Color ${i + 1}`"
+              :popover-cy="`bd-look-color-${li}`"
+              :popover-color="lookCustomColor(li)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => setLook(li, { c: lookList[li]?.c === i ? null : i })"
+              @custom="(hex: string) => setLook(li, { c: hex })"
             />
           </div>
           <div v-if="lookHas(li, 'bg')" class="bd-cols" role="group" :aria-label="t('bd.keyBackground')">
-            <button
-              v-for="(hex, j) in LOOK_BGS"
-              :key="String(hex)"
-              class="bd-cs"
-              :style="{ '--bd-s': hex ?? '#2d3036' }"
-              :aria-pressed="(l.bg ?? 0) === j"
-              :aria-label="`${t('bd.background')} ${j + 1}`"
-              @click="setLook(li, { bg: j })"
-            ></button>
-            <input
-              type="color"
-              class="bd-cs"
-              style="padding: 0; border: 1px solid var(--bd-ln)"
-              :value="lookCustomBg(li)"
-              :aria-pressed="isLookCustomBg(li)"
-              :aria-label="t('bd.background')"
-              :title="t('bd.background')"
-              :data-cy="`bd-look-custom-bg-${li}`"
-              @input="setLook(li, { bg: ($event.target as HTMLInputElement).value })"
+            <ColorSwatches
+              :swatches="LOOK_BGS.map((h) => h ?? '')"
+              :active-index="typeof lookList[li]?.bg === 'number' ? (lookList[li].bg as number) : -1"
+              :custom-hex="lookHex(lookList[li]?.bg)"
+              :custom-cy="`bd-look-custom-bg-${li}`"
+              :custom-label="t('bd.background')"
+              :swatch-label="(i: number) => `${t('bd.background')} ${i + 1}`"
+              :popover-cy="`bd-look-bg-${li}`"
+              :popover-color="lookCustomBg(li)"
+              :api-base="props.apiBase"
+              @swatch="(i: number) => setLook(li, { bg: i === 0 ? '#2d3036' : i })"
+              @custom="(hex: string) => setLook(li, { bg: hex })"
             />
           </div>
           </div>
@@ -958,10 +1046,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ChevronUp, ChevronDown, Plus, GripVertical, Ellipsis, Play, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Plus, GripVertical, Ellipsis, Play, Pause, Copy, CopyPlus, ClipboardPaste, Undo2, Redo2, FileUp, FileDown, Trash2, ImagePlus, Zap, ScrollText } from 'lucide-vue-next'
+import { Swiper, SwiperSlide } from 'swiper/vue'
+import type { Swiper as SwiperCore } from 'swiper'
+import 'swiper/css'
 import type { Swapy } from 'swapy'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
 import ActionCard from './ActionCard.vue'
+import ColorSwatches from './ColorSwatches.vue'
 import ContextMenu from '../ContextMenu.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import {
@@ -971,9 +1063,11 @@ import {
 } from '../../composables/usePressActions'
 import { ev, fmt, intp, usedVarNames } from '../../composables/useExpressions'
 import { vars, getVar, getEnv, setVarValue, displayTick, pushVarToDaemon } from '../../composables/useVars'
-import { availableVarsOf, presetsFor, resolvePresetLook, type VarStatePreset } from '../../composables/useExposedVariables'
+import { availableVarsOf, presetsFor, resolvePresetLook, markLookManual, type VarStatePreset } from '../../composables/useExposedVariables'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import { DEFAULT_MARQUEE_SPEED, MARQUEE_MAX, MARQUEE_MIN, clampMarqueeSpeed } from '../../composables/useMarquee'
+import { isButtonDisabled } from '../../utils/buttonState'
+import { fetchButtonLogs, summarizeButtonStats, type ButtonStatSummary } from '../../composables/useButtonStats'
 
 const { t } = useI18nStore()
 
@@ -994,17 +1088,23 @@ interface Props {
   pageName?: string
   /** Base de la API (puerto 3001): los assets `/assets/…` cuelgan de ahí. */
   apiBase?: string
+  /** Id del botón seleccionado (para las estadísticas de uso). */
+  buttonId?: string | null
+  /** Hay historia para deshacer/rehacer en la tecla seleccionada. */
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 interface Emits {
   (e: 'update-field', key: string, value: any): void
   (e: 'update-action-param', index: number, paramKey: string, value: any): void
-  (e: 'move-action', index: number, dir: -1 | 1): void
   (e: 'remove-action', index: number): void
   (e: 'reorder-actions', newOrderedActions: any[]): void
   (e: 'focus-library'): void
   (e: 'open-palette', path: string): void
   (e: 'test'): void
+  /** Probar una sola fila (kind = pressTab o `r{i}.then|else`). */
+  (e: 'test-action', kind: string, index: number): void
   (e: 'clear'): void
   (e: 'export-key'): void
   (e: 'import-key'): void
@@ -1013,11 +1113,17 @@ interface Emits {
   (e: 'clear-image'): void
   (e: 'action-drop-selected', actionType: string, kind?: PressKind): void
   (e: 'view-logs'): void
+  (e: 'toggle-disabled'): void
+  (e: 'copy-key'): void
+  (e: 'paste-key'): void
+  (e: 'duplicate-key'): void
+  (e: 'undo'): void
+  (e: 'redo'): void
   (e: 'action-logs', payload: { kind: string; index: number; actionType: string }): void
   (e: 'open-plugin-settings', pluginId: string): void
 }
 
-const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '' })
+const props = withDefaults(defineProps<Props>(), { profileName: '', pageName: '', apiBase: '', canUndo: false, canRedo: false, buttonId: null })
 const emit = defineEmits<Emits>()
 
 const tab = ref<'actions' | 'rules' | 'appearance'>('actions')
@@ -1041,13 +1147,207 @@ const isMarqueeCustom = computed(() => {
   return v !== undefined && v !== null && String(v) !== ''
 })
 // Subtab por tipo de pulsación dentro de Acciones.
-const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long']
+const pressKinds: PressKind[] = ['click', 'double', 'triple', 'long', 'press', 'release']
 const pressKindLabel: Record<PressKind, string> = {
   click: 'bd.pressClick',
   double: 'bd.pressDouble',
   triple: 'bd.pressTriple',
   long: 'bd.pressLong',
+  press: 'bd.pressPress',
+  release: 'bd.pressRelease',
 }
+/** Concise moment-of-fire tooltips: layout only, no behavior change.
+ * click = full tap (down+up); press = key-down moment; release = key-up. */
+const pressKindTip: Record<PressKind, string> = {
+  click: 'bd.pressTipClick',
+  double: 'bd.pressTipDouble',
+  triple: 'bd.pressTipTriple',
+  long: 'bd.pressTipLong',
+  press: 'bd.pressTipPress',
+  release: 'bd.pressTipRelease',
+}
+/** Press-kind strip pager (Swiper): one row of 6 tabs with snap paging.
+ *  The border lives on the Swiper container (which never scrolls), so paging
+ *  never repaints it and no seam renders where tabs meet. Arrows keep their
+ *  28px slot with visibility (not display) so show/hide never shifts layout.
+ *
+ *  Lock state is measured, not taken from Swiper: with `slidesPerView:
+ *  'auto'` Swiper's own `isLocked` (`snapGrid.length === 1`) never engages,
+ *  so arrows would stay enabled even when everything fits. Instead the strip
+ *  is locked when the natural slide widths fit the container; the `is-fit`
+ *  class then stretches slides to fill the full width. */
+const kindsSwiper = ref<SwiperCore | null>(null)
+const kindsRoot = ref<HTMLElement | null>(null)
+const kindsCanPrev = ref(false)
+const kindsCanNext = ref(false)
+/** Honor reduced motion: instant slides instead of the 220 ms animation. */
+const kindsInstant = ref(false)
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  try {
+    kindsInstant.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    kindsInstant.value = false
+  }
+}
+const onKindsSwiper = (sw: SwiperCore) => {
+  kindsSwiper.value = sw
+  startKindsObservers()
+  syncKindsNav(sw)
+}
+const kindsContentWidth = (s: SwiperCore): number | null => {
+  // Live layout first: always fresh (action counts change tab widths) and
+  // immune to Swiper's cached grids. Falls back to those grids when the
+  // strip has no layout (jsdom tests, hidden tab).
+  const root = kindsRoot.value
+  if (root && typeof root.querySelectorAll === 'function') {
+    const slides = root.querySelectorAll('.bd-kinds-slide')
+    if (slides.length) {
+      const gap = Number(s.params?.spaceBetween ?? 0) || 0
+      let total = 0
+      let measured = 0
+      slides.forEach((sl) => {
+        const w = (sl as HTMLElement).offsetWidth || 0
+        if (w > 0) measured += 1
+        total += w
+      })
+      if (measured > 0) return total + gap * (slides.length - 1)
+    }
+  }
+  const sizes = (s as { slidesSizesGrid?: unknown }).slidesSizesGrid
+  if (!Array.isArray(sizes) || !sizes.length) return null
+  const gap = Number(s.params?.spaceBetween ?? 0) || 0
+  return sizes.reduce((n: number, w: unknown) => n + (Number(w) || 0), 0) + gap * (sizes.length - 1)
+}
+const kindsStripWidth = (s: SwiperCore): number => {
+  const el = s.el as HTMLElement | undefined
+  if (el && typeof el.clientWidth === 'number' && el.clientWidth > 0) return el.clientWidth
+  return Number(s.size ?? 0) || 0
+}
+/** Keep arrow state fresh without re-entering Swiper: a ResizeObserver on
+ *  the strip (drawer/layout changes) and a MutationObserver on the strip
+ *  subtree (counts/labels change tab widths). Both only call syncKindsNav,
+ *  which toggles a class at most once per state change — no update() calls,
+ *  so there is no feedback loop. Attribute mutations are not observed, so
+ *  the is-fit toggle itself never retriggers. */
+let kindsRO: ResizeObserver | null = null
+let kindsMO: MutationObserver | null = null
+const stopKindsObservers = () => {
+  kindsRO?.disconnect()
+  kindsRO = null
+  kindsMO?.disconnect()
+  kindsMO = null
+}
+const startKindsObservers = () => {
+  stopKindsObservers()
+  const el = kindsSwiper.value?.el as HTMLElement | undefined
+  if (typeof ResizeObserver !== 'undefined' && el) {
+    kindsRO = new ResizeObserver(() => syncKindsNav())
+    kindsRO.observe(el)
+  }
+  if (typeof MutationObserver !== 'undefined' && kindsRoot.value) {
+    kindsMO = new MutationObserver(() => syncKindsNav())
+    kindsMO.observe(kindsRoot.value, { childList: true, subtree: true, characterData: true })
+  }
+}
+const syncKindsNav = (sw?: SwiperCore | unknown) => {
+  const s = (sw as SwiperCore | undefined) ?? kindsSwiper.value
+  if (!s) {
+    kindsCanPrev.value = false
+    kindsCanNext.value = false
+    return
+  }
+  const content = kindsContentWidth(s)
+  const size = kindsStripWidth(s)
+  const el = s.el as HTMLElement | undefined
+  // Locked when every tab fits (1px tolerance for subpixel rounding).
+  // Note: no swiper.update() here — syncKindsNav runs inside Swiper's own
+  // events (slideChange/reachBeginning/reachEnd/fromEdge/lock/unlock/resize)
+  // and re-entering update() flaps the strip into a resize loop. The fill
+  // is pure CSS (is-fit); Swiper refreshes its own grids on container
+  // resizes and tab switches (see the tab watcher).
+  const locked = content !== null && content <= size + 1
+  if (el && el.classList.contains('is-fit') !== locked) {
+    el.classList.toggle('is-fit', locked)
+  }
+  const isFit = el ? el.classList.contains('is-fit') : locked
+  if (content === null || isFit) {
+    kindsCanPrev.value = false
+    kindsCanNext.value = false
+    return
+  }
+  kindsCanPrev.value = !s.isBeginning
+  kindsCanNext.value = !s.isEnd
+}
+const slideKinds = (dir: 1 | -1) => {
+  const s = kindsSwiper.value
+  if (!s) return
+  if (dir < 0) s.slidePrev()
+  else s.slideNext()
+}
+const kindIndex = (kind: PressKind): number => pressKinds.indexOf(kind)
+const revealKind = (kind: PressKind) => {
+  const s = kindsSwiper.value
+  const i = kindIndex(kind)
+  if (s && typeof s.slideTo === 'function' && i >= 0) {
+    s.slideTo(i, kindsInstant.value ? 0 : 220)
+    return
+  }
+  const scope: ParentNode | null = kindsRoot.value ?? (typeof document !== 'undefined' ? document : null)
+  const btn = scope?.querySelector?.(`[data-cy="bd-press-kind-${kind}"]`)
+  if (btn instanceof HTMLElement && typeof btn.scrollIntoView === 'function') {
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+/** Arrow-key travel across press-kind tabs: arrows move focus and selection
+ *  together, Home/End jump to the ends. Tab order itself stays native so
+ *  keyboard users can always Tab into and out of the strip. */
+const onKindKey = (e: KeyboardEvent, kind: PressKind) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
+  e.preventDefault()
+  const i = kindIndex(kind)
+  let next = i
+  if (e.key === 'ArrowRight') next = (i + 1) % pressKinds.length
+  else if (e.key === 'ArrowLeft') next = (i - 1 + pressKinds.length) % pressKinds.length
+  else if (e.key === 'Home') next = 0
+  else next = pressKinds.length - 1
+  pressTab.value = pressKinds[next]
+  void nextTick(() => {
+    const scope: ParentNode | null = kindsRoot.value ?? (typeof document !== 'undefined' ? document : null)
+    const btn = scope?.querySelector?.(`[data-cy="bd-press-kind-${pressKinds[next]}"]`)
+    if (btn instanceof HTMLElement) btn.focus()
+  })
+}
+/** Mantenimiento: tecla desactivada sin borrar (dry-run reversible). */
+const isDisabled = computed(() => isButtonDisabled(props.buttonConfig))
+/** Estadísticas de uso (press logs existentes): ayuda, no telemetría. */
+const keyStats = ref<ButtonStatSummary | null>(null)
+const loadKeyStats = async () => {
+  keyStats.value = null
+  const id = props.buttonId
+  if (!id || !props.apiBase) return
+  try {
+    keyStats.value = summarizeButtonStats(await fetchButtonLogs(props.apiBase, id, 100))
+  } catch {
+    keyStats.value = null
+  }
+}
+watch(
+  () => props.buttonId,
+  () => {
+    void loadKeyStats()
+  },
+  { immediate: true },
+)
+const statsFailing = computed(() => (keyStats.value?.errorRate ?? 0) >= 0.2 && (keyStats.value?.presses ?? 0) >= 3)
+const statsText = computed(() => {
+  const s = keyStats.value
+  if (!s) return ''
+  const pct = Math.round(s.errorRate * 100)
+  const when = typeof s.lastRun === 'number' ? new Date(s.lastRun).toLocaleString() : '—'
+  const base = t('bd.keyStatsSummary', { presses: s.presses, when, pct })
+  if (s.worst) return `${t('bd.keyStatsFailing', { pct, type: s.worst.type })} ${base}`
+  return base
+})
 const pressTab = ref<PressKind>('click')
 /** Listas normalizadas (click migra de `actions[]` legacy en lectura). */
 const pressLists = computed(() => normalizePressActions(props.buttonConfig))
@@ -1063,12 +1363,23 @@ const setPressList = (list: any[]) => {
   if (pressTab.value === 'click') emit('update-field', 'actions', next.actions)
 }
 const rmPressAction = (i: number) => setPressList(pressList.value.filter((_, j) => j !== i))
-const movePressAction = (i: number, dir: -1 | 1) => {
+/** On/off por fila (`enabled !== false`): se persiste en la acción y lo
+ *  honran el motor web y el daemon al ejecutar (ver informe). */
+const togglePressEnabled = (i: number) => {
   const list = [...pressList.value]
-  const j = i + dir
-  if (j < 0 || j >= list.length) return
-  ;[list[i], list[j]] = [list[j], list[i]]
+  if (!list[i]) return
+  const cur = (list[i] as any)?.enabled !== false
+  list[i] = { ...list[i], enabled: cur ? false : true }
   setPressList(list)
+}
+const toggleRuleEnabled = (ri: number, side: 'then' | 'else', i: number) => {
+  const next = [...ruleList.value]
+  const cur = Array.isArray(next[ri]?.[side]) ? [...next[ri][side]] : []
+  if (!cur[i]) return
+  const isOn = (cur[i] as any)?.enabled !== false
+  cur[i] = { ...cur[i], enabled: isOn ? false : true }
+  next[ri] = { ...next[ri], [side]: cur }
+  setRules(next)
 }
 const updPressParam = (i: number, k: string, v: any) => {
   const list = [...pressList.value]
@@ -1221,14 +1532,20 @@ watch(
     else destroySwapy()
   }
 )
-watch(pressTab, async () => {
+watch(pressTab, async (kind) => {
   await initSwapy()
+  await nextTick()
+  revealKind(kind)
+  syncKindsNav()
 })
 watch(() => props.selectedPosition, async () => {
   await initSwapy()
 })
 watch(tab, async () => {
   await initSwapy()
+  await nextTick()
+  kindsSwiper.value?.update()
+  syncKindsNav()
 })
 
 onMounted(() => {
@@ -1236,12 +1553,19 @@ onMounted(() => {
   document.addEventListener('dragstart', onGlobalDragStart)
   document.addEventListener('dragend', onGlobalDragEnd)
   document.addEventListener('click', onDocClick)
+  startKindsObservers()
+  void nextTick(() => {
+    kindsSwiper.value?.update()
+    syncKindsNav()
+  })
 })
 onUnmounted(() => {
   destroySwapy()
   document.removeEventListener('dragstart', onGlobalDragStart)
   document.removeEventListener('dragend', onGlobalDragEnd)
   document.removeEventListener('click', onDocClick)
+  stopKindsObservers()
+  kindsSwiper.value = null
 })
 
 const onDocClick = (e: MouseEvent) => {
@@ -1260,6 +1584,14 @@ const activeBg = computed(() => {
   const cur = String(props.buttonConfig?.backgroundColor ?? '').toLowerCase()
   return BG_SWATCHES.findIndex((h) => h.toLowerCase() === cur)
 })
+/** Custom `#rrggbb` on the base fields (a palette hit or empty = not custom). */
+const customHexOf = (v: unknown, palette: string[]): string | null => {
+  const n = typeof v === 'string' ? v.trim().toLowerCase() : ''
+  if (!/^#[0-9a-f]{6}$/.test(n)) return null
+  return palette.some((h) => h.toLowerCase() === n) ? null : n
+}
+const iconCustomHex = computed(() => customHexOf(props.buttonConfig?.textColor, SWATCHES))
+const bgCustomHex = computed(() => customHexOf(props.buttonConfig?.backgroundColor, BG_SWATCHES))
 const toColorInput = (v: any, fallback = '#e8e9eb') => {
   if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) return v
   return fallback
@@ -1267,8 +1599,6 @@ const toColorInput = (v: any, fallback = '#e8e9eb') => {
 /** Color libre `#rrggbb` en un look (frente a índice de paleta). */
 const lookHex = (v: unknown): string | null =>
   (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null)
-const isLookCustomColor = (li: number): boolean => lookHex(lookList.value[li]?.c) !== null
-const isLookCustomBg = (li: number): boolean => lookHex(lookList.value[li]?.bg) !== null
 const lookCustomColor = (li: number): string => lookHex(lookList.value[li]?.c) ?? '#e8e9eb'
 const lookCustomBg = (li: number): string => lookHex(lookList.value[li]?.bg) ?? '#374151'
 
@@ -1363,9 +1693,11 @@ const delRuleAction = (ri: number, side: 'then' | 'else', i: number) => {
 }
 
 const setLooks = (next: any[]) => emit('update-field', 'looks', next)
+/** Any content edit makes the look user-owned: pristine auto-seeds lose
+ *  their `auto` mark, so later merges never delete or overwrite them. */
 const setLook = (li: number, patch: Record<string, any>) => {
   const next = [...lookList.value]
-  next[li] = { ...next[li], ...patch }
+  next[li] = markLookManual({ ...next[li], ...patch })
   setLooks(next)
 }
 /** Tarjetas de apariencia plegables: estado local (no se persiste). */
@@ -1374,7 +1706,7 @@ const isLookOpen = (li: number): boolean => lookOpen.value[li] ?? li === 0
 const toggleLook = (li: number) => {
   lookOpen.value[li] = !isLookOpen(li)
 }
-/** Reordena condiciones (la primera que se cumple manda). */
+/** Reorder conditions (first match wins). Reorder only: provenance untouched (content unchanged). */
 const moveLook = (li: number, dir: -1 | 1) => {
   const j = li + dir
   if (j < 0 || j >= lookList.value.length) return
@@ -1538,7 +1870,7 @@ const toggleLookOv = (li: number, k: string) => {
     const next = [...lookList.value]
     const o = { ...(next[li] as any) }
     delete o[k]
-    next[li] = o
+    next[li] = markLookManual(o)
     setLooks(next)
     return
   }
@@ -1548,8 +1880,8 @@ const toggleLookOv = (li: number, k: string) => {
   else if (k === 'i') setLook(li, { i: String(base?.icon ?? '') })
   else if (k === 'fs') setLook(li, { fs: clampFs(base?.fontSize ?? 14) })
   else if (k === 'sh') setLook(li, { sh: base?.textRelief === true })
-  else if (k === 'c') setLook(li, { c: typeof base?.textColor === 'string' ? base.textColor : null })
-  else if (k === 'bg') setLook(li, { bg: typeof base?.backgroundColor === 'string' && base.backgroundColor ? base.backgroundColor : 0 })
+  else if (k === 'c') setLook(li, { c: typeof base?.textColor === 'string' && base.textColor ? base.textColor : 0 })
+  else if (k === 'bg') setLook(li, { bg: typeof base?.backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(base.backgroundColor) ? base.backgroundColor : 1 })
 }
 const lookIcon = (li: number) => {
   const n = typeof lookList.value[li]?.i === 'string' && lookList.value[li].i
@@ -1700,24 +2032,18 @@ const onDrop = (event: DragEvent) => {
   }
 }
 
-/** Flechas del teclado sobre el asa: reordena sin ratÃ³n ni tÃ¡ctil. */
-const onGripKey = (e: KeyboardEvent, i: number) => {
-  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-  const j = i + (e.key === 'ArrowUp' ? -1 : 1)
-  if (j < 0 || j >= pressList.value.length) return
-  e.preventDefault()
-  movePressAction(i, e.key === 'ArrowUp' ? -1 : 1)
-  nextTick(() => {
-    document.querySelector<HTMLElement>(`.bd-grip[data-gi="${j}"]`)?.focus()
-  })
-}
-
-const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs') => {
+const onMenuAction = (a: 'test' | 'export' | 'import' | 'clear' | 'logs' | 'maintenance' | 'copy' | 'paste' | 'duplicate' | 'undo' | 'redo') => {
   menuOpen.value = false
   if (a === 'test') emit('test')
   else if (a === 'logs') emit('view-logs')
   else if (a === 'export') emit('export-key')
   else if (a === 'import') emit('import-key')
+  else if (a === 'maintenance') emit('toggle-disabled')
+  else if (a === 'copy') emit('copy-key')
+  else if (a === 'paste') emit('paste-key')
+  else if (a === 'duplicate') emit('duplicate-key')
+  else if (a === 'undo') emit('undo')
+  else if (a === 'redo') emit('redo')
   else emit('clear')
 }
 const onMenuBtnKey = (e: KeyboardEvent) => {

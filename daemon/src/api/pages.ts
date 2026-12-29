@@ -35,6 +35,14 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
         grid_rows: body.grid_rows ?? null,
         data: body.data || {},
       };
+      // Explicit id passthrough for undo restore (re-POST of a deleted
+      // locked screen keeps its id so bindings survive the round-trip).
+      // Falls back to a fresh id when in use.
+      if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64) {
+        try {
+          if (!db.getPage(body.id)) page.id = body.id;
+        } catch { /* best-effort: keep the fresh id */ }
+      }
 
       try {
         db.createPage(page);

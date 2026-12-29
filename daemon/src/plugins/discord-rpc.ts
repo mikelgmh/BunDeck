@@ -810,6 +810,12 @@ export class DiscordRpcConnection {
     private ready = false
     private pending = new Map<string, PendingRequest>()
     private voiceCache: RpcVoiceState = { mute: null, deaf: null }
+    /**
+     * Live-voice listener: invoked (best-effort) on every VOICE_SETTINGS_UPDATE
+     * frame, solicited or not. Lets watchers follow mutes done in the Discord
+     * app itself without polling. Never throws into the socket path.
+     */
+    public onVoiceSettings: ((state: RpcVoiceState) => void) | null = null
     /** Token con el que esta conexión ya hizo AUTHENTICATE (evita el
      *  "Already authenticated" de Discord al reutilizar la conexión). */
     private authedToken: string | null = null
@@ -1035,6 +1041,10 @@ export class DiscordRpcConnection {
                 const p = this.pending.get(frame.nonce)!
                 this.pending.delete(frame.nonce)
                 p.resolve(frame.data)
+            } else if (st.mute !== null || st.deaf !== null) {
+                // Unsolicited push (mute/deafen changed in the Discord app):
+                // notify the live listener so buttons follow without polling.
+                try { this.onVoiceSettings?.({ ...st }) } catch { /* listener must never break the socket */ }
             }
             return
         }

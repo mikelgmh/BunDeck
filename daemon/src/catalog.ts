@@ -85,6 +85,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   browser: 'media',
   hotkey: 'input',
   'type-text': 'input',
+  'input-macro': 'input',
   page: 'utility',
   utility: 'utility',
 };

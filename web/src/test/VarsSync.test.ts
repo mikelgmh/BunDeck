@@ -290,10 +290,12 @@ describe('diálogo de presets al añadir acción', () => {
     expect(offer?.missing.map((p) => p.cond)).toEqual(['discordMuted', 'discordMuted == falso'])
   })
 
-  it('ignorar lo deja todo; añadir respeta; reemplazar sustituye', () => {
+  it('ignorar lo deja todo; añadir respeta; reemplazar conserva lo manual', () => {
     expect(mergePresetLooks(EXISTING, DISCORD, 'ignore')).toEqual(EXISTING)
     expect(mergePresetLooks(EXISTING, DISCORD, 'add')).toEqual([...EXISTING, ...DISCORD])
-    expect(mergePresetLooks(EXISTING, DISCORD, 'replace')).toEqual(DISCORD)
+    // `replace` only swaps pristine auto-seeds: unmarked (manual/legacy)
+    // looks always survive, so the new pair is appended, never destructive.
+    expect(mergePresetLooks(EXISTING, DISCORD, 'replace')).toEqual([...EXISTING, ...DISCORD])
   })
 
   it('añadir no duplica condiciones existentes', () => {

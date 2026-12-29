@@ -16,7 +16,19 @@
   >
     <!-- Sin permiso (LAN directa sin invitación): tapa la app para no
       mostrar ni operar nada; el anfitrión en localhost nunca la ve. -->
-    <div v-if="lanDenied" class="bd-noperm" role="alert" data-cy="lan-denied">
+    <div v-if="lanApprovalPending" class="bd-noperm" role="alert" data-cy="lan-approval-pending">
+      <div class="bd-noperm__card">
+        <h1>⏳ {{ t('bd.lanApprovalPendingTitle') }}</h1>
+        <p>{{ t('bd.lanApprovalPendingMsg') }}</p>
+      </div>
+    </div>
+    <div v-else-if="lanApprovalDenied" class="bd-noperm" role="alert" data-cy="lan-approval-denied">
+      <div class="bd-noperm__card">
+        <h1>🔒 {{ t('bd.lanApprovalDeniedTitle') }}</h1>
+        <p>{{ t('bd.lanApprovalDeniedMsg') }}</p>
+      </div>
+    </div>
+    <div v-else-if="lanDenied" class="bd-noperm" role="alert" data-cy="lan-denied">
       <div class="bd-noperm__card">
         <h1>🔒 {{ t('bd.lanDeniedTitle') }}</h1>
         <p>{{ t('bd.lanDeniedMsg') }}</p>
@@ -334,7 +346,10 @@
         @button-execute="(pos) => onExecute(pos)"
         @button-long-press="onUseLongPress"
         @button-tap="onUseTap"
+        @button-press="onUsePressStart"
+        @button-release="(pos) => engine.execKey(pos, 'touch-end')"
         @button-delete="(pos) => onDeleteButton(pos)"
+        @button-duplicate="(pos) => onDuplicateKeyAt(pos)"
         @swap="handleSwap"
         @grid-size-change="onGridSizeChange"
         @mode-change="(m) => setMode(m)"
@@ -368,6 +383,9 @@
             :row="selectedButton !== null ? Math.floor(selectedButton / gridCols) : 0"
             :col="selectedButton !== null ? selectedButton % gridCols : 0"
             :button-config="buttonConfig"
+            :button-id="selectedButton !== null ? (getButton(selectedButton)?.id ?? null) : null"
+            :can-undo="keyCanUndo"
+            :can-redo="keyCanRedo"
             :plugins="plugins"
             :available-pages="availablePages"
             :profile-name="currentProfile?.name ?? ''"
@@ -375,12 +393,18 @@
              :api-base="API_BASE"
             @update-field="onUpdateField"
             @update-action-param="(i, k, v) => updateActionParameter(i, k, v)"
-            @move-action="onMoveAction"
             @remove-action="removeAction"
             @reorder-actions="(actions) => reorderActions(actions)"
             @focus-library="focusLibrary"
             @open-palette="(path) => openPalette(path)"
             @test="onTest"
+            @test-action="(kind, idx) => onTestAction(kind, idx)"
+            @toggle-disabled="onToggleDisabled"
+            @copy-key="onCopyKey"
+            @paste-key="onPasteKey"
+            @duplicate-key="onDuplicateKey"
+            @undo="onUndoKey"
+            @redo="onRedoKey"
             @clear="onClearKey"
             @export-key="openExport(selectedButton ?? undefined)"
             @import-key="openImport(selectedButton ?? undefined)"
@@ -551,7 +575,10 @@
       @profile-duplicated="(id) => handleProfileDuplicate(id)"
       @activate-profile="(id) => handleAutoActivate(id)"
       @update-status-changed="refreshUpdateBadge"
+      @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
       @streamdeck-imported="() => loadProfiles().catch(() => {})"
+      @backup-restored="() => loadProfiles().catch(() => {})"
+      @gallery-installed="() => loadProfiles().catch(() => {})"
       @toggle-plugin="onTogglePlugin"
       @remove-plugin="(id, name) => onRemovePlugin(id, name)"
       @install-file="onInstallFile"
@@ -570,6 +597,8 @@
     <PluginSettingsDialog
       ref="pluginSettingsDialog"
       :api-base="`${API_BASE}`"
+      :plugins="plugins"
+      :detailed="pluginsDetailed"
       @saved="loadPlugins"
       @notify="(msg) => bdShowToast(msg)"
     />
@@ -579,6 +608,7 @@
       :current="buttonConfig.icon ?? ''"
       :current-image="buttonConfig.iconImage ?? ''"
       :api-base="API_BASE"
+      :action-type="iconSuggestActionType"
       @pick="(name) => onIconPick(name)"
       @pick-image="(url) => onPickImage(url)"
       @clear-image="onClearImage"
@@ -695,6 +725,12 @@
       <span>{{ bdToast.message }}</span>
       <button v-if="bdToast.undo" @click="doUndo">{{ t('bd.undo') }}</button>
     </div>
+    <div v-if="sdDropActive" class="bd-drop-veil" data-cy="bd-sd-drop-overlay" aria-hidden="true">
+      <div class="bd-drop-veil__card">
+        <h2>{{ t('bd.sdDropTitle') }}</h2>
+        <p>{{ t('bd.sdDropHint') }}</p>
+      </div>
+    </div>
     <!-- Velo de inactividad (web/remotos): opacidad según minutos de reposo. -->
     <BdIdleVeil />
     </template>
@@ -726,6 +762,9 @@ import { planFreeCell, clampDropCell, gridResizeFits } from '../../composables/u
 import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
+import {
+  importStreamDeckFile, extractProfileFiles, hasFileDrag, summarizeImportPlan,
+} from '../../composables/useStreamDeckImport'
 import { createKeyEngine, keyUsedVars } from '../../composables/useKeyEngine'
 import { loadUnassignedToastPref, shouldShowUnassignedToast, keypadPageKeys } from '../../composables/useKeypads'
 import {
@@ -749,6 +788,14 @@ import {
   type PressKind,
 } from '../../composables/usePressActions'
 import { applySingleActionDefaults } from '../../composables/useActionDefaults'
+import { isButtonDisabled } from '../../utils/buttonState'
+import {
+  ButtonHistory,
+  cloneButtonData,
+  copyButtonToClipboard,
+  hasClipboard,
+  takeClipboardCopy,
+} from '../../composables/useButtonHistory'
 import { OPEN_ACTION_SETTINGS_EVENT } from '../../composables/useOpenActionSettings'
 import { vars, onVarChange, getVar, importVar, removeVar } from '../../composables/useVars'
 import { presetOfferFor, mergePresetLooks, cleanLooksList, resolvePresetLooks, upgradeHaLooksForEntity, keyActionsOf } from '../../composables/useExposedVariables'
@@ -913,7 +960,7 @@ const {
   uploadPluginFile, installPluginFromUrl,
   pluginUpdates, pluginUpdatesCheckedAt, pluginUpdatesLoading, checkPluginUpdates,
   mcpTokens, mcpScopes, loadMcpTokens, loadMcpScopes, createMcpToken, updateMcpToken, revokeMcpToken,
-  lanDenied, redeemLanInviteFromUrl,
+  lanDenied, lanApprovalPending, lanApprovalDenied, redeemLanInviteFromUrl,
   lanRelayFallback,
   tunnelSessionInvalid,
   tunnelRetrying,
@@ -1321,9 +1368,13 @@ const countPressActions = (cfg: any): number => {
   for (const k of ['click', 'double', 'triple', 'long'] as const) n += getActionsForKind(cfg, k).length
   return n
 }
-/** Tras añadir la acción: auto-presets si es la única y no hay
- *  condiciones; si ya había acciones o condiciones, preguntar.
- *  `params` afina el preset (p. ej. dominio de `entityId` en HA). */
+/** After adding the action: auto-presets when it is the only one and there
+ *  are no conditions yet; otherwise ask (ignore/add/replace).
+ *  `params` refine the preset (e.g. `entityId` domain for HA, or the
+ *  operation for multimedia). Seeding happens only on ADD: changing the
+ *  operation afterwards never rewrites looks (the user keeps everything and
+ *  can add presets from the Aspect tab). Auto-seeded looks carry the `auto`
+ *  mark; manual ones survive every merge (see mergePresetLooks). */
 const afterActionAdded = async (type: string, priorActions: number, params?: Record<string, any> | null) => {
   const current = cleanLooksList(buttonConfig.value.looks)
   const offer = presetOfferFor(current, type, params)
@@ -1462,6 +1513,12 @@ const openIconPicker = () => {
   lookIconTarget.value = null
   iconPickerDialog.value?.show()
 }
+/** Tipo de la primera acción de la tecla: el diálogo sugiere iconos. */
+const iconSuggestActionType = computed(() => {
+  const acts = (buttonConfig.value as any)?.actions
+  const first = Array.isArray(acts) ? acts[0] : null
+  return typeof first?.type === 'string' && first.type ? first.type : null
+})
 const openLookIconPicker = (i: number) => {
   lookIconTarget.value = i
   iconPickerDialog.value?.show()
@@ -2462,6 +2519,12 @@ const onUseLongPress = (position: number) => {
   guessPosition(position)
   void engine.execKey(position, 'long')
 }
+// develop añadió touch-start/touch-end (hold táctil): el guess nace en el
+// touch-start igual que en tap/long; touch-end no confirma por sí solo.
+const onUsePressStart = (position: number) => {
+  guessPosition(position)
+  void engine.execKey(position, 'touch-start')
+}
 const clearGuessFromEvent = (e: Event) => {
   const detail: any = (e as CustomEvent).detail ?? {}
   const ctx = detail?.context ?? {}
@@ -2503,19 +2566,254 @@ const maybeUpgradeHaLooks = () => {
     buttonConfig.value = { ...cfg, looks: upgraded }
   } catch { /* mejor esfuerzo */ }
 }
-const onMoveAction = (index: number, dir: -1 | 1) => {
-  // Con espejo click sincronizado (ver nota en addAction): mover solo
-  // `actions[]` lo revertiría el espejo rancio al guardar.
-  const actions = [...getActionsForKind(buttonConfig.value, 'click')]
-  const j = index + dir
-  if (j < 0 || j >= actions.length) return
-  ;[actions[index], actions[j]] = [actions[j], actions[index]]
-  buttonConfig.value = setActionsForKind(buttonConfig.value, 'click', actions)
-  bumpConfigVersion()
-}
 const onTest = () => {
   if (selectedButton.value === null) return
   void engine.execKey(selectedButton.value, 'press')
+}
+/**
+ * Probar UNA fila del inspector (gesto explícito: se ejecuta aunque la fila
+ * esté apagada; el on/off solo afecta a la pulsación real). Resuelve la
+ * acción en el borrador actual (pressTab o regla `r{i}.then|else`).
+ */
+const onTestAction = async (kind: string, index: number) => {
+  if (selectedButton.value === null) return
+  const cfg: any = buttonConfig.value
+  let action: any = null
+  const m = /^r(\d+)\.(then|else)$/.exec(kind)
+  if (m) {
+    const r = (cfg?.rules ?? [])[+m[1]]
+    action = (r?.[m[2] as 'then' | 'else'] ?? [])[index] ?? null
+  } else {
+    action = getActionsForKind(cfg, kind as PressKind)[index] ?? null
+  }
+  if (!action) return
+  try {
+    const btn = getButton(selectedButton.value)
+    const res: any = await executeSingleAction(action, {
+      buttonId: btn?.id ?? null,
+      pageId: currentPage.value?.id ?? null,
+      profileId: currentProfile.value?.id ?? null,
+      position: selectedButton.value,
+      pressType: 'short',
+      source: 'web',
+    })
+    if (res?.success === false) {
+      bdShowToast(`${t('bd.testAction')}: ${res?.error ?? 'error'}`)
+    }
+  } catch (e) {
+    bdShowToast(`${t('bd.testAction')}: ${String((e as Error)?.message ?? e)}`)
+  }
+}
+/** Mantenimiento: desactiva la tecla sin borrarla (dry-run reversible). */
+const onToggleDisabled = async () => {
+  if (selectedButton.value === null || !getButton(selectedButton.value)) return
+  onUpdateField('disabled', !isButtonDisabled(buttonConfig.value))
+  await saveButtonConfig()
+}
+
+// ---- Historial + portapapeles de teclas (deshacer/rehacer/copiar/pegar/duplicar) ----
+const keyHistory = new ButtonHistory()
+const historyEpoch = ref(0)
+const keyCanUndo = computed(() => (historyEpoch.value, keyHistory.canUndo()))
+const keyCanRedo = computed(() => (historyEpoch.value, keyHistory.canRedo()))
+const refreshHistoryFlags = () => {
+  historyEpoch.value++
+}
+// Punto limpio al cambiar de tecla o de página: el draft recién cargado.
+watch([selectedButton, currentPage], () => {
+  keyHistory.reset(buttonConfig.value)
+  refreshHistoryFlags()
+})
+// Cada edición confirmada (bumpConfigVersion) empuja un snapshot.
+watch(buttonConfigVersion, () => {
+  keyHistory.push(buttonConfig.value)
+  refreshHistoryFlags()
+})
+const onUndoKey = async () => {
+  const prev = keyHistory.undo(buttonConfig.value)
+  if (prev === null) return
+  buttonConfig.value = prev
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyUndone'))
+}
+const onRedoKey = async () => {
+  const next = keyHistory.redo(buttonConfig.value)
+  if (next === null) return
+  buttonConfig.value = next
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyRedone'))
+}
+const onCopyKey = () => {
+  if (selectedButton.value === null) {
+    bdShowToast(t('bd.selectKeyFirst'))
+    return
+  }
+  copyButtonToClipboard(buttonConfig.value, String(buttonConfig.value?.label ?? ''))
+  bdShowToast(t('bd.keyCopied'))
+}
+const onPasteKey = async () => {
+  if (!hasClipboard()) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (selectedButton.value === null || !currentPage.value) {
+    bdShowToast(t('bd.selectKeyFirst'))
+    return
+  }
+  const snapshot = cloneButtonData(buttonConfig.value)
+  buttonConfig.value = takeClipboardCopy()
+  keyHistory.push(buttonConfig.value)
+  refreshHistoryFlags()
+  await saveButtonConfig()
+  bdShowToast(t('bd.keyPasted'), async () => {
+    // El pegado sobre un hueco vacío creó el botón: restaurar el borrador
+    // vacío lo borra (saveButtonConfig elimina sin contenido).
+    buttonConfig.value = snapshot
+    keyHistory.push(buttonConfig.value)
+    refreshHistoryFlags()
+    await saveButtonConfig()
+  })
+}
+const onDuplicateKey = async () => {
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (!currentPage.value) return
+  const source = selectedButton.value !== null ? cloneButtonData(buttonConfig.value) : takeClipboardCopy()
+  if (!source) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  await duplicateDataToFreeSlot(source)
+}
+/** Duplicar la tecla del menú contextual (clic derecho): misma vía que Ctrl+D. */
+const onDuplicateKeyAt = async (position: number) => {
+  if (mode.value !== 'edit') {
+    bdShowToast(t('bd.switchToEdit'))
+    return
+  }
+  if (!currentPage.value) return
+  const target = getButton(position)
+  if (!target) return
+  // La tecla seleccionada aporta el borrador (con ediciones sin guardar,
+  // igual que Ctrl+D); el resto copia su `data` guardado.
+  const source = position === selectedButton.value
+    ? cloneButtonData(buttonConfig.value)
+    : cloneButtonData(target.data)
+  if (!source) {
+    bdShowToast(t('bd.keyPasteEmpty'))
+    return
+  }
+  await duplicateDataToFreeSlot(source)
+}
+/** Núcleo compartido Ctrl+D / menú contextual: primera celda libre + toast con deshacer. */
+const duplicateDataToFreeSlot = async (source: any) => {
+  if (!currentPage.value) return
+  const total = Math.max(1, (gridCols.value || 0) * (gridRows.value || 0))
+  const occupied = new Set(currentButtons.value.map((b) => b.position))
+  let free = -1
+  for (let i = 0; i < total; i++) {
+    if (!occupied.has(i)) {
+      free = i
+      break
+    }
+  }
+  if (free < 0) {
+    bdShowToast(t('bd.noFreeSlot'))
+    return
+  }
+  try {
+    const created = await apiRequest('/buttons', {
+      method: 'POST',
+      body: JSON.stringify({ page_id: currentPage.value.id, position: free, data: source }),
+    })
+    currentButtons.value.push(created)
+    bdShowToast(t('bd.keyDuplicated'), async () => {
+      try {
+        await apiRequest(`/buttons/${created.id}`, { method: 'DELETE', body: JSON.stringify({}) })
+        const idx = currentButtons.value.findIndex((b) => b.id === created.id)
+        if (idx > -1) currentButtons.value.splice(idx, 1)
+      } catch { /* mejor esfuerzo */ }
+    })
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+  }
+}
+/** Arrastre de .streamDeckProfile sobre la app: suelta para importar (perfil nuevo). */
+const sdDropActive = ref(false)
+let sdDropDepth = 0
+const onSdDragEnter = (e: DragEvent) => {
+  if (kiosk.value || !hasFileDrag(e)) return
+  e.preventDefault()
+  sdDropDepth++
+  sdDropActive.value = true
+}
+const onSdDragOver = (e: DragEvent) => {
+  if (sdDropActive.value) e.preventDefault()
+}
+const onSdDragLeave = (e: DragEvent) => {
+  if (!sdDropActive.value) return
+  sdDropDepth = Math.max(0, sdDropDepth - 1)
+  if (sdDropDepth === 0) sdDropActive.value = false
+}
+const onSdDrop = async (e: DragEvent) => {
+  sdDropDepth = 0
+  sdDropActive.value = false
+  if (kiosk.value) return
+  const files = extractProfileFiles(e.dataTransfer?.files)
+  if (!files.length) return
+  e.preventDefault()
+  for (const f of files) {
+    try {
+      const r = await importStreamDeckFile(API_BASE.value, f)
+      const sum = summarizeImportPlan(r)
+      bdShowToast(`${t('bd.sdImported', { name: r.profileName ?? r.name })} (${sum.native + sum.bridge}/${sum.total})`)
+    } catch (err) {
+      bdShowToast(`${t('bd.sdImportFailed')}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+  await loadProfiles().catch(() => {})
+}
+/** Atajos de edición (solo fuera de campos de texto): Ctrl+Z/Y/C/V/D. */
+const onEditKeys = (e: KeyboardEvent): boolean => {
+  if (mode.value !== 'edit' || !e.ctrlKey || e.metaKey || e.altKey) return false
+  const el = e.target as HTMLElement | null
+  if (el && typeof (el as any).closest === 'function' && el.closest('input, textarea, select, [contenteditable="true"]')) return false
+  if (selectedButton.value === null) return false
+  const k = (e.key || '').toLowerCase()
+  if (k === 'z' && !e.shiftKey) {
+    e.preventDefault()
+    void onUndoKey()
+    return true
+  }
+  if (k === 'y' || (k === 'z' && e.shiftKey)) {
+    e.preventDefault()
+    void onRedoKey()
+    return true
+  }
+  if (k === 'c') {
+    e.preventDefault()
+    onCopyKey()
+    return true
+  }
+  if (k === 'v') {
+    e.preventDefault()
+    void onPasteKey()
+    return true
+  }
+  if (k === 'd') {
+    e.preventDefault()
+    void onDuplicateKey()
+    return true
+  }
+  return false
 }
 const onClearKey = async () => {
   if (selectedButton.value === null || !getButton(selectedButton.value)) return
@@ -3778,7 +4076,7 @@ watch(selectedButton, (newVal, oldVal) => {
 })
 // Autoguardado (igual que antes): el watcher observa el contador de
 // ediciones en vez de comparar JSON.stringify del config en cada tecla.
-// Cada mutación local (onUpdateField/onUpdateAction/onMoveAction,
+// Cada mutación local (onUpdateField/onUpdateAction,
 // add/remove/reorder/param en el composable) incrementa el contador; los
 // sets programáticos (selectButton/selectPage) no lo tocan y por tanto no
 // disparan guardados. El debounce de 800 ms se mantiene en debouncedSave.
@@ -3795,6 +4093,7 @@ watch(
 )
 
 const onKeyDown = (event: KeyboardEvent) => {
+  if (onEditKeys(event)) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     const anyDialog = document.querySelector('dialog[open]')
@@ -3931,6 +4230,10 @@ onMounted(async () => {
     /* RTC opcional */
   }
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('dragenter', onSdDragEnter)
+  window.addEventListener('dragover', onSdDragOver)
+  window.addEventListener('dragleave', onSdDragLeave)
+  window.addEventListener('drop', onSdDrop)
   document.addEventListener('click', onDocClickHeader)
   document.addEventListener('keydown', onDocKeyProfile)
   window.addEventListener('resize', onViewportChangeCloseProfile)
@@ -3979,6 +4282,10 @@ onUnmounted(() => {
   marqueeRO?.disconnect()
   marqueeRO = null
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('dragenter', onSdDragEnter)
+  window.removeEventListener('dragover', onSdDragOver)
+  window.removeEventListener('dragleave', onSdDragLeave)
+  window.removeEventListener('drop', onSdDrop)
   document.removeEventListener('click', onDocClickHeader)
   document.removeEventListener('keydown', onDocKeyProfile)
   window.removeEventListener('resize', onViewportChangeCloseProfile)

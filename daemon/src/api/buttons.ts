@@ -29,8 +29,15 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
       // Geometría GridStack: crear como widget (x/y/w/h) manteniendo position legacy.
       if (hasGeometry) {
         try {
+          // Explicit id passthrough for undo restore (keeps button identity).
+          let widgetId = uuidv4();
+          if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64) {
+            try {
+              if (!db.getButton(body.id)) widgetId = body.id;
+            } catch { /* best-effort: keep the fresh id */ }
+          }
           const created = db.createButtonWidget({
-            id: uuidv4(),
+            id: widgetId,
             page_id: body.page_id,
             position: body.position,
             kind: body.widget_type ?? body.kind ?? 'action_button',
@@ -61,6 +68,12 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         position: body.position,
         data: body.data || {},
       };
+      // Explicit id passthrough for undo restore (keeps button identity).
+      if (typeof body?.id === 'string' && body.id.length >= 1 && body.id.length <= 64) {
+        try {
+          if (!db.getButton(body.id)) button.id = body.id;
+        } catch { /* best-effort: keep the fresh id */ }
+      }
 
       try {
         db.createButton(button);

@@ -949,6 +949,20 @@ fn find_spotify_auth_helper() -> Option<std::path::PathBuf> {
     None
 }
 
+/// Build the detached auth-helper command. Hidden on Windows like every
+/// other launcher spawn, so no conhost window flashes when it starts.
+fn spotify_auth_command(helper: &std::path::Path, port: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new(helper);
+    cmd.arg("--api-port")
+        .arg(port)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    hide_console(&mut cmd);
+    cmd
+}
+
 /// Lanza el helper detached (no bloquea el sondeo). True si se lanzó.
 fn spawn_spotify_auth_helper() -> bool {
     let helper = match find_spotify_auth_helper() {
@@ -956,14 +970,7 @@ fn spawn_spotify_auth_helper() -> bool {
         None => return false,
     };
     let port = api_port().to_string();
-    match std::process::Command::new(&helper)
-        .arg("--api-port")
-        .arg(&port)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-    {
+    match spotify_auth_command(&helper, &port).spawn() {
         Ok(_) => true,
         Err(_) => false,
     }
@@ -1391,6 +1398,23 @@ mod tests {
             Some(v) => std::env::set_var("DEV_MODE", v),
             None => std::env::remove_var("DEV_MODE"),
         }
+    }
+
+    #[test]
+    fn spotify_auth_helper_spawns_detached_with_api_port() {
+        // The helper must launch through spotify_auth_command (hidden on
+        // Windows) with the daemon API port, detached (null stdio).
+        let helper = std::path::Path::new("/fake/bundeck-spotify-auth");
+        let cmd = spotify_auth_command(helper, "3001");
+        assert_eq!(
+            cmd.get_program().to_string_lossy(),
+            "/fake/bundeck-spotify-auth"
+        );
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, vec!["--api-port".to_string(), "3001".to_string()]);
     }
 
     fn pick_free_port() -> u16 {

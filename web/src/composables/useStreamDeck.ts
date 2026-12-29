@@ -9,7 +9,7 @@ import { rtcFetchIfConnected, getRtcSingleton } from './useRemoteRtc'
 import {
   parseLanInviteFromUrl, stripLanInviteFromUrl, parseRelayFallbackFromUrl,
   getStoredLanSession, setStoredLanSession, clearStoredLanSession,
-  isLanDeniedError, LAN_DENIED_CODE,
+  isLanDeniedError, isLanApprovalPendingError, LAN_DENIED_CODE, LAN_PENDING_CODE,
 } from '../utils/lanInvite'
 import { ensurePressMirror, getActionsForKind, pressExtraCount, setActionsForKind } from './usePressActions'
 import { resolvePageSize } from './useDevices'
@@ -206,6 +206,12 @@ export function useStreamDeck() {
   const lanDenied = ref(false)
   const lanSession = ref<string | null>(getStoredLanSession())
   const lanRedeeming = ref(false)
+  // Host approval for QR/link attempts: the invite code only creates a
+  // PENDING request. While pending the guest sees a waiting screen
+  // (data-cy="lan-approval-pending"); deny shows data-cy="lan-approval-denied".
+  const lanApprovalPending = ref(false)
+  const lanApprovalDenied = ref(false)
+  const lanApprovalReqId = ref<string | null>(null)
   // Vía de escape al relay (`?relayFallback=<urlCode>`): solo se MUESTRA
   // (código + copiar) cuando el canje LAN falla; jamás redirige solo.
   const lanRelayFallback = ref<string | null>(null)
@@ -350,9 +356,14 @@ export function useStreamDeck() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       const hostname = window.location.hostname
       const base = `${protocol}//${hostname}:${config.value.wsPort}`
-      // Invitado LAN: el upgrade también exige invitación; la cookie viaja
-      // sola, pero el query cubre el caso sin cookies.
-      if (lanSession.value) return `${base}?invite=${encodeURIComponent(lanSession.value)}`
+      // Guest LAN: upgrades need the invite too; the cookie travels on its
+      // own, but the query covers cookie-less clients. Read through to the
+      // persisted session (see apiRequest).
+      const sess = lanSession.value ?? getStoredLanSession()
+      if (sess) {
+        lanSession.value = sess
+        return `${base}?invite=${encodeURIComponent(sess)}`
+      }
       return base
     }
     return 'ws://localhost:3003'
@@ -627,10 +638,20 @@ export function useStreamDeck() {
       'Content-Type': 'application/json',
       ...((rest.headers as Record<string, string>) ?? {}),
     }
-    // Invitado LAN: el navegador ya envía la cookie `ld_lan`, pero el
-    // header cubre clientes sin cookies y evita depender de ellas.
-    if (!getTunnelToken() && lanSession.value && !headers['Authorization']) {
-      headers['Authorization'] = `Bearer ${lanSession.value}`
+    // Guest LAN: the browser already sends the `ld_lan` cookie, but the
+    // header covers clients without cookies and avoids depending on them.
+    // Read through to the persisted session: each useStreamDeck() call owns
+    // its refs, so the instance that redeemed (?invite= at boot) is usually
+    // not the one firing this request. Cross-port fetches never carry the
+    // cookie (no credentials:include by design), so without this fallback the
+    // guest first load is a patchwork of 401s until a reload rehydrates
+    // every instance from storage.
+    if (!getTunnelToken() && !headers['Authorization']) {
+      const sess = lanSession.value ?? getStoredLanSession()
+      if (sess) {
+        lanSession.value = sess
+        headers['Authorization'] = `Bearer ${sess}`
+      }
     }
     // P2P WebRTC primero cuando estamos en túnel y el DataChannel está listo:
     // evita rate-limit del relay y baja latencia. Fallback a fetch si no.
@@ -673,8 +694,12 @@ export function useStreamDeck() {
           const j = JSON.parse(txt)
           detail = String((j as any)?.error ?? (j as any)?.code ?? txt)
           if ((j as any)?.code === LAN_DENIED_CODE && !getTunnelToken()) lanDenied.value = true
+          if ((j as any)?.code === LAN_PENDING_CODE && !getTunnelToken()) lanApprovalPending.value = true
         } catch { detail = txt }
       } catch {}
+      if ((response.status === 401 || response.status === 403) && isLanApprovalPendingError(detail, response.status) && !getTunnelToken()) {
+        lanApprovalPending.value = true
+      }
       if ((response.status === 401 || response.status === 403) && isLanDeniedError(detail, response.status) && !getTunnelToken()) {
         lanDenied.value = true
       }
@@ -690,11 +715,67 @@ export function useStreamDeck() {
   }
 
   /**
-   * Canjea `?invite=<código>` (QR/enlace) por una sesión LAN y la guarda.
-   * El código es de un solo uso: al recargar ya consumido, el daemon
-   * responde 401 pero la cookie `ld_lan` fijada mantiene el acceso.
-   * Devuelve true si hay sesión utilizable (nueva o previa).
+   * Request host approval for `?invite=<code>` (QR/link) and poll until the
+   * host approves or denies. The code never grants control by itself: the
+   * daemon creates a PENDING host approval and the session arrives only via
+   * the status poll after approval. Deny blocks control; direct access
+   * without code or session still shows "no permission".
+   * Returns true when a usable session exists (newly approved or previous).
    */
+  const LAN_STATUS_KEY = 'bundeck_lan_pending_req'
+  const getStoredLanPendingReq = (): string | null => {
+    try {
+      const v = window.localStorage.getItem(LAN_STATUS_KEY)?.trim()
+      return v ? v : null
+    } catch { return lanApprovalReqId.value }
+  }
+  const setStoredLanPendingReq = (reqId: string) => {
+    lanApprovalReqId.value = reqId
+    try { window.localStorage.setItem(LAN_STATUS_KEY, reqId) } catch { /* noop */ }
+  }
+  const clearStoredLanPendingReq = () => {
+    lanApprovalReqId.value = null
+    try { window.localStorage.removeItem(LAN_STATUS_KEY) } catch { /* noop */ }
+  }
+  const pollLanApproval = async (reqId: string): Promise<boolean> => {
+    // Poll host decision: approved returns the session token, denied blocks.
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const res = await fetch(`${API_BASE.value}/remote/lan-status?reqId=${encodeURIComponent(reqId)}`, {
+          signal: AbortSignal.timeout(15000),
+        })
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}))
+          if (String((data as any)?.status) === 'approved') {
+            const token = String((data as any)?.sessionToken ?? '')
+            if (token) {
+              lanSession.value = token
+              setStoredLanSession(token)
+            }
+            lanApprovalPending.value = false
+            lanApprovalDenied.value = false
+            lanDenied.value = false
+            clearStoredLanPendingReq()
+            return true
+          }
+          // Still pending: wait and retry.
+        } else if (res.status === 403) {
+          lanApprovalPending.value = false
+          lanApprovalDenied.value = true
+          lanDenied.value = false
+          clearStoredLanPendingReq()
+          return false
+        } else if (res.status === 404) {
+          // Unknown/expired request: stop polling, fall through to probe.
+          break
+        }
+      } catch {
+        /* transient: retry */
+      }
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+    return false
+  }
   const redeemLanInviteFromUrl = async (search?: string): Promise<boolean> => {
     if (getTunnelToken()) return true
     // Capturar ANTES de limpiar la URL (el strip conserva relayFallback, pero
@@ -712,12 +793,37 @@ export function useStreamDeck() {
         })
         if (res.ok) {
           const data = await res.json().catch(() => ({}))
-          const token = String((data as any)?.sessionToken ?? '')
-          if (token) {
-            lanSession.value = token
-            setStoredLanSession(token)
+          const reqId = String((data as any)?.reqId ?? '')
+          const legacyToken = String((data as any)?.sessionToken ?? '')
+          if (legacyToken) {
+            // Back-compat with daemons that still mint on redeem.
+            lanSession.value = legacyToken
+            setStoredLanSession(legacyToken)
+            lanDenied.value = false
+            lanApprovalPending.value = false
+          } else if (reqId) {
+            setStoredLanPendingReq(reqId)
+            lanApprovalPending.value = true
+            lanApprovalDenied.value = false
+            lanDenied.value = false
+            // Strip the single-use code from the URL (the pending reqId
+            // resumes the wait after reload).
+            try {
+              const clean = stripLanInviteFromUrl(window.location.href)
+              if (clean !== window.location.href) window.history.replaceState(null, '', clean)
+            } catch { /* noop */ }
+            lanRedeeming.value = false
+            await pollLanApproval(reqId)
+            return !!lanSession.value
+          } else {
+            lanDenied.value = false
           }
-          lanDenied.value = false
+        } else if (res.status === 401 || res.status === 403) {
+          const txt = await res.text().catch(() => '')
+          if (isLanApprovalPendingError(txt, res.status)) {
+            lanApprovalPending.value = true
+            lanDenied.value = false
+          }
         }
       } catch {
         /* sin sesión nueva: se sigue con la previa/cookie si la hay */
@@ -727,8 +833,20 @@ export function useStreamDeck() {
           const clean = stripLanInviteFromUrl(window.location.href)
           if (clean !== window.location.href) window.history.replaceState(null, '', clean)
         } catch {
-          /* sin history: el código ya no se reusa porque el canje lo consumió */
+          /* sin history */
         }
+      }
+    }
+    // Resume a pending approval after reload (reqId survives the strip).
+    if (!lanSession.value && !code) {
+      const pendingReq = (() => {
+        try { return window.localStorage.getItem(LAN_STATUS_KEY)?.trim() || null } catch { return lanApprovalReqId.value }
+      })()
+      if (pendingReq && !lanRedeeming.value) {
+        lanApprovalPending.value = true
+        await pollLanApproval(pendingReq)
+        if (lanSession.value) return true
+        if (lanApprovalDenied.value) return false
       }
     }
     if (lanSession.value) return true
@@ -906,12 +1024,39 @@ export function useStreamDeck() {
     }))
   }
 
+  // Tecla por ejecución simple en curso (`actionId` → posición): el finished
+  // del daemon no siempre trae contexto, así que se recuerda del started.
+  // -1 = started sin posición conocida (se ignora al liberar).
+  const actionPos = new Map<string, number>()
+  const releasePosition = (pos: number | null) => {
+    if (pos === null || pos === undefined || pos < 0) return
+    const i = executingButtons.value.indexOf(pos)
+    if (i > -1) executingButtons.value.splice(i, 1)
+  }
+  const finishActionPosition = (actionId: string | null, payload: any) => {
+    if (actionId && actionPos.has(actionId)) {
+      const remembered = actionPos.get(actionId) as number
+      actionPos.delete(actionId)
+      releasePosition(remembered)
+      return
+    }
+    const ctx = (payload?.context ?? {}) as any
+    const raw = Number.isInteger(ctx?.position) ? ctx.position
+      : Number.isInteger(payload?.position) ? payload.position : null
+    releasePosition(raw === null || raw === undefined ? null : Number(raw))
+  }
+
   const handleWebSocketMessage = async (message: any) => {
     switch (message.type) {
       case 'error':
         // Sin invitación el daemon deniega con LAN_INVITE_REQUIRED.
         if (message?.payload?.code === LAN_DENIED_CODE && !getTunnelToken()) {
-          lanDenied.value = true
+          // A pending guest keeps waiting; only direct access shows denied.
+          if (!lanApprovalPending.value) lanDenied.value = true
+        }
+        if (message?.payload?.code === LAN_PENDING_CODE && !getTunnelToken()) {
+          lanApprovalPending.value = true
+          lanDenied.value = false
         }
         break
       case 'connected':
@@ -1122,11 +1267,36 @@ export function useStreamDeck() {
         }
         break
       }
-      case 'action.finished':
+      case 'action.started': {
+        // Marca la tecla en ejecución (spinner + bloqueo): el daemon emite
+        // un started por acción hoja con el contexto de la pulsación. Sin
+        // esto, "probar" (/actions/execute) y los pulsos remotos no daban
+        // feedback en el panel. Dedupe con el push local de executeButton.
+        const p = (message.payload ?? {}) as any
+        const ctx = (p?.context ?? {}) as any
+        const raw = Number.isInteger(ctx?.position) ? ctx.position
+          : Number.isInteger(p?.position) ? p.position : null
+        const aid = typeof p?.actionId === 'string' ? p.actionId : null
+        if (raw !== null && raw !== undefined) {
+          if (aid) actionPos.set(aid, Number(raw))
+          if (!executingButtons.value.includes(Number(raw))) {
+            executingButtons.value.push(Number(raw))
+          }
+        } else if (aid) {
+          actionPos.set(aid, -1)
+        }
+        break
+      }
+      case 'action.finished': {
+        // Libera la tecla marcada en started (o por el push local) y avisa
+        // a la superficie de uso para retirar el guess optimista (2.6).
+        const p = (message.payload ?? {}) as any
+        finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bundeck:action-finished', { detail: message.payload }))
         }
         break
+      }
       case 'flow.started':
       case 'flow.finished':
       case 'flow.error':
@@ -1159,6 +1329,8 @@ export function useStreamDeck() {
           position: Number.isInteger(p?.position) ? Number(p.position) : null,
           error: err ?? null,
         })
+        // El fallo también libera la tecla (ver started/finished).
+        finishActionPosition(typeof p?.actionId === 'string' ? p.actionId : null, p)
         break
       }
       case 'log.created': {
@@ -3236,10 +3408,16 @@ export function useStreamDeck() {
       if (!dynamicAction) continue
       const actionKey = dynamicActionKey(button, dynamicAction)
       if (dynamicActionsInFlight.has(actionKey)) continue
-      const configuredInterval = Number(dynamicAction?.parameters?.updateInterval)
+      const configuredInterval = Number(dynamicAction?.parameters?.updateInterval ?? dynamicAction?.parameters?.intervalMs)
+      // http.api-poll declares 5000-600000 ms: clamp hand-edited values to
+      // the schema range so a stale/foreign interval cannot hammer or stall
+      // the poller. Other actions keep their updateInterval behavior.
+      const clampedInterval = dynamicAction?.type === 'http.api-poll' && Number.isFinite(configuredInterval)
+        ? Math.min(600000, Math.max(5000, configuredInterval))
+        : configuredInterval
       const manifestInterval = actionTypeIndex.value.get(dynamicAction.type)?.pollMs
-      const base = (Number.isFinite(configuredInterval) && configuredInterval > 0
-        ? configuredInterval
+      const base = (Number.isFinite(clampedInterval) && (clampedInterval as number) > 0
+        ? clampedInterval
         : manifestInterval) || 1000
       const last = dynamicLastRun.get(position) ?? 0
       if (!isDynamicDue(now, last, base, isTunnel)) continue
@@ -3492,6 +3670,9 @@ export function useStreamDeck() {
     lanDenied,
     lanSession,
     lanRedeeming,
+    lanApprovalPending,
+    lanApprovalDenied,
+    lanApprovalReqId,
     redeemLanInviteFromUrl,
     // Escape al relay cuando el canje LAN falla (solo display, sin redirect)
     lanRelayFallback,

@@ -134,6 +134,11 @@
               :index="index"
               :plugins="plugins"
               :availablePages="availablePages"
+              :collapsed="isCollapsed(action.id)"
+              :enabled="isEnabled(action)"
+              @toggle="toggleCollapsed(action.id)"
+              @toggle-enabled="toggleEnabled(index, action)"
+              @test="emit('test-action', index)"
               @update-parameter="(paramKey, value) => updateActionParameter(index, paramKey, value)"
               @remove="() => removeAction(index)"
             />
@@ -166,6 +171,30 @@ import { createSwapy } from 'swapy'
 
 const { t } = useI18nStore()
 
+/**
+ * Filas plegables por defecto: con 5+ acciones la lista expandida deja de
+ * ser operable (y rompe el arrastre Swapy a la vista). `collapsedIds` guarda
+ * las plegadas; las nuevas entran plegadas salvo que la lista sea corta.
+ */
+const explicitlyOpen = ref<Set<string>>(new Set())
+const isCollapsed = (id: string): boolean => {
+  if (!id) return true
+  // Sin marca explícita: plegado por defecto.
+  return !explicitlyOpen.value.has(id)
+}
+const toggleCollapsed = (id: string) => {
+  if (!id) return
+  const next = new Set(explicitlyOpen.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  explicitlyOpen.value = next
+}
+/** On/off por acción: `enabled !== false` (ausente = habilitada). */
+const isEnabled = (action: any): boolean => (action as any)?.enabled !== false
+const toggleEnabled = (index: number, action: any) => {
+  emit('update-action-enabled', index, !isEnabled(action))
+}
+
 const isDragOver = ref(false)
 const isDraggingAction = ref(false)
 const actionsContainer = ref<HTMLElement | null>(null)
@@ -189,6 +218,8 @@ interface Emits {
   (e: 'add-action', type: string): void
   (e: 'remove-action', index: number): void
   (e: 'update-action-parameter', actionIndex: number, paramKey: string, value: any): void
+  (e: 'update-action-enabled', actionIndex: number, enabled: boolean): void
+  (e: 'test-action', actionIndex: number): void
   (e: 'reorder-actions', newOrderedActions: any[]): void
 }
 

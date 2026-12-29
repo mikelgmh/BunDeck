@@ -10,6 +10,26 @@
 export const LAN_INVITE_PARAM = 'invite'
 export const LAN_SESSION_KEY = 'bundeck_lan_session'
 export const LAN_DENIED_CODE = 'LAN_INVITE_REQUIRED'
+
+/**
+ * Rank a LAN IPv4 by likely reachability from a phone on the same wifi.
+ * Mirrors the daemon `rankLanIp` (daemon/src/remote/ui-policy.ts): plain
+ * 192.168/10/172.16-31 home ranges first, anything else (VPN, virtual
+ * adapters, tailnets) last. Sort only, never filter: a tailnet IP can still
+ * be the right host for some setups.
+ */
+export function rankLanIp(ip: string): number {
+  const clean = String(ip ?? '').trim()
+  if (clean.startsWith('192.168.')) return 0
+  if (clean.startsWith('10.')) return 1
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(clean)) return 2
+  return 3
+}
+
+/** Sort LAN IPs by reachability (stable: keeps OS order within a rank). */
+export function rankLanIps(ips: string[]): string[] {
+  return [...(ips ?? [])].sort((a, b) => rankLanIp(a) - rankLanIp(b))
+}
 /**
  * Vía de escape al relay cuando el canje LAN falla (`?relayFallback=<urlCode>`).
  * Lo pone la waiting del relay al redirigir al fast-path LAN. Solo es un
@@ -118,13 +138,27 @@ export function clearStoredLanSession(
   }
 }
 
+export const LAN_PENDING_CODE = 'LAN_APPROVAL_PENDING'
+
 /** ¿Es un error de falta de invitación? (el que muestra "Sin permiso"). */
 export function isLanDeniedError(input: unknown, status?: number): boolean {
   const code = (input as { code?: unknown } | null)?.code
   if (code === LAN_DENIED_CODE) return true
+  if (code === LAN_PENDING_CODE) return false
   const msg = String((input as { message?: unknown } | null)?.message ?? input ?? '')
+  if (msg.includes(LAN_PENDING_CODE)) return false
   if (msg.includes(LAN_DENIED_CODE)) return true
   // Respuesta JSON del daemon: { error, code } con 401/403.
   if ((status === 401 || status === 403) && /sin permiso|LAN_INVITE_REQUIRED/i.test(msg)) return true
+  return false
+}
+
+/** Guest is waiting for the host to approve/deny the QR/link request. */
+export function isLanApprovalPendingError(input: unknown, status?: number): boolean {
+  const code = (input as { code?: unknown } | null)?.code
+  if (code === LAN_PENDING_CODE) return true
+  const msg = String((input as { message?: unknown } | null)?.message ?? input ?? '')
+  if (msg.includes(LAN_PENDING_CODE)) return true
+  if ((status === 401 || status === 403) && /waiting for host approval/i.test(msg)) return true
   return false
 }

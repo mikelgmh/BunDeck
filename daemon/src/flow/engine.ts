@@ -190,10 +190,59 @@ export class FlowEngine {
       case 'action': return this.execAction(node, ctx, env, state, runId);
       case 'wait': {
         const E = env();
+        const untilSrc = typeof (node as any).until === 'string' ? (node as any).until.trim() : '';
+        if (untilSrc) {
+          const timeoutMs = Math.min(Math.max(0, resolveNum((node as any).timeoutMs ?? 10000, E, 10000)), 120000);
+          const pollMs = Math.min(Math.max(10, resolveNum((node as any).pollMs ?? 100, E, 100)), 5000);
+          const started = Date.now();
+          for (;;) {
+            checkCancel();
+            let ok = false;
+            try { ok = !!ev(untilSrc, env()); }
+            catch (e) { throw new Error(`Condición wait-until inválida «${untilSrc}»: ${(e as Error).message}`); }
+            if (ok) return { kind: 'wait', success: true, result: { waitedMs: Date.now() - started, until: untilSrc, met: true } };
+            if (Date.now() - started >= timeoutMs) {
+              return { kind: 'wait', success: false, error: `wait-until: condición no cumplida en ${timeoutMs} ms` };
+            }
+            await this.sleep(pollMs, state);
+          }
+        }
         const ms = Math.min(Math.max(0, resolveNum((node as any).ms, E, 0)), 120000);
         await this.sleep(ms, state);
         checkCancel();
         return { kind: 'wait', success: true, result: { waitedMs: ms } };
+      }
+      case 'try': {
+        const attempt = normalizeNodes((node as any).try ?? []);
+        const sub: Array<FlowExecResult['results'][number]> = [];
+        let i = 0;
+        let failed: { kind: string; type?: string; success: boolean; result?: any; error?: string } | null = null;
+        for (const n of attempt) {
+          checkCancel();
+          const r = await this.execNode(n, ctx, scope, env, state, checkCancel, depth + 1, runId, isTop);
+          sub.push({ index: i++, ...r });
+          if (!r.success && (n as any).continueOnError !== true && (n.kind === 'action' || n.kind === 'script' || n.kind === 'sequence' || n.kind === 'wait')) {
+            failed = r;
+            break;
+          }
+        }
+        if (!failed) {
+          return { kind: 'try', success: true, result: { taken: 'try', results: sub } };
+        }
+        const handler = normalizeNodes((node as any).catch ?? []);
+        if (!handler.length) {
+          return { kind: 'try', success: false, error: failed.error, result: { taken: 'try', results: sub } };
+        }
+        const caught: Array<FlowExecResult['results'][number]> = [];
+        let j = 0;
+        for (const n of handler) {
+          checkCancel();
+          const r = await this.execNode(n, ctx, scope, env, state, checkCancel, depth + 1, runId, isTop);
+          caught.push({ index: j++, ...r });
+          if (!r.success && (n as any).continueOnError !== true && (n.kind === 'action' || n.kind === 'script' || n.kind === 'sequence' || n.kind === 'wait')) break;
+        }
+        const success = caught.every((r) => r.success);
+        return { kind: 'try', success, result: { taken: 'catch', error: failed.error, results: sub, caught: caught } };
       }
       case 'if': {
         const condSrc = (node.cond ?? '').trim();

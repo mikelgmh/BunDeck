@@ -236,6 +236,33 @@ function localizeSchema(schema: any, locale: string): any {
   return { ...schema, properties };
 }
 
+/**
+ * Localiza un bundle de ajustes de plugin (copia): schema + instructions.
+ * Fallback por campo: locale → en → valor plano. Sin locale válido se
+ * devuelve el bundle intacto (compatibilidad).
+ */
+export function localizeSettingsBundle<T extends { schema?: any; instructions?: any }>(
+  bundle: T,
+  locale?: string | null
+): T {
+  if (!bundle || typeof bundle !== 'object') return bundle;
+  if (locale !== 'es' && locale !== 'en') return bundle;
+  const out: Record<string, any> = { ...(bundle as object) };
+  if ((bundle as any).schema) out.schema = localizeSettingsSchema((bundle as any).schema, locale);
+  if (typeof (bundle as any).instructions === 'string') {
+    out.instructions = localizeTextValue(
+      { instructions: (bundle as any).instructions } as any,
+      'instructions',
+      locale,
+      (bundle as any).instructions
+    );
+    // El bundle plano no trae dict i18n de manifiesto: si el schema trae
+    // dict, las instrucciones ya vendrían localizadas por el llamante.
+    // Aquí solo se garantiza el fallback (sin dict → valor plano).
+  }
+  return out as T;
+}
+
 /** Localiza una acción completa (copia): nombre, descripción, schema,
  *  states y variables. Fallback por campo: locale → en → valor plano. */
 export function localizePluginAction<T>(action: T, locale: string): T {

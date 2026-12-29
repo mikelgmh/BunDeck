@@ -14,6 +14,39 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// The updater helper is a console-subsystem process relaunched from the GUI
+/// launcher: without CREATE_NO_WINDOW every tasklist/relaunch child would pop
+/// its own conhost window. Stdio is always piped/nulled, so hiding is safe.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[cfg(windows)]
+fn hide_console(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Build the PID lookup command (hidden on Windows).
+#[cfg(windows)]
+fn tasklist_command(pid: u32) -> std::process::Command {
+    let mut cmd = std::process::Command::new("tasklist");
+    cmd.args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]);
+    #[cfg(windows)]
+    hide_console(&mut cmd);
+    cmd
+}
+
+/// Build the launcher relaunch command, detached with no console.
+fn relaunch_command(dest: &std::path::Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(dest);
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    hide_console(&mut cmd);
+    cmd
+}
+
 fn log(root: &std::path::Path, message: &str) {
     use std::io::Write;
     let path = root.join("launcher-update.log");
@@ -78,8 +111,7 @@ fn tasklist_contains_pid(pid: u32) -> bool {
     // Fallback cuando OpenProcess falla por permisos: CSV evita el matching
     // por subcadena ("123" dentro de "1123").
     let needle = format!("\"{pid}\"");
-    std::process::Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+    tasklist_command(pid)
         .output()
         .map(|o| csv_contains_pid(&String::from_utf8_lossy(&o.stdout), pid, &needle))
         .unwrap_or(true)
@@ -113,6 +145,29 @@ mod tests {
         assert!(!super::csv_contains_pid("", 123, "\"123\""));
         let both = format!("{row_1123}\n{row_123}");
         assert!(super::csv_contains_pid(&both, 123, "\"123\""));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_spawns_route_through_hidden_commands() {
+        // tasklist fallback and launcher relaunch must go through the
+        // hidden builders so no conhost window flashes during self-update.
+        let tasklist = super::tasklist_command(1234);
+        assert_eq!(tasklist.get_program().to_string_lossy(), "tasklist");
+        let targs: Vec<String> = tasklist
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(targs.contains(&"PID eq 1234".to_string()));
+        assert!(targs.contains(&"CSV".to_string()));
+
+        let dest = std::path::Path::new(r"C:\fake\bundeck-launcher.exe");
+        let relaunch = super::relaunch_command(dest);
+        assert_eq!(
+            relaunch.get_program().to_string_lossy(),
+            r"C:\fake\bundeck-launcher.exe"
+        );
+        assert!(relaunch.get_args().next().is_none());
     }
 }
 
@@ -233,12 +288,7 @@ fn main() {
                 log(&root, "Launcher actualizado; intentando relanzar el panel.");
                 // Relanza el launcher (no bloquea). Si el nuevo binario no se
                 // puede iniciar, restaura el anterior y lo vuelve a abrir.
-                match std::process::Command::new(&dest)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                {
+                match relaunch_command(&dest).spawn() {
                     Ok(_) => return,
                     Err(error) => {
                         log(&root, &format!("No se pudo arrancar el launcher nuevo: {error}"));
@@ -246,11 +296,7 @@ fn main() {
                         match std::fs::copy(&backup, &dest) {
                             Ok(_) => {
                                 log(&root, "Launcher anterior restaurado; relanzándolo.");
-                                let _ = std::process::Command::new(&dest)
-                                    .stdin(std::process::Stdio::null())
-                                    .stdout(std::process::Stdio::null())
-                                    .stderr(std::process::Stdio::null())
-                                    .spawn();
+                                let _ = relaunch_command(&dest).spawn();
                             }
                             Err(restore_error) => log(
                                 &root,
@@ -276,11 +322,7 @@ fn main() {
         match std::fs::copy(&backup, &dest) {
             Ok(_) => {
                 log(&root, "Se restauró el launcher anterior tras fallar el reemplazo.");
-                let _ = std::process::Command::new(&dest)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn();
+                let _ = relaunch_command(&dest).spawn();
             }
             Err(error) => log(
                 &root,

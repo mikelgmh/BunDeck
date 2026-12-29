@@ -83,6 +83,8 @@ function unwrap<T>(v: T | T[]): T {
 export class RtcManager {
   private peers = new Map<string, PeerEntry>();
   private iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }>;
+  private iceUseDefaultStunServer: boolean;
+  private iceAdditionalHostAddresses: string[] | undefined;
 
   constructor(private deps: RtcDataHandler) {
     const stun = (process.env.RTC_STUN_URLS ?? 'stun:stun.l.google.com:19302')
@@ -90,6 +92,19 @@ export class RtcManager {
       .map((s) => s.trim())
       .filter(Boolean);
     this.iceServers = stun.length > 0 ? [{ urls: stun }] : [];
+    // werift falls back to a built-in public STUN server when iceServers has
+    // no STUN URL (empty included). An explicitly empty RTC_STUN_URLS means
+    // offline/hermetic mode, so opt out of that hidden network dependency.
+    this.iceUseDefaultStunServer = stun.length > 0;
+    // Extra host addresses for ICE gathering (e.g. loopback in hermetic
+    // tests: RTC_ICE_ADDITIONAL_HOSTS=127.0.0.1). werift excludes loopback by
+    // default, so same-process peers would otherwise never get a usable pair.
+    // Unset in production: interface enumeration already covers LAN peers.
+    const extraHosts = (process.env.RTC_ICE_ADDITIONAL_HOSTS ?? '')
+      .split(/[,\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    this.iceAdditionalHostAddresses = extraHosts.length > 0 ? extraHosts : undefined;
   }
 
   isEnabled(): boolean {
@@ -110,7 +125,11 @@ export class RtcManager {
     try {
       const { RTCPeerConnection } = await import('werift');
       this.close(bridgeId);
-      const pc = new RTCPeerConnection({ iceServers: this.iceServers });
+      const pc = new RTCPeerConnection({
+        iceServers: this.iceServers,
+        iceUseDefaultStunServer: this.iceUseDefaultStunServer,
+        ...(this.iceAdditionalHostAddresses ? { iceAdditionalHostAddresses: this.iceAdditionalHostAddresses } : {}),
+      });
       const entry: PeerEntry = { pc, dc: null, bridgeId, sessionToken: null, rtcClientId: null, closed: false };
       this.peers.set(bridgeId, entry);
 

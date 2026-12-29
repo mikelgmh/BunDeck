@@ -20,9 +20,9 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:net'
-import { createHash } from 'node:crypto'
 
 import { claimDataDir, setDataDir } from './helpers/test-data-dir'
+import { obsComputeAuth } from '../plugins/obs-watcher'
 
 // Aislar la DB real del daemon en un dir temporal PROPIO (ActionRunner usa
 // DatabaseService real). Propio y con AMBAS vars: heredar el dir de otro
@@ -437,10 +437,9 @@ describe('E2E Webcam vía ActionRunner', () => {
 })
 
 // ---------- 9. OBS contra obs-websocket falso ----------
-function obsAuth(password: string, salt: string, challenge: string): string {
-    const secret = createHash('sha256').update(password + salt).digest('base64')
-    return createHash('sha256').update(secret + challenge).digest('base64')
-}
+// The fake server below validates client auth with the production
+// obsComputeAuth challenge-response builder, so the wire format is exercised
+// without duplicating protocol crypto in test code.
 
 function cannedObs(requestType: string, _data: any): any {
     switch (requestType) {
@@ -479,7 +478,7 @@ async function startFakeObs(opts: { password?: string } = {}) {
                 try { msg = JSON.parse(String(raw)) } catch { return }
                 if (msg.op === 1) {
                     if (opts.password) {
-                        if (msg.d?.authentication !== obsAuth(opts.password, 'salt123', 'chal123')) {
+                        if (msg.d?.authentication !== obsComputeAuth(opts.password, 'salt123', 'chal123')) {
                             ws.close(4009, 'auth failed')
                             return
                         }

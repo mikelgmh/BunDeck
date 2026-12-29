@@ -50,6 +50,7 @@ export class MultimediaPlugin {
                     variables: [
                         { name: 'multimediaMuted', type: 'bool', label: 'Silenciado', i18n: { es: { label: 'Silenciado' }, en: { label: 'Muted' } } },
                         { name: 'multimediaPlaying', type: 'bool', label: 'Reproduciendo', i18n: { es: { label: 'Reproduciendo' }, en: { label: 'Playing' } } },
+                        { name: 'multimediaVolume', type: 'numeric', label: 'Volumen maestro', i18n: { es: { label: 'Volumen maestro' }, en: { label: 'Master volume' } } },
                     ],
                     schema: {
                         type: 'object',

@@ -76,38 +76,53 @@ export function getRequiredSettings(schema: any): string[] {
   return schema.required.filter((k: unknown) => typeof k === 'string' && k.length > 0)
 }
 
+/** Localización opcional por propiedad de esquema (usePluginLocale del
+ *  diálogo): si se pasa, título/ayuda/opciones/placeholder salen localizados
+ *  con el mismo fallback que el diálogo; sin ella, los textos crudos del
+ *  esquema (comportamiento histórico del paso settings). */
+export type PluginFieldLocalize = (prop: any) => {
+  title?: string
+  description?: string
+  placeholder?: string
+  options?: any[]
+}
+
 /** Descriptor de campo idéntico al que construía PluginSettingsDialog. */
 export function pluginSettingsFields(
   schema: any,
   secretFields: string[] = [],
   excludeKeys: ReadonlySet<string> = new Set(),
+  localize?: PluginFieldLocalize,
 ): PluginSettingsField[] {
   const propsMap = schema?.properties ?? {}
   const required = new Set<string>(getRequiredSettings(schema))
   return Object.entries<any>(propsMap)
     .filter(([key]) => !excludeKeys.has(key))
-    .map(([key, p]) => ({
-      key,
-      title: p.title ?? key,
-      description: p.description ?? '',
-      type: p.type ?? 'string',
-      enum: Array.isArray(p.enum) ? p.enum : null,
-      options: p.ui?.options ?? null,
-      minimum: p.minimum,
-      maximum: p.maximum,
-      placeholder: p.ui?.placeholder ?? p.examples?.[0] ?? '',
-      required: required.has(key),
-      secret:
-        secretFields.includes(key) ||
-        p.secret === true ||
-        p.format === 'password' ||
-        p.ui?.type === 'password' ||
-        /token|password|secret|passwd|api[_-]?key/i.test(key + ' ' + (p.title ?? '')),
-    }))
+    .map(([key, p]) => {
+      const loc = localize?.(p)
+      return {
+        key,
+        title: (loc?.title || p.title) ?? key,
+        description: (loc?.description || p.description) ?? '',
+        type: p.type ?? 'string',
+        enum: Array.isArray(p.enum) ? p.enum : null,
+        options: loc?.options?.length ? loc.options : p.ui?.options ?? null,
+        minimum: p.minimum,
+        maximum: p.maximum,
+        placeholder: (loc?.placeholder || p.ui?.placeholder) ?? p.examples?.[0] ?? '',
+        required: required.has(key),
+        secret:
+          secretFields.includes(key) ||
+          p.secret === true ||
+          p.format === 'password' ||
+          p.ui?.type === 'password' ||
+          /token|password|secret|passwd|api[_-]?key/i.test(key + ' ' + (p.title ?? '')),
+      }
+    })
 }
 
-function fieldForKey(schema: any, key: string, secretFields: string[] = []): PluginSettingsField {
-  const found = pluginSettingsFields(schema, secretFields).find((f) => f.key === key)
+function fieldForKey(schema: any, key: string, secretFields: string[] = [], localize?: PluginFieldLocalize): PluginSettingsField {
+  const found = pluginSettingsFields(schema, secretFields, new Set(), localize).find((f) => f.key === key)
   if (found) return found
   return {
     key,
@@ -128,7 +143,10 @@ function fieldForKey(schema: any, key: string, secretFields: string[] = []): Plu
  * Plugins pendientes de configurar entre las entradas dadas, con los campos
  * requeridos sin rellenar (valores efectivos ya fusionados por el llamante).
  */
-export function computePendingPlugins(entries: PluginSettingsEntry[]): PendingPlugin[] {
+export function computePendingPlugins(
+  entries: PluginSettingsEntry[],
+  localize?: PluginFieldLocalize,
+): PendingPlugin[] {
   const out: PendingPlugin[] = []
   for (const entry of entries) {
     if (!entry?.id) continue
@@ -151,7 +169,7 @@ export function computePendingPlugins(entries: PluginSettingsEntry[]): PendingPl
     out.push({
       id: entry.id,
       name: entry.name ?? manifest?.name ?? entry.id,
-      fields: missingKeys.map((k) => fieldForKey(schema, k, entry.secretFields ?? [])),
+      fields: missingKeys.map((k) => fieldForKey(schema, k, entry.secretFields ?? [], localize)),
       missingKeys,
     })
   }

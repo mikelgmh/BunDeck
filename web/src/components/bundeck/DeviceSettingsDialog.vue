@@ -102,6 +102,13 @@
       <div class="bd-device-meta">
         <span class="bd-kp-tag bd-kp-tag--ok" data-cy="bd-device-keypad-tag">{{ kpSize }} · {{ t('keypad.mappedCount', { n: mappedN, total: kpTotal }) }}</span>
         <span class="bd-kp-tag">{{ t('bd.deviceLinked') }}</span>
+        <span
+          class="bd-kp-tag"
+          :class="kpConnected ? 'bd-kp-tag--ok' : ''"
+          data-cy="bd-device-keypad-presence"
+        >
+          {{ kpConnected ? t('bd.deviceConnected') : t('bd.deviceDisconnected') }}
+        </span>
       </div>
 
       <p v-if="liveText" class="bd-kp-live" data-cy="keypad-live" aria-live="polite">{{ liveText }}</p>
@@ -221,6 +228,9 @@ export interface KeypadDialogDevice {
   capture_mode?: CaptureMode | null
   swallow?: boolean | null
   layout_map?: Record<string, number> | null
+  /** Presence for the Connected badge (helper enumeration + key liveness). */
+  connected?: boolean | null
+  online?: boolean | null
 }
 
 export type DialogDevice = DeckDialogDevice | KeypadDialogDevice
@@ -326,6 +336,14 @@ const testDevice = async () => {
 
 /* ---------- Keypad vinculado ---------- */
 const kp = computed(() => (dev.value?.kind === 'keypad' ? dev.value : null))
+/** Presence drives the Connected badge (defaults to connected when unknown). */
+const kpConnected = computed(() => {
+  const v = kp.value as (KeypadDialogDevice & { online?: unknown }) | null
+  if (!v) return false
+  if (typeof v.connected === 'boolean') return v.connected
+  if (typeof v.online === 'boolean') return v.online
+  return true
+})
 const layoutOf = (d: KeypadDialogDevice | null): Record<string, number> => {
   if (!d) return {}
   try {
@@ -451,6 +469,8 @@ const show = (d: DialogDevice | LogicalDevice): void => {
         capture_mode: (l.capture_mode as CaptureMode | null) ?? 'exclusive',
         swallow: l.swallow,
         layout_map: lm,
+        connected: (l as LogicalDevice).online ?? (a as any)?.online ?? (a as any)?.connected ?? null,
+        online: (l as LogicalDevice).online ?? (a as any)?.online ?? null,
       }
     }
   } else {

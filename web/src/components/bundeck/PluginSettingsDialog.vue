@@ -256,7 +256,7 @@
           </div>
         </template>
       </template>
-      <pre v-else class="bd-pre">{{ instructions }}</pre>
+      <pre v-else class="bd-pre">{{ localizedInstructions }}</pre>
     </div>
   </dialog>
 </template>
@@ -267,11 +267,15 @@ import { X, LoaderCircle } from 'lucide-vue-next'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import { pluginSettingsFields } from '../../utils/pluginSettings'
+import { usePluginLocale } from '../../composables/usePluginLocale'
 
 const { t } = useI18nStore()
+const { currentLocale, localizeProp, localizeManifestField } = usePluginLocale()
 
 interface Props {
   apiBase: string
+  plugins?: any[]
+  detailed?: any[]
 }
 
 const props = defineProps<Props>()
@@ -326,7 +330,22 @@ const loadError = ref('')
 const saveError = ref('')
 const saving = ref(false)
 
-const title = computed(() => pluginName.value || pluginId.value)
+const manifestFor = (pid: string) => {
+  const det = (props.detailed ?? []).find((d: any) => d?.id === pid)
+  if (det?.manifest) return det.manifest
+  const entry = (props.plugins ?? []).find(([id]: any[]) => id === pid)
+  return entry?.[1]?.manifest ?? det?.manifest ?? null
+}
+const title = computed(() => {
+  const m = manifestFor(pluginId.value)
+  if (m) return localizeManifestField(m, 'name', currentLocale.value, pluginName.value || pluginId.value)
+  return pluginName.value || pluginId.value
+})
+const localizedInstructions = computed(() => {
+  const m = manifestFor(pluginId.value)
+  if (m) return localizeManifestField(m, 'instructions', currentLocale.value, instructions.value)
+  return instructions.value
+})
 const hasSettings = computed(() => !!schema.value?.properties && Object.keys(schema.value.properties).length > 0)
 const hasInstructions = computed(() => instructions.value.length > 0)
 
@@ -352,12 +371,15 @@ const discordNeedsAuth = computed(() => {
 })
 
 // Lista de campos compartida con el paso Settings del wizard
-// (utils/pluginSettings): misma derivación de título/ayuda/tipo/secreto.
+// (utils/pluginSettings): misma derivación de título/ayuda/tipo/secreto, y
+// la localización por propiedad de develop entra por el parámetro localize
+// para que diálogo y wizard no diverjan.
 const fields = computed(() =>
   pluginSettingsFields(
     schema.value,
     secretFields.value,
     isDiscordOauth.value ? DISCORD_MANAGED_KEYS : new Set<string>(),
+    (p) => localizeProp(p, currentLocale.value),
   ),
 )
 
@@ -394,7 +416,8 @@ const show = async (pid: string, initialTab: 'settings' | 'instructions' = 'sett
   tuyaBusy.value = false
   tuyaError.value = ''
   try {
-    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/settings`)
+    const loc = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pid)}/settings?locale=${loc}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     schema.value = data.schema ?? null
@@ -551,7 +574,8 @@ const tuyaCall = async (action: string, params: Record<string, unknown> = {}): P
 /** Relee el bundle de ajustes (vale tras vincular/desvincular). */
 const refreshTuyaBundle = async (): Promise<void> => {
   try {
-    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings`)
+    const loc2 = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings?locale=${loc2}`)
     if (!res.ok) return
     const data = await res.json().catch(() => ({} as any))
     schema.value = (data as any)?.schema ?? schema.value
@@ -730,7 +754,8 @@ const connectOAuth = async () => {
           return
         }
         try {
-          const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings`)
+          const loc2 = String(currentLocale.value || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+          const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(pluginId.value)}/settings?locale=${loc2}`)
           if (!res.ok) return
           const data = await res.json()
           if (data?.configured) {

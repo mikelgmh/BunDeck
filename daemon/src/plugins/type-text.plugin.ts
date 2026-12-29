@@ -22,7 +22,7 @@ export class TypeTextPlugin {
         return {
             id: 'type-text',
             name: 'Type Text',
-            version: '1.0.1',
+            version: '1.1.0',
             description: 'Simulate typing text on the keyboard',
             i18n: { es: { name: 'Escribir texto', description: 'Simula la escritura de texto en el teclado' }, en: { name: 'Type Text', description: 'Simulate typing text on the keyboard' } },
             author: 'BunDeck',
@@ -64,7 +64,36 @@ export class TypeTextPlugin {
                                     placeholder: '0'
                                 }
                             ,
-                                i18n: { es: { 'title': 'Retraso (ms)', 'description': 'Retraso entre pulsaciones en milisegundos', 'placeholder': '0' }, en: { 'title': 'Delay (ms)', 'description': 'Delay between keystrokes in milliseconds', 'placeholder': '0' } },}
+                                i18n: { es: { 'title': 'Retraso (ms)', 'description': 'Retraso entre pulsaciones en milisegundos', 'placeholder': '0' }, en: { 'title': 'Delay (ms)', 'description': 'Delay between keystrokes in milliseconds', 'placeholder': '0' } },},
+                            submitEnter: {
+                                type: 'boolean',
+                                title: 'Pulsar Intro al final',
+                                description: 'Press Enter after typing (useful for chats, search boxes and forms)',
+                                default: false,
+                                ui: {
+                                    component: 'switch'
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Pulsar Intro al final', 'description': 'Pulsa Intro después de escribir (útil para chats, buscadores y formularios)' }, en: { 'title': 'Press Enter at the end', 'description': 'Press Enter after typing (useful for chats, search boxes and forms)' } },},
+                            pressBehavior: {
+                                type: 'string',
+                                title: 'Comportamiento de pulsación',
+                                description: 'Which physical gesture fires this typing (REQUIREMENTS §14.2: short/long/double-press, press/release). The key engine matches pressType; informational here.',
+                                enum: ['any', 'short', 'long', 'double', 'press', 'release'],
+                                default: 'any',
+                                ui: {
+                                    component: 'select',
+                                    options: [
+                                        { value: 'any', label: 'Cualquiera' },
+                                        { value: 'short', label: 'Pulsación corta' },
+                                        { value: 'long', label: 'Pulsación larga' },
+                                        { value: 'double', label: 'Doble pulsación' },
+                                        { value: 'press', label: 'Al pulsar (press)' },
+                                        { value: 'release', label: 'Al soltar (release)' }
+                                    ]
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Comportamiento de pulsación', 'description': 'Qué gesto físico dispara esta escritura (REQUIREMENTS §14.2: corta/larga/doble, pulsar/soltar). El motor de teclas filtra por pressType; aquí es informativo.', 'options': { 'any': 'Cualquiera', 'short': 'Pulsación corta', 'long': 'Pulsación larga', 'double': 'Doble pulsación', 'press': 'Al pulsar (press)', 'release': 'Al soltar (release)' } }, en: { 'title': 'Press behavior', 'description': 'Which physical gesture fires this typing (REQUIREMENTS §14.2: short/long/double-press, press/release). The key engine matches pressType; informational here.', 'options': { 'any': 'Any', 'short': 'Short press', 'long': 'Long press', 'double': 'Double press', 'press': 'On press', 'release': 'On release' } } },}
                         },
                         required: ['text']
                     }
@@ -80,24 +109,32 @@ export class TypeTextPlugin {
     }
 
     private async executeTypeAction(params: any, context: any): Promise<any> {
-        const { text, delay = 0 } = params
+        const { text, delay = 0, submitEnter = false } = params
 
         if (!text) {
             throw new Error('Text is required for type action')
         }
 
-        this.context.log('info', `Typing text: "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`)
+        this.context.log('info', `Typing text: "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"${submitEnter ? ' +Enter' : ''}`)
 
         const isWindows = process.platform === 'win32'
         const isMac = process.platform === 'darwin'
         const isLinux = process.platform === 'linux'
 
+        // submitEnter: anexa Intro al texto (los backends ya traducen \n a Enter).
+        const fullText = submitEnter === true && !text.endsWith('\n') ? `${text}\n` : text
+
+        const tagResult = (r: any) =>
+            submitEnter === true && r && typeof r === 'object'
+                ? { ...r, text: text.substring(0, 100), textLength: text.length, submitEnter: true }
+                : r
+
         if (isWindows) {
-            return await this.executeWindowsType(text, delay)
+            return tagResult(await this.executeWindowsType(fullText, delay))
         } else if (isMac) {
-            return await this.executeMacType(text, delay)
+            return tagResult(await this.executeMacType(fullText, delay))
         } else if (isLinux) {
-            return await this.executeLinuxType(text, delay)
+            return tagResult(await this.executeLinuxType(fullText, delay))
         } else {
             throw new Error(`Text typing not supported on platform: ${process.platform}`)
         }

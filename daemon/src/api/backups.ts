@@ -8,6 +8,7 @@
  *   `backups`): started → progress* → done/error.
  */
 import { buildBackup, buildProfileBackup, validateBackup, restoreBackup, BACKUP_SECTIONS } from '../backup';
+import { listSnapshots, saveSnapshot, loadSnapshot, deleteSnapshot, diffBackup } from '../backup-store';
 import { jsonResponse } from './http-helpers';
 import type { ApiHandler } from './types';
 
@@ -23,6 +24,80 @@ function parseSections(raw: string | null): string[] | undefined {
 }
 
 export const handleBackups: ApiHandler = async (_req, { url, method, path, db, services }) => {
+  // ---- Historial de instantáneas versionadas ----
+  if (path === '/api/v1/backups' && method === 'GET') {
+    return jsonResponse({ snapshots: listSnapshots() });
+  }
+
+  if (path === '/api/v1/backups/snapshot' && method === 'POST') {
+    let body: any = {};
+    try { body = await _req.json(); } catch { body = {}; }
+    const name = typeof body?.name === 'string' && body.name.trim()
+      ? body.name.trim().slice(0, 80)
+      : undefined;
+    try {
+      const meta = saveSnapshot(db, name);
+      emit(services.wsManager, 'backup.progress', { stage: 'done', done: 1, total: 1, message: `Instantánea ${meta.id}`, ts: Date.now() });
+      return jsonResponse(meta, 201);
+    } catch (e) {
+      return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
+
+  const scopedMatch = path.match(/^\/api\/v1\/backups\/([^/]+)\/(diff|restore)$/);
+  if (scopedMatch && (method === 'GET' || method === 'POST')) {
+    const id = decodeURIComponent(scopedMatch[1]);
+    const op = scopedMatch[2];
+    let backup: any = null;
+    try {
+      backup = loadSnapshot(id);
+    } catch (e) {
+      return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 404);
+    }
+    if (op === 'diff') {
+      if (method !== 'GET') return jsonResponse({ error: 'Método no permitido' }, 405);
+      return jsonResponse(diffBackup(db, id, backup));
+    }
+    // op === 'restore'
+    let body: any = {};
+    try { body = await _req.json(); } catch { body = {}; }
+    const sections = Array.isArray(body?.sections)
+      ? body.sections.filter((s: unknown) => typeof s === 'string' && (BACKUP_SECTIONS as readonly string[]).includes(s))
+      : undefined;
+    const pages = Array.isArray(body?.pages)
+      ? [...new Set(body.pages.filter((p: unknown) => typeof p === 'string' && p))]
+      : undefined;
+    const mode = body?.mode === 'clean' ? 'clean' : 'merge';
+    try {
+      const result = restoreBackup(db, backup, {
+        sections,
+        pages: pages?.length ? pages : undefined,
+        mode,
+        onProgress: (stage, done, total, message) => {
+          emit(services.wsManager, 'backup.progress', { stage, done, total, message, mode, ts: Date.now() });
+        },
+      });
+      try {
+        db.addLog({ level: 'info', message: `backup:restore-snapshot ${mode}`, meta: { id, sections: result.sections, restored: result.restored }, ts: Date.now() });
+      } catch { /* noop */ }
+      return jsonResponse(result);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return jsonResponse({ error: msg }, 400);
+    }
+  }
+
+  const deleteMatch = path.match(/^\/api\/v1\/backups\/([^/]+)$/);
+  if (deleteMatch && method === 'DELETE') {
+    const id = decodeURIComponent(deleteMatch[1]);
+    try {
+      const ok = deleteSnapshot(id);
+      return jsonResponse({ deleted: ok });
+    } catch (e) {
+      return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  }
+
   const profileExportMatch = path.match(/^\/api\/v1\/backups\/profiles\/([^/]+)\/export$/);
   if (profileExportMatch && method === 'GET') {
     const profileId = decodeURIComponent(profileExportMatch[1]);

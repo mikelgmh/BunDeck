@@ -262,6 +262,33 @@ export interface HwStatus {
   modelGuess: string | null
 }
 
+/** Locked screen snapshot entry (phantom-page cleanup on forget). */
+export interface LockedPageSnapshot {
+  page: {
+    id: string
+    profile_id: string
+    name: string
+    order_idx?: number | null
+    is_folder?: number | null
+    parent_id?: string | null
+    grid_cols?: number | null
+    grid_rows?: number | null
+    data?: unknown
+  }
+  buttons: Array<{
+    id: string
+    position: number
+    data?: unknown
+    widget_type?: string | null
+    kind?: string | null
+    x?: number | null
+    y?: number | null
+    w?: number | null
+    h?: number | null
+    parent_widget_id?: string | null
+  }>
+}
+
 export function useDevices(apiBase: () => string) {
   const devices = ref<LogicalDevice[]>([])
   const assignments = ref<Record<string, string>>({})
@@ -354,16 +381,69 @@ export function useDevices(apiBase: () => string) {
     return body as { success: boolean; snapshot: any }
   }
 
-  /** Deshacer borrado: re-crea el dispositivo con su id y restaura asignaciones. */
-  const restoreDevice = async (snapshot: { device: LogicalDevice; assignments: Array<{ profileId: string; pageId: string | null }> }) => {
+  /** Deshacer borrado: re-crea el dispositivo con su id, restaura sus
+   *  pantallas bloqueadas (páginas + botones) y luego las asignaciones. */
+  const restoreDevice = async (snapshot: {
+    device: LogicalDevice
+    assignments: Array<{ profileId: string; pageId: string | null }>
+    lockedPages?: LockedPageSnapshot[]
+  }) => {
     const d = snapshot.device
     await req('/devices', {
       method: 'POST',
       body: JSON.stringify({
         id: d.id, name: d.name, kind: d.kind, model: d.model,
         cols: d.cols, rows: d.rows, hw_path: d.hw_path,
+        // Keypad undo must restore the hardware binding too: without it
+        // the row comes back as an unlink orphan and the tombstone clear
+        // (re-POST by id) would leave the device unusable.
+        hw_vid: (d as any).hw_vid ?? null,
+        hw_pid: (d as any).hw_pid ?? null,
+        hw_serial: (d as any).hw_serial ?? null,
+        capture_mode: (d as any).capture_mode ?? undefined,
+        swallow: (d as any).swallow ?? undefined,
+        layout_model: (d as any).layout_model ?? undefined,
+        layout_map: (d as any).layout_map ?? undefined,
       }),
     })
+    // Locked screens first: assignments below reference these page ids.
+    for (const lp of snapshot.lockedPages ?? []) {
+      const pg = lp?.page
+      if (!pg?.id || !pg?.profile_id) continue
+      try {
+        await req('/pages', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: pg.id, profile_id: pg.profile_id, name: pg.name,
+            order_idx: pg.order_idx ?? 0, is_folder: pg.is_folder ?? 0,
+            parent_id: pg.parent_id ?? null,
+            grid_cols: pg.grid_cols ?? null, grid_rows: pg.grid_rows ?? null,
+            data: (pg as any).data ?? {},
+          }),
+        })
+      } catch { continue }
+      for (const b of lp?.buttons ?? []) {
+        if (!b?.id) continue
+        try {
+          const hasGeometry = b.x !== undefined || b.y !== undefined
+            || b.w !== undefined || b.h !== undefined
+            || (b as any).widget_type !== undefined || (b as any).kind !== undefined
+          await req('/buttons', {
+            method: 'POST',
+            body: JSON.stringify({
+              id: b.id, page_id: pg.id, position: b.position, data: (b as any).data ?? {},
+              ...(hasGeometry
+                ? {
+                  widget_type: (b as any).widget_type ?? (b as any).kind ?? 'action_button',
+                  x: b.x ?? null, y: b.y ?? null, w: b.w ?? 1, h: b.h ?? 1,
+                  parent_widget_id: (b as any).parent_widget_id ?? null,
+                }
+                : {}),
+            }),
+          })
+        } catch { /* position taken meanwhile: skip */ }
+      }
+    }
     for (const a of snapshot.assignments ?? []) {
       if (!a.pageId) continue
       try {

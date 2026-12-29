@@ -57,6 +57,38 @@
     </div>
     <div class="bd-pb">
       <template v-if="tab === 'icons'">
+      <div v-if="suggested.length && !query.trim()" class="bd-ico-sec" data-cy="bd-icon-suggest">
+        <p class="bd-cap">{{ t('bd.iconSuggest') }}</p>
+        <div class="bd-ig">
+          <button
+            v-for="name in suggested"
+            :key="`sg-${name}`"
+            class="bd-ib"
+            :title="kebab(name)"
+            :aria-label="kebab(name)"
+            :aria-pressed="name === current"
+            @click="pick(name)"
+          >
+            <component :is="all[name]" :size="22" stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <div v-if="visibleRecents.length" class="bd-ico-sec" data-cy="bd-icon-recents">
+        <p class="bd-cap">{{ t('bd.iconRecents') }}</p>
+        <div class="bd-ig">
+          <button
+            v-for="name in visibleRecents"
+            :key="`rc-${name}`"
+            class="bd-ib"
+            :title="kebab(name)"
+            :aria-label="kebab(name)"
+            :aria-pressed="name === current"
+            @click="pick(name)"
+          >
+            <component :is="all[name]" :size="22" stroke-width="1.75" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
       <p class="bd-cap">{{ t('bd.iconsCount', { n: total.toLocaleString('es-ES') }) }}</p>
       <div class="bd-ig">
         <button
@@ -155,6 +187,10 @@ import { SIMPLE_ICON_LIST, simpleIcon } from '../../composables/useSimpleIcons'
 import { MDI_ICON_LIST, mdiIcon, useFullMdiCatalog } from '../../composables/useMdiIcons'
 import { isHwSafeLucideName } from '../../composables/useDynamicIcon'
 import { assetUrl, isAssetRef, normalizeApiBase } from '../../composables/useKeyShare'
+import {
+  suggestIconsForAction, expandIconQuery, iconMatchesNeedles,
+  loadIconRecents, pushIconRecent,
+} from '../../composables/useIconSuggest'
 
 const { t } = useI18nStore()
 
@@ -164,6 +200,8 @@ interface Props {
   currentImage?: string
   /** Base de la API (puerto 3001): la subida y los assets cuelgan de ahí. */
   apiBase?: string
+  /** Tipo de la primera acción de la tecla (`pid.aid`): auto-sugiere iconos. */
+  actionType?: string | null
 }
 
 interface Emits {
@@ -172,7 +210,7 @@ interface Emits {
   (e: 'clear-image'): void
 }
 
-const props = withDefaults(defineProps<Props>(), { currentImage: '', apiBase: '' })
+const props = withDefaults(defineProps<Props>(), { currentImage: '', apiBase: '', actionType: null })
 const emit = defineEmits<Emits>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -241,27 +279,44 @@ const mdiComp = (name: string): any => mdiComps[name] ?? mdiIcon(name) ?? undefi
 
 const kebab = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase()
 
+/** Sugeridos por la acción que se configura (solo cuando hay catálogo). */
+const suggested = computed(() => {
+  const names = suggestIconsForAction(props.actionType)
+  if (!names.length) return []
+  const loaded = all.value
+  if (!Object.keys(loaded).length) return []
+  return names.filter((n) => loaded[n])
+})
+
+/** Recientes de este equipo (sin buscar: atajo directo). */
+const recents = ref<string[]>([])
+const visibleRecents = computed(() => {
+  if (query.value.trim()) return []
+  const loaded = all.value
+  return recents.value.filter((n) => loaded[n]).slice(0, 8)
+})
+
 const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
+  const needles = expandIconQuery(query.value)
   const names = Object.keys(all.value)
-  if (!q) return names
-  return names.filter((n) => kebab(n).includes(q))
+  if (!needles.length) return names
+  return names.filter((n) => iconMatchesNeedles(n, '', needles))
 })
 const total = computed(() => filtered.value.length)
 const visible = computed(() => filtered.value.slice(0, shown.value))
 
 const brandFiltered = computed(() => {
-  const q = brandQuery.value.trim().toLowerCase()
-  if (!q) return SIMPLE_ICON_LIST
-  return SIMPLE_ICON_LIST.filter((m) => m.title.toLowerCase().includes(q) || m.name.includes(q))
+  const needles = expandIconQuery(brandQuery.value)
+  if (!needles.length) return SIMPLE_ICON_LIST
+  return SIMPLE_ICON_LIST.filter((m) => iconMatchesNeedles(m.name, m.title, needles))
 })
 const visibleBrands = computed(() => brandFiltered.value.slice(0, shown.value))
 
 const mdiFiltered = computed(() => {
-  const q = mdiQuery.value.trim().toLowerCase()
+  const needles = expandIconQuery(mdiQuery.value)
   const list = mdiSource.value
-  if (!q) return list
-  return list.filter((m) => m.title.toLowerCase().includes(q) || m.name.includes(q))
+  if (!needles.length) return list
+  return list.filter((m) => iconMatchesNeedles(m.name, m.title, needles))
 })
 const visibleMdi = computed(() => mdiFiltered.value.slice(0, shown.value))
 
@@ -273,11 +328,56 @@ const switchTab = (next: IconTab) => {
 }
 
 const pick = (name: string) => {
+  recents.value = pushIconRecent(name)
   emit('pick', name)
   close()
 }
 
 const MAX_IMG_BYTES = 8 * 1024 * 1024
+
+/**
+ * Recorte centrado a cuadrado (512 px): las teclas son cuadradas y la
+ * subida tal cual deformaba o dejaba bandas. GIF/SVG se suben intactos
+ * (animación/vector se romperían al rasterizar).
+ */
+const RASTER_IMG = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/avif'])
+/** ¿Puede recortar este entorno? (jsdom no carga Image ni da canvas 2d:
+ *  ahí se sube el original y el recorte solo actúa en navegadores reales.) */
+const canCropImage = (): boolean => {
+  try {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return false
+    const c = document.createElement('canvas')
+    return !!(c as any).getContext?.('2d')
+  } catch {
+    return false
+  }
+}
+const cropToSquare = (file: File, size = 512): Promise<Blob> =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const side = Math.min(img.width, img.height) || size
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('no-canvas')
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size)
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('crop-failed'))), 'image/png')
+      } catch (e) {
+        reject(e)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('load-failed'))
+    }
+    img.src = url
+  })
 
 const uploadFile = async (file: File | undefined | null) => {
   uploadError.value = ''
@@ -293,7 +393,17 @@ const uploadFile = async (file: File | undefined | null) => {
   uploading.value = true
   try {
     const fd = new FormData()
-    fd.append('file', file, file.name)
+    const keepRaw = file.type === 'image/gif' || file.type === 'image/svg+xml'
+    if (!keepRaw && RASTER_IMG.has(file.type) && canCropImage()) {
+      try {
+        const cropped = await cropToSquare(file)
+        fd.append('file', cropped, file.name)
+      } catch {
+        fd.append('file', file, file.name)
+      }
+    } else {
+      fd.append('file', file, file.name)
+    }
     const res = await fetch(`${normalizeApiBase(props.apiBase)}/api/v1/assets`, { method: 'POST', body: fd })
     const body: any = await res.json().catch(() => ({}))
     if (!res.ok || !body?.url) {
@@ -329,6 +439,7 @@ const show = (initial: IconTab = 'icons') => {
   tab.value = initial
   uploadError.value = ''
   dragImg.value = false
+  recents.value = loadIconRecents()
   if (initial === 'icons') void ensureLucide()
   dialog.value?.showModal()
 }

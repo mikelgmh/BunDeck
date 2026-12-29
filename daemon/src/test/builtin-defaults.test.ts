@@ -1,8 +1,9 @@
 /**
  * builtin-defaults.test.ts — Tier 1+2 activos por defecto, Tier 3 instalado pero desactivado.
  *
- * Contrato: instalaciones frescas registran los 45 built-in pero solo 22
- * habilitados (núcleo + populares). Los de nicho/pro quedan con enabled=0
+ * Contrato: instalaciones frescas registran los 68 built-in pero solo 28
+ * habilitados (núcleo + populares, incluidos el lote P0 de sistema y voz).
+ * Los de nicho/pro quedan con enabled=0
  * y se activan en 1 clic desde Plugins (sin re-descarga).
  */
 import { describe, it, expect } from 'bun:test';
@@ -10,16 +11,16 @@ import { DEFAULT_DISABLED_BUILTINS } from '../db';
 import { getNativeManifests } from '../plugins/index';
 
 const TIER1_2 = [
-  'shell', 'http', 'hotkey', 'type-text', 'multimedia', 'open-app', 'page',
+  'shell', 'http', 'hotkey', 'type-text', 'input-macro', 'multimedia', 'open-app', 'page',
   'utility', 'browser', 'pc-vitals', 'obs', 'spotify', 'discord', 'twitch',
   'youtube', 'steam', 'window-manager', 'timer', 'clipboard', 'flow', 'multiaction',
-  'notify',
+  'notify', 'system-power', 'display', 'net', 'push-to-talk', 'voice',
 ];
 
 describe('builtin defaults Tier 1+2', () => {
-  it('desactiva exactamente 23 de nicho/pro', () => {
-    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(23);
-    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto']) {
+  it('desactiva exactamente 40 de nicho/pro', () => {
+    expect(DEFAULT_DISABLED_BUILTINS.size).toBe(40);
+    for (const id of ['davinci', 'premiere', 'photoshop', 'blender', 'midi-osc', 'voicemeeter', 'voicemod', 'shadowplay', 'webcam', 'homeassistant', 'govee', 'tuya', 'tapo', 'hue-extra', 'wled', 'nanoleaf', 'shelly', 'minecraft', 'slack', 'meetings', 'calendar', 'email', 'weather', 'soundboard', 'audio-mixer', 'profile-auto', 'presenter', 'office-capture', 'streaming-extra', 'keylight', 'mqtt-generic', 'docker-dev', 'launchers-extra', 'ai-quick', 'dice-shoutout', 'git-deck', 'vlc-pro', 'telegram-bot', 'simhub-telemetry', 'vtuber-studio']) {
       expect(DEFAULT_DISABLED_BUILTINS.has(id)).toBe(true);
     }
   });
@@ -30,13 +31,13 @@ describe('builtin defaults Tier 1+2', () => {
     }
   });
 
-  it('todos los manifiestos nativos caen en una de las dos mitades (23+22=45)', () => {
+  it('todos los manifiestos nativos caen en una de las dos mitades (40+28=68)', () => {
     const ids = (getNativeManifests() as any[]).map((m) => m.id);
-    expect(ids.length).toBe(45);
+    expect(ids.length).toBe(68);
     const disabled = ids.filter((id) => DEFAULT_DISABLED_BUILTINS.has(id));
     const enabled = ids.filter((id) => !DEFAULT_DISABLED_BUILTINS.has(id));
-    expect(disabled.length).toBe(23);
-    expect(enabled.length).toBe(22);
-    expect(new Set([...disabled, ...enabled]).size).toBe(45);
+    expect(disabled.length).toBe(40);
+    expect(enabled.length).toBe(28);
+    expect(new Set([...disabled, ...enabled]).size).toBe(68);
   });
 });

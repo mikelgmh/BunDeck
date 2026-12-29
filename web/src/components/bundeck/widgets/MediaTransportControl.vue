@@ -16,8 +16,9 @@
         <SkipBack :size="19" aria-hidden="true" />
       </button>
       <button class="primary" type="button" :aria-label="copy.playPause" :title="copy.playPause" :disabled="readonly || busy" @click="send('playpause')">
-        <Play v-if="!busy" :size="21" aria-hidden="true" />
-        <LoaderCircle v-else :size="20" class="spin" aria-hidden="true" />
+        <LoaderCircle v-if="busy" :size="20" class="spin" aria-hidden="true" />
+        <Pause v-else-if="playing === true" :size="21" aria-hidden="true" />
+        <Play v-else :size="21" aria-hidden="true" />
       </button>
       <button type="button" :aria-label="copy.nextTrack" :title="copy.next" :disabled="readonly || busy" @click="send('next')">
         <SkipForward :size="19" aria-hidden="true" />
@@ -28,6 +29,7 @@
     </div>
     <p v-if="busy" class="feedback" role="status" aria-live="polite">{{ copy.sending }}</p>
     <p v-else-if="message" class="feedback bd-data-swap" :key="message" role="status" aria-live="polite">{{ message }}</p>
+    <p v-else-if="playing !== null" class="transport-state bd-data-swap" :key="String(playing)" role="status" aria-live="polite" data-cy="media-transport-state">{{ playing ? copy.nowPlaying : copy.paused }}</p>
     <p v-if="error" class="feedback error" role="alert" :title="error">
       <TriangleAlert :size="14" aria-hidden="true" /><span class="err-text">{{ error }}</span><span class="sr-only">{{ copy.failed }}</span>
     </p>
@@ -37,9 +39,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { LoaderCircle, Music2, Play, SkipBack, SkipForward, TriangleAlert, VolumeX } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { LoaderCircle, Music2, Pause, Play, SkipBack, SkipForward, TriangleAlert, VolumeX } from 'lucide-vue-next'
 import { useI18nStore } from '../../../composables/useI18n'
+import { getVar, onVarChange } from '../../../composables/useVars'
 import { executeWidgetAction } from '../../../composables/useWidgetAction'
 import NeedsConfig from './shared/NeedsConfig.vue'
 
@@ -68,6 +71,8 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   readOnly: 'Control de solo lectura',
   sent: 'Comando enviado.',
   failed: 'La acción multimedia falló.',
+  nowPlaying: 'Reproduciendo',
+  paused: 'En pausa',
 } : {
   rootLabel: 'Media transport',
   media: 'Media',
@@ -82,12 +87,48 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   readOnly: 'Read-only control',
   sent: 'Command sent.',
   failed: 'Media command failed.',
+  nowPlaying: 'Now playing',
+  paused: 'Paused',
 })
 /** Sin parámetros obligatorios: cada botón envía su propia acción. */
 const isConfigured = computed(() => true)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
+/** Live now-playing state from the daemon (`multimediaPlaying` via WS
+ *  `variable.changed`). Null while unknown: nothing is shown rather than a
+ *  stale-wrong guess. Never blocks the controls. */
+const playing = ref<boolean | null>(null)
+let offLivePlaying: (() => void) | null = null
+
+function refreshPlaying() {
+  const v = getVar('multimediaPlaying') as any
+  if (!v || v.v === undefined || v.v === null) {
+    playing.value = null
+    return
+  }
+  playing.value = v.v === true || v.v === 1 || v.v === 'true' || v.v === '1'
+}
+
+onMounted(() => {
+  refreshPlaying()
+  try {
+    offLivePlaying = onVarChange((name) => {
+      if (name === 'multimediaPlaying') refreshPlaying()
+    })
+  } catch {
+    /* best-effort: the widget still sends commands without live state */
+  }
+})
+
+onUnmounted(() => {
+  try {
+    offLivePlaying?.()
+  } catch {
+    /* noop */
+  }
+  offLivePlaying = null
+})
 
 async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
   if (props.readonly || busy.value) return
@@ -139,6 +180,7 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
 .transport-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .heading-text { min-width: 0; flex: 1; }
 .transport-heading strong, .transport-heading small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transport-state { color: var(--bd-mu, #9b9da1); font-size: 12px; }
 .transport-heading strong { font-size: clamp(13px, 5cqi, 16px); }
 .transport-heading small, .feedback, .readonly-note { color: var(--bd-mu, #9b9da1); font-size: 12px; }
 .icon-badge {
@@ -189,7 +231,7 @@ async function send(action: 'previous' | 'playpause' | 'next' | 'mute') {
   .transport-actions { grid-template-columns: repeat(2, minmax(44px, 1fr)); width: 100%; max-width: 220px; }
   .transport-actions .xs-hide { display: none; }
   .transport-actions button { min-height: 46px; }
-  .feedback, .readonly-note {
+  .feedback, .readonly-note, .transport-state {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
   }

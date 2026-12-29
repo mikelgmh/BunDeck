@@ -241,8 +241,8 @@ class BunDeckDaemon {
       }
 
       // Home Assistant realtime watcher: WS subscribe_events(state_changed)
-      // + REST fallback. Sin esto los cambios externos (móvil, automatización)
-      // nunca llegaban a `ha_*` hasta la próxima pulsación.
+      // + REST fallback. Without it external changes (mobile, automation)
+      // never reached `ha_*` until the next press.
       try {
         const { homeAssistantWatcher } = await import('./plugins/homeassistant-watcher');
         (globalThis as any).__bundeckHAWatcher = homeAssistantWatcher;
@@ -255,6 +255,174 @@ class BunDeckDaemon {
         );
       } catch (e) {
         console.error('⚠️ Home Assistant watcher failed to start (sigue sin realtime):', e);
+      }
+
+      // Audio live-state watcher (HA-watcher style): master mute + volume
+      // and mic mute follow external OS changes. Poll-based on all OSes
+      // (see audio-state-provider.ts matrix); publishes through the same
+      // VariableStore → `variable.changed` path. Idle with zero cost when no
+      // audio button exists. Best-effort: never breaks boot.
+      try {
+        const { audioStateWatcher } = await import('./plugins/audio-state-watcher');
+        (globalThis as any).__bundeckAudioWatcher = audioStateWatcher;
+        const dbForAudio = new DatabaseService();
+        await audioStateWatcher.start(dbForAudio, {
+          // Lets the watcher converge when a press wrote the variable
+          // without the OS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const ast = audioStateWatcher.getStatus();
+        console.log(
+          ast.trackedMaster || ast.trackedMic
+            ? `✓ Audio state watcher started (master:${ast.trackedMaster} mic:${ast.trackedMic})`
+            : '○ Audio state watcher idle (no audio buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Audio state watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // Smart-home LAN watcher: per-integration polling for the `*On`
+      // variables of tuya/tapo/hue/govee/wled/shelly/nanoleaf (Hue SSE +
+      // Shelly WS push where offered, poll fallback otherwise). Without it
+      // external changes (physical switch, vendor app) never reach the
+      // buttons until the next press.
+      try {
+        const { smartHomeLanWatcher } = await import('./plugins/smarthome-lan-watcher');
+        (globalThis as any).__bundeckSmartHomeWatcher = smartHomeLanWatcher;
+        const dbForSmartHome = new DatabaseService();
+        await smartHomeLanWatcher.start(dbForSmartHome);
+        const sst = smartHomeLanWatcher.getStatus();
+        console.log(
+          sst.tracked > 0
+            ? `✓ Smart-home LAN watcher started (${sst.tracked} devices tracked)`
+            : '○ Smart-home LAN watcher idle (no smart-home buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Smart-home LAN watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // Discord voice live-sync watcher: VOICE_SETTINGS_UPDATE subscription
+      // reusing the Discord RPC connection (auth-gated). Without it, mutes
+      // done in the Discord app never reach `discordMuted`/`discordDeafened`
+      // until the next press. Best-effort: never breaks boot.
+      try {
+        const { discordVoiceWatcher } = await import('./plugins/discord-voice-watcher');
+        (globalThis as any).__bundeckDiscordVoiceWatcher = discordVoiceWatcher;
+        const dbForDiscord = new DatabaseService();
+        await discordVoiceWatcher.start(dbForDiscord);
+        const dst = discordVoiceWatcher.getStatus();
+        console.log(
+          dst.trackedMute || dst.trackedDeafen
+            ? `✓ Discord voice watcher started (mute:${dst.trackedMute} deafen:${dst.trackedDeafen} connected:${dst.connected})`
+            : '○ Discord voice watcher idle (no discord voice buttons tracked or not authorized)'
+        );
+      } catch (e) {
+        console.error('⚠️ Discord voice watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // Brightness live-state watcher (same HA-watcher style): screen
+      // brightness follows external Fn-key / OS-slider changes. Poll-based
+      // (see brightness-state-provider.ts matrix); publishes through the
+      // same VariableStore → `variable.changed` path. Idle with zero cost
+      // when no brightness button exists. Best-effort: never breaks boot.
+      try {
+        const { brightnessStateWatcher } = await import('./plugins/brightness-state-watcher');
+        (globalThis as any).__bundeckBrightnessWatcher = brightnessStateWatcher;
+        const dbForBrightness = new DatabaseService();
+        await brightnessStateWatcher.start(dbForBrightness, {
+          // Lets the watcher converge when a press wrote the variable
+          // without the OS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const bst = brightnessStateWatcher.getStatus();
+        console.log(
+          bst.trackedBrightness
+            ? '✓ Brightness state watcher started (brightness tracked)'
+            : '○ Brightness state watcher idle (no brightness buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Brightness state watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // Net radio live-state watcher (HA-watcher style): WiFi, Bluetooth and
+      // VPN switches follow external OS changes (settings app, hardware
+      // switch). Poll-based on all OSes (see net-radio-provider.ts matrix);
+      // publishes through the same VariableStore → `variable.changed` path.
+      // Idle with zero cost when no net button exists. Best-effort: never
+      // breaks boot.
+      try {
+        const { netRadioWatcher } = await import('./plugins/net-radio-watcher');
+        (globalThis as any).__bundeckNetWatcher = netRadioWatcher;
+        const dbForNet = new DatabaseService();
+        await netRadioWatcher.start(dbForNet, {
+          // Lets the watcher converge when a press wrote the variable
+          // without the OS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const nst = netRadioWatcher.getStatus();
+        console.log(
+          nst.trackedWifi || nst.trackedBluetooth || nst.trackedVpn
+            ? `✓ Net radio watcher started (wifi:${nst.trackedWifi} bluetooth:${nst.trackedBluetooth} vpn:${nst.trackedVpn})`
+            : '○ Net radio watcher idle (no net buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ Net radio watcher failed to start (buttons stay press-only):', e);
+      }
+
+      // OBS event-subscription watcher: persistent obs-websocket connection
+      // with Outputs|Inputs subscriptions, so streaming/recording/mute
+      // toggles in the OBS UI itself follow live on BunDeck keys (same
+      // VariableStore → `variable.changed` path as HA/audio). Idle with
+      // zero cost when no OBS button exists. Best-effort: never breaks boot.
+      try {
+        const { obsEventWatcher } = await import('./plugins/obs-watcher');
+        (globalThis as any).__bundeckObsWatcher = obsEventWatcher;
+        const dbForObs = new DatabaseService();
+        await obsEventWatcher.start(dbForObs, {
+          // Lets the watcher converge when a press wrote the variable
+          // without OBS changing (best-effort: cache-only without it).
+          readStore: (name: string) => {
+            try {
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              const { getVariableStore } = require('./variables/store');
+              return getVariableStore().get(name, 'global', '')?.value;
+            } catch {
+              return undefined;
+            }
+          },
+        });
+        const obst = obsEventWatcher.getStatus();
+        console.log(
+          obst.connected
+            ? `✓ OBS event watcher started (stream:${obst.trackedStream} record:${obst.trackedRecord} muted:${obst.trackedSources.length} sources)`
+            : '○ OBS event watcher idle (no OBS buttons tracked)'
+        );
+      } catch (e) {
+        console.error('⚠️ OBS event watcher failed to start (buttons stay press-only):', e);
       }
 
       console.log('✓ Services initialized');
@@ -621,6 +789,21 @@ class BunDeckDaemon {
     } catch { /* noop */ }
     try {
       (globalThis as any).__bundeckHAWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckAudioWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckSmartHomeWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckBrightnessWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckDiscordVoiceWatcher?.stop?.();
+    } catch { /* noop */ }
+    try {
+      (globalThis as any).__bundeckObsWatcher?.stop?.();
     } catch { /* noop */ }
     await stopServers(this.serversSnapshot());
   }

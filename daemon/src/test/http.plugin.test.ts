@@ -35,10 +35,10 @@ describe('HttpPlugin', () => {
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('http')
         expect(manifest.name).toBe('HTTP Requests')
-        expect(manifest.version).toBe('1.1.2')
+        expect(manifest.version).toBe('1.2.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('http')
-        expect(manifest.actions).toHaveLength(1)
+        expect(manifest.actions).toHaveLength(2)
         const action = manifest.actions[0]
         expect(action.id).toBe('http')
         expect(action.schema.type).toBe('object')
@@ -83,6 +83,29 @@ describe('HttpPlugin', () => {
         const seen = stubFetch(() => new Response('ok', { status: 200 }))
         await plugin.getActionHandlers().get('http')!({ url: 'https://x.test' }, {})
         expect(seen[0].method).toBe('GET')
+    })
+
+    it('body string legacy: se envía como JSON entrecomillado', async () => {
+        const { plugin } = makePlugin()
+        const seen = stubFetch(() => new Response('{}', { status: 200 }))
+        await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/items',
+            method: 'POST',
+            body: 'hello',
+        }, {})
+        expect(seen[0].body).toBe('"hello"')
+    })
+
+    it('DELETE conserva el body (comportamiento legacy)', async () => {
+        const { plugin } = makePlugin()
+        const seen = stubFetch(() => new Response('{}', { status: 200 }))
+        await plugin.getActionHandlers().get('http')!({
+            url: 'https://api.example.com/items/1',
+            method: 'DELETE',
+            body: { id: 1 },
+        }, {})
+        expect(seen[0].method).toBe('DELETE')
+        expect(JSON.parse(seen[0].body)).toEqual({ id: 1 })
     })
 
     it('exige url', async () => {
