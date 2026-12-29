@@ -25,7 +25,7 @@ describe('first-party widget surface metadata', () => {
 
     test('multimedia action is rendered by the media transport surface', () => {
         const plugin = new MultimediaPlugin(context)
-        expect(plugin.getManifest().version).toBe('1.1.3')
+        expect(plugin.getManifest().version).toBe('1.2.0')
         expect(actionFor(plugin, 'multimedia')).toMatchObject(surface('media-transport'))
     })
 

@@ -6,6 +6,40 @@
 
 import { runCommand, isCommandNotFound } from './sysrun'
 import { CONTRACT_API_VERSION, CONTRACT_ENGINE } from './contract'
+import { readTransportState } from './media-transport-provider'
+
+/**
+ * Comando de seek absoluto (posición en segundos) por SO. Pure (testeable):
+ * - Windows: SMTC vía PowerShell (TryChangePlaybackPositionAsync, ticks 100ns).
+ * - Linux: `playerctl position <seg>` (MPRIS, posición absoluta).
+ * - macOS: sin lectura/seek fiable a nivel sistema -> error accionable.
+ */
+export function buildSeekCommand(platform: string, positionSeconds: number): { command: string; args: string[] } {
+    const sec = Number(positionSeconds)
+    if (!Number.isFinite(sec) || sec < 0) {
+        throw new Error(`Posición de seek no válida: "${positionSeconds}". Usa segundos >= 0`)
+    }
+    if (platform === 'win32') {
+        const ticks = Math.round(sec * 10_000_000)
+        const script = [
+            '$ErrorActionPreference=\'Stop\'',
+            'Add-Type -AssemblyName System.Runtime.WindowsRuntime;',
+            '$manager = [System.WindowsRuntimeSystemExtensions]::AsTask([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()).GetAwaiter().GetResult();',
+            '$session = $manager.GetCurrentSession();',
+            `if ($null -eq $session) { throw 'Sin sesión multimedia activa en Windows para hacer seek' };`,
+            `$session.TryChangePlaybackPositionAsync([int64]${ticks}).GetAwaiter().GetResult() | Out-Null;`,
+            `'seek-ok'`,
+        ].join(' ')
+        return { command: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', script] }
+    }
+    if (platform === 'linux') {
+        return { command: 'playerctl', args: ['position', String(sec)] }
+    }
+    if (platform === 'darwin') {
+        throw new Error('Seek no soportado en macOS: no hay una API de transporte a nivel sistema fiable (osascript solo conoce apps concretas). Usa la acción seek de spotify.* si la fuente es Spotify.')
+    }
+    throw new Error(`Seek no soportado en esta plataforma (${platform})`)
+}
 
 export interface PluginContext {
     log: (level: string, message: string, meta?: any) => void
@@ -29,7 +63,7 @@ export class MultimediaPlugin {
         return {
             id: 'multimedia',
             name: 'Multimedia Controls',
-            version: '1.1.3',
+            version: '1.2.0',
             description: 'Control media playback and system volume',
             i18n: { es: { name: 'Controles multimedia', description: 'Controla la reproducción multimedia y el volumen del sistema' }, en: { name: 'Multimedia Controls', description: 'Control media playback and system volume' } },
             author: 'BunDeck',
@@ -58,7 +92,7 @@ export class MultimediaPlugin {
                             action: {
                                 type: 'string',
                                 title: 'Acción multimedia',
-                                enum: ['play', 'pause', 'playpause', 'stop', 'next', 'previous', 'volumeup', 'volumedown', 'mute'],
+                                enum: ['play', 'pause', 'playpause', 'stop', 'next', 'previous', 'volumeup', 'volumedown', 'mute', 'seek'],
                                 default: 'playpause',
                                 description: 'The multimedia action to perform',
                                 ui: {
@@ -72,11 +106,22 @@ export class MultimediaPlugin {
                                         { value: 'previous', label: 'Anterior' },
                                         { value: 'volumeup', label: 'Subir Volumen' },
                                         { value: 'volumedown', label: 'Bajar Volumen' },
-                                        { value: 'mute', label: 'Silenciar' }
+                                        { value: 'mute', label: 'Silenciar' },
+                                        { value: 'seek', label: 'Seek (ir a posición)' }
                                     ]
                                 }
                             ,
-                                i18n: { es: { 'title': 'Acción multimedia', 'description': 'La acción multimedia a realizar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'playpause': 'Reproducir/Pausar', 'stop': 'Detener', 'next': 'Siguiente', 'previous': 'Anterior', 'volumeup': 'Subir Volumen', 'volumedown': 'Bajar Volumen', 'mute': 'Silenciar' } }, en: { 'title': 'Media action', 'description': 'The multimedia action to perform', 'options': { 'play': 'Play', 'pause': 'Pause', 'playpause': 'Play/Pause', 'stop': 'Stop', 'next': 'Next', 'previous': 'Previous', 'volumeup': 'Volume up', 'volumedown': 'Volume down', 'mute': 'Mute' } } },}
+                                i18n: { es: { 'title': 'Acción multimedia', 'description': 'La acción multimedia a realizar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'playpause': 'Reproducir/Pausar', 'stop': 'Detener', 'next': 'Siguiente', 'previous': 'Anterior', 'volumeup': 'Subir Volumen', 'volumedown': 'Bajar Volumen', 'mute': 'Silenciar', 'seek': 'Seek (ir a posición)' } }, en: { 'title': 'Media action', 'description': 'The multimedia action to perform', 'options': { 'play': 'Play', 'pause': 'Pause', 'playpause': 'Play/Pause', 'stop': 'Stop', 'next': 'Next', 'previous': 'Previous', 'volumeup': 'Volume up', 'volumedown': 'Volume down', 'mute': 'Mute', 'seek': 'Seek to position' } } },},
+                            positionSeconds: {
+                                type: 'number',
+                                title: 'Posición (segundos)',
+                                description: 'Posición absoluta objetivo en segundos (0 = inicio). Solo con la acción seek.',
+                                minimum: 0,
+                                default: 0,
+                                ui: { component: 'input', type: 'number', placeholder: '90' },
+                                visibleWhen: { field: 'action', values: ['seek'] },
+                                i18n: { es: { 'title': 'Posición (segundos)', 'description': 'Posición absoluta en segundos (0 = inicio). Solo con seek.', 'placeholder': '90' }, en: { 'title': 'Position (seconds)', 'description': 'Absolute position in seconds (0 = start). Seek action only.', 'placeholder': '90' } },
+                            },
                         },
                         required: ['action']
                     }
@@ -105,6 +150,21 @@ export class MultimediaPlugin {
 
         this.context.log('info', `Multimedia action: ${action}`, { normalizedAction })
 
+        // Seek (aditivo): valida la posición antes de tocar el sistema. El
+        // resultado incluye `playing` leído del provider existente
+        // (media-transport-provider solo expone playing, no título: title
+        // queda fuera sin reescribir el provider). Las acciones viejas no
+        // pagan la lectura extra.
+        if (normalizedAction === 'seek') {
+            const positionSeconds = Number(params?.positionSeconds)
+            if (!Number.isFinite(positionSeconds) || positionSeconds < 0) {
+                throw new Error('La acción seek requiere "positionSeconds" numérico >= 0 (posición absoluta en segundos)')
+            }
+            const result = await this.executeSeek(positionSeconds)
+            const transport = await readTransportState().catch(() => ({ playing: null, simulated: true, source: 'none' }))
+            return { ...result, positionSeconds, playing: transport.playing, transportSource: transport.source }
+        }
+
         // Detectar sistema operativo
         const isWindows = process.platform === 'win32'
         const isMac = process.platform === 'darwin'
@@ -118,6 +178,25 @@ export class MultimediaPlugin {
             return await this.executeLinuxMultimedia(normalizedAction)
         } else {
             throw new Error(`Unsupported platform: ${process.platform}`)
+        }
+    }
+
+    private async executeSeek(positionSeconds: number): Promise<any> {
+        const { command, args } = buildSeekCommand(process.platform, positionSeconds)
+        try {
+            const r = await runCommand([command, ...args], { timeoutMs: 15000 })
+            if (r.exitCode !== 0) {
+                throw new Error(`El comando de seek terminó con código ${r.exitCode}: ${r.stderr.slice(0, 200)}`)
+            }
+            this.context.log('info', `Multimedia seek executed: ${positionSeconds}s`, { exitCode: r.exitCode })
+            const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'
+            return { action: 'seek', executed: true, exitCode: r.exitCode, platform }
+        } catch (error) {
+            if (isCommandNotFound(error)) {
+                throw new Error(`"${command}" no disponible para seek. Instala playerctl en Linux (ej. "sudo apt install playerctl").`)
+            }
+            this.context.log('error', `Multimedia seek failed: ${error}`, { positionSeconds })
+            throw error
         }
     }
 
