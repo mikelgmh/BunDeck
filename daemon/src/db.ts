@@ -1838,7 +1838,7 @@ export class DatabaseService {
     return { id: r.id, name: r.name, ...(this.safeParseFlowData(r.data)), created_at: r.created_at, updated_at: r.updated_at };
   }
 
-  saveFlowAutomation(a: { id: string; name: string; enabled?: boolean; trigger: any; scriptId?: string; nodes?: any[]; inputs?: any; scope?: any }): void {
+  saveFlowAutomation(a: { id: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; scriptId?: string; nodes?: any[]; inputs?: any; scope?: any }): void {
     const now = Date.now();
     const existing = this.db.prepare('SELECT created_at FROM flow_automations WHERE id = ?').get(a.id) as any;
     const created = existing?.created_at ?? now;
@@ -1847,6 +1847,11 @@ export class DatabaseService {
     ).run(a.id, a.name, JSON.stringify({
       enabled: a.enabled !== false,
       trigger: a.trigger,
+      // Campos A1 opcionales (ausentes en datos legados: no se escriben).
+      ...(Array.isArray(a.also) && a.also.length ? { also: a.also } : {}),
+      ...(a.only !== undefined ? { only: a.only } : {}),
+      ...(a.cooldown !== undefined ? { cooldown: a.cooldown } : {}),
+      ...(a.repeat !== undefined ? { repeat: a.repeat } : {}),
       scriptId: a.scriptId,
       nodes: a.nodes ?? [],
       inputs: a.inputs ?? {},

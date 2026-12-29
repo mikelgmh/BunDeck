@@ -78,6 +78,7 @@ import {
   FlowEngine,
   FlowStore,
   AutomationManager,
+  validateAutomationInput,
   buttonDataToNodes,
   legacyActionToNode,
   type Automation,
@@ -1097,21 +1098,19 @@ export class ActionRunner {
     try { return this.flowStore.listAutomations(); } catch { return []; }
   }
 
-  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
-    if (!a || !a.trigger || typeof a.trigger.kind !== 'string') throw new Error('Automatización sin trigger válido');
-    const kind = a.trigger.kind;
-    if (!['event', 'timer', 'var', 'load'].includes(kind)) throw new Error(`Trigger no soportado: ${kind}`);
-    if (kind === 'timer') {
-      const s = Math.max(1, Math.round(Number(a.trigger.everySec) || 0));
-      if (!(s >= 1 && s <= 86400)) throw new Error('everySec debe estar entre 1 y 86400');
-    }
-    if (kind === 'var' && !a.trigger.varName) throw new Error('Trigger var sin varName');
-    if (kind === 'event' && !a.trigger.event) throw new Error('Trigger event sin event');
+  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
+    // Contrato A1 (flow/validate.ts): valida ANTES de persistir; un throw
+    // aquí nunca deja fila parcial (la API lo traduce a 400).
+    validateAutomationInput(a);
     const full: Automation = {
       id: a.id ?? uuidv4(),
       name: String(a.name ?? 'Sin nombre'),
       enabled: a.enabled !== false,
       trigger: a.trigger,
+      ...(Array.isArray(a.also) && a.also.length ? { also: a.also } : {}),
+      ...(a.only ? { only: a.only } : {}),
+      ...(a.cooldown ? { cooldown: Number(a.cooldown) } : {}),
+      ...(a.repeat ? { repeat: a.repeat } : {}),
       scriptId: a.scriptId,
       nodes: a.nodes,
       inputs: a.inputs,
