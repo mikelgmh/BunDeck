@@ -73,6 +73,7 @@ import OnboardingAppRow from './OnboardingAppRow.vue'
  * llama a `resetToggles` y no aplica nada de este paso.
  */
 const props = withDefaults(defineProps<{ apiBase?: string }>(), { apiBase: '' })
+const emit = defineEmits<{ (e: 'toggles-change'): void }>()
 
 const { t } = useI18nStore()
 
@@ -96,6 +97,7 @@ const rest = computed(() => filtered.value.filter((p) => p.detected !== true))
 function flip(p: OnboardingDetectPlugin) {
   toggles.value[p.id] = !toggles.value[p.id]
   touched.value = new Set([...touched.value, p.id])
+  emit('toggles-change')
 }
 
 function getChangedToggles(): PluginToggleChange[] {
@@ -112,6 +114,26 @@ function getChangedToggles(): PluginToggleChange[] {
 function resetToggles() {
   toggles.value = { ...initialToggles.value }
   touched.value = new Set()
+  emit('toggles-change')
+}
+
+/**
+ * Plugins que quedarán enabled tras finish (conjunto "elegidos" (a) del
+ * paso settings 2B): tocados → su toggle actual; no tocados → el enabled
+ * del servidor. Un plugin en uso pero deshabilitado y sin tocar NO entra
+ * (finish no lo habilitará).
+ */
+function getFinalEnabledIds(): string[] {
+  return plugins.value
+    .filter((p) => (touched.value.has(p.id) ? !!toggles.value[p.id] : !!p.enabled))
+    .map((p) => p.id)
+}
+
+/** Toggles tocados en sesión (id → valor final), para persistir/reanudar (2.5). */
+function getSessionToggles(): Record<string, boolean> {
+  const out: Record<string, boolean> = {}
+  for (const id of touched.value) out[id] = !!toggles.value[id]
+  return out
 }
 
 async function load() {
@@ -134,6 +156,7 @@ async function load() {
     toggles.value = { ...initial }
     touched.value = new Set()
     status.value = 'ready'
+    emit('toggles-change')
   } catch {
     status.value = 'error'
   }
@@ -143,7 +166,7 @@ onMounted(() => {
   void load()
 })
 
-defineExpose({ getChangedToggles, resetToggles, load })
+defineExpose({ getChangedToggles, resetToggles, load, getFinalEnabledIds, getSessionToggles })
 </script>
 
 <style scoped>

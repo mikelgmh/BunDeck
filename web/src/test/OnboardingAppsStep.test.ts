@@ -121,6 +121,7 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     // Saltar este paso: no se aplica el toggle.
     await w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click') // → packs
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages
+    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → settings
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
     expect(w.emitted('complete')![0]).toEqual([
@@ -136,6 +137,7 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     await toggle(w2, 'spotify').trigger('click')
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → packs
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages
+    await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → settings
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
     expect(w2.emitted('complete')![0]).toEqual([

@@ -266,6 +266,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { X, LoaderCircle } from 'lucide-vue-next'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
+import { pluginSettingsFields } from '../../utils/pluginSettings'
 
 const { t } = useI18nStore()
 
@@ -350,30 +351,15 @@ const discordNeedsAuth = computed(() => {
   return discordState.value === null || discordState.value === 'needs-auth' || discordState.value === 'not-configured'
 })
 
-const fields = computed(() => {
-  const propsMap = schema.value?.properties ?? {}
-  const required = new Set<string>(schema.value?.required ?? [])
-  return Object.entries<any>(propsMap)
-    .filter(([key]) => !(isDiscordOauth.value && DISCORD_MANAGED_KEYS.has(key)))
-    .map(([key, p]) => ({
-    key,
-    title: p.title ?? key,
-    description: p.description ?? '',
-    type: p.type ?? 'string',
-    enum: Array.isArray(p.enum) ? p.enum : null,
-    options: p.ui?.options ?? null,
-    minimum: p.minimum,
-    maximum: p.maximum,
-    placeholder: p.ui?.placeholder ?? p.examples?.[0] ?? '',
-    required: required.has(key),
-    secret:
-      secretFields.value.includes(key) ||
-      p.secret === true ||
-      p.format === 'password' ||
-      p.ui?.type === 'password' ||
-      /token|password|secret|passwd|api[_-]?key/i.test(key + ' ' + (p.title ?? '')),
-  }))
-})
+// Lista de campos compartida con el paso Settings del wizard
+// (utils/pluginSettings): misma derivación de título/ayuda/tipo/secreto.
+const fields = computed(() =>
+  pluginSettingsFields(
+    schema.value,
+    secretFields.value,
+    isDiscordOauth.value ? DISCORD_MANAGED_KEYS : new Set<string>(),
+  ),
+)
 
 const fieldLabel = (field: any, opt: any) => {
   const found = (field.options ?? []).find((o: any) => String(o.value) === String(opt))

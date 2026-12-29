@@ -58,6 +58,7 @@
       :busy="onboardingBusy"
       :error="onboardingError"
       :api-base="API_BASE"
+      :plugin-names="onboardingPluginNames"
       @complete="onOnboardingComplete"
       @skip-all="onOnboardingSkipAll"
     />
@@ -942,6 +943,11 @@ const onboardingSurface = computed(() => isOnboardingSurface(onboardingSurfaceNo
 // Solo la superficie local de edición espera la decisión (sin flash del
 // dashboard ni del wizard); kiosco/túnel/remoto siguen como siempre.
 const onboardingGatePending = computed(() => onboardingSurface.value && !onboardingResolved.value)
+// Nombres para el paso settings (mismo detalle que usa PluginsPane).
+const onboardingPluginNames = computed(() => {
+  const list: any[] = (pluginsDetailed as any)?.value ?? pluginsDetailed ?? []
+  return Object.fromEntries((Array.isArray(list) ? list : []).map((p: any) => [String(p.id), String(p.name ?? p.id)]))
+})
 
 const persistWizardCompletedToServer = async () => {
   await apiRequest('/settings', {

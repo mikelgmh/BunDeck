@@ -22,22 +22,22 @@ const clickContinue = async (w: ReturnType<typeof mount>) =>
 const clickSkipStep = async (w: ReturnType<typeof mount>) =>
   w.find('[data-cy="bd-onboarding-skip-step"]').trigger('click')
 
-describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () => {
-  it('rail de 6 pasos: actual con aria-current, futuros deshabilitados, arranca en idioma', () => {
+describe('OnboardingWizard (Fase 2B: settings entre pages y connect)', () => {
+  it('rail de 7 pasos: actual con aria-current, futuros deshabilitados, arranca en idioma', () => {
     const w = mount(OnboardingWizard)
     expect(w.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
-    expect(w.findAll('.bd-obw-step-btn')).toHaveLength(6)
+    expect(w.findAll('.bd-obw-step-btn')).toHaveLength(7)
 
     const language = stepBtn(w, 'language')
     expect(language.attributes('aria-current')).toBe('step')
     expect(language.attributes('disabled')).toBeUndefined()
 
-    for (const id of ['style', 'apps', 'packs', 'pages', 'connect']) {
+    for (const id of ['style', 'apps', 'packs', 'pages', 'settings', 'connect']) {
       expect(stepBtn(w, id).attributes('disabled')).toBeDefined()
       expect(stepBtn(w, id).attributes('aria-current')).toBeUndefined()
     }
 
-    expect(counter(w)).toBe('bd.onboardingStepOf:1/6')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/7')
     expect(w.find('.bd-obw-title').text()).toBe('bd.onboardingStepLanguage')
     expect(w.find('[data-cy="bd-onboarding-language-step"]').exists()).toBe(true)
     w.unmount()
@@ -46,14 +46,14 @@ describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () =
   it('Continue avanza y habilita volver atrás por el rail; futuros siguen bloqueados', async () => {
     const w = mount(OnboardingWizard)
     await clickContinue(w)
-    expect(counter(w)).toBe('bd.onboardingStepOf:2/6')
+    expect(counter(w)).toBe('bd.onboardingStepOf:2/7')
     expect(stepBtn(w, 'style').attributes('aria-current')).toBe('step')
     expect(stepBtn(w, 'language').attributes('disabled')).toBeUndefined()
     expect(stepBtn(w, 'apps').attributes('disabled')).toBeDefined()
 
     // Volver a un paso ya alcanzado funciona (botón real, teclado usable).
     await stepBtn(w, 'language').trigger('click')
-    expect(counter(w)).toBe('bd.onboardingStepOf:1/6')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/7')
     expect(w.emitted('complete')).toBeFalsy()
     w.unmount()
   })
@@ -65,8 +65,9 @@ describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () =
     await clickContinue(w) // estilo → apps
     await clickContinue(w) // apps → packs
     await clickContinue(w) // packs → pages
-    await clickContinue(w) // pages → connect
-    expect(counter(w)).toBe('bd.onboardingStepOf:6/6')
+    await clickContinue(w) // pages → settings
+    await clickContinue(w) // settings → connect
+    expect(counter(w)).toBe('bd.onboardingStepOf:7/7')
     await clickContinue(w) // finish
     const emitted = w.emitted('complete')
     expect(emitted).toBeTruthy()
@@ -79,9 +80,10 @@ describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () =
     await clickContinue(w) // → estilo
     await w.find('[data-cy="bd-onboarding-style-minimal"]').trigger('click')
     await clickSkipStep(w) // salta style SIN aplicar → apps
-    expect(counter(w)).toBe('bd.onboardingStepOf:3/6')
+    expect(counter(w)).toBe('bd.onboardingStepOf:3/7')
     await clickContinue(w) // → packs
     await clickContinue(w) // → pages
+    await clickContinue(w) // → settings
     await clickContinue(w) // → connect
     await clickContinue(w) // finish
     expect(w.emitted('complete')![0]).toEqual([
@@ -92,8 +94,8 @@ describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () =
 
   it('Skip de paso avanza; en el último paso completa con payload', async () => {
     const w = mount(OnboardingWizard)
-    for (let i = 0; i < 5; i++) await clickSkipStep(w)
-    expect(counter(w)).toBe('bd.onboardingStepOf:6/6')
+    for (let i = 0; i < 6; i++) await clickSkipStep(w)
+    expect(counter(w)).toBe('bd.onboardingStepOf:7/7')
     await clickSkipStep(w)
     expect(w.emitted('complete')).toBeTruthy()
     w.unmount()
@@ -112,7 +114,7 @@ describe('OnboardingWizard (Fase 2A: packs/páginas entre apps y connect)', () =
     await w.find('[data-cy="bd-onboarding-wizard"]').trigger('keydown', { key: 'Escape' })
     expect(w.emitted('complete')).toBeFalsy()
     expect(w.emitted('skipAll')).toBeFalsy()
-    expect(counter(w)).toBe('bd.onboardingStepOf:1/6')
+    expect(counter(w)).toBe('bd.onboardingStepOf:1/7')
     w.unmount()
   })
 

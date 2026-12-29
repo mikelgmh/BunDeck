@@ -25,6 +25,13 @@
               <template v-else>{{ i + 1 }}</template>
             </span>
             <span class="bd-obw-step-label">{{ t(stepDef.titleKey) }}</span>
+            <span
+              v-if="stepDef.id === 'settings' && settingsPendingCount > 0"
+              class="bd-obw-step-count"
+              data-cy="bd-onboarding-settings-rail-count"
+            >
+              {{ settingsPendingCount }}
+            </span>
             <span v-if="i < reachedIndex" class="bd-obw-sr-only">
               ({{ t('bd.onboardingStepDone') }})
             </span>
@@ -51,6 +58,7 @@
           v-show="currentStep.id === 'apps'"
           ref="appsStepRef"
           :api-base="apiBase"
+          @toggles-change="refreshAppChosenIds"
         />
         <OnboardingPacksStep
           v-show="currentStep.id === 'packs'"
@@ -66,6 +74,15 @@
           :status="packsStatus"
           :selected-pack-ids="selectedPackIds"
           :on-retry="loadPacks"
+        />
+        <OnboardingSettingsStep
+          v-show="currentStep.id === 'settings'"
+          ref="settingsStepRef"
+          :api-base="apiBase"
+          :chosen-plugin-ids="chosenPluginIds"
+          :plugin-names="pluginNames"
+          :active="currentStep.id === 'settings'"
+          @pending-change="(n) => (settingsPendingCount = n)"
         />
         <OnboardingConnectStep
           v-show="currentStep.id === 'connect'"
@@ -120,13 +137,15 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
-import type { OnboardingCompletePayload, OnboardingPack, OnboardingStyleChoice } from '../../composables/useOnboarding'
+import type { OnboardingCompletePayload, OnboardingPack, OnboardingPackPage, OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
 import OnboardingAppsStep from './OnboardingAppsStep.vue'
 import OnboardingConnectStep from './OnboardingConnectStep.vue'
 import OnboardingPacksStep from './OnboardingPacksStep.vue'
 import OnboardingPagesStep from './OnboardingPagesStep.vue'
+import OnboardingSettingsStep from './OnboardingSettingsStep.vue'
+import { collectPluginIdsFromActions } from '../../utils/pluginSettings'
 
 /**
  * OnboardingWizard — shell + pasos de la Fase 1 del wizard de primer
@@ -159,8 +178,10 @@ const props = withDefaults(
     error?: string
     /** Base API (`.../api/v1`) para idioma/apps/connect del host. */
     apiBase?: string
+    /** Nombres de plugin para el paso settings (desde el detalle del daemon). */
+    pluginNames?: Record<string, string>
   }>(),
-  { busy: false, error: '', apiBase: '' },
+  { busy: false, error: '', apiBase: '', pluginNames: () => ({}) },
 )
 
 const emit = defineEmits<{
@@ -171,14 +192,14 @@ const emit = defineEmits<{
 const { t } = useI18nStore()
 
 /** Pasos visibles: Fase 1 (language/style/apps) + Fase 2A (packs/pages)
- *  + connect. El paso settings de Fase 2B se insertará entre pages y
- *  connect sin tocar la navegación. */
+ *  + Fase 2B (settings) + connect. */
 const steps: OnboardingStepDef[] = [
   { id: 'language', titleKey: 'bd.onboardingStepLanguage', descKey: 'bd.onboardingStepLanguageDesc' },
   { id: 'style', titleKey: 'bd.onboardingStepStyle', descKey: 'bd.onboardingStepStyleDesc' },
   { id: 'apps', titleKey: 'bd.onboardingStepApps', descKey: 'bd.onboardingStepAppsDesc' },
   { id: 'packs', titleKey: 'bd.onboardingStepPacks', descKey: 'bd.onboardingStepPacksDesc' },
   { id: 'pages', titleKey: 'bd.onboardingStepPages', descKey: 'bd.onboardingStepPagesDesc' },
+  { id: 'settings', titleKey: 'bd.onboardingStepSettings', descKey: 'bd.onboardingStepSettingsDesc' },
   { id: 'connect', titleKey: 'bd.onboardingStepConnect', descKey: 'bd.onboardingStepConnectDesc' },
 ]
 
@@ -187,6 +208,33 @@ const steps: OnboardingStepDef[] = [
 const styleChoice = ref<OnboardingStyleChoice>('complete')
 
 const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
+const settingsStepRef = ref<InstanceType<typeof OnboardingSettingsStep> | null>(null)
+const settingsPendingCount = ref(0)
+
+/** Conjunto "elegidos" (a) del paso settings: enabled tras finish según el
+ *  estado de sesión del paso apps (getter compartido del propio paso). */
+const appChosenIds = ref<string[]>([])
+function refreshAppChosenIds() {
+  appChosenIds.value = appsStepRef.value?.getFinalEnabledIds() ?? []
+}
+
+/** Conjunto "elegidos" (b): pluginIds de packs/páginas seleccionados. */
+const packChosenIds = computed<string[]>(() => {
+  const ids = new Set<string>()
+  const pages: OnboardingPackPage[] = []
+  for (const pack of packs.value) {
+    if (selectedPackIds.value.includes(pack.id)) pages.push(...pack.pages)
+  }
+  for (const pack of packs.value) {
+    for (const page of pack.pages) {
+      if (selectedPageSpecIds.value.includes(page.specId)) pages.push(page)
+    }
+  }
+  for (const page of pages) collectPluginIdsFromActions(page.buttons, ids)
+  return [...ids]
+})
+
+const chosenPluginIds = computed<string[]>(() => [...new Set([...appChosenIds.value, ...packChosenIds.value])])
 
 /** Selección de packs/páginas en sesión (2A): nada preseleccionado y nada
  *  escrito en BD hasta finish; saltar cada paso la descarta. */
@@ -250,6 +298,9 @@ const isLast = computed(() => currentIndex.value === steps.length - 1)
 function goTo(i: number) {
   if (props.busy) return
   if (i < 0 || i > reachedIndex.value || i >= steps.length) return
+  if (currentStep.value.id === 'settings' && steps[i].id !== 'settings') {
+    void settingsStepRef.value?.flushCompletedSettings()
+  }
   currentIndex.value = i
 }
 
@@ -269,10 +320,15 @@ function completePayload(): OnboardingCompletePayload {
   }
 }
 
-function continueNext() {
+async function continueNext() {
   if (props.busy) return
   // onReady del paso saliente: idioma ya persistió al elegir; style/apps
-  // solo registran en sesión (este estado). Nada se aplica hasta finish.
+  // solo registran en sesión (este estado). Settings reintenta guardar
+  // los plugins completos con guardado fallido antes de avanzar. Nada
+  // destructivo se aplica hasta finish.
+  if (currentStep.value.id === 'settings') {
+    await settingsStepRef.value?.flushCompletedSettings()
+  }
   if (isLast.value) emit('complete', completePayload())
   else advance()
 }
@@ -373,6 +429,18 @@ defineExpose({ steps })
 .bd-obw-step-label {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.bd-obw-step-count {
+  flex: none;
+  margin-left: auto;
+  min-width: 22px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--bd-ac, #e0a84a);
+  color: var(--bd-ac, #e0a84a);
 }
 .bd-obw-sr-only {
   position: absolute;

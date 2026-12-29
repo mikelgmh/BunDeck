@@ -63,7 +63,7 @@
               <component :is="p.icon" :size="20" stroke-width="1.75" aria-hidden="true" />
             </div>
             <div style="flex: 1; min-width: 0">
-              <b>{{ p.name }} <span v-if="p.privileged" title="Pide acceso amplio al sistema">⚠️</span> <span v-if="p.update?.updateAvailable" class="bd-chip" :title="p.update.latest ? `v${p.version} → v${p.update.latest}` : ''">⬆ v{{ p.update.latest ?? '?' }}</span> <span v-if="p.overridden" class="bd-chip" :title="p.builtinVersion ? `Nativo v${p.builtinVersion}` : ''">{{ t('bd.overridden') }}</span></b>
+              <b>{{ p.name }} <span v-if="p.privileged" title="Pide acceso amplio al sistema">⚠️</span> <span v-if="p.needsConfig" class="bd-chip bd-chip-warn" data-cy="bd-plugin-needs-config" :title="t('bd.pluginNeedsConfigHint')">⚠️ {{ t('bd.pluginNeedsConfig') }}</span> <span v-if="p.update?.updateAvailable" class="bd-chip" :title="p.update.latest ? `v${p.version} → v${p.update.latest}` : ''">⬆ v{{ p.update.latest ?? '?' }}</span> <span v-if="p.overridden" class="bd-chip" :title="p.builtinVersion ? `Nativo v${p.builtinVersion}` : ''">{{ t('bd.overridden') }}</span></b>
               <p>{{ t('bd.actionsCount', { n: p.actions }) }} · v{{ p.version }} · {{ p.by }}</p>
               <p v-if="p.status === 'error'" class="bd-err">{{ p.lastError }}</p>
               <p v-else-if="p.status === 'needs-runtime'" class="bd-hint">⚠️ {{ t('bd.pluginNeedsRuntime') }}</p>
@@ -169,6 +169,7 @@ import * as LucideIcons from 'lucide-vue-next'
 import { simpleIcon } from '../../composables/useSimpleIcons'
 import { useI18nStore } from '../../composables/useI18n'
 import PluginCatalog from './PluginCatalog.vue'
+import { pluginNeedsConfiguration } from '../../utils/pluginSettings'
 
 const { t } = useI18nStore()
 
@@ -240,6 +241,9 @@ const installed = computed(() => {
       updateUrl: p.updateUrl ?? p.updates?.url ?? null,
       hasUpdateSource: !!(p.updateUrl ?? p.updates?.url ?? (p.sourceType === 'git' || p.sourceType === 'marketplace' ? p.origin : null) ?? p.origin),
       update: byId.get(p.id) ?? null,
+      // Pending por la MISMA función que el paso settings del wizard
+      // (utils/pluginSettings): sin pendientes no hay chip nuevo.
+      needsConfig: pluginNeedsConfiguration(p),
       icon: icons[p.manifest?.icon] ?? simpleIcon(p.manifest?.icon) ?? Package
     }
   })
