@@ -110,11 +110,186 @@ export async function getStoreCatalog(
   }
 }
 
-export const handleStore: ApiHandler = async (_req, { url, method, path, db }) => {
+const PRIVILEGED_PERMISSIONS = ['shell', 'system', 'filesystem'];
+
+export interface StoreInstallDeps {
+  db: StoreDbLike & { upsertPluginRecord?: (rec: any) => void; getPlugin?: (id: string) => any };
+  loader: {
+    installPluginFromGit(url: string, opts?: any): Promise<string>;
+    installPluginFromUrl(url: string, opts?: any): Promise<string>;
+  };
+  fetchFn?: FetchFn;
+  onProgress?: (slug: string, stage: string, message: string) => void;
+  onInstalled?: (pluginId: string) => void;
+}
+
+export interface StoreInstallBody {
+  slug?: unknown;
+  tag?: unknown;
+  confirmPrivileged?: unknown;
+  confirmIncompatible?: unknown;
+}
+
+function installFailure(status: number, payload: Record<string, unknown>) {
+  return { status, payload };
+}
+
+/**
+ * Instalación resuelta en servidor: el cliente (web) solo manda slug/tag y
+ * confirmaciones; la fuente sale SIEMPRE del install-info del servidor.
+ * Devuelve {status, payload} sin lanzar (salvo errores del loader mapeados).
+ */
+export async function installFromStore(
+  deps: StoreInstallDeps,
+  body: StoreInstallBody,
+): Promise<{ status: number; payload: any }> {
+  const base = resolveStoreServerUrl(deps.db);
+  if (!base) return installFailure(503, { error: 'store_not_configured' });
+  const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+  if (!slug) return installFailure(400, { error: 'slug_required' });
+  const fetchFn = deps.fetchFn ?? fetch;
+  const encSlug = encodeURIComponent(slug);
+
+  let info: any;
+  try {
+    info = await fetchJsonCapped(
+      `${base}/api/v1/extensions/${encSlug}/install-info?appVersion=${encodeURIComponent(getVersion())}`, fetchFn,
+    );
+  } catch (e: any) {
+    if (e?.status === 404) return installFailure(404, { error: 'not_found', slug });
+    return installFailure(502, { error: 'store_unreachable', slug });
+  }
+
+  if (info?.blocked) {
+    return installFailure(403, { error: 'blocked', slug, reason: info.blocked.reason ?? 'blocked' });
+  }
+  if (info?.builtin) {
+    return installFailure(400, { error: 'builtin_not_installable', slug });
+  }
+
+  const releases: any[] = Array.isArray(info?.releases) ? info.releases : [];
+  const wantedTag = typeof body.tag === 'string' && body.tag.trim() ? body.tag.trim() : null;
+  const chosen = wantedTag
+    ? releases.find((r) => r?.tag === wantedTag) ?? null
+    : (info?.recommended ?? info?.latest ?? releases[0] ?? null);
+  if (wantedTag && !chosen) {
+    return installFailure(404, { error: 'release_not_found', slug, tag: wantedTag, available: releases.map((r) => r.tag) });
+  }
+  if (!chosen) return installFailure(404, { error: 'no_release', slug });
+
+  if (info?.compatible === false && body.confirmIncompatible !== true) {
+    return installFailure(409, {
+      error: 'incompatible', slug, tag: chosen.tag, version: chosen.version,
+      warning: info?.warning ?? null,
+    });
+  }
+
+  const source = chosen?.source ?? {};
+  const origin = `${base}/api/v1/extensions/${encSlug}/install-info`;
+  const prog = (stage: string, message: string) => {
+    try { deps.onProgress?.(slug, stage, message); } catch { /* progreso best-effort */ }
+  };
+  const onValidatedManifest = (manifest: any) => {
+    const perms = (Array.isArray(manifest?.permissions) ? manifest.permissions : [])
+      .filter((p: string) => PRIVILEGED_PERMISSIONS.includes(p));
+    if (perms.length && body.confirmPrivileged !== true) {
+      const err = new Error(`Plugin privilegiado (${perms.join(', ')}) requiere confirmación`) as Error & { code?: string; permissions?: string[]; version?: string };
+      err.code = 'privileged_confirmation_required';
+      err.permissions = perms;
+      err.version = typeof manifest?.version === 'string' ? manifest.version : chosen.version;
+      throw err;
+    }
+  };
+
+  let id: string;
+  try {
+    if (source.type === 'git') {
+      if (typeof source.url !== 'string' || !source.url) {
+        return installFailure(502, { error: 'bad_source', slug, tag: chosen.tag });
+      }
+      id = await deps.loader.installPluginFromGit(source.url, {
+        ref: typeof source.ref === 'string' ? source.ref : chosen.tag,
+        ...(typeof source.commit === 'string' && source.commit ? { expectedCommit: source.commit } : {}),
+        onValidatedManifest,
+        onProgress: prog,
+      });
+      // Origen "desde tienda": marketplace + URL de install-info (sin tokens),
+      // para que plugin-updates reconozca la fuente store tras reinicios.
+      try { deps.db.upsertPluginRecord?.({ id, source_type: 'marketplace', origin, ref: chosen.tag } as any); } catch { /* best-effort */ }
+    } else if (source.type === 'zip') {
+      if (typeof source.url !== 'string' || !source.url) {
+        return installFailure(502, { error: 'bad_source', slug, tag: chosen.tag });
+      }
+      // Pin de destino: si el release trae sha fijado y la URL es el endpoint
+      // de descarga del servidor, exigir el salto final a /zip/<sha>.
+      const expectSha = typeof chosen.sha === 'string' && chosen.sha ? chosen.sha : null;
+      const expectFinal = expectSha && source.url.includes('/download/')
+        ? `/zip/${expectSha}` : undefined;
+      id = await deps.loader.installPluginFromUrl(source.url, {
+        checksum: typeof source.sha256 === 'string' && source.sha256 ? source.sha256 : undefined,
+        sourceType: 'marketplace',
+        origin,
+        ref: chosen.tag,
+        ...(Boolean(expectFinal) ? { expectFinalUrlSubstring: expectFinal } : {}),
+        onValidatedManifest,
+        onProgress: prog,
+      });
+    } else {
+      return installFailure(502, { error: 'bad_source', slug, tag: chosen.tag });
+    }
+  } catch (e: any) {
+    if (e?.code === 'privileged_confirmation_required') {
+      return installFailure(409, {
+        error: 'privileged_confirmation_required', slug,
+        version: e.version ?? chosen.version, permissions: e.permissions ?? [],
+      });
+    }
+    if (e?.code === 'commit_mismatch') {
+      return installFailure(409, { error: 'commit_mismatch', slug, tag: chosen.tag, expected: source.commit ?? null, message: e.message });
+    }
+    if (e?.code === 'destination_mismatch') {
+      return installFailure(409, { error: 'destination_mismatch', slug, tag: chosen.tag, message: e.message });
+    }
+    if (/checksum del zip/i.test(String(e?.message ?? ''))) {
+      return installFailure(409, { error: 'checksum_mismatch', slug, tag: chosen.tag });
+    }
+    return installFailure(400, { error: String(e?.message ?? 'install_failed'), slug, tag: chosen?.tag });
+  }
+
+  clearStoreCatalogCache();
+  try { deps.onInstalled?.(id); } catch { /* broadcast best-effort */ }
+  return {
+    status: 201,
+    payload: { success: true, pluginId: id, slug, version: chosen.version, tag: chosen.tag, sourceType: source.type },
+  };
+}
+
+export const handleStore: ApiHandler = async (_req, { url, method, path, db, services }) => {
   if (path === '/api/v1/store/catalog' && method === 'GET') {
     const fresh = url.searchParams.get('fresh') === '1';
     const payload = await getStoreCatalog(db as StoreDbLike, { fresh });
     return jsonResponse(payload);
+  }
+  if (path === '/api/v1/store/install' && method === 'POST') {
+    let body: StoreInstallBody = {};
+    try { body = (await _req.json()) ?? {}; } catch { return jsonResponse({ error: 'invalid_body' }, 400); }
+    const loader: any = (services as any)?.pluginLoader;
+    if (!loader) return jsonResponse({ error: 'plugin_loader_unavailable' }, 503);
+    const ws: any = (services as any)?.wsManager;
+    const { status, payload } = await installFromStore({
+      db: db as any,
+      loader,
+      onProgress: (slug, stage, message) => {
+        try { ws?.broadcast?.('plugin.install-progress', { key: slug, stage, message, ts: Date.now() }, 'plugins'); } catch { /* noop */ }
+      },
+      onInstalled: (pluginId) => {
+        try {
+          const plugin = typeof db.getPlugin === 'function' ? db.getPlugin(pluginId) : null;
+          ws?.broadcastPluginInstalled?.(pluginId, plugin);
+        } catch { /* noop */ }
+      },
+    }, body);
+    return jsonResponse(payload, status);
   }
   return null;
 };

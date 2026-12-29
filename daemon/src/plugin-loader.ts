@@ -166,6 +166,15 @@ export interface InstallOptions {
   ref?: string;
   /** sha256 esperado del ZIP (lo usaba el cuerpo sin declararlo; tienda T2b). */
   checksum?: string;
+  /** Tienda T2b: el HEAD clonado debe coincidir EXACTO con este commit
+   *  (verificado tras clonar, antes de activar; mismatch aborta sin instalar). */
+  expectedCommit?: string;
+  /** Tienda T2b (zip): la URL final tras redirects debe contener este fragmento
+   *  (p. ej. `/zip/<sha fijado>` del endpoint de descarga del servidor). */
+  expectFinalUrlSubstring?: string;
+  /** Tienda T2b: hook tras validar el manifest en staging, antes del swap.
+   *  Lanzar aborta la instalación sin activar nada (staging limpio). */
+  onValidatedManifest?: (manifest: any) => void | Promise<void>;
   /** Progreso fino (además del broadcast WS plugin.install-progress). */
   onProgress?: (stage: string, message: string) => void;
 }
@@ -1713,6 +1722,9 @@ export class PluginLoader {
       console.warn(`⚠️ Instalando override externo para built-in ${pluginId} v${manifest.version} (requiere plugins.allowBuiltinOverride=1 para cargarlo)`);
     }
     this.checkEngine(manifest, opts.force);
+    // Tienda T2b: el llamador puede abortar aquí (p. ej. confirmación
+    // privilegiada pendiente) sin que se haya tocado el destino ni la DB.
+    await opts.onValidatedManifest?.(manifest);
     const pluginsDir = getPluginsDir();
     const dest = path.join(pluginsDir, folder);
     const backup = this.backupDirFor(folder);
@@ -1951,6 +1963,18 @@ export class PluginLoader {
       await p2.exited;
       if (p2.exitCode === 0) commit = (await new Response(p2.stdout).text()).trim() || null;
     } catch {}
+    // Tienda T2b: pin de commit — verificado sobre el clon, antes de activar.
+    if (opts.expectedCommit) {
+      const want = opts.expectedCommit.toLowerCase();
+      if (!commit || commit.toLowerCase() !== want) {
+        try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+        const msg = `Commit clonado ${commit ?? '(desconocido)'} no coincide con el fijado ${opts.expectedCommit}`;
+        this.emitProgress(url, 'error', msg, opts.onProgress);
+        const err = new Error(msg) as Error & { code?: string };
+        err.code = 'commit_mismatch';
+        throw err;
+      }
+    }
     // Quitar .git del staging para no arrastrar historial al directorio activo
     try { fs.rmSync(path.join(stage, '.git'), { recursive: true, force: true }); } catch {}
     try {
@@ -1982,6 +2006,15 @@ export class PluginLoader {
       const msg = `Descarga falló: HTTP ${res.status}`;
       this.emitProgress(zipUrl, 'error', msg, opts.onProgress);
       throw new Error(msg);
+    }
+    // Tienda T2b: la descarga del servidor redirige al ZIP del commit fijado;
+    // exigir el destino esperado (p. ej. /zip/<sha>) antes de leer el cuerpo.
+    if (opts.expectFinalUrlSubstring && !String(res.url ?? '').includes(opts.expectFinalUrlSubstring)) {
+      const msg = `Destino de descarga inesperado: ${res.url} no contiene ${opts.expectFinalUrlSubstring}`;
+      this.emitProgress(zipUrl, 'error', msg, opts.onProgress);
+      const err = new Error(msg) as Error & { code?: string };
+      err.code = 'destination_mismatch';
+      throw err;
     }
     const total = Number(res.headers.get('content-length') ?? 0);
     const chunks: Uint8Array[] = [];
