@@ -69,11 +69,22 @@ export interface CatalogEntry {
   widgets?: string[];
   /** Detalle de widgets con kind/title/size resuelto (tienda T1, aditivo). */
   widgetDetails?: CatalogWidgetDetail[];
+  /** Origen en esta máquina (tienda T1): `builtin` nativo, `external` instalado
+   *  desde fuera, `override` externo sobre un builtin (una sola entrada gana). */
+  source?: 'builtin' | 'external' | 'override';
+  installed?: boolean;
+  enabled?: boolean;
+  installedVersion?: string | null;
+  previousVersion?: string | null;
+  /** True si el registro guarda versión previa (rollback de un nivel). */
+  rollbackAvailable?: boolean;
 }
 
 export interface CatalogSearchOptions {
   q?: string;
   category?: string;
+  /** Origen en la máquina: builtin | external | override (tienda T1). */
+  source?: string;
   /** true = solo compatibles con appVersion, false = solo incompatibles. */
   compatible?: boolean;
   appVersion?: string;
@@ -283,6 +294,62 @@ export function getCatalogEntry(id: string): CatalogEntry | null {
   return entries.find((e) => e.id === id) ?? null;
 }
 
+// --- Catálogo mergeado con la DB (tienda T1, aditivo y sin red) ----------------
+
+function recordManifest(rec: any): any | null {
+  const m = rec?.manifest;
+  if (!m) return null;
+  if (typeof m === 'string') {
+    try { const p = JSON.parse(m); return p && typeof p === 'object' ? p : null; } catch { return null; }
+  }
+  return typeof m === 'object' ? m : null;
+}
+
+/**
+ * Fusiona las entradas builtin con los registros de la DB (`db.getPlugins()`).
+ * Función pura (testeable sin DB):
+ * - builtin sin registro externo → entrada builtin tal cual (+ estado si hay registro builtin).
+ * - builtin con registro `source_type != 'builtin'` → UNA entrada `override` con el manifest externo.
+ * - registro sin entrada builtin → entrada `external` desde su manifest (sin manifest usable se omite).
+ * Sin red: ningún estado "actualizable" se calcula aquí (eso es `plugin-updates.ts`); solo se
+ * expone `previousVersion/rollbackAvailable` si el registro ya lo trae.
+ */
+export function mergeCatalogWithRecords(entries: CatalogEntry[], records: any[] | null | undefined): CatalogEntry[] {
+  const byId = new Map<string, CatalogEntry>();
+  for (const e of entries) byId.set(e.id, { ...e, source: e.source ?? 'builtin' });
+  for (const rec of records ?? []) {
+    const manifest = recordManifest(rec);
+    const id = String(manifest?.id ?? rec?.id ?? '');
+    if (!id || id === 'unknown') continue;
+    const base = {
+      installed: true,
+      enabled: Number(rec?.enabled) === 1,
+      installedVersion: (rec?.version ?? manifest?.version ?? null) as string | null,
+      previousVersion: (rec?.previous_version ?? null) as string | null,
+    };
+    const existing = byId.get(id);
+    const isOverride = !!existing && !!rec?.source_type && rec.source_type !== 'builtin';
+    if (existing && !isOverride) {
+      byId.set(id, { ...existing, source: 'builtin', ...base, rollbackAvailable: !!base.previousVersion });
+      continue;
+    }
+    if (!manifest) continue; // externo sin manifest usable: no se puede construir la ficha
+    const entry = toCatalogEntry(manifest);
+    byId.set(id, {
+      ...entry,
+      source: isOverride ? 'override' : 'external',
+      ...base,
+      rollbackAvailable: !!base.previousVersion,
+    });
+  }
+  return [...byId.values()];
+}
+
+/** Catálogo builtin (cacheado) mergeado con registros DB pasados por el llamador. */
+export function buildMergedCatalog(records: any[] | null | undefined): CatalogEntry[] {
+  return mergeCatalogWithRecords(getCatalog().entries, records);
+}
+
 /** Búsqueda/filtros puros sobre entradas (la API añade installed/enabled de la DB). */
 export function searchCatalog(entries: CatalogEntry[], opts: CatalogSearchOptions = {}): CatalogEntry[] {
   const appVersion = opts.appVersion ?? getVersion();
@@ -293,6 +360,10 @@ export function searchCatalog(entries: CatalogEntry[], opts: CatalogSearchOption
   }
   if (opts.compatible !== undefined) {
     out = out.filter((e) => isCompatible(e, appVersion) === opts.compatible);
+  }
+  if (opts.source) {
+    const src = opts.source.toLowerCase();
+    out = out.filter((e) => (e.source ?? 'builtin') === src);
   }
   const q = (opts.q ?? '').trim().toLowerCase();
   if (q) {
