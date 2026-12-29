@@ -128,7 +128,7 @@ export function resolveSeedLocale(db?: SettingReader | null): SeedLocale {
  * textos visibles/demos; ids, iconos, URLs, hotkeys y tipos de acción
  * quedan intactos (no son claves del dict).
  */
-const SEED_EN: Record<string, string> = {
+export const SEED_EN: Record<string, string> = {
   // Perfiles: descripciones (los nombres son los ids, invariantes).
   'Perfil por defecto de BunDeck': 'Default BunDeck profile',
   'Perfil de trabajo: pomodoro, reuniones y productividad': 'Work profile: pomodoro, meetings and productivity',
@@ -244,7 +244,7 @@ export function getSeedStamp(profile: { data: any } | null | undefined): { v: nu
 }
 
 /** Traduce un valor del seed (recursivo; solo cadenas exactas del dict). */
-function localizeSeedValue(locale: SeedLocale, value: any): any {
+export function localizeSeedValue(locale: SeedLocale, value: any): any {
   if (typeof value === 'string') return locale === 'en' ? (SEED_EN[value] ?? value) : value;
   if (Array.isArray(value)) return value.map((v) => localizeSeedValue(locale, v));
   if (value && typeof value === 'object') {

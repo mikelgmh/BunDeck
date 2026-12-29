@@ -9,14 +9,18 @@
  *   allowlist cerrada del daemon (onboarding-detect.ts): por plugin
  *   built-in, enabled/inUse de la BD y señal contrastada
  *   (process/binary/path) o unknown si el plugin no declara señal.
+ * - GET /api/v1/onboarding/packs — catálogo Fase 2A (packs.ts) con la
+ *   estructura completa para la preview viva; POST .../packs/apply aplica
+ *   packs/páginas sueltas en finish de forma aditiva e idempotente.
  *
  * Misma superficie/autenticación que el resto de endpoints locales de la
  * API (sin auth por ruta en el dispatcher; la protección LAN/túnel vive en
  * server.ts, igual que para /plugins o /profiles).
  */
 import { jsonResponse } from './http-helpers';
-import { applyOnboardingStyle, type OnboardingStyle } from '../default-profile';
+import { applyOnboardingStyle, resolveSeedLocale, type OnboardingStyle } from '../default-profile';
 import { buildOnboardingDetection } from '../onboarding-detect';
+import { applyOnboardingPacks, buildPacks } from '../packs';
 import type { ApiHandler } from './types';
 
 export const handleOnboarding: ApiHandler = async (_req, { method, path, db }) => {
@@ -30,6 +34,31 @@ export const handleOnboarding: ApiHandler = async (_req, { method, path, db }) =
     }
     const result = applyOnboardingStyle(db, style);
     return jsonResponse(result);
+  }
+
+  if (path === '/api/v1/onboarding/packs') {
+    if (method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405);
+    // Mismo patrón de locale que el seed (ui.language → SO → en). La
+    // estructura completa alimenta la preview viva del wizard.
+    return jsonResponse({ packs: buildPacks(resolveSeedLocale(db)) });
+  }
+
+  if (path === '/api/v1/onboarding/packs/apply') {
+    if (method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+    let body: any = null;
+    try { body = await _req.json(); } catch { body = null; }
+    const packIds = Array.isArray(body?.packIds) ? body.packIds.map(String) : [];
+    const pageSpecIds = Array.isArray(body?.pageSpecIds) ? body.pageSpecIds.map(String) : [];
+    try {
+      const result = applyOnboardingPacks(db, { packIds, pageSpecIds });
+      return jsonResponse(result);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Ids desconocidos son error del cliente; el resto (fallo a mitad de
+      // creación) también se reporta sin persistir nada más: el wizard
+      // muestra el error y el reintento continúa por los marcadores.
+      return jsonResponse({ error: msg }, 400);
+    }
   }
 
   if (path === '/api/v1/onboarding/detect') {
