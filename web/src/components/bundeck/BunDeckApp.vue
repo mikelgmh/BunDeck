@@ -294,11 +294,13 @@
             :plugins="plugins"
             :detailed="pluginsDetailed"
             :layout-mode="pageLayoutMode"
+            :api-base="API_BASE"
             @action-pick="onActionPick"
             @action-logs="(p) => onActionTypeLogs(p)"
             @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
             @open-plugin-instructions="(id) => openPluginSettings(id, 'instructions')"
             @enable-plugin="onEnablePlugin"
+            @toggle-plugin="onTogglePlugin"
           />
         </div>
         <div v-else class="bd-collapsed-hit" aria-hidden="true"></div>
