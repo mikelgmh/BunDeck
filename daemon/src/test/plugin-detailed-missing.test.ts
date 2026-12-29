@@ -16,6 +16,11 @@ fs.mkdirSync(path.join(TMP, 'plugins'), { recursive: true });
 import { initDatabase, DatabaseService } from '../db';
 import { PluginLoader } from '../plugin-loader';
 
+// Como seed-profiles.test.ts: bajo el mock global de '../db' de la suite
+// completa, listDetailed no refleja la BD real; se omite (no falla).
+const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
+const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
+
 let db: DatabaseService;
 let loader: PluginLoader;
 
@@ -34,7 +39,7 @@ function detailed(id: string) {
 }
 
 describe('listDetailed missing (3.0)', () => {
-  it('homeassistant: missing = bundle (requeridos sin rellenar), y se vacía al guardar', () => {
+  itReal('homeassistant: missing = bundle (requeridos sin rellenar), y se vacía al guardar', () => {
     const bundle = loader.getPluginSettingsBundle('homeassistant');
     const det = detailed('homeassistant');
     expect(det).toBeTruthy();
@@ -49,7 +54,7 @@ describe('listDetailed missing (3.0)', () => {
     expect(after.configured).toBe(true);
   });
 
-  it('discord: detailed usa el missing OAuth especial del bundle, no el genérico []', () => {
+  itReal('discord: detailed usa el missing OAuth especial del bundle, no el genérico []', () => {
     const bundle = loader.getPluginSettingsBundle('discord');
     const det = detailed('discord');
     expect(det).toBeTruthy();
@@ -61,7 +66,7 @@ describe('listDetailed missing (3.0)', () => {
     expect(det.missing.length).toBeGreaterThan(0);
   });
 
-  it('tuya: detailed refleja userCode/sesión igual que el bundle', () => {
+  itReal('tuya: detailed refleja userCode/sesión igual que el bundle', () => {
     const bundle = loader.getPluginSettingsBundle('tuya');
     const det = detailed('tuya');
     expect(det.missing).toEqual(bundle.missing);
@@ -69,7 +74,7 @@ describe('listDetailed missing (3.0)', () => {
     expect(det.tuyaStatus).toBe((bundle as any).tuyaStatus ?? det.tuyaStatus);
   });
 
-  it('plugin sin requeridos: missing vacío y configurado en ambas lecturas', () => {
+  itReal('plugin sin requeridos: missing vacío y configurado en ambas lecturas', () => {
     const bundle = loader.getPluginSettingsBundle('obs');
     const det = detailed('obs');
     expect(det.missing).toEqual(bundle.missing);

@@ -18,6 +18,12 @@ process.env.BUNDECK_DATA_DIR = TMP;
 import { initDatabase, DatabaseService } from '../db';
 import { handleSystem } from '../api/system';
 
+// Como seed-profiles.test.ts: en la suite completa otro fichero puede
+// haber instalado un mock global de '../db' (action-runner); bajo mock,
+// initDatabase/getSetting no son la BD real y estas pruebas no aplican.
+const UNDER_MOCK = DatabaseService.name !== 'DatabaseService';
+const itReal: typeof it = UNDER_MOCK ? (it.skip as any) : it;
+
 let db: DatabaseService;
 const services: any = { wsManager: { broadcast: (..._a: any[]) => {} } };
 
@@ -58,7 +64,7 @@ async function postSetting(key: string, value: unknown) {
 }
 
 describe('onboarding settings (0.1)', () => {
-  it('BD limpia: onboarded=false por defecto y onboarding.v1 sembrado', async () => {
+  itReal('BD limpia: onboarded=false por defecto y onboarding.v1 sembrado', async () => {
     expect(db.getSetting('onboarded')).toBe('false');
     expect(db.getSetting('onboarding.v1')).toBe('1');
 
@@ -75,7 +81,7 @@ describe('onboarding settings (0.1)', () => {
     expect(all['onboarding.v1']).toBe('1');
   });
 
-  it('POST onboarded=true (boolean) normaliza a true y persiste tras reabrir la BD', async () => {
+  itReal('POST onboarded=true (boolean) normaliza a true y persiste tras reabrir la BD', async () => {
     const posted = await postSetting('onboarded', true);
     // eco normalizado, sin variantes booleanas en BD
     expect(posted).toEqual({ key: 'onboarded', value: 'true' });
@@ -92,7 +98,7 @@ describe('onboarding settings (0.1)', () => {
     expect(one.value).toBe('true');
   });
 
-  it('wizardCompleted (2.0): default false y normaliza/persiste como onboarded', async () => {
+  itReal('wizardCompleted (2.0): default false y normaliza/persiste como onboarded', async () => {
     expect(db.getSetting('onboarding.wizardCompleted')).toBe('false');
     const one = await getSettingViaApi('onboarding.wizardCompleted');
     expect(one).toEqual({ key: 'onboarding.wizardCompleted', value: 'false' });
@@ -104,7 +110,7 @@ describe('onboarding settings (0.1)', () => {
     expect((await postSetting('onboarding.wizardCompleted', '1')).value).toBe('true');
   });
 
-  it('whatsnew.seenVersion (4.2): se guarda tal cual y persiste', async () => {
+  itReal('whatsnew.seenVersion (4.2): se guarda tal cual y persiste', async () => {
     expect((await postSetting('whatsnew.seenVersion', '1.51.1')).value).toBe('1.51.1');
     expect(db.getSetting('whatsnew.seenVersion')).toBe('1.51.1');
     const one = await getSettingViaApi('whatsnew.seenVersion');
@@ -112,7 +118,7 @@ describe('onboarding settings (0.1)', () => {
     expect((await postSetting('whatsnew.seenVersion', ' 1.52.0 ')).value).toBe('1.52.0');
   });
 
-  it('POST onboarded con variantes tolerantes y onboarding.v1 persiste', async () => {
+  itReal('POST onboarded con variantes tolerantes y onboarding.v1 persiste', async () => {
     expect((await postSetting('onboarded', '1')).value).toBe('true');
     expect(db.getSetting('onboarded')).toBe('true');
 
