@@ -507,6 +507,10 @@
           <div><b>{{ t('bd.animations') }}</b><p>{{ t('bd.animationsHint') }}</p></div>
           <div class="bd-ctl"><label class="bd-sw"><input type="checkbox" :checked="bdAnimations" :aria-label="t('bd.animations')" @change="bdSetAnimations(($event.target as HTMLInputElement).checked)" /><span></span></label></div>
         </div>
+        <div class="bd-srow bd-col" data-setting="navbar">
+          <div><b>{{ t('bd.navBarTitle') }}</b><p>{{ t('bd.navBarHint') }}</p></div>
+          <NavPrefsField :value="bdNavPrefs" @change="bdSetNavPrefs" />
+        </div>
       </template>
 
       <!-- Variables (globales: condiciones y textos {{}}) -->
@@ -1058,8 +1062,10 @@ const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
 const GalleryDialog = defineAsyncComponent(() => import('./GalleryDialog.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import AppearanceCustomEditor from './AppearanceCustomEditor.vue'
+import NavPrefsField from './NavPrefsField.vue'
 import {
   bdPalette, bdColorMode, bdColorFrom, bdColorTo, bdCustomPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
+  bdNavPrefs, bdSetNavPrefs,
   bdSetPalette, bdSetColorMode, bdSetColorHours, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
   bdShowLeft, bdShowRight, bdSetPanels
 } from '../../composables/useBunDeckUi'
@@ -1249,6 +1255,7 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('appearance', 'rounding', t('bd.rounding'), t('bd.roundingHint')),
     L('appearance', 'labels', t('bd.keyLabels'), t('bd.keyLabelsHint')),
     L('appearance', 'animations', t('bd.animations'), t('bd.animationsHint')),
+    L('appearance', 'navbar', t('bd.navBarTitle'), t('bd.navBarHint')),
     // Atajos
     L('shortcuts', 'shortcut-toggle-panels', t('bd.showHideWindow'), t('bd.shortcutGlobalHint')),
     L('shortcuts', 'shortcut-next-profile', t('bd.nextProfile')),
