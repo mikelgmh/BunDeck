@@ -1400,6 +1400,10 @@ export const DEFAULT_DISABLED_BUILTINS: ReadonlySet<string> = new Set([
   'vtuber-studio',
   'vlc-pro',
   'telegram-bot',
+  'uptime',
+  'rss',
+  'proxmox',
+  'battery',
 ]);
 
 /** Inserta/actualiza los plugins built-in (preserva `enabled` en existentes). */

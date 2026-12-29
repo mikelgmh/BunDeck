@@ -212,10 +212,10 @@ export class UptimePlugin {
         const slugProp = {
             type: 'string', title: 'Monitor slug',
             description: 'Monitor id defined in the plugin settings monitors list',
-            ui: { component: 'input', type: 'text', placeholder: 'nas' },
+            ui: { component: 'input', type: 'text', placeholder: 'mi-nas' },
             i18n: {
-                es: { title: 'Slug del monitor', description: 'Identificador del monitor definido en la lista monitors de ajustes', placeholder: 'nas' },
-                en: { title: 'Monitor slug', description: 'Monitor id defined in the plugin settings monitors list', placeholder: 'nas' },
+                es: { title: 'Slug del monitor', description: 'Identificador del monitor definido en la lista monitors de ajustes', placeholder: 'mi-nas' },
+                en: { title: 'Monitor slug', description: 'Monitor id defined in the plugin settings monitors list', placeholder: 'mi-nas' },
             },
         }
         return {

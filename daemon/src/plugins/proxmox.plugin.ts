@@ -160,10 +160,10 @@ export class ProxmoxPlugin {
         const nodeProp = {
             type: 'string', title: 'Node',
             description: 'Proxmox node name (e.g. pve)',
-            ui: { component: 'input', type: 'text', placeholder: 'pve' },
+            ui: { component: 'input', type: 'text', placeholder: 'pve-1' },
             i18n: {
-                es: { title: 'Nodo', description: 'Nombre del nodo Proxmox (ej. pve)', placeholder: 'pve' },
-                en: { title: 'Node', description: 'Proxmox node name (e.g. pve)', placeholder: 'pve' },
+                es: { title: 'Nodo', description: 'Nombre del nodo Proxmox (ej. pve-1)', placeholder: 'pve-1' },
+                en: { title: 'Node', description: 'Proxmox node name (e.g. pve-1)', placeholder: 'pve-1' },
             },
         }
         const typeProp = {
@@ -198,7 +198,7 @@ export class ProxmoxPlugin {
                     instructions: 'Proxmox VE con token de API (sin contraseña).\n\n1. En Proxmox: Datacenter > Permissions > API Tokens > Add (usuario con rol suficiente, p. ej. PVEAuditor para leer y VM.PowerOperate para encender/apagar).\n2. En los ajustes del plugin guarda baseUrl (https://host:8006), tokenId (user@realm!tokenid) y tokenSecret.\n3. Usa "Lista de invitados" para ver nodos e invitados y "Encender/apagar invitado" o "Estado del invitado" para actuar. Tras leer el estado se publica la variable proxmox_<tipo>_<vmid>_status.',
                 },
                 en: {
-                    name: 'Proxmox VE',
+                    name: 'Proxmox VE server',
                     description: 'List Proxmox nodes and guests and start, stop, shut down or reboot them with an API token',
                     instructions: 'Proxmox VE with an API token (no password).\n\n1. In Proxmox: Datacenter > Permissions > API Tokens > Add (user with a suitable role, e.g. PVEAuditor to read and VM.PowerOperate to power).\n2. In the plugin settings save baseUrl (https://host:8006), tokenId (user@realm!tokenid) and tokenSecret.\n3. Use "List guests" to see nodes and guests and "Guest power" or "Guest status" to act. After reading state, the variable proxmox_<type>_<vmid>_status is published.',
                 },
@@ -226,7 +226,7 @@ export class ProxmoxPlugin {
                         ui: { component: 'input', type: 'text', placeholder: 'homelab@pve!bundeck' },
                         i18n: {
                             es: { title: 'ID del token de API', description: 'Id del token con forma user@realm!tokenid', placeholder: 'homelab@pve!bundeck' },
-                            en: { title: 'API token ID', description: 'Token id in user@realm!tokenid form', placeholder: 'homelab@pve!bundeck' },
+                            en: { title: 'API token ID', description: 'Token id in user@realm!tokenid form', placeholder: 'bundeck@lab!homelab' },
                         },
                     },
                     tokenSecret: {

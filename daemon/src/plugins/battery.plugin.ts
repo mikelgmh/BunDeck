@@ -242,7 +242,7 @@ export class BatteryPlugin {
                                 ui: { component: 'input', type: 'text', placeholder: 'cpu.temp' },
                                 i18n: {
                                     es: { title: 'Sensor', description: 'Id de sensor del catálogo de PC Vitals (ej. cpu.temp)', placeholder: 'cpu.temp' },
-                                    en: { title: 'Sensor', description: 'Sensor id from pc-vitals catalog (e.g. cpu.temp)', placeholder: 'cpu.temp' },
+                                    en: { title: 'PC sensor', description: 'Sensor id from pc-vitals catalog (e.g. cpu.temp)', placeholder: 'cpu.temp' },
                                 },
                             },
                         },
