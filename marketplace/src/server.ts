@@ -8,6 +8,7 @@ import { createApp } from './app';
 import { PgRepo } from './repo-pg';
 import { runSync } from './sync';
 import pkg from '../package.json';
+import { fileURLToPath } from 'node:url';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -43,6 +44,10 @@ const fetchHandler = createApp({
   publicBaseUrl,
   latestAppVersion: process.env.LATEST_APP_VERSION || undefined,
   syncRunner,
+  // Demo de preview viva (T3): por defecto el dist de web/ del repo (dev);
+  // en despliegue, la ruta que monte el owner vía DEMO_DIST_DIR.
+  demoDistDir: process.env.DEMO_DIST_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url)),
+  siteUrl: process.env.SITE_URL || undefined,
 });
 
 Bun.serve({ port, fetch: fetchHandler });
