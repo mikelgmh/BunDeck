@@ -140,6 +140,74 @@ function validateRepeat(r: any): void {
   }
 }
 
+/** Recoge los scriptId referenciados por nodos script (recursivo). */
+export function scriptRefsInNodes(nodes: any): string[] {
+  const out = new Set<string>();
+  const visitList = (list: any): void => {
+    if (!Array.isArray(list)) return;
+    for (const n of list) {
+      if (!n || typeof n !== 'object') continue;
+      if (n.kind === 'script' && typeof n.scriptId === 'string' && n.scriptId) out.add(n.scriptId);
+      visitList(n.then); visitList(n.else); visitList(n.try); visitList(n.catch);
+      visitList(n.nodes); visitList(n.default);
+      if (Array.isArray(n.branches)) {
+        for (const b of n.branches) {
+          if (Array.isArray(b)) visitList(b);
+          else if (b && typeof b === 'object') { visitList(b.then); visitList(b.nodes); }
+        }
+      }
+      if (Array.isArray(n.cases)) for (const c of n.cases) visitList(c?.nodes);
+    }
+  };
+  visitList(nodes);
+  return [...out];
+}
+
+/**
+ * Busca un ciclo script→script alcanzable desde la entrada (A7).
+ * `scripts` es el grafo candidato COMPLETO (con el cambio ya aplicado en
+ * memoria); la entrada es un scriptId y/o nodos sueltos (automatización).
+ * Devuelve el camino del ciclo (ids, con el primero repetido al final)
+ * o null. Un ciclo preexistente en otra parte del grafo no bloquea
+ * guardados que no lo alcanzan.
+ */
+export function findReachableScriptCycle(
+  scripts: Array<{ id: string; name?: string; nodes?: any[] }>,
+  entry: { scriptId?: string; nodes?: any[] },
+): string[] | null {
+  const byId = new Map(scripts.map((s) => [s.id, s]));
+  const refsOf = (id: string): string[] => scriptRefsInNodes(byId.get(id)?.nodes ?? []);
+  const entries: string[] = [];
+  if (entry.scriptId) entries.push(entry.scriptId);
+  entries.push(...scriptRefsInNodes(entry.nodes ?? []));
+  const done = new Set<string>();
+  const path: string[] = [];
+  const visit = (id: string): string[] | null => {
+    const at = path.indexOf(id);
+    if (at >= 0) return [...path.slice(at), id];
+    if (done.has(id)) return null;
+    path.push(id);
+    for (const next of refsOf(id)) {
+      const found = visit(next);
+      if (found) return found;
+    }
+    path.pop();
+    done.add(id);
+    return null;
+  };
+  for (const e of entries) {
+    const found = visit(e);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Formatea un ciclo como «A -> B -> A» con nombres si se conocen. */
+export function formatScriptCycle(cycle: string[], scripts: Array<{ id: string; name?: string }>): string {
+  const names = new Map(scripts.map((s) => [s.id, s.name || s.id]));
+  return cycle.map((id) => names.get(id) ?? id).join(' -> ');
+}
+
 /** Valida el input de create/update de una automatización de la capa A. */
 export function validateAutomationInput(a: any): void {
   if (!isPlainObject(a)) throw new FlowValidationError('Automatización sin trigger válido');

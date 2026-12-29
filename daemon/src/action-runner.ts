@@ -79,6 +79,8 @@ import {
   FlowStore,
   AutomationManager,
   validateAutomationInput,
+  findReachableScriptCycle,
+  formatScriptCycle,
   buttonDataToNodes,
   legacyActionToNode,
   type Automation,
@@ -1098,8 +1100,16 @@ export class ActionRunner {
 
   public saveFlowScript(s: { id?: string; name: string; inputs?: string[]; timeout?: number; nodes: FlowNode[] }): FlowScript {
     if (!s || !Array.isArray(s.nodes)) throw new Error('Script sin nodos');
+    // A7: ciclo alcanzable desde el candidato => 400 sin persistir.
+    const candidateId = s.id ?? uuidv4();
+    {
+      const graph = this.flowStore.listScripts().filter((x) => x.id !== candidateId);
+      graph.push({ id: candidateId, name: String(s.name ?? candidateId), nodes: s.nodes } as FlowScript);
+      const cycle = findReachableScriptCycle(graph, { scriptId: candidateId });
+      if (cycle) throw new Error(`Ciclo de scripts detectado: ${formatScriptCycle(cycle, graph)}`);
+    }
     const full: FlowScript = {
-      id: s.id ?? uuidv4(),
+      id: candidateId,
       name: String(s.name ?? 'Sin nombre'),
       inputs: Array.isArray(s.inputs) ? s.inputs : [],
       timeout: typeof s.timeout === 'number' ? s.timeout : undefined,
@@ -1128,6 +1138,12 @@ export class ActionRunner {
     // Contrato A1 (flow/validate.ts): valida ANTES de persistir; un throw
     // aquí nunca deja fila parcial (la API lo traduce a 400).
     validateAutomationInput(a);
+    // A7: ciclo de scripts alcanzable desde esta automatización => 400.
+    {
+      const graph = this.flowStore.listScripts();
+      const cycle = findReachableScriptCycle(graph, { scriptId: a.scriptId, nodes: a.nodes ?? [] });
+      if (cycle) throw new Error(`Ciclo de scripts detectado: ${formatScriptCycle(cycle, graph)}`);
+    }
     const full: Automation = {
       id: a.id ?? uuidv4(),
       name: String(a.name ?? 'Sin nombre'),
