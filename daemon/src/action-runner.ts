@@ -65,6 +65,7 @@ import {
   VtuberStudioPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
+  UptimePlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -322,6 +323,7 @@ export class ActionRunner {
     const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
+    const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -406,7 +408,8 @@ export class ActionRunner {
       simhubTelemetryPlugin,
       vtuberStudioPlugin,
       vlcProPlugin,
-      telegramBotPlugin
+      telegramBotPlugin,
+      uptimePlugin
     );
 
     // Register all action handlers from native plugins
