@@ -642,6 +642,10 @@
 
     <WelcomeDialog ref="welcomeDialog" @imported="loadProfiles().catch(() => {})" />
 
+    <OnboardingTour v-if="showTour" @done="onTourDone" />
+
+    <WhatsNewDialog v-if="showWhatsNew" :entries="whatsNewEntriesToShow" @done="onWhatsNewDone" />
+
     <dialog ref="confirmDialog" class="bd-confirm" :aria-label="confirmTitle">
       <h2>{{ confirmTitle }}</h2>
       <p>{{ confirmMsg }}</p>
@@ -754,6 +758,10 @@ import {
   type LogicalDevice,
 } from '../../composables/useDevices'
 import OnboardingWizard from './OnboardingWizard.vue'
+import OnboardingTour from './OnboardingTour.vue'
+import WhatsNewDialog from './WhatsNewDialog.vue'
+import { fetchAppVersion } from '../../utils/appVersion'
+import { selectWhatsNewEntries, type WhatsNewEntry } from '../../utils/whatsnew'
 import { usePressGuess } from '../../composables/usePressGuess'
 import StageBoard from './StageBoard.vue'
 import TitleBar from './TitleBar.vue'
@@ -1047,6 +1055,11 @@ const resolveOnboardingGuard = async () => {
       } catch { /* sin lectura: legacy intacto */ }
     }
     if (!showOnboardingWizard.value) maybeAutoShowWelcome()
+    // Cola post-guard (Fase 4): primero el tour (si procede), después
+    // What's new; si no hay tour, whats-new se evalúa ya.
+    if (!showOnboardingWizard.value && !maybeStartTour()) {
+      void maybeShowWhatsNew()
+    }
   }
 }
 
@@ -1062,6 +1075,10 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
     // wizardCompleted ANTES que onboarded: si este POST fallara, al recargar
     // el wizard reaparece y el reintento lo completa; onboarded es el gate.
     await persistWizardCompletedToServer()
+    // Instalación fresca (4.2a): seenVersion = actual SIN diálogo (el tour
+    // cubre el primer uso). Si la versión no se puede leer no bloquea finish.
+    const currentVersion = await fetchAppVersion(API_BASE.value)
+    if (currentVersion) await persistWhatsNewSeenSilent(currentVersion)
     await persistOnboardedToServer()
     showOnboardingWizard.value = false
     // Estado de sesión del wizard fuera (2.5): nada que reanudar tras terminar.
@@ -1069,6 +1086,11 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
     // Sin doble bienvenida: terminar/saltar el wizard marca el welcome
     // legacy como visto (sesión + siguientes en este navegador).
     markWelcomeSeenAfterWizard()
+    // Tour post-wizard (4.1): flag de sesión para el dashboard recién montado.
+    try { sessionStorage.setItem(TOUR_PENDING_KEY, '1') } catch { /* noop */ }
+    nextTick(() => {
+      maybeStartTour()
+    })
   } catch {
     onboardingError.value = t('bd.onboardingSaveError')
   } finally {
@@ -1104,6 +1126,103 @@ const onOnboardingComplete = (payload: OnboardingCompletePayload) =>
 /** Skip setup: salta al final SIN aplicar elecciones pendientes (estilo/
  *  toggles); el idioma ya era inmediato. Persiste onboarded y cierra. */
 const onOnboardingSkipAll = () => closeOnboardingWizard(async () => {})
+
+// --- Tour post-wizard + What's new (Fase 4.1/4.2), cola tour→whatsnew ---
+// Solo superficie host local de edición (misma condición que el guard).
+// Tour: flag de sesión al terminar/saltar el wizard o ?tour=start (se
+// retira el parámetro); seen persistente en localStorage. Whats-new:
+// seenVersion en servidor (whatsnew.seenVersion); en finish fresco se
+// iguala a la actual sin diálogo (el tour ya cubre el primer uso).
+const TOUR_SEEN_KEY = 'bd-tour-seen-v1'
+const TOUR_PENDING_KEY = 'bd-tour-pending'
+const WHATSNEW_SEEN_KEY = 'whatsnew.seenVersion'
+const showTour = ref(false)
+const showWhatsNew = ref(false)
+const whatsNewEntriesToShow = ref<WhatsNewEntry[]>([])
+const whatsNewCurrentVersion = ref<string | null>(null)
+
+function tourSeen(): boolean {
+  try { return localStorage.getItem(TOUR_SEEN_KEY) === '1' } catch { return false }
+}
+function clearTourPending() {
+  try { sessionStorage.removeItem(TOUR_PENDING_KEY) } catch { /* noop */ }
+}
+function stripTourParam() {
+  try {
+    const u = new URL(window.location.href)
+    if (u.searchParams.get('tour') === 'start') {
+      u.searchParams.delete('tour')
+      window.history.replaceState(null, '', u.toString())
+    }
+  } catch { /* noop */ }
+}
+
+/** Devuelve true si el tour quedó visible (o ya estaba en curso). */
+function maybeStartTour(): boolean {
+  if (showOnboardingWizard.value) return false
+  if (!isOnboardingSurface(onboardingSurfaceNow())) return false
+  let pending = false
+  try { pending = sessionStorage.getItem(TOUR_PENDING_KEY) === '1' } catch { /* noop */ }
+  let urlTour = false
+  try { urlTour = new URLSearchParams(window.location.search).get('tour') === 'start' } catch { /* noop */ }
+  if (urlTour) stripTourParam()
+  if (!pending && !urlTour) return false
+  if (tourSeen()) {
+    clearTourPending()
+    return false
+  }
+  clearTourPending()
+  showTour.value = true
+  return true
+}
+
+function onTourDone() {
+  showTour.value = false
+  try { localStorage.setItem(TOUR_SEEN_KEY, '1') } catch { /* noop */ }
+  clearTourPending()
+  void maybeShowWhatsNew()
+}
+
+async function persistWhatsNewSeen(version: string) {
+  await apiRequest('/settings', {
+    method: 'POST',
+    body: JSON.stringify({ key: WHATSNEW_SEEN_KEY, value: version }),
+  })
+}
+
+async function persistWhatsNewSeenSilent(version: string) {
+  try { await persistWhatsNewSeen(version) } catch { /* se re-evalúa en el próximo arranque */ }
+}
+
+async function maybeShowWhatsNew() {
+  if (showTour.value || showWhatsNew.value || showOnboardingWizard.value) return
+  if (!isOnboardingSurface(onboardingSurfaceNow())) return
+  let seen: string | null = null
+  try {
+    const data: any = await apiRequest(`/settings?key=${encodeURIComponent(WHATSNEW_SEEN_KEY)}`)
+    seen = typeof data?.value === 'string' && data.value ? data.value : null
+  } catch { /* sin lectura: se trata como ausente */ }
+  const current = await fetchAppVersion(API_BASE.value)
+  if (!current) return
+  const entries = selectWhatsNewEntries(current, seen)
+  if (!entries.length) {
+    if (seen !== current) {
+      try { await persistWhatsNewSeen(current) } catch { /* best-effort */ }
+    }
+    return
+  }
+  whatsNewCurrentVersion.value = current
+  whatsNewEntriesToShow.value = entries
+  showWhatsNew.value = true
+}
+
+async function onWhatsNewDone() {
+  showWhatsNew.value = false
+  const current = whatsNewCurrentVersion.value
+  if (current) {
+    try { await persistWhatsNewSeen(current) } catch { /* se re-evaluará al recargar */ }
+  }
+}
 let transportBannerTimer: ReturnType<typeof setTimeout> | null = null
 let transportConnectTimer: ReturnType<typeof setTimeout> | null = null
 // Re-sync de apariencia al recuperar foco/visibilidad/red (ver onMounted):

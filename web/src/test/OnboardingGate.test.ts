@@ -10,7 +10,23 @@ import WelcomeDialog from '../components/bundeck/WelcomeDialog.vue'
  */
 let serverOnboarded: string = 'false'
 let serverWizardCompleted: string = 'false'
+let serverVersion: string = '0.0.0-test'
+let serverSeenVersion: string = ''
 let postedSettings: Array<{ key: string; value: unknown }> = []
+
+async function resetVersionCache() {
+  const mod = await import('../utils/appVersion')
+  mod.__resetAppVersionCacheForTests()
+}
+
+/** jsdom da rects a 0: el tour los trata como targets ausentes (correcto
+ *  en navegador real). Para montarlo en estos tests damos tamaño. */
+function stubElementRects() {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
+    x: 10, y: 80, left: 10, top: 80, right: 110, bottom: 120, width: 100, height: 40,
+    toJSON: () => ({}),
+  }) as DOMRect)
+}
 let postedApplies: Array<{ packIds: string[]; pageSpecIds: string[] }> = []
 
 const GATE_PACKS = {
@@ -45,6 +61,9 @@ function fetchPayload(url: string, init?: RequestInit) {
   if (u.includes('/settings') && u.includes('key=onboarding.wizardCompleted')) {
     return { key: 'onboarding.wizardCompleted', value: serverWizardCompleted }
   }
+  if (u.includes('/settings') && u.includes('key=whatsnew.seenVersion')) {
+    return { key: 'whatsnew.seenVersion', value: serverSeenVersion }
+  }
   if (u.endsWith('/config')) return { apiPort: 3001, wsPort: 3003, frontendPort: 3002 }
   if (u.includes('/profiles/') && u.includes('/assignments')) return { assignments: {} }
   if (u.includes('/profiles')) return []
@@ -58,7 +77,7 @@ function fetchPayload(url: string, init?: RequestInit) {
   if (u.includes('/mcp/scopes')) return { scopes: [] }
   if (u.includes('/sessions')) return []
   if (u.includes('/settings')) return {}
-  if (u.includes('/version')) return { version: '0.0.0-test' }
+  if (u.includes('/version')) return { version: serverVersion }
   if (u.includes('/remote/status')) return { deviceId: 'd', relay: { url: '', status: 'disabled' }, pending: 0, trusted: 0, policy: [] }
   if (u.includes('/remote/devices')) return { devices: [] }
   return {}
@@ -67,14 +86,17 @@ function fetchPayload(url: string, init?: RequestInit) {
 describe('BunDeckApp: guard de onboarding', () => {
   let origLocation: string
 
-  beforeEach(() => {
+  beforeEach(async () => {
     origLocation = window.location.href
     localStorage.clear()
     sessionStorage.clear()
     serverOnboarded = 'false'
     serverWizardCompleted = 'false'
+    serverVersion = '0.0.0-test'
+    serverSeenVersion = ''
     postedSettings = []
     postedApplies = []
+    await resetVersionCache()
     window.history.replaceState(null, '', '/')
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({
       ok: true,
@@ -303,5 +325,62 @@ describe('BunDeckApp: guard de onboarding', () => {
       { packIds: ['streaming'], pageSpecIds: [] },
     ])
     second.unmount()
+  })
+
+  it('4.1/4.2 cola: con tour pendiente y novedades, primero el tour; al saltarlo aparece Whats new y persiste seen', async () => {
+    serverOnboarded = 'true'
+    serverVersion = '1.51.1'
+    serverSeenVersion = '1.50.0'
+    sessionStorage.setItem('bd-tour-pending', '1')
+    const rectSpy = stubElementRects()
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.find('[data-cy="bd-tour"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-whatsnew"]').exists()).toBe(false)
+    // El flag de sesión se limpió al mostrarse por primera vez.
+    expect(sessionStorage.getItem('bd-tour-pending')).toBeNull()
+
+    await wrapper.find('[data-cy="bd-tour-skip"]').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(localStorage.getItem('bd-tour-seen-v1')).toBe('1')
+    expect(wrapper.find('[data-cy="bd-whatsnew"]').exists()).toBe(true)
+
+    await wrapper.find('[data-cy="bd-whatsnew-gotit"]').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(postedSettings).toContainEqual({ key: 'whatsnew.seenVersion', value: '1.51.1' })
+    wrapper.unmount()
+    rectSpy.mockRestore()
+  })
+
+  it('4.1 ?tour=start dispara en host y limpia el parámetro; en kiosco no aparece', async () => {
+    serverOnboarded = 'true'
+    window.history.replaceState(null, '', '/?tour=start')
+    const rectSpy = stubElementRects()
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const host = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(host.find('[data-cy="bd-tour"]').exists()).toBe(true)
+    expect(window.location.search).not.toContain('tour=start')
+    await host.find('[data-cy="bd-tour-skip"]').trigger('click')
+    host.unmount()
+    rectSpy.mockRestore()
+
+    localStorage.clear()
+    window.history.replaceState(null, '', '/?tour=start&kiosk=1')
+    const kiosk = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    expect(kiosk.find('[data-cy="bd-tour"]').exists()).toBe(false)
+    kiosk.unmount()
   })
 })

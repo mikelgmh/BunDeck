@@ -104,6 +104,14 @@ describe('onboarding settings (0.1)', () => {
     expect((await postSetting('onboarding.wizardCompleted', '1')).value).toBe('true');
   });
 
+  it('whatsnew.seenVersion (4.2): se guarda tal cual y persiste', async () => {
+    expect((await postSetting('whatsnew.seenVersion', '1.51.1')).value).toBe('1.51.1');
+    expect(db.getSetting('whatsnew.seenVersion')).toBe('1.51.1');
+    const one = await getSettingViaApi('whatsnew.seenVersion');
+    expect(one.value).toBe('1.51.1');
+    expect((await postSetting('whatsnew.seenVersion', ' 1.52.0 ')).value).toBe('1.52.0');
+  });
+
   it('POST onboarded con variantes tolerantes y onboarding.v1 persiste', async () => {
     expect((await postSetting('onboarded', '1')).value).toBe('true');
     expect(db.getSetting('onboarded')).toBe('true');

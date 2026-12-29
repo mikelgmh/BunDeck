@@ -346,6 +346,13 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
       // boolean/1/'1' sin dejar variantes ambiguas. Todo lo demás cuenta
       // como 'false'. wizardCompleted solo lo pone el wizard nuevo (2.0):
       // suprime el auto-show del WelcomeDialog legacy en cualquier navegador.
+      // Versión ya vista del diálogo What's new (4.2): se guarda tal cual
+      // (recortada); la selección de entradas la hace el cliente comparando
+      // contra la versión del daemon.
+      if (key === 'whatsnew.seenVersion') {
+        value = String(value ?? '').trim().slice(0, 64);
+      }
+
       if (key === 'onboarded' || key === 'onboarding.wizardCompleted') {
         const raw = typeof value === 'string' ? value.trim().toLowerCase() : value;
         value = raw === true || raw === 1 || raw === 'true' || raw === '1' ? 'true' : 'false';
