@@ -45,7 +45,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v1
       with:
-        bun-version: latest
+        bun-version: 1.5.0
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -141,7 +141,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v1
       with:
-        bun-version: latest
+        bun-version: 1.5.0
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -234,7 +234,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v1
       with:
-        bun-version: latest
+        bun-version: 1.5.0
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -418,7 +418,7 @@ jobs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@v1
       with:
-        bun-version: latest
+        bun-version: 1.5.0
 
     - name: Setup Node.js
       uses: actions/setup-node@v4

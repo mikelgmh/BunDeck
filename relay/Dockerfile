@@ -1,5 +1,5 @@
 # ---- base ----
-FROM oven/bun:1 AS base
+FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 
 # ---- deps (capa cacheable) ----

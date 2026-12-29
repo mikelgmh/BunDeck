@@ -11,6 +11,6 @@
     "sync": "bun scripts/sync.ts"
   },
   "engines": {
-    "bun": ">=1.4"
+    "bun": ">=1.5"
   }
 }

@@ -10,7 +10,7 @@ existe en el esquema, vacía de uso.
 ## Arquitectura (10 líneas)
 
 - Bun nativo en todo: `Bun.serve` (patrón fino de `site/server.ts`), `bun test`.
-- Postgres con **Bun.SQL** (verificado en Bun 1.4.5: constructor y `unsafe()`
+- Postgres con **Bun.SQL** (verificado en Bun 1.5.0: constructor y `unsafe()`
   disponibles; cero dependencias npm en este paquete).
 - SQL directo tras una interfaz de repositorio (`src/repo.ts`): la única pieza
   que habla con la BD es `src/repo-pg.ts`; los tests usan `src/repo-fake.ts`.

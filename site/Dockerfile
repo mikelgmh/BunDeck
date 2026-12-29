@@ -1,7 +1,7 @@
 # BunDeck landing (static site, Openship-ready)
 # Build context is the REPO ROOT (like relay/Dockerfile), so paths use the site/ prefix.
 # Openship: rootDirectory=site, repo context -> same COPY paths work locally and remote.
-FROM oven/bun:1 AS base
+FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 
 FROM base AS release

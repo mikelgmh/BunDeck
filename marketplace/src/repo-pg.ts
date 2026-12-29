@@ -1,5 +1,5 @@
 /**
- * Implementación Postgres del repositorio con Bun.SQL (Bun 1.4+ verificado en
+ * Implementación Postgres del repositorio con Bun.SQL (Bun 1.5+ verificado en
  * el entorno: constructor `Bun.SQL` y `unsafe()` disponibles). Es la ÚNICA
  * pieza que habla con la BD; el resto depende de `MarketplaceRepo`.
  */
