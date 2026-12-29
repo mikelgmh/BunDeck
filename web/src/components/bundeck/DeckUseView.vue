@@ -16,6 +16,7 @@
         :widget="w"
         :readonly="true"
         :executing="executingIds.includes(w.id)"
+        :guessed="guessedIds.includes(w.id)"
         @action-press="(widget) => $emit('widget-press', widget)"
       />
     </div>
@@ -30,12 +31,14 @@ interface Props {
   layout: DeckLayout
   /** Ids de widgets con ejecución en curso (spinner + bloqueo). */
   executingIds?: string[]
+  /** Ids con guess optimista activo (2.6, solo visual). */
+  guessedIds?: string[]
 }
 
 interface Emits {
   (e: 'widget-press', widget: DeckWidget): void
 }
 
-const props = withDefaults(defineProps<Props>(), { executingIds: () => [] })
+const props = withDefaults(defineProps<Props>(), { executingIds: () => [], guessedIds: () => [] })
 defineEmits<Emits>()
 </script>

@@ -147,7 +147,8 @@
               class="bd-key"
               :class="{
                 'bd-empty': !getButton(index - 1),
-                'bd-hit': executingButtons.includes(index - 1)
+                'bd-hit': executingButtons.includes(index - 1),
+                'bd-guess': guessedButtons?.includes(index - 1)
               }"
               :data-id="`${Math.floor((index - 1) / gridCols)}:${(index - 1) % gridCols}`"
               :aria-pressed="selectedButton === index - 1"
@@ -260,7 +261,7 @@
                 <button
                   v-else
                   class="bd-key"
-                  :class="{ 'bd-hit': executingButtons.includes(b.position) }"
+                  :class="{ 'bd-hit': executingButtons.includes(b.position), 'bd-guess': guessedButtons?.includes(b.position) }"
                   :aria-pressed="selectedButton === b.position"
                   :aria-busy="executingButtons.includes(b.position)"
                   :aria-label="keyAriaLabel(b.position)"
@@ -432,6 +433,8 @@ interface Props {
   layoutMode?: 'classic' | 'gridstack'
   selectedButton: number | null
   executingButtons: number[]
+  /** Guess optimista (2.6, solo uso): posiciones con anillo bd-guess. */
+  guessedButtons?: number[]
   buttonConfig: any
   getButton: (position: number) => ButtonEntity | undefined
   /** Todos los botones de la página (para modo gridstack). */
@@ -1852,3 +1855,11 @@ const commitRename = (name: string) => {
   renamingPageId.value = null
 }
 </script>
+
+<style scoped>
+/* Guess optimista (2.6): anillo transitorio solo en modo uso; sin spinner
+   ni cambios aria (nunca se afirma una acción no confirmada). */
+.bd-key.bd-guess {
+  box-shadow: inset 0 0 0 2px var(--bd-ac, #e0a84a);
+}
+</style>

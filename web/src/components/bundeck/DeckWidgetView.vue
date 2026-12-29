@@ -1,7 +1,7 @@
 <template>
   <div
     class="bd-widget"
-    :class="[`bd-widget--${widget.kind}`, { 'bd-widget--sel': selected }]"
+    :class="[`bd-widget--${widget.kind}`, { 'bd-widget--sel': selected, 'bd-guess': guessed }]"
     :style="{
       'grid-column': `${widget.x + 1} / span ${widget.w}`,
       'grid-row': `${widget.y + 1} / span ${widget.h}`,
@@ -94,6 +94,8 @@ interface Props {
   selected?: boolean
   readonly?: boolean
   executing?: boolean
+  /** Guess optimista (2.6): solo visual, sin aria-busy ni anuncios. */
+  guessed?: boolean
   now?: number
 }
 
@@ -102,7 +104,7 @@ interface Emits {
   (e: 'slider-change', varName: string, value: number): void
 }
 
-const props = withDefaults(defineProps<Props>(), { selected: false, readonly: false, executing: false, now: 0 })
+const props = withDefaults(defineProps<Props>(), { selected: false, readonly: false, executing: false, guessed: false, now: 0 })
 const emit = defineEmits<Emits>()
 
 const icons = LucideIcons as Record<string, any>
@@ -188,3 +190,11 @@ const timerText = computed(() => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
 </script>
+
+<style scoped>
+/* Guess optimista (2.6): anillo transitorio de "pulsado sin confirmar".
+   Solo visual: sin spinner ni cambios aria. */
+.bd-guess .bd-key {
+  box-shadow: inset 0 0 0 2px var(--bd-ac, #e0a84a);
+}
+</style>

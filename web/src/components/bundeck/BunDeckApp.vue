@@ -306,6 +306,7 @@
         :key-size="kiosk ? Math.max(bdKeySize, 96) : bdKeySize"
         :layout-mode="pageLayoutMode"
         :selected-button="selectedButton"
+        :guessed-buttons="guessedPositions"
         :executing-buttons="busyUnion"
         :button-config="buttonConfig"
         :get-button="getButton"
@@ -329,8 +330,8 @@
         :long-press-ms="bdLongPressMs"
         @button-click="(pos) => selectButton(pos)"
         @button-execute="(pos) => onExecute(pos)"
-        @button-long-press="(pos) => engine.execKey(pos, 'long')"
-        @button-tap="(pos) => engine.tapKey(pos)"
+        @button-long-press="onUseLongPress"
+        @button-tap="onUseTap"
         @button-delete="(pos) => onDeleteButton(pos)"
         @swap="handleSwap"
         @grid-size-change="onGridSizeChange"
@@ -751,6 +752,7 @@ import {
   type LogicalDevice,
 } from '../../composables/useDevices'
 import OnboardingWizard from './OnboardingWizard.vue'
+import { usePressGuess } from '../../composables/usePressGuess'
 import StageBoard from './StageBoard.vue'
 import TitleBar from './TitleBar.vue'
 import TunnelTransportBanner from './TunnelTransportBanner.vue'
@@ -2317,6 +2319,36 @@ const engine = createKeyEngine({
 const onExecute = (position: number) => {
   void engine.execKey(position, 'press')
 }
+
+// Guess optimista en la vista de uso (2.6): StageBoard solo emite tap/long
+// en modo use (o kiosco), así que el editor no se ve afectado. Se pinta al
+// instante y se retira al llegar la confirmación autoritativa
+// (button.pressed/action.finished), al fallar la acción (action-error,
+// cuyo toast sigue como hasta ahora) o a los 5s.
+const pressGuess = usePressGuess()
+const guessedPositions = computed(() =>
+  pressGuess.guessed.value.map((k) => Number(k)).filter((n) => Number.isInteger(n)),
+)
+const guessPosition = (position: number) => {
+  const btn: any = getButton(position)
+  pressGuess.guess(String(position), btn?.id != null ? String(btn.id) : undefined)
+}
+const onUseTap = (position: number) => {
+  guessPosition(position)
+  engine.tapKey(position)
+}
+const onUseLongPress = (position: number) => {
+  guessPosition(position)
+  void engine.execKey(position, 'long')
+}
+const clearGuessFromEvent = (e: Event) => {
+  const detail: any = (e as CustomEvent).detail ?? {}
+  const ctx = detail?.context ?? {}
+  if (detail?.buttonId != null) pressGuess.clearByButtonId(String(detail.buttonId))
+  else if (ctx?.buttonId != null) pressGuess.clearByButtonId(String(ctx.buttonId))
+  const pos = Number.isInteger(detail?.position) ? detail.position : ctx?.position
+  if (Number.isInteger(pos)) pressGuess.clear(String(pos))
+}
 const onDeleteButton = async (position: number) => {
   const btn = getButton(position)
   if (!btn) return
@@ -3721,6 +3753,9 @@ onMounted(async () => {
   }).catch(() => {})
   devStore.loadDevices().catch(() => {})
   devStore.loadHwStatus().catch(() => {})
+  window.addEventListener('bundeck:button-pressed', clearGuessFromEvent as EventListener)
+  window.addEventListener('bundeck:action-finished', clearGuessFromEvent as EventListener)
+  window.addEventListener('bundeck:action-error', clearGuessFromEvent as EventListener)
   window.addEventListener('bundeck:devices-changed', onDevicesChanged)
   window.addEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.addEventListener('bundeck:action-error', onActionErrorMsg as EventListener)
@@ -3827,6 +3862,9 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onDocKeyProfile)
   window.removeEventListener('resize', onViewportChangeCloseProfile)
   window.removeEventListener('scroll', onViewportChangeCloseProfile, true)
+  window.removeEventListener('bundeck:button-pressed', clearGuessFromEvent as EventListener)
+  window.removeEventListener('bundeck:action-finished', clearGuessFromEvent as EventListener)
+  window.removeEventListener('bundeck:action-error', clearGuessFromEvent as EventListener)
   window.removeEventListener('bundeck:devices-changed', onDevicesChanged)
   window.removeEventListener('bundeck:page-blocked', onPageBlockedMsg as EventListener)
   window.removeEventListener('bundeck:action-error', onActionErrorMsg as EventListener)

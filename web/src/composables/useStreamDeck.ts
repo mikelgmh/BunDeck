@@ -1114,8 +1114,18 @@ export function useStreamDeck() {
         }
         isRemoteProfileChange.value = false
         break
+      case 'button.pressed': {
+        // Confirmación autoritativa de pulsación (guess optimista 2.6): se
+        // reemite por ventana para la superficie de uso que escuchaba.
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:button-pressed', { detail: message.payload }))
+        }
+        break
+      }
       case 'action.finished':
-        // Remove executing state after action completes
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('bundeck:action-finished', { detail: message.payload }))
+        }
         break
       case 'flow.started':
       case 'flow.finished':
@@ -2028,7 +2038,7 @@ export function useStreamDeck() {
         // El daemon responde 200 con success:false en fallos de acción
         // (no lanza): hay que mirar el cuerpo para avisar.
         if (res && res.success === false) {
-          notifyActionError(`Error al ejecutar la acción: ${res.error ?? 'error desconocido'}`, { error: res.error ?? null })
+          notifyActionError(`Error al ejecutar la acción: ${res.error ?? 'error desconocido'}`, { error: res.error ?? null, position, buttonId: button.id })
         }
       } else {
         try {
@@ -2043,7 +2053,7 @@ export function useStreamDeck() {
           ) as any
           const failed = (res?.results ?? []).find((r: any) => r && r.success === false)
           if (failed) {
-            notifyActionError(`Error al ejecutar la acción: ${failed.error ?? 'error desconocido'}`, { error: failed.error ?? null })
+            notifyActionError(`Error al ejecutar la acción: ${failed.error ?? 'error desconocido'}`, { error: failed.error ?? null, position, buttonId: button.id })
           }
         } catch (batchError) {
           // Compat con daemons sin batch: serie clásica.
@@ -2054,7 +2064,7 @@ export function useStreamDeck() {
               body: JSON.stringify({ action, context: baseContext })
             }) as any
             if (res && res.success === false) {
-              notifyActionError(`Error al ejecutar la acción: ${res.error ?? 'error desconocido'}`, { error: res.error ?? null })
+              notifyActionError(`Error al ejecutar la acción: ${res.error ?? 'error desconocido'}`, { error: res.error ?? null, position, buttonId: button.id })
               break
             }
           }
@@ -2065,7 +2075,7 @@ export function useStreamDeck() {
       // Evita el doble toast cuando ya se notificó el fallo (cuerpo 200):
       // aquí solo llegan errores de transporte/HTTP 500 (excepciones).
       if (!/^Error al ejecutar la acción: /.test(msg)) {
-        notifyActionError(`Error al ejecutar la acción: ${msg}`, { error: msg })
+        notifyActionError(`Error al ejecutar la acción: ${msg}`, { error: msg, position, buttonId: button.id })
       }
       console.error('Failed to execute button:', error)
     } finally {
