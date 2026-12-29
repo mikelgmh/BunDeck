@@ -164,8 +164,89 @@ export interface InstallOptions {
   sourceType?: string;
   origin?: string;
   ref?: string;
+  /** sha256 esperado del ZIP (lo usaba el cuerpo sin declararlo; tienda T2b). */
+  checksum?: string;
+  /** Tienda T2b: el HEAD clonado debe coincidir EXACTO con este commit
+   *  (verificado tras clonar, antes de activar; mismatch aborta sin instalar). */
+  expectedCommit?: string;
+  /** Tienda T2b (zip): la URL final tras redirects debe contener este fragmento
+   *  (p. ej. `/zip/<sha fijado>` del endpoint de descarga del servidor). */
+  expectFinalUrlSubstring?: string;
+  /** Tienda T2b: hook tras validar el manifest en staging, antes del swap.
+   *  Lanzar aborta la instalación sin activar nada (staging limpio). */
+  onValidatedManifest?: (manifest: any) => void | Promise<void>;
   /** Progreso fino (además del broadcast WS plugin.install-progress). */
   onProgress?: (stage: string, message: string) => void;
+}
+
+/** Topes de extracción ZIP (tienda T2b.3): antes de extraer se validan las
+ *  entradas declaradas; tras extraer se re-verifica el árbol real. */
+export const MAX_ZIP_ENTRIES = 500;
+export const MAX_ZIP_UNPACKED_BYTES = 100 * 1024 * 1024;
+
+export interface ZipEntryInfo {
+  name: string;
+  /** Tamaño descomprimido declarado (cabecera), si el formato lo expone. */
+  size?: number;
+  isDirectory?: boolean;
+  isSymlink?: boolean;
+}
+
+/**
+ * Valida la lista de entradas de un ZIP ANTES de extraer (pura, testeable):
+ * rechaza rutas absolutas o de disco (`C:`), segmentos `..`, symlinks,
+ * más de MAX_ZIP_ENTRIES ficheros o descomprimido declarado >100MB.
+ */
+export function validateZipEntries(entries: ZipEntryInfo[]): void {
+  let total = 0;
+  let files = 0;
+  for (const e of entries) {
+    const raw = String(e.name ?? '');
+    const norm = raw.replace(/\\/g, '/');
+    const isDir = !!e.isDirectory || norm.endsWith('/');
+    if (!norm) throw new Error('ZIP rechazado: entrada sin nombre');
+    if (/^[a-zA-Z]:/.test(norm) || norm.startsWith('/')) {
+      throw new Error(`ZIP rechazado: ruta absoluta "${raw}"`);
+    }
+    if (norm.split('/').includes('..')) {
+      throw new Error(`ZIP rechazado: traversal ".." en "${raw}"`);
+    }
+    if (e.isSymlink) {
+      throw new Error(`ZIP rechazado: symlink no permitido "${raw}"`);
+    }
+    if (!isDir) {
+      files++;
+      total += Number(e.size ?? 0) || 0;
+    }
+    if (total > MAX_ZIP_UNPACKED_BYTES) {
+      throw new Error(`ZIP rechazado: descomprimido declarado supera ${MAX_ZIP_UNPACKED_BYTES / 1024 / 1024}MB`);
+    }
+  }
+  if (files > MAX_ZIP_ENTRIES) {
+    throw new Error(`ZIP rechazado: más de ${MAX_ZIP_ENTRIES} ficheros (${files})`);
+  }
+}
+
+/** Re-verificación post-extracción: todo lo extraído vive dentro de `root`,
+ *  sin symlinks, y la suma real no supera el tope (cubre formatos que no
+ *  declaran tamaños fiables, p. ej. el fallback tar). */
+function assertExtractedWithin(root: string): void {
+  const rootRes = path.resolve(root);
+  let total = 0;
+  for (const f of listFilesRecursive(root)) {
+    const resolved = path.resolve(f);
+    if (resolved !== rootRes && !resolved.startsWith(rootRes + path.sep)) {
+      throw new Error(`Extracción rechazada: fichero fuera del staging "${f}"`);
+    }
+    const st = fs.lstatSync(f);
+    if (st.isSymbolicLink()) {
+      throw new Error(`Extracción rechazada: symlink extraído "${f}"`);
+    }
+    total += st.size;
+    if (total > MAX_ZIP_UNPACKED_BYTES) {
+      throw new Error(`Extracción rechazada: descomprimido real supera ${MAX_ZIP_UNPACKED_BYTES / 1024 / 1024}MB`);
+    }
+  }
 }
 
 export type InstallStage = 'download' | 'clone' | 'extract' | 'detect' | 'validate' | 'activate' | 'load' | 'done' | 'error';
@@ -1641,6 +1722,9 @@ export class PluginLoader {
       console.warn(`⚠️ Instalando override externo para built-in ${pluginId} v${manifest.version} (requiere plugins.allowBuiltinOverride=1 para cargarlo)`);
     }
     this.checkEngine(manifest, opts.force);
+    // Tienda T2b: el llamador puede abortar aquí (p. ej. confirmación
+    // privilegiada pendiente) sin que se haya tocado el destino ni la DB.
+    await opts.onValidatedManifest?.(manifest);
     const pluginsDir = getPluginsDir();
     const dest = path.join(pluginsDir, folder);
     const backup = this.backupDirFor(folder);
@@ -1753,9 +1837,27 @@ export class PluginLoader {
       let AdmZip: any = null;
       try { AdmZip = (await import('adm-zip')).default; } catch {}
       if (AdmZip) {
+        // T2b.3: validar entradas declaradas ANTES de escribir nada en disco.
         const zip = new AdmZip(zipPath);
+        validateZipEntries(zip.getEntries().map((en: any) => ({
+          name: String(en.entryName ?? en.name ?? ''),
+          size: Number(en.header?.size ?? 0) || 0,
+          isDirectory: !!en.isDirectory,
+          // Modo unix en los bits altos de attr: tipo symlink = 0o120000.
+          isSymlink: (((Number(en.attr ?? 0) >>> 16) & 0o170000) === 0o120000),
+        })));
         zip.extractAllTo(stage, true);
       } else {
+        // Fallback tar: pre-listar nombres y aplicar las mismas reglas; los
+        // tamaños no se conocen de antemano, manda la re-verificación posterior.
+        const listProc = Bun.spawn(['tar', '-tf', zipPath], { windowsHide: true, stdout: 'pipe', stderr: 'pipe' });
+        await listProc.exited;
+        if (listProc.exitCode !== 0) {
+          const err = await new Response(listProc.stderr).text();
+          throw new Error(`Extracción ZIP falló (instala adm-zip): ${err}`);
+        }
+        const names = (await new Response(listProc.stdout).text()).split('\n').filter(Boolean);
+        validateZipEntries(names.map((name) => ({ name })));
         const proc = Bun.spawn(['tar', '-xf', zipPath, '-C', stage], { windowsHide: true,  stdout: 'pipe', stderr: 'pipe' });
         await proc.exited;
         if (proc.exitCode !== 0) {
@@ -1763,6 +1865,8 @@ export class PluginLoader {
           throw new Error(`Extracción ZIP falló (instala adm-zip): ${err}`);
         }
       }
+      // Defensa en profundidad: el árbol real no sale del staging ni lo supera.
+      assertExtractedWithin(stage);
       const id = await this.activateStagedOrElgato(stage, label, {
         ...opts, sourceType: opts.sourceType ?? 'zip', origin: opts.origin ?? label,
       });
@@ -1859,6 +1963,18 @@ export class PluginLoader {
       await p2.exited;
       if (p2.exitCode === 0) commit = (await new Response(p2.stdout).text()).trim() || null;
     } catch {}
+    // Tienda T2b: pin de commit — verificado sobre el clon, antes de activar.
+    if (opts.expectedCommit) {
+      const want = opts.expectedCommit.toLowerCase();
+      if (!commit || commit.toLowerCase() !== want) {
+        try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+        const msg = `Commit clonado ${commit ?? '(desconocido)'} no coincide con el fijado ${opts.expectedCommit}`;
+        this.emitProgress(url, 'error', msg, opts.onProgress);
+        const err = new Error(msg) as Error & { code?: string };
+        err.code = 'commit_mismatch';
+        throw err;
+      }
+    }
     // Quitar .git del staging para no arrastrar historial al directorio activo
     try { fs.rmSync(path.join(stage, '.git'), { recursive: true, force: true }); } catch {}
     try {
@@ -1890,6 +2006,15 @@ export class PluginLoader {
       const msg = `Descarga falló: HTTP ${res.status}`;
       this.emitProgress(zipUrl, 'error', msg, opts.onProgress);
       throw new Error(msg);
+    }
+    // Tienda T2b: la descarga del servidor redirige al ZIP del commit fijado;
+    // exigir el destino esperado (p. ej. /zip/<sha>) antes de leer el cuerpo.
+    if (opts.expectFinalUrlSubstring && !String(res.url ?? '').includes(opts.expectFinalUrlSubstring)) {
+      const msg = `Destino de descarga inesperado: ${res.url} no contiene ${opts.expectFinalUrlSubstring}`;
+      this.emitProgress(zipUrl, 'error', msg, opts.onProgress);
+      const err = new Error(msg) as Error & { code?: string };
+      err.code = 'destination_mismatch';
+      throw err;
     }
     const total = Number(res.headers.get('content-length') ?? 0);
     const chunks: Uint8Array[] = [];

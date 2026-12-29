@@ -3,10 +3,15 @@
  *
  * - Los built-in se excluyen: se actualizan con BunDeck.
  * - Fuentes soportadas por plugin (prioridad):
+ *   0. Tienda (T2b.4): registro `source_type='marketplace'` con origin de
+ *      install-info del servidor dedicado → manda sobre el resto (el pin y la
+ *      compatibilidad los decide el servidor). El auto-update NO aplica a
+ *      esta fuente en esta fase (solo git/json, como hasta ahora).
  *   1. `manifest.updates.url` (o legacy `manifest.updateUrl`)
  *   2. `manifest.repository` (string o { url })
  *   3. `record.origin` (DB: url git / zip / marketplace)
  * - Tipos de fuente:
+ *   - store: GET install-info → `recommended ?? latest` vs instalada.
  *   - git: `git ls-remote --tags <url>` → mejor tag semver > instalada.
  *   - http(s) JSON: manifest remoto `{ version }` o registry
  *     `{ plugins: [{ id, version, ... }] }`.
@@ -19,11 +24,20 @@ import { compareSemver, parseSemver, satisfiesEngine } from './plugin-system/val
 import { BUNDECK_ENGINE_VERSION } from './plugin-system/types';
 import { tagToVersion } from './catalog';
 import { isBuiltIn } from './plugin-loader';
+import { getVersion } from './version';
 
 export interface UpdateSource {
   url: string;
   ref?: string | null;
-  kind: 'git' | 'json' | 'zip' | 'unknown';
+  kind: 'git' | 'json' | 'zip' | 'store' | 'unknown';
+}
+
+/** ¿El registro viene de la tienda (T2b)? origin = URL de install-info del servidor. */
+export function isStoreRecord(record: any): boolean {
+  const origin = typeof record?.origin === 'string' ? record.origin : '';
+  return record?.source_type === 'marketplace'
+    && origin.includes('/api/v1/extensions/')
+    && origin.includes('/install-info');
 }
 
 export interface PluginUpdateCandidate {
@@ -49,8 +63,11 @@ function asRepoUrl(repo: unknown): string | null {
   return null;
 }
 
-/** Prioridad: updates.url > updateUrl > repository > record.origin. */
+/** Prioridad: tienda (T2b.4) > updates.url > updateUrl > repository > record.origin. */
 export function resolveUpdateSource(manifest: any, record?: any): UpdateSource {
+  if (isStoreRecord(record)) {
+    return { url: record.origin.trim(), ref: typeof record.ref === 'string' ? record.ref : null, kind: 'store' };
+  }
   const fromManifest: string | null =
     (typeof manifest?.updates?.url === 'string' && manifest.updates.url.trim()) ||
     (typeof manifest?.updateUrl === 'string' && manifest.updateUrl.trim()) ||
@@ -112,7 +129,7 @@ type FetchFn = (url: string) => Promise<any>;
 type LsRemoteFn = (url: string) => Promise<string[]>;
 
 async function defaultFetchJson(url: string): Promise<any> {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -173,6 +190,31 @@ export async function checkOnePlugin(
     return { ...base, latest: null, updateAvailable: false, compatible: true, reason: 'sin-origen' };
   }
   try {
+    if (src.kind === 'store') {
+      // Tienda T2b.4: install-info del servidor dedicado con la versión de la
+      // app (para que el servidor calcule recommended/compatible). Sin
+      // servidor alcanzable, el catch de abajo deja el resto de fuentes igual.
+      const f = opts.fetchFn ?? defaultFetchJson;
+      const sep = src.url.includes('?') ? '&' : '?';
+      const remote = await f(`${src.url}${sep}appVersion=${encodeURIComponent(getVersion())}`);
+      if (remote?.blocked) {
+        return { ...base, latest: null, updateAvailable: false, compatible: true, reason: 'store-bloqueado' };
+      }
+      const dest = remote?.recommended ?? remote?.latest;
+      const latest = typeof dest?.version === 'string' && parseSemver(dest.version)
+        ? dest.version
+        : extractVersionFor(remote, pluginId);
+      if (!latest) return { ...base, latest: null, updateAvailable: false, compatible: true, reason: 'sin-version-remota' };
+      const compatible = remote?.compatible !== false;
+      const cmp = parseSemver(current) && parseSemver(latest) ? compareSemver(latest, current) : 0;
+      return {
+        ...base,
+        latest,
+        updateAvailable: cmp > 0,
+        compatible,
+        reason: cmp > 0 ? (compatible ? 'store-version-mayor' : 'store-requiere-app') : 'al-dia',
+      };
+    }
     if (src.kind === 'git') {
       const ls = opts.lsRemoteFn ?? defaultLsRemote;
       const tags = await ls(src.url);
