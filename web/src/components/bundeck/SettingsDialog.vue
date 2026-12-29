@@ -427,6 +427,7 @@
             </button>
           </div>
         </div>
+        <AppearanceCustomEditor v-if="bdPalette === 'custom'" />
         <div class="bd-srow" data-setting="colormode">
           <div><b>{{ t('bd.colorMode') }}</b><p>{{ t('bd.colorModeHint') }}</p></div>
           <div class="bd-ctl">
@@ -1032,8 +1033,9 @@ const AutoProfileDialog = defineAsyncComponent(() => import('./AutoProfileDialog
 const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDialog.vue'))
 const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
 import { useI18nStore } from '../../composables/useI18n'
+import AppearanceCustomEditor from './AppearanceCustomEditor.vue'
 import {
-  bdPalette, bdColorMode, bdColorFrom, bdColorTo, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
+  bdPalette, bdColorMode, bdColorFrom, bdColorTo, bdCustomPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
   bdSetPalette, bdSetColorMode, bdSetColorHours, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
   bdShowLeft, bdShowRight, bdSetPanels
 } from '../../composables/useBunDeckUi'
@@ -1205,6 +1207,7 @@ const searchIndex = computed<SearchEntry[]>(() => {
     L('appearance', 'language', t('bd.language'), t('bd.interfaceLang')),
     L('appearance', 'palette', t('bd.palette'), t('bd.paletteHint')),
     L('appearance', 'colormode', t('bd.colorMode'), t('bd.colorModeHint')),
+    L('appearance', 'custompalette', t('bd.customPaletteTitle'), t('bd.customPaletteHint')),
     L('appearance', 'uibrightness', t('bd.uiBrightness'), t('bd.uiBrightnessHint')),
     L('appearance', 'keysize', t('bd.keySize'), t('bd.keySizeHint')),
     L('appearance', 'rounding', t('bd.rounding'), t('bd.roundingHint')),
@@ -1269,7 +1272,14 @@ const palettes = computed(() => [
   { id: 'papel' as const, label: t('bd.palPapel'), colors: ['#f3f3f1', '#fbfbfa', '#2b2d31', '#2d5be3'] },
   { id: 'medianoche' as const, label: t('bd.palMedianoche'), colors: ['#0d131f', '#141c2c', '#1e2943', '#5ea2ff'] },
   { id: 'bosque' as const, label: t('bd.palBosque'), colors: ['#0f140f', '#161d16', '#212b20', '#a3d16b'] },
-  { id: 'arena' as const, label: t('bd.palArena'), colors: ['#f0ebe2', '#f8f5ee', '#3a362e', '#5b7b38'] }
+  { id: 'arena' as const, label: t('bd.palArena'), colors: ['#f0ebe2', '#f8f5ee', '#3a362e', '#5b7b38'] },
+  {
+    id: 'custom' as const,
+    label: t('bd.palCustom'),
+    colors: bdCustomPalette.value
+      ? [bdCustomPalette.value.bg, bdCustomPalette.value.tile, bdCustomPalette.value.text, bdCustomPalette.value.accent]
+      : ['#121315', '#1a1c1f', '#e8e9eb', '#e0a84a'],
+  },
 ])
 
 // (Sin estado mock: todos los ajustes de este diálogo son reales —
