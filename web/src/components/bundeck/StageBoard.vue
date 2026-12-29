@@ -109,7 +109,13 @@
 
     </div>
 
-    <div class="bd-floor" ref="floorRef">
+    <div
+      class="bd-floor"
+      ref="floorRef"
+      @pointerdown="onSwipeDown"
+      @pointerup="onSwipeUp"
+      @click.capture="onSwipeClickCapture"
+    >
      <div class="bd-stack">
       <div v-if="showNoScreen" class="bd-gs-empty-state" data-cy="bd-no-screen">
         <p><b>{{ t('bd.deviceNoScreen') }}</b></p>
@@ -320,7 +326,7 @@
       </div>
 
       </template>
-      <div v-if="!kiosk" class="bd-pages">
+      <div v-if="!kiosk && mode === 'edit'" class="bd-pages">
         <template v-for="page in currentPages" :key="page.id">
           <input
             v-if="renamingPageId === page.id"
@@ -428,6 +434,19 @@
      </div>
     </div>
 
+    <!-- Barra de navegación (B3): solo superficies de uso/kiosco; en edición no se monta. -->
+    <NavRail
+      v-if="mode === 'use' || kiosk"
+      :profiles="railProfiles"
+      :pages="railPages"
+      :selected-profile-id="selectedProfileId ?? null"
+      :selected-page-id="currentPage?.id ?? null"
+      :nav="bdResolvedNav"
+      :show-fullscreen="!kiosk"
+      @select-profile="$emit('profile-select', $event)"
+      @select-page="$emit('page-select', $event)"
+    />
+
     <ContextMenu
       :show="contextMenu.show"
       :x="contextMenu.x"
@@ -450,7 +469,10 @@ import {
   Plus, Pencil, Trash2, Folder, ArrowLeft, RefreshCw, Ellipsis, Play, FileUp, FileDown, Move, Monitor, Smartphone, Tablet, MonitorSmartphone, ScrollText, Keyboard, Lock, CopyPlus
 } from 'lucide-vue-next'
 import ControlSurface from './ControlSurface.vue'
+import NavRail from './NavRail.vue'
 import Marquee from './widgets/shared/Marquee.vue'
+import { bdResolvedNav } from '../../composables/useBunDeckUi'
+import { isSwipeBlockedTarget, pageDeltaForSwipe } from '../../utils/navigation'
 import { marqueeSpeedFrom } from '../../composables/useMarquee'
 import { findControlAction } from '../../composables/useActionPresentation'
 import { dynamicIcon } from '../../composables/useDynamicIcon'
@@ -525,6 +547,10 @@ interface Props {
   /** Layout por dispositivo en edición (solo modo edit): el lienzo muestra
    *  sus placements y los gestos escriben en at[clave], nunca en la base. */
   editingLayoutKey?: string | null
+  /** Perfiles para la barra de navegación en uso (B3); vacío = sin botón de perfil. */
+  profiles?: Array<{ id: string; name: string }>
+  /** Perfil activo para marcar en la barra de navegación (B3). */
+  selectedProfileId?: string | null
 }
 
 interface Emits {
@@ -554,6 +580,9 @@ interface Emits {
   /** GridStack: soltar una acción en una celda vacía crea allí una tecla. */
   (e: 'action-drop-empty', x: number, y: number, actionType: string): void
   (e: 'page-select', pageId: string): void
+  /** Cambio de perfil desde la barra de navegación en uso (B3): el padre
+   *  aplica su handler habitual de perfiles, sin lógica paralela aquí. */
+  (e: 'profile-select', profileId: string): void
   (e: 'page-create'): void
   (e: 'page-delete', page: PageData | null): void
   (e: 'page-rename', pageId: string, name: string): void
@@ -582,6 +611,8 @@ const props = withDefaults(defineProps<Props>(), {
   hwConnected: false,
   previewDeviceId: null,
   profileData: undefined,
+  profiles: () => [],
+  selectedProfileId: null,
 })
 const emit = defineEmits<Emits>()
 
@@ -917,6 +948,49 @@ const pageOptionLabel = (p: PageData, d: LogicalDevice): string => {
 const pageBlocked = (p: PageData): boolean => {
   if (props.mode !== 'use' || !previewDevice.value) return false
   return !compatOf(p, previewDevice.value).ok
+}
+
+/** Páginas para la barra de navegación (B3): mismas bloqueadas que la tira. */
+const railPages = computed(() =>
+  props.currentPages.map((p) => ({ id: p.id, name: p.name, disabled: pageBlocked(p) })),
+)
+const railProfiles = computed(() => props.profiles ?? [])
+
+/**
+ * Swipe entre páginas (B6): SOLO en uso/kiosco, eje según la nav resuelta,
+ * umbral/dominancia de `pageDeltaForSwipe` (60px, 1.5×). No roba el gesto si
+ * empezó sobre un slider/control, un contenedor con scroll propio o un
+ * `[data-noswipe]` (isSwipeBlockedTarget). El click que cierra el gesto se
+ * suprime en captura para no ejecutar la tecla bajo el dedo.
+ */
+const swipeStart = ref<{ x: number; y: number } | null>(null)
+const swipeSuppressClick = ref(false)
+const swipeEnabled = computed(() => props.mode === 'use' || props.kiosk)
+
+function onSwipeDown(e: PointerEvent) {
+  if (!swipeEnabled.value || e.pointerType === 'mouse' && e.button !== 0) return
+  if (isSwipeBlockedTarget(e.target as Element | null, bdResolvedNav.value.swipe)) return
+  swipeStart.value = { x: e.clientX, y: e.clientY }
+}
+
+function onSwipeUp(e: PointerEvent) {
+  const start = swipeStart.value
+  swipeStart.value = null
+  if (!start || !swipeEnabled.value) return
+  const delta = pageDeltaForSwipe(e.clientX - start.x, e.clientY - start.y, bdResolvedNav.value.swipe)
+  if (!delta) return
+  const idx = props.currentPages.findIndex((p) => p.id === props.currentPage?.id)
+  const next = props.currentPages[idx + delta]
+  if (!next || pageBlocked(next)) return
+  swipeSuppressClick.value = true
+  emit('page-select', next.id)
+}
+
+function onSwipeClickCapture(e: MouseEvent) {
+  if (!swipeSuppressClick.value) return
+  swipeSuppressClick.value = false
+  e.preventDefault()
+  e.stopPropagation()
 }
 const pageTitle = (p: PageData): string | undefined => {
   const parts: string[] = []

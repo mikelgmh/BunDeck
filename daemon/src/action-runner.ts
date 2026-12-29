@@ -65,6 +65,10 @@ import {
   VtuberStudioPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
+  UptimePlugin,
+  RssPlugin,
+  ProxmoxPlugin,
+  BatteryPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -322,6 +326,10 @@ export class ActionRunner {
     const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
+    const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
+    const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
+    const proxmoxPlugin = new ProxmoxPlugin(this.makePluginContext('proxmox'));
+    const batteryPlugin = new BatteryPlugin(this.makePluginContext('battery'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -406,7 +414,11 @@ export class ActionRunner {
       simhubTelemetryPlugin,
       vtuberStudioPlugin,
       vlcProPlugin,
-      telegramBotPlugin
+      telegramBotPlugin,
+      uptimePlugin,
+      rssPlugin,
+      proxmoxPlugin,
+      batteryPlugin
     );
 
     // Register all action handlers from native plugins

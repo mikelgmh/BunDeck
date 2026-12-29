@@ -174,8 +174,8 @@ describe('BunDeckApp: guard de onboarding', () => {
     await flushPromises()
     expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
 
-    // idioma → estilo → apps → packs → pages → settings → connect → finish
-    for (let i = 0; i < 7; i++) {
+    // idioma → estilo → look → apps → packs → pages → settings → connect → finish
+    for (let i = 0; i < 8; i++) {
       await wrapper.find('[data-cy="bd-onboarding-continue"]').trigger('click')
       await flushPromises()
     }
@@ -289,6 +289,7 @@ describe('BunDeckApp: guard de onboarding', () => {
     await flushPromises()
     await flushPromises()
     await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → style
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → look
     await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → apps
     await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → packs
     await flushPromises()

@@ -17,8 +17,15 @@ import {
   type PaletteVariant,
 } from '../utils/appearance'
 import { normalizeColor } from '../utils/contrast'
+import {
+  resolveNav,
+  sanitizeNavPrefs,
+  type NavPrefs,
+  type ResolvedNav,
+} from '../utils/navigation'
 
 export type { BdColorMode, PaletteVariant } from '../utils/appearance'
+export type { NavPrefs, ResolvedNav } from '../utils/navigation'
 export type BdPalette = 'auto' | 'grafito' | 'papel' | 'medianoche' | 'bosque' | 'arena' | 'custom'
 export type BdLabelMode = 'a' | 'h' | 'n'
 
@@ -70,6 +77,43 @@ export const bdLongPressMs = ref<number>(
 // OJO: los paneles son layout local de cada pantalla y NO se sincronizan.
 export const bdShowLeft = ref<boolean>(prefs.showLeft ?? wideEnough)
 export const bdShowRight = ref<boolean>(prefs.showRight ?? true)
+
+/**
+ * Barra de navegación en uso (B2): prefs GLOBALES sincronizadas dentro del
+ * mismo snapshot `ui.appearance` (sin tocar el daemon) + override LOCAL de
+ * esta pantalla, que nunca viaja en el snapshot (como el local de DashHub).
+ * La identidad de pantalla reutilizada es el deviceId estable de sesión
+ * (`getOrCreateDeviceId`, clave `bundeck_device_id` en sessionRouting).
+ */
+export const bdNavPrefs = ref<NavPrefs>(sanitizeNavPrefs(prefs.nav))
+/** Clave local del override por pantalla: separada por identidad de dispositivo. */
+export const NAV_LOCAL_KEY = `bundeck:nav-local:${getOrCreateDeviceId()}`
+
+function loadNavLocal(): NavPrefs {
+  try {
+    const raw = localStorage.getItem(NAV_LOCAL_KEY)
+    return raw ? sanitizeNavPrefs(JSON.parse(raw)) : {}
+  } catch {
+    return {}
+  }
+}
+
+export const bdNavLocal = ref<NavPrefs>(loadNavLocal())
+
+/** Puntero grueso como señal de «pantalla de mano» para el default de la barra. */
+function coarsePointer(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false
+  } catch {
+    return false
+  }
+}
+
+export const bdResolvedNav = computed<ResolvedNav>(() =>
+  resolveNav(bdNavPrefs.value, bdNavLocal.value, { handheld: coarsePointer() }),
+)
 
 const prefersLight =
   typeof window !== 'undefined' && typeof matchMedia !== 'undefined'
@@ -208,6 +252,8 @@ function snapshot(now: number) {
     clickSound: bdClickSound.value,
     haptic: bdHaptic.value,
     longPressMs: bdLongPressMs.value,
+    // Solo el GLOBAL sincroniza; el override local de pantalla jamás viaja aquí.
+    nav: bdNavPrefs.value,
     // El sistema que manda con `auto` es el del HOST. Los remotos nunca
     // pisan este campo con el suyo propio: lo preservan.
     systemLight: isHostClient() ? systemLight.value : hostSystemLight.value,
@@ -314,6 +360,7 @@ function persistLocal() {
         clickSound: bdClickSound.value,
         haptic: bdHaptic.value,
         longPressMs: bdLongPressMs.value,
+        nav: bdNavPrefs.value,
         showLeft: bdShowLeft.value,
         showRight: bdShowRight.value,
         hostSystemLight: hostSystemLight.value,
@@ -369,6 +416,7 @@ export function applyRemoteAppearance(raw: unknown): boolean {
     if (typeof body.haptic === 'boolean') bdHaptic.value = body.haptic
     const lp = +(body.longPressMs as number)
     if (Number.isFinite(lp)) bdLongPressMs.value = Math.min(1200, Math.max(200, Math.round(lp)))
+    if ('nav' in body) bdNavPrefs.value = sanitizeNavPrefs((body as any).nav)
     if (typeof body.systemLight === 'boolean') hostSystemLight.value = body.systemLight
     lastSyncAt = at
     persistLocal()
@@ -535,6 +583,25 @@ export function bdSetLongPressMs(v: number) {
   bdLongPressMs.value = Math.min(1200, Math.max(200, Math.round(+v || 500)))
   persist()
 }
+/** Preferencias GLOBALES de la barra: mismo canal `ui.appearance` que el tema. */
+export function bdSetNavPrefs(patch: Partial<NavPrefs>) {
+  bdNavPrefs.value = sanitizeNavPrefs({ ...bdNavPrefs.value, ...patch })
+  persist()
+}
+
+/** Persiste solo el override local de esta pantalla (nunca sincroniza). */
+function persistNavLocal() {
+  try {
+    localStorage.setItem(NAV_LOCAL_KEY, JSON.stringify(bdNavLocal.value))
+  } catch { /* noop */ }
+}
+
+/** Override LOCAL de la barra para esta pantalla/dispositivo: no viaja al snapshot. */
+export function bdSetNavLocal(patch: Partial<NavPrefs>) {
+  bdNavLocal.value = sanitizeNavPrefs({ ...bdNavLocal.value, ...patch })
+  persistNavLocal()
+}
+
 export function bdSetPanels(l: boolean, r: boolean) {
   bdShowLeft.value = l
   bdShowRight.value = r
