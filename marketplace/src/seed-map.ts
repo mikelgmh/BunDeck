@@ -4,6 +4,7 @@
  */
 import type { SeedExtensionRow } from './repo';
 import { parseRepoUrl } from './repos';
+import { previewFromCatalogEntry } from './preview';
 
 const MAX_TAGS = 20;
 
@@ -33,6 +34,7 @@ export function mapCatalogToSeedRows(payload: any): SeedExtensionRow[] {
       permissions: Array.isArray(p.permissions) ? p.permissions.filter((x: unknown) => typeof x === 'string') : [],
       repoUrl,
       repoHost: parsed?.host ?? null,
+      previewData: previewFromCatalogEntry(p, slug),
     });
   }
   return rows;

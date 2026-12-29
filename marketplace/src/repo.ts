@@ -4,6 +4,10 @@
  * `repo-pg.ts` (Bun.SQL), y los tests usan `repo-fake.ts` en memoria.
  */
 
+import type { PreviewData } from './preview';
+
+export type { PreviewData };
+
 export type ExtensionStatus = 'pending' | 'published' | 'hidden' | 'rejected' | 'blocked';
 export type RepoHost = 'github' | 'gitlab';
 export type ReleaseSourceType = 'git' | 'zip';
@@ -39,6 +43,8 @@ export interface ExtensionRow {
   noticeLevel: string;
   downloads: number;
   likes: number;
+  /** Preview de ficha (T3, aditivo): acción/widget principal o null. */
+  previewData?: PreviewData | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -95,6 +101,8 @@ export interface SeedExtensionRow {
   permissions: string[];
   repoUrl: string;
   repoHost: RepoHost | null;
+  /** Preview derivada de la entrada del catálogo (T3, aditivo). */
+  previewData?: PreviewData | null;
 }
 
 export interface MarketplaceRepo {
@@ -112,6 +120,9 @@ export interface MarketplaceRepo {
   setBlockedReason(extensionId: string, reason: string | null): Promise<void>;
   insertRelease(input: InsertReleaseInput): Promise<'inserted' | 'exists'>;
   deleteReleasesNotIn(extensionId: string, tags: string[]): Promise<number>;
+  setPreviewData(extensionId: string, data: PreviewData | null): Promise<void>;
+  /** Conteos de publicadas por categoría (chips del catálogo web T3). */
+  categoryCounts(): Promise<Map<string, number>>;
   upsertBuiltin(row: SeedExtensionRow): Promise<void>;
   close?(): Promise<void>;
 }

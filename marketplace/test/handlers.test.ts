@@ -112,6 +112,7 @@ describe('GET /api/v1/extensions/:slug (detalle)', () => {
       type: 'git', url: 'https://github.com/alguien/counter', ref: 'v2.0.0', commit: 'b'.repeat(40),
     });
     expect(body.dependencies).toEqual([{ slug: 'obs' }]);
+    expect(body.preview).toBeNull(); // la fixture no trae preview_data (aditivo T3)
   });
 });
 

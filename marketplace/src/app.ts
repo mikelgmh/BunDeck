@@ -191,6 +191,8 @@ export function createApp(opts: AppOpts) {
       images: ext.images ?? [],
       dependencies: (ext.dependencies ?? []).map((d) => ({ slug: d.slug })),
       releases: ext.builtin ? [] : sortReleasesDesc(releases).map((r) => releaseToApi(ext, r, publicBaseUrl)),
+      // T3 (aditivo): preview viva de ficha; null si no hay nada presentable.
+      preview: ext.previewData ?? null,
       blocked: isBlocked(ext) ? { reason: blockedReasonOf(ext) } : null,
       notice: ext.notice ? { level: ext.noticeLevel, text: ext.notice } : null,
     });

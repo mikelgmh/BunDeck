@@ -30,6 +30,14 @@ export function compareSemver(a: string, b: string): number | null {
   return 0;
 }
 
+/** Tamaño explícito válido {w,h} enteros 1-24 (preview), o null. */
+export function explicitCatalogSizeSafe(v: unknown): { w: number; h: number } | null {
+  const s = v as any;
+  if (!s || typeof s !== 'object') return null;
+  const ok = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 24;
+  return ok(s.w) && ok(s.h) ? { w: s.w, h: s.h } : null;
+}
+
 /** Rango inclusivo [from, to] sobre el core semver (los breaks de install-info). */
 export function semverInRange(v: string, from: string, to: string): boolean {
   const lo = compareSemver(v, from);

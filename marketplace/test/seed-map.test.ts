@@ -11,6 +11,7 @@ describe('mapCatalogToSeedRows', () => {
           author: 'BunDeck', category: 'integrations', permissions: ['network'],
           compatibility: { os: ['win32', 'linux'], minVersion: '^1.5.0' },
           keywords: ['obs', 'streaming'], engine: '^1.5.0',
+          actions: [{ id: 'scene', name: 'Escena', surface: 'control', component: 'stream-studio', size: { w: 2, h: 1 } }],
         },
         { name: 'Sin id', description: 'fuera' },
         {
@@ -23,6 +24,9 @@ describe('mapCatalogToSeedRows', () => {
     expect(rows[0]).toMatchObject({
       slug: 'obs', title: 'OBS Studio', summary: 'Escenas', category: 'integrations',
       authorName: 'BunDeck', engine: '^1.5.0', os: ['win32', 'linux'], permissions: ['network'],
+    });
+    expect(rows[0].previewData).toMatchObject({
+      kind: 'control', action: { type: 'obs.scene' }, size: { w: 2, h: 1 },
     });
     expect(rows[1].slug).toBe('com.ejemplo.x');
     expect(rows[1].repoHost).toBe('github');
