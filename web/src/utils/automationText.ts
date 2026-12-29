@@ -106,6 +106,20 @@ export function actionLabelOf(type: string, plugins: any[] | undefined): string 
   return type
 }
 
+export type CreatableKind = 'time' | 'interval' | 'change' | 'when' | 'start' | 'event'
+
+/** Trigger recién elegido desde una tarjeta (valores por defecto de UI). */
+export function freshTrigger(kind: CreatableKind): Record<string, any> {
+  switch (kind) {
+    case 'time': return { kind: 'time', at: '09:00', days: [] }
+    case 'interval': return { kind: 'interval', everyMin: 30 }
+    case 'change': return { kind: 'change', varName: '' }
+    case 'when': return { kind: 'when', cond: '', holdSec: 0 }
+    case 'start': return { kind: 'start' }
+    case 'event': return { kind: 'event', event: '' }
+  }
+}
+
 /** Etiqueta de hace-cuánto para timestamps en ms (o s si < 1000 en el caller). */
 export function agoLabel(tsMs: number, t: TranslateFn, nowMs: number = Date.now()): string {
   const diff = Math.max(0, nowMs - tsMs)

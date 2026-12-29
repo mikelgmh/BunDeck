@@ -198,6 +198,9 @@
       <button class="bd-ibtn" :title="t('bd.secWebhooks')" :aria-label="t('bd.secWebhooks')" @click="settingsDialog?.show('webhooks')" data-cy="bd-open-webhooks">
         <Webhook :size="20" stroke-width="1.75" aria-hidden="true" />
       </button>
+      <button class="bd-ibtn" :title="t('bd.studioTitle')" :aria-label="t('bd.studioTitle')" @click="openStudio()" data-cy="bd-open-studio">
+        <Zap :size="20" stroke-width="1.75" aria-hidden="true" />
+      </button>
       <button
         class="bd-ibtn"
         :title="t('bd.secDevices')"
@@ -622,6 +625,17 @@
 
     <QrDialog ref="qrDialog" @notify="(msg) => bdShowToast(msg)" />
 
+    <AutomationStudio
+      ref="studioDialog"
+      :api-base="API_BASE"
+      :plugins="plugins"
+      :detailed="pluginsDetailed"
+      :available-pages="availablePages"
+      @notify="(msg) => bdShowToast(msg)"
+      @open-button="onStudioOpenButton"
+      @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
+    />
+
     <PressLogsDialog ref="pressLogsDialog" :api-base="API_BASE" />
 
     <ActionCommandPalette
@@ -745,7 +759,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick, defineAsyncComponent } from 'vue'
-import { Plus, Puzzle, Webhook, Maximize2, Minimize2, ChevronLeft, ChevronRight, QrCode, Settings, Monitor, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Ellipsis, FileUp, FileDown, Pencil, Copy, Trash2, Download, Upload, LogOut, LoaderCircle } from 'lucide-vue-next'
+import { Plus, Puzzle, Webhook, Zap, Maximize2, Minimize2, ChevronLeft, ChevronRight, QrCode, Settings, Monitor, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Ellipsis, FileUp, FileDown, Pencil, Copy, Trash2, Download, Upload, LogOut, LoaderCircle } from 'lucide-vue-next'
 import { useStreamDeck, ensureDefaultIcon } from '../../composables/useStreamDeck'
 import { useI18nStore } from '../../composables/useI18n'
 import {
@@ -838,6 +852,7 @@ const SettingsDialog = defineAsyncComponent(() => import('./SettingsDialog.vue')
 const IconPickerDialog = defineAsyncComponent(() => import('./IconPickerDialog.vue'))
 const QrDialog = defineAsyncComponent(() => import('./QrDialog.vue'))
 const PressLogsDialog = defineAsyncComponent(() => import('./PressLogsDialog.vue'))
+const AutomationStudio = defineAsyncComponent(() => import('./AutomationStudio.vue'))
 const BdIdleVeil = defineAsyncComponent(() => import('./BdIdleVeil.vue'))
 const WelcomeDialog = defineAsyncComponent(() => import('./WelcomeDialog.vue'))
 const UpdateModal = defineAsyncComponent(() => import('../UpdateModal.vue'))
@@ -942,6 +957,7 @@ const actionsPanel = ref<InstanceType<typeof ActionsPanel> | null>(null)
 const updateModal = ref<InstanceType<typeof UpdateModal> | null>(null)
 const pluginSettingsDialog = ref<InstanceType<typeof PluginSettingsDialog> | null>(null)
 const welcomeDialog = ref<{ show: (at?: number) => void; shouldAutoShow: () => boolean } | null>(null)
+const studioDialog = ref<{ show: (jump?: any) => void; close: () => void } | null>(null)
 
 const openWelcome = (at = 0) => {
   welcomeDialog.value?.show(at)
@@ -1515,6 +1531,39 @@ const onPalettePick = async (type: string) => {
   } catch (e) {
     bdShowToast(String((e as Error)?.message ?? e))
   }
+}
+
+/**
+ * Studio (Fase B) → "Abrir en el editor" de una fuente API (B7): navega al
+ * perfil/página/tecla dueña y abre su inspector. El Studio ya se cerró al
+ * emitir. Nota: la paleta Ctrl+K es solo de acciones (su motor asume una
+ * tecla destino), así que sin entrada ahí: botón de topbar + hash.
+ */
+const onStudioOpenButton = async (hit: any) => {
+  try {
+    if (mode.value === 'use') setMode('edit')
+    if (hit?.profileId && hit.profileId !== selectedProfile.value) await selectProfile(hit.profileId)
+    if (hit?.pageId && hit.pageId !== currentPage.value?.id) await selectPage(hit.pageId)
+    if (!bdShowRight.value) bdSetPanels(bdShowLeft.value, true)
+    if (typeof hit?.position === 'number') selectButton(hit.position)
+  } catch (e) {
+    bdShowToast(String((e as Error)?.message ?? e))
+  }
+}
+
+// Apertura del Studio (botón o deep link #automations): si el chunk async
+// aún no montó, queda pendiente y el watch lo abre al cargar. El propio
+// Studio limpia el hash al cerrar.
+const studioShowPending = ref((() => { try { return location.hash === '#automations' } catch { return false } })())
+watch(studioDialog, (comp) => {
+  if (comp && studioShowPending.value) {
+    studioShowPending.value = false
+    comp.show()
+  }
+})
+const openStudio = () => {
+  if (studioDialog.value) studioDialog.value.show()
+  else studioShowPending.value = true
 }
 
 const openIconPicker = () => {
