@@ -2,8 +2,24 @@ import { ref, computed } from 'vue'
 import { getTunnelToken, tunnelApiBase } from './useTunnel'
 import { getStoredLanSession } from '../utils/lanInvite'
 import { getOrCreateDeviceId } from '../utils/sessionRouting'
+import {
+  BUILTIN_PALETTES,
+  correctCustomPalette,
+  customPaletteToTokens,
+  deriveVariantTokens,
+  isValidTimeHHMM,
+  nativeVariantOfPalette,
+  resolveColorVariant,
+  tokensToCssVars,
+  type BdColorMode,
+  type CustomPalette,
+  type CustomPaletteDraft,
+  type PaletteVariant,
+} from '../utils/appearance'
+import { normalizeColor } from '../utils/contrast'
 
-export type BdPalette = 'auto' | 'grafito' | 'papel' | 'medianoche' | 'bosque' | 'arena'
+export type { BdColorMode, PaletteVariant } from '../utils/appearance'
+export type BdPalette = 'auto' | 'grafito' | 'papel' | 'medianoche' | 'bosque' | 'arena' | 'custom'
 export type BdLabelMode = 'a' | 'h' | 'n'
 
 interface BdToast {
@@ -30,6 +46,13 @@ const wideEnough = typeof window !== 'undefined' && typeof window.innerWidth ===
   ? window.innerWidth >= 1360
   : true
 export const bdPalette = ref<BdPalette>(prefs.palette ?? 'auto')
+/** Modo claro/oscuro ortogonal a la paleta (3.1). Default auto = comportamiento histórico exacto. */
+export const bdColorMode = ref<BdColorMode>(
+  ['auto', 'dark', 'light', 'hours', 'system'].includes(prefs.colorMode) ? prefs.colorMode : 'auto',
+)
+export const bdColorFrom = ref<string>(isValidTimeHHMM(prefs.colorFrom) ? prefs.colorFrom : '08:00')
+export const bdColorTo = ref<string>(isValidTimeHHMM(prefs.colorTo) ? prefs.colorTo : '20:00')
+export const bdCustomPalette = ref<CustomPalette | null>(sanitizeCustomPalette(prefs.customPalette))
 export const bdLabelMode = ref<BdLabelMode>(prefs.labelMode ?? 'a')
 export const bdKeySize = ref<number>(prefs.keySize ?? 76)
 export const bdRadius = ref<number>(prefs.radius ?? 16)
@@ -98,29 +121,74 @@ export const bdResolvedPalette = computed(() => {
   return light ? 'papel' : 'grafito'
 })
 
-function persist() {
-  try {
-    localStorage.setItem(
-      LS_KEY,
-      JSON.stringify({
-        palette: bdPalette.value,
-        labelMode: bdLabelMode.value,
-        keySize: bdKeySize.value,
-        radius: bdRadius.value,
-        brightness: bdBrightness.value,
-        animations: bdAnimations.value,
-        clickSound: bdClickSound.value,
-        haptic: bdHaptic.value,
-        longPressMs: bdLongPressMs.value,
-        showLeft: bdShowLeft.value,
-        showRight: bdShowRight.value,
-        hostSystemLight: hostSystemLight.value,
-        updatedAt: lastSyncAt
-      })
-    )
-  } catch {
-    /* noop */
+function sanitizeCustomPalette(raw: any): CustomPalette | null {
+  if (!raw || typeof raw !== 'object') return null
+  const accent = normalizeColor(raw.accent)
+  const bg = normalizeColor(raw.bg)
+  const tile = normalizeColor(raw.tile)
+  const text = normalizeColor(raw.text)
+  if (!accent || !bg || !tile || !text) return null
+  const radius = Number(raw.radius)
+  return {
+    accent,
+    bg,
+    tile,
+    text,
+    radius: Number.isFinite(radius) ? Math.min(32, Math.max(8, Math.round(radius))) : 16,
+    variant: raw.variant === 'light' ? 'light' : 'dark',
   }
+}
+
+/** Reloj para el modo por horas: tick cada 30s (la resolución es pura). */
+const nowTick = ref(Date.now())
+if (typeof window !== 'undefined') {
+  setInterval(() => {
+    nowTick.value = Date.now()
+  }, 30000)
+}
+
+/**
+ * Variante clara/oscura vigente (3.1). Con mode=auto es la nativa de la
+ * paleta resuelta (comportamiento histórico exacto); system usa el SO
+ * LOCAL de cada cliente; hours usa el reloj local.
+ */
+export const bdResolvedVariant = computed<PaletteVariant>(() =>
+  resolveColorVariant({
+    mode: bdColorMode.value,
+    from: bdColorFrom.value,
+    to: bdColorTo.value,
+    now: new Date(nowTick.value),
+    systemLight: systemLight.value,
+    nativeVariant: nativeVariantOfPalette(bdResolvedPalette.value, bdCustomPalette.value?.variant),
+  }),
+)
+
+/**
+ * Tokens inline para la variante NO nativa (o la paleta custom): {} cuando
+ * la variante resuelta es la nativa de una built-in, porque entonces el
+ * bloque CSS [data-bd-pal] ya pinta exactamente como hoy (cero cambios por
+ * defecto). Se fusionan en el :style de la raíz .bundeck.
+ */
+export const bdVariantTokenStyle = computed<Record<string, string>>(() => {
+  const resolved = bdResolvedPalette.value
+  const variant = bdResolvedVariant.value
+  if (resolved === 'custom') {
+    const custom = bdCustomPalette.value
+    if (!custom) return {}
+    const native = customPaletteToTokens(custom)
+    const tokens = variant === custom.variant
+      ? native
+      : deriveVariantTokens(native, custom.variant, variant)
+    return tokensToCssVars(tokens, variant)
+  }
+  const builtin = BUILTIN_PALETTES[resolved as keyof typeof BUILTIN_PALETTES]
+  if (!builtin || variant === builtin.variant) return {}
+  const derived = deriveVariantTokens(builtin.tokens, builtin.variant, variant)
+  return tokensToCssVars(derived, variant)
+})
+
+function persist() {
+  persistLocal()
   schedulePush()
 }
 
@@ -128,6 +196,10 @@ function persist() {
 function snapshot(now: number) {
   return {
     palette: bdPalette.value,
+    colorMode: bdColorMode.value,
+    colorFrom: bdColorFrom.value,
+    colorTo: bdColorTo.value,
+    customPalette: bdCustomPalette.value,
     labelMode: bdLabelMode.value,
     keySize: bdKeySize.value,
     radius: bdRadius.value,
@@ -230,6 +302,10 @@ function persistLocal() {
       LS_KEY,
       JSON.stringify({
         palette: bdPalette.value,
+        colorMode: bdColorMode.value,
+        colorFrom: bdColorFrom.value,
+        colorTo: bdColorTo.value,
+        customPalette: bdCustomPalette.value,
         labelMode: bdLabelMode.value,
         keySize: bdKeySize.value,
         radius: bdRadius.value,
@@ -259,7 +335,8 @@ function parseAppearance(raw: unknown): SharedAppearance | null {
   }
 }
 
-const VALID_PALETTES: BdPalette[] = ['auto', 'grafito', 'papel', 'medianoche', 'bosque', 'arena']
+const VALID_PALETTES: BdPalette[] = ['auto', 'grafito', 'papel', 'medianoche', 'bosque', 'arena', 'custom']
+const VALID_COLOR_MODES: BdColorMode[] = ['auto', 'dark', 'light', 'hours', 'system']
 const VALID_LABELS: BdLabelMode[] = ['a', 'h', 'n']
 const num = (v: unknown, min: number, max: number, fb: number): number => {
   const n = + (v as number)
@@ -278,6 +355,11 @@ export function applyRemoteAppearance(raw: unknown): boolean {
   applyingRemote = true
   try {
     if (VALID_PALETTES.includes(body.palette as BdPalette)) bdPalette.value = body.palette as BdPalette
+    if (VALID_COLOR_MODES.includes((body as any).colorMode)) bdColorMode.value = (body as any).colorMode
+    if (isValidTimeHHMM((body as any).colorFrom)) bdColorFrom.value = (body as any).colorFrom
+    if (isValidTimeHHMM((body as any).colorTo)) bdColorTo.value = (body as any).colorTo
+    const remoteCustom = sanitizeCustomPalette((body as any).customPalette)
+    if (remoteCustom) bdCustomPalette.value = remoteCustom
     if (VALID_LABELS.includes(body.labelMode as BdLabelMode)) bdLabelMode.value = body.labelMode as BdLabelMode
     bdKeySize.value = num(body.keySize, 56, 128, bdKeySize.value)
     bdRadius.value = num(body.radius, 8, 32, bdRadius.value)
@@ -397,6 +479,28 @@ export async function refreshAppearanceFromServer(): Promise<void> {
 
 export function bdSetPalette(p: BdPalette) {
   bdPalette.value = p
+  persist()
+}
+export function bdSetColorMode(m: BdColorMode) {
+  bdColorMode.value = m
+  persist()
+}
+export function bdSetColorHours(from: string, to: string) {
+  if (isValidTimeHHMM(from)) bdColorFrom.value = from
+  if (isValidTimeHHMM(to)) bdColorTo.value = to
+  persist()
+}
+/**
+ * Guarda la paleta custom única ya CORREGIDA (contraste 3.5), con la
+ * variante vigente en el momento de guardar como su lado natal, y la deja
+ * seleccionada (radio incluido). Cambiar a una built-in no borra la custom.
+ */
+export function bdSetCustomPalette(draft: CustomPaletteDraft) {
+  const radius = Math.min(32, Math.max(8, Math.round(Number(draft.radius) || bdRadius.value)))
+  const corrected = correctCustomPalette({ ...draft, radius })
+  bdCustomPalette.value = { ...corrected, variant: bdResolvedVariant.value }
+  bdRadius.value = radius
+  bdPalette.value = 'custom'
   persist()
 }
 export function bdSetLabelMode(m: BdLabelMode) {

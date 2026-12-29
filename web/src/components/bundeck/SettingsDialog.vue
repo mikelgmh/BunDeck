@@ -427,6 +427,29 @@
             </button>
           </div>
         </div>
+        <div class="bd-srow" data-setting="colormode">
+          <div><b>{{ t('bd.colorMode') }}</b><p>{{ t('bd.colorModeHint') }}</p></div>
+          <div class="bd-ctl">
+            <select class="bd-inp" :aria-label="t('bd.colorMode')" :value="bdColorMode" data-cy="bd-color-mode" @change="bdSetColorMode(($event.target as HTMLSelectElement).value as any)">
+              <option value="auto">{{ t('bd.colorModeAuto') }}</option>
+              <option value="dark">{{ t('bd.colorModeDark') }}</option>
+              <option value="light">{{ t('bd.colorModeLight') }}</option>
+              <option value="hours">{{ t('bd.colorModeHours') }}</option>
+              <option value="system">{{ t('bd.colorModeSystem') }}</option>
+            </select>
+          </div>
+        </div>
+        <div v-if="bdColorMode === 'hours'" class="bd-srow" data-setting="colorhours">
+          <div><b>{{ t('bd.colorHours') }}</b><p>{{ t('bd.colorHoursHint') }}</p></div>
+          <div class="bd-ctl">
+            <label class="bd-obsettings-time">{{ t('bd.colorFrom') }}
+              <input type="time" class="bd-inp" :value="bdColorFrom" data-cy="bd-color-from" @change="bdSetColorHours(($event.target as HTMLInputElement).value, bdColorTo)" />
+            </label>
+            <label class="bd-obsettings-time">{{ t('bd.colorTo') }}
+              <input type="time" class="bd-inp" :value="bdColorTo" data-cy="bd-color-to" @change="bdSetColorHours(bdColorFrom, ($event.target as HTMLInputElement).value)" />
+            </label>
+          </div>
+        </div>
         <div class="bd-srow" data-setting="uibrightness">
           <div><b>{{ t('bd.uiBrightness') }}</b><p>{{ t('bd.uiBrightnessHint') }}</p></div>
           <div class="bd-ctl">
@@ -1010,8 +1033,8 @@ const SystemUpdateDialog = defineAsyncComponent(() => import('./SystemUpdateDial
 const KeypadsPane = defineAsyncComponent(() => import('./KeypadsPane.vue'))
 import { useI18nStore } from '../../composables/useI18n'
 import {
-  bdPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
-  bdSetPalette, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
+  bdPalette, bdColorMode, bdColorFrom, bdColorTo, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations,
+  bdSetPalette, bdSetColorMode, bdSetColorHours, bdSetLabelMode, bdSetKeySize, bdSetRadius, bdSetBrightness, bdSetAnimations,
   bdShowLeft, bdShowRight, bdSetPanels
 } from '../../composables/useBunDeckUi'
 import { useAutoProfile } from '../../composables/useAutoProfile'
@@ -1181,6 +1204,7 @@ const searchIndex = computed<SearchEntry[]>(() => {
     // Apariencia (incluye el idioma movido desde General)
     L('appearance', 'language', t('bd.language'), t('bd.interfaceLang')),
     L('appearance', 'palette', t('bd.palette'), t('bd.paletteHint')),
+    L('appearance', 'colormode', t('bd.colorMode'), t('bd.colorModeHint')),
     L('appearance', 'uibrightness', t('bd.uiBrightness'), t('bd.uiBrightnessHint')),
     L('appearance', 'keysize', t('bd.keySize'), t('bd.keySizeHint')),
     L('appearance', 'rounding', t('bd.rounding'), t('bd.roundingHint')),
@@ -1847,3 +1871,12 @@ const close = () => dialog.value?.close()
 
 defineExpose({ show, close, openSystemUpdate })
 </script>
+
+<style scoped>
+.bd-obsettings-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+</style>

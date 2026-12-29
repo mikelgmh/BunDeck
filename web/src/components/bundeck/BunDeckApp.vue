@@ -2,6 +2,7 @@
   <div
     class="bundeck"
     :data-bd-pal="bdResolvedPalette"
+    :data-bd-variant="bdResolvedVariant"
     :data-anim="bdAnimations ? 1 : 0"
     :class="{ 'bd-dragging': false, 'bd-kiosk': kiosk }"
     :style="{
@@ -9,7 +10,8 @@
       '--bd-rk': bdRadius + 'px',
       '--bd-br': (0.5 + 0.5 * bdBrightness / 100).toFixed(2),
       '--bd-lw': bdShowLeft ? '320px' : '52px',
-      '--bd-rw': bdShowRight ? '400px' : '52px'
+      '--bd-rw': bdShowRight ? '400px' : '52px',
+      ...bdVariantTokenStyle,
     }"
   >
     <!-- Sin permiso (LAN directa sin invitación): tapa la app para no
@@ -701,7 +703,7 @@ import { Plus, Puzzle, Webhook, Maximize2, Minimize2, ChevronLeft, ChevronRight,
 import { useStreamDeck, ensureDefaultIcon } from '../../composables/useStreamDeck'
 import { useI18nStore } from '../../composables/useI18n'
 import {
-  bdResolvedPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations, bdLongPressMs,
+  bdResolvedPalette, bdResolvedVariant, bdVariantTokenStyle, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations, bdLongPressMs,
   bdShowLeft, bdShowRight, bdSetPanels, bdToast, bdShowToast, bdHideToast, initAppearanceSync,
   refreshAppearanceFromServer, isHostClient
 } from '../../composables/useBunDeckUi'

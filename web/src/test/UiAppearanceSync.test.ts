@@ -147,3 +147,65 @@ describe('re-sync de apariencia tras desconexión (sin recarga)', () => {
     expect(ui.bdPalette.value).toBe('medianoche')
   })
 })
+
+describe('color mode + custom palette sync (3.1/3.2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('por defecto: modo auto y variante nativa (sin tokens inline, como hasta hoy)', async () => {
+    const ui = await loadUi('/', false)
+    expect(ui.bdColorMode.value).toBe('auto')
+    expect(ui.bdResolvedVariant.value).toBe('dark')
+    expect(ui.bdVariantTokenStyle.value).toEqual({})
+  })
+
+  it('modo oscuro/claro explícito cambia la variante y deriva tokens', async () => {
+    const ui = await loadUi('/', true) // sistema claro ⇒ auto resolvería papel
+    expect(ui.bdResolvedPalette.value).toBe('papel')
+    ui.bdSetColorMode('dark')
+    expect(ui.bdResolvedVariant.value).toBe('dark')
+    // papel es claro nativo: la variante oscura viene derivada por tokens inline.
+    expect(ui.bdVariantTokenStyle.value['--bd-bg']).toBeTruthy()
+    expect(ui.bdVariantTokenStyle.value.colorScheme).toBe('dark')
+    ui.bdSetColorMode('auto')
+    expect(ui.bdResolvedVariant.value).toBe('light')
+    expect(ui.bdVariantTokenStyle.value).toEqual({})
+  })
+
+  it('horas y custom llegan por el snapshot remoto y persisten en localStorage', async () => {
+    const ui = await loadUi('/', false)
+    const custom = { accent: '#3366ff', bg: '#101014', tile: '#1c1c22', text: '#eeeeee', radius: 12, variant: 'dark' }
+    const ok = ui.applyRemoteAppearance({
+      palette: 'custom',
+      colorMode: 'hours',
+      colorFrom: '20:00',
+      colorTo: '08:00',
+      customPalette: custom,
+      updatedAt: 9000,
+    })
+    expect(ok).toBe(true)
+    expect(ui.bdColorMode.value).toBe('hours')
+    expect(ui.bdColorFrom.value).toBe('20:00')
+    expect(ui.bdColorTo.value).toBe('08:00')
+    expect(ui.bdCustomPalette.value).toEqual(custom)
+    expect(ui.bdPalette.value).toBe('custom')
+    const stored = JSON.parse(localStorage.getItem('bundeck:ui') ?? '{}')
+    expect(stored.colorMode).toBe('hours')
+    expect(stored.customPalette).toEqual(custom)
+  })
+
+  it('bdSetCustomPalette guarda corregida, selecciona custom y persiste', async () => {
+    const ui = await loadUi('/', false)
+    ui.bdSetCustomPalette({ accent: '#777777', bg: '#101014', tile: '#1c1c22', text: '#555555', radius: 20 })
+    expect(ui.bdPalette.value).toBe('custom')
+    expect(ui.bdCustomPalette.value?.variant).toBe('dark')
+    expect(ui.bdCustomPalette.value?.radius).toBe(20)
+    // Texto ilegible de entrada quedó corregido a ≥7 contra fondo.
+    const stored = JSON.parse(localStorage.getItem('bundeck:ui') ?? '{}')
+    expect(stored.palette).toBe('custom')
+    expect(stored.customPalette.text).not.toBe('#555555')
+  })
+})
