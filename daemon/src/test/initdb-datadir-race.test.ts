@@ -22,7 +22,7 @@ describe('initDatabase fija el data-dir en la llamada', () => {
     // todo el proceso): si este fichero se importa después, initDatabase es el
     // mock y no hay nada que verificar aquí (el mock también resetea).
     // El mock envuelve la factory en una función anónima (name === '') mientras
-    // que la real se llama 'initDatabase': detector fiable probado en 1.4.5.
+    // que la real se llama 'initDatabase': detector fiable probado en 1.5.0.
     const realDb = (initDatabase as any)?.name === 'initDatabase';
     test.if(realDb)('aunque BUNDECK_DATA_DIR cambie antes del primer await interno, usa el dir de la llamada', async () => {
         // Ventana de carrera determinista SIN yields propios: entre fijar env y
