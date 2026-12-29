@@ -85,6 +85,35 @@ export interface LanInviteInfo {
   expiresAt: number
 }
 
+/** Ms sin confirmar conexión antes de mostrar NetHelp en el paso connect (4.4). */
+export const CONNECT_HELP_MS = 20000
+
+export interface LanInviteMetaInfo {
+  present: boolean
+  expiresAt: number | null
+  redeemed: boolean
+}
+
+/**
+ * Metadatos de la invitación vigente SIN el código (GET /remote/lan-invite):
+ * el paso connect lo sondea para saber si el móvil ya canjeó (la invitación
+ * desaparece al canjearse/revocarse/caducar) y cancelar la ayuda a tiempo.
+ */
+export async function fetchLanInviteMeta(apiBase: string): Promise<LanInviteMetaInfo> {
+  const res = await fetch(`${apiBase}/remote/lan-invite`)
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`) as Error & { status?: number }
+    err.status = res.status
+    throw err
+  }
+  const data = await res.json().catch(() => ({}))
+  return {
+    present: data?.present === true,
+    expiresAt: typeof data?.expiresAt === 'number' ? data.expiresAt : null,
+    redeemed: data?.redeemed === true,
+  }
+}
+
 /**
  * Pide una invitación LAN al daemon (mismo endpoint que QrDialog) y construye
  * su URL con buildLanInviteUrl sobre la base compartida: misma URL exacta.

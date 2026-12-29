@@ -119,11 +119,12 @@ describe('OnboardingConnectStep (1.4): misma URL que la barra superior', () => {
     })
     await flushPromises()
     await flushPromises()
-    expect(w.find('[data-cy="bd-onboarding-connect-error"]').exists()).toBe(true)
-    expect(w.find('[role="alert"]').exists()).toBe(true)
+    // Desde 4.4 el error de carga lo explica el panel NetHelp (status, no alert).
+    expect(w.find('[data-cy="bd-onboarding-connect-nethelp"]').exists()).toBe(true)
+    expect(w.find('[data-cy="bd-onboarding-connect-error"]').exists()).toBe(false)
 
     inviteImpl = async () => ({ code: 'OLD', expiresAt: Date.now() - 1000 })
-    await w.find('[data-cy="bd-onboarding-connect-retry"]').trigger('click')
+    await w.find('[data-cy="bd-onboarding-connect-nethelp-retry"]').trigger('click')
     await flushPromises()
     await flushPromises()
     expect(w.find('[data-cy="bd-onboarding-connect-expired"]').exists()).toBe(true)

@@ -33,12 +33,31 @@
       </p>
     </template>
 
-    <div v-else-if="status === 'error'" class="bd-obw-connect-status" data-cy="bd-onboarding-connect-error">
+    <div v-else-if="status === 'error' && !showNetHelp" class="bd-obw-connect-status" data-cy="bd-onboarding-connect-error">
       <p class="bd-obw-connect-error" role="alert">{{ t('bd.onboardingConnectError') }}</p>
       <button type="button" class="bd-btn" data-cy="bd-onboarding-connect-retry" @click="load">
         {{ t('bd.catalogRetry') }}
       </button>
     </div>
+
+    <section
+      v-if="showNetHelp"
+      class="bd-obw-nethelp"
+      role="status"
+      aria-live="polite"
+      data-cy="bd-onboarding-connect-nethelp"
+    >
+      <h3 class="bd-obw-nethelp-title">{{ t(netHelpTitleKey) }}</h3>
+      <ul v-if="netHelpCause === 'pending'" class="bd-obw-nethelp-list">
+        <li>{{ t('bd.netHelpPendingNetwork') }}</li>
+        <li>{{ t('bd.netHelpPendingLan') }}</li>
+        <li>{{ t('bd.netHelpPendingFirewall') }}</li>
+      </ul>
+      <p v-else class="bd-obw-nethelp-body">{{ t(netHelpBodyKey) }}</p>
+      <button type="button" class="bd-btn" data-cy="bd-onboarding-connect-nethelp-retry" @click="load">
+        {{ t('bd.catalogRetry') }}
+      </button>
+    </section>
   </div>
 </template>
 
@@ -46,7 +65,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
-import { fetchLanInvite, resolveLanNetworkUrl } from '../../utils/lanBaseUrl'
+import {
+  CONNECT_HELP_MS,
+  fetchLanInvite,
+  fetchLanInviteMeta,
+  resolveLanNetworkUrl,
+} from '../../utils/lanBaseUrl'
 
 /**
  * Paso connect (Fase 1, 1.4): el MISMO QR/enlace de invitación LAN que la
@@ -74,9 +98,88 @@ let tick: number | null = null
 
 const expired = computed(() => expiresAt.value > 0 && now.value >= expiresAt.value)
 
+// NetHelp (4.4): causas reales del flujo LAN/invite + pendiente sin confirmar.
+type NetHelpCause = 'pending' | 'hostOnly' | 'legacyDaemon' | 'rateLimited' | 'unreachable'
+const netHelpCause = ref<NetHelpCause | null>(null)
+const confirmed = ref(false)
+const sawPresent = ref(false)
+let helpTimer: ReturnType<typeof setTimeout> | null = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+const showNetHelp = computed(() => netHelpCause.value !== null)
+const netHelpTitleKey = computed(() => {
+  switch (netHelpCause.value) {
+    case 'hostOnly': return 'bd.netHelpHostOnlyTitle'
+    case 'legacyDaemon': return 'bd.netHelpLegacyTitle'
+    case 'rateLimited': return 'bd.netHelpRateLimitedTitle'
+    case 'unreachable': return 'bd.netHelpUnreachableTitle'
+    default: return 'bd.netHelpPendingTitle'
+  }
+})
+const netHelpBodyKey = computed(() => {
+  switch (netHelpCause.value) {
+    case 'hostOnly': return 'bd.netHelpHostOnlyBody'
+    case 'legacyDaemon': return 'bd.netHelpLegacyBody'
+    case 'rateLimited': return 'bd.netHelpRateLimitedBody'
+    default: return 'bd.netHelpUnreachableBody'
+  }
+})
+
+function stopHelpTimers() {
+  if (helpTimer) clearTimeout(helpTimer)
+  if (pollTimer) clearInterval(pollTimer)
+  helpTimer = null
+  pollTimer = null
+}
+
+function mapLoadError(e: unknown): NetHelpCause {
+  const status = (e as any)?.status
+  const msg = String((e as Error)?.message ?? e ?? '')
+  if (status === 403 || msg.includes('LAN_HOST_ONLY')) return 'hostOnly'
+  if (status === 404) return 'legacyDaemon'
+  if (status === 429) return 'rateLimited'
+  return 'unreachable'
+}
+
+async function pollConfirmation() {
+  if (!props.active || status.value !== 'ready' || confirmed.value || expired.value) return
+  try {
+    const meta = await fetchLanInviteMeta(props.apiBase)
+    if (meta.present) {
+      sawPresent.value = true
+      return
+    }
+    if (sawPresent.value && !expired.value) {
+      // La invitación desapareció antes de caducar: el móvil la canjeó
+      // (o el anfitrión la revocó); en ambos casos la ayuda ya no aplica.
+      confirmed.value = true
+      netHelpCause.value = null
+      stopHelpTimers()
+    }
+  } catch { /* sondeo best-effort: el timeout de ayuda cubre el resto */ }
+}
+
+function startHelpTimers() {
+  stopHelpTimers()
+  if (!props.active || status.value !== 'ready' || confirmed.value || expired.value) return
+  helpTimer = setTimeout(() => {
+    if (props.active && status.value === 'ready' && !confirmed.value && !expired.value) {
+      netHelpCause.value = 'pending'
+    }
+  }, CONNECT_HELP_MS)
+  pollTimer = setInterval(() => {
+    void pollConfirmation()
+  }, 4000)
+}
+
 async function load() {
+  stopHelpTimers()
+  netHelpCause.value = null
+  confirmed.value = false
+  sawPresent.value = false
   if (!props.apiBase) {
     status.value = 'error'
+    netHelpCause.value = 'unreachable'
     return
   }
   status.value = 'loading'
@@ -87,8 +190,15 @@ async function load() {
     url.value = invite.url
     expiresAt.value = invite.expiresAt
     status.value = invite.url ? 'ready' : 'error'
-  } catch {
+    if (!invite.url) {
+      netHelpCause.value = 'unreachable'
+      return
+    }
+    sawPresent.value = true
+    startHelpTimers()
+  } catch (e) {
     status.value = 'error'
+    netHelpCause.value = mapLoadError(e)
   }
 }
 
@@ -102,11 +212,21 @@ const copyUrl = async () => {
 watch(
   () => props.active,
   (active) => {
-    if (!active) return
+    if (!active) {
+      stopHelpTimers()
+      return
+    }
     if (status.value === 'idle' || expired.value) void load()
+    else if (status.value === 'ready') startHelpTimers()
   },
   { immediate: true },
 )
+
+watch(expired, (isExpired) => {
+  if (!isExpired) return
+  stopHelpTimers()
+  if (netHelpCause.value === 'pending') netHelpCause.value = null
+})
 
 watch(
   () => props.apiBase,
@@ -123,6 +243,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (tick !== null) window.clearInterval(tick)
+  stopHelpTimers()
 })
 </script>
 
@@ -163,6 +284,32 @@ onUnmounted(() => {
   color: var(--bd-dng, #ec8e7e);
   line-height: 1.5;
   margin: 12px 0 0;
+}
+.bd-obw-nethelp {
+  margin-top: 16px;
+  border: 1px solid var(--bd-ln, #2f333a);
+  border-radius: 14px;
+  background: var(--bd-sf, #202226);
+  padding: 14px 16px;
+  max-width: 480px;
+}
+.bd-obw-nethelp-title {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.bd-obw-nethelp-list,
+.bd-obw-nethelp-body {
+  color: var(--bd-mu, #9aa0a8);
+  line-height: 1.5;
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.bd-obw-nethelp-body {
+  padding-left: 0;
+}
+.bd-obw-nethelp .bd-btn:focus-visible {
+  outline: 2px solid var(--bd-ac, #e0a84a);
+  outline-offset: 2px;
 }
 .bd-obw-connect-row .bd-btn:focus-visible,
 .bd-obw-connect-error .bd-btn:focus-visible {
