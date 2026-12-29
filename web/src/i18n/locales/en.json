@@ -1532,7 +1532,7 @@
         "tpl_day-end": "End of day",
         "tpl_day-endDesc": "At 18:00 on weekdays, an end-of-day heads-up. Nothing else to set up.",
         "tpl_webhook-build": "Webhook build notice",
-        "tpl_webhook-buildDesc": "Webhook notice pattern: webhook actions receive {{webhook.body.*}} when fired (e.g. {{webhook.body.sub}}). Create a webhook and use a notice like this there.",
+        "tpl_webhook-buildDesc": "Webhook notice pattern: webhook actions receive webhook.body.* when fired (e.g. webhook.body.sub). Create a webhook and use a notice like this there.",
         "tpl_site-health": "Site health (Uptime)",
         "tpl_site-healthDesc": "If an Uptime monitor stays down over a minute, it notifies you (at most every 10 min). Replace «ejemplo» with your monitor slug in the condition.",
         "tpl_presentation": "Presentation",

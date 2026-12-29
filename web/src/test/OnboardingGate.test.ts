@@ -27,7 +27,7 @@ function stubElementRects() {
     toJSON: () => ({}),
   }) as DOMRect)
 }
-let postedApplies: Array<{ packIds: string[]; pageSpecIds: string[] }> = []
+let postedApplies: Array<{ packIds: string[]; pageSpecIds: string[]; autosEnabled?: boolean; packAutomations?: unknown[] }> = []
 
 const GATE_PACKS = {
   packs: [{
@@ -300,7 +300,7 @@ describe('BunDeckApp: guard de onboarding', () => {
     await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
     await flushPromises()
     await flushPromises()
-    expect(postedApplies).toEqual([{ packIds: ['streaming'], pageSpecIds: [] }])
+    expect(postedApplies).toEqual([{ packIds: ['streaming'], pageSpecIds: [], autosEnabled: true, packAutomations: [] }])
     first.unmount()
 
     // Segunda sesión (recarga): el estado de sesión quedó limpio tras el
@@ -322,8 +322,8 @@ describe('BunDeckApp: guard de onboarding', () => {
     await flushPromises()
     await flushPromises()
     expect(postedApplies).toEqual([
-      { packIds: ['streaming'], pageSpecIds: [] },
-      { packIds: ['streaming'], pageSpecIds: [] },
+      { packIds: ['streaming'], pageSpecIds: [], autosEnabled: true, packAutomations: [] },
+      { packIds: ['streaming'], pageSpecIds: [], autosEnabled: true, packAutomations: [] },
     ])
     second.unmount()
   })

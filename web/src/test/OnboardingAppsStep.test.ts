@@ -154,7 +154,7 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
     expect(w.emitted('complete')![0]).toEqual([
-      { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [] },
+      { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [], autosEnabled: true, packAutomations: [] },
     ])
     w.unmount()
     sessionStorage.clear()
@@ -177,6 +177,8 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
         pluginToggles: [{ id: 'spotify', enabled: false }],
         packIds: [],
         pageSpecIds: [],
+        autosEnabled: true,
+        packAutomations: [],
       },
     ])
     w2.unmount()

@@ -1532,7 +1532,7 @@
         "tpl_day-end": "Fin del día",
         "tpl_day-endDesc": "A las 18:00 entre semana, un aviso de cierre de jornada. Sin configurar nada más.",
         "tpl_webhook-build": "Aviso de build por webhook",
-        "tpl_webhook-buildDesc": "Patrón de aviso para un webhook: sus acciones reciben {{webhook.body.*}} al disparar (p. ej. {{webhook.body.sub}}). Crea un webhook y usa ahí un aviso así.",
+        "tpl_webhook-buildDesc": "Patrón de aviso para un webhook: sus acciones reciben webhook.body.* al disparar (p. ej. webhook.body.sub). Crea un webhook y usa ahí un aviso así.",
         "tpl_site-health": "Salud de sitios (Uptime)",
         "tpl_site-healthDesc": "Si un monitor de Uptime cae más de un minuto, avisa (como máximo cada 10 min). Cambia «ejemplo» por el slug de tu monitor en la condición.",
         "tpl_presentation": "Presentación",
