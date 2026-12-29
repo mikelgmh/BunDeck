@@ -130,11 +130,11 @@ describe('wled: registration', () => {
     it('exposes handlers for every action', () => {
         const plugin = new WledPlugin(memContext());
         const handlers = plugin.getActionHandlers();
-        for (const a of ['power', 'brightness', 'color', 'preset', 'effect', 'segment', 'status']) {
+        for (const a of ['power', 'brightness', 'color', 'preset', 'effect', 'segment', 'palette', 'white', 'nightlight', 'sync', 'status']) {
             expect(handlers.has(a)).toBe(true);
         }
         expect(plugin.getManifest().actions.map((a: any) => a.id).sort()).toEqual(
-            ['brightness', 'color', 'effect', 'power', 'preset', 'segment', 'status'],
+            ['brightness', 'color', 'effect', 'nightlight', 'palette', 'power', 'preset', 'segment', 'status', 'sync', 'white'],
         );
         expect(() => plugin.dispose()).not.toThrow();
     });

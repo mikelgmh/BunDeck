@@ -33,6 +33,35 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs: 
     }
 }
 
+/** Normaliza el listado de dispositivos de la API v1. Pure (null-safe). */
+export function parseGoveeDevices(json: any): Array<{ device: string; model: string; name: string | null; powered: boolean | null }> {
+    const data = json?.data ?? json?.devices ?? json
+    const list = Array.isArray(data) ? data : []
+    return list
+        .map((d: any) => {
+            const device = String(d?.device ?? '').trim()
+            if (!device) return null
+            const props = d?.properties ?? {}
+            const poweredRaw = props.powered ?? props.onOff ?? d?.powered
+            return {
+                device,
+                model: String(d?.model ?? '').trim(),
+                name: typeof d?.deviceName === 'string' && d.deviceName.trim() ? d.deviceName.trim() : null,
+                powered: typeof poweredRaw === 'boolean' ? poweredRaw : typeof poweredRaw === 'string' ? /^(on|true|1)$/i.test(poweredRaw) : null,
+            }
+        })
+        .filter(Boolean) as Array<{ device: string; model: string; name: string | null; powered: boolean | null }>
+}
+
+/** Lee `properties.powered/onOff` de una respuesta de estado v1. Pure (null-safe). */
+export function parseGoveePowered(json: any): boolean | null {
+    const props = (json?.data ?? json)?.properties ?? {}
+    const raw = props.powered ?? props.onOff
+    if (typeof raw === 'boolean') return raw
+    if (typeof raw === 'string' && /^(on|off|true|false|1|0)$/i.test(raw)) return /^(on|true|1)$/i.test(raw)
+    return null
+}
+
 export class GoveePlugin {
     private context: PluginContext
 
@@ -62,9 +91,9 @@ export class GoveePlugin {
         return {
             id: 'govee',
             name: 'Govee',
-            version: '1.0.4',
+            version: '1.1.0',
             description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena',
-            i18n: { es: { name: 'Govee', description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena', instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (lo ves en la app o con la acción "Listar dispositivos" si tu red lo permite).' }, en: { name: 'Govee', description: 'Control Govee lights via the cloud: on/off, brightness, color and scene modes', instructions: 'To connect to Govee:\n\n1. In the Govee Home app (Profile → Settings) request your API key.\n2. Paste it in the plugin settings (⋯ menu).\n3. On each button enter the model (e.g. H6159) and the device ID/MAC (find it in the app or with the "List devices" action if your network allows it).' } },
+            i18n: { es: { name: 'Govee', description: 'Controla luces Govee por la nube: encendido, brillo, color y modos de escena', instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (también puedes usar la acción «Listar dispositivos» de este plugin para verlos con su modelo).' }, en: { name: 'Govee', description: 'Control Govee lights via the cloud: on/off, brightness, color and scene modes', instructions: 'To connect to Govee:\n\n1. In the Govee Home app (Profile → Settings) request your API key.\n2. Paste it in the plugin settings (⋯ menu).\n3. On each button enter the model (e.g. H6159) and the device ID/MAC (you can also use the List devices action of this plugin to see them with their model).' } },
             author: 'BunDeck',
             permissions: ['http', 'network'],
             settingsSchema: {
@@ -79,7 +108,7 @@ export class GoveePlugin {
                 },
                 required: ['apiKey'],
             },
-            instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (lo ves en la app o con la acción "Listar dispositivos" si tu red lo permite).',
+            instructions: 'Para conectar con Govee:\n\n1. En la app Govee Home (Perfil → Configuración) solicita tu API key.\n2. Pégala en los ajustes del plugin (menú ⋯).\n3. En cada botón indica el modelo (ej. H6159) y el ID/MAC del dispositivo (también puedes usar la acción «Listar dispositivos» de este plugin para verlos con su modelo).',
             actions: [
                 {
                     id: 'toggle',
@@ -90,6 +119,7 @@ export class GoveePlugin {
                     surface: 'control',
                     component: 'smart-home',
                     variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
+                    optionsFrom: { field: 'device', sourceAction: 'devices-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
                         type: 'object',
                         properties: {
@@ -97,10 +127,10 @@ export class GoveePlugin {
                             action: {
                                 type: 'string', title: 'Acción',
                                 description: 'Qué hacer',
-                                enum: ['on', 'off'], default: 'on',
-                                ui: { component: 'select', options: [{ value: 'on', label: 'Encender' }, { value: 'off', label: 'Apagar' }] },
+                                enum: ['on', 'off', 'toggle'], default: 'on',
+                                ui: { component: 'select', options: [{ value: 'on', label: 'Encender' }, { value: 'off', label: 'Apagar' }, { value: 'toggle', label: 'Alternar (lee estado primero)' }] },
                             
-                                i18n: { es: { 'title': 'Acción', 'description': 'Qué hacer', 'options': { 'on': 'Encender', 'off': 'Apagar' } }, en: { 'title': 'Action', 'description': 'What to do', 'options': { 'on': 'On', 'off': 'Off' } } },},
+                                i18n: { es: { 'title': 'Acción', 'description': 'Qué hacer', 'options': { 'on': 'Encender', 'off': 'Apagar', 'toggle': 'Alternar' } }, en: { 'title': 'Action', 'description': 'What to do', 'options': { 'on': 'On', 'off': 'Off', 'toggle': 'Toggle' } } },},
                         },
                         required: ['device', 'model', 'action'],
                     },
@@ -114,6 +144,7 @@ export class GoveePlugin {
                     surface: 'control',
                     component: 'smart-home',
                     variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
+                    optionsFrom: { field: 'device', sourceAction: 'devices-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
                         type: 'object',
                         properties: {
@@ -138,6 +169,7 @@ export class GoveePlugin {
                     surface: 'control',
                     component: 'smart-home',
                     variables: [{ name: 'goveeOn', type: 'bool', label: 'Luz Govee encendida', i18n: { es: { label: 'Luz Govee encendida' }, en: { label: 'Govee light on' } } }],
+                    optionsFrom: { field: 'device', sourceAction: 'devices-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
                         type: 'object',
                         properties: {
@@ -160,6 +192,7 @@ export class GoveePlugin {
                     icon: 'Sparkles',
                     surface: 'control',
                     component: 'smart-home',
+                    optionsFrom: { field: 'device', sourceAction: 'devices-list', cacheMs: 30000, forwardParams: [] },
                     schema: {
                         type: 'object',
                         properties: {
@@ -174,6 +207,20 @@ export class GoveePlugin {
                         required: ['device', 'model', 'scene'],
                     },
                 },
+                {
+                    id: 'devices-list',
+                    name: 'Listar dispositivos',
+                    description: 'Devuelve los dispositivos Govee de la cuenta con su modelo y estado si la API lo incluye',
+                    i18n: { es: { name: 'Listar dispositivos', description: 'Devuelve los dispositivos Govee de la cuenta con su modelo y estado si la API lo incluye' }, en: { name: 'List devices', description: 'Return the account Govee devices with model and state when the API includes it' } },
+                    icon: 'List',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            apiKey: apiKeyProp,
+                        },
+                        required: [],
+                    },
+                },
             ],
         }
     }
@@ -184,6 +231,7 @@ export class GoveePlugin {
         handlers.set('brightness', this.executeBrightness.bind(this))
         handlers.set('color', this.executeColor.bind(this))
         handlers.set('scene', this.executeScene.bind(this))
+        handlers.set('devices-list', this.executeDevicesList.bind(this))
         return handlers
     }
 
@@ -238,13 +286,81 @@ export class GoveePlugin {
         }
     }
 
+    private requireApiKey(params: any): string {
+        const apiKey = String(params?.apiKey ?? this.setting('apiKey') ?? '')
+        if (!apiKey) throw new Error('Falta la API key de Govee: ponla en los ajustes del plugin (⋯) o en apiKey')
+        return apiKey
+    }
+
+    /** GET JSON a la API v1 con el mismo mapeo de errores que `control`. */
+    private async goveeGet(apiKey: string, url: string, label: string): Promise<any> {
+        let response: Response
+        try {
+            response = await fetchWithTimeout(url, { headers: { 'Govee-API-Key': apiKey } })
+        } catch (error) {
+            if (error instanceof Error && error.name === 'AbortError') {
+                throw new Error(`Tiempo de espera agotado (15s) contactando con la nube de Govee (${label})`)
+            }
+            throw new Error(`No se pudo contactar con la nube de Govee (${label}): ${error instanceof Error ? error.message : String(error)}`)
+        }
+        if (response.status === 401 || response.status === 403) {
+            throw new Error('API key de Govee no válida (401/403): revísala en la app Govee Home')
+        }
+        if (response.status === 429) {
+            throw new Error('Límite de peticiones de Govee excedido (429): espera un minuto e inténtalo de nuevo')
+        }
+        if (!response.ok) {
+            const detail = (await response.text().catch(() => '')).slice(0, 200)
+            throw new Error(`Govee devolvió el error ${response.status} en ${label}${detail ? `: ${detail}` : ''}`)
+        }
+        return response.json().catch(() => null)
+    }
+
+    private devicesUrl(): string {
+        const base = process.env.GOVEE_API_BASE?.trim().replace(/\/+$/, '')
+        return base ? `${base}/devices` : GOVEE_BASE
+    }
+
+    private async executeDevicesList(params: any, _context: any): Promise<any> {
+        const apiKey = this.requireApiKey(params)
+        this.context.log('info', 'Govee: listando dispositivos', { apiKey: maskKey(apiKey) })
+        const json = await this.goveeGet(apiKey, this.devicesUrl(), 'devices-list')
+        const devices = parseGoveeDevices(json)
+        const options = devices.map((d) => ({
+            value: d.device,
+            label: d.name && d.name !== d.device ? `${d.name} (${d.device}${d.model ? ` [${d.model}]` : ''})` : (d.model ? `${d.device} [${d.model}]` : d.device),
+            model: d.model || null,
+            name: d.name,
+            powered: d.powered,
+        }))
+        return { action: 'devices-list', count: devices.length, devices, options, success: true }
+    }
+
+    private async readPowered(apiKey: string, device: string, model: string): Promise<boolean | null> {
+        const url = `${this.devicesUrl()}/state?device=${encodeURIComponent(device)}&model=${encodeURIComponent(model)}`
+        const json = await this.goveeGet(apiKey, url, 'toggle-leer')
+        return parseGoveePowered(json)
+    }
+
     private async executeToggle(params: any, _context: any): Promise<any> {
         const { apiKey, device, model } = this.requireTarget(params)
         const action = params?.action ?? 'on'
-        if (action !== 'on' && action !== 'off') throw new Error(`Acción no válida: "${action}". Usa on u off`)
-        this.context.log('info', `Govee: ${device} -> ${action}`, { apiKey: maskKey(apiKey) })
-        await this.control(apiKey, device, model, { name: 'turn', value: action }, 'toggle')
-        return { action: 'toggle', device, model, state: action, success: true }
+        if (action !== 'on' && action !== 'off' && action !== 'toggle') throw new Error(`Acción no válida: "${action}". Usa on, off o toggle`)
+        let target = action
+        if (action === 'toggle') {
+            // Toggle real: primero se lee el estado; si no se puede leer, error
+            // accionable en vez de invertir a ciegas.
+            const powered = await this.readPowered(apiKey, device, model).catch((e) => {
+                throw new Error(`No se pudo leer el estado de Govee para alternar (${device}): ${e instanceof Error ? e.message : String(e)}. Usa on/off explícito si el modelo no expone estado`)
+            })
+            if (powered === null) {
+                throw new Error(`Govee no devolvió el estado de encendido de ${device}: no se alterna a ciegas. Usa on/off explícito`)
+            }
+            target = powered ? 'off' : 'on'
+        }
+        this.context.log('info', `Govee: ${device} -> ${target}`, { apiKey: maskKey(apiKey) })
+        await this.control(apiKey, device, model, { name: 'turn', value: target }, 'toggle')
+        return { action: 'toggle', device, model, state: target, success: true }
     }
 
     private async executeBrightness(params: any, _context: any): Promise<any> {

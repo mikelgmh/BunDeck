@@ -36,6 +36,44 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs: 
     }
 }
 
+/** Kelvin -> mirek (ct de la API v1 del puente: 153..500). Pure. */
+export function kelvinToMirek(kelvin: unknown): number {
+    const k = Number(kelvin)
+    if (!Number.isFinite(k) || k < 1000 || k > 10000) {
+        throw new Error(`Temperatura no válida: "${kelvin}". Usa kelvin entre 1000 y 10000`)
+    }
+    return Math.min(500, Math.max(153, Math.round(1_000_000 / k)))
+}
+
+/** "#rrggbb" -> {hue 0-65535, sat 0-254} (espacio de la API v1). Pure. */
+export function hexToHueSat(hex: unknown): { hue: number; sat: number } {
+    const clean = String(hex ?? '').trim()
+    if (!/^#[0-9a-fA-F]{6}$/.test(clean)) {
+        throw new Error(`Color no válido: "${hex}". Usa formato #rrggbb (ej. #ff8800)`)
+    }
+    const r = Number.parseInt(clean.slice(1, 3), 16) / 255
+    const g = Number.parseInt(clean.slice(3, 5), 16) / 255
+    const b = Number.parseInt(clean.slice(5, 7), 16) / 255
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const d = max - min
+    let h = 0
+    if (d > 0) {
+        if (max === r) h = 60 * (((g - b) / d) % 6)
+        else if (max === g) h = 60 * ((b - r) / d + 2)
+        else h = 60 * ((r - g) / d + 4)
+    }
+    if (h < 0) h += 360
+    const s = max === 0 ? 0 : d / max
+    return { hue: Math.round((h / 360) * 65535), sat: Math.round(s * 254) }
+}
+
+/** Mirek (ct v1) -> kelvin. Pure (null-safe). */
+export function mirekToKelvin(mirek: unknown): number | null {
+    const m = Number(mirek)
+    return Number.isFinite(m) && m > 0 ? Math.round(1_000_000 / m) : null
+}
+
 function toConnectionError(error: any, base: string): Error {
     // La base incluye la API key (`http://ip/api/<key>`): nunca exponerla.
     const safeBase = base.replace(/\/api\/.+$/, '/api/****')
@@ -68,7 +106,7 @@ export class HueExtraPlugin {
         return {
             id: 'hue-extra',
             name: 'Philips Hue Extra',
-            version: '1.0.5',
+            version: '1.1.0',
             description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas',
             i18n: { es: { name: 'Philips Hue Extra', description: 'Controla luces Philips Hue en red local: lista, enciende/apaga, brillo, color y escenas', instructions: 'Para conectar con tu Hue Bridge:\n\n1. Pulsa el botón físico del puente.\n2. Crea un usuario (API key) desde http://<ip-del-puente>/debug/clip.html (POST /api con {"devicetype":"bundeck"}).\n3. Pega la IP y la API key en los ajustes del plugin (menú ⋯).\n4. Usa las acciones indicando el ID de luz (míralo con "Listar luces") o de escena.' }, en: { name: 'Philips Hue Extra', description: 'Control Philips Hue lights on the local network: list, on/off, brightness, color and scenes', instructions: 'To connect to your Hue Bridge:\n\n1. Press the physical button on the bridge.\n2. Create a user (API key) from http://<bridge-ip>/debug/clip.html (POST /api with {"devicetype":"bundeck"}).\n3. Paste the IP and API key in the plugin settings (⋯ menu).\n4. Use the actions with the light ID (see it with "List lights") or scene.' } },
             author: 'BunDeck',
@@ -213,10 +251,45 @@ export class HueExtraPlugin {
                                 ui: { component: 'input', type: 'number', placeholder: '254' },
                             
                                 i18n: { es: { 'title': 'Saturación', 'description': 'Saturación (0-254)', 'placeholder': '254' }, en: { 'title': 'Saturation', 'description': 'Saturation (0-254)', 'placeholder': '254' } },},
+                            colorHex: {
+                                type: 'string', title: 'Color',
+                                description: 'Color #rrggbb (alternativa a hue/saturation: si se indica, manda sobre ellos)',
+                                ui: { component: 'hsl-color' },
+                                i18n: { es: { 'title': 'Color', 'description': 'Color #rrggbb (alternativa a tono/saturación: si se indica, manda sobre ellos)' }, en: { 'title': 'Color', 'description': 'Color #rrggbb (alternative to hue/saturation: when set, it wins)' } },},
                             timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
                                 i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
                         },
-                        required: ['lightId', 'hue'],
+                        required: ['lightId'],
+                    },
+                },
+                {
+                    id: 'white',
+                    name: 'Blanco (temperatura)',
+                    description: 'Fija la temperatura de blanco de una luz Hue en kelvin (el puente recibe ct en mirek)',
+                    i18n: { es: { name: 'Blanco (temperatura)', description: 'Fija la temperatura de blanco en kelvin (el puente recibe ct en mirek)' }, en: { name: 'White temperature', description: 'Set white color temperature in kelvin (the bridge receives ct in mirek)' } },
+                    icon: 'Sun',
+                    surface: 'control',
+                    component: 'smart-home',
+                    variables: [{ name: 'hueOn', type: 'bool', label: 'Luz Hue encendida', i18n: { es: { label: 'Luz Hue encendida' }, en: { label: 'Hue light on' } } }],
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            bridgeIp: bridgeProp, apiKey: keyProp,
+                            lightId: {
+                                type: 'string', title: 'ID de luz',
+                                description: 'ID numérico de la luz',
+                                ui: { component: 'input', type: 'text', placeholder: '1' },
+                                i18n: { es: { 'title': 'ID de luz', 'description': 'ID numérico de la luz', 'placeholder': '1' }, en: { 'title': 'Light ID', 'description': 'Numeric light ID', 'placeholder': '1' } },},
+                            kelvin: {
+                                type: 'integer', title: 'Temperatura (K)',
+                                description: 'Temperatura de blanco en kelvin (2000 cálido … 6500 frío)',
+                                minimum: 2000, maximum: 6500, default: 2700,
+                                ui: { component: 'gradient-slider', gradient: 'linear-gradient(90deg,#ffb45e,#fff3e0,#ffffff,#d8e6ff,#a9c4ff)' },
+                                i18n: { es: { 'title': 'Temperatura (K)', 'description': 'Temperatura de blanco en kelvin (2000 cálido … 6500 frío)', 'placeholder': '2700' }, en: { 'title': 'Temperature (K)', 'description': 'White temperature in kelvin (2000 warm … 6500 cool)', 'placeholder': '2700' } },},
+                            timeoutMs: { type: 'number', title: 'Tiempo límite (ms)', description: 'Tiempo máximo de espera', default: 10000, minimum: 1000, maximum: 30000, ui: { component: 'hidden' } ,
+                                i18n: { es: { 'title': 'Tiempo límite (ms)', 'description': 'Tiempo máximo de espera' }, en: { 'title': 'Timeout (ms)', 'description': 'Max wait time' } },},
+                        },
+                        required: ['lightId', 'kelvin'],
                     },
                 },
                 {
@@ -253,6 +326,7 @@ export class HueExtraPlugin {
         handlers.set('toggle', this.executeToggle.bind(this))
         handlers.set('brightness', this.executeBrightness.bind(this))
         handlers.set('color', this.executeColor.bind(this))
+        handlers.set('white', this.executeWhite.bind(this))
         handlers.set('scene', this.executeScene.bind(this))
         return handlers
     }
@@ -349,19 +423,46 @@ export class HueExtraPlugin {
         const { base, timeoutMs } = this.requireConn(params)
         const lightId = String(params?.lightId ?? '').trim()
         if (!lightId) throw new Error('El ID de luz (lightId) es obligatorio')
-        const hue = Number(params?.hue)
-        if (!Number.isInteger(hue) || hue < 0 || hue > 65535) {
-            throw new Error(`Matiz no válido: "${params?.hue}". Debe ser un entero entre 0 y 65535`)
-        }
-        const saturation = params?.saturation === undefined || params?.saturation === '' ? 254 : Number(params.saturation)
-        if (!Number.isInteger(saturation) || saturation < 0 || saturation > 254) {
-            throw new Error(`Saturación no válida: "${params?.saturation}". Debe ser un entero entre 0 y 254`)
+        // colorHex (aditivo): si viene, manda sobre hue/saturation y se traduce
+        // al mismo espacio hue/sat que ya usaba esta acción.
+        const hex = typeof params?.colorHex === 'string' ? params.colorHex.trim() : ''
+        let hue: number
+        let saturation: number
+        if (hex) {
+            const hs = hexToHueSat(hex)
+            hue = hs.hue
+            saturation = hs.sat
+        } else {
+            hue = Number(params?.hue)
+            if (!Number.isInteger(hue) || hue < 0 || hue > 65535) {
+                throw new Error(`Matiz no válido: "${params?.hue}". Debe ser un entero entre 0 y 65535 (o indica colorHex #rrggbb)`)
+            }
+            saturation = params?.saturation === undefined || params?.saturation === '' ? 254 : Number(params.saturation)
+            if (!Number.isInteger(saturation) || saturation < 0 || saturation > 254) {
+                throw new Error(`Saturación no válida: "${params?.saturation}". Debe ser un entero entre 0 y 254`)
+            }
         }
         this.context.log('info', `Hue: luz ${lightId} color hue=${hue} sat=${saturation}`)
         await this.hueFetch(base, `/lights/${encodeURIComponent(lightId)}/state`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true, hue, sat: saturation }),
         }, timeoutMs, 'color')
-        return { action: 'color', lightId, hue, saturation, success: true }
+        return { action: 'color', lightId, hue, saturation, ...(hex ? { colorHex: hex } : {}), success: true }
+    }
+
+    private async executeWhite(params: any, _context: any): Promise<any> {
+        const { base, timeoutMs } = this.requireConn(params)
+        const lightId = String(params?.lightId ?? '').trim()
+        if (!lightId) throw new Error('El ID de luz (lightId) es obligatorio')
+        const kelvin = Number(params?.kelvin)
+        if (!Number.isInteger(kelvin) || kelvin < 2000 || kelvin > 6500) {
+            throw new Error(`Temperatura no válida: "${params?.kelvin}". Usa kelvin entre 2000 y 6500`)
+        }
+        const ct = kelvinToMirek(kelvin)
+        this.context.log('info', `Hue: luz ${lightId} blanco ${kelvin}K (ct=${ct})`)
+        await this.hueFetch(base, `/lights/${encodeURIComponent(lightId)}/state`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true, ct }),
+        }, timeoutMs, 'white')
+        return { action: 'white', lightId, kelvin, ct, success: true }
     }
 
     private async executeScene(params: any, _context: any): Promise<any> {

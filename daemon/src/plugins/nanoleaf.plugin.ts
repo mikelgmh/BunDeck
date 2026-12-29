@@ -118,7 +118,7 @@ export class NanoleafPlugin {
         return {
             id: 'nanoleaf',
             name: 'Nanoleaf',
-            version: '1.0.0',
+            version: '1.1.0',
             description: 'Control Nanoleaf light panels on your local network over HTTP: power, brightness, white temperature, scenes and state',
             i18n: {
                 es: {
@@ -184,6 +184,7 @@ export class NanoleafPlugin {
                     pollMs: 15000,
                     timeoutMs: REQUEST_TIMEOUT_MS,
                     variables: [{ name: 'nanoleafOn', type: 'bool', label: 'Nanoleaf panel on', i18n: { es: { label: 'Panel Nanoleaf encendido' }, en: { label: 'Nanoleaf panel on' } } }],
+                    optionsFrom: { field: 'scene', sourceAction: 'scenes-list', cacheMs: 30000, forwardParams: [] },
                     states: [
                         { value: 'on', label: 'On', icon: 'ToggleRight', i18n: { es: { label: 'Encendido' }, en: { label: 'On' } } },
                         { value: 'off', label: 'Off', icon: 'ToggleLeft', i18n: { es: { label: 'Apagado' }, en: { label: 'Off' } } },
@@ -205,7 +206,7 @@ export class NanoleafPlugin {
                             action: {
                                 type: 'string', title: 'Panel action',
                                 description: 'What to do with the panels',
-                                enum: ['on', 'off', 'toggle', 'brightness', 'color-temp', 'scene', 'read'], default: 'toggle',
+                                enum: ['on', 'off', 'toggle', 'brightness', 'color-temp', 'color', 'scene', 'read'], default: 'toggle',
                                 ui: {
                                     component: 'chips',
                                     options: [
@@ -214,13 +215,14 @@ export class NanoleafPlugin {
                                         { value: 'toggle', label: 'Toggle' },
                                         { value: 'brightness', label: 'Brightness' },
                                         { value: 'color-temp', label: 'White temp' },
+                                        { value: 'color', label: 'Color (hue/sat)' },
                                         { value: 'scene', label: 'Scene' },
                                         { value: 'read', label: 'Read state' },
                                     ],
                                 },
                                 i18n: {
-                                    es: { title: 'Acción del panel', description: 'Qué hacer con los paneles', options: { on: 'Encender', off: 'Apagar', toggle: 'Alternar', brightness: 'Brillo', 'color-temp': 'Blanco', scene: 'Escena', read: 'Leer estado' } },
-                                    en: { title: 'Panel action', description: 'What to do with the panels', options: { on: 'Turn on', off: 'Turn off', toggle: 'Toggle', brightness: 'Brightness', 'color-temp': 'White temp', scene: 'Scene', read: 'Read state' } },
+                                    es: { title: 'Acción del panel', description: 'Qué hacer con los paneles', options: { on: 'Encender', off: 'Apagar', toggle: 'Alternar', brightness: 'Brillo', 'color-temp': 'Blanco', color: 'Color (tono/sat)', scene: 'Escena', read: 'Leer estado' } },
+                                    en: { title: 'Panel action', description: 'What to do with the panels', options: { on: 'Turn on', off: 'Turn off', toggle: 'Toggle', brightness: 'Brightness', 'color-temp': 'White temp', color: 'Color (hue/sat)', scene: 'Scene', read: 'Read state' } },
                                 },
                             },
                             brightness: {
@@ -241,6 +243,26 @@ export class NanoleafPlugin {
                                 i18n: {
                                     es: { title: 'Temperatura de blanco', description: `Temperatura de blanco en kelvin, ${NANOLEAF_CT_MIN} a ${NANOLEAF_CT_MAX} (solo acción de blanco)`, placeholder: '4000' },
                                     en: { title: 'White temperature', description: `White temperature in kelvin, ${NANOLEAF_CT_MIN} to ${NANOLEAF_CT_MAX} (white temp action only)`, placeholder: '4000' },
+                                },
+                            },
+                            hue: {
+                                type: 'integer', title: 'Hue',
+                                description: 'Hue in degrees, 0 to 360 (color action only)',
+                                minimum: 0, maximum: 360,
+                                ui: { component: 'input', type: 'number', placeholder: '210' },
+                                i18n: {
+                                    es: { title: 'Tono', description: 'Tono en grados, 0 a 360 (solo acción de color)', placeholder: '210' },
+                                    en: { title: 'Hue', description: 'Hue in degrees, 0 to 360 (color action only)', placeholder: '210' },
+                                },
+                            },
+                            saturation: {
+                                type: 'integer', title: 'Saturation',
+                                description: 'Saturation in percent, 0 to 100 (color action only; default 100)',
+                                minimum: 0, maximum: 100,
+                                ui: { component: 'input', type: 'number', placeholder: '100' },
+                                i18n: {
+                                    es: { title: 'Saturación', description: 'Saturación en porcentaje, 0 a 100 (solo acción de color; por defecto 100)', placeholder: '100' },
+                                    en: { title: 'Saturation', description: 'Saturation in percent, 0 to 100 (color action only; default 100)', placeholder: '100' },
                                 },
                             },
                             scene: {
@@ -277,6 +299,19 @@ export class NanoleafPlugin {
                         required: [],
                     },
                 },
+                {
+                    id: 'scenes-list', name: 'List scenes', icon: 'Sparkles',
+                    description: 'List the effect/scene names the panel reports (picker for the scene action)',
+                    i18n: { es: { name: 'Listar escenas', description: 'Lista los nombres de efecto/escena que reporta el panel (selector para la acción de escena)' }, en: { name: 'List scenes', description: 'List the effect/scene names the panel reports (picker for the scene action)' } },
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            host: nanoleafHostProp,
+                            token: tokenProp,
+                        },
+                        required: [],
+                    },
+                },
             ],
         }
     }
@@ -285,6 +320,7 @@ export class NanoleafPlugin {
         const handlers = new Map<string, ActionHandler>()
         handlers.set('nanoleaf', this.executeNanoleaf.bind(this))
         handlers.set('pair', this.executePair.bind(this))
+        handlers.set('scenes-list', this.executeScenesList.bind(this))
         return handlers
     }
 
@@ -342,7 +378,7 @@ export class NanoleafPlugin {
     private async executeNanoleaf(params: any, _context: any): Promise<any> {
         const { base, token } = this.resolveNanoleaf(params)
         const action = params?.action ?? 'read'
-        const valid = ['on', 'off', 'toggle', 'brightness', 'color-temp', 'scene', 'read']
+        const valid = ['on', 'off', 'toggle', 'brightness', 'color-temp', 'color', 'scene', 'read']
         if (!valid.includes(action)) {
             throw new Error(`Invalid action: "${action}". Use ${valid.join(', ')}.`)
         }
@@ -391,6 +427,23 @@ export class NanoleafPlugin {
             return { success: true, action, state: 'on', on: true, colorTemp: kelvin }
         }
 
+        if (action === 'color') {
+            const hue = Number(params?.hue)
+            if (!Number.isInteger(hue) || hue < 0 || hue > 360) {
+                throw new Error(`Invalid hue: "${params?.hue}". Use an integer from 0 to 360.`)
+            }
+            const satRaw = params?.saturation === undefined || params?.saturation === '' ? 100 : Number(params.saturation)
+            if (!Number.isInteger(satRaw) || satRaw < 0 || satRaw > 100) {
+                throw new Error(`Invalid saturation: "${params?.saturation}". Use an integer from 0 to 100.`)
+            }
+            this.context.log('info', `Nanoleaf: ${base} -> color hue=${hue} sat=${satRaw}`)
+            await this.nanoFetch(base, token, '/state', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ on: { value: true }, hue: { value: hue }, sat: { value: satRaw } }),
+            }, 'color')
+            return { success: true, action, state: 'on', on: true, hue, saturation: satRaw }
+        }
+
         const scene = String(params?.scene ?? '').trim()
         if (!scene) throw new Error('The scene name is required (see the effect list in the Nanoleaf app).')
         this.context.log('info', `Nanoleaf: ${base} -> scene ${scene}`)
@@ -398,6 +451,17 @@ export class NanoleafPlugin {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ select: { value: scene } }),
         }, 'scene')
         return { success: true, action, state: 'on', on: true, scene }
+    }
+
+    private async executeScenesList(params: any, _context: any): Promise<any> {
+        const { base, token } = this.resolveNanoleaf(params)
+        const json = await this.nanoFetch(base, token, '', { method: 'GET' }, 'list scenes')
+        const list = json?.effects?.effectsList
+        const scenes = (Array.isArray(list) ? list : []).filter((n: any) => typeof n === 'string' && n.trim()).map((n: string) => n.trim())
+        return {
+            success: true, action: 'scenes-list', count: scenes.length, scenes,
+            options: scenes.map((name) => ({ value: name, label: name })),
+        }
     }
 
     private async executePair(params: any, _context: any): Promise<any> {
