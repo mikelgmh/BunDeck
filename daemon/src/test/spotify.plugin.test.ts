@@ -43,20 +43,23 @@ afterEach(() => {
 })
 
 describe('SpotifyPlugin', () => {
-    it('expone un manifest válido con 4 acciones', () => {
+    it('expone un manifest válido con 6 acciones', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
 
         expect(manifest.id).toBe('spotify')
         expect(manifest.name).toBe('Spotify')
-        expect(manifest.version).toBe('1.2.3')
+        expect(manifest.version).toBe('1.3.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('http')
         expect(manifest.permissions).toContain('network')
-        expect(manifest.actions).toHaveLength(5)
+        expect(manifest.actions).toHaveLength(6)
         expect(manifest.actions.map((a: any) => a.id).sort()).toEqual(
-            ['like', 'now-playing', 'playback', 'playlist', 'shuffle'].sort()
+            ['devices', 'like', 'now-playing', 'playback', 'playlist', 'shuffle'].sort()
         )
+        const playback = manifest.actions.find((a: any) => a.id === 'playback')
+        expect(playback.schema.properties.action.enum).toEqual(['play', 'pause', 'next', 'previous', 'seek', 'volume'])
+        expect(playback.optionsFrom).toMatchObject({ field: 'deviceId', sourceAction: 'devices' })
 
         // Todos los schemas son JSON válidos con hints ui. El token vive en
         // los ajustes del plugin (⋯) con fallback: las acciones no lo exigen.
@@ -82,7 +85,7 @@ describe('SpotifyPlugin', () => {
         expect(typeof manifest.instructions).toBe('string')
     })
 
-    it('registra los 5 handlers', () => {
+    it('registra los 6 handlers', () => {
         const { plugin } = makePlugin()
         const handlers = plugin.getActionHandlers()
         expect(handlers.has('playback')).toBe(true)
@@ -90,6 +93,52 @@ describe('SpotifyPlugin', () => {
         expect(handlers.has('shuffle')).toBe(true)
         expect(handlers.has('playlist')).toBe(true)
         expect(handlers.has('now-playing')).toBe(true)
+        expect(handlers.has('devices')).toBe(true)
+    })
+
+    it('playback seek/volume llaman a los endpoints correctos con device_id', async () => {
+        const { plugin } = makePlugin()
+        const calls = stubFetch(() => jsonResponse(204))
+        const handlers = plugin.getActionHandlers()
+
+        const seek = await handlers.get('playback')!({ token: 't', action: 'seek', positionMs: 60000, deviceId: 'dev1' }, {})
+        expect(seek).toMatchObject({ action: 'seek', positionMs: 60000, executed: true })
+        expect(calls[0].url).toBe('https://api.spotify.com/v1/me/player/seek?device_id=dev1&position_ms=60000')
+        expect(calls[0].method).toBe('PUT')
+
+        calls.length = 0
+        const vol = await handlers.get('playback')!({ token: 't', action: 'volume', volume: 40 }, {})
+        expect(vol).toMatchObject({ action: 'volume', volume: 40 })
+        expect(calls[0].url).toBe('https://api.spotify.com/v1/me/player/volume?volume_percent=40')
+
+        await expect(handlers.get('playback')!({ token: 't', action: 'seek' }, {})).rejects.toThrow(/positionMs/)
+        await expect(handlers.get('playback')!({ token: 't', action: 'volume', volume: 101 }, {})).rejects.toThrow(/volume.*0-100|0-100/)
+        await expect(handlers.get('playback')!({ token: 't', action: 'bogus' }, {})).rejects.toThrow(/seek, volume/)
+    })
+
+    it('devices lista los dispositivos y devuelve options para el picker', async () => {
+        const { plugin } = makePlugin()
+        stubFetch(() => jsonResponse(200, { devices: [
+            { id: 'dev1', name: 'Mi PC', type: 'Computer', is_active: true, volume_percent: 70 },
+            { id: 'dev2', name: 'Altavoz', type: 'Speaker', is_active: false },
+            { name: 'sin id' },
+        ] }))
+        const handlers = plugin.getActionHandlers()
+        const res = await handlers.get('devices')!({ token: 'tok123' }, {})
+        expect(res.count).toBe(2)
+        expect(res.devices[0]).toMatchObject({ id: 'dev1', name: 'Mi PC', isActive: true })
+        expect(res.options).toEqual([
+            { value: 'dev1', label: 'Mi PC (Computer)' },
+            { value: 'dev2', label: 'Altavoz (Speaker)' },
+        ])
+    })
+
+    it('seek con device_id malo mapea el 404 a error legible sin dispositivo', async () => {
+        const { plugin } = makePlugin()
+        stubFetch(() => jsonResponse(404, { error: { message: 'No device found' } }))
+        const handlers = plugin.getActionHandlers()
+        await expect(handlers.get('playback')!({ token: 't', action: 'seek', positionMs: 1000, deviceId: 'malo' }, {}))
+            .rejects.toThrow(/No hay ningún dispositivo Spotify/)
     })
 
     it('playback play llama a PUT /me/player/play con el token', async () => {

@@ -1,11 +1,11 @@
-# BunDeck Marketplace (T2a)
+# BunDeck Marketplace (T2a + T3)
 
 Servidor dedicado del marketplace de BunDeck: catálogo de extensiones (plugins),
 releases fijadas por SHA, install-info con compatibilidad y descarga por
-redirect al repo del autor. Es el esqueleto de servicio de la fase T2a del
-ítem 256: **sin UI pública** (eso es T3) y **sin cliente en el daemon** (eso es
-T2b, que consumirá este contrato tal cual). Sin cuentas/OAuth todavía: la
-tabla `users`/`sessions` existe en el esquema, vacía de uso.
+redirect al repo del autor, más las **páginas web públicas** (T3) con preview
+viva del widget en iframe. El cliente en el daemon es T2b (ya implementado
+contra este contrato). Sin cuentas/OAuth todavía: la tabla `users`/`sessions`
+existe en el esquema, vacía de uso.
 
 ## Arquitectura (10 líneas)
 
@@ -26,7 +26,7 @@ tabla `users`/`sessions` existe en el esquema, vacía de uso.
 Base: JSON; errores siempre `{error: {code, message}}` con status coherente.
 
 - `GET /health` → `{ok:true, version, db:true}`; con la BD caída, `db:false` + 503.
-  `GET /` devuelve lo mismo (única “UI” en T2a).
+  `GET /` es la página mínima pública (T3, ver abajo).
 - `GET /api/v1/extensions?q=&category=&source=all|builtin|community&author=&sort=downloads|likes|updated|new&page=1&perPage=24`
   (perPage con tope 100) → `{items: ExtensionCard[], total, page, perPage}`.
   `ExtensionCard = {slug, title, summary, logo, author, category, tags[], builtin,
@@ -35,9 +35,11 @@ Base: JSON; errores siempre `{error: {code, message}}` con status coherente.
   absoluta si `PUBLIC_BASE_URL` está configurado y relativa si no.
 - `GET /api/v1/extensions/:slug` → card + `{description, homepage, repository,
   license, engine, os[], permissions[], images[], blocked:{reason}|null,
-  notice:{level,text}|null, dependencies:[{slug}], releases:[Release]}`.
+  notice:{level,text}|null, dependencies:[{slug}], releases:[Release],
+  preview: PreviewData|null}` (`preview` es aditivo de T3: acción de control
+  principal o widget derivado del manifiesto en el último sync/seed).
   No publicadas e inexistentes responden el **mismo 404** `not_found`
-  (sin auth en T2a solo se ven `published`).
+  (sin auth solo se ven `published`).
 - `Release = {tag, version, sha, notes, publishedAt, source}` con
   `source = {type:'git', url:<repoUrl>, ref:<tag>, commit:<sha>}` o
   `{type:'zip', url:<endpoint publico de descarga>, sha256: string|null}`.
@@ -76,12 +78,86 @@ en el futuro `@scope/nombre`). En rutas viaja **URL-encoded** y el handler hace
 `decodeURIComponent`; aceptación `^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$`.
 El cliente (T2b) debe usar siempre `encodeURIComponent(slug)`.
 
+## Páginas web públicas (T3)
+
+HTML renderizado en servidor (sin framework; CSS propio en `public/marketplace.css`),
+solo lectura y sin cuentas:
+
+- `GET /` — página mínima honesta (título, enlace al catálogo, salud visible).
+  No es la landing pública: esa sigue en `site/` y enlazarla al marketplace es
+  decisión posterior del owner con su dominio real (no se inventa aquí).
+- `GET /extensions` — catálogo: rejilla de cards, buscador `?q=`, filtros
+  `?category/?source=builtin|community/?sort=downloads|likes|updated|new`
+  (likes siempre 0 sin cuentas: el orden existe por contrato y queda estable
+  por descargas), paginación con `rel=prev/next`, chips de categoría con
+  conteos reales y spotlight simple (top descargas sin filtros). Sin
+  resultados → estado vacío con enlace para limpiar filtros. BD caída →
+  página 503 honesta sin stack traces.
+- `GET /extensions/:slug` — ficha: galería (solo imágenes https; YouTube como
+  enlace externo, sin iframe), descripción/notas con conversor markdown
+  mínimo propio (`src/markdown.ts`: escapa todo primero; headings, listas,
+  blockquotes, bold/italic, código inline/bloques y enlaces solo https),
+  hechos (versión, engine, OS, permisos, licencia, repo, autor, actualizado),
+  releases en `<details>` con descarga por tag al endpoint del servidor,
+  compatibilidad por `?app=X.Y.Z` (persistencia solo por URL) reutilizando la
+  lógica de install-info, dependencias enlazadas y caja de instalación:
+  botón `bundeck://install/<slug>` como mejora progresiva (el handler del
+  protocolo en launcher/app es fase posterior: **no** abre nada todavía por
+  sí solo) + instrucciones manuales siempre visibles + copiar URL de
+  descarga de la release recomendada (con fallback `<noscript>` y la URL en
+  texto). Builtins sin releases: «Viene con BunDeck» (+ enlace a `SITE_URL`
+  si está configurado).
+- `GET /sitemap.xml` y `GET /robots.txt` (allow `/extensions`, disallow
+  `/admin/` y `/demo/`). Crome en es/en por `?lang=` o `Accept-Language`
+  (defecto español; el contenido de terceros no se traduce).
+- CSP en todas las páginas y en la demo:
+  `default-src 'self'; img-src https: data:; frame-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'`
+  (`unsafe-inline` solo cubre el `aspect-ratio` del still, con números validados).
+  Sin scripts inline: el único JS propio es `/assets/share-preview.js`.
+
+### Preview viva (iframe + demo)
+
+- La ficha incluye la sección «Vista previa» cuando la extensión trae
+  `preview` (campo aditivo del detalle, derivado en sync/seed): iframe con
+  `sandbox="allow-scripts"` **sin** `allow-same-origin`, de modo que el
+  widget compartido no hereda sesión ni cookies del marketplace. Funciona
+  porque el host demo no necesita origen propio con privilegios: todo el
+  estado entra por `postMessage` y sale por `postMessage`, sin storage.
+  Debajo/superior va siempre un still CSS (inicial + label + tamaño) que se
+  conserva si la demo no responde `ready` en 3 s o responde `error`
+  (el padre oculta el iframe; lo orquesta `/assets/share-preview.js`).
+- La demo es una página Astro más de `web/` (`src/pages/demo.astro` +
+  `DemoWidgetHost.vue`): monta el componente real (`DeckWidgetView` o
+  `ControlSurface` readonly vía el registro `CONTROL_ACTION_COMPONENTS`),
+  todo `inert` y sin handlers de ejecución cableados. Contrato:
+  - URL: `/demo/?parent=<origen público del marketplace>`; el host valida
+    `event.origin === parent` y firma sus respuestas con ese mismo origen.
+    Sin `parent` válido, ignora todo mensaje.
+  - Padre → demo: `{type:'bundeck-demo:init', widget?: DeckWidget, action?: {type, parameters?}, label?}`.
+  - Demo → padre: `{type:'bundeck-demo:hello'}` al montar (el padre reenvía
+    el init entonces o al `load` del iframe, lo que ocurra), después
+    `{type:'bundeck-demo:ready'}` tras pintar o
+    `{type:'bundeck-demo:error', message}` si el payload no pinta.
+  - El payload viaja en un `<script type="application/json">` inerte (no
+    ejecutable) con `<` escapado como `\u003c`.
+- Sirviendo la demo: el servidor lee `DEMO_DIST_DIR` (defecto en dev:
+  `<repo>/web/dist`, generado con `cd web && npm run build`). Rutas:
+  `/demo/` → `demo/index.html`; `/_astro/*` → assets compartidos del build
+  de web en su sitio (mismo origen, sin fingir un segundo origen). Sin
+  `DEMO_DIST_DIR` válido, `/demo/` responde 404 honesto y las fichas caen
+  al still. En despliegue, `DEMO_DIST_DIR` es la ruta que monte el owner.
+- Limitación conocida: un control en `readonly` puede disparar lecturas o
+  polling propios si el componente los hace en ese modo (nunca ejecuciones
+  de acciones; el stage es inert). Si un componente no puede montarse
+  inerte, el padre conserva el still.
+
 ## Variables de entorno
 
 Ver `.env.example`: `DATABASE_URL` (obligatoria), `PORT` (3030),
 `PUBLIC_BASE_URL`, `ADMIN_TOKEN`, `GITHUB_TOKEN`, `SYNC_MINUTES`,
 `LATEST_APP_VERSION`, `BUNDECK_BASE_URL` (seed), `MARKETPLACE_TEST_DATABASE_URL`
-(gated). Secretos solo por env; jamás en el repo.
+(gated), `DEMO_DIST_DIR` (build de web/ para `/demo`), `SITE_URL` (enlace de
+builtins). Secretos solo por env; jamás en el repo.
 
 ## Desarrollo local
 
@@ -126,8 +202,8 @@ tags=keywords recortadas a 20, author_name=author, engine/os/permissions del
 catálogo). Idempotente: re-ejecutar actualiza metadatos sin duplicar ni tocar
 releases. Si el daemon no responde, el script falla con mensaje claro.
 Sin ejemplos falsos por defecto: la primera extension community se da de alta
-por SQL (insert en `extensions` con `repo_url` público) o, en T3, por la UI de
-submit. Desviación menor documentada: el esquema añade las columnas
+por SQL (insert en `extensions` con `repo_url` público); la UI de submit es
+una fase posterior si el owner la aprueba. Desviación menor documentada: el esquema añade las columnas
 `homepage, license, engine, os, permissions` a `extensions` porque el contrato
 de detalle las exige y el esquema base no las listaba.
 
@@ -141,15 +217,28 @@ de detalle las exige y el esquema base no las listaba.
   repoId): inserción, tag movido, repo cambiado→blocked, manifiesto inválido,
   retirada de tags desaparecidos, builtins saltados.
 - `test/seed-map.test.ts`: mapeo catálogo→filas con fixture.
+- `test/pages.test.ts`: páginas HTML (catálogo/ficha/raíz, XSS y markdown,
+  compat `?app=`, preview/sandbox, sitemap/robots, demo desde fixture dir,
+  CSP y 503 con BD caída).
 - `test/pg-integration.test.ts`: **real contra Postgres solo si**
   `MARKETPLACE_TEST_DATABASE_URL` está puesta; si no, se salta limpio.
+- Host demo (`web/src/test/DemoWidgetHost.test.ts`): widget plain pinta,
+  origen inválido ignorado, payload inválido → error tipado, clicks sin
+  ejecuciones ni red.
 
 ## Limitaciones y qué sigue
 
-- Sin cuentas/OAuth (esquema preparado), sin UI pública (T3), sin cliente en
-  el daemon (T2b consumirá este contrato y fusionará `installed` local),
-  sin hosting provisionado, sin moderación (los estados existen; el alta de
-  community es por SQL/admin sync), likes/descargas son contadores simples.
+- Sin cuentas/OAuth (esquema preparado), sin publicar/comentar/moderar desde
+  la web (fase posterior si el owner la aprueba), sin hosting provisionado
+  (los estados existen; el alta de community es por SQL/admin sync),
+  likes/descargas son contadores simples.
+- El handler del protocolo `bundeck://install/<slug>` en launcher/app queda
+  fuera (fase posterior): el botón de la ficha es mejora progresiva y las
+  instrucciones manuales están siempre visibles. Sin shares de
+  widgets/temas publicables por usuarios (sin tablas: no es el alcance T3).
+- El cliente en el daemon (T2b) ya consume este contrato y fusiona
+  `installed` local; el alta de community sigue siendo por SQL hasta la
+  futura UI de submit.
 - `latest.json` es mínimo (versión+url); el updater de la app es otro sistema.
 - El throttle de descargas es en memoria del proceso (con réplicas, el conteo
   horario sería por instancia; el agregado diario con hash se mantiene).

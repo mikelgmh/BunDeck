@@ -32,7 +32,7 @@ export class FakeRepo implements MarketplaceRepo {
       engine: null, os: [], permissions: [], dependencies: [], repoUrl: '', repoHost: null,
       repoId: null, builtin: false, authorId: null, authorName: null, authorUsername: null,
       status: 'published' as const, blockedReason: null, notice: null, noticeLevel: 'info',
-      downloads: 0, likes: 0, createdAt: new Date(), updatedAt: new Date(),
+      downloads: 0, likes: 0, previewData: null, createdAt: new Date(), updatedAt: new Date(),
       ...ext,
     } satisfies ExtensionRow;
     this.extensions.push(row);
@@ -146,6 +146,20 @@ export class FakeRepo implements MarketplaceRepo {
     return 'inserted';
   }
 
+  async setPreviewData(extensionId: string, data: ExtensionRow['previewData']): Promise<void> {
+    const ext = this.extensions.find((e) => e.id === extensionId);
+    if (ext) ext.previewData = data ?? null;
+  }
+
+  async categoryCounts(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const e of this.extensions) {
+      if (e.status !== 'published') continue;
+      out.set(e.category, (out.get(e.category) ?? 0) + 1);
+    }
+    return out;
+  }
+
   async deleteReleasesNotIn(extensionId: string, tags: string[]): Promise<number> {
     const keep = new Set(tags);
     const before = this.releases.length;
@@ -165,6 +179,7 @@ export class FakeRepo implements MarketplaceRepo {
       homepage: row.homepage, license: row.license, engine: row.engine,
       os: row.os, permissions: row.permissions, repoUrl: row.repoUrl,
       repoHost: row.repoHost, builtin: true, status: 'published',
+      previewData: row.previewData ?? null,
       updatedAt: new Date(),
     });
   }

@@ -186,4 +186,44 @@ describe('Instalación de plugins', () => {
     expect(st.sourceType).toBe('git');
     await loader.uninstallPlugin('gitplug');
   });
+
+  it('expectedCommit (tienda T2b): mismatch aborta sin instalar; el commit correcto instala', async () => {
+    if (!(await gitAvailable())) {
+      console.warn('git no disponible: se omite test expectedCommit');
+      return;
+    }
+    const repo = path.join(TMP, 'fixture-repo-pin');
+    writeSrcPlugin(repo, manifest('gitpin', '0.2.0'), [
+      'export function register(api) {',
+      "  api.onAction('ping', async () => 'pong-pin');",
+      '}',
+    ].join('\n'));
+    const gitOut = async (args: string[]) => {
+      const p = Bun.spawn(['git', '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
+        cwd: repo, stdout: 'pipe', stderr: 'pipe',
+      });
+      await p.exited;
+      return (await new Response(p.stdout).text()).trim();
+    };
+    await gitOut(['init']);
+    await gitOut(['add', '.']);
+    await gitOut(['commit', '-m', 'init']);
+    const sha = await gitOut(['rev-parse', 'HEAD']);
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+
+    // Mismatch: no instala y el error lleva code tipado.
+    let caught: any = null;
+    try {
+      await loader.installPluginFromGit(repo, { expectedCommit: '0'.repeat(40) });
+    } catch (e) { caught = e; }
+    expect(caught?.code).toBe('commit_mismatch');
+    expect(loader.getPlugin('gitpin')).toBeUndefined();
+    expect(fs.existsSync(path.join(getPluginsDir(), 'gitpin'))).toBe(false);
+
+    // Commit correcto: instala y el registro guarda ese commit.
+    const id = await loader.installPluginFromGit(repo, { expectedCommit: sha });
+    expect(id).toBe('gitpin');
+    expect(loader.getStatus('gitpin').commit).toBe(sha);
+    await loader.uninstallPlugin('gitpin');
+  });
 });

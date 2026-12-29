@@ -10,7 +10,7 @@ import { ObsPlugin } from '../plugins/obs.plugin'
 const context = { log: (_level: string, _message: string, _meta?: any) => {} }
 const plugin = new ObsPlugin(context)
 
-const EXPECTED_ACTIONS = ['filter-toggle', 'input-list', 'mute', 'record', 'replay', 'scene', 'scene-list', 'scene-preview', 'screenshot', 'source', 'status', 'stream', 'studio-mode', 'transition', 'transition-list']
+const EXPECTED_ACTIONS = ['filter-toggle', 'input-list', 'mute', 'record', 'replay', 'scene', 'scene-list', 'scene-preview', 'screenshot', 'source', 'status', 'stream', 'studio-mode', 'transition', 'transition-list', 'virtualcam', 'volume', 'volume-read']
 
 /** Returns a localhost port that is guaranteed closed (bound then released). */
 async function closedPort(): Promise<number> {
@@ -32,15 +32,15 @@ async function closedPort(): Promise<number> {
 }
 
 describe('ObsPlugin manifest', () => {
-    it('expone un manifest válido con las 15 acciones', () => {
+    it('expone un manifest válido con las 18 acciones', () => {
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('obs')
         expect(manifest.name).toBe('OBS Studio')
-        expect(manifest.version).toBe('1.3.0')
+        expect(manifest.version).toBe('1.4.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('network')
         expect(manifest.widgets).toHaveLength(2)
-        expect(manifest.actions).toHaveLength(15)
+        expect(manifest.actions).toHaveLength(18)
 
         const ids = manifest.actions.map((a: any) => a.id).sort()
         expect(ids).toEqual(EXPECTED_ACTIONS)
@@ -61,6 +61,9 @@ describe('ObsPlugin manifest', () => {
         expect(byId.scene.schema.required).toEqual(['scene'])
         expect(byId.source.schema.required).toEqual(['source'])
         expect(byId.mute.schema.required).toEqual(['source'])
+        expect(byId.volume.schema.required).toEqual(['source'])
+        expect(byId['volume-read'].schema.required).toEqual(['source'])
+        expect(byId.virtualcam.schema.required).toEqual(['action'])
         expect(byId.stream.schema.required).toEqual(['action'])
         expect(byId.record.schema.required).toEqual(['action'])
         expect(byId['filter-toggle'].schema.required).toEqual(['source', 'filter'])
@@ -71,7 +74,7 @@ describe('ObsPlugin manifest', () => {
         expect(Array.isArray(byId['scene-list'].schema.required)).toBe(true)
     })
 
-    it('getActionHandlers devuelve las 12 claves', () => {
+    it('getActionHandlers devuelve las 18 claves', () => {
         const handlers = plugin.getActionHandlers()
         expect([...handlers.keys()].sort()).toEqual(EXPECTED_ACTIONS)
         for (const key of EXPECTED_ACTIONS) {

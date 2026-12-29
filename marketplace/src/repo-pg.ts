@@ -17,7 +17,7 @@ const EXT_COLS = `
   e.logo, e.youtube_id, e.homepage, e.license, e.engine, e.os, e.permissions,
   e.dependencies, e.repo_url, e.repo_host, e.repo_id, e.builtin, e.author_id,
   e.author_name, u.username AS author_username, e.status, e.blocked_reason,
-  e.notice, e.notice_level, e.downloads, e.likes, e.created_at, e.updated_at`;
+  e.notice, e.notice_level, e.downloads, e.likes, e.preview_data, e.created_at, e.updated_at`;
 
 function asArray<T>(v: unknown): T[] {
   if (Array.isArray(v)) return v;
@@ -25,6 +25,17 @@ function asArray<T>(v: unknown): T[] {
     try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch { return []; }
   }
   return [];
+}
+
+function previewFromDb(v: unknown): ExtensionRow['previewData'] {
+  let data: any = v;
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch { return null; }
+  }
+  if (!data || typeof data !== 'object') return null;
+  if (data.kind === 'control' && typeof data.action?.type === 'string') return data;
+  if (data.kind === 'widget' && data.widget && typeof data.widget === 'object') return data;
+  return null;
 }
 
 function extFromRow(r: any): ExtensionRow {
@@ -40,7 +51,8 @@ function extFromRow(r: any): ExtensionRow {
     authorUsername: r.author_username ?? null, status: r.status,
     blockedReason: r.blocked_reason ?? null, notice: r.notice ?? null,
     noticeLevel: r.notice_level ?? 'info', downloads: Number(r.downloads ?? 0),
-    likes: Number(r.likes ?? 0), createdAt: r.created_at, updatedAt: r.updated_at,
+    likes: Number(r.likes ?? 0), previewData: previewFromDb(r.preview_data),
+    createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 
@@ -211,6 +223,20 @@ export class PgRepo implements MarketplaceRepo {
     return rows.length ? 'inserted' : 'exists';
   }
 
+  async setPreviewData(extensionId: string, data: ExtensionRow['previewData']): Promise<void> {
+    await this.sql.unsafe(
+      'UPDATE extensions SET preview_data = $2::jsonb WHERE id = $1',
+      [extensionId, data ? JSON.stringify(data) : null],
+    );
+  }
+
+  async categoryCounts(): Promise<Map<string, number>> {
+    const rows = (await this.sql.unsafe(
+      `SELECT category, count(*)::int AS n FROM extensions WHERE status = 'published' GROUP BY category`,
+    )) as any[];
+    return new Map(rows.map((r) => [String(r.category), Number(r.n)]));
+  }
+
   async deleteReleasesNotIn(extensionId: string, tags: string[]): Promise<number> {
     if (!tags.length) return 0;
     const rows = (await this.sql.unsafe(
@@ -223,17 +249,19 @@ export class PgRepo implements MarketplaceRepo {
   async upsertBuiltin(row: SeedExtensionRow): Promise<void> {
     await this.sql.unsafe(
       `INSERT INTO extensions (id, slug, title, summary, description, category, tags, author_name,
-         homepage, license, engine, os, permissions, repo_url, repo_host, builtin, status, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,true,'published',now())
+         homepage, license, engine, os, permissions, repo_url, repo_host, preview_data, builtin, status, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16::jsonb,true,'published',now())
        ON CONFLICT (slug) DO UPDATE SET
          title = EXCLUDED.title, summary = EXCLUDED.summary, description = EXCLUDED.description,
          category = EXCLUDED.category, tags = EXCLUDED.tags, author_name = EXCLUDED.author_name,
          homepage = EXCLUDED.homepage, license = EXCLUDED.license, engine = EXCLUDED.engine,
          os = EXCLUDED.os, permissions = EXCLUDED.permissions, repo_url = EXCLUDED.repo_url,
-         repo_host = EXCLUDED.repo_host, builtin = true, status = 'published', updated_at = now()`,
+         repo_host = EXCLUDED.repo_host, preview_data = EXCLUDED.preview_data,
+         builtin = true, status = 'published', updated_at = now()`,
       [crypto.randomUUID(), row.slug, row.title, row.summary, row.description, row.category,
        JSON.stringify(row.tags), row.authorName, row.homepage, row.license, row.engine,
-       JSON.stringify(row.os), JSON.stringify(row.permissions), row.repoUrl, row.repoHost],
+       JSON.stringify(row.os), JSON.stringify(row.permissions), row.repoUrl, row.repoHost,
+       row.previewData ? JSON.stringify(row.previewData) : null],
     );
   }
 }

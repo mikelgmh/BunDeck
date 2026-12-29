@@ -132,3 +132,70 @@ describe('plugin updates: checkOnePlugin', () => {
     expect(res.updates[0].updateAvailable).toBe(true);
   });
 });
+
+describe('plugin updates: fuente store (T2b.4)', () => {
+  const storeRecord = {
+    source_type: 'marketplace',
+    origin: 'https://market.example/api/v1/extensions/counter/install-info',
+    ref: 'v1.0.0',
+  };
+
+  it('resolveUpdateSource prioriza la tienda sobre repository/updates del manifest', () => {
+    const s = resolveUpdateSource(
+      { updates: { url: 'https://example.com/manifest.json' }, repository: 'https://github.com/x/y' },
+      storeRecord,
+    );
+    expect(s.kind).toBe('store');
+    expect(s.url).toContain('/install-info');
+  });
+
+  it('propone update con la versión destino del install-info (recommended/latest)', async () => {
+    let seenUrl = '';
+    const r = await checkOnePlugin('counter', '1.0.0', {}, storeRecord, {
+      fetchFn: async (url: string) => {
+        seenUrl = url;
+        return { recommended: { version: '1.5.0' }, latest: { version: '2.0.0' }, compatible: true };
+      },
+    });
+    expect(seenUrl).toContain('appVersion=');
+    expect(r.kind).toBe('store');
+    expect(r.updateAvailable).toBe(true);
+    expect(r.latest).toBe('1.5.0');
+    expect(r.reason).toBe('store-version-mayor');
+  });
+
+  it('compatible:false del servidor se propaga (updateAvailable con aviso)', async () => {
+    const r = await checkOnePlugin('counter', '1.0.0', {}, storeRecord, {
+      fetchFn: async () => ({ recommended: null, latest: { version: '2.0.0' }, compatible: false }),
+    });
+    expect(r.updateAvailable).toBe(true);
+    expect(r.compatible).toBe(false);
+    expect(r.reason).toBe('store-requiere-app');
+  });
+
+  it('blocked en el servidor: no propone update', async () => {
+    const r = await checkOnePlugin('counter', '1.0.0', {}, storeRecord, {
+      fetchFn: async () => ({ blocked: { reason: 'reportado' }, latest: { version: '2.0.0' } }),
+    });
+    expect(r.updateAvailable).toBe(false);
+    expect(r.reason).toBe('store-bloqueado');
+  });
+
+  it('servidor caído: el chequeo global no lanza y el resto de fuentes sigue', async () => {
+    const res = await checkForPluginUpdates(
+      [
+        { id: 'counter', version: '1.0.0', manifest: {}, record: storeRecord },
+        { id: 'mi-ext', version: '1.0.0', manifest: {}, record: { origin: 'https://github.com/x/mi-ext' } },
+      ],
+      {
+        fetchFn: async () => { throw new Error('ECONNREFUSED'); },
+        lsRemoteFn: async () => ['v9.9.9'],
+      },
+    );
+    expect(res.total).toBe(2);
+    const counter = res.updates.find((u) => u.pluginId === 'counter')!;
+    expect(counter.updateAvailable).toBe(false);
+    expect(counter.reason).toMatch(/^error:/);
+    expect(res.updates.find((u) => u.pluginId === 'mi-ext')?.updateAvailable).toBe(true);
+  });
+});

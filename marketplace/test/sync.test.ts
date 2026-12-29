@@ -49,7 +49,7 @@ describe('sync', () => {
     const { repo, ext } = seeded();
     const fetchFn = githubFetch({
       tags: [{ name: 'v1.0.0', sha: SHA_A }],
-      manifest: { id: 'counter', version: '1.0.0' },
+      manifest: { id: 'counter', version: '1.0.0', actions: [{ id: 'ping', name: 'Ping' }] },
     });
     const summary = await runSync(repo, { fetchFn });
     expect(summary.checked).toBe(1); // el builtin no se chequea
@@ -57,6 +57,8 @@ describe('sync', () => {
     const rel = repo.releases.find((r) => r.extensionId === ext.id);
     expect(rel).toMatchObject({ tag: 'v1.0.0', version: '1.0.0', sha: SHA_A });
     expect(ext.repoId).toBe('github:4242');
+    // T3: la preview de ficha queda derivada del manifest insertado.
+    expect(ext.previewData?.kind).toBe('widget');
   });
 
   it('si el tag se mueve despues, el SHA guardado manda y avisa', async () => {

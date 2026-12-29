@@ -8,6 +8,11 @@ import { blockedReasonOf, isBlocked } from './repo';
 import { archiveUrl, parseRepoUrl } from './repos';
 import { compareSemver, parseSemver, semverInRange } from './semver';
 import type { SyncSummary } from './sync';
+import {
+  PAGES_CSP, pickLang, renderCatalogPage, renderErrorPage, renderExtensionPage,
+  renderHomePage, robotsTxt, sitemapXml, type CardVM,
+} from './web-pages';
+import { extname, join, resolve, sep } from 'node:path';
 
 export const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
 
@@ -21,6 +26,10 @@ export interface AppOpts {
   now?: () => number;
   /** Runner de sync para POST /admin/sync (lo cablea server.ts). */
   syncRunner?: () => Promise<SyncSummary>;
+  /** Directorio con el build de web/ para servir /demo y /_astro (T3). */
+  demoDistDir?: string;
+  /** URL del sitio público (site/) para el enlace de builtins en la ficha. */
+  siteUrl?: string;
 }
 
 type Break = { from: string; to: string; message: string };
@@ -191,6 +200,8 @@ export function createApp(opts: AppOpts) {
       images: ext.images ?? [],
       dependencies: (ext.dependencies ?? []).map((d) => ({ slug: d.slug })),
       releases: ext.builtin ? [] : sortReleasesDesc(releases).map((r) => releaseToApi(ext, r, publicBaseUrl)),
+      // T3 (aditivo): preview viva de ficha; null si no hay nada presentable.
+      preview: ext.previewData ?? null,
       blocked: isBlocked(ext) ? { reason: blockedReasonOf(ext) } : null,
       notice: ext.notice ? { level: ext.noticeLevel, text: ext.notice } : null,
     });
@@ -254,17 +265,238 @@ export function createApp(opts: AppOpts) {
     return json(summary);
   }
 
+  // --- Páginas públicas (T3.2) -------------------------------------------------
+  const htmlRes = (body: string, status = 200) => new Response(body, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'public, max-age=60',
+      'content-security-policy': PAGES_CSP,
+    },
+  });
+
+  const selfPathOf = (url: URL) => {
+    const u = new URL(url.toString());
+    u.searchParams.delete('lang');
+    const qs = u.searchParams.toString();
+    return `${u.pathname}${qs ? `?${qs}` : ''}`;
+  };
+
+  const shellOptsFor = (req: Request, url: URL) => ({
+    lang: pickLang(url, req),
+    base: publicBaseUrl,
+    selfPath: selfPathOf(url),
+  });
+
+  const toCard = (ext: ExtensionRow, latest: ReleaseRow | undefined): CardVM => ({
+    slug: ext.slug,
+    title: ext.title,
+    summary: ext.summary,
+    logo: ext.logo,
+    author: ext.authorName ?? ext.authorUsername ?? null,
+    category: ext.category,
+    tags: ext.tags ?? [],
+    builtin: ext.builtin,
+    version: latest?.version ?? null,
+    downloads: ext.downloads,
+    likes: ext.likes,
+    updatedAt: latest ? iso(latest.publishedAt) : iso(ext.updatedAt),
+    url: `/extensions/${encodeURIComponent(ext.slug)}`,
+  });
+
+  async function catalogPage(req: Request, url: URL): Promise<Response> {
+    const sp = url.searchParams;
+    const page = Math.max(1, Number(sp.get('page')) || 1);
+    const perPage = 24;
+    const sourceRaw = sp.get('source');
+    const source = sourceRaw === 'builtin' || sourceRaw === 'community' ? sourceRaw : 'all';
+    const sortRaw = sp.get('sort');
+    const sort = (['downloads', 'likes', 'updated', 'new'] as const).find((s) => s === sortRaw) ?? 'downloads';
+    let data: Awaited<ReturnType<typeof repo.listExtensions>>;
+    let latestById: Map<string, ReleaseRow>;
+    let counts: Map<string, number>;
+    try {
+      data = await repo.listExtensions({
+        q: sp.get('q')?.trim().slice(0, 80) || undefined,
+        category: sp.get('category') || undefined,
+        source, sort, page, perPage,
+      });
+      latestById = await repo.latestReleasesByExtension(data.items.map((e) => e.id));
+      counts = await repo.categoryCounts();
+    } catch {
+      return htmlRes(renderErrorPage(503, shellOptsFor(req, url)), 503);
+    }
+    const cards = data.items.map((e) => toCard(e, e.builtin ? undefined : latestById.get(e.id)));
+    const spotlight = !sp.get('q') && !sp.get('category') && source === 'all' && sort === 'downloads' && page === 1 && cards[0]
+      ? cards[0] : null;
+    return htmlRes(renderCatalogPage({
+      cards,
+      total: data.total,
+      page,
+      perPage,
+      pages: Math.max(1, Math.ceil(data.total / perPage)),
+      q: sp.get('q')?.trim().slice(0, 80) ?? '',
+      category: sp.get('category') ?? '',
+      source,
+      sort,
+      categories: [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([id, count]) => ({ id, count })),
+      spotlight,
+    }, shellOptsFor(req, url)));
+  }
+
+  function parentOrigin(req: Request): string {
+    try {
+      return publicBaseUrl ? new URL(publicBaseUrl).origin : new URL(req.url).origin;
+    } catch { return new URL(req.url).origin; }
+  }
+
+  async function extensionPage(slug: string, req: Request, url: URL): Promise<Response> {
+    const shellOpts = shellOptsFor(req, url);
+    if (!SLUG_RE.test(slug)) return htmlRes(renderErrorPage(404, shellOpts), 404);
+    let found: Awaited<ReturnType<typeof repo.getBySlug>>;
+    try {
+      found = await repo.getBySlug(slug);
+    } catch {
+      return htmlRes(renderErrorPage(503, shellOpts), 503);
+    }
+    if (!found || found.ext.status !== 'published') return htmlRes(renderErrorPage(404, shellOpts), 404);
+    const { ext, releases } = found;
+    const appParam = url.searchParams.get('app');
+    const appVersion = appParam && parseSemver(appParam) ? appParam : null;
+    const breaksRaw = await repo.getSetting('api_breaks').catch(() => null);
+    const breaks: Break[] = Array.isArray(breaksRaw) ? (breaksRaw as Break[]) : [];
+    const info = buildInstallInfo(ext, releases, breaks, appVersion, publicBaseUrl);
+    const encSlug = encodeURIComponent(ext.slug);
+    const deps = [];
+    for (const d of ext.dependencies ?? []) {
+      const depFound = await repo.getBySlug(d.slug).catch(() => null);
+      deps.push({ slug: d.slug, title: depFound && depFound.ext.status === 'published' ? depFound.ext.title : null });
+    }
+    const sorted = sortReleasesDesc(releases);
+    const recommendedTag = (info.recommended as any)?.tag ?? null;
+    return htmlRes(renderExtensionPage({
+      slug: ext.slug, title: ext.title, summary: ext.summary, description: ext.description,
+      logo: ext.logo, author: ext.authorName ?? ext.authorUsername ?? null,
+      category: ext.category, tags: ext.tags ?? [], builtin: ext.builtin,
+      homepage: ext.homepage, repoUrl: ext.repoUrl, license: ext.license, engine: ext.engine,
+      os: ext.os ?? [], permissions: ext.permissions ?? [], images: ext.images ?? [],
+      youtubeId: ext.youtubeId, downloads: ext.downloads,
+      latestVersion: sorted[0]?.version ?? null,
+      updatedAt: iso(sorted[0]?.publishedAt ?? ext.updatedAt),
+      releases: ext.builtin ? [] : sorted.map((r) => ({
+        tag: r.tag, version: r.version, sha: r.sha, notes: r.notes,
+        publishedAt: iso(r.publishedAt),
+        downloadUrl: `${publicBaseUrl.replace(/\/$/, '')}/api/v1/extensions/${encSlug}/download/${encodeURIComponent(r.tag)}`,
+      })),
+      dependencies: deps,
+      preview: ext.previewData ?? null,
+      parentOrigin: parentOrigin(req),
+      recommendedDownloadUrl: recommendedTag && !ext.builtin
+        ? `${publicBaseUrl.replace(/\/$/, '')}/api/v1/extensions/${encSlug}/download/${encodeURIComponent(recommendedTag)}`
+        : null,
+      appVersion,
+      installInfo: {
+        compatible: info.compatible,
+        warning: info.warning,
+        latestTag: (info.latest as any)?.tag ?? null,
+        recommendedTag,
+      },
+      blockedReason: isBlocked(ext) ? blockedReasonOf(ext) : null,
+      notice: ext.notice ? { level: ext.noticeLevel, text: ext.notice } : null,
+      siteUrl: opts.siteUrl ?? null,
+    }, shellOpts));
+  }
+
+  async function homePage(req: Request, url: URL): Promise<Response> {
+    const dbOk = await repo.health().catch(() => false);
+    let total = 0;
+    if (dbOk) {
+      try { total = (await repo.listExtensions({ page: 1, perPage: 1 })).total; } catch { /* total 0 honesto */ }
+    }
+    return htmlRes(renderHomePage({ dbOk, total }, shellOptsFor(req, url)));
+  }
+
+  const STATIC_MIME: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+    '.json': 'application/json', '.map': 'application/json', '.woff2': 'font/woff2',
+  };
+
+  async function serveStatic(root: string, rel: string): Promise<Response | null> {
+    const rootRes = resolve(root);
+    const abs = resolve(rootRes, rel);
+    if (abs !== rootRes && !abs.startsWith(rootRes + sep)) return null;
+    const file = Bun.file(abs);
+    if (!(await file.exists())) return null;
+    return new Response(file, {
+      headers: {
+        'content-type': STATIC_MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream',
+        'content-security-policy': PAGES_CSP,
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+
+  async function demoRoute(path: string): Promise<Response> {
+    if (!opts.demoDistDir) return fail(404, 'demo_not_available', 'La preview demo no esta configurada (DEMO_DIST_DIR)');
+    const rel = path === '/demo' || path === '/demo/' ? 'demo/index.html' : path.slice(1);
+    const res = await serveStatic(opts.demoDistDir, rel);
+    return res ?? fail(404, 'not_found', 'Demo asset not found');
+  }
+
+  async function ownAssetRoute(path: string): Promise<Response> {
+    const res = await serveStatic(join(import.meta.dir, '..', 'public'), path.slice('/assets/'.length));
+    return res ?? fail(404, 'not_found', 'Asset not found');
+  }
+
+  async function sitemapPage(req: Request): Promise<Response> {
+    const absoluteBase = (publicBaseUrl || new URL(req.url).origin).replace(/\/$/, '');
+    const entries: Array<{ loc: string; lastmod?: string }> = [
+      { loc: `${absoluteBase}/extensions` },
+    ];
+    try {
+      for (let page = 1; entries.length <= 1001; page++) {
+        const { items, total } = await repo.listExtensions({ sort: 'updated', page, perPage: 100 });
+        for (const e of items) {
+          entries.push({ loc: `${absoluteBase}/extensions/${encodeURIComponent(e.slug)}`, lastmod: iso(e.updatedAt).slice(0, 10) });
+        }
+        if (items.length < 100 || entries.length - 1 >= total) break;
+      }
+    } catch { /* sitemap parcial honesto sin la BD */ }
+    return new Response(sitemapXml(entries), {
+      headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' },
+    });
+  }
+
   return async function fetchHandler(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     try {
-      if (path === '/health' || path === '/') return await health();
+      if (path === '/health') return await health();
+      if (path === '/' && req.method === 'GET') return await homePage(req, url);
+      if (path === '/extensions' && req.method === 'GET') return await catalogPage(req, url);
+      if (path === '/sitemap.xml' && req.method === 'GET') return await sitemapPage(req);
+      if (path === '/robots.txt' && req.method === 'GET') {
+        const absoluteBase = (publicBaseUrl || new URL(req.url).origin).replace(/\/$/, '');
+        return new Response(robotsTxt(absoluteBase), {
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=300' },
+        });
+      }
+      if ((path === '/demo' || path === '/demo/' || path.startsWith('/_astro/')) && req.method === 'GET') {
+        return await demoRoute(path);
+      }
+      if (path.startsWith('/assets/') && req.method === 'GET') return await ownAssetRoute(path);
       if (path === '/api/v1/latest.json' && req.method === 'GET') return await latestJson();
       if (path === '/admin/sync' && req.method === 'POST') return await adminSync(req);
 
       const seg = path.split('/').filter(Boolean).map((s) => {
         try { return decodeURIComponent(s); } catch { return s; }
       });
+      // Página pública de ficha: /extensions/:slug (la API vive en /api/v1/…)
+      if (seg[0] === 'extensions' && seg.length === 2 && req.method === 'GET') {
+        return await extensionPage(seg[1], req, url);
+      }
       // /api/v1/extensions[/:slug[/install-info|/download/:tag]]
       if (seg[0] === 'api' && seg[1] === 'v1' && seg[2] === 'extensions') {
         if (seg.length === 3 && req.method === 'GET') return await listExtensions(url);

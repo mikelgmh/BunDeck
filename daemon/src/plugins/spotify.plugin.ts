@@ -86,8 +86,8 @@ export class SpotifyPlugin {
         return {
             id: 'spotify',
             name: 'Spotify',
-            version: '1.2.3',
-            description: 'Controla la reproducción de Spotify: reproducir/pausar, Me gusta, aleatorio y playlists',
+            version: '1.3.0',
+            description: 'Controla la reproducción de Spotify: reproducir/pausar, seek, volumen, dispositivos, Me gusta, aleatorio y playlists',
             i18n: { es: { name: 'Spotify', description: 'Controla la reproducción de Spotify: reproducir/pausar, Me gusta, aleatorio y playlists', instructions: 'Para conectar con Spotify (sin Client ID):\n\n1. Abre los ajustes del plugin (menú ⋯) y pulsa "Conectar con Spotify".\n2. Se abre el Web Player oficial: inicia sesión si hace falta.\n3. BunDeck extrae el token de tu sesión en local y lo guarda aquí (no sale de tu equipo).\n4. Mientras la app siga abierta, el token se renueva solo en segundo plano (la sesión del Web Player reacuña cada ~1h). Solo tendrás que repetir el paso 1 si cierras sesión en Spotify.\n\nNota: un <iframe> incrustado no funciona (Spotify lo bloquea con X-Frame-Options: deny); por eso se usa una ventana propia.' }, en: { name: 'Spotify', description: 'Control Spotify playback: play/pause, Like, shuffle and playlists', instructions: 'To connect to Spotify (no Client ID needed):\n\n1. Open the plugin settings (⋯ menu) and press "Connect with Spotify".\n2. The official Web Player opens: sign in if needed.\n3. BunDeck extracts the token from your local session and stores it here (it never leaves your machine).\n4. While the app stays open, the token renews itself in the background (the Web Player session re-mints about every 1h). You only need to repeat step 1 if you sign out of Spotify.\n\nNote: an embedded <iframe> does not work (Spotify blocks it with X-Frame-Options: deny); that is why a dedicated window is used.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
@@ -149,11 +149,12 @@ export class SpotifyPlugin {
             actions: [
                 {
                     id: 'playback',
-                    name: 'Reproducir / Pausar / Siguiente / Anterior',
-                    description: 'Controla la reproducción de Spotify (play, pause, next, previous)',
-                    i18n: { es: { name: 'Reproducir / Pausar / Siguiente / Anterior', description: 'Controla la reproducción de Spotify (play, pause, next, previous)' }, en: { name: 'Play / Pause / Next / Previous', description: 'Control Spotify playback (play, pause, next, previous)' } },
+                    name: 'Reproducir / Pausar / Siguiente / Anterior / Seek / Volumen',
+                    description: 'Controla la reproducción de Spotify (play, pause, next, previous, seek con positionMs, volume 0-100)',
+                    i18n: { es: { name: 'Reproducir / Pausar / Siguiente / Anterior / Seek / Volumen', description: 'Controla la reproducción de Spotify (play, pause, next, previous, seek con positionMs, volume 0-100)' }, en: { name: 'Play / Pause / Next / Previous / Seek / Volume', description: 'Control Spotify playback (play, pause, next, previous, seek with positionMs, volume 0-100)' } },
                     icon: 'Play',
                     timeoutMs: REQUEST_TIMEOUT_MS,
+                    optionsFrom: { field: 'deviceId', sourceAction: 'devices', cacheMs: 30000, forwardParams: [] },
                     states: [
                         { value: 'playing', label: 'Sonando', icon: 'Pause', i18n: { es: { label: 'Sonando' }, en: { label: 'Playing' } } },
                         { value: 'paused', label: 'En pausa', icon: 'Play', i18n: { es: { label: 'En pausa' }, en: { label: 'Paused' } } },
@@ -165,7 +166,7 @@ export class SpotifyPlugin {
                             action: {
                                 type: 'string',
                                 title: 'Acción de reproducción',
-                                enum: ['play', 'pause', 'next', 'previous'],
+                                enum: ['play', 'pause', 'next', 'previous', 'seek', 'volume'],
                                 description: 'Acción de reproducción a ejecutar',
                                 ui: {
                                     component: 'select',
@@ -173,11 +174,31 @@ export class SpotifyPlugin {
                                         { value: 'play', label: 'Reproducir' },
                                         { value: 'pause', label: 'Pausar' },
                                         { value: 'next', label: 'Siguiente' },
-                                        { value: 'previous', label: 'Anterior' }
+                                        { value: 'previous', label: 'Anterior' },
+                                        { value: 'seek', label: 'Ir a posición (seek)' },
+                                        { value: 'volume', label: 'Fijar volumen' }
                                     ]
                                 }
                             ,
-                                i18n: { es: { 'title': 'Acción de reproducción', 'description': 'Acción de reproducción a ejecutar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'next': 'Siguiente', 'previous': 'Anterior' } }, en: { 'title': 'Playback action', 'description': 'Playback action to run', 'options': { 'play': 'Play', 'pause': 'Pause', 'next': 'Next', 'previous': 'Previous' } } },},
+                                i18n: { es: { 'title': 'Acción de reproducción', 'description': 'Acción de reproducción a ejecutar', 'options': { 'play': 'Reproducir', 'pause': 'Pausar', 'next': 'Siguiente', 'previous': 'Anterior', 'seek': 'Ir a posición (seek)', 'volume': 'Fijar volumen' } }, en: { 'title': 'Playback action', 'description': 'Playback action to run', 'options': { 'play': 'Play', 'pause': 'Pause', 'next': 'Next', 'previous': 'Previous', 'seek': 'Seek to position', 'volume': 'Set volume' } } },},
+                            positionMs: {
+                                type: 'integer',
+                                title: 'Posición (ms)',
+                                description: 'Posición objetivo en milisegundos (0 = inicio). Solo con la acción seek.',
+                                minimum: 0,
+                                ui: { component: 'input', type: 'number', placeholder: '60000' },
+                                visibleWhen: { field: 'action', values: ['seek'] },
+                                i18n: { es: { 'title': 'Posición (ms)', 'description': 'Posición objetivo en milisegundos (0 = inicio). Solo con seek.', 'placeholder': '60000' }, en: { 'title': 'Position (ms)', 'description': 'Target position in milliseconds (0 = start). Seek action only.', 'placeholder': '60000' } },
+                            },
+                            volume: {
+                                type: 'integer',
+                                title: 'Volumen (%)',
+                                description: 'Volumen 0-100. Solo con la acción volume.',
+                                minimum: 0, maximum: 100,
+                                ui: { component: 'fill-slider', unit: '%' },
+                                visibleWhen: { field: 'action', values: ['volume'] },
+                                i18n: { es: { 'title': 'Volumen (%)', 'description': 'Volumen 0-100. Solo con volume.', 'placeholder': '50' }, en: { 'title': 'Volume (%)', 'description': 'Volume 0-100. Volume action only.', 'placeholder': '50' } },
+                            },
                             deviceId: {
                                 type: 'string',
                                 title: 'ID de dispositivo',
@@ -329,6 +350,19 @@ export class SpotifyPlugin {
                         },
                         required: []
                     }
+                },
+                {
+                    id: 'devices',
+                    name: 'Dispositivos Spotify',
+                    description: 'Lista los dispositivos Spotify disponibles (fuente del selector de dispositivo en reproducción)',
+                    i18n: { es: { name: 'Dispositivos Spotify', description: 'Lista los dispositivos Spotify disponibles (fuente del selector de dispositivo)' }, en: { name: 'Spotify devices', description: 'List available Spotify devices (device picker source)' } },
+                    icon: 'Speaker',
+                    timeoutMs: REQUEST_TIMEOUT_MS,
+                    schema: {
+                        type: 'object',
+                        properties: {},
+                        required: []
+                    }
                 }
             ]
         }
@@ -341,6 +375,7 @@ export class SpotifyPlugin {
         handlers.set('shuffle', this.executeShuffle.bind(this))
         handlers.set('playlist', this.executePlaylist.bind(this))
         handlers.set('now-playing', this.executeNowPlaying.bind(this))
+        handlers.set('devices', this.executeDevices.bind(this))
         return handlers
     }
 
@@ -498,15 +533,17 @@ export class SpotifyPlugin {
     private async executePlayback(params: any, _context: any): Promise<any> {
         const token = this.requireToken(params)
         const action = params?.action
-        if (!['play', 'pause', 'next', 'previous'].includes(action)) {
-            throw new Error('El parámetro "action" debe ser uno de: play, pause, next, previous')
+        if (!['play', 'pause', 'next', 'previous', 'seek', 'volume'].includes(action)) {
+            throw new Error('El parámetro "action" debe ser uno de: play, pause, next, previous, seek, volume')
         }
         const deviceId = typeof params?.deviceId === 'string' && params.deviceId ? params.deviceId : undefined
-        const query = deviceId ? { device_id: deviceId } : undefined
+        const baseQuery: Record<string, string | undefined> = deviceId ? { device_id: deviceId } : {}
 
         let path: string
         let method: string
         let body: unknown = undefined
+        let query: Record<string, string | undefined> | undefined = deviceId ? baseQuery : undefined
+        const extra: Record<string, unknown> = {}
         switch (action) {
             case 'play':
                 method = 'PUT'
@@ -525,12 +562,60 @@ export class SpotifyPlugin {
                 method = 'POST'
                 path = '/me/player/previous'
                 break
+            case 'seek': {
+                const positionMs = Number(params?.positionMs)
+                if (!Number.isInteger(positionMs) || positionMs < 0) {
+                    throw new Error('El parámetro "positionMs" es requerido para seek y debe ser un entero >= 0 (milisegundos)')
+                }
+                method = 'PUT'
+                path = '/me/player/seek'
+                query = { ...baseQuery, position_ms: String(positionMs) }
+                extra.positionMs = positionMs
+                break
+            }
+            case 'volume': {
+                const volume = Number(params?.volume)
+                if (!Number.isInteger(volume) || volume < 0 || volume > 100) {
+                    throw new Error('El parámetro "volume" es requerido para volume y debe ser un entero 0-100')
+                }
+                method = 'PUT'
+                path = '/me/player/volume'
+                query = { ...baseQuery, volume_percent: String(volume) }
+                extra.volume = volume
+                break
+            }
             default:
                 throw new Error(`Acción de reproducción desconocida: ${action}`)
         }
 
         const { status } = await this.authorizedFetch(token, `reproducción (${action})`, path, { method, query, body })
-        return { action, executed: true, status }
+        return { action, executed: true, status, ...extra }
+    }
+
+    /** Dispositivos disponibles (GET /me/player/devices); fuente de optionsFrom. */
+    private async executeDevices(params: any, _context: any): Promise<any> {
+        const token = this.requireToken(params)
+        const { status, body } = await this.authorizedFetch(token, 'dispositivos', '/me/player/devices', { method: 'GET' })
+        const raw = Array.isArray(body?.devices) ? body.devices : []
+        const devices = raw
+            .filter((d: any) => d && typeof d.id === 'string' && d.id)
+            .map((d: any) => ({
+                id: String(d.id),
+                name: typeof d.name === 'string' ? d.name : String(d.id),
+                type: typeof d.type === 'string' ? d.type : null,
+                isActive: d.is_active === true,
+                volumePercent: typeof d.volume_percent === 'number' ? d.volume_percent : null,
+            }))
+        return {
+            action: 'devices',
+            count: devices.length,
+            devices,
+            options: devices.map((d: any) => ({
+                value: d.id,
+                label: d.name && d.type ? `${d.name} (${d.type})` : d.name,
+            })),
+            status,
+        }
     }
 
     private async executeLike(params: any, _context: any): Promise<any> {

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test'
-import { MultimediaPlugin } from '../plugins/multimedia.plugin'
+import { MultimediaPlugin, buildSeekCommand } from '../plugins/multimedia.plugin'
 
 function makePlugin() {
     const logs: Array<{ level: string; message: string; meta?: any }> = []
@@ -14,8 +14,8 @@ function makePlugin() {
 const realSpawn = (Bun as any).spawn
 
 function stubSpawnOk(seen: Array<{ cmd: string[] }>) {
-    ;(Bun as any).spawn = (opts: any) => {
-        seen.push({ cmd: opts?.cmd })
+    ;(Bun as any).spawn = (a: any, b?: any) => {
+        seen.push({ cmd: Array.isArray(a) ? a : (b?.cmd ?? a?.cmd) })
         return {
             stdout: new Response('').body,
             stderr: new Response('').body,
@@ -34,7 +34,9 @@ describe('MultimediaPlugin', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('multimedia')
-        expect(manifest.version).toBe('1.1.3')
+        expect(manifest.version).toBe('1.2.0')
+        expect(manifest.actions[0].schema.properties.action.enum).toContain('seek')
+        expect(manifest.actions[0].schema.properties.positionSeconds).toBeDefined()
         expect(manifest.actions).toHaveLength(1)
         expect(manifest.actions[0].id).toBe('multimedia')
         expect(manifest.actions[0].schema.required).toEqual(['action'])
@@ -73,6 +75,42 @@ describe('MultimediaPlugin', () => {
         await expect(
             plugin.getActionHandlers().get('multimedia')!({ action: 'hacer-cafe' }, {})
         ).rejects.toThrow(/Unknown multimedia action/)
+    })
+
+    it('buildSeekCommand: linux usa playerctl position, windows ticks SMTC, macOS error accionable', () => {
+        expect(buildSeekCommand('linux', 90)).toEqual({ command: 'playerctl', args: ['position', '90'] })
+        const win = buildSeekCommand('win32', 90)
+        expect(win.command).toBe('powershell.exe')
+        expect(win.args.join(' ')).toContain('TryChangePlaybackPositionAsync')
+        expect(win.args.join(' ')).toContain('[int64]900000000')
+        expect(() => buildSeekCommand('darwin', 10)).toThrow(/spotify/)
+        expect(() => buildSeekCommand('linux', -1)).toThrow(/>= 0/)
+    })
+
+    it('seek ejecuta en la plataforma actual y devuelve playing del provider', async () => {
+        const { plugin } = makePlugin()
+        const seen: Array<{ cmd: string[] }> = []
+        stubSpawnOk(seen)
+        const res = await plugin.getActionHandlers().get('multimedia')!({ action: 'seek', positionSeconds: 90 }, {})
+        expect(res.executed).toBe(true)
+        expect(res.action).toBe('seek')
+        expect(res.positionSeconds).toBe(90)
+        expect('playing' in res).toBe(true)
+        const joined = seen.map((s) => String(s.cmd ?? '')).join('\n')
+        if (process.platform === 'win32') {
+            expect(joined).toContain('TryChangePlaybackPositionAsync')
+            expect(joined).toContain('900000000')
+        } else if (process.platform === 'linux') {
+            expect(joined).toContain('playerctl position 90')
+        }
+    })
+
+    it('seek sin positionSeconds válida falla antes de ejecutar nada', async () => {
+        const { plugin } = makePlugin()
+        const seen: Array<{ cmd: string[] }> = []
+        stubSpawnOk(seen)
+        await expect(plugin.getActionHandlers().get('multimedia')!({ action: 'seek' }, {})).rejects.toThrow(/positionSeconds/)
+        expect(seen.length).toBe(0)
     })
 
     it('dispose no falla', () => {

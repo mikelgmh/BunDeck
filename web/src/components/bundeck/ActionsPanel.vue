@@ -47,6 +47,7 @@
       :query="query"
       :detailed="detailed"
       :main-actions="mainActionsByPid"
+      :install-progress="installProgress"
       @toggle-plugin="(id, on) => emit('toggle-plugin', id, on)"
       @open-plugin-settings="(id) => emit('open-plugin-settings', id)"
       @add-action="onStoreAddAction"
@@ -258,6 +259,8 @@ interface Props {
   layoutMode?: 'classic' | 'gridstack' | 'cells'
   /** Base de la API para el catálogo mergeado de la Tienda (patrón PluginCatalog). */
   apiBase?: string
+  /** Progreso WS de instalación (para el modal de la Tienda online, T2b.5). */
+  installProgress?: { key: string; stage: string; message: string } | null
 }
 
 interface Emits {

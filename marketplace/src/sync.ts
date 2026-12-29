@@ -6,7 +6,8 @@
  */
 import type { MarketplaceRepo } from './repo';
 import { parseRepoUrl, rawFileUrl, type ParsedRepo } from './repos';
-import { isSemver, stripTagV } from './semver';
+import { compareSemver, isSemver, stripTagV } from './semver';
+import { previewFromManifest } from './preview';
 
 export interface SyncSummary {
   checked: number;
@@ -106,6 +107,7 @@ export async function runSync(repo: MarketplaceRepo, opts: SyncOpts = {}): Promi
       const detail = await repo.getBySlug(ext.slug);
       const known = new Map((detail?.releases ?? []).map((r) => [r.tag, r.sha]));
       const tags = (await listTags(fetchFn, parsed, opts)).filter((t) => isSemver(t.name));
+      const insertedManifests: Array<{ version: string; manifest: any }> = [];
 
       for (const tag of tags) {
         const existingSha = known.get(tag.name);
@@ -145,7 +147,28 @@ export async function runSync(repo: MarketplaceRepo, opts: SyncOpts = {}): Promi
           sha256: null,
           publishedAt: tag.date ? new Date(tag.date) : new Date(),
         });
-        if (inserted === 'inserted') summary.added++;
+        if (inserted === 'inserted') {
+          summary.added++;
+          insertedManifests.push({ version: stripTagV(tag.name), manifest });
+        }
+      }
+
+      // Preview de ficha (T3): desde el manifest recién insertado de mayor
+      // versión; si no hubo inserciones y falta, backfill desde el release
+      // existente más alto (best-effort, nunca tumba el ciclo).
+      const bestInserted = insertedManifests.sort((a, b) => (compareSemver(b.version, a.version) ?? 0))[0];
+      if (bestInserted) {
+        await repo.setPreviewData(ext.id, previewFromManifest(bestInserted.manifest, ext.slug));
+      } else if (!ext.previewData) {
+        try {
+          const rels = (await repo.getBySlug(ext.slug))?.releases ?? [];
+          const best = rels.filter((r) => r.sha)
+            .sort((a, b) => (compareSemver(b.version, a.version) ?? 0))[0];
+          if (best?.sha) {
+            const m = await readManifestAt(fetchFn, parsed, best.sha);
+            await repo.setPreviewData(ext.id, previewFromManifest(m, ext.slug));
+          }
+        } catch { /* backfill best-effort */ }
       }
 
       // Regla de retirada (patron DashHub): si un tag desaparece del repo, su
