@@ -94,6 +94,7 @@
               :script-names="scriptNames"
               @patch="onPatch"
               @save="saveDraft"
+              @save-as-template="saveAutomationAsTemplate"
               @run="runDraft"
               @stop="stopDraft"
               @duplicate="duplicateDraft"
@@ -128,6 +129,7 @@
           @select="(id: string) => { selectedScriptId = id }"
           @create="createScript"
           @save="saveScript"
+          @save-as-template="saveScriptAsTemplate"
           @delete="deleteScript"
           @automate="onAutomateScript"
           @open-automation="openAutomation"
@@ -594,14 +596,59 @@ function installUserTemplate(ut: UserTemplate): void {
   void installTemplateData(ut.kind, ut.data, ut.name, ut.id)
 }
 
-async function deleteUserTemplate(id: string): Promise<void> {
-  const next = userTemplates.value.filter((u) => u.id !== id)
+async function persistUserTemplates(next: UserTemplate[]): Promise<boolean> {
   try {
     await saveUserTemplates(props.apiBase, next)
     userTemplates.value = next
-    emit('notify', t('bd.studioTplDeleted'))
+    return true
   } catch (e) {
     emit('notify', e instanceof Error ? e.message : String(e))
+    return false
+  }
+}
+
+function newUserTemplateId(): string {
+  return `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function saveAutomationAsTemplate(): Promise<void> {
+  if (!draft.value) return
+  const d: any = draft.value
+  const ut: UserTemplate = {
+    id: newUserTemplateId(),
+    name: d.name || d.id,
+    kind: 'automation',
+    data: {
+      trigger: d.trigger,
+      ...(d.also?.length ? { also: d.also } : {}),
+      ...(d.only ? { only: d.only } : {}),
+      ...(d.cooldown ? { cooldown: d.cooldown } : {}),
+      ...(d.repeat ? { repeat: d.repeat } : {}),
+      ...(d.scriptId ? { scriptId: d.scriptId } : {}),
+      nodes: d.nodes ?? [],
+    },
+  }
+  if (await persistUserTemplates([...userTemplates.value, ut])) {
+    emit('notify', t('bd.studioTplSaved'))
+  }
+}
+
+async function saveScriptAsTemplate(script: StudioScript): Promise<void> {
+  const ut: UserTemplate = {
+    id: newUserTemplateId(),
+    name: script.name,
+    kind: 'sequence',
+    data: { nodes: script.nodes ?? [], ...(script.inputs?.length ? { inputs: script.inputs } : {}) },
+  }
+  if (await persistUserTemplates([...userTemplates.value, ut])) {
+    emit('notify', t('bd.studioTplSaved'))
+  }
+}
+
+async function deleteUserTemplate(id: string): Promise<void> {
+  const next = userTemplates.value.filter((u) => u.id !== id)
+  if (await persistUserTemplates(next)) {
+    emit('notify', t('bd.studioTplDeleted'))
   }
 }
 

@@ -44,9 +44,20 @@ function mockFetch() {
     calls.push({ url: u, method, body })
     const json = (data: any, status = 200) => ({ ok: status < 400, status, json: async () => data })
     if (u.endsWith('/flow-automations/activity')) return json({ runs: [], running: [] })
-    if (u.endsWith('/flow-automations') && method === 'GET') return json([])
+    if (u.endsWith('/flow-automations') && method === 'GET') {
+      return json([{
+        id: 'auto-1', name: 'Mi auto', enabled: true,
+        trigger: { kind: 'time', at: '09:00', days: [] },
+        nodes: [{ kind: 'action', type: 'local.toast', parameters: { text: 'hola' } }],
+      }])
+    }
     if (u.endsWith('/flow-automations') && method === 'POST') return json({ ...body, id: `auto-new-${++createdSeq}` }, 201)
-    if (u.endsWith('/flow-scripts') && method === 'GET') return json([])
+    if (u.endsWith('/flow-scripts') && method === 'GET') {
+      return json([{
+        id: 'scr-1', name: 'Mi secuencia', inputs: [],
+        nodes: [{ kind: 'action', type: 'local.toast', parameters: { text: 'uno' } }],
+      }])
+    }
     if (u.endsWith('/flow-scripts') && method === 'POST') return json({ ...body, id: `scr-new-${++createdSeq}` }, 201)
     if (u.includes('/settings')) return json({ key: 'studio.userTemplates', value: '[]' })
     return json({}, 404)
@@ -190,6 +201,48 @@ describe('C3: instalación copia nueva', () => {
     expect(posts2.length).toBe(2)
     expect(posts2[1].body.name).not.toBe(posts2[0].body.name)
     expect(posts2[1].body.name).toContain(' 2')
+    w.unmount()
+  })
+
+  it('C5: guardar automatización como plantilla propia persiste en settings y aparece en Mías; borrar la elimina', async () => {
+    const w = mountStudio()
+    ;(w.vm as any).show()
+    await flushPromises()
+    await byCy(w, 'bd-studio-save-template').trigger('click')
+    await flushPromises()
+    const post = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/settings'))
+    expect(post.length).toBeGreaterThanOrEqual(1)
+    const last = post[post.length - 1]
+    expect(last.body.key).toBe('studio.userTemplates')
+    const list = JSON.parse(last.body.value)
+    expect(list.length).toBe(1)
+    expect(list[0].kind).toBe('automation')
+    expect(list[0].name).toBe('Mi auto')
+    expect(list[0].data.trigger.kind).toBe('time')
+
+    await byCy(w, 'bd-studio-tab-templates').trigger('click')
+    await flushPromises()
+    const mineId = list[0].id
+    expect(byCy(w, `bd-studio-tpl-user-${mineId}`).exists()).toBe(true)
+    await byCy(w, `bd-studio-tpl-delete-user-${mineId}`).trigger('click')
+    await flushPromises()
+    const posts2 = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/settings'))
+    expect(JSON.parse(posts2[posts2.length - 1].body.value)).toEqual([])
+    w.unmount()
+  })
+
+  it('C5: guardar secuencia como plantilla propia', async () => {
+    const w = mountStudio()
+    ;(w.vm as any).show()
+    await flushPromises()
+    await byCy(w, 'bd-studio-tab-sequences').trigger('click')
+    await flushPromises()
+    await byCy(w, 'bd-studio-script-save-template').trigger('click')
+    await flushPromises()
+    const post = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/settings')).pop()!
+    const list = JSON.parse(post.body.value)
+    expect(list[0].kind).toBe('sequence')
+    expect(list[0].name).toBe('Mi secuencia')
     w.unmount()
   })
 

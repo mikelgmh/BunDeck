@@ -97,6 +97,9 @@
       <footer class="bd-script-foot">
         <span class="bd-cap" role="status">{{ dirty ? t('bd.studioUnsaved') : t('bd.studioSaved') }}</span>
         <span class="bd-sp"></span>
+        <button type="button" class="bd-btn" data-cy="bd-studio-script-save-template" @click="saveAsTemplate">
+          <Bookmark :size="14" stroke-width="1.75" aria-hidden="true" />{{ t('bd.studioTplSaveAs') }}
+        </button>
         <button type="button" class="bd-btn bd-pri" :disabled="saving" data-cy="bd-studio-script-save" @click="save">
           {{ t('bd.studioSave') }}
         </button>
@@ -110,7 +113,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CircleDot, Play, Plus, Square, Trash2, Zap } from 'lucide-vue-next'
+import { Bookmark, CircleDot, Play, Plus, Square, Trash2, Zap } from 'lucide-vue-next'
 import { useI18nStore } from '../../../composables/useI18n'
 import {
   executeStudioAction,
@@ -140,6 +143,7 @@ const emit = defineEmits<{
   (e: 'create'): void
   (e: 'save', script: StudioScript): void
   (e: 'delete', id: string): void
+  (e: 'save-as-template', script: StudioScript): void
   (e: 'automate', scriptId: string): void
   (e: 'open-automation', id: string): void
   (e: 'test-action', row: FlowRow): void
@@ -189,6 +193,11 @@ const usedHint = computed(() => {
   if (n === 1) return t('bd.studioSeqUsedOnce')
   return t('bd.studioSeqUsedMany', { n })
 })
+
+function saveAsTemplate(): void {
+  if (!draft.value) return
+  emit('save-as-template', { ...draft.value, nodes: rowsToNodes(rows.value) })
+}
 
 function save(): void {
   if (!draft.value) return

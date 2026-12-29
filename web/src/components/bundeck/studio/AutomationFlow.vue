@@ -227,6 +227,9 @@
     <footer class="bd-flow-foot">
       <span class="bd-cap" role="status">{{ saveStatusText }}</span>
       <span class="bd-sp"></span>
+      <button type="button" class="bd-btn" data-cy="bd-studio-save-template" @click="emit('save-as-template')">
+        <Bookmark :size="14" stroke-width="1.75" aria-hidden="true" />{{ t('bd.studioTplSaveAs') }}
+      </button>
       <button type="button" class="bd-btn bd-pri" :disabled="saving" data-cy="bd-studio-save" @click="emit('save')">
         {{ t('bd.studioSave') }}
       </button>
@@ -238,7 +241,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   Clock, Timer, Variable, GitBranch, Power, Zap, Funnel, Repeat, Settings,
-  Play, Square, Copy, Trash2, X, Plus, Bell, Check, Hourglass,
+  Play, Square, Copy, Trash2, X, Plus, Bell, Check, Hourglass, Bookmark,
 } from 'lucide-vue-next'
 import { useI18nStore } from '../../../composables/useI18n'
 import { getEnv } from '../../../composables/useVars'
@@ -274,6 +277,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'patch', partial: Partial<StudioAutomation>): void
   (e: 'save'): void
+  (e: 'save-as-template'): void
   (e: 'run'): void
   (e: 'stop'): void
   (e: 'duplicate'): void
