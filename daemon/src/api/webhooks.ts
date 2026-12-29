@@ -22,6 +22,15 @@
  * - Rate-limit best-effort en memoria: 60 disparos/min por token
  *   (anti-spam LAN; no es una defensa anti-DDoS, solo evita bucles
  *   accidentales de un sistema domótico). 429 si se supera.
+ * - A9(i) Body útil: el body del disparo se interpola en las acciones como
+ *   `{{webhook.body}}` (texto o JSON stringificado) y `{{webhook.body.campo.…}}`
+ *   ANTES de ejecutarlas (scope por-disparo en el handler; no contamina las
+ *   variables globales ni pasa por el VariableStore). Body recortado a
+ *   64KB. El token nunca entra en el contexto de ejecución.
+ * - A9(ii) Lockout por IP: 10 tokens inexistentes en 60s ⇒ bloqueo de la IP
+ *   300s (429 con Retry-After, espejo de DashHub `WebhookLimits`). El token
+ *   desconocido sigue siendo 404 indistinguible salvo durante el bloqueo.
+ *   Un token válido de un webhook deshabilitado NO cuenta como fallo.
  */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse } from './http-helpers';
@@ -42,9 +51,112 @@ export const WEBHOOK_TRIGGER_LIMIT = 60;
 
 const triggerLimiter = new RateLimiter(WEBHOOK_TRIGGER_LIMIT, 60_000);
 
-/** Solo tests: resetea el limiter de disparo. */
+/** A9: cuerpo máximo leído en un disparo (recorte; sin límite previo en esta ruta). */
+export const WEBHOOK_MAX_BODY_CHARS = 64 * 1024;
+/** A9(ii): 10 tokens inexistentes en 60s ⇒ bloqueo de IP por 300s. */
+export const WEBHOOK_LOCKOUT_FAILS = 10;
+export const WEBHOOK_LOCKOUT_WINDOW_MS = 60_000;
+export const WEBHOOK_LOCKOUT_MS = 300_000;
+
+let lockoutNow: () => number = () => Date.now();
+const tokenFails = new Map<string, number[]>();
+const tokenLockedUntil = new Map<string, number>();
+
+function lockoutRemainingMs(ip: string): number {
+  const until = tokenLockedUntil.get(ip);
+  if (until === undefined) return 0;
+  const remaining = until - lockoutNow();
+  if (remaining <= 0) {
+    tokenLockedUntil.delete(ip);
+    return 0;
+  }
+  return remaining;
+}
+
+function recordTokenFailure(ip: string): void {
+  const now = lockoutNow();
+  const arr = (tokenFails.get(ip) ?? []).filter((ts) => now - ts < WEBHOOK_LOCKOUT_WINDOW_MS);
+  arr.push(now);
+  if (arr.length >= WEBHOOK_LOCKOUT_FAILS) {
+    tokenLockedUntil.set(ip, now + WEBHOOK_LOCKOUT_MS);
+    tokenFails.delete(ip);
+  } else {
+    tokenFails.set(ip, arr);
+  }
+  if (tokenFails.size > 1024) tokenFails.delete(tokenFails.keys().next().value as string);
+  if (tokenLockedUntil.size > 1024) tokenLockedUntil.delete(tokenLockedUntil.keys().next().value as string);
+}
+
+/** Solo tests: resetea limiter de disparo y lockout, y restaura el reloj. */
 export function __resetWebhookLimiterForTests(): void {
   triggerLimiter.clear();
+  tokenFails.clear();
+  tokenLockedUntil.clear();
+  lockoutNow = () => Date.now();
+}
+
+/** Solo tests: inyecta el reloj del lockout (ventana/bloqueo simulables). */
+export function __setWebhookClockForTests(fn?: () => number): void {
+  lockoutNow = fn ?? (() => Date.now());
+}
+
+function lockedOutResponse(remainingMs: number): Response {
+  return new Response(
+    JSON.stringify({ error: 'Demasiados tokens inválidos desde esta dirección. Inténtalo en unos minutos.', code: 'WEBHOOK_LOCKED_OUT' }, null, 2),
+    {
+      status: 429,
+      headers: {
+        'Content-Type': 'application/json',
+        'Retry-After': String(Math.max(1, Math.ceil(remainingMs / 1000))),
+      },
+    },
+  );
+}
+
+/** Lee el body del disparo (texto, recortado). Nunca el token. */
+async function readWebhookBody(req: Request): Promise<any> {
+  let text = '';
+  try {
+    text = (await req.text()).slice(0, WEBHOOK_MAX_BODY_CHARS);
+  } catch { return ''; }
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try { return JSON.parse(trimmed); } catch { return text; }
+  }
+  return text;
+}
+
+function webhookBodyField(body: any, path: string): string {
+  if (!path) {
+    if (body === undefined || body === null) return '';
+    return typeof body === 'string' ? body : JSON.stringify(body);
+  }
+  let cur: any = body;
+  for (const part of path.split('.')) {
+    if (cur === null || cur === undefined) return '';
+    cur = cur[part];
+  }
+  if (cur === undefined || cur === null) return '';
+  return typeof cur === 'object' ? JSON.stringify(cur) : String(cur);
+}
+
+/**
+ * Interpola {{webhook.body}} / {{webhook.body.campo}} en strings de las
+ * acciones (recursivo, sin mutar la acción guardada). Otros {{vars}} se
+ * dejan intactos para la interpolación normal del ActionRunner.
+ */
+export function interpolateWebhookBody(value: any, body: any): any {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{\s*webhook\.body((?:\.[A-Za-z0-9_-]+)*)\s*\}\}/g, (_m, p: string) =>
+      webhookBodyField(body, p ? p.slice(1) : ''));
+  }
+  if (Array.isArray(value)) return value.map((v) => interpolateWebhookBody(v, body));
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = interpolateWebhookBody(v, body);
+    return out;
+  }
+  return value;
 }
 
 function randomToken(): string {
@@ -84,11 +196,13 @@ function validateMethod(method: unknown): { ok: true; method: string } | { ok: f
 }
 
 /** Ejecuta la lista de acciones y devuelve el resumen (sin tokens). */
-async function runWebhookActions(services: any, webhook: any): Promise<{ executed: number; failed: number; results: any[] }> {
+async function runWebhookActions(services: any, webhook: any, body?: any): Promise<{ executed: number; failed: number; results: any[] }> {
   const results: any[] = [];
   let executed = 0;
   let failed = 0;
-  const actions: any[] = Array.isArray(webhook.actions) ? webhook.actions : [];
+  const rawActions: any[] = Array.isArray(webhook.actions) ? webhook.actions : [];
+  // A9(i): scope por-disparo webhook.body interpolado antes de ejecutar.
+  const actions: any[] = rawActions.map((a) => interpolateWebhookBody(a, body));
   for (const action of actions) {
     try {
       const r = await services.actionRunner?.executeAction?.(action, {
@@ -231,9 +345,19 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
   // Sin subpaths: solo el token pelado (los tokens nunca llevan `/`).
   if (seg.includes('/')) return jsonResponse({ error: 'Webhook no encontrado' }, 404);
   const token = seg;
+  // A9(ii): lockout por IP (429 delata el bloqueo, como DashHub; el resto
+  // de respuestas sigue siendo 404 indistinguible).
+  const clientIp = getLanContext(req)?.peerIp ?? 'unknown';
+  const remaining = lockoutRemainingMs(clientIp);
+  if (remaining > 0) return lockedOutResponse(remaining);
   const webhook = db.getWebhookByToken(token);
-  // Deshabilitado o inexistente: 404 indistinguible (no filtrar existencia).
-  if (!webhook || webhook.enabled !== 1) {
+  // Inexistente: 404 + cuenta para el lockout. Deshabilitado (token válido):
+  // 404 sin contar (no es un fallo de autenticación).
+  if (!webhook) {
+    recordTokenFailure(clientIp);
+    return jsonResponse({ error: 'Webhook no encontrado' }, 404);
+  }
+  if (webhook.enabled !== 1) {
     return jsonResponse({ error: 'Webhook no encontrado' }, 404);
   }
   if (webhook.method !== method.toUpperCase()) {
@@ -242,7 +366,8 @@ export const handleWebhooks: ApiHandler = async (req, { method, path, db, servic
   if (!triggerLimiter.allow(`webhook:${webhook.id}`)) {
     return jsonResponse({ error: 'Demasiadas peticiones: espera un momento.', code: 'WEBHOOK_RATE_LIMITED' }, 429);
   }
-  const summary = await runWebhookActions(services, webhook);
+  const webhookBody = await readWebhookBody(req);
+  const summary = await runWebhookActions(services, webhook, webhookBody);
   try { db.recordWebhookTrigger(webhook.id); } catch { /* noop */ }
   try {
     db.addLog?.({
