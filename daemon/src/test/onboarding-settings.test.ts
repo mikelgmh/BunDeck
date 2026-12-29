@@ -92,6 +92,18 @@ describe('onboarding settings (0.1)', () => {
     expect(one.value).toBe('true');
   });
 
+  it('wizardCompleted (2.0): default false y normaliza/persiste como onboarded', async () => {
+    expect(db.getSetting('onboarding.wizardCompleted')).toBe('false');
+    const one = await getSettingViaApi('onboarding.wizardCompleted');
+    expect(one).toEqual({ key: 'onboarding.wizardCompleted', value: 'false' });
+
+    expect((await postSetting('onboarding.wizardCompleted', true)).value).toBe('true');
+    expect(db.getSetting('onboarding.wizardCompleted')).toBe('true');
+    // Variante no reconocida normaliza a false (nunca true inventado).
+    expect((await postSetting('onboarding.wizardCompleted', 'banana')).value).toBe('false');
+    expect((await postSetting('onboarding.wizardCompleted', '1')).value).toBe('true');
+  });
+
   it('POST onboarded con variantes tolerantes y onboarding.v1 persiste', async () => {
     expect((await postSetting('onboarded', '1')).value).toBe('true');
     expect(db.getSetting('onboarded')).toBe('true');

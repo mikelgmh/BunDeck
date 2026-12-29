@@ -58,6 +58,10 @@ export interface OnboardingCompletePayload {
 
 export const ONBOARDED_SETTING_KEY = 'onboarded'
 export const ONBOARDING_V1_SETTING_KEY = 'onboarding.v1'
+/** 2.0: solo el wizard nuevo lo pone a true al terminar/saltar. Con esto en
+ *  true, el auto-show del WelcomeDialog legacy se suprime también en
+ *  navegadores que nunca lo vieron (cross-browser). */
+export const WIZARD_COMPLETED_SETTING_KEY = 'onboarding.wizardCompleted'
 /** Valor sembrado/persistido de `onboarding.v1` (versión del payload). */
 export const ONBOARDING_V1_VALUE = '1'
 

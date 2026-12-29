@@ -647,7 +647,12 @@ export async function initDatabase() {
     // (o al migrar el welcome legacy) y nunca lo vuelve a mostrar.
     // `onboarding.v1` versiona el payload futuro del wizard (hoy solo '1').
     { key: 'onboarded', value: 'false' },
-    { key: 'onboarding.v1', value: '1' }
+    { key: 'onboarding.v1', value: '1' },
+    // Carry-over Fase 2A (2.0): solo el wizard NUEVO pone esto a 'true' al
+    // terminar/saltar (la migración legacy de Fase 0 NO lo toca). Con esto
+    // en true, ningún navegador vuelve a auto-mostrar el WelcomeDialog
+    // legacy aunque nunca lo haya visto en ese navegador.
+    { key: 'onboarding.wizardCompleted', value: 'false' }
   ];
 
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
@@ -1445,7 +1450,8 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
       { key: 'current.page_id', value: '' },
       // Reset de fábrica = instalación limpia: el wizard vuelve a aparecer.
       { key: 'onboarded', value: 'false' },
-      { key: 'onboarding.v1', value: '1' }
+      { key: 'onboarding.v1', value: '1' },
+      { key: 'onboarding.wizardCompleted', value: 'false' }
     ];
     const insertSetting = raw.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
     for (const setting of defaultSettings) {

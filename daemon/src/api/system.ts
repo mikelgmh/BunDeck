@@ -341,11 +341,12 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         value = formatAutostart(parseAutostart(typeof value === 'string' ? value : JSON.stringify(value)));
       }
 
-      // `onboarded` (wizard de primer arranque): normalizar a 'true'/'false'
-      // para que la web pueda enviar boolean/1/'1' sin dejar variantes que
-      // el guard interprete de forma ambigua. Todo lo demás cuenta como
-      // 'false' (no onboarded): el guard es el único lector.
-      if (key === 'onboarded') {
+      // `onboarded` + `onboarding.wizardCompleted` (wizard de primer
+      // arranque): normalizar a 'true'/'false' para que la web pueda enviar
+      // boolean/1/'1' sin dejar variantes ambiguas. Todo lo demás cuenta
+      // como 'false'. wizardCompleted solo lo pone el wizard nuevo (2.0):
+      // suprime el auto-show del WelcomeDialog legacy en cualquier navegador.
+      if (key === 'onboarded' || key === 'onboarding.wizardCompleted') {
         const raw = typeof value === 'string' ? value.trim().toLowerCase() : value;
         value = raw === true || raw === 1 || raw === 'true' || raw === '1' ? 'true' : 'false';
       }

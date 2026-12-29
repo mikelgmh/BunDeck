@@ -9,6 +9,7 @@ import WelcomeDialog from '../components/bundeck/WelcomeDialog.vue'
  * legacy welcome-seen ⇒ migra el flag y nunca hay wizard.
  */
 let serverOnboarded: string = 'false'
+let serverWizardCompleted: string = 'false'
 let postedSettings: Array<{ key: string; value: unknown }> = []
 
 function fetchPayload(url: string, init?: RequestInit) {
@@ -22,6 +23,9 @@ function fetchPayload(url: string, init?: RequestInit) {
   }
   if (u.includes('/settings') && u.includes('key=onboarded')) {
     return { key: 'onboarded', value: serverOnboarded }
+  }
+  if (u.includes('/settings') && u.includes('key=onboarding.wizardCompleted')) {
+    return { key: 'onboarding.wizardCompleted', value: serverWizardCompleted }
   }
   if (u.endsWith('/config')) return { apiPort: 3001, wsPort: 3003, frontendPort: 3002 }
   if (u.includes('/profiles/') && u.includes('/assignments')) return { assignments: {} }
@@ -49,6 +53,7 @@ describe('BunDeckApp: guard de onboarding', () => {
     origLocation = window.location.href
     localStorage.clear()
     serverOnboarded = 'false'
+    serverWizardCompleted = 'false'
     postedSettings = []
     window.history.replaceState(null, '', '/')
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({
@@ -176,6 +181,42 @@ describe('BunDeckApp: guard de onboarding', () => {
     expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
     expect(wrapper.find('header.bd-top').exists()).toBe(true)
     expect(postedSettings.filter((s) => s.key === 'onboarded')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('2.0 wizardCompleted=true sin welcome-seen local: marca visto y NO auto-muestra el legacy', async () => {
+    serverOnboarded = 'true'
+    serverWizardCompleted = 'true'
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    expect(localStorage.getItem('bundeck:welcome-seen')).toBe('1')
+    const welcomeEl = wrapper.find('[data-cy="bd-welcome"]')
+    if (welcomeEl.exists()) {
+      expect((welcomeEl.element as HTMLDialogElement).open).toBe(false)
+    }
+    wrapper.unmount()
+  })
+
+  it('2.0 sin wizardCompleted: comportamiento legacy intacto (auto-show si nunca se vio)', async () => {
+    serverOnboarded = 'true'
+    serverWizardCompleted = 'false'
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    expect(localStorage.getItem('bundeck:welcome-seen')).toBeNull()
+    const welcomeEl = wrapper.find('[data-cy="bd-welcome"]')
+    expect(welcomeEl.exists()).toBe(true)
+    expect((welcomeEl.element as HTMLDialogElement).open).toBe(true)
     wrapper.unmount()
   })
 })

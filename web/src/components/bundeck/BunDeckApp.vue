@@ -705,7 +705,8 @@ import {
 } from '../../composables/useBunDeckUi'
 import {
   decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface, LEGACY_WELCOME_SEEN_KEY,
-  ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE,
+  ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE, WIZARD_COMPLETED_SETTING_KEY,
+  parseOnboardedSetting,
   type OnboardingCompletePayload
 } from '../../composables/useOnboarding'
 import { cleanKey, collectPageIds, parseSharedDoc, firstFreePosition, type SharedDoc } from '../../composables/useKeyShare'
@@ -942,6 +943,13 @@ const onboardingSurface = computed(() => isOnboardingSurface(onboardingSurfaceNo
 // dashboard ni del wizard); kiosco/túnel/remoto siguen como siempre.
 const onboardingGatePending = computed(() => onboardingSurface.value && !onboardingResolved.value)
 
+const persistWizardCompletedToServer = async () => {
+  await apiRequest('/settings', {
+    method: 'POST',
+    body: JSON.stringify({ key: WIZARD_COMPLETED_SETTING_KEY, value: 'true' }),
+  })
+}
+
 const persistOnboardedToServer = async () => {
   await apiRequest('/settings', {
     method: 'POST',
@@ -985,7 +993,9 @@ const maybeAutoShowWelcome = () => {
   const tryShow = () => {
     const dlg = welcomeDialog.value
     if (!dlg) {
-      if (attempts++ < 10) nextTick(tryShow)
+      // El chunk async del diálogo puede tardar (túnel/red lenta): reintentos
+      // acotados por ticks, no un único intento como en el arranque original.
+      if (attempts++ < 120) nextTick(tryShow)
       return
     }
     try {
@@ -1010,6 +1020,18 @@ const resolveOnboardingGuard = async () => {
     showOnboardingWizard.value = false
   } finally {
     onboardingResolved.value = true
+    // Supresión cross-browser del welcome legacy (2.0): si el wizard nuevo
+    // ya se completó en OTRO navegador (setting de servidor) y este nunca
+    // vio el welcome, se marca visto una vez y el auto-show no dispara.
+    // Sin la clave/valor o sin lectura: comportamiento legacy intacto.
+    if (!showOnboardingWizard.value && !wizardFinishedThisSession.value) {
+      try {
+        const wc: any = await apiRequest(`/settings?key=${encodeURIComponent(WIZARD_COMPLETED_SETTING_KEY)}`)
+        if (parseOnboardedSetting(wc?.value) && !hasLegacyWelcomeSeen()) {
+          markWelcomeSeenAfterWizard()
+        }
+      } catch { /* sin lectura: legacy intacto */ }
+    }
     if (!showOnboardingWizard.value) maybeAutoShowWelcome()
   }
 }
@@ -1023,6 +1045,9 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
   onboardingError.value = ''
   try {
     await apply()
+    // wizardCompleted ANTES que onboarded: si este POST fallara, al recargar
+    // el wizard reaparece y el reintento lo completa; onboarded es el gate.
+    await persistWizardCompletedToServer()
     await persistOnboardedToServer()
     showOnboardingWizard.value = false
     // Sin doble bienvenida: terminar/saltar el wizard marca el welcome
