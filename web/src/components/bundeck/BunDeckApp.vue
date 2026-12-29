@@ -295,6 +295,7 @@
             :detailed="pluginsDetailed"
             :layout-mode="pageLayoutMode"
             :api-base="API_BASE"
+            :install-progress="installProgress"
             @action-pick="onActionPick"
             @action-logs="(p) => onActionTypeLogs(p)"
             @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"

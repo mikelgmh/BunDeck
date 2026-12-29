@@ -48,14 +48,38 @@ const DETAILED = [
   { id: 'obs', enabled: true, manifest: { settingsSchema: { type: 'object', properties: {} } } },
 ]
 
-function mountPanel(props: Record<string, any> = {}) {
-  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => CATALOG }))
+function mountPanel(props: Record<string, any> = {}, opts: {
+  remote?: any
+  onInstall?: (body: any, callIndex: number) => { status: number; body: any }
+} = {}) {
+  const installBodies: any[] = []
+  const fetchMock = vi.fn(async (url: any, init: any) => {
+    const u = String(url)
+    if (u.includes('/store/install')) {
+      const body = JSON.parse(String(init?.body ?? '{}'))
+      installBodies.push(body)
+      const r = opts.onInstall ? opts.onInstall(body, installBodies.length) : { status: 201, body: { success: true } }
+      return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body }
+    }
+    if (u.includes('/store/catalog')) {
+      const payload = typeof opts.remote === 'function' ? opts.remote() : (opts.remote ?? { configured: false, plugins: [] })
+      return { ok: true, status: 200, json: async () => payload }
+    }
+    return { ok: true, status: 200, json: async () => CATALOG }
+  })
   vi.stubGlobal('fetch', fetchMock)
   const wrapper = mount(StorePanel, {
     attachTo: document.body,
     props: { apiBase: '/api/v1', query: '', detailed: DETAILED, mainActions: MAIN_ACTIONS, ...props },
   })
-  return { wrapper, fetchMock }
+  return { wrapper, fetchMock, installBodies }
+}
+
+const REMOTE_PLUGIN = {
+  slug: 'nuevo-plugin', title: 'Nuevo Plugin', summary: 'Recién llegado', author: 'Alguien',
+  category: 'utility', tags: ['nuevo'], builtin: false, version: '0.5.0',
+  downloads: 7, likes: 0, logo: null, installed: false, enabled: false,
+  installedVersion: null, updateAvailable: false, remote: true,
 }
 
 describe('StorePanel: tarjetas del catálogo mergeado (T1.4)', () => {
@@ -156,10 +180,112 @@ describe('StorePanel: tarjetas del catálogo mergeado (T1.4)', () => {
     wrapper.unmount()
   })
 
+  it('sin servidor configurado no se muestra la sección online', async () => {
+    const { wrapper } = mountPanel()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-store-remote"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offline remoto: aviso con Reintentar y las tarjetas locales siguen visibles', async () => {
+    let calls = 0
+    const { wrapper } = mountPanel({}, {
+      remote: () => {
+        calls++
+        return calls === 1
+          ? { configured: true, offline: true, plugins: [] }
+          : { configured: true, offline: false, plugins: [REMOTE_PLUGIN] }
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-store-remote-offline"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-cy="bd-store-card"]')).toHaveLength(4)
+    await wrapper.find('[data-cy="bd-store-remote-retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-store-remote-card"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('instalar online: modal confirma, POST al daemon y refresca sin recargar', async () => {
+    const { wrapper, installBodies, fetchMock } = mountPanel({}, {
+      remote: { configured: true, offline: false, plugins: [REMOTE_PLUGIN] },
+    })
+    await flushPromises()
+    await wrapper.find('[data-cy="bd-store-remote-install-nuevo-plugin"]').trigger('click')
+    expect(wrapper.find('[data-cy="bd-store-install-dialog"]').exists()).toBe(true)
+    await wrapper.find('[data-cy="bd-store-install-confirm"]').trigger('click')
+    await flushPromises()
+    expect(installBodies).toEqual([{ slug: 'nuevo-plugin' }])
+    expect(wrapper.find('[data-cy="bd-store-install-dialog"]').exists()).toBe(false)
+    // Refresco del remoto saltando la caché del daemon.
+    const urls = fetchMock.mock.calls.map((c: any) => String(c[0]))
+    expect(urls.some((u: string) => u.includes('/store/catalog?fresh=1'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('409 privilegiado: el modal muestra permisos y reenvía con confirmPrivileged', async () => {
+    const { wrapper, installBodies } = mountPanel({}, {
+      remote: { configured: true, offline: false, plugins: [REMOTE_PLUGIN] },
+      onInstall: (_body, n) => n === 1
+        ? { status: 409, body: { error: 'privileged_confirmation_required', permissions: ['shell'], version: '0.5.0' } }
+        : { status: 201, body: { success: true } },
+    })
+    await flushPromises()
+    await wrapper.find('[data-cy="bd-store-remote-install-nuevo-plugin"]').trigger('click')
+    await wrapper.find('[data-cy="bd-store-install-confirm"]').trigger('click')
+    await flushPromises()
+    const perms = wrapper.find('[data-cy="bd-store-install-perms"]')
+    expect(perms.exists()).toBe(true)
+    expect(perms.text()).toContain('shell')
+    await wrapper.find('[data-cy="bd-store-install-anyway"]').trigger('click')
+    await flushPromises()
+    expect(installBodies[1]).toMatchObject({ slug: 'nuevo-plugin', confirmPrivileged: true })
+    expect(wrapper.find('[data-cy="bd-store-install-dialog"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('409 incompatible: el modal muestra el warning y reenvía con confirmIncompatible', async () => {
+    const { wrapper, installBodies } = mountPanel({}, {
+      remote: { configured: true, offline: false, plugins: [REMOTE_PLUGIN] },
+      onInstall: (_body, n) => n === 1
+        ? { status: 409, body: { error: 'incompatible', warning: { level: 'danger', text: 'API rota entre 1.2 y 1.5' } } }
+        : { status: 201, body: { success: true } },
+    })
+    await flushPromises()
+    await wrapper.find('[data-cy="bd-store-remote-install-nuevo-plugin"]').trigger('click')
+    await wrapper.find('[data-cy="bd-store-install-confirm"]').trigger('click')
+    await flushPromises()
+    const warn = wrapper.find('[data-cy="bd-store-install-warning"]')
+    expect(warn.exists()).toBe(true)
+    expect(warn.text()).toContain('API rota')
+    await wrapper.find('[data-cy="bd-store-install-anyway"]').trigger('click')
+    await flushPromises()
+    expect(installBodies[1]).toMatchObject({ slug: 'nuevo-plugin', confirmIncompatible: true })
+    wrapper.unmount()
+  })
+
+  it('remoto builtin no ofrece Instalar; actualizable ofrece Actualizar', async () => {
+    const builtinRemote = { ...REMOTE_PLUGIN, slug: 'obs', title: 'OBS Studio', builtin: true, installed: false }
+    const updatable = { ...REMOTE_PLUGIN, slug: 'counter', title: 'Counter', installed: true, updateAvailable: true, version: '2.0.0' }
+    const { wrapper } = mountPanel({}, {
+      remote: { configured: true, offline: false, plugins: [builtinRemote, updatable] },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-store-remote-builtin"]').exists()).toBe(true)
+    expect(wrapper.find('[data-cy="bd-store-remote-install-obs"]').exists()).toBe(false)
+    expect(wrapper.find('[data-cy="bd-store-remote-update-counter"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('error de carga: aviso con Reintentar por teclado que recupera', async () => {
-    const fetchMock = vi.fn()
-      .mockRejectedValueOnce(new Error('boom'))
-      .mockResolvedValueOnce({ ok: true, json: async () => CATALOG })
+    let catalogCalls = 0
+    const fetchMock = vi.fn(async (url: any) => {
+      const u = String(url)
+      if (u.includes('/store/catalog')) return { ok: true, status: 200, json: async () => ({ configured: false, plugins: [] }) }
+      catalogCalls++
+      if (catalogCalls === 1) throw new Error('boom')
+      return { ok: true, status: 200, json: async () => CATALOG }
+    })
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(StorePanel, {
       attachTo: document.body,
