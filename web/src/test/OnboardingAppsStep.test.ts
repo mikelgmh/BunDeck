@@ -96,6 +96,31 @@ describe('OnboardingAppsStep (1.3)', () => {
     w.unmount()
   })
 
+  it('W2: el sugerido va a su grupo plegado, fuera de detectados/resto, y sigue off por defecto', async () => {
+    stubDetectFetch(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        plugins: [
+          ...PLUGINS,
+          { id: 'davinci', name: 'DaVinci Resolve', enabled: false, inUse: false, detected: true, signal: 'process', signalAvailable: true, suggested: true },
+        ],
+      }),
+    }))
+    const w = mount(OnboardingAppsStep, { props: { apiBase: 'http://daemon/api/v1' } })
+    await flushPromises()
+    const suggested = w.find('[data-cy="bd-onboarding-apps-suggested"]')
+    expect(suggested.exists()).toBe(true)
+    expect(suggested.find('[data-cy="bd-onboarding-app-toggle-davinci"]').exists()).toBe(true)
+    // Fuera de la lista principal de detectados y del resto:
+    expect(w.find('[data-cy="bd-onboarding-apps-detected-list"]').find('[data-cy="bd-onboarding-app-toggle-davinci"]').exists()).toBe(false)
+    expect(w.find('[data-cy="bd-onboarding-apps-more"]').find('[data-cy="bd-onboarding-app-toggle-davinci"]').exists()).toBe(false)
+    // Sin auto-habilitar: sigue off y sin cambios que aplicar.
+    expect(toggle(w, 'davinci').attributes('aria-checked')).toBe('false')
+    expect((w.vm as any).getChangedToggles()).toEqual([])
+    w.unmount()
+  })
+
   it('error con Reintentar accesible; el reintento recupera', async () => {
     stubDetectFetch(async () => { throw new Error('sin daemon') })
     const w = mount(OnboardingAppsStep, { props: { apiBase: 'http://daemon/api/v1' } })
@@ -117,7 +142,8 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     const w = mount(OnboardingWizard, { props: { apiBase: 'http://daemon/api/v1' } })
     await flushPromises()
     await flushPromises()
-    // idioma → estilo → apps
+    // idioma → estilo → look → apps
+    await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await toggle(w, 'spotify').trigger('click')
@@ -138,6 +164,7 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
     await flushPromises()
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click')
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click')
+    await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → apps (tras look)
     await toggle(w2, 'spotify').trigger('click')
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → packs
     await w2.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages

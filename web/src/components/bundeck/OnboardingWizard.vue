@@ -52,6 +52,15 @@
           v-else-if="currentStep.id === 'style'"
           v-model="styleChoice"
         />
+        <!-- Look (W1): v-show como el resto tras apps — la elección no aplicada
+             sobrevive a ir/volver por el rail; solo Continue la aplica. -->
+        <OnboardingLookStep
+          v-show="currentStep.id === 'look'"
+          ref="lookStepRef"
+          :initial="lookChoice"
+          :preview-page="lookPreviewPage"
+          :preview-loading="packsStatus === 'loading'"
+        />
         <!-- Apps siempre montado (v-show): la detección arranca al abrir el
           wizard y los toggles sobreviven al ir y volver entre pasos. -->
         <OnboardingAppsStep
@@ -66,6 +75,7 @@
           v-model="selectedPackIds"
           :packs="packs"
           :status="packsStatus"
+          :plugin-signals="detectionSignals"
           :on-retry="loadPacks"
         />
         <OnboardingPagesStep
@@ -81,6 +91,7 @@
           ref="settingsStepRef"
           :api-base="apiBase"
           :chosen-plugin-ids="chosenPluginIds"
+          :later-plugin-ids="laterPluginIds"
           :plugin-names="pluginNames"
           :active="currentStep.id === 'settings'"
           @pending-change="(n, ids) => { settingsPendingCount = n; settingsPendingIds = ids }"
@@ -140,9 +151,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { bdAnimations } from '../../composables/useBunDeckUi'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
-import { loadWizardState, saveWizardState, type OnboardingCompletePayload, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
+import { loadWizardState, saveWizardState, type OnboardingCompletePayload, type OnboardingLookChoice, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
+import OnboardingLookStep from './OnboardingLookStep.vue'
 import OnboardingAppsStep from './OnboardingAppsStep.vue'
 import OnboardingConnectStep from './OnboardingConnectStep.vue'
 import OnboardingPacksStep from './OnboardingPacksStep.vue'
@@ -199,6 +211,7 @@ const { t } = useI18nStore()
 const steps: OnboardingStepDef[] = [
   { id: 'language', titleKey: 'bd.onboardingStepLanguage', descKey: 'bd.onboardingStepLanguageDesc' },
   { id: 'style', titleKey: 'bd.onboardingStepStyle', descKey: 'bd.onboardingStepStyleDesc' },
+  { id: 'look', titleKey: 'bd.onboardingStepLook', descKey: 'bd.onboardingStepLookDesc' },
   { id: 'apps', titleKey: 'bd.onboardingStepApps', descKey: 'bd.onboardingStepAppsDesc' },
   { id: 'packs', titleKey: 'bd.onboardingStepPacks', descKey: 'bd.onboardingStepPacksDesc' },
   { id: 'pages', titleKey: 'bd.onboardingStepPages', descKey: 'bd.onboardingStepPagesDesc' },
@@ -219,6 +232,15 @@ const restoredReachedIdx = Math.max(restoredCurrentIdx, Math.max(0, stepIndexByI
  *  Saltar el paso la devuelve a complete (sin aplicar nada). */
 const styleChoice = ref<OnboardingStyleChoice>(restoredState?.style ?? 'complete')
 
+/**
+ * Elección look ya APLICADA (W1): null = ninguna aplicada en esta sesión
+ * (el paso parte de las prefs vigentes). Continue del paso la aplica y la
+ * guarda aquí (y en la sesión vía el watch de abajo); Skip no la toca y el
+ * paso vuelve a este valor con resetToApplied().
+ */
+const lookChoice = ref<OnboardingLookChoice | null>(restoredState?.look ?? null)
+const lookStepRef = ref<InstanceType<typeof OnboardingLookStep> | null>(null)
+
 const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
 const settingsStepRef = ref<InstanceType<typeof OnboardingSettingsStep> | null>(null)
 const settingsPendingCount = ref(0)
@@ -227,9 +249,14 @@ const settingsPendingIds = ref<string[]>([])
 /** Conjunto "elegidos" (a) del paso settings: enabled tras finish según el
  *  estado de sesión del paso apps (getter compartido del propio paso). */
 const appChosenIds = ref<string[]>([])
+/** Señales del servidor para el match de packs (W3) y el grupo «después» (W4). */
+const detectionSignals = ref<Record<string, { detected: boolean | null; inUse: boolean; enabled: boolean }>>({})
+const untouchedEnabledIds = ref<string[]>([])
 function refreshAppChosenIds() {
   appChosenIds.value = appsStepRef.value?.getFinalEnabledIds() ?? []
   appSessionToggles.value = appsStepRef.value?.getSessionToggles() ?? appSessionToggles.value
+  detectionSignals.value = appsStepRef.value?.getDetectionSignals() ?? {}
+  untouchedEnabledIds.value = appsStepRef.value?.getUntouchedEnabledIds() ?? []
 }
 
 /** Conjunto "elegidos" (b): pluginIds de packs/páginas seleccionados. */
@@ -250,6 +277,18 @@ const packChosenIds = computed<string[]>(() => {
 
 const chosenPluginIds = computed<string[]>(() => [...new Set([...appChosenIds.value, ...packChosenIds.value])])
 
+/**
+ * Grupo «después» de settings (W4): habilitados en el servidor, no tocados en
+ * apps y no pedidos por los packs/páginas elegidos. (Los elegidos (a) ya
+ * incluyen a todo habilitado final, así que «no elegido» se mide contra lo
+ * que el usuario eligió de verdad: toggles de apps + packs.)
+ */
+const laterPluginIds = computed<string[]>(() =>
+  untouchedEnabledIds.value.filter(
+    (id) => !packChosenIds.value.includes(id) && !Object.prototype.hasOwnProperty.call(appSessionToggles.value, id),
+  ),
+)
+
 /** Selección de packs/páginas en sesión (2A): nada preseleccionado y nada
  *  escrito en BD hasta finish; saltar cada paso la descarta. Al restaurar
  *  (2.5) arrancan con lo persistido y se podan contra el catálogo al cargar. */
@@ -262,6 +301,9 @@ const settingsVisited = ref(restoredState?.settingsVisited ?? false)
 /** Catálogo de packs cargado una vez al abrir el wizard (packs y pages lo
  *  comparten; la preview lo consume en memoria). */
 const packs = ref<OnboardingPack[]>([])
+
+/** Página real para la preview del paso look (W1): la primera del catálogo. */
+const lookPreviewPage = computed(() => packs.value[0]?.pages[0] ?? null)
 const packsStatus = ref<'loading' | 'error' | 'ready'>('loading')
 
 async function loadPacks() {
@@ -337,7 +379,7 @@ watch(
  *  Se actualiza al cambiar cada elección o paso; al recargar NO se borra
  *  (ese es su propósito) y al finish/skip con éxito el padre lo limpia. */
 watch(
-  [currentIndex, reachedIndex, styleChoice, selectedPackIds, selectedPageSpecIds, settingsVisited, appSessionToggles],
+  [currentIndex, reachedIndex, styleChoice, selectedPackIds, selectedPageSpecIds, settingsVisited, appSessionToggles, lookChoice],
   () => {
     saveWizardState({
       v: 1,
@@ -348,6 +390,7 @@ watch(
       packIds: [...selectedPackIds.value],
       pageSpecIds: [...selectedPageSpecIds.value],
       settingsVisited: settingsVisited.value,
+      look: lookChoice.value,
     })
   },
   { deep: true },
@@ -397,6 +440,12 @@ async function continueNext() {
   if (currentStep.value.id === 'settings') {
     await settingsStepRef.value?.flushCompletedSettings()
   }
+  // Look (W1): salir hacia adelante con Continue SÍ aplica paleta+modo por el
+  // canal global (y guarda la elección aplicada en la sesión). La navegación
+  // por el rail (goTo) no aplica nada hasta este Continue.
+  if (currentStep.value.id === 'look') {
+    lookChoice.value = lookStepRef.value?.applyChoice() ?? lookChoice.value
+  }
   if (isLast.value) emit('complete', completePayload())
   else advance()
 }
@@ -407,6 +456,7 @@ function skipStep() {
   // la elección (vuelve al default complete, que no toca perfiles); en
   // apps se restauran los toggles iniciales sin tocar el servidor.
   if (currentStep.value.id === 'style') styleChoice.value = 'complete'
+  if (currentStep.value.id === 'look') lookStepRef.value?.resetToApplied()
   if (currentStep.value.id === 'apps') appsStepRef.value?.resetToggles()
   if (currentStep.value.id === 'packs') selectedPackIds.value = []
   if (currentStep.value.id === 'pages') selectedPageSpecIds.value = []

@@ -209,3 +209,53 @@ describe('color mode + custom palette sync (3.1/3.2)', () => {
     expect(stored.customPalette.text).not.toBe('#555555')
   })
 })
+
+describe('nav prefs sync + override local (B2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('la nav global llega por applyRemote y persiste en bundeck:ui', async () => {
+    const ui = await loadUi('/', false)
+    expect(ui.bdResolvedNav.value).toMatchObject({ bar: 'show', side: 'left', size: 60 })
+    const ok = ui.applyRemoteAppearance({
+      nav: { bar: 'button', side: 'right', size: 76 },
+      updatedAt: 7000,
+    })
+    expect(ok).toBe(true)
+    expect(ui.bdNavPrefs.value).toEqual({ bar: 'button', side: 'right', size: 76 })
+    expect(ui.bdResolvedNav.value).toMatchObject({ bar: 'button', side: 'right', size: 76 })
+    const stored = JSON.parse(localStorage.getItem('bundeck:ui') ?? '{}')
+    expect(stored.nav).toEqual({ bar: 'button', side: 'right', size: 76 })
+  })
+
+  it('bdSetNavPrefs persiste global; el override local NO entra en el snapshot', async () => {
+    const ui = await loadUi('/', false)
+    ui.bdSetNavPrefs({ bar: 'swipe', dots: false })
+    ui.bdSetNavLocal({ side: 'bottom', size: 48 })
+    // Resolución: el local gana en sus campos, el global en el resto.
+    expect(ui.bdResolvedNav.value).toMatchObject({ bar: 'swipe', dots: false, side: 'bottom', size: 48 })
+    const stored = JSON.parse(localStorage.getItem('bundeck:ui') ?? '{}')
+    expect(stored.nav).toEqual({ bar: 'swipe', dots: false })
+    const localRaw = JSON.parse(localStorage.getItem(ui.NAV_LOCAL_KEY) ?? '{}')
+    expect(localRaw).toEqual({ side: 'bottom', size: 48 })
+    expect(ui.NAV_LOCAL_KEY).toMatch(/^bundeck:nav-local:/)
+  })
+
+  it('valores corruptos en storage caen a defaults sin romper el arranque', async () => {
+    vi.resetModules()
+    localStorage.clear()
+    window.history.pushState({}, '', '/')
+    stubMatchMedia(false)
+    localStorage.setItem('bundeck:ui', JSON.stringify({
+      palette: 'grafito',
+      nav: { bar: 'inventada', size: 'enorme', dots: 'sí' },
+      updatedAt: 10,
+    }))
+    const ui = await import('../composables/useBunDeckUi')
+    expect(ui.bdNavPrefs.value).toEqual({})
+    expect(ui.bdResolvedNav.value).toMatchObject({ bar: 'show', side: 'left', size: 60 })
+  })
+})

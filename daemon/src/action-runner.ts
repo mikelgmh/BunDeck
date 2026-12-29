@@ -66,6 +66,10 @@ import {
   VlcProPlugin,
   TelegramBotPlugin,
   LightsPlugin,
+  UptimePlugin,
+  RssPlugin,
+  ProxmoxPlugin,
+  BatteryPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -328,6 +332,10 @@ export class ActionRunner {
     // hosts de los plugins dueños por su store namespaced (sin copiar tokens).
     lightsPlugin.setActionExecutor(this.executeAction.bind(this));
     lightsPlugin.setSettingsReader((pluginId: string, key: string) => this.db.getSetting(`plugin.${pluginId}.${key}`));
+    const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
+    const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
+    const proxmoxPlugin = new ProxmoxPlugin(this.makePluginContext('proxmox'));
+    const batteryPlugin = new BatteryPlugin(this.makePluginContext('battery'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -413,7 +421,11 @@ export class ActionRunner {
       vtuberStudioPlugin,
       vlcProPlugin,
       telegramBotPlugin,
-      lightsPlugin
+      lightsPlugin,
+      uptimePlugin,
+      rssPlugin,
+      proxmoxPlugin,
+      batteryPlugin
     );
 
     // Register all action handlers from native plugins

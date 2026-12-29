@@ -32,6 +32,36 @@
 /** Estilo elegido en el paso 1.2 (se aplica en finish, nunca al entrar). */
 export type OnboardingStyleChoice = 'minimal' | 'complete'
 
+/**
+ * Elección del paso look-lite (W1, item 255): paleta + modo ya APLICADOS con
+ * Continue del paso. En la sesión del wizard es campo OPCIONAL retrocompatible:
+ * un estado guardado de 7 pasos sin `look` (anterior a W1) se entiende como
+ * «sin elección» y restaura en su paso equivalente sin romperse.
+ */
+export interface OnboardingLookChoice {
+  palette: 'auto' | 'grafito' | 'papel' | 'medianoche' | 'bosque' | 'arena' | 'custom'
+  colorMode: 'auto' | 'dark' | 'light' | 'hours' | 'system'
+  colorFrom: string
+  colorTo: string
+}
+
+const LOOK_PALETTES = ['auto', 'grafito', 'papel', 'medianoche', 'bosque', 'arena', 'custom']
+const LOOK_MODES = ['auto', 'dark', 'light', 'hours', 'system']
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+function sanitizeLookChoice(raw: unknown): OnboardingLookChoice | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  if (typeof o.palette !== 'string' || !LOOK_PALETTES.includes(o.palette)) return null
+  if (typeof o.colorMode !== 'string' || !LOOK_MODES.includes(o.colorMode)) return null
+  return {
+    palette: o.palette as OnboardingLookChoice['palette'],
+    colorMode: o.colorMode as OnboardingLookChoice['colorMode'],
+    colorFrom: typeof o.colorFrom === 'string' && HHMM_RE.test(o.colorFrom) ? o.colorFrom : '08:00',
+    colorTo: typeof o.colorTo === 'string' && HHMM_RE.test(o.colorTo) ? o.colorTo : '20:00',
+  }
+}
+
 /** Toggle de plugin movido explícitamente en el paso apps (1.3). */
 export interface PluginToggleChange {
   id: string
@@ -47,6 +77,8 @@ export interface OnboardingDetectPlugin {
   detected: boolean | null
   signal: 'process' | 'binary' | 'path' | 'unknown'
   signalAvailable: boolean
+  /** W2: detectado pero ni en uso ni habilitado («Te puede servir»). Opcional: daemons viejos no lo traen. */
+  suggested?: boolean
 }
 
 /** Botón tal como viaja en el catálogo de packs (GET /onboarding/packs). */
@@ -118,6 +150,8 @@ export interface WizardSessionState {
   packIds: string[]
   pageSpecIds: string[]
   settingsVisited: boolean
+  /** Elección look ya aplicada (W1); ausente en estados v1 anteriores a 8 pasos. */
+  look?: OnboardingLookChoice | null
 }
 
 type SessionStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -149,6 +183,7 @@ function sanitizeWizardState(raw: any): WizardSessionState | null {
     packIds: strArray(raw.packIds),
     pageSpecIds: strArray(raw.pageSpecIds),
     settingsVisited: raw.settingsVisited === true,
+    look: sanitizeLookChoice(raw.look),
   }
 }
 

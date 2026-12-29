@@ -15,6 +15,10 @@ import {
   stableStringify,
   verifyCatalogChecksum,
   invalidateCatalog,
+  toCatalogEntry,
+  resolveCatalogSize,
+  mergeCatalogWithRecords,
+  buildMergedCatalog,
   CATALOG_CATEGORIES,
 } from '../catalog';
 import { getNativeManifests } from '../plugins/index';
@@ -166,6 +170,50 @@ describe('catalog: validación de manifiesto', () => {
     }
   });
 
+  it('size en widgets: misma regla 1-24 que en acciones (tienda T1.1)', () => {
+    const base = {
+      id: 'ok-id', name: 'Ok', version: '1.0.0', permissions: [] as string[],
+      actions: [{ id: 'act', name: 'Act' }],
+    };
+    const withWidgetSize = (size: unknown) => validateManifest({
+      ...base,
+      widgets: [{ id: 'w1', kind: 'text', sourceAction: 'act', size }],
+    });
+    expect(withWidgetSize({ w: 3, h: 2 }).valid).toBe(true);
+    expect(validateManifest({ ...base, widgets: [{ id: 'w1', kind: 'text', sourceAction: 'act' }] }).valid).toBe(true);
+    for (const bad of [{ w: 0, h: 1 }, { w: 25, h: 1 }, { w: 1.5, h: 1 }]) {
+      const r = withWidgetSize(bad);
+      expect(r.valid).toBe(false);
+      expect(r.errors.join(' ')).toMatch(/widget.*size/);
+    }
+  });
+
+  it('el catálogo expone el size RESUELTO por acción y widget (tienda T1.1)', () => {
+    const entry = toCatalogEntry({
+      id: ' sized ', name: 'Sized', version: '1.0.0', permissions: [],
+      actions: [
+        { id: 'wide', name: 'Wide', size: { w: 4, h: 2 }, surface: 'control', component: 'volume-range', icon: 'Volume2' },
+        { id: 'plain', name: 'Plain' },
+        { id: 'slide', name: 'Slide', widgetKind: 'slider' },
+      ],
+      widgets: [
+        { id: 'w-wide', kind: 'gauge', title: 'Medidor', sourceAction: 'wide', size: { w: 2, h: 2 } },
+        { id: 'w-plain', kind: 'text', sourceAction: 'plain' },
+      ],
+    });
+    expect(entry.actions[0]).toMatchObject({ id: 'wide', size: { w: 4, h: 2 }, surface: 'control', component: 'volume-range', icon: 'Volume2' });
+    expect(entry.actions[1].size).toEqual({ w: 1, h: 1 });
+    expect(entry.actions[2].size).toEqual({ w: 2, h: 1 });
+    expect(entry.widgetDetails).toHaveLength(2);
+    expect(entry.widgetDetails![0]).toMatchObject({ id: 'w-wide', kind: 'gauge', title: 'Medidor', size: { w: 2, h: 2 } });
+    expect(entry.widgetDetails![1].size).toEqual({ w: 1, h: 1 });
+    // Forma histórica intacta para consumidores actuales.
+    expect(entry.widgets).toEqual(['w-wide', 'w-plain']);
+    // Resolutor puro: inválido cae a default, nunca rompe.
+    expect(resolveCatalogSize({ size: { w: 0, h: 9 } })).toEqual({ w: 1, h: 1 });
+    expect(resolveCatalogSize(null)).toEqual({ w: 1, h: 1 });
+  });
+
   it('avisa con permisos privilegiados (shell/system)', () => {
     const r = validateManifest({ id: 'sh', name: 'Sh', version: '1.0.0', permissions: ['shell'], actions: [] });
     expect(r.valid).toBe(true);
@@ -234,5 +282,70 @@ describe('catalog: compatibilidad e inferencia', () => {
     expect(kws).toContain('obs');
     expect(kws).toContain('network');
     expect(inferCategory({ id: 'obs', permissions: ['network'] })).toBe('integrations');
+  });
+});
+
+describe('catalog mergeado con DB (tienda T1.2)', () => {
+  const extManifest = {
+    id: 'com.ejemplo.mi-plugin', name: 'Mi Plugin', version: '1.2.0',
+    description: 'Externo de ejemplo', author: 'Alguien', permissions: ['network'],
+    actions: [{ id: 'saludo', name: 'Saludar', size: { w: 2, h: 1 } }],
+  };
+
+  it('un externo en DB aparece UNA vez con source external y su estado', () => {
+    const entries = buildCatalog();
+    const merged = mergeCatalogWithRecords(entries, [
+      { id: extManifest.id, version: '1.2.0', enabled: 1, source_type: 'zip', previous_version: '1.1.0', manifest: extManifest },
+    ]);
+    const matches = merged.filter((e) => e.id === extManifest.id);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      source: 'external', installed: true, enabled: true,
+      installedVersion: '1.2.0', previousVersion: '1.1.0', rollbackAvailable: true,
+    });
+    expect(matches[0].actions[0].size).toEqual({ w: 2, h: 1 });
+    // Los builtins siguen presentes.
+    expect(merged.length).toBe(entries.length + 1);
+    expect(merged.find((e) => e.id === 'obs')?.source).toBe('builtin');
+  });
+
+  it('un override externo sobre un builtin gana: una sola entrada, source override', () => {
+    const live = getNativeManifests().find((m: any) => m?.id === 'obs')!;
+    const overrideManifest = { ...live, version: '9.0.0', description: 'Override externo' };
+    const merged = mergeCatalogWithRecords(buildCatalog(), [
+      { id: 'obs', version: '9.0.0', enabled: 0, source_type: 'zip', manifest: overrideManifest },
+    ]);
+    const matches = merged.filter((e) => e.id === 'obs');
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({ source: 'override', version: '9.0.0', enabled: false, installedVersion: '9.0.0' });
+    expect(matches[0].description).toBe('Override externo');
+  });
+
+  it('registro builtin sin source_type externo no crea duplicado ni cambia la entrada', () => {
+    const merged = mergeCatalogWithRecords(buildCatalog(), [
+      { id: 'shell', version: '1.0.0', enabled: 1, source_type: 'builtin' },
+    ]);
+    const matches = merged.filter((e) => e.id === 'shell');
+    expect(matches).toHaveLength(1);
+    expect(matches[0].source).toBe('builtin');
+    expect(matches[0].installed).toBe(true);
+    expect(matches[0].enabled).toBe(true);
+  });
+
+  it('sin DB (null/undefined) el merge es el catálogo builtin intacto', () => {
+    const entries = buildCatalog();
+    expect(mergeCatalogWithRecords(entries, null)).toHaveLength(entries.length);
+    expect(mergeCatalogWithRecords(entries, undefined)).toHaveLength(entries.length);
+    expect(buildMergedCatalog(null)).toHaveLength(entries.length);
+    expect(buildMergedCatalog(null).every((e) => e.source === 'builtin')).toBe(true);
+  });
+
+  it('externo sin manifest usable se omite sin romper el resto', () => {
+    const merged = mergeCatalogWithRecords(buildCatalog(), [
+      { id: 'roto', version: '1.0.0', enabled: 1, source_type: 'zip', manifest: '{json roto' },
+      { id: extManifest.id, version: '1.2.0', enabled: 1, source_type: 'zip', manifest: extManifest },
+    ]);
+    expect(merged.find((e) => e.id === 'roto')).toBeUndefined();
+    expect(merged.find((e) => e.id === extManifest.id)?.source).toBe('external');
   });
 });

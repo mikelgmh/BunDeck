@@ -78,7 +78,8 @@ describe('wizard state helpers (2.5)', () => {
 
   it('roundtrip save/load y clear', () => {
     saveWizardState(state)
-    expect(loadWizardState()).toEqual(state)
+    // El sanitize normaliza el campo look (W1) a null si el estado no lo trae.
+    expect(loadWizardState()).toEqual({ ...state, look: null })
     clearWizardState()
     expect(loadWizardState()).toBeNull()
     expect(sessionStorage.getItem(WIZARD_STATE_STORAGE_KEY)).toBeNull()
@@ -129,8 +130,8 @@ describe('OnboardingWizard reanudación (2.5)', () => {
     await flushPromises()
     await flushPromises()
 
-    // Aterriza en packs (paso 4 de 7) con el rail coherente (pages alcanzado).
-    expect(counter(w)).toContain('4/7')
+    // Aterriza en packs (paso 5 de 8, tras look en W1) con el rail coherente.
+    expect(counter(w)).toContain('5/8')
     expect(w.find('[data-cy="bd-onboarding-step-pages"]').attributes('disabled')).toBeUndefined()
 
     // El toggle restaurado manda sobre el default enabled de spotify.
@@ -142,7 +143,7 @@ describe('OnboardingWizard reanudación (2.5)', () => {
 
     // Hasta connect avanzando desde style (reached restaurado = pages) y
     // finish: payload con lo restaurado válido, sin inventados.
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       await w.find('[data-cy="bd-onboarding-continue"]').trigger('click')
       await flushPromises()
     }
@@ -161,7 +162,7 @@ describe('OnboardingWizard reanudación (2.5)', () => {
     sessionStorage.setItem(WIZARD_STATE_STORAGE_KEY, '###basura###')
     const w = mount(OnboardingWizard, { props: { apiBase: 'http://daemon/api/v1' } })
     await flushPromises()
-    expect(counter(w)).toContain('1/7')
+    expect(counter(w)).toContain('1/8')
     w.unmount()
   })
 
