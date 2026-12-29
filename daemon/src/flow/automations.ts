@@ -72,6 +72,9 @@ export class AutomationManager {
   private intervalDue = new Map<string, { everyMs: number; dueAt: number }>();
   private whenState = new Map<string, { armed: boolean; since?: number; lastError?: string }>();
   private changeSeen = new Map<string, string>();
+  /** A3: una ejecución viva por automatización; lastRun para cooldown. */
+  private runningByAuto = new Map<string, { stopRequested: boolean; runId?: string; promise: Promise<any> }>();
+  private lastRunAt = new Map<string, number>();
 
   constructor(runner: AutomationRunner, deps: AutomationManagerDeps = {}) {
     this.runner = runner;
@@ -150,10 +153,14 @@ export class AutomationManager {
     }
   }
 
+  private evalExpression(cond: string): boolean {
+    const vars = (this.runner.listVars?.() ?? []).map((v) => ({ n: v.name, v: v.value }));
+    return !!ev(cond, baseEnv(vars, '', ''));
+  }
+
   private evalCond(cond: string, key?: string): boolean {
     try {
-      const vars = (this.runner.listVars?.() ?? []).map((v) => ({ n: v.name, v: v.value }));
-      const ok = !!ev(cond, baseEnv(vars, '', ''));
+      const ok = this.evalExpression(cond);
       if (key) {
         const st = this.whenState.get(key);
         if (st) st.lastError = undefined;
@@ -332,7 +339,73 @@ export class AutomationManager {
     this.timers.set(key, { timer, automationId: a.id });
   }
 
+  /** Registra un gate en el historial (best-effort) + log informativo. */
+  private recordGate(a: Automation, reason: string): void {
+    const at = this.now();
+    try {
+      this.runner.recordGate?.({ automationId: a.id, name: a.name, at, reason });
+    } catch { /* el historial nunca tumba el disparo */ }
+    this.runner.log('info', `Automatización gate ${reason}: ${a.name}`, { automationId: a.id, reason });
+  }
+
+  /**
+   * Disparo con puertas (orden fijado en A3: busy → only → cooldown).
+   * - busy: ya corre (si hay repeat y el disparo es por trigger, es la
+   *   señal de stop de A4: se marca stopRequested y se intenta cancelar).
+   * - only: expresión falsa o inválida ⇒ no ejecuta (manual también respeta).
+   * - cooldown: solo disparos por trigger (manual lo salta: lo pide ahora).
+   */
   private async fire(a: Automation, ctx: FlowContext): Promise<void> {
+    const source = (ctx as any)?.source === 'manual' ? 'manual' : 'trigger';
+    const running = this.runningByAuto.get(a.id);
+    if (running) {
+      if (a.repeat && source === 'trigger') {
+        // Gancho A4: re-disparar para un loop again/until en curso = parar.
+        running.stopRequested = true;
+        if (running.runId) { try { this.runner.cancel?.(running.runId); } catch { /* noop */ } }
+        return;
+      }
+      this.recordGate(a, 'busy');
+      return;
+    }
+    if (a.only?.cond) {
+      let ok = false;
+      try {
+        ok = this.evalExpression(a.only.cond);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.runner.log('error', `Puerta only inválida en ${a.name}: ${msg}`, { automationId: a.id });
+        this.recordGate(a, `only:error:${msg}`);
+        return;
+      }
+      if (!ok) {
+        this.recordGate(a, 'only:false');
+        return;
+      }
+    }
+    if (source !== 'manual' && a.cooldown) {
+      const last = this.lastRunAt.get(a.id);
+      if (last !== undefined && this.now() - last < a.cooldown * 1000) {
+        this.recordGate(a, 'cooldown');
+        return;
+      }
+    }
+    const entry: { stopRequested: boolean; runId?: string; promise: Promise<any> } = {
+      stopRequested: false,
+      promise: Promise.resolve(undefined),
+    };
+    this.runningByAuto.set(a.id, entry);
+    this.lastRunAt.set(a.id, this.now());
+    entry.promise = this.executeOnce(a, { ...ctx, source });
+    try {
+      await entry.promise;
+    } catch { /* executeOnce ya loguea; el manager nunca propaga */ }
+    finally {
+      if (this.runningByAuto.get(a.id) === entry) this.runningByAuto.delete(a.id);
+    }
+  }
+
+  private async executeOnce(a: Automation, ctx: FlowContext): Promise<any> {
     try {
       this.runner.emit('automation.triggered', { automationId: a.id, name: a.name, trigger: a.trigger, timestamp: this.now() });
       const nodes = a.scriptId ? [{ kind: 'script', scriptId: a.scriptId, inputs: a.inputs } as FlowNode] : (a.nodes ?? []);
@@ -340,8 +413,10 @@ export class AutomationManager {
       if (!r.success) {
         this.runner.log('error', `Automatización fallida: ${a.name}`, { automationId: a.id, error: (r as any).error });
       }
+      return r;
     } catch (error) {
       this.runner.log('error', `Automatización error: ${a.name} - ${error instanceof Error ? error.message : error}`, { automationId: a.id });
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 }

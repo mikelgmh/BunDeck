@@ -137,6 +137,14 @@ export interface FlowRun {
   started_at: number;
   finished_at?: number;
   error?: string;
+  /** A5: automatización dueña del run (null en runs de botones/scripts). */
+  automation_id?: string | null;
+  /** A5: 'trigger' | 'manual' | 'gate' (gates de A3) en runs de automatización. */
+  source?: string | null;
+  /** A5: mensajes de error de la ejecución ([] si ok; gates: [motivo]). */
+  errors?: string[];
+  /** A4/A5: nº de ronda dentro de un repeat (1 en la primera). */
+  times?: number | null;
 }
 
 /** Contexto de ejecución (compatible con ActionContext existente). */

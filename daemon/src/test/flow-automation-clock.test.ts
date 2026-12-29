@@ -140,9 +140,11 @@ describe('A2: change', () => {
     h.mgr.handleVariableChange('temp', [a]);
     await flush();
     expect(h.fired.length).toBe(2);
-    // `var` legado sigue disparando en cada aviso, aunque el valor no cambie.
+    // `var` legado sigue disparando en cada aviso, aunque el valor no cambie
+    // (A3: una ejecución por automatización; entre avisos se espera a que acabe).
     const v = auto({ id: 'v1', trigger: { kind: 'var', varName: 'temp' } });
     h.mgr.handleVariableChange('temp', [v]);
+    await flush();
     h.mgr.handleVariableChange('temp', [v]);
     await flush();
     expect(h.fired.length).toBe(4);
@@ -164,6 +166,7 @@ describe('A2: start y also', () => {
     const h = makeHarness(new Date(2026, 0, 5, 10, 0, 0).getTime()); harnesses.push(h);
     const a = auto({ trigger: { kind: 'var', varName: 'x' }, also: [{ kind: 'event', event: 'ping' }] });
     h.mgr.handleEvent('ping', {}, [a]);
+    await flush(); // A3: mismo automation_id no se solapa consigo mismo
     h.mgr.handleVariableChange('x', [a]);
     await flush();
     expect(triggers(h.fired)).toEqual(['event:ping', 'var']);

@@ -221,6 +221,9 @@ export class ActionRunner {
       execute: (nodes, ctx, opts) => this.runFlowNodes('automation', opts?.runLabel ?? 'automation', nodes, ctx, opts),
       log: (level, message, meta) => { this.db.addLog({ level, message, meta, ts: Date.now() }); },
       emit: (event, payload) => this.emitFlowEvent(event, payload),
+      getVar: (name) => this.getFlowVar(name) ?? undefined,
+      listVars: () => this.listFlowVars(),
+      recordGate: (info) => this.recordAutomationGate(info),
     });
     this.loadNativePlugins();
     this.setupBuiltInActions();
@@ -1128,6 +1131,23 @@ export class ActionRunner {
   public deleteAutomation(id: string): void {
     this.flowStore.deleteAutomation(id);
     this.automationManager.reload(this.safeListAutomations());
+  }
+
+  /**
+   * Registra un gate de automatización (busy/only/cooldown) como run
+   * terminado en el historial: started=finished, errors=[motivo].
+   * Los campos A5 (automation_id/source/errors) se persisten desde A5;
+   * hasta entonces el motivo vive en `error` (retrocompatible).
+   */
+  public recordAutomationGate(info: { automationId: string; name: string; at: number; reason: string }): void {
+    try {
+      this.flowStore.createRun({
+        id: uuidv4(), kind: 'automation', label: `automation:${info.automationId}`,
+        status: 'finished', started_at: info.at, finished_at: info.at,
+        error: info.reason,
+        automation_id: info.automationId, source: 'gate', errors: [info.reason],
+      } as any);
+    } catch { /* mejor esfuerzo */ }
   }
 
   /** Dispara automatizaciones `event` manualmente (API/UI). */
