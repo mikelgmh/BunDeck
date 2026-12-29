@@ -1,0 +1,19 @@
+# Desarrollo local SOLO: Postgres para el marketplace.
+# Credenciales de DEV (bundeck / bundeck-dev): NO son de produccion; la
+# provision real (dominio, BD, despliegue) es decision del owner (ver README).
+services:
+  marketplace-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bundeck
+      POSTGRES_PASSWORD: bundeck-dev
+      POSTGRES_DB: bundeck_marketplace
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bundeck -d bundeck_marketplace"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
