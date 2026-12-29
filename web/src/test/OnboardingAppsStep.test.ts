@@ -32,6 +32,7 @@ const toggle = (w: ReturnType<typeof mount>, id: string) =>
   w.find(`[data-cy="bd-onboarding-app-toggle-${id}"]`)
 
 beforeEach(() => {
+  sessionStorage.clear()
   stubDetectFetch()
 })
 
@@ -128,6 +129,7 @@ describe('OnboardingWizard + apps (payload 1.5)', () => {
       { style: 'complete', pluginToggles: [], packIds: [], pageSpecIds: [] },
     ])
     w.unmount()
+    sessionStorage.clear()
 
     const w2 = mount(OnboardingWizard, { props: { apiBase: 'http://daemon/api/v1' } })
     await flushPromises()
