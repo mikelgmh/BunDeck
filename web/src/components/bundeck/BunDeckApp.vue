@@ -1475,7 +1475,7 @@ const openPalette = (path = 'acts') => {
   }
   // En modo libre la paleta puede abrirse sin selección: al elegir acción
   // se crea una tecla nueva (ver ensureFreeKeyForAction).
-  if (selectedButton.value === null && pageLayoutMode.value !== 'gridstack') {
+  if (selectedButton.value === null && pageLayoutMode.value === 'classic') {
     bdShowToast(t('bd.selectKeyFirst'))
     return
   }
@@ -2901,7 +2901,7 @@ const ensureControlSlot = async (type: string, kind: PressKind = 'click'): Promi
   const draft = getActionsForKind(buttonConfig.value, 'click')
   const existing = findControlAction(draft)
   if (!existing) {
-    if (pageLayoutMode.value !== 'gridstack') {
+    if (pageLayoutMode.value === 'classic') {
       bdShowToast(t('bd.controlNeedsFree'))
     }
     return true
@@ -2981,7 +2981,7 @@ const addActionGuarded = async (type: string): Promise<boolean> => {
  *  `createFreeKey` ya deja la tecla creada y seleccionada. */
 const ensureFreeKeyForAction = async (type: string): Promise<boolean> => {
   if (mode.value !== 'edit') return false
-  if (pageLayoutMode.value !== 'gridstack') return false
+  if (pageLayoutMode.value === 'classic') return false
   if (selectedButton.value !== null && getButton(selectedButton.value)) return false
   try {
     await createFreeKey({ actionType: type })
@@ -3245,7 +3245,7 @@ const onGsLayoutChange = async (items: Array<{ id: string; x: number; y: number;
   if (currentPage.value && pageLockedBy((currentPage.value as any)?.data)) return
   // Editando un layout por dispositivo: los gestos escriben en
   // `layouts[clave].at` vía el guardado de página, NUNCA en los widgets base.
-  if (editingLayoutKey.value && currentPage.value && mode.value === 'edit' && pageLayoutMode.value === 'gridstack') {
+  if (editingLayoutKey.value && currentPage.value && mode.value === 'edit' && pageLayoutMode.value !== 'classic') {
     const editKey = editingLayoutKey.value
     const pid = (currentPage.value as any).id as string
     const knownIds = new Set((currentButtons.value ?? []).map((b: any) => b?.id).filter((id) => typeof id === 'string'))
@@ -3355,7 +3355,7 @@ const baseGeomForSnapshot = () => {
 }
 
 const onLayoutEditStart = async (key: string) => {
-  if (!currentPage.value || mode.value !== 'edit' || pageLayoutMode.value !== 'gridstack') return
+  if (!currentPage.value || mode.value !== 'edit' || pageLayoutMode.value === 'classic') return
   if (pageLockedBy((currentPage.value as any)?.data)) {
     bdShowToast(t('bd.hardwareLockedNote', { device: lockedDeviceNameOf(currentPage.value) }))
     return
@@ -3390,7 +3390,7 @@ const onLayoutEditExit = () => {
 }
 
 const onLayoutDelete = async (key: string) => {
-  if (!currentPage.value || pageLayoutMode.value !== 'gridstack') return
+  if (!currentPage.value || pageLayoutMode.value === 'classic') return
   const ok = await askConfirm(t('bd.layoutDeleteTitle'), t('bd.layoutDeleteMsg', { name: key }), t('bd.layoutDeleteOk'))
   if (!ok) return
   const pid = (currentPage.value as any).id as string
@@ -3452,8 +3452,13 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
     // planFreeWidget solo mira ocupación geométrica: `position` puede quedar
     // stale al mover widgets en modo libre, pero su valor devuelto es único.
     const drop = opts.x !== undefined && opts.y !== undefined ? { x: opts.x, y: opts.y } : undefined
-    const spot = planFreeWidget(buttons, cols, rows, size.w, size.h, drop)
-    if (!spot) throw new Error(t('bd.gsNoRoom'))
+    // Celdas: filas DECLARADAS fijas — mismo tamaño resuelto buscando hueco
+    // (drop o primer hueco) y encogiendo hasta 1×1; sin hueco, no crear y
+    // avisar. Libre: comportamiento actual (las filas pueden crecer).
+    const spot = pageLayoutMode.value === 'cells'
+      ? planCellsWidget(buttons, cols, rows, size.w, size.h, drop)
+      : planFreeWidget(buttons, cols, rows, size.w, size.h, drop)
+    if (!spot) throw new Error(pageLayoutMode.value === 'cells' ? t('bd.cellsNoRoom') : t('bd.gsNoRoom'))
     // Tecla creada con acción (drop en vacío / pulsar sin selección): hereda
     // etiqueta e icono de esa acción; `ensureDefaultIcon` solo rellena el
     // Zap cuando la acción no declara icono válido.
@@ -3498,7 +3503,7 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
 const onGsAdd = async () => createFreeKey()
 /** Soltar acción en espacio vacío del grid crea y configura la tecla en un POST. */
 const onGsActionDrop = async (x: number, y: number, type: string) => {
-  if (mode.value !== 'edit' || pageLayoutMode.value !== 'gridstack') return
+  if (mode.value !== 'edit' || pageLayoutMode.value === 'classic') return
   await createFreeKey({ x, y, actionType: type })
 }
 

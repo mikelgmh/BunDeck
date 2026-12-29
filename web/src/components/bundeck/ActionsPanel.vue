@@ -219,8 +219,8 @@ interface Props {
   plugins: any[]
   detailed?: any[]
   /** Modo de la página destino: decide el tamaño anunciado en el Peek y
-   *  (vía BunDeckApp) el de creación en libre. Classic = siempre 1×1. */
-  layoutMode?: 'classic' | 'gridstack'
+   *  (vía BunDeckApp) el de creación en libre/celdas. Classic = siempre 1×1. */
+  layoutMode?: 'classic' | 'gridstack' | 'cells'
 }
 
 interface Emits {
@@ -520,7 +520,7 @@ function schedulePeekHide() {
   peekHideTimer = setTimeout(() => { peek.value = null }, PEEK_HIDE_MS)
 }
 function setPeek(action: ActionItem, el: HTMLElement) {
-  const size: ActionSize = props.layoutMode === 'gridstack' ? action.size : { w: 1, h: 1 }
+  const size: ActionSize = (props.layoutMode === 'gridstack' || props.layoutMode === 'cells') ? action.size : { w: 1, h: 1 }
   const rect = el.getBoundingClientRect()
   const cardW = Math.min(304, Math.max(150, size.w * 96 + 24))
   const vw = window.innerWidth || rect.right + cardW

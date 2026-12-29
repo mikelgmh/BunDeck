@@ -45,13 +45,13 @@
           <span>{{ t('bd.rows') }}</span>
           <button data-d="r-1" :aria-label="t('bd.decreaseRow')" :disabled="!canDecRow || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (decRowBlocked ? t('bd.gridShrinkBlocked') : undefined))" @click="$emit('grid-size-change', 0, -1)">−</button>
           <output>{{ gridRows }}</output>
-          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= GRID_ROWS_MAX || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 0, 1)">+</button>
+          <button data-d="r1" :aria-label="t('bd.increaseRow')" :disabled="gridRows >= stepperLimits.rowsMax || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 0, 1)">+</button>
         </div>
         <div class="bd-step" v-if="mode === 'edit'" data-cy="bd-grid-cols">
           <span>{{ t('bd.columns') }}</span>
           <button data-d="c-1" :aria-label="t('bd.decreaseCol')" :disabled="!canDecCol || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : (decColBlocked ? t('bd.gridShrinkBlocked') : undefined))" @click="$emit('grid-size-change', -1, 0)">−</button>
           <output>{{ gridCols }}</output>
-          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= GRID_COLS_MAX || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 1, 0)">+</button>
+          <button data-d="c1" :aria-label="t('bd.increaseCol')" :disabled="gridCols >= stepperLimits.colsMax || isLayoutLocked || !!editingLayoutKey" :title="isLayoutLocked ? t('bd.hardwareLockedNote', { device: lockedDeviceName }) : (editingLayoutKey ? t('bd.layoutEditingShort') : undefined)" @click="$emit('grid-size-change', 1, 0)">+</button>
         </div>
         <button
           v-if="isGsMode && mode === 'edit'"
@@ -362,7 +362,7 @@
               <button role="menuitem" @click="openRename(page.id)">
                 <Pencil :size="16" stroke-width="1.75" aria-hidden="true" />{{ t('bd.rename') }}
               </button>
-              <template v-if="page.id === currentPage?.id && pageLayoutOf(page) === 'gridstack'">
+              <template v-if="page.id === currentPage?.id && pageLayoutOf(page) !== 'classic'">
                 <button
                   role="menuitem"
                   data-cy="bd-layout-edit-phone"
@@ -480,8 +480,10 @@ interface Props {
   gridRows: number
   /** Tamaño real de tecla; en modo libre una celda mide keySize + 12px. */
   keySize?: number
-  /** 'classic' = rejilla fija por position; 'gridstack' = redimensionable por x/y/w/h. */
-  layoutMode?: 'classic' | 'gridstack'
+  /** 'classic' = rejilla fija por position; 'gridstack' = redimensionable
+   *  por x/y/w/h con filas crecientes; 'cells' = como libre pero con
+   *  cols×rows declaradas fijas (mismo motor, otra validación). */
+  layoutMode?: 'classic' | 'gridstack' | 'cells'
   selectedButton: number | null
   executingButtons: number[]
   /** Guess optimista (2.6, solo uso): posiciones con anillo bd-guess. */
@@ -644,7 +646,7 @@ const screenInfo = computed(() => ({
  *  recolocación — la placa se pinta exactamente como hasta ahora). */
 const resolvedUseLayout = computed<ResolvedPageLayout | null>(() => {
   if (props.mode === 'edit') return null
-  if ((props.layoutMode ?? 'classic') !== 'gridstack') return null
+  if ((props.layoutMode ?? 'classic') === 'classic') return null
   if (!props.currentPage || !hasCurrentPageLayouts.value) return null
   return resolvePageLayout({
     widgets: baseGeomItems.value,
@@ -1234,7 +1236,7 @@ const contentFits = (cols: number, rows: number): boolean => {
     }
   }
   return gridResizeFits(
-    (props.layoutMode ?? 'classic') === 'gridstack' ? 'gridstack' : 'classic',
+    (props.layoutMode ?? 'classic') as 'classic' | 'gridstack' | 'cells',
     positions,
     (props.allButtons ?? []) as any[],
     cols,
@@ -1245,11 +1247,17 @@ const contentFits = (cols: number, rows: number): boolean => {
 /** Reducir filas/columnas no puede dejar teclas fuera del grid: en libre el
  *  stepper antes no hacía nada visible (GridStack manda sobre los botones)
  *  y la config quedaba inconsistente con la placa. */
-const canDecRow = computed(() => props.gridRows > GRID_ROWS_MIN && contentFits(props.gridCols, props.gridRows - 1))
-const canDecCol = computed(() => props.gridCols > GRID_COLS_MIN && contentFits(props.gridCols - 1, props.gridRows))
+/** Límites de los steppers de tamaño: en celdas mandan los del daemon
+ *  (1..24 cols / 1..64 filas, su rejilla declarada); en el resto, los
+ *  límites históricos de deck (3..8 / 2..6). */
+const stepperLimits = computed(() => isCellsMode.value
+  ? { colsMin: 1, colsMax: 24, rowsMin: 1, rowsMax: 64 }
+  : { colsMin: GRID_COLS_MIN, colsMax: GRID_COLS_MAX, rowsMin: GRID_ROWS_MIN, rowsMax: GRID_ROWS_MAX })
+const canDecRow = computed(() => props.gridRows > stepperLimits.value.rowsMin && contentFits(props.gridCols, props.gridRows - 1))
+const canDecCol = computed(() => props.gridCols > stepperLimits.value.colsMin && contentFits(props.gridCols - 1, props.gridRows))
 /** Motivo del bloqueo (para el tooltip): mínimo alcanzado vs contenido. */
-const decRowBlocked = computed(() => props.gridRows > GRID_ROWS_MIN && !canDecRow.value)
-const decColBlocked = computed(() => props.gridCols > GRID_COLS_MIN && !canDecCol.value)
+const decRowBlocked = computed(() => props.gridRows > stepperLimits.value.rowsMin && !canDecRow.value)
+const decColBlocked = computed(() => props.gridCols > stepperLimits.value.colsMin && !canDecCol.value)
 
 /** Tope de filas para GridStack: arrastrar no puede extender la placa más
  *  allá de lo configurado… salvo el desbordamiento ya existente (no se

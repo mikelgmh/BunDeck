@@ -471,6 +471,36 @@ describe('StageBoard: layouts por dispositivo en modo uso', () => {
     expect(itemA.attributes('gs-w')).toBe('2')
     wrapper.unmount()
   })
+
+  it('los layouts por dispositivo también aplican en una página CELDAS (uso)', () => {
+    restoreViewport()
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...baseProps,
+        layoutMode: 'cells',
+        mode: 'use',
+        currentPage: {
+          id: 'p', name: 'P',
+          data: { layoutMode: 'cells', layouts: { '1024x768': { cols: 2, rows: 2, at: { a: [1, 1, 1, 1] } } } },
+        },
+      },
+    })
+    const itemA = wrapper.find('[data-gs-id="a"]')
+    expect(itemA.attributes('gs-x')).toBe('1')
+    expect(itemA.attributes('gs-y')).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('steppers en celdas: límites 1..24/1..64 (no los de deck)', () => {
+    const wide = mount(StageBoard, { props: { ...baseProps, layoutMode: 'cells', gridCols: 9, gridRows: 3 } })
+    // 9 columnas superan el máximo clásico (8) pero no el de celdas (24).
+    expect((wide.find('[data-d="c1"]').element as HTMLButtonElement).disabled).toBe(false)
+    wide.unmount()
+    const maxed = mount(StageBoard, { props: { ...baseProps, layoutMode: 'cells', gridCols: 24, gridRows: 64 } })
+    expect((maxed.find('[data-d="c1"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect((maxed.find('[data-d="r1"]').element as HTMLButtonElement).disabled).toBe(true)
+    maxed.unmount()
+  })
 })
 
 describe('StageBoard: edición de layout por dispositivo (tarea 5)', () => {

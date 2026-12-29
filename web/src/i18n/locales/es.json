@@ -1605,6 +1605,7 @@
         "layoutsMax": "Esta página ya tiene el máximo de 8 layouts por dispositivo.",
         "moveWidget": "Arrastrar para mover",
         "gsAddKey": "Añadir tecla",
+        "cellsNoRoom": "Sin espacio en esta página para ese tamaño.",
         "gsAddHint": "Crea una tecla 1×1 en el primer hueco libre. Arrastra desde el asa para mover y desde la esquina para redimensionar.",
         "volMute": "Silenciar",
         "volUnmute": "Reactivar sonido",

@@ -1605,6 +1605,7 @@
         "layoutsMax": "This page already has the maximum of 8 per-device layouts.",
         "moveWidget": "Drag to move",
         "gsAddKey": "Add key",
+        "cellsNoRoom": "No room on this page for that size.",
         "gsAddHint": "Create a 1×1 key in the first free slot. Drag from the handle to move, from the corner to resize.",
         "volMute": "Mute",
         "volUnmute": "Unmute",
