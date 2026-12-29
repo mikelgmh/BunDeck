@@ -1,7 +1,8 @@
 /** Rutas `/api/v1/pages*` — CRUD de páginas. */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse, dataTooLarge, MAX_PAGE_PROFILE_DATA_BYTES } from './http-helpers';
-import { validatePageLayouts, hasPageLayouts } from '../page-layouts';
+import { validatePageLayouts, hasPageLayouts, cellsPageFitError } from '../page-layouts';
+import { parseLayoutMode, resolvePageSize } from '../devices';
 import type { ApiHandler } from './types';
 import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
 
@@ -110,7 +111,25 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
         return jsonResponse({ error: 'Page not found' }, 404);
       }
 
-      // Layouts por dispositivo (solo páginas libres): se validan contra los
+      // Celdas: reducir cols/rows por debajo de widgets existentes se
+      // rechaza (sin mover widgets por sorpresa). El modo resultante manda:
+      // el del body si viene data; si no, el actual de la página.
+      const resultingData = body.data !== undefined ? body.data : page.data;
+      if (parseLayoutMode(resultingData) === 'cells'
+        && (body.grid_cols !== undefined || body.grid_rows !== undefined)) {
+        let profileData: any;
+        try { profileData = db.getProfile(page.profile_id)?.data; } catch { /* defecto */ }
+        const { cols, rows } = resolvePageSize(
+          { grid_cols: body.grid_cols ?? page.grid_cols, grid_rows: body.grid_rows ?? page.grid_rows } as any,
+          profileData,
+        );
+        const fitError = cellsPageFitError(db.getButtonsByPage(pageId), cols, rows);
+        if (fitError) {
+          return jsonResponse({ error: fitError }, 400);
+        }
+      }
+
+      // Layouts por dispositivo (libre y celdas): se validan contra los
       // widgets que la página tiene ahora en BD. Sin layouts, intacto.
       if (body.data !== undefined && hasPageLayouts(body.data)) {
         const widgetIds = new Set(db.getButtonsByPage(pageId).map((b: any) => String(b.id)));

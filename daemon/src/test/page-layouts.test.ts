@@ -144,7 +144,7 @@ describe('page layouts: validación en PUT /pages/:id', () => {
   it('página classic con layouts se rechaza (400)', async () => {
     const res = await putData(classicPageId, { layouts: { phone: { cols: 4, rows: 8, at: {} } } });
     expect(res.status).toBe(400);
-    expect(String(res.json?.error ?? '')).toMatch(/free page/);
+    expect(String(res.json?.error ?? '')).toMatch(/free or cells/);
   });
 
   it('en POST (página nueva sin widgets) layouts se rechaza (400)', async () => {

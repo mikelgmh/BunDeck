@@ -58,8 +58,10 @@ export function validatePageLayouts(
 
   const prefix = 'invalid page layouts';
   if (!isPlainObject(layouts)) return `${prefix}: layouts must be an object`;
-  if (parsed.layoutMode !== 'gridstack') {
-    return `${prefix}: layouts require a free page (layoutMode gridstack)`;
+  // Layouts aplican a libre y a celdas (ambas comparten motor y widgets);
+  // classic sigue rechazado (su layout lo manda el hardware).
+  if (parsed.layoutMode !== 'gridstack' && parsed.layoutMode !== 'cells') {
+    return `${prefix}: layouts require a free or cells page (layoutMode gridstack|cells)`;
   }
   const keys = Object.keys(layouts);
   if (keys.length > MAX_PAGE_LAYOUTS) {
@@ -112,6 +114,108 @@ export function validatePageLayouts(
           return `${prefix}: layout "${key}" boxes "${a.id}" and "${b.id}" overlap`;
         }
       }
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Modo CELDAS: fits del conjunto de widgets de una página (docs de la fase).
+// La asimetría es intencionada: celdas valida bounds+solapes (filas fijas
+// declaradas); libre NO valida filas (crecen como hoy); classic conserva su
+// validación actual (positions). Esto solo se invoca desde la API del
+// editor (buttons/pages PUT); los flujos internos (db directo: backup,
+// import, MCP, seeds, packs) quedan exentos, como con los layouts.
+// ---------------------------------------------------------------------------
+
+export interface WidgetGeomLike {
+  id?: unknown;
+  position?: unknown;
+  x?: unknown;
+  y?: unknown;
+  w?: unknown;
+  h?: unknown;
+}
+
+export interface WidgetBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Geometría EFECTIVA de un widget (espejo de la derivación del render en
+ * StageBoard: x/y guardados o position enrollada a cols×rows, x acotado a
+ * cols-w). Para widgets creados sin geometría explícita en una celdas.
+ */
+export function effectiveWidgetGeom(b: WidgetGeomLike, cols: number, rows: number): WidgetBox {
+  const c = Math.max(1, Math.floor(Number(cols)) || 1);
+  const r = Math.max(1, Math.floor(Number(rows)) || 1);
+  const w = Math.min(c, Math.max(1, Math.round(Number(b.w) || 1)));
+  const h = Math.max(1, Math.round(Number(b.h) || 1));
+  const pos = Number.isInteger(b.position) ? (b.position as number) : 0;
+  const rawX = Number.isFinite(b.x) ? Number(b.x) : pos % c;
+  const rawY = Number.isFinite(b.y) ? Number(b.y) : Math.floor(pos / c) % r;
+  return {
+    x: Math.min(Math.max(0, Math.floor(rawX)), Math.max(0, c - w)),
+    y: Math.max(0, Math.floor(rawY)),
+    w,
+    h,
+  };
+}
+
+const boxesOverlap = (a: WidgetBox, b: WidgetBox): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+const isGeomInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v);
+
+/**
+ * Valida UNA escritura de widget sobre una página celdas: la caja candidata
+ * (explícita, sin clamp) debe estar en bounds y no solapar la geometría
+ * efectiva del resto de widgets de la página. Error legible o null.
+ */
+export function validateCellsCandidate(
+  existing: WidgetGeomLike[],
+  candidate: WidgetBox & { id?: string },
+  cols: number,
+  rows: number,
+): string | null {
+  const { x, y, w, h } = candidate;
+  if (![x, y, w, h].every(isGeomInt)) return 'Geometría inválida en página de celdas: x/y/w/h deben ser enteros';
+  if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > cols || y + h > rows) {
+    return `Geometría inválida en página de celdas: la caja ${x},${y} ${w}x${h} sale de la rejilla ${cols}x${rows}`;
+  }
+  for (const other of existing) {
+    if (candidate.id && String((other as any).id) === candidate.id) continue;
+    const ob = effectiveWidgetGeom(other, cols, rows);
+    if (boxesOverlap(candidate, ob)) {
+      return `Geometría inválida en página de celdas: se solapa con otro widget de la página`;
+    }
+  }
+  return null;
+}
+
+/**
+ * ¿Cabe el conjunto actual en cols×rows? (bounds por widget, sin mirar
+ * solapes: sirve para rechazar reducciones de tamaño en celdas).
+ */
+export function cellsPageFitError(
+  widgets: WidgetGeomLike[],
+  cols: number,
+  rows: number,
+): string | null {
+  for (const b of widgets) {
+    const g = effectiveWidgetGeom(b, cols, rows);
+    // La derivación acota x a cols-w; el desborde real es vertical (y+h) o
+    // un x/y explícito almacenado fuera de rango que el clamp ocultaría en
+    // x: se revisa también el crudo cuando viene explícito.
+    if (g.y + g.h > rows) {
+      return 'La página tiene widgets fuera de las filas declaradas: reduce el contenido antes de encoger';
+    }
+    if (Number.isFinite(b.x) && Number(b.x) + g.w > cols) {
+      return 'La página tiene widgets fuera de las columnas declaradas: reduce el contenido antes de encoger';
     }
   }
   return null;

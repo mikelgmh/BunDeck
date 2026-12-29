@@ -7,6 +7,38 @@ import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
 import { jsonResponse } from './http-helpers';
 import { isUniqueConstraintError } from './http-helpers';
 import type { ApiHandler } from './types';
+import { parseLayoutMode, resolvePageSize } from '../devices';
+import { effectiveWidgetGeom, validateCellsCandidate, type WidgetBox } from '../page-layouts';
+
+/**
+ * Páginas CELDAS: validación fits en los caminos del editor (esta API).
+ * Libre/classic no se tocan (asimetría intencionada); los flujos internos
+ * por db directo (backup/import/MCP) quedan exentos, como con layouts.
+ */
+function cellsContext(db: any, pageId: unknown): { cols: number; rows: number } | null {
+  if (typeof pageId !== 'string' || !pageId) return null;
+  const page = db.getPage(pageId);
+  if (!page || parseLayoutMode(page.data) !== 'cells') return null;
+  let profileData: any;
+  try { profileData = db.getProfile(page.profile_id)?.data; } catch { /* sin perfil: defecto */ }
+  return resolvePageSize(page, profileData);
+}
+
+/** Caja candidata desde body/existente: explícito manda; si falta, derivada. */
+function candidateBox(
+  source: Record<string, any>,
+  fallback: Record<string, any> | null,
+  cols: number,
+  rows: number,
+): WidgetBox {
+  const derived = effectiveWidgetGeom(source, cols, rows);
+  const pick = (key: 'x' | 'y' | 'w' | 'h'): number => {
+    if (Number.isFinite(source?.[key])) return Math.floor(Number(source[key]));
+    if (fallback && Number.isFinite(fallback?.[key])) return Math.floor(Number(fallback[key]));
+    return derived[key];
+  };
+  return { x: pick('x'), y: pick('y'), w: pick('w'), h: pick('h') };
+}
 
 export const handleButtons: ApiHandler = async (_req, { url, method, path, db, services }) => {
   if (path === '/api/v1/buttons') {
@@ -26,6 +58,17 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         body.x !== undefined || body.y !== undefined ||
         body.w !== undefined || body.h !== undefined ||
         body.widget_type !== undefined || body.kind !== undefined;
+      // Celdas: fits del conjunto resultante antes de crear (400 si sale o solapa).
+      const cellsCtx = cellsContext(db, body.page_id);
+      if (cellsCtx) {
+        const fitError = validateCellsCandidate(
+          db.getButtonsByPage(body.page_id),
+          candidateBox(body, null, cellsCtx.cols, cellsCtx.rows),
+          cellsCtx.cols,
+          cellsCtx.rows,
+        );
+        if (fitError) return jsonResponse({ error: fitError }, 400);
+      }
       // Geometría GridStack: crear como widget (x/y/w/h) manteniendo position legacy.
       if (hasGeometry) {
         try {
@@ -157,6 +200,32 @@ export const handleButtons: ApiHandler = async (_req, { url, method, path, db, s
         body.w !== undefined || body.h !== undefined ||
         body.widget_type !== undefined || body.kind !== undefined ||
         body.parent_widget_id !== undefined;
+
+      // Celdas: fits del candidato fusionado (body sobre lo guardado) contra
+      // el resto de la página destino. Botón desconocido: sigue el camino
+      // actual (404 de db), sin validar.
+      const existingButton = db.getButton(buttonId);
+      if (existingButton && (hasGeometry || body.position !== undefined)) {
+        const targetPageId = body.page_id ?? existingButton.page_id;
+        const cellsCtx = cellsContext(db, targetPageId);
+        if (cellsCtx) {
+          const merged = {
+            ...existingButton,
+            ...(body.position !== undefined ? { position: body.position } : {}),
+            ...(body.x !== undefined ? { x: body.x } : {}),
+            ...(body.y !== undefined ? { y: body.y } : {}),
+            ...(body.w !== undefined ? { w: body.w } : {}),
+            ...(body.h !== undefined ? { h: body.h } : {}),
+          };
+          const fitError = validateCellsCandidate(
+            db.getButtonsByPage(targetPageId),
+            { ...candidateBox(merged, existingButton, cellsCtx.cols, cellsCtx.rows), id: buttonId },
+            cellsCtx.cols,
+            cellsCtx.rows,
+          );
+          if (fitError) return jsonResponse({ error: fitError }, 400);
+        }
+      }
 
       try {
         // Geometría GridStack: actualizar x/y/w/h/tipo sin tocar data si no viene.
