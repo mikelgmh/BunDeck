@@ -1,6 +1,9 @@
 # Desarrollo local SOLO: Postgres para el marketplace.
 # Credenciales de DEV (bundeck / bundeck-dev): NO son de produccion; la
 # provision real (dominio, BD, despliegue) es decision del owner (ver README).
+# La demo de preview (/demo) NO va en compose: el servidor corre en el host
+# (bun run dev) y sirve el build de web/ desde DEMO_DIST_DIR (defecto dev:
+# <repo>/web/dist tras `cd web && npm run build`).
 services:
   marketplace-db:
     image: postgres:16-alpine
