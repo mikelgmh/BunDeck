@@ -23,11 +23,11 @@
     "@elgato-stream-deck/node": "^7.9.0",
     "@elgato-stream-deck/node-lib": "^7.9.0",
     "@julusian/jpeg-turbo": "^3.2.0",
+    "@mdi/js": "^7.4.47",
     "@napi-rs/canvas": "^1.2.1",
-    "adm-zip": "^0.6.3",
+    "adm-zip": "^0.7.2",
     "chokidar": "^6.0.1",
     "lucide": "^1.96.0",
-    "@mdi/js": "^7.4.47",
     "mime-types": "^3.0.2",
     "simple-icons": "^16.42.0",
     "tp-link-tapo-connect": "^2.0.15",
@@ -36,7 +36,6 @@
     "werift": "^0.29.4"
   },
   "devDependencies": {
-    "@types/adm-zip": "^0.6.0",
     "@types/bun": "^1.5.0",
     "@types/mime-types": "^3.0.1",
     "@types/uuid": "^11.0.0",
