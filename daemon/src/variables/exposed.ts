@@ -145,6 +145,7 @@ export const EXPOSED_ACTION_VARS: Record<string, ExposedVarDecl[]> = {
   'net.bluetooth': [{ name: 'netBluetoothOn', type: 'bool', action: 'net.bluetooth' }],
   'net.vpn': [{ name: 'netVpnOn', type: 'bool', action: 'net.vpn' }],
   'net.ping': [{ name: 'netHostReachable', type: 'bool', action: 'net.ping' }],
+  'net.speedtest': [{ name: 'netSpeedMbps', type: 'numeric', action: 'net.speedtest' }],
   'push-to-talk.mute': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.mute' }],
   'push-to-talk.talk': [{ name: 'pttMuted', type: 'bool', action: 'push-to-talk.talk' }],
   'homeassistant.entity': [{ name: 'homeassistantOn', type: 'bool', action: 'homeassistant.entity' }],
@@ -447,6 +448,12 @@ export function extractExposedValues(
       // Per-host reachability; last ping wins (same legacy pattern as
       // `homeassistantOn`: one global bool shared by all buttons).
       if (typeof r.reachable === 'boolean') return { netHostReachable: r.reachable };
+      return null;
+    }
+    case 'net.speedtest': {
+      // Última medición de descarga (Mbps) para looks/flows.
+      const mbps = Number((r as any)?.downloadMbps);
+      if (Number.isFinite(mbps) && mbps >= 0) return { netSpeedMbps: mbps };
       return null;
     }
     case 'push-to-talk.mute':

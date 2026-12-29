@@ -47,24 +47,24 @@ function startFakeHA(handler: (req: Request) => Response | Promise<Response>) {
 }
 
 describe('HomeAssistantPlugin manifest', () => {
-    test('manifest válido con 1 acción visible + 10 ocultas (alias y entity-list)', () => {
+    test('manifest válido con 3 acciones visibles (entity, event, notify) + 10 ocultas (alias y entity-list)', () => {
         const { plugin } = makePlugin()
         const manifest = plugin.getManifest()
         expect(manifest.id).toBe('homeassistant')
         expect(manifest.name).toBe('Home Assistant')
-        expect(manifest.version).toBe('2.3.0')
+        expect(manifest.version).toBe('2.4.0')
         expect(manifest.author).toBe('BunDeck')
         expect(manifest.permissions).toContain('http')
         expect(manifest.permissions).toContain('network')
-        expect(manifest.actions).toHaveLength(11)
+        expect(manifest.actions).toHaveLength(13)
 
         const ids = manifest.actions.map((a: any) => a.id).sort()
-        expect(ids).toEqual(['automation-trigger', 'climate-set', 'cover-control', 'entity', 'entity-list', 'get-state', 'light', 'scene', 'scene-activate', 'sensor-value', 'switch'])
+        expect(ids).toEqual(['automation-trigger', 'climate-set', 'cover-control', 'entity', 'entity-list', 'event', 'get-state', 'light', 'notify', 'scene', 'scene-activate', 'sensor-value', 'switch'])
 
-        // Solo «entity» es visible en la biblioteca; el resto son alias heredados ocultos
-        // más entity-list (fuente de opciones, la llama la UI).
+        // «entity», «event» y «notify» son visibles; el resto son alias heredados
+        // ocultos más entity-list (fuente de opciones, la llama la UI).
         const visible = manifest.actions.filter((a: any) => a.hidden !== true)
-        expect(visible.map((a: any) => a.id)).toEqual(['entity'])
+        expect(visible.map((a: any) => a.id)).toEqual(['entity', 'event', 'notify'])
         for (const legacy of ['light', 'scene', 'switch', 'scene-activate', 'automation-trigger', 'cover-control', 'climate-set', 'sensor-value', 'get-state', 'entity-list']) {
             expect(manifest.actions.find((a: any) => a.id === legacy).hidden).toBe(true)
         }
@@ -126,10 +126,10 @@ describe('HomeAssistantPlugin manifest', () => {
         expect(HomeAssistantPlugin.supportedActionsFor('fan')).toContain('set-fan')
     })
 
-    test('handlers registrados para entity + entity-list + 9 alias', () => {
+    test('handlers registrados para entity + entity-list + 9 alias + event + notify', () => {
         const { plugin } = makePlugin()
         const handlers = plugin.getActionHandlers()
-        for (const id of ['entity', 'entity-list', 'light', 'switch', 'cover-control', 'scene', 'scene-activate', 'automation-trigger', 'climate-set', 'sensor-value', 'get-state']) {
+        for (const id of ['entity', 'entity-list', 'light', 'switch', 'cover-control', 'scene', 'scene-activate', 'automation-trigger', 'climate-set', 'sensor-value', 'get-state', 'event', 'notify']) {
             expect(handlers.has(id)).toBe(true)
         }
     })
@@ -637,6 +637,55 @@ describe('HomeAssistantPlugin handlers (servidor falso)', () => {
             const call = requests.find((r) => r.path === '/api/services/light/turn_on')
             expect(call).toBeDefined()
             expect(call!.body).toMatchObject({ brightness: 128, rgb_color: [255, 136, 0], color_temp_kelvin: 3000 })
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('event: POST /api/events/<event> con Bearer y data JSON (objeto y string)', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async () => Response.json({ event: 'bundeck_notify' }))
+        try {
+            const { plugin } = makePlugin()
+            const h = plugin.getActionHandlers()
+            const res = await h.get('event')!({ baseUrl, token: 'tok', event: 'bundeck_notify', data: '{"mensaje":"hola"}' }, {})
+            expect(res).toMatchObject({ success: true, event: 'bundeck_notify' })
+            expect(requests[0]).toMatchObject({ method: 'POST', path: '/api/events/bundeck_notify', auth: 'Bearer tok' })
+            expect(requests[0].body).toEqual({ mensaje: 'hola' })
+            await h.get('event')!({ baseUrl, token: 'tok', event: 'otro', data: { n: 1 } }, {})
+            expect(requests[1].body).toEqual({ n: 1 })
+            await h.get('event')!({ baseUrl, token: 'tok', event: 'vacio' }, {})
+            expect(requests[2].body).toEqual({})
+        } finally {
+            server.stop()
+        }
+    })
+
+    test('event: data JSON inválida y sin token dan error legible sin tocar HA', async () => {
+        const { plugin } = makePlugin()
+        const h = plugin.getActionHandlers()
+        await expect(h.get('event')!({ baseUrl: 'http://127.0.0.1:9', token: 'tok', event: 'x', data: 'no-json' }, {})).rejects.toThrow(/Datos de evento no válidos/)
+        await expect(h.get('event')!({ event: 'x' }, {})).rejects.toThrow(/obligatoria/)
+        await expect(h.get('notify')!({ target: 'persistent_notification', message: 'hola' }, {})).rejects.toThrow(/obligatoria/)
+        await expect(h.get('notify')!({ baseUrl: 'http://127.0.0.1:8123', token: 'tok', target: 'persistent_notification' }, {})).rejects.toThrow(/mensaje.*obligatorio/)
+    })
+
+    test('notify: POST /api/services/notify/<target> con title/message y Bearer', async () => {
+        const { server, requests, baseUrl } = startFakeHA(async (req) => {
+            const url = new URL(req.url)
+            if (url.pathname !== '/api/services/notify/persistent_notification') {
+                return Response.json({ message: 'not found' }, { status: 404 })
+            }
+            return Response.json([])
+        })
+        try {
+            const { plugin } = makePlugin()
+            const res = await plugin.getActionHandlers().get('notify')!(
+                { baseUrl, token: 'tok', target: 'persistent_notification', title: 'Aviso', message: 'Hola' }, {})
+            expect(res).toMatchObject({ success: true, target: 'persistent_notification' })
+            expect(requests[0]).toMatchObject({ method: 'POST', path: '/api/services/notify/persistent_notification', auth: 'Bearer tok' })
+            expect(requests[0].body).toEqual({ message: 'Hola', title: 'Aviso' })
+            await expect(plugin.getActionHandlers().get('notify')!(
+                { baseUrl, token: 'tok', target: 'no_existe', message: 'x' }, {})).rejects.toThrow(/no encontrado.*no_existe/)
         } finally {
             server.stop()
         }

@@ -252,7 +252,7 @@ export class HomeAssistantPlugin {
         return {
             id: 'homeassistant',
             name: 'Home Assistant',
-            version: '2.3.0',
+            version: '2.4.0',
             description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia',
             i18n: { es: { name: 'Home Assistant', description: 'Controla cualquier entidad de Home Assistant con una sola acción; la lista de entidades se obtiene de tu instancia', instructions: 'Para conectar con Home Assistant:\n\n1. En Home Assistant abre tu perfil de usuario y crea un "Token de acceso de larga duración".\n2. Pega la URL base (ej. http://homeassistant.local:8123) y el token en los ajustes del plugin (menú ⋯).\n3. Añade la acción «Entidad», indica cualquier entity_id (ej. light.salon, cover.salon, climate.salon) y elige la acción.' }, en: { name: 'Home Assistant', description: 'Control any Home Assistant entity with a single action; the entity list comes from your instance', instructions: 'To connect to Home Assistant:\n\n1. In Home Assistant open your user profile and create a "Long-lived access token".\n2. Paste the base URL (e.g. http://homeassistant.local:8123) and the token in the plugin settings (⋯ menu).\n3. Add the "Entity" action, enter any entity_id (e.g. light.living_room, cover.living_room, climate.living_room) and pick the action.' } },
             author: 'BunDeck',
@@ -894,6 +894,72 @@ export class HomeAssistantPlugin {
                         },
                         required: ['entityId']
                     }
+                },
+                {
+                    id: 'event',
+                    name: 'Disparar evento',
+                    description: 'Dispara un evento en el bus de eventos de Home Assistant (POST /api/events/<event>) con datos JSON opcionales',
+                    i18n: { es: { name: 'Disparar evento', description: 'Dispara un evento en el bus de eventos de Home Assistant con datos JSON opcionales' }, en: { name: 'Fire event', description: 'Fire an event on the Home Assistant event bus with optional JSON data' } },
+                    icon: 'Broadcast',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            event: {
+                                type: 'string',
+                                title: 'Evento',
+                                description: 'Nombre del evento (ej. bundeck_notify, cumpleanos)',
+                                examples: ['bundeck_notify'],
+                                ui: { component: 'input', type: 'text', placeholder: 'bundeck_notify' }
+                            ,
+                                i18n: { es: { 'title': 'Evento', 'description': 'Nombre del evento (ej. bundeck_notify)', 'placeholder': 'bundeck_notify' }, en: { 'title': 'Event', 'description': 'Event name (e.g. bundeck_notify)', 'placeholder': 'bundeck_notify' } },}
+                        ,
+                            data: {
+                                type: 'string',
+                                title: 'Datos (JSON)',
+                                description: 'Objeto JSON opcional que acompaña al evento (vacío = sin datos)',
+                                ui: { component: 'textarea', placeholder: '{"mensaje":"hola"}' }
+                            ,
+                                i18n: { es: { 'title': 'Datos (JSON)', 'description': 'Objeto JSON opcional que acompaña al evento (vacío = sin datos)', 'placeholder': '{"mensaje":"hola"}' }, en: { 'title': 'Data (JSON)', 'description': 'Optional JSON object sent with the event (empty = no data)', 'placeholder': '{"message":"hello"}' } },}
+                        },
+                        required: ['event']
+                    }
+                },
+                {
+                    id: 'notify',
+                    name: 'Notificar',
+                    description: 'Envía una notificación vía un servicio notify de Home Assistant (POST /api/services/notify/<target>)',
+                    i18n: { es: { name: 'Notificar', description: 'Envía una notificación vía un servicio notify de Home Assistant' }, en: { name: 'Notify', description: 'Send a notification through a Home Assistant notify service' } },
+                    icon: 'Bell',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            target: {
+                                type: 'string',
+                                title: 'Destino',
+                                description: 'Servicio notify (ej. persistent_notification, mobile_app_pixel)',
+                                examples: ['persistent_notification'],
+                                ui: { component: 'input', type: 'text', placeholder: 'persistent_notification' }
+                            ,
+                                i18n: { es: { 'title': 'Destino', 'description': 'Servicio notify (ej. persistent_notification, mobile_app_pixel)', 'placeholder': 'persistent_notification' }, en: { 'title': 'Target', 'description': 'Notify service (e.g. persistent_notification, mobile_app_pixel)', 'placeholder': 'persistent_notification' } },}
+                        ,
+                            title: {
+                                type: 'string',
+                                title: 'Título',
+                                description: 'Título de la notificación (opcional según el servicio)',
+                                ui: { component: 'input', type: 'text', placeholder: 'BunDeck' }
+                            ,
+                                i18n: { es: { 'title': 'Título', 'description': 'Título de la notificación (opcional según el servicio)', 'placeholder': 'BunDeck' }, en: { 'title': 'Title', 'description': 'Notification title (optional depending on the service)', 'placeholder': 'BunDeck' } },}
+                        ,
+                            message: {
+                                type: 'string',
+                                title: 'Mensaje',
+                                description: 'Texto de la notificación',
+                                ui: { component: 'textarea', placeholder: 'Hola desde BunDeck' }
+                            ,
+                                i18n: { es: { 'title': 'Mensaje', 'description': 'Texto de la notificación', 'placeholder': 'Hola desde BunDeck' }, en: { 'title': 'Message', 'description': 'Notification text', 'placeholder': 'Hello from BunDeck' } },}
+                        },
+                        required: ['target', 'message']
+                    }
                 }
             ]
         }
@@ -913,6 +979,8 @@ export class HomeAssistantPlugin {
         handlers.set('climate-set', async (p, c) => this.executeEntityAction({ ...p, action: 'set-climate' }, c))
         handlers.set('sensor-value', async (p, c) => this.executeEntityAction({ ...p, action: 'read' }, c))
         handlers.set('get-state', async (p, c) => this.executeEntityAction({ ...p, action: 'read' }, c))
+        handlers.set('event', this.executeEventAction.bind(this))
+        handlers.set('notify', this.executeNotifyAction.bind(this))
         return handlers
     }
 
@@ -976,6 +1044,68 @@ export class HomeAssistantPlugin {
             const detail = (await response.text().catch(() => '')).slice(0, 300)
             throw new Error(`Home Assistant devolvió el error ${response.status} al llamar a ${domain}.${service}${detail ? `: ${detail}` : ''}`)
         }
+    }
+
+    /** POST JSON a la API REST con el mismo mapeo de errores que callService. */
+    private async postApi(baseUrl: string, token: string, path: string, bodyValue: unknown, notFoundHint: string): Promise<void> {
+        let response: Response
+        try {
+            response = await fetchWithTimeout(`${baseUrl}${path}`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(bodyValue ?? {}),
+            })
+        } catch (error) {
+            throw toConnectionError(error, baseUrl)
+        }
+        if (response.status === 401) {
+            throw new Error('Token inválido o sin autorización (401): revisa el long-lived access token de Home Assistant')
+        }
+        if (response.status === 404) {
+            throw new Error(notFoundHint)
+        }
+        if (!response.ok) {
+            const detail = (await response.text().catch(() => '')).slice(0, 300)
+            throw new Error(`Home Assistant devolvió el error ${response.status} en ${path}${detail ? `: ${detail}` : ''}`)
+        }
+    }
+
+    private async executeEventAction(params: any, _context: any): Promise<any> {
+        const { baseUrl, token } = this.requireConnection(params)
+        const event = String(params?.event ?? '').trim()
+        if (!event) throw new Error('El nombre del evento (event) es obligatorio (ej. bundeck_notify)')
+        let data: Record<string, unknown> = {}
+        const rawData = params?.data
+        if (rawData !== undefined && rawData !== null && String(rawData).trim() !== '') {
+            if (typeof rawData === 'object' && !Array.isArray(rawData)) {
+                data = rawData as Record<string, unknown>
+            } else {
+                try {
+                    const parsed = JSON.parse(String(rawData))
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('no es un objeto')
+                    data = parsed
+                } catch {
+                    throw new Error(`Datos de evento no válidos: "${String(rawData).slice(0, 80)}". Debe ser un objeto JSON (ej. {"mensaje":"hola"}) o vacío`)
+                }
+            }
+        }
+        this.context.log('info', `Home Assistant: evento "${event}"`, { baseUrl })
+        await this.postApi(baseUrl, token, `/api/events/${encodeURIComponent(event)}`, data, `Evento no encontrado (404): "${event}" no se pudo disparar en Home Assistant`)
+        return { success: true, action: 'event', event, data }
+    }
+
+    private async executeNotifyAction(params: any, _context: any): Promise<any> {
+        const { baseUrl, token } = this.requireConnection(params)
+        const target = String(params?.target ?? '').trim()
+        if (!target) throw new Error('El destino notify (target) es obligatorio (ej. persistent_notification, mobile_app_pixel)')
+        const message = String(params?.message ?? '').trim()
+        if (!message) throw new Error('El mensaje (message) de la notificación es obligatorio')
+        const title = String(params?.title ?? '').trim()
+        const body: Record<string, unknown> = { message }
+        if (title) body.title = title
+        this.context.log('info', `Home Assistant: notify "${target}"`, { baseUrl })
+        await this.postApi(baseUrl, token, `/api/services/notify/${encodeURIComponent(target)}`, body, `Servicio notify no encontrado (404): "${target}" no existe en Home Assistant (revisa el nombre del servicio notify)`)
+        return { success: true, action: 'notify', target, title: title || undefined, message }
     }
 
     private async readState(baseUrl: string, token: string, entityId: string): Promise<any | null> {

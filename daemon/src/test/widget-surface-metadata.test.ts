@@ -25,13 +25,13 @@ describe('first-party widget surface metadata', () => {
 
     test('multimedia action is rendered by the media transport surface', () => {
         const plugin = new MultimediaPlugin(context)
-        expect(plugin.getManifest().version).toBe('1.1.3')
+        expect(plugin.getManifest().version).toBe('1.2.0')
         expect(actionFor(plugin, 'multimedia')).toMatchObject(surface('media-transport'))
     })
 
     test('Home Assistant surfaces entity and supported light, cover, climate, and sensor aliases', () => {
         const plugin = new HomeAssistantPlugin(context)
-        expect(plugin.getManifest().version).toBe('2.3.0')
+        expect(plugin.getManifest().version).toBe('2.4.0')
         for (const id of ['entity', 'light', 'switch', 'cover-control', 'climate-set', 'sensor-value', 'get-state']) {
             expect(actionFor(plugin, id)).toMatchObject(surface('smart-home'))
         }

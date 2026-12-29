@@ -114,7 +114,7 @@ export class ObsPlugin {
         return {
             id: 'obs',
             name: 'OBS Studio',
-            version: '1.3.0',
+            version: '1.4.0',
             description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5',
             i18n: { es: { name: 'OBS Studio', description: 'Controla OBS Studio (escenas, fuentes, directo, grabación y audio) vía obs-websocket v5', instructions: 'Para conectar con OBS Studio:\n\n1. En OBS ve a Herramientas → Ajustes del servidor WebSocket y actívalo (puerto 4455 por defecto, obs-websocket v5).\n2. Si el servidor tiene contraseña, ponla aquí o en cada acción.\n3. Guarda estos ajustes y luego usa las acciones (Cambiar de escena, Grabar, etc.). Los parámetros de cada botón tienen prioridad sobre estos valores.' }, en: { name: 'OBS Studio', description: 'Control OBS Studio (scenes, sources, streaming, recording and audio) via obs-websocket v5', instructions: 'To connect to OBS Studio:\n\n1. In OBS go to Tools → WebSocket Server Settings and enable it (port 4455 by default, obs-websocket v5).\n2. If the server has a password, set it here or on each action.\n3. Save these settings and then use the actions (Change scene, Record, etc.). Each button parameters take priority over these values.' } },
             author: 'BunDeck',
@@ -351,6 +351,96 @@ export class ObsPlugin {
                                 i18n: { es: { 'title': 'Silenciado', 'description': 'Estado deseado. Si se omite, se alterna el estado actual.' }, en: { 'title': 'Muted', 'description': 'Desired state. If omitted, the current state is toggled.' } },}
                         },
                         required: ['source']
+                    }
+                },
+                {
+                    id: 'volume',
+                    name: 'Volumen de fuente',
+                    description: 'Fija el volumen de una fuente de audio en dB (volumeDb) o como multiplicador (volumeMul, 1 = unidad)',
+                    i18n: { es: { name: 'Volumen de fuente', description: 'Fija el volumen de una fuente en dB o como multiplicador (1 = unidad)' }, en: { name: 'Source volume', description: 'Set an input source volume in dB or as a multiplier (1 = unity)' } },
+                    icon: 'Volume2',
+                    optionsFrom: { field: 'source', sourceAction: 'input-list', cacheMs: 30000 },
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection,
+                            source: {
+                                type: 'string',
+                                title: 'Fuente de audio',
+                                description: 'Nombre exacto de la fuente de entrada',
+                                ui: { component: 'input', type: 'text', placeholder: 'Micrófono' }
+                            ,
+                                i18n: { es: { 'title': 'Fuente de audio', 'description': 'Nombre exacto de la fuente de entrada', 'placeholder': 'Micrófono' }, en: { 'title': 'Audio source', 'description': 'Exact input source name', 'placeholder': 'Microphone' } },},
+                            volumeDb: {
+                                type: 'number',
+                                title: 'Volumen (dB)',
+                                description: 'Volumen en decibelios (0 = unidad; negativo baja). Uno entre volumeDb y volumeMul es requerido.',
+                                minimum: -100, maximum: 0,
+                                ui: { component: 'input', type: 'number', placeholder: '-6' }
+                            ,
+                                i18n: { es: { 'title': 'Volumen (dB)', 'description': 'Volumen en decibelios (0 = unidad). Uno entre dB y multiplicador es requerido.', 'placeholder': '-6' }, en: { 'title': 'Volume (dB)', 'description': 'Volume in decibels (0 = unity). Either dB or multiplier is required.', 'placeholder': '-6' } },},
+                            volumeMul: {
+                                type: 'number',
+                                title: 'Volumen (×)',
+                                description: 'Multiplicador de volumen (1 = unidad, 0.5 = mitad). Alternativa a volumeDb.',
+                                minimum: 0, maximum: 20,
+                                ui: { component: 'input', type: 'number', placeholder: '0.5' }
+                            ,
+                                i18n: { es: { 'title': 'Volumen (×)', 'description': 'Multiplicador de volumen (1 = unidad). Alternativa a los dB.', 'placeholder': '0.5' }, en: { 'title': 'Volume (×)', 'description': 'Volume multiplier (1 = unity). Alternative to dB.', 'placeholder': '0.5' } },}
+                        },
+                        required: ['source']
+                    }
+                },
+                {
+                    id: 'volume-read',
+                    name: 'Leer volumen de fuente',
+                    description: 'Lee el volumen actual de una fuente de audio (dB y multiplicador)',
+                    i18n: { es: { name: 'Leer volumen de fuente', description: 'Lee el volumen actual de una fuente de audio (dB y multiplicador)' }, en: { name: 'Read source volume', description: 'Read the current volume of an audio source (dB and multiplier)' } },
+                    icon: 'Volume1',
+                    optionsFrom: { field: 'source', sourceAction: 'input-list', cacheMs: 30000 },
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection,
+                            source: {
+                                type: 'string',
+                                title: 'Fuente de audio',
+                                description: 'Nombre exacto de la fuente de entrada',
+                                ui: { component: 'input', type: 'text', placeholder: 'Micrófono' }
+                            ,
+                                i18n: { es: { 'title': 'Fuente de audio', 'description': 'Nombre exacto de la fuente de entrada', 'placeholder': 'Micrófono' }, en: { 'title': 'Audio source', 'description': 'Exact input source name', 'placeholder': 'Microphone' } },}
+                        },
+                        required: ['source']
+                    }
+                },
+                {
+                    id: 'virtualcam',
+                    name: 'Cámara virtual',
+                    description: 'Inicia, detiene, alterna o consulta la cámara virtual de OBS',
+                    i18n: { es: { name: 'Cámara virtual', description: 'Inicia, detiene, alterna o consulta la cámara virtual de OBS' }, en: { name: 'Virtual camera', description: 'Start, stop, toggle or query the OBS virtual camera' } },
+                    icon: 'Video',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            ...connection,
+                            action: {
+                                type: 'string',
+                                title: 'Acción de cámara virtual',
+                                enum: ['start', 'stop', 'toggle', 'status'],
+                                description: 'Qué hacer con la cámara virtual (status solo consulta)',
+                                ui: {
+                                    component: 'select',
+                                    options: [
+                                        { value: 'start', label: 'Iniciar' },
+                                        { value: 'stop', label: 'Detener' },
+                                        { value: 'toggle', label: 'Alternar' },
+                                        { value: 'status', label: 'Consultar estado' }
+                                    ]
+                                }
+                            ,
+                                i18n: { es: { 'title': 'Acción de cámara virtual', 'description': 'Qué hacer con la cámara virtual (status solo consulta)', 'options': { 'start': 'Iniciar', 'stop': 'Detener', 'toggle': 'Alternar', 'status': 'Consultar estado' } }, en: { 'title': 'Virtual camera action', 'description': 'What to do with the virtual camera (status only queries)', 'options': { 'start': 'Start', 'stop': 'Stop', 'toggle': 'Toggle', 'status': 'Query status' } } },}
+                        },
+                        required: ['action']
                     }
                 },
                 {
@@ -645,6 +735,9 @@ export class ObsPlugin {
         handlers.set('record', this.executeRecordAction.bind(this))
         handlers.set('replay', this.executeReplayAction.bind(this))
         handlers.set('mute', this.executeMuteAction.bind(this))
+        handlers.set('volume', this.executeVolumeAction.bind(this))
+        handlers.set('volume-read', this.executeVolumeReadAction.bind(this))
+        handlers.set('virtualcam', this.executeVirtualCamAction.bind(this))
         handlers.set('studio-mode', this.executeStudioModeAction.bind(this))
         handlers.set('filter-toggle', this.executeFilterToggleAction.bind(this))
         handlers.set('transition', this.executeTransitionAction.bind(this))
@@ -835,6 +928,109 @@ export class ObsPlugin {
             return { action: 'mute', ...result, host, port }
         } catch (error) {
             this.context.log('error', `OBS: no se pudo cambiar el silencio de "${source}": ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Volumen de fuente (SetInputVolume, obs-websocket v5). Uno entre
+     * volumeDb y volumeMul (si vienen ambos, manda volumeDb como en el protocolo).
+     */
+    private async executeVolumeAction(params: any, _context: any): Promise<any> {
+        const { source } = params ?? {}
+        if (typeof source !== 'string' || source.length === 0) {
+            throw new Error('La acción "Volumen de fuente" requiere el parámetro "source" (nombre de la fuente de audio).')
+        }
+        const hasDb = params?.volumeDb !== undefined && params?.volumeDb !== ''
+        const hasMul = params?.volumeMul !== undefined && params?.volumeMul !== ''
+        if (!hasDb && !hasMul) {
+            throw new Error('La acción "Volumen de fuente" requiere "volumeDb" (dB) o "volumeMul" (multiplicador).')
+        }
+        const requestData: Record<string, any> = { inputName: source }
+        if (hasDb) {
+            const volumeDb = Number(params.volumeDb)
+            if (!Number.isFinite(volumeDb)) throw new Error(`"volumeDb" no válido: "${params.volumeDb}". Usa un número de decibelios.`)
+            requestData.inputVolumeDb = volumeDb
+        } else {
+            const volumeMul = Number(params.volumeMul)
+            if (!Number.isFinite(volumeMul) || volumeMul < 0) throw new Error(`"volumeMul" no válido: "${params.volumeMul}". Usa un multiplicador >= 0 (1 = unidad).`)
+            requestData.inputVolumeMul = volumeMul
+        }
+        const { host, port } = this.resolveConnection(params)
+        this.context.log('info', `OBS: volumen de "${source}"`, { ...requestData, host, port })
+        try {
+            await this.withObsSession(params, async (send) => {
+                try {
+                    await send('SetInputVolume', requestData)
+                } catch (error) {
+                    throw new Error(`No se encontró la fuente de audio "${source}" en OBS. Comprueba el nombre exacto. Detalle: ${this.messageOf(error)}`)
+                }
+            })
+            return {
+                action: 'volume', source,
+                ...(hasDb ? { volumeDb: requestData.inputVolumeDb } : { volumeMul: requestData.inputVolumeMul }),
+                host, port,
+            }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudo fijar el volumen de "${source}": ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Leer volumen de fuente (GetInputVolume, obs-websocket v5).
+     */
+    private async executeVolumeReadAction(params: any, _context: any): Promise<any> {
+        const { source } = params ?? {}
+        if (typeof source !== 'string' || source.length === 0) {
+            throw new Error('La acción "Leer volumen" requiere el parámetro "source" (nombre de la fuente de audio).')
+        }
+        const { host, port } = this.resolveConnection(params)
+        try {
+            const response = await this.withObsSession(params, async (send) => {
+                try {
+                    return await send('GetInputVolume', { inputName: source })
+                } catch (error) {
+                    throw new Error(`No se encontró la fuente de audio "${source}" en OBS. Comprueba el nombre exacto. Detalle: ${this.messageOf(error)}`)
+                }
+            })
+            return {
+                action: 'volume-read', source,
+                volumeDb: typeof response?.inputVolumeDb === 'number' ? response.inputVolumeDb : null,
+                volumeMul: typeof response?.inputVolumeMul === 'number' ? response.inputVolumeMul : null,
+                host, port,
+            }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudo leer el volumen de "${source}": ${error}`, { host, port })
+            throw error
+        }
+    }
+
+    /**
+     * Cámara virtual (StartVirtualCam/StopVirtualCam/ToggleVirtualCam/GetVirtualCamStatus, v5).
+     */
+    private async executeVirtualCamAction(params: any, _context: any): Promise<any> {
+        const { action = 'toggle' } = params ?? {}
+        if (action !== 'start' && action !== 'stop' && action !== 'toggle' && action !== 'status') {
+            throw new Error('La acción de cámara virtual requiere "action" con uno de estos valores: start, stop, toggle, status.')
+        }
+        const { host, port } = this.resolveConnection(params)
+        const requestType = action === 'start' ? 'StartVirtualCam'
+            : action === 'stop' ? 'StopVirtualCam'
+            : action === 'toggle' ? 'ToggleVirtualCam'
+            : 'GetVirtualCamStatus'
+        this.context.log('info', `OBS: cámara virtual -> ${action}`, { host, port })
+        try {
+            const response = await this.withObsSession(params, (send) => send(requestType))
+            return {
+                action: 'virtualcam',
+                requested: action,
+                requestType,
+                outputActive: response?.outputActive ?? null,
+                host, port,
+            }
+        } catch (error) {
+            this.context.log('error', `OBS: no se pudo ejecutar la cámara virtual (${action}): ${error}`, { host, port })
             throw error
         }
     }
