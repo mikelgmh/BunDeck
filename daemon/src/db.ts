@@ -641,7 +641,13 @@ export async function initDatabase() {
     // Retención/activación de logs por pulsación (migración 10).
     { key: 'logs.press_enabled', value: 'true' },
     { key: 'logs.press_keep_max', value: '10000' },
-    { key: 'logs.press_keep_days', value: '30' }
+    { key: 'logs.press_keep_days', value: '30' },
+    // Onboarding del wizard de primer arranque (Fase 0 DashHub): BD limpia
+    // nace NO onboarded; la web marca 'true' al completar/saltar el setup
+    // (o al migrar el welcome legacy) y nunca lo vuelve a mostrar.
+    // `onboarding.v1` versiona el payload futuro del wizard (hoy solo '1').
+    { key: 'onboarded', value: 'false' },
+    { key: 'onboarding.v1', value: '1' }
   ];
 
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
@@ -1436,7 +1442,10 @@ export async function resetDatabaseToDefaults(opts?: { locale?: string | null })
       { key: 'system.autostart', value: 'false' },
       { key: 'system.start_minimized', value: 'true' },
       { key: 'current.profile_id', value: '' },
-      { key: 'current.page_id', value: '' }
+      { key: 'current.page_id', value: '' },
+      // Reset de fábrica = instalación limpia: el wizard vuelve a aparecer.
+      { key: 'onboarded', value: 'false' },
+      { key: 'onboarding.v1', value: '1' }
     ];
     const insertSetting = raw.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
     for (const setting of defaultSettings) {

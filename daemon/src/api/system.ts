@@ -341,6 +341,15 @@ export const handleSystem: ApiHandler = async (_req, { url, method, path, db, se
         value = formatAutostart(parseAutostart(typeof value === 'string' ? value : JSON.stringify(value)));
       }
 
+      // `onboarded` (wizard de primer arranque): normalizar a 'true'/'false'
+      // para que la web pueda enviar boolean/1/'1' sin dejar variantes que
+      // el guard interprete de forma ambigua. Todo lo demás cuenta como
+      // 'false' (no onboarded): el guard es el único lector.
+      if (key === 'onboarded') {
+        const raw = typeof value === 'string' ? value.trim().toLowerCase() : value;
+        value = raw === true || raw === 1 || raw === 'true' || raw === '1' ? 'true' : 'false';
+      }
+
       // Idioma de la UI (`ui.language`, con `ui.locale` heredado): el front
       // lo persiste aquí al cambiar el idioma en Ajustes y el seed lo lee
       // para sembrar en ES/EN. Normaliza 'es-ES'→'es'; otros valores se
