@@ -68,6 +68,7 @@ import {
   UptimePlugin,
   RssPlugin,
   ProxmoxPlugin,
+  BatteryPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -328,6 +329,7 @@ export class ActionRunner {
     const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
     const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
     const proxmoxPlugin = new ProxmoxPlugin(this.makePluginContext('proxmox'));
+    const batteryPlugin = new BatteryPlugin(this.makePluginContext('battery'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -415,7 +417,8 @@ export class ActionRunner {
       telegramBotPlugin,
       uptimePlugin,
       rssPlugin,
-      proxmoxPlugin
+      proxmoxPlugin,
+      batteryPlugin
     );
 
     // Register all action handlers from native plugins
