@@ -45,7 +45,14 @@
           v-else-if="currentStep.id === 'style'"
           v-model="styleChoice"
         />
-        <p v-else class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
+        <!-- Apps siempre montado (v-show): la detección arranca al abrir el
+          wizard y los toggles sobreviven al ir y volver entre pasos. -->
+        <OnboardingAppsStep
+          v-show="currentStep.id === 'apps'"
+          ref="appsStepRef"
+          :api-base="apiBase"
+        />
+        <p v-if="currentStep.id === 'connect'" class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
           {{ t('bd.onboardingPlaceholderBody') }}
         </p>
       </div>
@@ -99,6 +106,7 @@ import { useI18nStore } from '../../composables/useI18n'
 import type { OnboardingCompletePayload, OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
+import OnboardingAppsStep from './OnboardingAppsStep.vue'
 
 /**
  * OnboardingWizard — shell + pasos de la Fase 1 del wizard de primer
@@ -155,6 +163,8 @@ const steps: OnboardingStepDef[] = [
  *  Saltar el paso la devuelve a complete (sin aplicar nada). */
 const styleChoice = ref<OnboardingStyleChoice>('complete')
 
+const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
+
 const currentIndex = ref(0)
 /** Mayor índice alcanzado: futuros (>reached) deshabilitados, anteriores
  *  son navegables (volver atrás reabre el paso ya visitado). */
@@ -177,7 +187,10 @@ function advance() {
 }
 
 function completePayload(): OnboardingCompletePayload {
-  return { style: styleChoice.value, pluginToggles: [] }
+  return {
+    style: styleChoice.value,
+    pluginToggles: appsStepRef.value?.getChangedToggles() ?? [],
+  }
 }
 
 function continueNext() {
@@ -191,8 +204,10 @@ function continueNext() {
 function skipStep() {
   if (props.busy) return
   // Saltar un paso avanza SIN aplicar su elección: en style se descarta
-  // la elección (vuelve al default complete, que no toca perfiles).
+  // la elección (vuelve al default complete, que no toca perfiles); en
+  // apps se restauran los toggles iniciales sin tocar el servidor.
   if (currentStep.value.id === 'style') styleChoice.value = 'complete'
+  if (currentStep.value.id === 'apps') appsStepRef.value?.resetToggles()
   if (isLast.value) emit('complete', completePayload())
   else advance()
 }

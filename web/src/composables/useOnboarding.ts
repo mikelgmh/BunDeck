@@ -38,6 +38,17 @@ export interface PluginToggleChange {
   enabled: boolean
 }
 
+/** Plugin tal como lo devuelve GET /api/v1/onboarding/detect (1.3). */
+export interface OnboardingDetectPlugin {
+  id: string
+  name: string
+  enabled: boolean
+  inUse: boolean
+  detected: boolean | null
+  signal: 'process' | 'binary' | 'path' | 'unknown'
+  signalAvailable: boolean
+}
+
 /** Payload de salida `complete` del wizard (1.5): el padre aplica estilo y
  *  toggles en orden y persiste onboarded solo tras el resto sin error. */
 export interface OnboardingCompletePayload {
