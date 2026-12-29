@@ -247,6 +247,59 @@
       <p v-if="lanInfo" class="supporting-copy only-m-plus">{{ lanInfo }}</p>
     </template>
 
+    <!-- Fachada lights: controles según capacidades (params.capabilities si vienen; si no, todos). -->
+    <template v-else-if="isLights">
+      <div class="button-row" role="group" :aria-label="copy.lightControls">
+        <button type="button" :disabled="readonly || busy" @click="runLights('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runLights('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
+        <button class="only-m-plus" type="button" :disabled="readonly || busy" @click="runLights('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
+      </div>
+      <template v-if="actionId !== 'list'">
+        <label v-if="lightsCaps.brightness !== false" class="field only-m-plus">
+          <span>{{ copy.brightnessTarget }} <output>{{ lightsBrightness }}%</output></span>
+          <input v-model.number="lightsBrightness" type="range" min="0" max="100" step="1" :disabled="readonly || busy" :aria-label="copy.targetLightBrightness" @change="setLightsBrightness" />
+        </label>
+        <label v-if="lightsCaps.color !== false" class="field only-m-plus color-field">
+          <span>{{ copy.targetColor }}</span>
+          <input v-model="lightsColorHex" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" />
+        </label>
+        <button v-if="lightsCaps.color !== false" class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setLightsColor"><Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyColor }}</span></button>
+        <label v-if="lightsCaps.white !== false" class="field only-m-plus">
+          <span>{{ copy.whiteTemperature }} <output>{{ lightsKelvin }} K</output></span>
+          <input v-model.number="lightsKelvin" type="range" min="2000" max="9000" step="50" :disabled="readonly || busy" :aria-label="copy.whiteTemperature" @change="setLightsWhite" />
+        </label>
+        <label class="field only-m-plus">
+          <span>{{ copy.effectName }}</span>
+          <input v-model="lightsEffect" type="text" :disabled="readonly || busy" :aria-label="copy.effectName" placeholder="relax" />
+        </label>
+        <button class="action-button only-m-plus" type="button" :disabled="readonly || busy || !lightsEffect.trim()" @click="setLightsEffect"><Sparkles :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyEffect }}</span></button>
+      </template>
+      <p v-else class="supporting-copy only-m-plus">{{ copy.lightsListHint }}</p>
+    </template>
+
+    <!-- Tapo: on/off + brillo/color/blanco con las acciones reales de tapo.device. -->
+    <template v-else-if="isTapo">
+      <div class="button-row" role="group" :aria-label="copy.lightControls">
+        <button type="button" :disabled="readonly || busy" @click="runTapo('on')"><Power :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.on }}</span></button>
+        <button type="button" :disabled="readonly || busy" @click="runTapo('off')"><PowerOff :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.off }}</span></button>
+        <button class="only-m-plus" type="button" :disabled="readonly || busy" @click="runTapo('toggle')"><RefreshCw :size="15" aria-hidden="true" /> <span class="lbl">{{ copy.toggle }}</span></button>
+      </div>
+      <label class="field only-m-plus">
+        <span>{{ copy.brightnessTarget }} <output>{{ tapoBrightness }}%</output></span>
+        <input v-model.number="tapoBrightness" type="range" min="0" max="100" step="1" :disabled="readonly || busy" :aria-label="copy.targetLightBrightness" @change="setTapoBrightness" />
+      </label>
+      <label class="field only-m-plus color-field">
+        <span>{{ copy.targetColor }}</span>
+        <input v-model="tapoColorHex" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" />
+      </label>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTapoColor"><Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyColor }}</span></button>
+      <label class="field only-m-plus">
+        <span>{{ copy.whiteTemperature }} <output>{{ tapoTemperature }}</output></span>
+        <input v-model.number="tapoTemperature" type="range" min="0" max="1000" step="1" :disabled="readonly || busy" :aria-label="copy.whiteTemperature" @change="setTapoTemperature" />
+      </label>
+      <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setTapoWhite"><Sun :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyWhite }}</span></button>
+    </template>
+
     <!-- Fuego-ciego (Hue/Govee): sin estado en vivo, 1-2 botones en pequeño. -->
     <template v-else-if="isLightToggle">
       <div class="button-row" role="group" :aria-label="copy.lightControls">
@@ -270,15 +323,16 @@
 
     <template v-else-if="isColor">
       <template v-if="isHue">
-        <label class="field only-m-plus">
-          <span>{{ copy.hueColorValue }} <output>{{ hue }}</output></span>
-          <input v-model.number="hue" type="range" min="0" max="65535" step="1" :disabled="readonly || busy" :aria-label="copy.hueColorValue" />
-        </label>
-        <label class="field only-m-plus">
-          <span>{{ copy.saturation }} <output>{{ saturation }}</output></span>
-          <input v-model.number="saturation" type="range" min="0" max="254" step="1" :disabled="readonly || busy" :aria-label="copy.colorSaturation" />
+        <label class="field only-m-plus color-field">
+          <span>{{ copy.targetColor }}</span>
+          <input v-model="hueColorHex" type="color" :disabled="readonly || busy" :aria-label="copy.targetLightColor" />
         </label>
         <button class="action-button" type="button" :disabled="readonly || busy" @click="setHueColor"><Palette :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyColor }}</span></button>
+        <label class="field only-m-plus">
+          <span>{{ copy.whiteTemperature }} <output>{{ hueKelvin }} K</output></span>
+          <input v-model.number="hueKelvin" type="range" min="2000" max="6500" step="50" :disabled="readonly || busy" :aria-label="copy.whiteTemperature" />
+        </label>
+        <button class="action-button only-m-plus" type="button" :disabled="readonly || busy" @click="setHueWhite"><Sun :size="16" aria-hidden="true" /> <span class="lbl">{{ copy.applyWhite }}</span></button>
       </template>
       <template v-else>
         <label class="field only-m-plus color-field">
@@ -344,6 +398,10 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hue: 'Philips Hue',
   govee: 'Luz Govee',
   tuya: 'Luz Tuya',
+  tapo: 'Tapo',
+  lightsFacade: 'Luces',
+  effectName: 'Efecto',
+  lightsListHint: 'Usa «Listar luces» en el editor para ver el registro completo.',
   wled: 'Tira WLED',
   nanoleaf: 'Nanoleaf',
   shelly: 'Shelly',
@@ -354,6 +412,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hueSubtitle: 'Control del puente Hue',
   goveeSubtitle: 'Control de Govee en la nube',
   tuyaSubtitle: 'Control de Tuya en la nube',
+  tapoSubtitle: 'Control de Tapo en LAN',
   wledSubtitle: 'Control de WLED',
   nanoleafSubtitle: 'Luz en LAN',
   shellySubtitle: 'Relé en LAN',
@@ -446,6 +505,10 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hue: 'Philips Hue',
   govee: 'Govee light',
   tuya: 'Tuya light',
+  tapo: 'Tapo',
+  lightsFacade: 'Lights',
+  effectName: 'Effect',
+  lightsListHint: 'Use “List lights” in the editor to see the full registry.',
   wled: 'WLED Strip',
   nanoleaf: 'Nanoleaf',
   shelly: 'Shelly',
@@ -456,6 +519,7 @@ const copy = computed(() => currentLocale.value?.toLowerCase().startsWith('es') 
   hueSubtitle: 'Hue Bridge control',
   goveeSubtitle: 'Govee cloud control',
   tuyaSubtitle: 'Tuya cloud control',
+  tapoSubtitle: 'Tapo control on LAN',
   wledSubtitle: 'WLED control',
   nanoleafSubtitle: 'LAN light',
   shellySubtitle: 'LAN relay',
@@ -550,6 +614,12 @@ const isTuya = computed(() => pluginId.value === 'tuya')
 const isWled = computed(() => pluginId.value === 'wled')
 const isNanoleaf = computed(() => pluginId.value === 'nanoleaf')
 const isShelly = computed(() => pluginId.value === 'shelly')
+const isLights = computed(() => pluginId.value === 'lights')
+const isTapo = computed(() => pluginId.value === 'tapo')
+const lightsCaps = computed(() => {
+  const c = (params.value as any)?.capabilities
+  return c && typeof c === 'object' ? c : { brightness: true, color: true, white: true }
+})
 const isNanoPanel = computed(() => isNanoleaf.value && actionId.value === 'nanoleaf')
 const isShellyRelay = computed(() => isShelly.value && actionId.value === 'shelly')
 const lanHasBrightness = computed(() => isWled.value || isNanoPanel.value)
@@ -598,6 +668,8 @@ const isConfigured = computed(() => {
     return target
   }
   if (isTuya.value) return String(params.value.deviceId ?? '').trim().length > 0
+  if (isTapo.value) return String(params.value.deviceIp ?? params.value.deviceId ?? '').trim().length > 0
+  if (isLights.value) return actionId.value === 'list' || actionId.value === 'detected' || String(params.value.light ?? '').trim().length > 0
   if (isWled.value) return String(params.value.host ?? '').trim().length > 0
   if (isNanoleaf.value || isShelly.value) return String(params.value.host ?? '').trim().length > 0
   return true
@@ -606,10 +678,12 @@ const isConfigured = computed(() => {
 const canReadHa = computed(() => isHa.value && actionId.value !== 'climate-set')
 const showHeroReading = computed(() => !isHueList.value && isHa.value && hasState.value)
 const heroLabel = computed(() => isSensor.value ? copy.value.latestReading : copy.value.latestHaState)
-const heading = computed(() => isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : isWled.value ? copy.value.wled : isNanoleaf.value ? copy.value.nanoleaf : isShelly.value ? copy.value.shelly : copy.value.smartHome)
+const heading = computed(() => isLights.value ? copy.value.lightsFacade : isTapo.value ? copy.value.tapo : isHueList.value ? copy.value.lightsList : isSensor.value ? copy.value.sensor : isClimate.value ? copy.value.climate : isCover.value ? copy.value.cover : isLight.value ? copy.value.light : isHue.value ? copy.value.hue : isGovee.value ? copy.value.govee : isTuya.value ? copy.value.tuya : isWled.value ? copy.value.wled : isNanoleaf.value ? copy.value.nanoleaf : isShelly.value ? copy.value.shelly : copy.value.smartHome)
 const subtitle = computed(() => {
   if (isHueList.value) return copy.value.hueSubtitle
   if (isHa.value) return entityId.value || copy.value.haEntity
+  if (isLights.value) return String(params.value.light ?? '') || copy.value.lightsFacade
+  if (isTapo.value) return String(params.value.deviceIp ?? params.value.deviceId ?? '') || copy.value.tapoSubtitle
   if (isHue.value || isGovee.value) {
     const target = isHue.value
       ? (actionId.value === 'scene' ? sceneName.value : String(params.value.lightId ?? ''))
@@ -660,6 +734,15 @@ const lanColorHex = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.colorHex ??
 const lanEffectId = ref(params.value.effectId ?? '')
 const lanPresetId = ref(params.value.presetId ?? '')
 const lanScene = ref(String(params.value.scene ?? ''))
+const lightsBrightness = ref(Number(params.value.percent ?? 50))
+const lightsColorHex = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.colorHex ?? '')) ? String(params.value.colorHex) : '#ffffff')
+const lightsKelvin = ref(Number(params.value.kelvin ?? 2700))
+const lightsEffect = ref(String(params.value.effect ?? ''))
+const tapoBrightness = ref(Number(params.value.brightness ?? 80))
+const tapoTemperature = ref(Number(params.value.temperature ?? 500))
+const tapoColorHex = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.colorHex ?? '')) ? String(params.value.colorHex) : '#ffffff')
+const hueColorHex = ref(/^#[0-9a-fA-F]{6}$/.test(String(params.value.colorHex ?? '')) ? String(params.value.colorHex) : '#ffffff')
+const hueKelvin = ref(Number(params.value.kelvin ?? 2700))
 const lanColorTemp = ref(Number(params.value.colorTemp ?? 4000))
 const lanInfo = ref('')
 
@@ -852,9 +935,61 @@ function setBrightness() {
 function setHueColor() {
   return perform(() => execute(props.action.type, {
     ...params.value,
-    hue: Math.round(Number(hue.value)),
-    saturation: Math.round(Number(saturation.value)),
+    colorHex: hueColorHex.value,
   }), copy.value.colorAccepted)
+}
+
+function setHueWhite() {
+  return perform(() => execute('hue-extra.white', {
+    ...params.value,
+    kelvin: Math.round(Number(hueKelvin.value)),
+  }), copy.value.brightnessAccepted)
+}
+
+function runLights(mode: string) {
+  return perform(() => execute('lights.light', { ...params.value, mode }))
+}
+
+function setLightsBrightness() {
+  const percent = Math.max(0, Math.min(100, Math.round(Number(lightsBrightness.value))))
+  return perform(() => execute('lights.set-brightness', { light: params.value.light ?? 'all', percent }), copy.value.brightnessAccepted)
+}
+
+function setLightsColor() {
+  return perform(() => execute('lights.color', { light: params.value.light ?? 'all', colorHex: lightsColorHex.value }), copy.value.colorAccepted)
+}
+
+function setLightsWhite() {
+  return perform(() => execute('lights.white', { light: params.value.light ?? 'all', kelvin: Math.round(Number(lightsKelvin.value)) }), copy.value.brightnessAccepted)
+}
+
+function setLightsEffect() {
+  const effect = lightsEffect.value.trim()
+  if (!effect) return
+  return perform(() => execute('lights.effect', { light: params.value.light ?? 'all', effect, speed: 'normal' }))
+}
+
+function runTapo(action: string, extra: Record<string, any> = {}) {
+  return perform(() => execute(props.action.type, { ...params.value, action, ...extra }))
+}
+
+function setTapoBrightness() {
+  return runTapo('brightness', { brightness: Math.max(0, Math.min(100, Math.round(Number(tapoBrightness.value)))) })
+}
+
+function setTapoColor() {
+  return runTapo('color', { colorHex: tapoColorHex.value })
+}
+
+function setTapoTemperature() {
+  return runTapo('temperature', { temperature: Math.max(0, Math.min(1000, Math.round(Number(tapoTemperature.value)))) })
+}
+
+function setTapoWhite() {
+  return runTapo('white', {
+    brightness: Math.max(0, Math.min(100, Math.round(Number(tapoBrightness.value)))),
+    temperature: Math.max(0, Math.min(1000, Math.round(Number(tapoTemperature.value)))),
+  })
 }
 
 function setGoveeColor() {

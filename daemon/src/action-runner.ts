@@ -65,6 +65,7 @@ import {
   VtuberStudioPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
+  LightsPlugin,
   UptimePlugin,
   RssPlugin,
   ProxmoxPlugin,
@@ -82,6 +83,9 @@ import {
   FlowEngine,
   FlowStore,
   AutomationManager,
+  validateAutomationInput,
+  findReachableScriptCycle,
+  formatScriptCycle,
   buttonDataToNodes,
   legacyActionToNode,
   type Automation,
@@ -176,6 +180,20 @@ function flattenPressActionLeaves(
   return out;
 }
 
+/** Errores de un run (A5): error raíz + errores hoja recorriendo el árbol, máx. 5. */
+function collectRunErrors(res: { error?: string; results?: any[] }): string[] {
+  const out: string[] = [];
+  const walk = (r: any): void => {
+    if (!r || typeof r !== 'object') return;
+    if (r.success === false && typeof r.error === 'string' && r.error && !out.includes(r.error)) out.push(r.error);
+    const sub = r?.result?.results ?? r?.result?.caught ?? (Array.isArray(r?.result?.branches) ? (r.result.branches as any[]).flatMap((b) => b?.results ?? []) : []);
+    for (const s of sub ?? []) walk(s);
+  };
+  for (const r of res?.results ?? []) walk(r);
+  if (res?.error && !out.includes(res.error)) out.unshift(res.error);
+  return out.slice(0, 5);
+}
+
 export class ActionRunner {
   private pluginLoader: PluginLoader;
   private db: DatabaseService;
@@ -224,6 +242,10 @@ export class ActionRunner {
       execute: (nodes, ctx, opts) => this.runFlowNodes('automation', opts?.runLabel ?? 'automation', nodes, ctx, opts),
       log: (level, message, meta) => { this.db.addLog({ level, message, meta, ts: Date.now() }); },
       emit: (event, payload) => this.emitFlowEvent(event, payload),
+      getVar: (name) => this.getFlowVar(name) ?? undefined,
+      listVars: () => this.listFlowVars(),
+      recordGate: (info) => this.recordAutomationGate(info),
+      cancel: (runId) => this.cancelFlow(runId),
     });
     this.loadNativePlugins();
     this.setupBuiltInActions();
@@ -326,6 +348,11 @@ export class ActionRunner {
     const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
+    const lightsPlugin = new LightsPlugin(this.makePluginContext('lights'));
+    // Fachada de luces: delega en los pluginIds reales vía executeAction y lee
+    // hosts de los plugins dueños por su store namespaced (sin copiar tokens).
+    lightsPlugin.setActionExecutor(this.executeAction.bind(this));
+    lightsPlugin.setSettingsReader((pluginId: string, key: string) => this.db.getSetting(`plugin.${pluginId}.${key}`));
     const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
     const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
     const proxmoxPlugin = new ProxmoxPlugin(this.makePluginContext('proxmox'));
@@ -415,6 +442,7 @@ export class ActionRunner {
       vtuberStudioPlugin,
       vlcProPlugin,
       telegramBotPlugin,
+      lightsPlugin,
       uptimePlugin,
       rssPlugin,
       proxmoxPlugin,
@@ -772,12 +800,19 @@ export class ActionRunner {
     label: string,
     nodes: FlowNode[],
     ctx: FlowContext,
-    opts: { timeout?: number; canExecute?: (type: string) => boolean } = {},
+    opts: { timeout?: number; canExecute?: (type: string) => boolean; runId?: string; automationId?: string; source?: string; times?: number } = {},
   ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number }> {
-    const runId = uuidv4();
+    const runId = opts.runId ?? uuidv4();
     const started = Date.now();
+    // A5: metadatos de automatización (null en botones/scripts/flows ad-hoc).
+    const automationId = opts.automationId ?? null;
+    const source = automationId ? (opts.source === 'manual' ? 'manual' : 'trigger') : null;
+    const times = opts.times ?? null;
     try {
-      this.flowStore.createRun({ id: runId, kind, label, status: 'running', started_at: started });
+      this.flowStore.createRun({
+        id: runId, kind, label, status: 'running', started_at: started,
+        automation_id: automationId, source, errors: [], times,
+      });
     } catch { /* mejor esfuerzo */ }
     const fullCtx: FlowContext = { ...ctx, timestamp: ctx.timestamp ?? Date.now() };
     let res: { success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number };
@@ -792,6 +827,7 @@ export class ActionRunner {
         status: res.cancelled ? 'cancelled' : res.success ? 'finished' : 'error',
         finished_at: Date.now(),
         error: (res as any).error,
+        errors: collectRunErrors(res),
       });
     } catch { /* mejor esfuerzo */ }
     return res;
@@ -1083,8 +1119,16 @@ export class ActionRunner {
 
   public saveFlowScript(s: { id?: string; name: string; inputs?: string[]; timeout?: number; nodes: FlowNode[] }): FlowScript {
     if (!s || !Array.isArray(s.nodes)) throw new Error('Script sin nodos');
+    // A7: ciclo alcanzable desde el candidato => 400 sin persistir.
+    const candidateId = s.id ?? uuidv4();
+    {
+      const graph = this.flowStore.listScripts().filter((x) => x.id !== candidateId);
+      graph.push({ id: candidateId, name: String(s.name ?? candidateId), nodes: s.nodes } as FlowScript);
+      const cycle = findReachableScriptCycle(graph, { scriptId: candidateId });
+      if (cycle) throw new Error(`Ciclo de scripts detectado: ${formatScriptCycle(cycle, graph)}`);
+    }
     const full: FlowScript = {
-      id: s.id ?? uuidv4(),
+      id: candidateId,
       name: String(s.name ?? 'Sin nombre'),
       inputs: Array.isArray(s.inputs) ? s.inputs : [],
       timeout: typeof s.timeout === 'number' ? s.timeout : undefined,
@@ -1109,21 +1153,25 @@ export class ActionRunner {
     try { return this.flowStore.listAutomations(); } catch { return []; }
   }
 
-  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
-    if (!a || !a.trigger || typeof a.trigger.kind !== 'string') throw new Error('Automatización sin trigger válido');
-    const kind = a.trigger.kind;
-    if (!['event', 'timer', 'var', 'load'].includes(kind)) throw new Error(`Trigger no soportado: ${kind}`);
-    if (kind === 'timer') {
-      const s = Math.max(1, Math.round(Number(a.trigger.everySec) || 0));
-      if (!(s >= 1 && s <= 86400)) throw new Error('everySec debe estar entre 1 y 86400');
+  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
+    // Contrato A1 (flow/validate.ts): valida ANTES de persistir; un throw
+    // aquí nunca deja fila parcial (la API lo traduce a 400).
+    validateAutomationInput(a);
+    // A7: ciclo de scripts alcanzable desde esta automatización => 400.
+    {
+      const graph = this.flowStore.listScripts();
+      const cycle = findReachableScriptCycle(graph, { scriptId: a.scriptId, nodes: a.nodes ?? [] });
+      if (cycle) throw new Error(`Ciclo de scripts detectado: ${formatScriptCycle(cycle, graph)}`);
     }
-    if (kind === 'var' && !a.trigger.varName) throw new Error('Trigger var sin varName');
-    if (kind === 'event' && !a.trigger.event) throw new Error('Trigger event sin event');
     const full: Automation = {
       id: a.id ?? uuidv4(),
       name: String(a.name ?? 'Sin nombre'),
       enabled: a.enabled !== false,
       trigger: a.trigger,
+      ...(Array.isArray(a.also) && a.also.length ? { also: a.also } : {}),
+      ...(a.only ? { only: a.only } : {}),
+      ...(a.cooldown ? { cooldown: Number(a.cooldown) } : {}),
+      ...(a.repeat ? { repeat: a.repeat } : {}),
       scriptId: a.scriptId,
       nodes: a.nodes,
       inputs: a.inputs,
@@ -1141,6 +1189,70 @@ export class ActionRunner {
   public deleteAutomation(id: string): void {
     this.flowStore.deleteAutomation(id);
     this.automationManager.reload(this.safeListAutomations());
+  }
+
+  /**
+   * Registra un gate de automatización (busy/only/cooldown) como run
+   * terminado en el historial: started=finished, errors=[motivo].
+   * Los campos A5 (automation_id/source/errors) se persisten desde A5;
+   * hasta entonces el motivo vive en `error` (retrocompatible).
+   */
+  public recordAutomationGate(info: { automationId: string; name: string; at: number; reason: string }): void {
+    try {
+      this.flowStore.createRun({
+        id: uuidv4(), kind: 'automation', label: `automation:${info.automationId}`,
+        status: 'finished', started_at: info.at, finished_at: info.at,
+        error: info.reason,
+        automation_id: info.automationId, source: 'gate', errors: [info.reason],
+      } as any);
+    } catch { /* mejor esfuerzo */ }
+  }
+
+  /**
+   * Actividad de automatizaciones (A5): runs persistidos (desc) con forma
+   * espejo de DashHub `{runs:[{id,name,at,ms,source,times,errors,status}],running:[ids]}`.
+   * `at` va en segundos (como DashHub); gate runs llevan source='gate'.
+   */
+  public getAutomationActivity(limit: number = 200): { runs: any[]; running: string[] } {
+    const max = Math.max(1, Math.min(1000, Math.floor(limit) || 200));
+    let runs: any[] = [];
+    try {
+      const names = new Map(this.flowStore.listAutomations().map((a) => [a.id, a.name]));
+      runs = this.flowStore.listRuns(1000)
+        .filter((r: any) => r?.automation_id)
+        .slice(0, max)
+        .map((r: any) => ({
+          id: r.automation_id,
+          name: names.get(r.automation_id) ?? r.label ?? r.automation_id,
+          label: r.label,
+          at: r.started_at / 1000,
+          started_at: r.started_at,
+          finished_at: r.finished_at ?? null,
+          ms: r.finished_at ? Math.max(0, r.finished_at - r.started_at) : 0,
+          status: r.status,
+          source: r.source ?? null,
+          times: r.times ?? null,
+          errors: Array.isArray(r.errors) ? r.errors : (r.error ? [r.error] : []),
+        }));
+    } catch { runs = []; }
+    let running: string[] = [];
+    try { running = this.automationManager.runningIds(); } catch { /* noop */ }
+    return { runs, running };
+  }
+
+  /** Run-manual de una automatización por id (A6). null si no existe. */
+  public async runAutomationNow(id: string): Promise<any | null> {
+    const a = this.flowStore.getAutomation(id) as Automation | null;
+    if (!a) return null;
+    return this.automationManager.runNow(a);
+  }
+
+  /** Stop de la ejecución viva de una automatización (A6). null si no existe. */
+  public stopAutomation(id: string): { stopped: boolean; running: boolean } | null {
+    const a = this.flowStore.getAutomation(id) as Automation | null;
+    if (!a) return null;
+    const stopped = this.automationManager.requestStop(id);
+    return { stopped, running: this.automationManager.runningIds().includes(id) };
   }
 
   /** Dispara automatizaciones `event` manualmente (API/UI). */

@@ -42,8 +42,8 @@ describe('first-party widget surface metadata', () => {
     test('Hue and Govee light actions use the smart-home surface', () => {
         const hue = new HueExtraPlugin(context)
         const govee = new GoveePlugin(context)
-        expect(hue.getManifest().version).toBe('1.0.5')
-        expect(govee.getManifest().version).toBe('1.0.4')
+        expect(hue.getManifest().version).toBe('1.1.0')
+        expect(govee.getManifest().version).toBe('1.1.0')
         for (const plugin of [hue, govee]) {
             for (const id of ['toggle', 'brightness', 'color', 'scene']) {
                 expect(actionFor(plugin, id)).toMatchObject(surface('smart-home'))

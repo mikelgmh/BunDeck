@@ -97,6 +97,21 @@ export function parseWledStatus(json: any): {
     }
 }
 
+/** Kelvin -> RGB blanco aproximado (aproximación de Tanner Helland). Pure. */
+export function kelvinToRgb(kelvin: unknown): [number, number, number] {
+    const k = Number(kelvin)
+    if (!Number.isFinite(k) || k < 1000 || k > 12000) {
+        throw new Error(`Invalid kelvin: "${kelvin}". Use an integer from 1000 to 12000.`)
+    }
+    const t = k / 100
+    const r = t <= 66 ? 255 : Math.min(255, Math.max(0, Math.round(329.698727446 * Math.pow(t - 60, -0.1332047592))))
+    const g = t <= 66
+        ? Math.min(255, Math.max(0, Math.round(99.4708025861 * Math.log(t) - 161.1195681661)))
+        : Math.min(255, Math.max(0, Math.round(288.1221695283 * Math.pow(t - 60, -0.0755148492))))
+    const b = t >= 66 ? 255 : t <= 19 ? 0 : Math.min(255, Math.max(0, Math.round(138.5177312231 * Math.log(t - 10) - 305.0447927307)))
+    return [r, g, b]
+}
+
 /** Build a POST /json/state body. Pure (throws on invalid ranges). */
 export function buildStateBody(opts: {
     on?: boolean
@@ -107,6 +122,10 @@ export function buildStateBody(opts: {
     speed?: number
     intensity?: number
     segmentId?: number
+    paletteId?: number
+    whiteKelvin?: number
+    nightlight?: { on: boolean; dur?: number }
+    syncSend?: boolean
 }): Record<string, unknown> {
     const body: Record<string, unknown> = {}
     if (opts.on !== undefined) {
@@ -154,7 +173,34 @@ export function buildStateBody(opts: {
         }
         seg.ix = ix
     }
+    if (opts.paletteId !== undefined) {
+        const pal = Number(opts.paletteId)
+        if (!Number.isInteger(pal) || pal < 0 || pal > 255) {
+            throw new Error(`Invalid palette id: "${opts.paletteId}". Use an integer from 0 to 255.`)
+        }
+        seg.pal = pal
+    }
+    if (opts.whiteKelvin !== undefined) {
+        seg.col = [kelvinToRgb(opts.whiteKelvin)]
+        seg.fx = 0
+    }
     if (Object.keys(seg).length > 0) body.seg = [seg]
+    if (opts.nightlight !== undefined) {
+        if (typeof opts.nightlight.on !== 'boolean') throw new Error('The "on" parameter must be a boolean (true/false).')
+        if (opts.nightlight.on) {
+            const dur = opts.nightlight.dur === undefined ? 30 : Number(opts.nightlight.dur)
+            if (!Number.isInteger(dur) || dur < 1 || dur > 255) {
+                throw new Error(`Invalid nightlight duration: "${opts.nightlight.dur}". Use minutes from 1 to 255.`)
+            }
+            body.nl = { on: true, dur, mode: 1, tbri: 0 }
+        } else {
+            body.nl = { on: false }
+        }
+    }
+    if (opts.syncSend !== undefined) {
+        if (typeof opts.syncSend !== 'boolean') throw new Error('The sync flag must be a boolean (true/false).')
+        body.udpn = { send: opts.syncSend }
+    }
     if (Object.keys(body).length === 0) throw new Error('Nothing to send: set on, brightness, colorHex, presetId, effectId, speed or intensity.')
     return body
 }
@@ -199,8 +245,8 @@ export class WledPlugin {
         return {
             id: 'wled',
             name: 'WLED Strip',
-            version: '1.0.0',
-            description: 'Control WLED LED strips on your local network over HTTP JSON: power, brightness, color, presets, effects and segments',
+            version: '1.1.0',
+            description: 'Control WLED LED strips on your local network over HTTP JSON: power, brightness, color, white, presets, effects, palettes, segments, nightlight and sync',
             i18n: {
                 es: {
                     name: 'Tira WLED',
@@ -474,6 +520,113 @@ export class WledPlugin {
                     },
                 },
                 {
+                    id: 'palette', name: 'Apply palette', icon: 'Palette',
+                    description: 'Set the segment palette by id (0 to 255, see the WLED web UI)',
+                    i18n: { es: { name: 'Aplicar paleta', description: 'Fija la paleta del segmento por id (0 a 255, mírala en la web de WLED)' }, en: { name: 'Apply palette', description: 'Set the segment palette by id (0 to 255, see the WLED web UI)' } },
+                    surface: 'control',
+                    component: 'smart-home',
+                    variables: [{ name: 'wledOn', type: 'bool', label: 'WLED strip on', i18n: { es: { label: 'Tira WLED encendida' }, en: { label: 'WLED strip on' } } }],
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            host: hostProp, port: portProp,
+                            paletteId: {
+                                type: 'integer', title: 'Palette id',
+                                description: 'Palette number from the WLED web UI list (0 to 255)',
+                                minimum: 0, maximum: 255,
+                                ui: { component: 'input', type: 'number', placeholder: '0' },
+                                i18n: { es: { title: 'ID de paleta', description: 'Número de paleta de la lista web de WLED (0 a 255)', placeholder: '0' }, en: { title: 'Palette id', description: 'Palette number from the WLED web UI list (0 to 255)', placeholder: '0' } },
+                            },
+                            segmentId: {
+                                type: 'integer', title: 'Segment id',
+                                description: 'Target segment (0 for the main one)',
+                                minimum: 0, maximum: 255, default: 0,
+                                ui: { component: 'input', type: 'number', placeholder: '0' },
+                                i18n: { es: { title: 'ID de segmento', description: 'Segmento objetivo (0 para el principal)', placeholder: '0' }, en: { title: 'Segment id', description: 'Target segment (0 for the main one)', placeholder: '0' } },
+                            },
+                        },
+                        required: ['paletteId'],
+                    },
+                },
+                {
+                    id: 'white', name: 'White temperature', icon: 'Sun',
+                    description: 'Set white color temperature in kelvin (sent as the closest RGB white)',
+                    i18n: { es: { name: 'Temperatura de blanco', description: 'Fija la temperatura de blanco en kelvin (se envía como el blanco RGB más cercano)' }, en: { name: 'White temperature', description: 'Set white color temperature in kelvin (sent as the closest RGB white)' } },
+                    surface: 'control',
+                    component: 'smart-home',
+                    variables: [{ name: 'wledOn', type: 'bool', label: 'WLED strip on', i18n: { es: { label: 'Tira WLED encendida' }, en: { label: 'WLED strip on' } } }],
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            host: hostProp, port: portProp,
+                            kelvin: {
+                                type: 'integer', title: 'Kelvin',
+                                description: 'White temperature in kelvin (2000 warm to 6500 cool)',
+                                minimum: 2000, maximum: 6500, default: 2700,
+                                ui: { component: 'gradient-slider', gradient: 'linear-gradient(90deg,#ffb45e,#fff3e0,#ffffff,#d8e6ff,#a9c4ff)' },
+                                i18n: { es: { title: 'Kelvin', description: 'Temperatura de blanco en kelvin (2000 cálido a 6500 frío)', placeholder: '2700' }, en: { title: 'Kelvin', description: 'White temperature in kelvin (2000 warm to 6500 cool)', placeholder: '2700' } },
+                            },
+                            segmentId: {
+                                type: 'integer', title: 'Segment id',
+                                description: 'Target segment (0 for the main one)',
+                                minimum: 0, maximum: 255, default: 0,
+                                ui: { component: 'input', type: 'number', placeholder: '0' },
+                                i18n: { es: { title: 'ID de segmento', description: 'Segmento objetivo (0 para el principal)', placeholder: '0' }, en: { title: 'Segment id', description: 'Target segment (0 for the main one)', placeholder: '0' } },
+                            },
+                        },
+                        required: ['kelvin'],
+                    },
+                },
+                {
+                    id: 'nightlight', name: 'Nightlight', icon: 'Moon',
+                    description: 'Fade the strip to off over the given minutes (mode 1), or cancel it',
+                    i18n: { es: { name: 'Luz nocturna', description: 'Apaga la tira poco a poco durante los minutos indicados (modo 1), o cancela' }, en: { name: 'Nightlight', description: 'Fade the strip to off over the given minutes (mode 1), or cancel it' } },
+                    surface: 'control',
+                    component: 'smart-home',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            host: hostProp, port: portProp,
+                            on: {
+                                type: 'boolean', title: 'On',
+                                description: 'true starts the fade, false cancels it',
+                                default: true,
+                                ui: { component: 'toggle', labelOn: 'On', labelOff: 'Off' },
+                                i18n: { es: { title: 'Activada', description: 'true inicia el apagado progresivo, false lo cancela' }, en: { title: 'On', description: 'true starts the fade, false cancels it' } },
+                            },
+                            dur: {
+                                type: 'integer', title: 'Minutes',
+                                description: 'Fade duration in minutes, 1 to 255 (default 30)',
+                                minimum: 1, maximum: 255, default: 30,
+                                ui: { component: 'input', type: 'number', placeholder: '30' },
+                                i18n: { es: { title: 'Minutos', description: 'Duración del apagado en minutos, 1 a 255 (por defecto 30)', placeholder: '30' }, en: { title: 'Minutes', description: 'Fade duration in minutes, 1 to 255 (default 30)', placeholder: '30' } },
+                            },
+                        },
+                        required: [],
+                    },
+                },
+                {
+                    id: 'sync', name: 'UDP sync', icon: 'RefreshCw',
+                    description: 'Enable or disable realtime UDP sync sending (read first when toggling)',
+                    i18n: { es: { name: 'Sincronía UDP', description: 'Activa o desactiva el envío de sincronía UDP en tiempo real (lee antes al alternar)' }, en: { name: 'UDP sync', description: 'Enable or disable realtime UDP sync sending (read first when toggling)' } },
+                    surface: 'control',
+                    component: 'smart-home',
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            host: hostProp, port: portProp,
+                            action: {
+                                type: 'string', title: 'Sync action',
+                                description: 'What to do with sync sending',
+                                enum: ['on', 'off', 'toggle'], default: 'toggle',
+                                ui: { component: 'select', options: [{ value: 'on', label: 'Turn on' }, { value: 'off', label: 'Turn off' }, { value: 'toggle', label: 'Toggle' }] },
+                                i18n: { es: { title: 'Acción de sincronía', description: 'Qué hacer con el envío de sincronía', options: { on: 'Activar', off: 'Desactivar', toggle: 'Alternar' } }, en: { title: 'Sync action', description: 'What to do with sync sending', options: { on: 'Turn on', off: 'Turn off', toggle: 'Toggle' } } },
+                            },
+                        },
+                        required: [],
+                    },
+                },
+                {
                     id: 'status', name: 'Read state', icon: 'Activity',
                     description: 'Read power, brightness, color, effect and preset',
                     i18n: { es: { name: 'Leer estado', description: 'Lee encendido, brillo, color, efecto y preset' }, en: { name: 'Read state', description: 'Read power, brightness, color, effect and preset' } },
@@ -501,6 +654,10 @@ export class WledPlugin {
         handlers.set('preset', this.executePreset.bind(this))
         handlers.set('effect', this.executeEffect.bind(this))
         handlers.set('segment', this.executeSegment.bind(this))
+        handlers.set('palette', this.executePalette.bind(this))
+        handlers.set('white', this.executeWhite.bind(this))
+        handlers.set('nightlight', this.executeNightlight.bind(this))
+        handlers.set('sync', this.executeSync.bind(this))
         handlers.set('status', this.executeStatus.bind(this))
         return handlers
     }
@@ -658,6 +815,64 @@ export class WledPlugin {
         this.context.log('info', `WLED: ${base} -> segment ${segmentId} ${target ? 'on' : 'off'}`)
         await this.postState(base, { seg: [segBody] }, 'segment')
         return { success: true, action: 'segment', state: target ? 'on' : 'off', on: target, segmentId }
+    }
+
+    private async executePalette(params: any, _context: any): Promise<any> {
+        const base = this.resolveBase(params)
+        const body = buildStateBody({
+            paletteId: Number(params?.paletteId),
+            segmentId: params?.segmentId === undefined || params?.segmentId === '' ? 0 : Number(params.segmentId),
+        })
+        this.context.log('info', `WLED: ${base} -> palette ${(body.seg as any[])[0]?.pal}`)
+        await this.postState(base, { on: true, ...body }, 'palette')
+        const seg = (body.seg as any[])[0] ?? {}
+        return { success: true, action: 'palette', state: 'on', on: true, paletteId: seg.pal, segmentId: seg.id ?? 0 }
+    }
+
+    private async executeWhite(params: any, _context: any): Promise<any> {
+        const base = this.resolveBase(params)
+        const kelvin = Number(params?.kelvin)
+        if (!Number.isInteger(kelvin) || kelvin < 2000 || kelvin > 6500) {
+            throw new Error(`Invalid kelvin: "${params?.kelvin}". Use an integer from 2000 to 6500.`)
+        }
+        const body = buildStateBody({
+            whiteKelvin: kelvin,
+            segmentId: params?.segmentId === undefined || params?.segmentId === '' ? 0 : Number(params.segmentId),
+        })
+        this.context.log('info', `WLED: ${base} -> white ${kelvin}K`)
+        await this.postState(base, { on: true, ...body }, 'white')
+        const seg = (body.seg as any[])[0] ?? {}
+        return { success: true, action: 'white', state: 'on', on: true, kelvin, colorHex: rgbToHex(...((seg.col?.[0] ?? [255, 255, 255]) as [number, number, number])), segmentId: seg.id ?? 0 }
+    }
+
+    private async executeNightlight(params: any, _context: any): Promise<any> {
+        const base = this.resolveBase(params)
+        const on = params?.on === undefined || params?.on === '' ? true : params.on === true || params.on === 'true'
+        const body = buildStateBody({
+            nightlight: { on, dur: params?.dur === undefined || params?.dur === '' ? 30 : Number(params.dur) },
+        })
+        this.context.log('info', `WLED: ${base} -> nightlight ${on ? `on ${(body.nl as any).dur}m` : 'off'}`)
+        await this.postState(base, body, 'nightlight')
+        return { success: true, action: 'nightlight', on, dur: on ? (body.nl as any).dur : null }
+    }
+
+    private async executeSync(params: any, _context: any): Promise<any> {
+        const base = this.resolveBase(params)
+        const action = params?.action ?? 'toggle'
+        if (!['on', 'off', 'toggle'].includes(action)) {
+            throw new Error(`Invalid action: "${action}". Use on, off or toggle.`)
+        }
+        let target: boolean
+        if (action === 'toggle') {
+            const state = await this.readState(base)
+            target = !(state?.udpn?.send === true)
+        } else {
+            target = action === 'on'
+        }
+        const body = buildStateBody({ syncSend: target })
+        this.context.log('info', `WLED: ${base} -> sync ${target ? 'on' : 'off'}`)
+        await this.postState(base, body, 'sync')
+        return { success: true, action: 'sync', state: target ? 'on' : 'off', sync: target }
     }
 
     private async executeStatus(params: any, _context: any): Promise<any> {

@@ -15,7 +15,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-webhooks-test-'));
 process.env.BUNDECK_DATA_DIR = TMP;
 
 import { initDatabase, DatabaseService } from '../db';
-import { handleWebhooks, __resetWebhookLimiterForTests } from '../api/webhooks';
+import { handleWebhooks, __resetWebhookLimiterForTests, __setWebhookClockForTests } from '../api/webhooks';
 import { markLanContext } from '../http/lan-guard';
 import { isAllowedTunnelPath } from '../remote/tunnel';
 
@@ -225,5 +225,121 @@ describe('webhooks: disparo por token', () => {
     expect((await res!.json()).ok).toBe(true);
     expect(db.getWebhook(created.id)).toBeNull();
     expect(broadcasts.some((b) => b.type === 'webhook.deleted')).toBe(true);
+  });
+});
+
+// ---- A9: body útil + lockout por IP ----
+function ipReq(path: string, method: string, ip: string, body?: any, rawText?: string) {
+  const r = rawText !== undefined
+    ? new Request(`http://localhost:3001${path}`, { method, headers: { 'Content-Type': 'text/plain' }, body: rawText })
+    : req(path, method, body);
+  markLanContext(r, { via: 'loopback', peerIp: ip });
+  return r;
+}
+
+describe('webhooks A9: body por disparo', () => {
+  let hook: any;
+
+  it('crea webhook con acción parametrizada por webhook.body', async () => {
+    __resetWebhookLimiterForTests();
+    const res = await handleWebhooks(
+      req('/api/v1/webhooks', 'POST', {
+        name: 'Sensor', method: 'POST',
+        actions: [{ type: 'local.toast', parameters: { text: 'temp={{webhook.body.temp}} todo={{webhook.body}}' } }],
+      }),
+      ctx('/api/v1/webhooks', 'POST'),
+    );
+    expect(res!.status).toBe(201);
+    hook = await res!.json();
+  });
+
+  it('JSON {temp:21} llega interpolado a la acción y el token no va en el contexto', async () => {
+    executed.length = 0;
+    const res = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '10.0.0.9', { temp: 21 }),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(res!.status).toBe(200);
+    expect(executed.length).toBe(1);
+    expect(executed[0].action.parameters.text).toBe('temp=21 todo={"temp":21}');
+    expect(JSON.stringify(executed[0].context)).not.toContain(hook.token);
+    // Sin contaminar el servicio de variables: no existe var con ese valor.
+    expect(executed[0].context.source).toBe('webhook');
+  });
+
+  it('body de texto plano: {{webhook.body}} es el texto', async () => {
+    executed.length = 0;
+    const res = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '10.0.0.9', undefined, 'hola mundo'),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(res!.status).toBe(200);
+    expect(executed[0].action.parameters.text).toBe('temp= todo=hola mundo');
+  });
+});
+
+describe('webhooks A9: lockout por IP', () => {
+  let hook: any;
+  let fakeNow = 1_700_000_000_000;
+
+  it('prepara webhook y reloj falso', async () => {
+    __resetWebhookLimiterForTests();
+    __setWebhookClockForTests(() => fakeNow);
+    const res = await handleWebhooks(
+      req('/api/v1/webhooks', 'POST', { name: 'Lock', method: 'POST', actions: [{ type: 'local.toast', parameters: { text: 'x' } }] }),
+      ctx('/api/v1/webhooks', 'POST'),
+    );
+    hook = await res!.json();
+  });
+
+  it('10 tokens malos bloquean la IP (429 aun con token bueno); otra IP no', async () => {
+    const ip = '192.168.1.50';
+    for (let i = 0; i < 10; i++) {
+      const bad = 'f'.repeat(64);
+      const r = await handleWebhooks(ipReq(`/api/v1/webhooks/${bad}`, 'POST', ip), ctx(`/api/v1/webhooks/${bad}`, 'POST'));
+      expect(r!.status).toBe(404);
+    }
+    const blocked = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', ip, {}),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(blocked!.status).toBe(429);
+    expect(blocked!.headers.get('Retry-After')).toBe('300');
+    expect((await blocked!.json()).code).toBe('WEBHOOK_LOCKED_OUT');
+    // Otra IP con el token bueno: entra.
+    const other = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '192.168.1.51', {}),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(other!.status).toBe(200);
+  });
+
+  it('tras la ventana de bloqueo la IP vuelve a entrar', async () => {
+    fakeNow += 301_000;
+    const res = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '192.168.1.50', {}),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(res!.status).toBe(200);
+  });
+
+  it('un token válido deshabilitado no cuenta para el lockout', async () => {
+    __resetWebhookLimiterForTests();
+    __setWebhookClockForTests(() => fakeNow);
+    db.updateWebhook(hook.id, { enabled: 0 });
+    for (let i = 0; i < 12; i++) {
+      const r = await handleWebhooks(
+        ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '192.168.1.60', {}),
+        ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+      );
+      expect(r!.status).toBe(404);
+    }
+    db.updateWebhook(hook.id, { enabled: 1 });
+    const okRes = await handleWebhooks(
+      ipReq(`/api/v1/webhooks/${hook.token}`, 'POST', '192.168.1.60', {}),
+      ctx(`/api/v1/webhooks/${hook.token}`, 'POST'),
+    );
+    expect(okRes!.status).toBe(200);
+    __resetWebhookLimiterForTests();
   });
 });
