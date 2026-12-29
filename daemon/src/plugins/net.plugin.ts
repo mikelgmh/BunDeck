@@ -41,6 +41,14 @@ const NMCLI_HINT = 'Instala NetworkManager (ej. "sudo apt install network-manage
 const RFKILL_HINT = 'Instala rfkill (ej. "sudo apt install rfkill").'
 const BLUEUTIL_HINT = 'Instala blueutil con Homebrew ("brew install blueutil") para controlar el Bluetooth por comandos.'
 
+/** Mbps desde bytes y tiempo transcurrido. Pure (0 si no hay muestra). */
+export function computeSpeedMbps(bytes: number, elapsedMs: number): number {
+    const b = Number(bytes)
+    const ms = Number(elapsedMs)
+    if (!Number.isFinite(b) || !Number.isFinite(ms) || b <= 0 || ms <= 0) return 0
+    return Math.round(((b * 8) / (ms / 1000) / 1_000_000) * 100) / 100
+}
+
 export class NetPlugin {
     private context: PluginContext
 
@@ -56,6 +64,18 @@ export class NetPlugin {
     /** Injection point for tests (defaults to the real platform). */
     protected currentPlatform(): NodeJS.Platform {
         return process.platform
+    }
+
+    private setting(key: string): string | null {
+        try {
+            const v = this.context.getSetting?.(key)
+            return typeof v === 'string' && v.length > 0 ? v : null
+        } catch { return null }
+    }
+
+    /** Reloj inyectable para tests del speedtest (def. Date.now). */
+    protected nowMs(): number {
+        return Date.now()
     }
 
     /** Punto de inyección para tests (envío UDP real del magic packet). */
@@ -81,14 +101,27 @@ export class NetPlugin {
         return {
             id: 'net',
             name: 'Red y conectividad',
-            version: '1.1.0',
-            description: 'WiFi, Bluetooth y VPN de un toque, Wake-on-LAN y vigilancia por ping',
+            version: '1.2.0',
+            description: 'WiFi, Bluetooth y VPN de un toque, Wake-on-LAN, vigilancia por ping y test de velocidad de descarga',
             i18n: { es: { name: 'Red y conectividad', description: 'WiFi, Bluetooth y VPN de un toque, Wake-on-LAN y vigilancia por ping', instructions: 'Conectividad del equipo.\n\n· Windows: netsh (WiFi), servicio Bluetooth (bthserv), rasdial + Get-VpnConnection (VPN nativa), NetBird CLI (`netbird up/down/status`) y NordVPN CLI (`nordvpn -c/-d`) o estado NordLynx.\n· Linux: nmcli (WiFi/VPN) y rfkill (Bluetooth), más NetBird (`netbird status`) si está instalado.\n· macOS: networksetup (WiFi), scutil (VPN) y blueutil (Bluetooth, instalar aparte), más NetBird si está instalado.\n"VPN" conecta/desconecta por nombre y refleja NordVPN/NetBird/WireGuard en `netVpnOn` para la apariencia condicional; "VPN list" descubre las VPN configuradas y activas.\n"Despertar (WoL)" envía el magic packet por UDP; "Vigilar (ping)" devuelve si el equipo responde para reflejarlo en la tecla.' }, en: { name: 'Network & connectivity', description: 'One-tap WiFi, Bluetooth and VPN, Wake-on-LAN and ping watch', instructions: 'Computer connectivity.\n\n· Windows: netsh (WiFi), Bluetooth service (bthserv), rasdial + Get-VpnConnection (native VPN), NetBird CLI (`netbird up/down/status`) and NordVPN CLI (`nordvpn -c/-d`) or NordLynx status.\n· Linux: nmcli (WiFi/VPN) and rfkill (Bluetooth), plus NetBird (`netbird status`) when installed.\n· macOS: networksetup (WiFi), scutil (VPN) and blueutil (Bluetooth, install separately), plus NetBird when installed.\n"VPN" connects/disconnects by name and mirrors NordVPN/NetBird/WireGuard into `netVpnOn` for conditional appearance; "VPN list" discovers configured and active VPNs.\n"Wake (WoL)" sends the magic packet over UDP; "Watch (ping)" reports whether the host answers so the key can reflect it.' } },
             author: 'BunDeck',
             apiVersion: CONTRACT_API_VERSION,
             engine: CONTRACT_ENGINE,
             category: 'system',
             permissions: ['system', 'network'],
+            settingsSchema: {
+                type: 'object',
+                properties: {
+                    speedtestUrl: {
+                        type: 'string',
+                        title: 'URL de descarga (speedtest)',
+                        description: 'URL directa a un fichero grande para medir la bajada (ej. el de tu servidor local). Sin URL configurada, la acción speedtest falla con un error que indica dónde ponerla — no se usa ningún mirror por defecto.',
+                        ui: { component: 'input', type: 'url', placeholder: 'https://tu-servidor/fichero-50mb.bin' },
+                        i18n: { es: { title: 'URL de descarga (speedtest)', description: 'URL directa a un fichero grande para medir la bajada. Sin URL, speedtest falla indicando dónde configurarla (no hay mirror por defecto).', placeholder: 'https://tu-servidor/fichero-50mb.bin' }, en: { title: 'Download URL (speedtest)', description: 'Direct URL to a large file to measure download speed. Without a URL, speedtest fails telling you where to set it (no default mirror).', placeholder: 'https://your-server/file-50mb.bin' } },
+                    },
+                },
+                required: [],
+            },
             instructions:
                 'Conectividad del equipo.\n\n' +
                 '· Windows: netsh (WiFi), servicio Bluetooth (bthserv), rasdial + Get-VpnConnection (VPN nativa), NetBird CLI (`netbird up/down/status`) y NordVPN CLI (`nordvpn -c/-d`) o estado NordLynx.\n' +
@@ -273,6 +306,37 @@ export class NetPlugin {
                         },
                         required: ['host']
                     }
+                },
+                {
+                    id: 'speedtest',
+                    name: 'Test de velocidad (descarga)',
+                    description: 'Mide la velocidad de descarga contra la URL configurada (ajustes o parámetro url) durante unos segundos. La subida NO se mide.',
+                    i18n: { es: { name: 'Test de velocidad (descarga)', description: 'Mide la descarga contra la URL configurada durante unos segundos. La subida no se mide.' }, en: { name: 'Speed test (download)', description: 'Measure download speed against the configured URL for a few seconds. Upload is not measured.' } },
+                    icon: 'Gauge',
+                    variables: [{ name: 'netSpeedMbps', type: 'numeric', label: 'Velocidad de descarga (Mbps)', i18n: { es: { label: 'Velocidad de descarga (Mbps)' }, en: { label: 'Download speed (Mbps)' } } }],
+                    schema: {
+                        type: 'object',
+                        properties: {
+                            url: {
+                                type: 'string',
+                                title: 'URL de descarga',
+                                description: 'URL directa a un fichero grande (si se omite, se usa la de los ajustes del plugin)',
+                                ui: { component: 'input', type: 'url', placeholder: 'https://tu-servidor/fichero-50mb.bin' }
+                            ,
+                                i18n: { es: { 'title': 'URL de descarga', 'description': 'URL directa a un fichero grande (si se omite, la de los ajustes)', 'placeholder': 'https://tu-servidor/fichero-50mb.bin' }, en: { 'title': 'Download URL', 'description': 'Direct URL to a large file (falls back to the plugin setting)', 'placeholder': 'https://your-server/file-50mb.bin' } },},
+                            durationMs: {
+                                type: 'number',
+                                title: 'Duración (ms)',
+                                description: 'Cuánto descargar antes de calcular (1000-30000; por defecto 8000). Si el fichero termina antes, la muestra es completa.',
+                                minimum: 1000,
+                                maximum: 30000,
+                                default: 8000,
+                                ui: { component: 'input', type: 'number', placeholder: '8000' }
+                            ,
+                                i18n: { es: { 'title': 'Duración (ms)', 'description': 'Cuánto descargar antes de calcular (1000-30000; por defecto 8000)', 'placeholder': '8000' }, en: { 'title': 'Duration (ms)', 'description': 'How long to download before computing (1000-30000; default 8000)', 'placeholder': '8000' } },},
+                        },
+                        required: []
+                    }
                 }
             ]
         }
@@ -286,6 +350,7 @@ export class NetPlugin {
         handlers.set('vpn-list', this.executeVpnList.bind(this))
         handlers.set('wake', this.executeWake.bind(this))
         handlers.set('ping', this.executePing.bind(this))
+        handlers.set('speedtest', this.executeSpeedtest.bind(this))
         return handlers
     }
 
@@ -1027,6 +1092,84 @@ export class NetPlugin {
             // Error de red/timeout: el equipo no responde, no es fallo de la acción.
             this.context.log('warn', `Red: ${target} no responde (${this.msg(error)})`)
             return { host: target, reachable: false, latencyMs: null, timeoutMs: Math.round(timeout), source: 'ping' }
+        }
+    }
+
+    // ---------- speedtest (solo descarga; subida no medida) ----------
+
+    private async executeSpeedtest(params: any, _context: any): Promise<any> {
+        const configured = typeof params?.url === 'string' && params.url.trim()
+            ? params.url.trim()
+            : (this.setting('speedtestUrl') ?? '')
+        if (!configured) {
+            throw new Error('Speedtest sin URL de descarga: ponla en los ajustes del plugin Red (⋯ → "URL de descarga (speedtest)") o en el parámetro url de la acción. No se usa ningún mirror por defecto.')
+        }
+        let url: URL
+        try {
+            url = new URL(configured)
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocolo no soportado')
+        } catch {
+            throw new Error(`URL de speedtest no válida: "${configured}". Usa una URL http(s) directa a un fichero.`)
+        }
+        const durationRaw = params?.durationMs === undefined || params?.durationMs === '' ? 8000 : Number(params.durationMs)
+        if (!Number.isFinite(durationRaw) || durationRaw < 1000 || durationRaw > 30000) {
+            throw new Error('La "durationMs" del speedtest debe estar entre 1000 y 30000.')
+        }
+        const durationMs = Math.round(durationRaw)
+        const hardTimeoutMs = durationMs + 5000
+        this.context.log('info', `Red: speedtest de descarga contra ${url.origin}`, { durationMs })
+
+        const controller = new AbortController()
+        const hardTimer = setTimeout(() => controller.abort(), hardTimeoutMs)
+        let bytes = 0
+        let partial = false
+        let elapsedMs = 0
+        const start = this.nowMs()
+        try {
+            const response = await fetch(url.toString(), { signal: controller.signal })
+            if (!response.ok) {
+                throw new Error(`El endpoint de speedtest devolvió ${response.status} (${url.origin}). Revisa la URL configurada.`)
+            }
+            if (!response.body) throw new Error('El endpoint de speedtest no devolvió cuerpo legible (sin stream).')
+            const reader = response.body.getReader()
+            for (;;) {
+                if (this.nowMs() - start >= durationMs) {
+                    partial = true
+                    try { await reader.cancel() } catch { /* noop */ }
+                    break
+                }
+                const { done, value } = await reader.read()
+                if (done) break
+                if (value) bytes += value.byteLength
+            }
+            elapsedMs = this.nowMs() - start
+        } catch (error: any) {
+            elapsedMs = this.nowMs() - start
+            if (error?.name === 'AbortError') {
+                if (bytes <= 0) {
+                    throw new Error(`Speedtest agotó el tiempo (${Math.round(elapsedMs)} ms) sin descargar nada de ${url.origin}: revisa la URL y tu conexión.`)
+                }
+                partial = true
+            } else {
+                throw new Error(`Speedtest falló contra ${url.origin}: ${this.msg(error)} (revisa la URL configurada en Red → ajustes o el parámetro url).`)
+            }
+        } finally {
+            clearTimeout(hardTimer)
+        }
+        if (bytes <= 0) {
+            throw new Error(`Speedtest no descargó ningún byte de ${url.origin}: revisa la URL configurada.`)
+        }
+        const downloadMbps = computeSpeedMbps(bytes, elapsedMs)
+        this.context.log('info', `Red: speedtest ${downloadMbps} Mbps (${bytes} bytes en ${Math.round(elapsedMs)} ms, parcial=${partial})`)
+        return {
+            action: 'speedtest',
+            url: url.toString(),
+            downloadMbps,
+            uploadMbps: null,
+            bytes,
+            elapsedMs: Math.round(elapsedMs),
+            partial,
+            note: 'Solo descarga: la subida no se mide (sin endpoint de subida configurado).',
         }
     }
 
