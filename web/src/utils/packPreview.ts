@@ -49,3 +49,33 @@ export function packButtonToDeckWidget(
 export function packPageToDeckWidgets(page: OnboardingPackPage): DeckWidget[] {
   return page.buttons.map((b, i) => packButtonToDeckWidget(page, b, i))
 }
+
+/**
+ * Adaptador acción de biblioteca → DeckWidget para el Peek del drawer
+ * (Fase 1): mismo patrón que los packs (objeto en memoria renderizado con
+ * DeckWidgetView en contenedor inert, sin tocar BD ni stores). El tamaño
+ * es el ANUNCIADO según el modo destino (classic 1×1; libre el resuelto),
+ * para que la preview enseñe exactamente lo que se colocará al soltar.
+ */
+export interface PeekActionLike {
+  type: string
+  name: string
+  icon?: unknown
+  kind?: DeckWidget['kind']
+}
+
+export function actionToDeckWidget(
+  action: PeekActionLike,
+  size: { w: number; h: number },
+): DeckWidget {
+  return {
+    id: `peek-${action.type}`,
+    kind: action.kind ?? 'action',
+    x: 0,
+    y: 0,
+    w: Math.max(1, Math.round(size.w) || 1),
+    h: Math.max(1, Math.round(size.h) || 1),
+    label: action.name,
+    icon: typeof action.icon === 'string' ? action.icon : undefined,
+  }
+}

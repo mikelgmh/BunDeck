@@ -64,6 +64,13 @@ export interface PluginActionV2 {
    *  manifiestos antiguos, pero el daemon ya no lo emite: toda acción
    *  asignable a un botón funciona en modo fijo (ejecutar al pulsar). */
   freeModeOnly?: boolean;
+  /**
+   * Tamaño por defecto del widget en modo libre (celdas enteras w×h).
+   * Solo afecta a páginas libres (GridStack): en rejilla classic la tecla es
+   * siempre 1×1 (un slot). Ausente = 1×1 (o el default del tipo de widget).
+   * Campo aditivo: los manifiestos sin él validan igual que antes.
+   */
+  size?: { w: number; h: number };
   /** Intervalo de polling sugerido para botones dinámicos (ms). */
   pollMs?: number;
   // Timeout y cooldown opcionales

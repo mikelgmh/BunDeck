@@ -149,6 +149,23 @@ describe('catalog: validación de manifiesto', () => {
     expect(badActions.errors.join(' ')).toMatch(/actions/);
   });
 
+  it('size opcional: válido pasa, mal formado se rechaza, ausente también pasa', () => {
+    const base = { id: 'ok-id', name: 'Ok', version: '1.0.0', permissions: [] as string[] };
+    const withSize = (size: unknown) => validateManifest({
+      ...base,
+      actions: [{ id: 'act', name: 'Act', size }],
+    });
+    expect(withSize({ w: 2, h: 1 }).valid).toBe(true);
+    expect(withSize({ w: 1, h: 1 }).valid).toBe(true);
+    // Retrocompatible: sin size valida igual que antes.
+    expect(validateManifest({ ...base, actions: [{ id: 'act', name: 'Act' }] }).valid).toBe(true);
+    for (const bad of [{ w: 0, h: 1 }, { w: 2 }, { h: 1 }, { w: 1.5, h: 1 }, { w: 25, h: 1 }, '2x1', 2, null]) {
+      const r = withSize(bad);
+      expect(r.valid).toBe(false);
+      expect(r.errors.join(' ')).toMatch(/size/);
+    }
+  });
+
   it('avisa con permisos privilegiados (shell/system)', () => {
     const r = validateManifest({ id: 'sh', name: 'Sh', version: '1.0.0', permissions: ['shell'], actions: [] });
     expect(r.valid).toBe(true);

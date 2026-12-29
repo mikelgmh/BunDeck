@@ -108,6 +108,15 @@ export function validateManifest(manifest: any): ValidationResult {
       if (a.freeModeOnly !== undefined && typeof a.freeModeOnly !== 'boolean') {
         errors.push(`action ${a.id} freeModeOnly debe ser booleano`);
       }
+      // size (drawer Fase 1): tamaño libre opcional en celdas enteras. Aditivo:
+      // ausente es válido; presente debe ser {w,h} enteros en [1,24].
+      if (a.size !== undefined) {
+        const s = a.size as any;
+        const okDim = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 24;
+        if (!s || typeof s !== 'object' || !okDim(s.w) || !okDim(s.h)) {
+          errors.push(`action ${a.id} size debe ser {w,h} enteros 1-24`);
+        }
+      }
       if (a.pollMs !== undefined && (typeof a.pollMs !== 'number' || a.pollMs < 250 || a.pollMs > 3600000)) {
         errors.push(`action ${a.id} pollMs 250-3600000`);
       }
