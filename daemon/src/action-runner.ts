@@ -67,6 +67,7 @@ import {
   TelegramBotPlugin,
   UptimePlugin,
   RssPlugin,
+  ProxmoxPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -326,6 +327,7 @@ export class ActionRunner {
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
     const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
     const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
+    const proxmoxPlugin = new ProxmoxPlugin(this.makePluginContext('proxmox'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -412,7 +414,8 @@ export class ActionRunner {
       vlcProPlugin,
       telegramBotPlugin,
       uptimePlugin,
-      rssPlugin
+      rssPlugin,
+      proxmoxPlugin
     );
 
     // Register all action handlers from native plugins

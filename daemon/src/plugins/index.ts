@@ -73,6 +73,7 @@ import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
 import { UptimePlugin } from './uptime.plugin'
 import { RssPlugin } from './rss.plugin'
+import { ProxmoxPlugin } from './proxmox.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -166,6 +167,7 @@ export function getNativeManifests(): any[] {
     new TelegramBotPlugin(noop),
     new UptimePlugin(noop),
     new RssPlugin(noop),
+    new ProxmoxPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -249,5 +251,6 @@ export {
     VlcProPlugin,
     TelegramBotPlugin,
     UptimePlugin,
-    RssPlugin
+    RssPlugin,
+    ProxmoxPlugin
 }
