@@ -72,7 +72,10 @@ import OnboardingAppRow from './OnboardingAppRow.vue'
  * (`getChangedToggles`); el padre los aplica en finish. Saltar el paso
  * llama a `resetToggles` y no aplica nada de este paso.
  */
-const props = withDefaults(defineProps<{ apiBase?: string }>(), { apiBase: '' })
+const props = withDefaults(
+  defineProps<{ apiBase?: string; restoredToggles?: Record<string, boolean> }>(),
+  { apiBase: '', restoredToggles: () => ({}) },
+)
 const emit = defineEmits<{ (e: 'toggles-change'): void }>()
 
 const { t } = useI18nStore()
@@ -155,6 +158,15 @@ async function load() {
     initialToggles.value = initial
     toggles.value = { ...initial }
     touched.value = new Set()
+    // Reanudación (2.5): los toggles restaurados mandan sobre los defaults
+    // enabled||inUse, solo para ids que la detección actual conoce (los
+    // desconocidos se descartan aquí y nunca llegan a finish).
+    for (const [id, v] of Object.entries(props.restoredToggles ?? {})) {
+      if (id in toggles.value && typeof v === 'boolean') {
+        toggles.value[id] = v
+        touched.value.add(id)
+      }
+    }
     status.value = 'ready'
     emit('toggles-change')
   } catch {

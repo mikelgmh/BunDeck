@@ -104,6 +104,87 @@ export const ONBOARDING_V1_VALUE = '1'
 /** Marca legacy real del WelcomeDialog (única salida que marca visto). */
 export const LEGACY_WELCOME_SEEN_KEY = 'bundeck:welcome-seen'
 
+/** Estado de sesión del wizard para reanudar tras recarga (2.5). Clave
+ *  propia versionada; contiene SOLO ids, elecciones y paso actual —JAMÁS
+ *  valores de ajustes de plugins (secretos), rutas ni contenido de packs. */
+export const WIZARD_STATE_STORAGE_KEY = 'bd-onboarding-wizard-state-v1'
+
+export interface WizardSessionState {
+  v: 1
+  currentStepId: string
+  reachedStepId: string
+  style: OnboardingStyleChoice
+  appToggles: Record<string, boolean>
+  packIds: string[]
+  pageSpecIds: string[]
+  settingsVisited: boolean
+}
+
+type SessionStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+function defaultSessionStorage(): SessionStorageLike | null {
+  try {
+    return typeof sessionStorage !== 'undefined' ? sessionStorage : null
+  } catch {
+    return null
+  }
+}
+
+function sanitizeWizardState(raw: any): WizardSessionState | null {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return null
+  const strArray = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  const toggles: Record<string, boolean> = {}
+  if (raw.appToggles && typeof raw.appToggles === 'object') {
+    for (const [k, v] of Object.entries(raw.appToggles)) {
+      if (typeof v === 'boolean') toggles[k] = v
+    }
+  }
+  return {
+    v: 1,
+    currentStepId: typeof raw.currentStepId === 'string' ? raw.currentStepId : '',
+    reachedStepId: typeof raw.reachedStepId === 'string' ? raw.reachedStepId : '',
+    style: raw.style === 'minimal' ? 'minimal' : 'complete',
+    appToggles: toggles,
+    packIds: strArray(raw.packIds),
+    pageSpecIds: strArray(raw.pageSpecIds),
+    settingsVisited: raw.settingsVisited === true,
+  }
+}
+
+/** Lee el estado persistido; corrupto/de otra versión/no disponible ⇒ null. */
+export function loadWizardState(
+  storage: SessionStorageLike | null | undefined = defaultSessionStorage(),
+): WizardSessionState | null {
+  try {
+    if (!storage) return null
+    const raw = storage.getItem(WIZARD_STATE_STORAGE_KEY)
+    if (!raw) return null
+    return sanitizeWizardState(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
+
+/** Persiste el estado (best-effort: storage lleno/bloqueado no rompe nada). */
+export function saveWizardState(
+  state: WizardSessionState,
+  storage: SessionStorageLike | null | undefined = defaultSessionStorage(),
+): void {
+  try {
+    storage?.setItem(WIZARD_STATE_STORAGE_KEY, JSON.stringify(state))
+  } catch { /* degradar a memoria */ }
+}
+
+/** Limpia el estado (finish/skip con éxito o guard sin wizard). */
+export function clearWizardState(
+  storage: SessionStorageLike | null | undefined = defaultSessionStorage(),
+): void {
+  try {
+    storage?.removeItem(WIZARD_STATE_STORAGE_KEY)
+  } catch { /* noop */ }
+}
+
 type StorageLike = { getItem(key: string): string | null }
 
 /** ¿El valor crudo de settings cuenta como onboarded? Tolerante: el daemon

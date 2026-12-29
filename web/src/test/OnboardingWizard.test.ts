@@ -1,6 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OnboardingWizard from '../components/bundeck/OnboardingWizard.vue'
+
+beforeEach(() => {
+  sessionStorage.clear()
+})
 
 vi.mock('../composables/useI18n', () => ({
   useI18nStore: () => ({

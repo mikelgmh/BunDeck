@@ -11,9 +11,27 @@ import WelcomeDialog from '../components/bundeck/WelcomeDialog.vue'
 let serverOnboarded: string = 'false'
 let serverWizardCompleted: string = 'false'
 let postedSettings: Array<{ key: string; value: unknown }> = []
+let postedApplies: Array<{ packIds: string[]; pageSpecIds: string[] }> = []
+
+const GATE_PACKS = {
+  packs: [{
+    id: 'streaming', name: 'Streaming', description: 'Para transmitir', icon: 'Radio',
+    pages: [{
+      specId: 'streaming/directo', name: 'Directo', description: 'Escenas', cols: 5, rows: 3, layoutMode: 'classic',
+      buttons: [{ position: 0, data: { label: 'Directo', icon: 'Play', backgroundColor: '#111', actions: [{ type: 'obs.stream', pluginId: 'obs', parameters: { action: 'toggle' } }] } }],
+    }],
+  }],
+}
 
 function fetchPayload(url: string, init?: RequestInit) {
   const u = String(url)
+  if (String(init?.method ?? 'GET').toUpperCase() === 'POST' && u.includes('/onboarding/packs/apply')) {
+    try {
+      postedApplies.push(JSON.parse(String(init?.body ?? '{}')))
+    } catch { /* noop */ }
+    return { createdProfileIds: [], createdPageIds: [], skippedPageSpecIds: [] }
+  }
+  if (u.includes('/onboarding/packs')) return GATE_PACKS
   if (String(init?.method ?? 'GET').toUpperCase() === 'POST' && u.includes('/settings')) {
     try {
       const body = JSON.parse(String(init?.body ?? '{}'))
@@ -52,9 +70,11 @@ describe('BunDeckApp: guard de onboarding', () => {
   beforeEach(() => {
     origLocation = window.location.href
     localStorage.clear()
+    sessionStorage.clear()
     serverOnboarded = 'false'
     serverWizardCompleted = 'false'
     postedSettings = []
+    postedApplies = []
     window.history.replaceState(null, '', '/')
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({
       ok: true,
@@ -218,5 +238,70 @@ describe('BunDeckApp: guard de onboarding', () => {
     expect(welcomeEl.exists()).toBe(true)
     expect((welcomeEl.element as HTMLDialogElement).open).toBe(true)
     wrapper.unmount()
+  })
+
+  it('2.5 higiene: guard sin wizard limpia el estado residual de sesión', async () => {
+    sessionStorage.setItem('bd-onboarding-wizard-state-v1', JSON.stringify({
+      v: 1, currentStepId: 'packs', reachedStepId: 'packs', style: 'minimal',
+      appToggles: {}, packIds: ['streaming'], pageSpecIds: [], settingsVisited: false,
+    }))
+    serverOnboarded = 'true'
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
+    expect(sessionStorage.getItem('bd-onboarding-wizard-state-v1')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('2.5 finish repetido tras corte: el segundo finish llama apply con los mismos ids (servidor idempotente, ver packs.test)', async () => {
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+
+    // Primera sesión: elegir pack streaming y terminar (el mock no cambia
+    // serverOnboarded: simula el corte tras aplicar packs y antes de
+    // persistir onboarded en un servidor real).
+    const first = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → style
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → apps
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → packs
+    await flushPromises()
+    await first.find('[data-cy="bd-onboarding-pack-streaming"]').trigger('click')
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → pages
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → settings
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // → connect
+    await first.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish
+    await flushPromises()
+    await flushPromises()
+    expect(postedApplies).toEqual([{ packIds: ['streaming'], pageSpecIds: [] }])
+    first.unmount()
+
+    // Segunda sesión (recarga): el estado de sesión quedó limpio tras el
+    // finish con éxito del mock; se re-siembra como haría un corte real a
+    // mitad (persistido antes del finish) y se termina otra vez. El corte
+    // real ocurre antes de persistir onboarded/welcome-seen, así que se
+    // deshace la marca local que el finish completo del mock dejó.
+    localStorage.removeItem('bundeck:welcome-seen')
+    sessionStorage.setItem('bd-onboarding-wizard-state-v1', JSON.stringify({
+      v: 1, currentStepId: 'connect', reachedStepId: 'connect', style: 'complete',
+      appToggles: {}, packIds: ['streaming'], pageSpecIds: [], settingsVisited: true,
+    }))
+    const second = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(second.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
+    await second.find('[data-cy="bd-onboarding-continue"]').trigger('click') // finish desde connect restaurado
+    await flushPromises()
+    await flushPromises()
+    expect(postedApplies).toEqual([
+      { packIds: ['streaming'], pageSpecIds: [] },
+      { packIds: ['streaming'], pageSpecIds: [] },
+    ])
+    second.unmount()
   })
 })

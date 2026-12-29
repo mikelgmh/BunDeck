@@ -707,7 +707,7 @@ import {
 import {
   decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface, LEGACY_WELCOME_SEEN_KEY,
   ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE, WIZARD_COMPLETED_SETTING_KEY,
-  parseOnboardedSetting,
+  parseOnboardedSetting, clearWizardState,
   type OnboardingCompletePayload
 } from '../../composables/useOnboarding'
 import { cleanKey, collectPageIds, parseSharedDoc, firstFreePosition, type SharedDoc } from '../../composables/useKeyShare'
@@ -1026,6 +1026,10 @@ const resolveOnboardingGuard = async () => {
     showOnboardingWizard.value = false
   } finally {
     onboardingResolved.value = true
+    // Higiene 2.5: sin wizard que mostrar, cualquier estado residual de una
+    // sesión anterior se limpia (nunca se borra al recargar a mitad: ahí
+    // showWizard es true y el estado se conserva para reanudar).
+    if (!showOnboardingWizard.value) clearWizardState()
     // Supresión cross-browser del welcome legacy (2.0): si el wizard nuevo
     // ya se completó en OTRO navegador (setting de servidor) y este nunca
     // vio el welcome, se marca visto una vez y el auto-show no dispara.
@@ -1056,6 +1060,8 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
     await persistWizardCompletedToServer()
     await persistOnboardedToServer()
     showOnboardingWizard.value = false
+    // Estado de sesión del wizard fuera (2.5): nada que reanudar tras terminar.
+    clearWizardState()
     // Sin doble bienvenida: terminar/saltar el wizard marca el welcome
     // legacy como visto (sesión + siguientes en este navegador).
     markWelcomeSeenAfterWizard()

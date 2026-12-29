@@ -58,6 +58,7 @@
           v-show="currentStep.id === 'apps'"
           ref="appsStepRef"
           :api-base="apiBase"
+          :restored-toggles="restoredAppToggles"
           @toggles-change="refreshAppChosenIds"
         />
         <OnboardingPacksStep
@@ -137,7 +138,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { useI18nStore } from '../../composables/useI18n'
-import type { OnboardingCompletePayload, OnboardingPack, OnboardingPackPage, OnboardingStyleChoice } from '../../composables/useOnboarding'
+import { loadWizardState, saveWizardState, type OnboardingCompletePayload, type OnboardingPack, type OnboardingPackPage, type OnboardingStyleChoice } from '../../composables/useOnboarding'
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
 import OnboardingAppsStep from './OnboardingAppsStep.vue'
@@ -203,9 +204,18 @@ const steps: OnboardingStepDef[] = [
   { id: 'connect', titleKey: 'bd.onboardingStepConnect', descKey: 'bd.onboardingStepConnectDesc' },
 ]
 
+/** Estado restaurado al montar (2.5): si hay estado válido de la misma
+ *  versión, se aterriza donde estaba el usuario con el rail coherente;
+ *  corrupto/ausente ⇒ arranque en frío. Los ids desconocidos se podan
+ *  contra detect/catálogo al cargar (nunca llegan a finish). */
+const restoredState = loadWizardState()
+const stepIndexById = (id: string) => steps.findIndex((s) => s.id === id)
+const restoredCurrentIdx = Math.max(0, stepIndexById(restoredState?.currentStepId ?? ''))
+const restoredReachedIdx = Math.max(restoredCurrentIdx, Math.max(0, stepIndexById(restoredState?.reachedStepId ?? '')))
+
 /** Elección del paso style en sesión (default complete = seed actual).
  *  Saltar el paso la devuelve a complete (sin aplicar nada). */
-const styleChoice = ref<OnboardingStyleChoice>('complete')
+const styleChoice = ref<OnboardingStyleChoice>(restoredState?.style ?? 'complete')
 
 const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
 const settingsStepRef = ref<InstanceType<typeof OnboardingSettingsStep> | null>(null)
@@ -216,6 +226,7 @@ const settingsPendingCount = ref(0)
 const appChosenIds = ref<string[]>([])
 function refreshAppChosenIds() {
   appChosenIds.value = appsStepRef.value?.getFinalEnabledIds() ?? []
+  appSessionToggles.value = appsStepRef.value?.getSessionToggles() ?? appSessionToggles.value
 }
 
 /** Conjunto "elegidos" (b): pluginIds de packs/páginas seleccionados. */
@@ -237,9 +248,13 @@ const packChosenIds = computed<string[]>(() => {
 const chosenPluginIds = computed<string[]>(() => [...new Set([...appChosenIds.value, ...packChosenIds.value])])
 
 /** Selección de packs/páginas en sesión (2A): nada preseleccionado y nada
- *  escrito en BD hasta finish; saltar cada paso la descarta. */
-const selectedPackIds = ref<string[]>([])
-const selectedPageSpecIds = ref<string[]>([])
+ *  escrito en BD hasta finish; saltar cada paso la descarta. Al restaurar
+ *  (2.5) arrancan con lo persistido y se podan contra el catálogo al cargar. */
+const selectedPackIds = ref<string[]>(restoredState?.packIds ?? [])
+const selectedPageSpecIds = ref<string[]>(restoredState?.pageSpecIds ?? [])
+const restoredAppToggles = ref<Record<string, boolean>>(restoredState?.appToggles ?? {})
+const appSessionToggles = ref<Record<string, boolean>>({ ...restoredAppToggles.value })
+const settingsVisited = ref(restoredState?.settingsVisited ?? false)
 
 /** Catálogo de packs cargado una vez al abrir el wizard (packs y pages lo
  *  comparten; la preview lo consume en memoria). */
@@ -287,13 +302,51 @@ watch(selectedPackIds, (packIds) => {
   selectedPageSpecIds.value = selectedPageSpecIds.value.filter((s) => !excluded.has(s))
 })
 
-const currentIndex = ref(0)
+const currentIndex = ref(restoredCurrentIdx)
 /** Mayor índice alcanzado: futuros (>reached) deshabilitados, anteriores
  *  son navegables (volver atrás reabre el paso ya visitado). */
-const reachedIndex = ref(0)
+const reachedIndex = ref(restoredReachedIdx)
 
 const currentStep = computed(() => steps[currentIndex.value])
 const isLast = computed(() => currentIndex.value === steps.length - 1)
+
+watch(
+  () => currentStep.value.id,
+  (id) => {
+    if (id === 'settings') settingsVisited.value = true
+  },
+  { immediate: true },
+)
+
+/** Persistencia 2.5: solo ids/elecciones/paso (nunca valores de ajustes).
+ *  Se actualiza al cambiar cada elección o paso; al recargar NO se borra
+ *  (ese es su propósito) y al finish/skip con éxito el padre lo limpia. */
+watch(
+  [currentIndex, reachedIndex, styleChoice, selectedPackIds, selectedPageSpecIds, settingsVisited, appSessionToggles],
+  () => {
+    saveWizardState({
+      v: 1,
+      currentStepId: steps[currentIndex.value]?.id ?? '',
+      reachedStepId: steps[reachedIndex.value]?.id ?? '',
+      style: styleChoice.value,
+      appToggles: { ...appSessionToggles.value },
+      packIds: [...selectedPackIds.value],
+      pageSpecIds: [...selectedPageSpecIds.value],
+      settingsVisited: settingsVisited.value,
+    })
+  },
+  { deep: true },
+)
+
+/** Poda de ids restaurados desconocidos contra el catálogo ya cargado:
+ *  nunca rompe el wizard ni deja elecciones imposibles para finish. */
+watch(packsStatus, (status) => {
+  if (status !== 'ready') return
+  const packIds = new Set(packs.value.map((p) => p.id))
+  const specIds = new Set(packs.value.flatMap((p) => p.pages.map((pg) => pg.specId)))
+  selectedPackIds.value = selectedPackIds.value.filter((id) => packIds.has(id))
+  selectedPageSpecIds.value = selectedPageSpecIds.value.filter((id) => specIds.has(id))
+})
 
 function goTo(i: number) {
   if (props.busy) return
