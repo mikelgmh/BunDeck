@@ -71,6 +71,7 @@ import { VtuberStudioPlugin } from './vtuber-studio.plugin'
 import { GitDeckPlugin } from './git-deck.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
+import { LightsPlugin } from './lights.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -162,6 +163,7 @@ export function getNativeManifests(): any[] {
     new GitDeckPlugin(noop),
     new VlcProPlugin(noop),
     new TelegramBotPlugin(noop),
+    new LightsPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -243,5 +245,6 @@ export {
     VtuberStudioPlugin,
     GitDeckPlugin,
     VlcProPlugin,
-    TelegramBotPlugin
+    TelegramBotPlugin,
+    LightsPlugin
 }

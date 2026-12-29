@@ -65,6 +65,7 @@ import {
   VtuberStudioPlugin,
   VlcProPlugin,
   TelegramBotPlugin,
+  LightsPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -322,6 +323,11 @@ export class ActionRunner {
     const vtuberStudioPlugin = new VtuberStudioPlugin(this.makePluginContext('vtuber-studio'));
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
+    const lightsPlugin = new LightsPlugin(this.makePluginContext('lights'));
+    // Fachada de luces: delega en los pluginIds reales vía executeAction y lee
+    // hosts de los plugins dueños por su store namespaced (sin copiar tokens).
+    lightsPlugin.setActionExecutor(this.executeAction.bind(this));
+    lightsPlugin.setSettingsReader((pluginId: string, key: string) => this.db.getSetting(`plugin.${pluginId}.${key}`));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -406,7 +412,8 @@ export class ActionRunner {
       simhubTelemetryPlugin,
       vtuberStudioPlugin,
       vlcProPlugin,
-      telegramBotPlugin
+      telegramBotPlugin,
+      lightsPlugin
     );
 
     // Register all action handlers from native plugins

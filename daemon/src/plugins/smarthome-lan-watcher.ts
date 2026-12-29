@@ -52,6 +52,7 @@
  */
 
 import { getVariableStore } from '../variables/store'
+import { getRegisteredLight, lightsVarName, toDriverTarget } from './lights/registry'
 
 /** Fast LAN poll (Hue fallback, WLED, Shelly fallback, Nanoleaf). See header. */
 export const SMART_HOME_FAST_POLL_MS = 15_000
@@ -72,6 +73,7 @@ export type SmartHomeIntegration =
   | 'wled'
   | 'shelly'
   | 'nanoleaf'
+  | 'lights'
 
 export const SMART_HOME_VAR: Record<SmartHomeIntegration, string> = {
   tuya: 'tuyaOn',
@@ -81,9 +83,11 @@ export const SMART_HOME_VAR: Record<SmartHomeIntegration, string> = {
   wled: 'wledOn',
   shelly: 'shellyOn',
   nanoleaf: 'nanoleafOn',
+  // Fallback: la integración `lights` publica por key (`lights_<key>_on`).
+  lights: 'lightsOn',
 }
 
-const FAST: ReadonlySet<SmartHomeIntegration> = new Set(['hue', 'wled', 'shelly', 'nanoleaf'])
+const FAST: ReadonlySet<SmartHomeIntegration> = new Set(['hue', 'wled', 'shelly', 'nanoleaf', 'lights'])
 
 export function basePollMsFor(integration: SmartHomeIntegration): number {
   return FAST.has(integration) ? SMART_HOME_FAST_POLL_MS : SMART_HOME_SLOW_POLL_MS
@@ -105,6 +109,9 @@ export interface SmartHomeTarget {
   failures: number
   /** Last successfully read state (diff cache). */
   lastValue?: boolean
+  /** Rich-state diff cache (solo integración `lights`). */
+  lastLevel?: number | null
+  lastLook?: string | null
   /** Last error message for this device (status/debug only). */
   lastError: string | null
 }
@@ -139,7 +146,9 @@ export function collectSmartHomeTargets(dbLike: any): SmartHomeTarget[] {
     byKey.set(key, {
       key,
       integration,
-      varName: SMART_HOME_VAR[integration],
+      varName: integration === 'lights'
+        ? lightsVarName(str(params.light), 'on')
+        : SMART_HOME_VAR[integration],
       params,
       basePollMs: basePollMsFor(integration),
       nextDue: 0,
@@ -197,6 +206,8 @@ function scanValue(v: any, add: (i: SmartHomeIntegration, parts: Array<unknown>,
       })
     } else if (t === 'nanoleaf.nanoleaf') {
       add('nanoleaf', [p.host, p.port], { host: str(p.host), port: num(p.port), token: str((p as any).token) })
+    } else if (t.startsWith('lights.') && str((p as any).light) && !str((p as any).light).startsWith('all')) {
+      add('lights', [str((p as any).light)], { light: str((p as any).light) })
     }
   }
   for (const k of Object.keys(v)) {
@@ -208,9 +219,22 @@ function scanValue(v: any, add: (i: SmartHomeIntegration, parts: Array<unknown>,
 /** Reader: resolve the current on/off state. `null` = unknown (skip, no publish). */
 export type SmartHomeReader = (target: SmartHomeTarget) => Promise<boolean | null>
 
+/** Estado rico para la integración `lights` (on + level + look). */
+export interface SmartHomeRichState {
+  on: boolean | null
+  level?: number | null
+  look?: string | null
+}
+
+export type SmartHomeRichReader = (target: SmartHomeTarget) => Promise<SmartHomeRichState | null>
+
 export interface SmartHomeWatcherDeps {
   /** Per-integration readers (tests inject fakes; production uses LAN/cloud). */
   readers?: Partial<Record<SmartHomeIntegration, SmartHomeReader>>
+  /** Rich reader de la integración `lights` (tests/producción inyectable). */
+  richReaderLights?: SmartHomeRichReader
+  /** Publicador rico de la integración `lights` (default: VariableStore). */
+  publishRich?: (target: SmartHomeTarget, state: SmartHomeRichState) => Promise<void> | void
   /** Read plugin settings (production: DB `plugin.<id>.<key>`). */
   getSetting?: (key: string) => string | null
   /** Override publish (tests capture; production writes VariableStore). */
@@ -384,6 +408,7 @@ export class SmartHomeLanWatcher {
   /** Poll one device with diff + per-device backoff. Returns true when published. */
   async syncTarget(target: SmartHomeTarget, nowMs?: number): Promise<boolean> {
     const now = nowMs ?? this.now()
+    if (target.integration === 'lights') return this.syncLightsTarget(target, now)
     let value: boolean | null
     try {
       value = await this.read(target)
@@ -401,6 +426,52 @@ export class SmartHomeLanWatcher {
       // Publishing must never break the loop (e.g. store unavailable).
       this.noteFailure(target, e instanceof Error ? e.message : String(e), now)
       return false
+    }
+  }
+
+  /** Integración `lights`: estado rico por key (on/level/look) con el mismo backoff. */
+  private async syncLightsTarget(target: SmartHomeTarget, now: number): Promise<boolean> {
+    let rich: SmartHomeRichState | null
+    try {
+      rich = this.deps.richReaderLights
+        ? await this.deps.richReaderLights(target)
+        : await readLightsRichDefault(target)
+    } catch (e) {
+      this.noteFailure(target, e instanceof Error ? e.message : String(e), now)
+      return false
+    }
+    if (!rich || rich.on === null || rich.on === undefined) return false
+    let published = false
+    try {
+      published = await this.applyState(target, rich.on, 'poll', now)
+      const levelChanged = rich.level !== undefined && rich.level !== null && rich.level !== target.lastLevel
+      const lookChanged = rich.look !== undefined && rich.look !== null && rich.look !== target.lastLook
+      if (levelChanged || lookChanged || target.lastLevel === undefined) {
+        await this.publishRich(target, rich)
+        if (rich.level !== undefined && rich.level !== null) target.lastLevel = rich.level
+        if (rich.look !== undefined && rich.look !== null) target.lastLook = rich.look
+        published = true
+      }
+      if (!published) this.noteSuccess(target, now)
+    } catch (e) {
+      this.noteFailure(target, e instanceof Error ? e.message : String(e), now)
+      return false
+    }
+    return published
+  }
+
+  private async publishRich(target: SmartHomeTarget, state: SmartHomeRichState): Promise<void> {
+    if (this.deps.publishRich) {
+      await this.deps.publishRich(target, state)
+      return
+    }
+    const key = str((target.params as any).light)
+    const store = getVariableStore()
+    if (state.level !== undefined && state.level !== null) {
+      await store.set(lightsVarName(key, 'level'), state.level, { type: 'numeric', source: 'integration:lights' })
+    }
+    if (state.look) {
+      await store.set(lightsVarName(key, 'look'), state.look, { type: 'text', source: 'integration:lights' })
     }
   }
 
@@ -585,6 +656,25 @@ function portOf(raw: unknown, fallback: number): number {
   const n = Number(raw)
   if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`Invalid port: "${String(raw)}" (1-65535).`)
   return n
+}
+
+/**
+ * Lector rico por defecto de la integración `lights`: solo marcas con driver
+ * propio en el registro compartido (wiz/lifx/kasa/yeelight). Las delegadas
+ * devuelven null aquí (su `*On` ya lo cubren sus integraciones; la fachada
+ * publica `lights_<key>_on` al ejecutar/leer).
+ */
+async function readLightsRichDefault(target: SmartHomeTarget): Promise<SmartHomeRichState | null> {
+  const key = str((target.params as any).light)
+  const entry = getRegisteredLight(key)
+  if (!entry || !entry.driver) return null
+  const state = await entry.driver.getState(toDriverTarget(entry))
+  if (!state) return null
+  return {
+    on: state.on,
+    level: state.level,
+    look: state.effect ?? state.colorHex ?? (state.kelvin ? `${Math.round(state.kelvin)}K` : null),
+  }
 }
 
 async function readWled(params: Record<string, unknown>): Promise<boolean | null> {
