@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import WelcomeDialog from '../components/bundeck/WelcomeDialog.vue'
 
 /**
  * Integración del guard (Fase 0) montando BunDeckApp con daemon simulado
@@ -108,6 +109,46 @@ describe('BunDeckApp: guard de onboarding', () => {
     expect(postedSettings).toContainEqual({ key: 'onboarding.v1', value: '1' })
     expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
     expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    // Gate anti-doble-bienvenida (1.4): welcome legacy marcado como visto y
+    // su diálogo NO auto-abierto en esta sesión.
+    expect(localStorage.getItem('bundeck:welcome-seen')).toBe('1')
+    const welcomeEl = wrapper.find('[data-cy="bd-welcome"]')
+    if (welcomeEl.exists()) {
+      expect((welcomeEl.element as HTMLDialogElement).open).toBe(false)
+    }
+    wrapper.unmount()
+  })
+
+  it('finish completo: persiste onboarded, marca welcome-seen y el acceso manual al WelcomeDialog sigue', async () => {
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
+
+    // idioma → estilo → apps → connect → finish
+    for (let i = 0; i < 4; i++) {
+      await wrapper.find('[data-cy="bd-onboarding-continue"]').trigger('click')
+      await flushPromises()
+    }
+    await flushPromises()
+    await flushPromises()
+
+    expect(postedSettings).toContainEqual({ key: 'onboarded', value: 'true' })
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    expect(localStorage.getItem('bundeck:welcome-seen')).toBe('1')
+
+    // Acceso manual intacto: show() abre el diálogo aunque ya esté visto
+    // (la entrada de Ajustes usa show(), no shouldAutoShow()).
+    const wd = wrapper.findComponent(WelcomeDialog)
+    expect(wd.exists()).toBe(true)
+    ;(wd.vm as any).show()
+    await flushPromises()
+    const dlg = wrapper.find('[data-cy="bd-welcome"]')
+    expect(dlg.exists()).toBe(true)
+    expect((dlg.element as HTMLDialogElement).open).toBe(true)
     wrapper.unmount()
   })
 

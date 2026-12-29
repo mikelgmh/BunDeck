@@ -899,6 +899,8 @@
         "onboardingAppsError": "No se pudo detectar las apps en este equipo.",
         "onboardingStepConnect": "Conectar",
         "onboardingStepConnectDesc": "Conecta tu móvil o pantalla cuando quieras.",
+        "onboardingConnectLoading": "Generando el código…",
+        "onboardingConnectError": "No se pudo generar el código de conexión.",
         "welcomeSkip": "Saltar",
         "welcomePrev": "Anterior",
         "welcomeNext": "Siguiente",

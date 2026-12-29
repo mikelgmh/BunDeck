@@ -704,7 +704,7 @@ import {
   refreshAppearanceFromServer, isHostClient
 } from '../../composables/useBunDeckUi'
 import {
-  decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface,
+  decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface, LEGACY_WELCOME_SEEN_KEY,
   ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE,
   type OnboardingCompletePayload
 } from '../../composables/useOnboarding'
@@ -958,11 +958,29 @@ const fetchOnboardedFromServer = async (): Promise<unknown> => {
   return data?.value ?? null
 }
 
+/** Gate anti-doble-bienvenida (Fase 1, 1.4): quien termina o salta el
+ *  wizard ya vio un onboarding; el WelcomeDialog legacy no debe
+ *  auto-mostrarse ni en esta sesión ni en las siguientes de este
+ *  navegador. Se marca con la MISMA clave que usa el propio
+ *  WelcomeDialog (`bundeck:welcome-seen`, y se limpia su progreso
+ *  `bundeck:welcome-step`): cualquier shouldAutoShow() futuro —aquí o
+ *  tras recargar— devuelve false. Corrrea adicional en sesión por si el
+ *  storage fallara. El acceso MANUAL (Ajustes → guía) no pasa por
+ *  shouldAutoShow y sigue funcionando igual. */
+const wizardFinishedThisSession = ref(false)
+const markWelcomeSeenAfterWizard = () => {
+  wizardFinishedThisSession.value = true
+  try {
+    localStorage.setItem(LEGACY_WELCOME_SEEN_KEY, '1')
+    localStorage.removeItem('bundeck:welcome-step')
+  } catch { /* storage bloqueado: manda el flag de sesión */ }
+}
+
 /** Auto-show del WelcomeDialog legacy (intacta su lógica): solo cuando el
  *  guard ya decidió que NO hay wizard. Reintenta unos ticks si el chunk
  *  async aún no montó el ref (p. ej. justo tras resolverse el guard). */
 const maybeAutoShowWelcome = () => {
-  if (showOnboardingWizard.value) return
+  if (showOnboardingWizard.value || wizardFinishedThisSession.value) return
   let attempts = 0
   const tryShow = () => {
     const dlg = welcomeDialog.value
@@ -1007,10 +1025,9 @@ const closeOnboardingWizard = async (apply: () => Promise<void>) => {
     await apply()
     await persistOnboardedToServer()
     showOnboardingWizard.value = false
-    // onboarded=true ⇒ comportamiento actual intacto también en esta
-    // sesión: si el welcome legacy nunca se vio aquí, saldrá como siempre
-    // (su paso de importar Stream Deck aún no está en el wizard).
-    maybeAutoShowWelcome()
+    // Sin doble bienvenida: terminar/saltar el wizard marca el welcome
+    // legacy como visto (sesión + siguientes en este navegador).
+    markWelcomeSeenAfterWizard()
   } catch {
     onboardingError.value = t('bd.onboardingSaveError')
   } finally {

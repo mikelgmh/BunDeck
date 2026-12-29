@@ -259,6 +259,7 @@ import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import { getTunnelToken, tunnelApiBase } from '../../composables/useTunnel'
 import { buildLanInviteUrl } from '../../utils/lanInvite'
+import { resolveLanNetworkUrl } from '../../utils/lanBaseUrl'
 import { withKioskParam } from '../../composables/useKiosk'
 import { deviceDefaultName } from '../../utils/sessionRouting'
 import { useRemote } from '../../composables/useRemote'
@@ -529,11 +530,9 @@ const ensureLocal = async () => {
   if (!networkUrl.value) {
     loading.value = true
     try {
-      const localIP = await getLocalIP()
-      // El escaneo local aterriza ya en kiosco (?kiosk=1).
-      networkUrl.value = withKioskParam(`${window.location.protocol}//${localIP}:${window.location.port}`)
-    } catch {
-      networkUrl.value = withKioskParam(window.location.origin)
+      // Base LAN compartida con el paso connect del wizard (utils/lanBaseUrl):
+      // misma resolución de IP + ?kiosk=1 que el QR superior genera siempre.
+      networkUrl.value = await resolveLanNetworkUrl()
     } finally {
       loading.value = false
     }
@@ -802,61 +801,6 @@ watch(
   () => uiSessions.value.length,
   () => checkApprovedAndClose()
 )
-
-const getDaemonLanIp = async (): Promise<string | null> => {
-  try {
-    const tunnelToken = getTunnelToken()
-    const daemonBase = tunnelToken
-      ? tunnelApiBase(tunnelToken)
-      : `${window.location.protocol}//${window.location.hostname}:3001/api/v1`
-    const res = await fetch(`${daemonBase}/network/ips`)
-    if (!res.ok) return null
-    const data = await res.json()
-    const ips: string[] = Array.isArray(data?.ips) ? data.ips : []
-    const rank = (ip: string) =>
-      ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3
-    ips.sort((a, b) => rank(a) - rank(b))
-    return ips[0] ?? null
-  } catch {
-    return null
-  }
-}
-
-const getLocalIP = () => {
-  return new Promise<string>((resolve, reject) => {
-    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      resolve(window.location.hostname)
-      return
-    }
-    getDaemonLanIp().then((daemonIp) => {
-      if (daemonIp) {
-        resolve(daemonIp)
-        return
-      }
-      // Sin WebRTC (jsdom/SSR): rechazar para que el llamador use el
-      // fallback (origen actual) en vez de dejar la promesa colgada.
-      if (typeof RTCPeerConnection === 'undefined') {
-        reject(new Error('Sin WebRTC: no se puede detectar la IP local'))
-        return
-      }
-      const pc = new RTCPeerConnection({ iceServers: [] })
-      pc.createDataChannel('')
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          const ipMatch = event.candidate.candidate.match(/(\d+\.\d+\.\d+\.\d+)/)
-          if (ipMatch && ipMatch[1] !== '127.0.0.1') {
-            resolve(ipMatch[1])
-            pc.close()
-          }
-        }
-      }
-      pc.createOffer()
-        .then((offer) => pc.setLocalDescription(offer))
-        .catch(reject)
-      setTimeout(() => reject(new Error('Timeout getting local IP')), 3000)
-    })
-  })
-}
 
 const show = async () => {
   dialog.value?.showModal()

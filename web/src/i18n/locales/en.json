@@ -899,6 +899,8 @@
         "onboardingAppsError": "Could not detect apps on this computer.",
         "onboardingStepConnect": "Connect",
         "onboardingStepConnectDesc": "Connect your phone or screen whenever you like.",
+        "onboardingConnectLoading": "Generating the code…",
+        "onboardingConnectError": "Could not generate the connection code.",
         "welcomeSkip": "Skip",
         "welcomePrev": "Back",
         "welcomeNext": "Next",

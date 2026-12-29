@@ -52,9 +52,11 @@
           ref="appsStepRef"
           :api-base="apiBase"
         />
-        <p v-if="currentStep.id === 'connect'" class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
-          {{ t('bd.onboardingPlaceholderBody') }}
-        </p>
+        <OnboardingConnectStep
+          v-show="currentStep.id === 'connect'"
+          :api-base="apiBase"
+          :active="currentStep.id === 'connect'"
+        />
       </div>
 
       <footer class="bd-obw-foot">
@@ -107,6 +109,7 @@ import type { OnboardingCompletePayload, OnboardingStyleChoice } from '../../com
 import OnboardingLanguageStep from './OnboardingLanguageStep.vue'
 import OnboardingStyleStep from './OnboardingStyleStep.vue'
 import OnboardingAppsStep from './OnboardingAppsStep.vue'
+import OnboardingConnectStep from './OnboardingConnectStep.vue'
 
 /**
  * OnboardingWizard — shell + pasos de la Fase 1 del wizard de primer
