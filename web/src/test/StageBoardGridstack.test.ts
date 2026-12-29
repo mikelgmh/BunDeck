@@ -344,3 +344,107 @@ describe('StageBoard GridStack por página', () => {
     wrapper.unmount()
   })
 })
+
+// --- Layouts por dispositivo en uso (Fase 2, tarea 3) ---
+describe('StageBoard: layouts por dispositivo en modo uso', () => {
+  const origVisualViewport = (window as any).visualViewport
+  const restoreViewport = () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1024, configurable: true })
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 768, configurable: true })
+    Object.defineProperty(window, 'visualViewport', { value: origVisualViewport, configurable: true })
+  }
+  const stubViewport = (w: number, h: number) => {
+    Object.defineProperty(window, 'innerWidth', { value: w, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: h, configurable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: w, configurable: true })
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: h, configurable: true })
+    // jsdom trae un visualViewport fijo (1024) que manda sobre clientWidth.
+    Object.defineProperty(window, 'visualViewport', {
+      value: { width: w, height: h, addEventListener: () => {}, removeEventListener: () => {} },
+      configurable: true,
+    })
+  }
+
+  const pageWith = (layouts: unknown) => ({
+    ...baseProps,
+    currentPage: { id: 'p', name: 'P', data: { layoutMode: 'gridstack', layouts } },
+    layoutMode: 'gridstack',
+    mode: 'use',
+  })
+
+  it('con layout WxH del viewport simulado, el widget se pinta en la celda del layout', () => {
+    restoreViewport()
+    const wrapper = mount(StageBoard, {
+      props: pageWith({ '1024x768': { cols: 2, rows: 2, at: { a: [1, 1, 1, 1] } } }),
+    })
+    const itemA = wrapper.find('[data-gs-id="a"]')
+    expect(itemA.exists()).toBe(true)
+    expect(itemA.attributes('gs-x')).toBe('1')
+    expect(itemA.attributes('gs-y')).toBe('1')
+    // b no está en at[]: recolocado por la resolución, sigue presente.
+    expect(wrapper.find('[data-gs-id="b"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('widget sin sitio en el layout (leftOut) no se renderiza en uso', () => {
+    restoreViewport()
+    const wrapper = mount(StageBoard, {
+      props: pageWith({ '1024x768': { cols: 1, rows: 1, at: { a: [0, 0, 1, 1] } } }),
+    })
+    expect(wrapper.findAll('[data-cy=bd-gs-plate] .grid-stack-item')).toHaveLength(1)
+    expect(wrapper.find('[data-gs-id="b"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('sin layouts: uso pinta la base exactamente como hoy (sin auto-stack)', () => {
+    stubViewport(390, 844)
+    try {
+      const wrapper = mount(StageBoard, { props: pageWith(undefined) })
+      const itemA = wrapper.find('[data-gs-id="a"]')
+      expect(itemA.attributes('gs-w')).toBe('2')
+      expect(itemA.attributes('gs-x')).toBe('0')
+      expect(wrapper.find('[data-cy="bd-gs-viewport"]').classes()).not.toContain('bd-gs-view-scroll')
+      wrapper.unmount()
+    } finally {
+      restoreViewport()
+    }
+  })
+
+  it('con layout scroll+view de teléfono, el viewport recorta con scroll', async () => {
+    stubViewport(390, 844)
+    try {
+      const wrapper = mount(StageBoard, {
+        props: {
+          ...pageWith({
+            phone: { cols: 4, rows: 8, scroll: true, view: 2, at: { a: [0, 0, 2, 1], b: [2, 0, 2, 1] } },
+          }),
+          screenName: 'Phone',
+        },
+      })
+      await nextTick()
+      const vp = wrapper.find('[data-cy="bd-gs-viewport"]')
+      expect(vp.exists()).toBe(true)
+      expect(vp.classes()).toContain('bd-gs-view-scroll')
+      expect(vp.attributes('style') ?? '').toContain('max-height')
+      wrapper.unmount()
+    } finally {
+      restoreViewport()
+    }
+  })
+
+  it('en edición los layouts no se aplican (manda la base)', () => {
+    restoreViewport()
+    const wrapper = mount(StageBoard, {
+      props: {
+        ...pageWith({ '1024x768': { cols: 2, rows: 2, at: { a: [1, 1, 1, 1] } } }),
+        mode: 'edit',
+      },
+    })
+    const itemA = wrapper.find('[data-gs-id="a"]')
+    expect(itemA.attributes('gs-x')).toBe('0')
+    expect(itemA.attributes('gs-w')).toBe('2')
+    wrapper.unmount()
+  })
+})

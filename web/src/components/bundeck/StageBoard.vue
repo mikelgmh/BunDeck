@@ -208,10 +208,13 @@
       <div
         v-else
         class="bd-gs-viewport"
+        :class="{ 'bd-gs-view-scroll': gsViewStyle }"
+        :style="gsViewStyle"
+        data-cy="bd-gs-viewport"
       >
         <div
           class="bd-gs-wrap"
-          :style="{ '--bd-c': gridCols, '--bd-r': gridRows, '--bd-gs-unit': `${gsCellSize}px`, '--bd-total-r': gsTotalRows }"
+          :style="{ '--bd-c': gsCols, '--bd-r': gsRowsLayout, '--bd-gs-unit': `${gsCellSize}px`, '--bd-total-r': gsTotalRows }"
         >
           <div
             ref="gsContainer"
@@ -418,6 +421,7 @@ import { createPressFx, playPressFx, clearHoldFx } from '../../composables/usePr
 import { pressFeedback } from '../../composables/useFeedback'
 import { hasLongContent } from '../../composables/usePressActions'
 import { checkPageCompatibility, parseLayoutMode, resolvePageSize, resolveDeckSize, pageLockedBy, type LogicalDevice, type CompatView } from '../../composables/useDevices'
+import { pageLayoutsOf, resolvePageLayout, type ResolvedPageLayout } from '../../utils/pageLayouts'
 import { fetchKeyboards, groupKeyboards, baseHwPath, hasHwBinding, liveNameForKeypad, type InputKeyboard } from '../../composables/useKeypads'
 import { assetUrl, isAssetRef } from '../../composables/useKeyShare'
 import type { ButtonEntity, PageData } from '../../types/streamdeck'
@@ -466,6 +470,9 @@ interface Props {
   profileData?: any
   /** Umbral de hold en ms (por defecto el ajuste `bdLongPressMs`). */
   longPressMs?: number | null
+  /** Nombre de la pantalla/sesión actual (preview o propia): clave de
+   *  layout por nombre en la resolución por dispositivo. */
+  screenName?: string
 }
 
 interface Emits {
@@ -540,8 +547,63 @@ const gsReady = ref(false)
 // dejar la página vacía.
 const gsFailed = ref(false)
 
-/** Items GridStack: misma tecla/drawers, geometría x/y/w/h del daemon. */
-const gsItems = computed(() => {
+/** Viewport actual para la resolución por dispositivo (mismo criterio de
+ *  medida que el fit de kiosco: visualViewport ?? clientWidth/innerWidth). */
+const viewportSize = ref({ w: 1024, h: 768 })
+const updateViewportSize = () => {
+  if (typeof window === 'undefined') return
+  try {
+    const vv = (window as any).visualViewport
+    viewportSize.value = {
+      w: Math.max(1, Math.round(vv?.width ?? document.documentElement.clientWidth ?? window.innerWidth)),
+      h: Math.max(1, Math.round(vv?.height ?? document.documentElement.clientHeight ?? window.innerHeight)),
+    }
+  } catch { /* sin viewport medible: se conserva el último */ }
+}
+onMounted(() => {
+  updateViewportSize()
+  window.addEventListener('resize', updateViewportSize)
+  window.addEventListener('orientationchange', updateViewportSize)
+  try { window.visualViewport?.addEventListener('resize', updateViewportSize) } catch { /* Safari antiguo */ }
+})
+onUnmounted(() => {
+  if (typeof window === 'undefined') return
+  window.removeEventListener('resize', updateViewportSize)
+  window.removeEventListener('orientationchange', updateViewportSize)
+  try { window.visualViewport?.removeEventListener('resize', updateViewportSize) } catch { /* noop */ }
+})
+
+/** Layouts por dispositivo de la página actual (solo páginas libres). */
+const currentPageLayouts = computed(() => pageLayoutsOf((props.currentPage as any)?.data))
+const hasCurrentPageLayouts = computed(() => Object.keys(currentPageLayouts.value).length > 0)
+
+/** Resolución para la pantalla actual: SOLO en uso/kiosco y SOLO si la
+ *  página declara layouts (migración cero: sin layouts, ni auto-stack ni
+ *  recolocación — la placa se pinta exactamente como hasta ahora). */
+const resolvedUseLayout = computed<ResolvedPageLayout | null>(() => {
+  if (props.mode === 'edit') return null
+  if ((props.layoutMode ?? 'classic') !== 'gridstack') return null
+  if (!props.currentPage || !hasCurrentPageLayouts.value) return null
+  return resolvePageLayout({
+    widgets: baseGeomItems.value,
+    cols: props.gridCols,
+    rows: props.gridRows,
+    layouts: currentPageLayouts.value,
+    screen: { name: props.screenName ?? null, width: viewportSize.value.w, height: viewportSize.value.h },
+  })
+})
+const gsCols = computed(() => resolvedUseLayout.value?.cols ?? Math.max(1, props.gridCols))
+const gsRowsLayout = computed(() => resolvedUseLayout.value?.rows ?? Math.max(1, props.gridRows))
+/** Alto visible (view) con scroll en uso: el resto desplaza en el viewport. */
+const gsViewStyle = computed<Record<string, string> | undefined>(() => {
+  const r = resolvedUseLayout.value
+  if (!r?.scroll || !r.view) return undefined
+  return { maxHeight: `${r.view * gsCellSize.value + 56}px` }
+})
+
+/** Geometría base de los widgets (la de siempre, derivada de x/y/w/h o
+ *  position enrollada): entrada de la resolución por dispositivo. */
+const baseGeomItems = computed(() => {
   const list = (props.allButtons ?? []).slice()
   const cols = Math.max(1, props.gridCols)
   const rows = Math.max(1, props.gridRows)
@@ -563,8 +625,20 @@ const gsItems = computed(() => {
   })
 })
 
+/** Items GridStack: misma tecla/drawers, geometría x/y/w/h del daemon.
+ *  En uso con layouts por dispositivo: placements resueltos para esta
+ *  pantalla (los leftOut no se renderizan); en el resto, la base intacta. */
+const gsItems = computed(() => {
+  const resolved = resolvedUseLayout.value
+  if (!resolved) return baseGeomItems.value
+  const byId = new Map(baseGeomItems.value.map((b) => [b.id, b]))
+  return resolved.placements
+    .filter((p) => byId.has(p.id))
+    .map((p) => ({ id: p.id, position: byId.get(p.id)!.position, x: p.x, y: p.y, w: p.w, h: p.h }))
+})
+
 const gsTotalRows = computed(() =>
-  Math.max(props.gridRows, 1, ...gsItems.value.map((item) => item.y + item.h))
+  Math.max(gsRowsLayout.value, 1, ...gsItems.value.map((item) => item.y + item.h))
 )
 
 const isGsMode = computed(() => (props.layoutMode ?? 'classic') === 'gridstack')
@@ -817,7 +891,7 @@ const initGs = async (retries = 2) => {
     if (!gsContainer.value || !isGsMode.value) return
     const instance = GridStack.init(
       {
-        column: Math.max(1, props.gridCols),
+        column: gsCols.value,
         cellHeight: gsCellSize.value,
         margin: GS_MARGIN,
         // float:true = posicionamiento libre: los widgets se quedan donde se
@@ -825,7 +899,7 @@ const initGs = async (retries = 2) => {
         // float:false GridStack aplica "gravedad" y los junta.
         float: true,
         disableOneColumnMode: true,
-        minRow: Math.max(1, props.gridRows),
+        minRow: Math.max(1, gsRowsLayout.value),
         // El arrastre no extiende la placa más allá del contenido existente:
         // sin maxRow, soltar abajo crecía las filas con el stepper sin tocar.
         // (column ya acota el ancho; las columnas heredadas fuera de rango
@@ -966,7 +1040,7 @@ watch(isLayoutLocked, (locked) => {
   if (!isGsMode.value || !gs) return
   try { gs.setStatic(props.mode !== 'edit' || locked) } catch { /* noop */ }
 })
-watch(() => props.gridCols, (cols) => {
+watch(gsCols, (cols) => {
   if (!isGsMode.value) return
   if (gs && typeof gs.column === 'function') {
     try {
@@ -977,10 +1051,10 @@ watch(() => props.gridCols, (cols) => {
   }
   void nextTick().then(initGs)
 })
-watch(() => props.gridRows, () => {
+watch(gsRowsLayout, () => {
   if (!isGsMode.value || !gs) return
   try {
-    if (typeof gs.updateOptions === 'function') gs.updateOptions({ minRow: Math.max(1, props.gridRows), maxRow: gsMaxRow.value } as any)
+    if (typeof gs.updateOptions === 'function') gs.updateOptions({ minRow: Math.max(1, gsRowsLayout.value), maxRow: gsMaxRow.value } as any)
   } catch { /* noop */ }
 })
 watch(() => props.keySize, () => {
@@ -1231,8 +1305,8 @@ function updateKioskGsFit() {
       else extraH += 76 * bars.length
     }
   } catch { /* sin extra medible */ }
-  const cols = Math.max(1, props.gridCols)
-  const total = Math.max(1, gsMaxRow.value, props.gridRows)
+  const cols = gsCols.value
+  const total = Math.max(1, gsMaxRow.value, gsRowsLayout.value)
   const availW = vpW - fPadX - padX
   const availH = vpH - fPadY - padY - extraH
   let u = Math.floor(Math.min(availW / cols, availH / total))
@@ -1874,5 +1948,12 @@ const commitRename = (name: string) => {
    ni cambios aria (nunca se afirma una acción no confirmada). */
 .bd-key.bd-guess {
   box-shadow: inset 0 0 0 2px var(--bd-ac, #e0a84a);
+}
+/* Layout por dispositivo con scroll+view (uso): el viewport recorta a las
+   filas visibles (max-height inline desde el tamaño de celda) y el resto
+   desplaza. Sin view el viewport sigue visible como siempre. */
+.bd-gs-viewport.bd-gs-view-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 </style>

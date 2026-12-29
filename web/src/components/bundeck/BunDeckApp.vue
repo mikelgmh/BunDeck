@@ -341,6 +341,7 @@
         :assignments="devStore.assignments.value"
         :hw-connected="devStore.hwStatus.value.connected"
         :preview-device-id="previewDeviceId"
+        :screen-name="kioskDeviceName || undefined"
         :busy="pageBusy"
         :long-press-ms="bdLongPressMs"
         @button-click="(pos) => selectButton(pos)"
