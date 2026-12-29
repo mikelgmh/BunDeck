@@ -28,7 +28,7 @@
         {{ t('bd.catalogRetry') }}
       </button>
     </div>
-    <p v-else-if="!pending.length" class="bd-obsettings-status" data-cy="bd-onboarding-settings-alldone">
+    <p v-else-if="!pending.length && !laterPending.length" class="bd-obsettings-status" data-cy="bd-onboarding-settings-alldone">
       {{ t('bd.onboardingSettingsAllDone') }}
     </p>
     <div v-if="status === 'ready' && failedIds.size" class="bd-obsettings-status" data-cy="bd-onboarding-settings-partial-error">
@@ -97,6 +97,69 @@
         {{ saveErrors[plugin.id] }}
       </p>
     </section>
+
+    <!-- W4: pendientes de habilitados no elegidos, colapsados y fuera del contador. -->
+    <details v-if="laterPending.length" class="bd-obsettings-later" data-cy="bd-onboarding-settings-later">
+      <summary>{{ t('bd.onboardingSettingsLater') }} ({{ laterPending.reduce((a, p) => a + p.missingKeys.length, 0) }})</summary>
+      <section
+        v-for="plugin in laterPending"
+        :key="`later-${plugin.id}`"
+        class="bd-obsettings-plugin"
+        :data-cy="`bd-onboarding-settings-later-plugin-${plugin.id}`"
+      >
+        <h2 class="bd-obsettings-plugin-name">{{ plugin.name }}</h2>
+        <div v-for="field in plugin.fields" :key="field.key" class="bd-fld">
+          <label :for="`obsettings-later-${plugin.id}-${field.key}`"><b>{{ field.title }}</b></label>
+          <p v-if="field.description" class="bd-hint">{{ field.description }}</p>
+          <select
+            v-if="field.enum"
+            :id="`obsettings-later-${plugin.id}-${field.key}`"
+            class="bd-inp"
+            :value="effectiveValue(plugin.id, field.key)"
+            :data-cy="`bd-onboarding-settings-field-${plugin.id}-${field.key}`"
+            @change="onFieldChange(plugin.id, field, ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ t('bd.chooseOption') }}</option>
+            <option v-for="opt in field.enum" :key="String(opt)" :value="opt">{{ fieldLabel(field, opt) }}</option>
+          </select>
+          <label v-else-if="field.type === 'boolean'" class="bd-sw">
+            <input
+              type="checkbox"
+              :checked="effectiveValue(plugin.id, field.key) === true || effectiveValue(plugin.id, field.key) === 'true'"
+              :data-cy="`bd-onboarding-settings-field-${plugin.id}-${field.key}`"
+              @change="onFieldChange(plugin.id, field, ($event.target as HTMLInputElement).checked)"
+            />
+            <span></span>
+          </label>
+          <input
+            v-else-if="field.type === 'number' || field.type === 'integer'"
+            :id="`obsettings-later-${plugin.id}-${field.key}`"
+            class="bd-inp"
+            type="number"
+            :min="field.minimum"
+            :max="field.maximum"
+            :placeholder="field.placeholder"
+            :value="effectiveValue(plugin.id, field.key)"
+            :data-cy="`bd-onboarding-settings-field-${plugin.id}-${field.key}`"
+            @change="onFieldChange(plugin.id, field, ($event.target as HTMLInputElement).value)"
+          />
+          <input
+            v-else
+            :id="`obsettings-later-${plugin.id}-${field.key}`"
+            class="bd-inp"
+            :type="field.secret ? 'password' : 'text'"
+            :placeholder="field.placeholder"
+            :value="effectiveValue(plugin.id, field.key) ?? ''"
+            autocomplete="off"
+            :data-cy="`bd-onboarding-settings-field-${plugin.id}-${field.key}`"
+            @change="onFieldChange(plugin.id, field, ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+        <p v-if="saveErrors[plugin.id]" class="bd-obsettings-error-text" role="alert" :data-cy="`bd-onboarding-settings-saveerror-${plugin.id}`">
+          {{ saveErrors[plugin.id] }}
+        </p>
+      </section>
+    </details>
   </div>
 </template>
 
@@ -131,10 +194,13 @@ const props = withDefaults(
   defineProps<{
     apiBase?: string
     chosenPluginIds: string[]
+    /** W4: habilitados no elegidos; sus pendientes van colapsados en «Después»
+     *  y NO cuentan para el contador del paso ni del rail. */
+    laterPluginIds?: string[]
     pluginNames?: Record<string, string>
     active?: boolean
   }>(),
-  { apiBase: '', pluginNames: () => ({}), active: false },
+  { apiBase: '', chosenPluginIds: () => [], laterPluginIds: () => [], pluginNames: () => ({}), active: false },
 )
 const emit = defineEmits<{
   (e: 'pending-change', count: number, ids: string[]): void
@@ -183,6 +249,29 @@ const entries = computed<PluginSettingsEntry[]>(() =>
 )
 
 const pending = computed(() => computePendingPlugins(entries.value, localizeField))
+
+/**
+ * Grupo «después» (W4): pendientes de plugins habilitados NO elegidos.
+ * Se cargan con los elegidos pero se muestran colapsados; el contador del
+ * paso y del rail sigue contando SOLO `pending` (elegidos), sin cambios.
+ */
+const laterEntries = computed<PluginSettingsEntry[]>(() =>
+  (props.laterPluginIds ?? [])
+    .filter((id) => !props.chosenPluginIds.includes(id) && bundles.value[id])
+    .map((id) => {
+      const b = bundles.value[id]
+      return {
+        id,
+        name: props.pluginNames?.[id],
+        schema: b.schema,
+        values: { ...b.values, ...(edits.value[id] ?? {}) },
+        missing: b.missing,
+        requiresConfiguration: b.requiresConfiguration,
+        secretFields: b.secretFields,
+      }
+    }),
+)
+const laterPending = computed(() => computePendingPlugins(laterEntries.value, localizeField))
 const pendingCountTotal = computed(() =>
   pending.value.reduce((acc, p) => acc + p.missingKeys.length, 0),
 )
@@ -209,7 +298,7 @@ async function loadAll() {
     return
   }
   status.value = 'loading'
-  const ids = props.chosenPluginIds
+  const ids = [...new Set([...props.chosenPluginIds, ...(props.laterPluginIds ?? [])])]
   const results = await Promise.allSettled(
     ids.map(async (id) => {
       const res = await fetch(`${props.apiBase}/plugins/${encodeURIComponent(id)}/settings`, {
@@ -254,10 +343,11 @@ watch(
 )
 
 watch(
-  () => [...props.chosenPluginIds].sort().join(','),
+  () => [...props.chosenPluginIds, ...(props.laterPluginIds ?? [])].sort().join(','),
   () => {
     if (!visited.value) return
-    const missingIds = props.chosenPluginIds.filter((id) => !bundles.value[id])
+    const allIds = [...props.chosenPluginIds, ...(props.laterPluginIds ?? [])]
+    const missingIds = allIds.filter((id) => !bundles.value[id])
     if (missingIds.length) void loadAll()
   },
 )

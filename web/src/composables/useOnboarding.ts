@@ -77,6 +77,8 @@ export interface OnboardingDetectPlugin {
   detected: boolean | null
   signal: 'process' | 'binary' | 'path' | 'unknown'
   signalAvailable: boolean
+  /** W2: detectado pero ni en uso ni habilitado («Te puede servir»). Opcional: daemons viejos no lo traen. */
+  suggested?: boolean
 }
 
 /** Botón tal como viaja en el catálogo de packs (GET /onboarding/packs). */

@@ -75,6 +75,7 @@
           v-model="selectedPackIds"
           :packs="packs"
           :status="packsStatus"
+          :plugin-signals="detectionSignals"
           :on-retry="loadPacks"
         />
         <OnboardingPagesStep
@@ -90,6 +91,7 @@
           ref="settingsStepRef"
           :api-base="apiBase"
           :chosen-plugin-ids="chosenPluginIds"
+          :later-plugin-ids="laterPluginIds"
           :plugin-names="pluginNames"
           :active="currentStep.id === 'settings'"
           @pending-change="(n, ids) => { settingsPendingCount = n; settingsPendingIds = ids }"
@@ -247,9 +249,14 @@ const settingsPendingIds = ref<string[]>([])
 /** Conjunto "elegidos" (a) del paso settings: enabled tras finish según el
  *  estado de sesión del paso apps (getter compartido del propio paso). */
 const appChosenIds = ref<string[]>([])
+/** Señales del servidor para el match de packs (W3) y el grupo «después» (W4). */
+const detectionSignals = ref<Record<string, { detected: boolean | null; inUse: boolean; enabled: boolean }>>({})
+const untouchedEnabledIds = ref<string[]>([])
 function refreshAppChosenIds() {
   appChosenIds.value = appsStepRef.value?.getFinalEnabledIds() ?? []
   appSessionToggles.value = appsStepRef.value?.getSessionToggles() ?? appSessionToggles.value
+  detectionSignals.value = appsStepRef.value?.getDetectionSignals() ?? {}
+  untouchedEnabledIds.value = appsStepRef.value?.getUntouchedEnabledIds() ?? []
 }
 
 /** Conjunto "elegidos" (b): pluginIds de packs/páginas seleccionados. */
@@ -269,6 +276,18 @@ const packChosenIds = computed<string[]>(() => {
 })
 
 const chosenPluginIds = computed<string[]>(() => [...new Set([...appChosenIds.value, ...packChosenIds.value])])
+
+/**
+ * Grupo «después» de settings (W4): habilitados en el servidor, no tocados en
+ * apps y no pedidos por los packs/páginas elegidos. (Los elegidos (a) ya
+ * incluyen a todo habilitado final, así que «no elegido» se mide contra lo
+ * que el usuario eligió de verdad: toggles de apps + packs.)
+ */
+const laterPluginIds = computed<string[]>(() =>
+  untouchedEnabledIds.value.filter(
+    (id) => !packChosenIds.value.includes(id) && !Object.prototype.hasOwnProperty.call(appSessionToggles.value, id),
+  ),
+)
 
 /** Selección de packs/páginas en sesión (2A): nada preseleccionado y nada
  *  escrito en BD hasta finish; saltar cada paso la descarta. Al restaurar

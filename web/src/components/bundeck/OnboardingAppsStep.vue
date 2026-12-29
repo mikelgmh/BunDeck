@@ -46,6 +46,16 @@
             <OnboardingAppRow :plugin="p" :on="!!toggles[p.id]" @toggle="flip(p)" />
           </li>
         </ul>
+        <!-- W2: sugeridos (detectados, ni en uso ni habilitados) en su grupo
+             plegado; la preselección NO cambia (sugerido no auto-habilita). -->
+        <details v-if="suggestedList.length" class="bd-obw-apps-more" data-cy="bd-onboarding-apps-suggested">
+          <summary>{{ t('bd.onboardingAppsSuggested') }} ({{ suggestedList.length }})</summary>
+          <ul class="bd-obw-apps-list">
+            <li v-for="p in suggestedList" :key="p.id">
+              <OnboardingAppRow :plugin="p" :on="!!toggles[p.id]" @toggle="flip(p)" />
+            </li>
+          </ul>
+        </details>
         <details v-if="rest.length" class="bd-obw-apps-more" data-cy="bd-onboarding-apps-more">
           <summary>{{ t('bd.onboardingAppsShowAll') }} ({{ rest.length }})</summary>
           <ul class="bd-obw-apps-list">
@@ -97,8 +107,9 @@ const filtered = computed(() => {
     (p) => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
   )
 })
-const primary = computed(() => filtered.value.filter((p) => p.detected === true))
-const rest = computed(() => filtered.value.filter((p) => p.detected !== true))
+const primary = computed(() => filtered.value.filter((p) => p.detected === true && !p.suggested))
+const suggestedList = computed(() => filtered.value.filter((p) => p.suggested === true))
+const rest = computed(() => filtered.value.filter((p) => p.detected !== true && !p.suggested))
 
 function flip(p: OnboardingDetectPlugin) {
   toggles.value[p.id] = !toggles.value[p.id]
@@ -133,6 +144,26 @@ function getFinalEnabledIds(): string[] {
   return plugins.value
     .filter((p) => (touched.value.has(p.id) ? !!toggles.value[p.id] : !!p.enabled))
     .map((p) => p.id)
+}
+
+/**
+ * Señales de detección del SERVIDOR (sin toggles de sesión) para el match de
+ * packs (W3) y el grupo «después» de settings (W4). Vacío hasta cargar.
+ */
+function getDetectionSignals(): Record<string, { detected: boolean | null; inUse: boolean; enabled: boolean }> {
+  const out: Record<string, { detected: boolean | null; inUse: boolean; enabled: boolean }> = {}
+  for (const p of plugins.value) {
+    out[p.id] = { detected: p.detected, inUse: !!p.inUse, enabled: !!p.enabled }
+  }
+  return out
+}
+
+/**
+ * Habilitados en el servidor que el usuario NO ha tocado en este paso (W4):
+ * son los «después» de settings si tampoco los piden los packs elegidos.
+ */
+function getUntouchedEnabledIds(): string[] {
+  return plugins.value.filter((p) => p.enabled && !touched.value.has(p.id)).map((p) => p.id)
 }
 
 /** Toggles tocados en sesión (id → valor final), para persistir/reanudar (2.5). */
@@ -181,7 +212,7 @@ onMounted(() => {
   void load()
 })
 
-defineExpose({ getChangedToggles, resetToggles, load, getFinalEnabledIds, getSessionToggles })
+defineExpose({ getChangedToggles, resetToggles, load, getFinalEnabledIds, getSessionToggles, getDetectionSignals, getUntouchedEnabledIds })
 </script>
 
 <style scoped>

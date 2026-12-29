@@ -114,6 +114,48 @@ describe('onboarding detect (1.3)', () => {
     expect(byId(hung.plugins, 'spotify')).toMatchObject({ detected: null, signal: 'unknown' });
   });
 
+  itReal('W2: suggested solo con detected=true y ni en uso ni habilitado; entradas nuevas verificadas', async () => {
+    // blender: binario presente, deshabilitado por defecto y sin uso en el seed.
+    const withBlender = await buildOnboardingDetection(db, {
+      whichBinary: (cmd) => (cmd === 'blender' ? '/usr/bin/blender' : null),
+      pathExists: () => false,
+      listProcessNames: async () => [],
+    });
+    const blender = byId(withBlender.plugins, 'blender');
+    expect(blender).toMatchObject({ detected: true, signal: 'binary', enabled: false });
+    expect(blender.suggested).toBe(true);
+
+    // obs está habilitado y en uso (seed): detectado pero NUNCA sugerido.
+    const withObs = await buildOnboardingDetection(db, {
+      whichBinary: (cmd) => (cmd === 'obs' ? '/usr/bin/obs' : null),
+      pathExists: () => false,
+      listProcessNames: async () => [],
+    });
+    expect(byId(withObs.plugins, 'obs').suggested).toBe(false);
+
+    // Sin proceso listado: detected=false/null ⇒ suggested=false (nunca error).
+    const none = await buildOnboardingDetection(db, { ...noBinary, listProcessNames: async () => [] });
+    for (const p of none.plugins) {
+      expect(p.suggested).toBe(p.detected === true && !p.inUse && !p.enabled);
+    }
+
+    // Entradas nuevas de la allowlist (señal que el propio plugin usa):
+    expect(DETECT_SIGNAL_ALLOWLIST['docker-dev']).toEqual({ binary: ['docker'] });
+    expect(DETECT_SIGNAL_ALLOWLIST['git-deck']).toEqual({ binary: ['git'] });
+    expect(DETECT_SIGNAL_ALLOWLIST['launchers-extra'].process).toEqual(['galaxyclient.exe']);
+    const withGit = await buildOnboardingDetection(db, {
+      whichBinary: (cmd) => (cmd === 'git' ? '/usr/bin/git' : null),
+      pathExists: () => false,
+      listProcessNames: async () => [],
+    });
+    expect(byId(withGit.plugins, 'git-deck')).toMatchObject({ detected: true, signal: 'binary' });
+    const withGog = await buildOnboardingDetection(db, {
+      ...noBinary,
+      listProcessNames: async () => ['galaxyclient.exe'],
+    });
+    expect(byId(withGog.plugins, 'launchers-extra')).toMatchObject({ detected: true, signal: 'process' });
+  });
+
   itReal('endpoint GET /onboarding/detect responde la misma forma', async () => {
     const res = await handleOnboarding(
       new Request('http://localhost:3001/api/v1/onboarding/detect'),
