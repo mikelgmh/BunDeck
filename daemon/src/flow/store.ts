@@ -62,7 +62,18 @@ class MemoryAdapter implements FlowStoreAdapter {
   getFlowVar(name: string): FlowVar | null { return this.vars.get(name) ?? null; }
   setFlowVar(v: FlowVar): void { this.vars.set(v.name, { ...v }); }
   deleteFlowVar(name: string): void { this.vars.delete(name); }
-  createFlowRun(r: FlowRun): void { this.runs.unshift({ ...r }); }
+  createFlowRun(r: FlowRun): void {
+    this.runs.unshift({ ...r });
+    // A5 (memoria): misma poda acotada que en SQLite (solo automatizaciones).
+    if (r.automation_id) {
+      let seen = 0;
+      this.runs = this.runs.filter((x) => {
+        if (!x.automation_id) return true;
+        seen += 1;
+        return seen <= 500;
+      });
+    }
+  }
   updateFlowRun(id: string, patch: Partial<FlowRun>): void {
     const r = this.runs.find((x) => x.id === id);
     if (r) Object.assign(r, patch);

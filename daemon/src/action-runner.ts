@@ -173,6 +173,20 @@ function flattenPressActionLeaves(
   return out;
 }
 
+/** Errores de un run (A5): error raíz + errores hoja recorriendo el árbol, máx. 5. */
+function collectRunErrors(res: { error?: string; results?: any[] }): string[] {
+  const out: string[] = [];
+  const walk = (r: any): void => {
+    if (!r || typeof r !== 'object') return;
+    if (r.success === false && typeof r.error === 'string' && r.error && !out.includes(r.error)) out.push(r.error);
+    const sub = r?.result?.results ?? r?.result?.caught ?? (Array.isArray(r?.result?.branches) ? (r.result.branches as any[]).flatMap((b) => b?.results ?? []) : []);
+    for (const s of sub ?? []) walk(s);
+  };
+  for (const r of res?.results ?? []) walk(r);
+  if (res?.error && !out.includes(res.error)) out.unshift(res.error);
+  return out.slice(0, 5);
+}
+
 export class ActionRunner {
   private pluginLoader: PluginLoader;
   private db: DatabaseService;
@@ -769,8 +783,15 @@ export class ActionRunner {
   ): Promise<{ success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number }> {
     const runId = opts.runId ?? uuidv4();
     const started = Date.now();
+    // A5: metadatos de automatización (null en botones/scripts/flows ad-hoc).
+    const automationId = opts.automationId ?? null;
+    const source = automationId ? (opts.source === 'manual' ? 'manual' : 'trigger') : null;
+    const times = opts.times ?? null;
     try {
-      this.flowStore.createRun({ id: runId, kind, label, status: 'running', started_at: started });
+      this.flowStore.createRun({
+        id: runId, kind, label, status: 'running', started_at: started,
+        automation_id: automationId, source, errors: [], times,
+      });
     } catch { /* mejor esfuerzo */ }
     const fullCtx: FlowContext = { ...ctx, timestamp: ctx.timestamp ?? Date.now() };
     let res: { success: boolean; runId: string; cancelled: boolean; results: any[]; error?: string; duration: number };
@@ -785,6 +806,7 @@ export class ActionRunner {
         status: res.cancelled ? 'cancelled' : res.success ? 'finished' : 'error',
         finished_at: Date.now(),
         error: (res as any).error,
+        errors: collectRunErrors(res),
       });
     } catch { /* mejor esfuerzo */ }
     return res;
@@ -1149,6 +1171,38 @@ export class ActionRunner {
         automation_id: info.automationId, source: 'gate', errors: [info.reason],
       } as any);
     } catch { /* mejor esfuerzo */ }
+  }
+
+  /**
+   * Actividad de automatizaciones (A5): runs persistidos (desc) con forma
+   * espejo de DashHub `{runs:[{id,name,at,ms,source,times,errors,status}],running:[ids]}`.
+   * `at` va en segundos (como DashHub); gate runs llevan source='gate'.
+   */
+  public getAutomationActivity(limit: number = 200): { runs: any[]; running: string[] } {
+    const max = Math.max(1, Math.min(1000, Math.floor(limit) || 200));
+    let runs: any[] = [];
+    try {
+      const names = new Map(this.flowStore.listAutomations().map((a) => [a.id, a.name]));
+      runs = this.flowStore.listRuns(1000)
+        .filter((r: any) => r?.automation_id)
+        .slice(0, max)
+        .map((r: any) => ({
+          id: r.automation_id,
+          name: names.get(r.automation_id) ?? r.label ?? r.automation_id,
+          label: r.label,
+          at: r.started_at / 1000,
+          started_at: r.started_at,
+          finished_at: r.finished_at ?? null,
+          ms: r.finished_at ? Math.max(0, r.finished_at - r.started_at) : 0,
+          status: r.status,
+          source: r.source ?? null,
+          times: r.times ?? null,
+          errors: Array.isArray(r.errors) ? r.errors : (r.error ? [r.error] : []),
+        }));
+    } catch { runs = []; }
+    let running: string[] = [];
+    try { running = this.automationManager.runningIds(); } catch { /* noop */ }
+    return { runs, running };
   }
 
   /** Dispara automatizaciones `event` manualmente (API/UI). */

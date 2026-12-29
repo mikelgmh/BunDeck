@@ -185,6 +185,9 @@ export const handleFlows: ApiHandler = async (_req, { url, method, path, db, ser
     runner.emitAutomationEvent(String(body.event), body.payload ?? {});
     return jsonResponse({ success: true, event: body.event });
   }
+  if (path === '/api/v1/flow-automations/activity' && method === 'GET') {
+    return jsonResponse(runner.getAutomationActivity?.(200) ?? { runs: [], running: [] });
+  }
   if (path === '/api/v1/flow-automations/resync' && method === 'POST') {
     runner.resyncButtonAutomations?.();
     return jsonResponse({ success: true });

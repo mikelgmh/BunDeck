@@ -418,7 +418,11 @@ const SQL_SCHEMA = `
     status TEXT NOT NULL, -- running|finished|error|cancelled|interrupted
     started_at INTEGER NOT NULL,
     finished_at INTEGER,
-    error TEXT
+    error TEXT,
+    automation_id TEXT, -- A5: dueña del run (null en botones/scripts)
+    source TEXT, -- A5: trigger|manual|gate
+    errors TEXT, -- A5: JSON lista de errores ([] si ok)
+    times INTEGER -- A4/A5: nº de ronda dentro de un repeat
   );
 
   -- Variables tipadas persistentes (servicio daemon de variables):
@@ -1245,6 +1249,32 @@ function runMigrations(db: Database) {
     console.error('❌ Migration 13 failed (index):', error);
   }
 
+  // Migration 14 (A5): columnas de historial de automatizaciones en
+  // flow_runs (aditivo, con default null: los runs previos quedan con
+  // automation_id/source/errors/times en NULL y se interpretan como []
+  // aguas arriba). Idempotente vía PRAGMA table_info.
+  try {
+    const cols = new Set(
+      (db.prepare("PRAGMA table_info(flow_runs)").all() as any[]).map((r) => String(r.name)),
+    );
+    const additions: Array<[string, string]> = [
+      ['automation_id', 'TEXT'],
+      ['source', 'TEXT'],
+      ['errors', 'TEXT'],
+      ['times', 'INTEGER'],
+    ];
+    for (const [col, ddl] of additions) {
+      if (cols.has(col)) continue;
+      try { db.exec(`ALTER TABLE flow_runs ADD COLUMN ${col} ${ddl}`); console.log(`📝 Migration 14: added flow_runs.${col}`); }
+      catch (e) { console.error(`❌ Migration 14 failed for flow_runs.${col}:`, e); }
+    }
+    try { db.exec('CREATE INDEX IF NOT EXISTS idx_flow_runs_automation ON flow_runs(automation_id, started_at)'); }
+    catch { /* índice: best effort */ }
+    console.log('✅ Migration 14 completed: columnas de historial de automatizaciones');
+  } catch (error) {
+    console.error('❌ Migration 14 failed:', error);
+  }
+
   console.log('✅ Database migrations completed');
 }
 
@@ -1892,13 +1922,37 @@ export class DatabaseService {
 
   // ---- Motor de flujos: historial de ejecuciones ----
 
-  createFlowRun(r: { id: string; kind: string; label: string; status: string; started_at: number; finished_at?: number; error?: string }): void {
+  createFlowRun(r: { id: string; kind: string; label: string; status: string; started_at: number; finished_at?: number; error?: string; automation_id?: string | null; source?: string | null; errors?: string[]; times?: number | null }): void {
     this.db.prepare(
-      'INSERT OR REPLACE INTO flow_runs (id, kind, label, status, started_at, finished_at, error) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(r.id, r.kind, r.label, r.status, r.started_at, r.finished_at ?? null, r.error ?? null);
+      'INSERT OR REPLACE INTO flow_runs (id, kind, label, status, started_at, finished_at, error, automation_id, source, errors, times) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      r.id, r.kind, r.label, r.status, r.started_at, r.finished_at ?? null, r.error ?? null,
+      r.automation_id ?? null, r.source ?? null,
+      r.errors !== undefined ? JSON.stringify(r.errors) : null,
+      r.times ?? null,
+    );
+    // A5: poda acotada SOLO de runs de automatizaciones (tope 500 recientes);
+    // los runs de botones/scripts no se purgan por esta vía.
+    if (r.automation_id) {
+      try { this.pruneAutomationRuns(500); } catch { /* best effort */ }
+    }
   }
 
-  updateFlowRun(id: string, patch: Partial<{ kind: string; label: string; status: string; finished_at: number; error: string }>): void {
+  /** Conserva los `keep` runs de automatización más recientes (A5). */
+  pruneAutomationRuns(keep: number = 500): number {
+    const n = Math.max(0, Math.floor(keep) || 0);
+    const info: any = this.db.prepare(
+      `DELETE FROM flow_runs
+       WHERE automation_id IS NOT NULL
+         AND id NOT IN (
+           SELECT id FROM flow_runs WHERE automation_id IS NOT NULL
+           ORDER BY started_at DESC, rowid DESC LIMIT ?
+         )`
+    ).run(n);
+    return Number((info as any)?.changes ?? 0);
+  }
+
+  updateFlowRun(id: string, patch: Partial<{ kind: string; label: string; status: string; finished_at: number; error: string; automation_id: string | null; source: string | null; errors: string[]; times: number | null }>): void {
     const parts: string[] = [];
     const vals: any[] = [];
     if (patch.kind !== undefined) { parts.push('kind = ?'); vals.push(patch.kind); }
@@ -1906,14 +1960,25 @@ export class DatabaseService {
     if (patch.status !== undefined) { parts.push('status = ?'); vals.push(patch.status); }
     if (patch.finished_at !== undefined) { parts.push('finished_at = ?'); vals.push(patch.finished_at); }
     if (patch.error !== undefined) { parts.push('error = ?'); vals.push(patch.error); }
+    if (patch.automation_id !== undefined) { parts.push('automation_id = ?'); vals.push(patch.automation_id); }
+    if (patch.source !== undefined) { parts.push('source = ?'); vals.push(patch.source); }
+    if (patch.errors !== undefined) { parts.push('errors = ?'); vals.push(JSON.stringify(patch.errors)); }
+    if (patch.times !== undefined) { parts.push('times = ?'); vals.push(patch.times); }
     if (!parts.length) return;
     vals.push(id);
     this.db.prepare(`UPDATE flow_runs SET ${parts.join(', ')} WHERE id = ?`).run(...vals);
   }
 
-  listFlowRuns(limit: number = 100): Array<{ id: string; kind: string; label: string; status: string; started_at: number; finished_at?: number; error?: string }> {
+  listFlowRuns(limit: number = 100): Array<{ id: string; kind: string; label: string; status: string; started_at: number; finished_at?: number; error?: string; automation_id?: string | null; source?: string | null; errors?: string[]; times?: number | null }> {
     const n = Math.max(1, Math.min(1000, Math.floor(limit) || 100));
-    return this.db.prepare('SELECT * FROM flow_runs ORDER BY started_at DESC LIMIT ?').all(n) as any[];
+    const rows = this.db.prepare('SELECT * FROM flow_runs ORDER BY started_at DESC LIMIT ?').all(n) as any[];
+    return rows.map((r) => {
+      if (typeof r.errors === 'string') {
+        try { const p = JSON.parse(r.errors); r.errors = Array.isArray(p) ? p : []; }
+        catch { r.errors = []; }
+      }
+      return r;
+    });
   }
 
   // Variables tipadas persistentes (servicio daemon de variables).
