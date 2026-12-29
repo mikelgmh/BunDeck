@@ -58,11 +58,26 @@
         {{ t('bd.catalogRetry') }}
       </button>
     </section>
+
+    <div class="bd-obw-connect-diag">
+      <button type="button" class="bd-btn" data-cy="bd-onboarding-connect-diagnostic" @click="copyDiagnostic">
+        {{ diagCopied ? t('bd.diagCopied') : t('bd.diagCopy') }}
+      </button>
+      <textarea
+        v-if="diagFallback"
+        ref="diagFallbackRef"
+        class="bd-inp bd-obw-connect-diag-text"
+        readonly
+        :value="diagFallback"
+        data-cy="bd-onboarding-connect-diag-fallback"
+        @focus="($event.target as HTMLTextAreaElement).select()"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { useI18nStore } from '../../composables/useI18n'
 import {
@@ -71,6 +86,8 @@ import {
   fetchLanInviteMeta,
   resolveLanNetworkUrl,
 } from '../../utils/lanBaseUrl'
+import { fetchAppVersion } from '../../utils/appVersion'
+import { buildDiagnosticReport, copyTextWithFallback } from '../../utils/diagnostics'
 
 /**
  * Paso connect (Fase 1, 1.4): el MISMO QR/enlace de invitación LAN que la
@@ -83,8 +100,8 @@ import {
  * volver), no al abrir el wizard.
  */
 const props = withDefaults(
-  defineProps<{ apiBase?: string; active?: boolean }>(),
-  { apiBase: '', active: false },
+  defineProps<{ apiBase?: string; active?: boolean; diagnosticPendingPluginIds?: string[] }>(),
+  { apiBase: '', active: false, diagnosticPendingPluginIds: () => [] },
 )
 
 const { t } = useI18nStore()
@@ -209,6 +226,47 @@ const copyUrl = async () => {
   } catch { /* noop */ }
 }
 
+// Diagnóstico copiable (4.3): mismo helper que Ajustes > Diagnósticos.
+// Nunca lleva la URL del invite (solo su host LAN, sin query) ni valores.
+const diagCopied = ref(false)
+const diagFallback = ref('')
+const diagFallbackRef = ref<HTMLTextAreaElement | null>(null)
+let diagCopiedTimer: ReturnType<typeof setTimeout> | null = null
+
+async function copyDiagnostic() {
+  let lanHost: string | null = null
+  try {
+    if (url.value) lanHost = new URL(url.value).hostname || null
+  } catch { lanHost = null }
+  const version = props.apiBase ? await fetchAppVersion(props.apiBase) : null
+  const report = buildDiagnosticReport({
+    version,
+    surface: 'onboarding-connect',
+    path: typeof window !== 'undefined' ? window.location.pathname : null,
+    apiBase: props.apiBase,
+    lanIp: lanHost,
+    online: typeof navigator !== 'undefined' ? navigator.onLine : null,
+    onboarded: false,
+    wizardCompleted: false,
+    pendingPluginIds: props.diagnosticPendingPluginIds,
+  })
+  diagFallback.value = ''
+  const ok = await copyTextWithFallback(report)
+  if (ok) {
+    diagCopied.value = true
+    if (diagCopiedTimer) clearTimeout(diagCopiedTimer)
+    diagCopiedTimer = setTimeout(() => {
+      diagCopied.value = false
+    }, 2000)
+  } else {
+    diagFallback.value = report
+    void nextTick(() => {
+      diagFallbackRef.value?.focus()
+      diagFallbackRef.value?.select()
+    })
+  }
+}
+
 watch(
   () => props.active,
   (active) => {
@@ -243,6 +301,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (tick !== null) window.clearInterval(tick)
+  if (diagCopiedTimer) clearTimeout(diagCopiedTimer)
   stopHelpTimers()
 })
 </script>
@@ -310,6 +369,20 @@ onUnmounted(() => {
 .bd-obw-nethelp .bd-btn:focus-visible {
   outline: 2px solid var(--bd-ac, #e0a84a);
   outline-offset: 2px;
+}
+.bd-obw-connect-diag {
+  margin-top: 16px;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.bd-obw-connect-diag-text {
+  width: 100%;
+  min-height: 140px;
+  box-sizing: border-box;
+  font-size: 12px;
 }
 .bd-obw-connect-row .bd-btn:focus-visible,
 .bd-obw-connect-error .bd-btn:focus-visible {

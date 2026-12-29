@@ -83,12 +83,13 @@
           :chosen-plugin-ids="chosenPluginIds"
           :plugin-names="pluginNames"
           :active="currentStep.id === 'settings'"
-          @pending-change="(n) => (settingsPendingCount = n)"
+          @pending-change="(n, ids) => { settingsPendingCount = n; settingsPendingIds = ids }"
         />
         <OnboardingConnectStep
           v-show="currentStep.id === 'connect'"
           :api-base="apiBase"
           :active="currentStep.id === 'connect'"
+          :diagnostic-pending-plugin-ids="settingsPendingIds"
         />
       </div>
 
@@ -221,6 +222,7 @@ const styleChoice = ref<OnboardingStyleChoice>(restoredState?.style ?? 'complete
 const appsStepRef = ref<InstanceType<typeof OnboardingAppsStep> | null>(null)
 const settingsStepRef = ref<InstanceType<typeof OnboardingSettingsStep> | null>(null)
 const settingsPendingCount = ref(0)
+const settingsPendingIds = ref<string[]>([])
 
 /** Conjunto "elegidos" (a) del paso settings: enabled tras finish según el
  *  estado de sesión del paso apps (getter compartido del propio paso). */

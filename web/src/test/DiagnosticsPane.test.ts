@@ -121,4 +121,26 @@ describe('DiagnosticsPane: Registros muestran actividad real', () => {
     expect(wrapper.findAll('[data-cy="diagnostics-log"]')).toHaveLength(2)
     wrapper.unmount()
   })
+
+  it('Copiar diagnóstico usa el helper compartido (4.3) y avisa con notify', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    try {
+      const wrapper = mountPane()
+      await flushPromises()
+      await flushPromises()
+      await wrapper.find('[data-cy="diagnostics-copy"]').trigger('click')
+      await flushPromises()
+      await flushPromises()
+      expect(writeText).toHaveBeenCalled()
+      const copied = String(writeText.mock.calls[0][0])
+      expect(copied).toContain('BunDeck diagnostic report')
+      expect(copied).toContain('API: http://localhost:3001')
+      expect(copied).not.toContain('userAgent')
+      expect(wrapper.emitted('notify')?.some((c: any) => String(c[0]).includes('diagCopied'))).toBe(true)
+      wrapper.unmount()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    }
+  })
 })

@@ -136,7 +136,7 @@ const props = withDefaults(
   { apiBase: '', pluginNames: () => ({}), active: false },
 )
 const emit = defineEmits<{
-  (e: 'pending-change', count: number): void
+  (e: 'pending-change', count: number, ids: string[]): void
 }>()
 
 const { t } = useI18nStore()
@@ -184,7 +184,11 @@ const pendingCountTotal = computed(() =>
   pending.value.reduce((acc, p) => acc + p.missingKeys.length, 0),
 )
 
-watch(pendingCountTotal, (n) => emit('pending-change', n), { immediate: true })
+watch(
+  pendingCountTotal,
+  (n) => emit('pending-change', n, pending.value.map((p) => p.id)),
+  { immediate: true },
+)
 
 function effectiveValue(pluginId: string, key: string): any {
   if (edits.value[pluginId] && key in edits.value[pluginId]) return edits.value[pluginId][key]

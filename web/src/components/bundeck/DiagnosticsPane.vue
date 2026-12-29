@@ -64,6 +64,15 @@
           <button class="bd-btn" data-cy="diagnostics-copy" @click="copyDiagnostics">
             {{ t('bd.diagCopy') }}
           </button>
+          <textarea
+            v-if="diagFallback"
+            class="bd-inp"
+            readonly
+            :value="diagFallback"
+            data-cy="diagnostics-copy-fallback"
+            style="width: 100%; min-height: 160px; box-sizing: border-box"
+            @focus="($event.target as HTMLTextAreaElement).select()"
+          />
         </div>
       </div>
       <p v-if="logsError" class="bd-err" role="alert">{{ logsError }}</p>
@@ -116,6 +125,10 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18nStore } from '../../composables/useI18n'
 import { isTunnelMode } from '../../composables/useTunnel'
+import { fetchAppVersion } from '../../utils/appVersion'
+import { buildDiagnosticReport, copyTextWithFallback } from '../../utils/diagnostics'
+import { computePendingPlugins } from '../../utils/pluginSettings'
+import { ONBOARDED_SETTING_KEY, WIZARD_COMPLETED_SETTING_KEY, parseOnboardedSetting } from '../../composables/useOnboarding'
 
 const { t } = useI18nStore()
 
@@ -407,21 +420,69 @@ async function refreshAll(): Promise<void> {
   }
 }
 
-async function copyDiagnostics(): Promise<void> {
-  const summary = {
-    when: new Date().toISOString(),
-    page: typeof window !== 'undefined' ? window.location.href : '',
-    apiBase: props.apiBase,
-    wsUrl: props.wsUrl ?? '',
-    wsConnected: !!props.wsConnected,
-    ua: typeof navigator !== 'undefined' ? navigator.userAgent : '',
-    services: services.value.map((s) => ({ id: s.id, ok: s.ok, detail: s.detail, ms: s.ms ?? null })),
-  }
+const diagFallback = ref('')
+
+async function fetchSettingBool(key: string): Promise<boolean | null> {
   try {
-    await navigator.clipboard.writeText(JSON.stringify(summary, null, 2))
+    const res = await fetch(`${props.apiBase}/settings?key=${encodeURIComponent(key)}`)
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    return parseOnboardedSetting(data?.value)
+  } catch {
+    return null
+  }
+}
+
+async function fetchPendingPluginIds(): Promise<string[]> {
+  try {
+    const res = await fetch(`${props.apiBase}/plugins`)
+    if (!res.ok) return []
+    const data = await res.json().catch(() => null)
+    const detailed: any[] = Array.isArray(data?.detailed) ? data.detailed : []
+    return computePendingPlugins(
+      detailed.map((p: any) => ({
+        id: String(p.id),
+        name: p.name,
+        schema: p.manifest?.settingsSchema ?? p.manifest?.ui?.settingsSchema ?? null,
+        manifest: p.manifest,
+        missing: Array.isArray(p.missing) ? p.missing : undefined,
+        requiresConfiguration: p.requiresConfiguration,
+      })),
+    ).map((p) => p.id)
+  } catch {
+    return []
+  }
+}
+
+// Mismo helper compartido que el paso connect del wizard (4.3): reporte
+// mínimo sin secretos (sin UA completa ni URL con query; ver utils/diagnostics).
+async function copyDiagnostics(): Promise<void> {
+  const [version, onboarded, wizardCompleted, pendingPluginIds] = await Promise.all([
+    fetchAppVersion(props.apiBase),
+    fetchSettingBool(ONBOARDED_SETTING_KEY),
+    fetchSettingBool(WIZARD_COMPLETED_SETTING_KEY),
+    fetchPendingPluginIds(),
+  ])
+  const report = buildDiagnosticReport({
+    version,
+    surface: 'settings-diagnostics',
+    path: typeof window !== 'undefined' ? window.location.pathname : '',
+    apiBase: props.apiBase,
+    online: typeof navigator !== 'undefined' ? navigator.onLine : null,
+    onboarded,
+    wizardCompleted,
+    pendingPluginIds,
+    wsConnected: !!props.wsConnected,
+    services: services.value.map(
+      (s) => `${s.id}: ok=${s.ok}${s.detail ? ` ${s.detail}` : ''}${s.ms != null ? ` ${s.ms}ms` : ''}`,
+    ),
+  })
+  diagFallback.value = ''
+  const ok = await copyTextWithFallback(report)
+  if (ok) {
     emit('notify', t('bd.diagCopied'))
-  } catch (e) {
-    emit('notify', fmtErr(e))
+  } else {
+    diagFallback.value = report
   }
 }
 
