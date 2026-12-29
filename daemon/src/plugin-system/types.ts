@@ -139,6 +139,9 @@ export interface PluginWidgetDefinition {
   sourceAction?: string;
   /** Refresco sugerido (ms). Por defecto 5000. */
   refreshMs?: number;
+  /** Tamaño por defecto en modo libre (celdas enteras w×h), espejo de
+   *  `PluginActionV2.size` (drawer Fase 1 / tienda T1). Aditivo: ausente = 1×1. */
+  size?: { w: number; h: number };
 }
 
 export interface PluginUpdateConfig {

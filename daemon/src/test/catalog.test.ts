@@ -15,6 +15,8 @@ import {
   stableStringify,
   verifyCatalogChecksum,
   invalidateCatalog,
+  toCatalogEntry,
+  resolveCatalogSize,
   CATALOG_CATEGORIES,
 } from '../catalog';
 import { getNativeManifests } from '../plugins/index';
@@ -164,6 +166,50 @@ describe('catalog: validación de manifiesto', () => {
       expect(r.valid).toBe(false);
       expect(r.errors.join(' ')).toMatch(/size/);
     }
+  });
+
+  it('size en widgets: misma regla 1-24 que en acciones (tienda T1.1)', () => {
+    const base = {
+      id: 'ok-id', name: 'Ok', version: '1.0.0', permissions: [] as string[],
+      actions: [{ id: 'act', name: 'Act' }],
+    };
+    const withWidgetSize = (size: unknown) => validateManifest({
+      ...base,
+      widgets: [{ id: 'w1', kind: 'text', sourceAction: 'act', size }],
+    });
+    expect(withWidgetSize({ w: 3, h: 2 }).valid).toBe(true);
+    expect(validateManifest({ ...base, widgets: [{ id: 'w1', kind: 'text', sourceAction: 'act' }] }).valid).toBe(true);
+    for (const bad of [{ w: 0, h: 1 }, { w: 25, h: 1 }, { w: 1.5, h: 1 }]) {
+      const r = withWidgetSize(bad);
+      expect(r.valid).toBe(false);
+      expect(r.errors.join(' ')).toMatch(/widget.*size/);
+    }
+  });
+
+  it('el catálogo expone el size RESUELTO por acción y widget (tienda T1.1)', () => {
+    const entry = toCatalogEntry({
+      id: ' sized ', name: 'Sized', version: '1.0.0', permissions: [],
+      actions: [
+        { id: 'wide', name: 'Wide', size: { w: 4, h: 2 }, surface: 'control', component: 'volume-range', icon: 'Volume2' },
+        { id: 'plain', name: 'Plain' },
+        { id: 'slide', name: 'Slide', widgetKind: 'slider' },
+      ],
+      widgets: [
+        { id: 'w-wide', kind: 'gauge', title: 'Medidor', sourceAction: 'wide', size: { w: 2, h: 2 } },
+        { id: 'w-plain', kind: 'text', sourceAction: 'plain' },
+      ],
+    });
+    expect(entry.actions[0]).toMatchObject({ id: 'wide', size: { w: 4, h: 2 }, surface: 'control', component: 'volume-range', icon: 'Volume2' });
+    expect(entry.actions[1].size).toEqual({ w: 1, h: 1 });
+    expect(entry.actions[2].size).toEqual({ w: 2, h: 1 });
+    expect(entry.widgetDetails).toHaveLength(2);
+    expect(entry.widgetDetails![0]).toMatchObject({ id: 'w-wide', kind: 'gauge', title: 'Medidor', size: { w: 2, h: 2 } });
+    expect(entry.widgetDetails![1].size).toEqual({ w: 1, h: 1 });
+    // Forma histórica intacta para consumidores actuales.
+    expect(entry.widgets).toEqual(['w-wide', 'w-plain']);
+    // Resolutor puro: inválido cae a default, nunca rompe.
+    expect(resolveCatalogSize({ size: { w: 0, h: 9 } })).toEqual({ w: 1, h: 1 });
+    expect(resolveCatalogSize(null)).toEqual({ w: 1, h: 1 });
   });
 
   it('avisa con permisos privilegiados (shell/system)', () => {

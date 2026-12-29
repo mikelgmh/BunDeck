@@ -20,6 +20,22 @@ export interface CatalogActionSummary {
   id: string;
   name: string;
   description: string;
+  /** Tamaño libre RESUELTO (explícito del manifest > default por tipo > 1×1).
+   *  Espejo daemon de `resolveActionSize` (web/src/utils/actionSize.ts). */
+  size: { w: number; h: number };
+  icon?: string;
+  surface?: string;
+  component?: string;
+}
+
+export interface CatalogWidgetDetail {
+  id: string;
+  kind: string;
+  title?: string;
+  description?: string;
+  sourceAction?: string;
+  /** Tamaño libre resuelto (misma regla que las acciones). */
+  size: { w: number; h: number };
 }
 
 export interface CatalogCompatibility {
@@ -49,7 +65,10 @@ export interface CatalogEntry {
   /** Contrato público v2.2 (opcionales para no romper consumidores). */
   apiVersion?: string;
   engine?: string;
+  /** Ids de widgets (forma histórica; se conserva por compatibilidad). */
   widgets?: string[];
+  /** Detalle de widgets con kind/title/size resuelto (tienda T1, aditivo). */
+  widgetDetails?: CatalogWidgetDetail[];
 }
 
 export interface CatalogSearchOptions {
@@ -165,6 +184,24 @@ export function extractKeywords(manifest: any): string[] {
   return [...bag].sort();
 }
 
+/** Tamaño explícito válido (`size` con enteros 1-24), o null. Espejo de
+ *  `explicitActionSize` (web). Lo inválido cae al default en vez de romper. */
+export function explicitCatalogSize(v: unknown): { w: number; h: number } | null {
+  const s = v as any;
+  if (!s || typeof s !== 'object') return null;
+  const ok = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 24;
+  return ok(s.w) && ok(s.h) ? { w: s.w, h: s.h } : null;
+}
+
+/** Tamaño libre resuelto para una acción/widget del manifiesto: explícito >
+ *  default por tipo (slider 2×1, espejo de `FREE_KIND_DEFAULT_SIZES`) > 1×1. */
+export function resolveCatalogSize(adata: any): { w: number; h: number } {
+  const explicit = explicitCatalogSize(adata?.size);
+  if (explicit) return explicit;
+  const kind = adata?.widgetKind ?? adata?.kind;
+  return kind === 'slider' ? { w: 2, h: 1 } : { w: 1, h: 1 };
+}
+
 export function toCatalogEntry(manifest: any): CatalogEntry {
   const actions = Array.isArray(manifest?.actions) ? manifest.actions : [];
   const entry: CatalogEntry = {
@@ -180,6 +217,10 @@ export function toCatalogEntry(manifest: any): CatalogEntry {
       id: String(a?.id ?? ''),
       name: String(a?.name ?? a?.id ?? ''),
       description: String(a?.description ?? ''),
+      size: resolveCatalogSize(a),
+      ...(typeof a?.icon === 'string' ? { icon: a.icon } : {}),
+      ...(typeof a?.surface === 'string' ? { surface: a.surface } : {}),
+      ...(typeof a?.component === 'string' ? { component: a.component } : {}),
     })),
     compatibility: inferCompatibility(manifest),
     keywords: extractKeywords(manifest),
@@ -188,6 +229,16 @@ export function toCatalogEntry(manifest: any): CatalogEntry {
     apiVersion: typeof manifest?.apiVersion === 'string' ? manifest.apiVersion : undefined,
     engine: typeof manifest?.engine === 'string' ? manifest.engine : undefined,
     widgets: Array.isArray(manifest?.widgets) ? manifest.widgets.map((w: any) => String(w?.id ?? '')) : undefined,
+    widgetDetails: Array.isArray(manifest?.widgets)
+      ? manifest.widgets.map((w: any) => ({
+          id: String(w?.id ?? ''),
+          kind: String(w?.kind ?? ''),
+          ...(typeof w?.title === 'string' ? { title: w.title } : {}),
+          ...(typeof w?.description === 'string' ? { description: w.description } : {}),
+          ...(typeof w?.sourceAction === 'string' ? { sourceAction: w.sourceAction } : {}),
+          size: resolveCatalogSize(w),
+        }))
+      : undefined,
   };
   return entry;
 }

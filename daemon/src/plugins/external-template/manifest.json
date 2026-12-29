@@ -15,6 +15,7 @@
       "name": "Decir hola",
       "description": "Devuelve un saludo",
       "icon": "Smile",
+      "size": { "w": 1, "h": 1 },
       "schema": {
         "type": "object",
         "properties": {
