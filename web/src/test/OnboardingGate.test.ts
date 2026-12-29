@@ -1,0 +1,140 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+
+/**
+ * Integración del guard (Fase 0) montando BunDeckApp con daemon simulado
+ * (patrón de Kiosk.test.ts): BD limpia ⇒ wizard en vez de dashboard;
+ * Skip setup persiste onboarded=true en servidor y va al dashboard;
+ * legacy welcome-seen ⇒ migra el flag y nunca hay wizard.
+ */
+let serverOnboarded: string = 'false'
+let postedSettings: Array<{ key: string; value: unknown }> = []
+
+function fetchPayload(url: string, init?: RequestInit) {
+  const u = String(url)
+  if (String(init?.method ?? 'GET').toUpperCase() === 'POST' && u.includes('/settings')) {
+    try {
+      const body = JSON.parse(String(init?.body ?? '{}'))
+      postedSettings.push(body)
+    } catch { /* noop */ }
+    return {}
+  }
+  if (u.includes('/settings') && u.includes('key=onboarded')) {
+    return { key: 'onboarded', value: serverOnboarded }
+  }
+  if (u.endsWith('/config')) return { apiPort: 3001, wsPort: 3003, frontendPort: 3002 }
+  if (u.includes('/profiles/') && u.includes('/assignments')) return { assignments: {} }
+  if (u.includes('/profiles')) return []
+  if (u.includes('/pages')) return []
+  if (u.includes('/devices/streamdeck/status')) return { isConnected: false }
+  if (u.includes('/devices')) return []
+  if (u.includes('/plugins/actions')) return []
+  if (/\/plugins(\?|$)/.test(u)) return { detailed: [] }
+  if (u.includes('/marketplace')) return { plugins: [] }
+  if (u.includes('/mcp/tokens')) return { tokens: [] }
+  if (u.includes('/mcp/scopes')) return { scopes: [] }
+  if (u.includes('/sessions')) return []
+  if (u.includes('/settings')) return {}
+  if (u.includes('/version')) return { version: '0.0.0-test' }
+  if (u.includes('/remote/status')) return { deviceId: 'd', relay: { url: '', status: 'disabled' }, pending: 0, trusted: 0, policy: [] }
+  if (u.includes('/remote/devices')) return { devices: [] }
+  return {}
+}
+
+describe('BunDeckApp: guard de onboarding', () => {
+  let origLocation: string
+
+  beforeEach(() => {
+    origLocation = window.location.href
+    localStorage.clear()
+    serverOnboarded = 'false'
+    postedSettings = []
+    window.history.replaceState(null, '', '/')
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => fetchPayload(url, init),
+      text: async () => '',
+    } as any)))
+    vi.stubGlobal('WebSocket', class {
+      onopen: ((...args: any[]) => void) | null = null
+      onclose: ((...args: any[]) => void) | null = null
+      onmessage: ((...args: any[]) => void) | null = null
+      send() {}
+      close() {}
+    })
+    if (typeof (HTMLDialogElement.prototype as any).showModal !== 'function') {
+      ;(HTMLDialogElement.prototype as any).showModal = function (this: any) {
+        this.setAttribute('open', '')
+      }
+    }
+    if (typeof (HTMLDialogElement.prototype as any).close !== 'function') {
+      ;(HTMLDialogElement.prototype as any).close = function (this: any) {
+        this.removeAttribute('open')
+      }
+    }
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    window.history.replaceState(null, '', origLocation)
+  })
+
+  it('BD limpia (onboarded=false, sin legacy): wizard en vez de dashboard', async () => {
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
+    expect(wrapper.find('header.bd-top').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('Skip setup: persiste onboarded=true en servidor y abre el dashboard', async () => {
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(true)
+
+    await wrapper.find('[data-cy="bd-onboarding-skip-all"]').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+
+    expect(postedSettings).toContainEqual({ key: 'onboarded', value: 'true' })
+    expect(postedSettings).toContainEqual({ key: 'onboarding.v1', value: '1' })
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('legacy welcome-seen: migra onboarded=true una vez y nunca muestra el wizard', async () => {
+    localStorage.setItem('bundeck:welcome-seen', '1')
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    const onboardedPosts = postedSettings.filter((s) => s.key === 'onboarded')
+    expect(onboardedPosts).toEqual([{ key: 'onboarded', value: 'true' }])
+    wrapper.unmount()
+  })
+
+  it('onboarded=true en servidor: dashboard directo, sin wizard ni POST', async () => {
+    serverOnboarded = 'true'
+    const { default: BunDeckApp } = await import('../components/bundeck/BunDeckApp.vue')
+    const wrapper = mount(BunDeckApp)
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('[data-cy="bd-onboarding-wizard"]').exists()).toBe(false)
+    expect(wrapper.find('header.bd-top').exists()).toBe(true)
+    expect(postedSettings.filter((s) => s.key === 'onboarded')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})

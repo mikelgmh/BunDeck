@@ -45,7 +45,22 @@
         <button class="bd-btn bd-pri" type="button" @click="() => location.reload()">{{ t('bd.reload') }}</button>
       </div>
     </div>
-    <template v-if="!lanDenied && !(isTunnelRoute && tunnelSessionInvalid)">
+    <!-- Guard de primera ejecución (Fase 0): mientras se decide el flag
+      `onboarded` del servidor no se muestra ni el dashboard ni el wizard
+      (solo en la superficie local de edición; kiosco/túnel nunca esperan). -->
+    <div v-else-if="onboardingGatePending" class="bd-noperm" data-cy="bd-onboarding-loading">
+      <div class="bd-noperm__card" role="status" aria-live="polite">
+        <p>{{ t('bd.onboardingLoading') }}</p>
+      </div>
+    </div>
+    <OnboardingWizard
+      v-else-if="showOnboardingWizard"
+      :busy="onboardingBusy"
+      :error="onboardingError"
+      @complete="onOnboardingFinished"
+      @skip-all="onOnboardingFinished"
+    />
+    <template v-else>
     <TitleBar v-if="!kiosk" />
     <header v-if="!kiosk" class="bd-top">
       <div class="bd-brand">
@@ -685,8 +700,12 @@ import { useI18nStore } from '../../composables/useI18n'
 import {
   bdResolvedPalette, bdLabelMode, bdKeySize, bdRadius, bdBrightness, bdAnimations, bdLongPressMs,
   bdShowLeft, bdShowRight, bdSetPanels, bdToast, bdShowToast, bdHideToast, initAppearanceSync,
-  refreshAppearanceFromServer
+  refreshAppearanceFromServer, isHostClient
 } from '../../composables/useBunDeckUi'
+import {
+  decideOnboardingWizard, hasLegacyWelcomeSeen, isOnboardingSurface,
+  ONBOARDED_SETTING_KEY, ONBOARDING_V1_SETTING_KEY, ONBOARDING_V1_VALUE
+} from '../../composables/useOnboarding'
 import { cleanKey, collectPageIds, parseSharedDoc, firstFreePosition, type SharedDoc } from '../../composables/useKeyShare'
 import {
   fetchProfileBackup, triggerJsonDownload, safeProfileFilename, isProfileBackup,
@@ -727,6 +746,7 @@ import {
   buildDeviceScreenPage,
   type LogicalDevice,
 } from '../../composables/useDevices'
+import OnboardingWizard from './OnboardingWizard.vue'
 import StageBoard from './StageBoard.vue'
 import TitleBar from './TitleBar.vue'
 import TunnelTransportBanner from './TunnelTransportBanner.vue'
@@ -902,6 +922,97 @@ const showTransportModal = computed(() =>
   !transportModalDismissed.value &&
   (rtcStatus.value === 'idle' || rtcStatus.value === 'signaling')
 )
+
+// Guard de primera ejecución (Fase 0, ver useOnboarding): el servidor
+// (`settings.onboarded`) manda; el legacy local solo migra el flag una vez.
+// Cableado mínimo aquí: estado + persistencia vía settings existente.
+const onboardingResolved = ref(false)
+const showOnboardingWizard = ref(false)
+const onboardingBusy = ref(false)
+const onboardingError = ref('')
+const onboardingSurfaceNow = () => ({
+  isHost: isHostClient(),
+  kiosk: kiosk.value || parseKioskFromLocation(),
+  tunnel: isTunnelRoute.value,
+})
+const onboardingSurface = computed(() => isOnboardingSurface(onboardingSurfaceNow()))
+// Solo la superficie local de edición espera la decisión (sin flash del
+// dashboard ni del wizard); kiosco/túnel/remoto siguen como siempre.
+const onboardingGatePending = computed(() => onboardingSurface.value && !onboardingResolved.value)
+
+const persistOnboardedToServer = async () => {
+  await apiRequest('/settings', {
+    method: 'POST',
+    body: JSON.stringify({ key: ONBOARDED_SETTING_KEY, value: 'true' }),
+  })
+  await apiRequest('/settings', {
+    method: 'POST',
+    body: JSON.stringify({ key: ONBOARDING_V1_SETTING_KEY, value: ONBOARDING_V1_VALUE }),
+  })
+}
+
+const fetchOnboardedFromServer = async (): Promise<unknown> => {
+  const data: any = await apiRequest(`/settings?key=${encodeURIComponent(ONBOARDED_SETTING_KEY)}`)
+  return data?.value ?? null
+}
+
+/** Auto-show del WelcomeDialog legacy (intacta su lógica): solo cuando el
+ *  guard ya decidió que NO hay wizard. Reintenta unos ticks si el chunk
+ *  async aún no montó el ref (p. ej. justo tras resolverse el guard). */
+const maybeAutoShowWelcome = () => {
+  if (showOnboardingWizard.value) return
+  let attempts = 0
+  const tryShow = () => {
+    const dlg = welcomeDialog.value
+    if (!dlg) {
+      if (attempts++ < 10) nextTick(tryShow)
+      return
+    }
+    try {
+      if (dlg.shouldAutoShow()) dlg.show()
+    } catch { /* noop */ }
+  }
+  nextTick(tryShow)
+}
+
+const resolveOnboardingGuard = async () => {
+  try {
+    const decision = await decideOnboardingWizard({
+      fetchOnboarded: fetchOnboardedFromServer,
+      persistOnboarded: persistOnboardedToServer,
+      hasLegacySeen: hasLegacyWelcomeSeen(),
+      surface: onboardingSurfaceNow(),
+    })
+    showOnboardingWizard.value = decision.showWizard
+  } catch {
+    // Sin servidor/settings legibles: no atrapar al usuario en el wizard;
+    // se degrada al comportamiento actual (dashboard + welcome legacy).
+    showOnboardingWizard.value = false
+  } finally {
+    onboardingResolved.value = true
+    if (!showOnboardingWizard.value) maybeAutoShowWelcome()
+  }
+}
+
+/** Salida del wizard (complete o skipAll): el padre persiste y cierra.
+ *  Si el guardado falla, el wizard se queda visible con el error. */
+const onOnboardingFinished = async () => {
+  if (onboardingBusy.value) return
+  onboardingBusy.value = true
+  onboardingError.value = ''
+  try {
+    await persistOnboardedToServer()
+    showOnboardingWizard.value = false
+    // onboarded=true ⇒ comportamiento actual intacto también en esta
+    // sesión: si el welcome legacy nunca se vio aquí, saldrá como siempre
+    // (su paso de importar Stream Deck aún no está en el wizard).
+    maybeAutoShowWelcome()
+  } catch {
+    onboardingError.value = t('bd.onboardingSaveError')
+  } finally {
+    onboardingBusy.value = false
+  }
+}
 let transportBannerTimer: ReturnType<typeof setTimeout> | null = null
 let transportConnectTimer: ReturnType<typeof setTimeout> | null = null
 // Re-sync de apariencia al recuperar foco/visibilidad/red (ver onMounted):
@@ -3489,6 +3600,10 @@ onMounted(async () => {
   } catch {
     /* sin location (SSR/tests): se queda en edición como antes */
   }
+  // Guard de primera ejecución: decide en background; en la superficie
+  // local bloquea dashboard/wizard hasta resolverse (estado neutro), en
+  // el resto no bloquea nada y solo migra el flag legacy si aplica.
+  void resolveOnboardingGuard()
   // Apariencia compartida host ↔ remotos: adoptar el tema del servidor
   // (el remoto sigue al host, incluido el `auto` resuelto por el host).
   initAppearanceSync().catch(() => {})
@@ -3590,14 +3705,9 @@ onMounted(async () => {
     isFullscreen.value = !!document.fullscreenElement
   })
   isIPhone.value = /iphone/.test(window.navigator.userAgent.toLowerCase())
-  // Guía de bienvenida: solo hasta que se pulse Saltar o se llegue al final.
-  // Si se recarga a mitad, show() retoma el paso guardado (no se marca vista).
-  // Se difiere un tick para que el chunk async del diálogo esté montado.
-  nextTick(() => {
-    try {
-      if (welcomeDialog.value?.shouldAutoShow()) welcomeDialog.value.show()
-    } catch { /* noop */ }
-  })
+  // Guía de bienvenida: ya no se auto-muestra aquí; la dispara
+  // maybeAutoShowWelcome() cuando el guard de onboarding resuelve sin
+  // wizard (con onboarded=true su lógica legacy queda intacta).
   if (hasElectrobunUpdater) {
     try {
       const res = await fetch(`${API_BASE.value}/version`)

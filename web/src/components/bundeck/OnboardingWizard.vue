@@ -1,0 +1,355 @@
+<template>
+  <div
+    class="bd-obw"
+    data-cy="bd-onboarding-wizard"
+    role="group"
+    :aria-label="t('bd.onboardingTitle')"
+    :aria-busy="busy ? 'true' : 'false'"
+    v-bind="busy ? { inert: '' } : {}"
+    @keydown.escape.prevent.stop="onEscape"
+  >
+    <nav class="bd-obw-rail" :aria-label="t('bd.onboardingTitle')">
+      <ol class="bd-obw-steps">
+        <li v-for="(stepDef, i) in steps" :key="stepDef.id" class="bd-obw-step">
+          <button
+            type="button"
+            class="bd-obw-step-btn"
+            :class="{ 'is-current': i === currentIndex, 'is-done': i < reachedIndex }"
+            :aria-current="i === currentIndex ? 'step' : undefined"
+            :disabled="busy || i > reachedIndex"
+            :data-cy="`bd-onboarding-step-${stepDef.id}`"
+            @click="goTo(i)"
+          >
+            <span class="bd-obw-step-mark" aria-hidden="true">
+              <Check v-if="i < reachedIndex" :size="14" stroke-width="2.5" />
+              <template v-else>{{ i + 1 }}</template>
+            </span>
+            <span class="bd-obw-step-label">{{ t(stepDef.titleKey) }}</span>
+            <span v-if="i < reachedIndex" class="bd-obw-sr-only">
+              ({{ t('bd.onboardingStepDone') }})
+            </span>
+          </button>
+        </li>
+      </ol>
+    </nav>
+
+    <div class="bd-obw-main">
+      <div class="bd-obw-body">
+        <h1 class="bd-obw-title">{{ t(currentStep.titleKey) }}</h1>
+        <p class="bd-obw-desc">{{ t(currentStep.descKey) }}</p>
+        <slot :step="currentStep.id" :index="currentIndex">
+          <p class="bd-obw-placeholder" data-cy="bd-onboarding-placeholder">
+            {{ t('bd.onboardingPlaceholderBody') }}
+          </p>
+        </slot>
+      </div>
+
+      <footer class="bd-obw-foot">
+        <p v-if="error" class="bd-obw-error" role="alert" data-cy="bd-onboarding-error">
+          {{ error }}
+        </p>
+        <div class="bd-obw-foot-row">
+          <button
+            type="button"
+            class="bd-btn"
+            :disabled="busy"
+            data-cy="bd-onboarding-skip-step"
+            @click="skipStep"
+          >
+            {{ t('bd.onboardingSkipStep') }}
+          </button>
+          <button
+            type="button"
+            class="bd-btn"
+            :disabled="busy"
+            data-cy="bd-onboarding-skip-all"
+            @click="emit('skipAll')"
+          >
+            {{ t('bd.onboardingSkipSetup') }}
+          </button>
+          <span class="bd-obw-sp" />
+          <span class="bd-obw-counter" data-cy="bd-onboarding-step-counter">
+            {{ t('bd.onboardingStepOf', { current: currentIndex + 1, total: steps.length }) }}
+          </span>
+          <button
+            type="button"
+            class="bd-btn bd-pri"
+            :disabled="busy"
+            data-cy="bd-onboarding-continue"
+            @click="continueNext"
+          >
+            {{ isLast ? t('bd.onboardingFinish') : t('bd.onboardingContinue') }}
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Check } from 'lucide-vue-next'
+import { useI18nStore } from '../../composables/useI18n'
+
+/**
+ * OnboardingWizard — shell de Fase 0 del wizard de primer arranque.
+ *
+ * Solo estructura/navegación: los pasos son placeholders extensibles
+ * (array de ids + claves i18n alineado con la Fase 1: welcome, language,
+ * style, apps, connect). El contenido real de cada paso llegará como
+ * slot con scope (`:step`, `:index`) sin tocar este shell.
+ *
+ * Semántica de salida: `complete` (último paso con Continuar/Saltar) y
+ * `skipAll` (saltar todo). El PADRE persiste `onboarded=true` en el
+ * servidor y cierra; mientras tanto pasa `busy` (inert + botones
+ * deshabilitados) y `error` (se muestra con role="alert"). Esc no hace
+ * nada: ni completa ni salta (solo se detiene aquí para que el atajo
+ * global de la app no cierre nada por accidente).
+ */
+export interface OnboardingStepDef {
+  id: string
+  titleKey: string
+  descKey: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    /** Guardando en el servidor: contenido inert/busy, sin navegación. */
+    busy?: boolean
+    /** Error de guardado ya traducido por el padre (role="alert"). */
+    error?: string
+  }>(),
+  { busy: false, error: '' },
+)
+
+const emit = defineEmits<{
+  (e: 'complete'): void
+  (e: 'skipAll'): void
+}>()
+
+const { t } = useI18nStore()
+
+/** Pasos de la Fase 1 (idiomas/estilo/apps/connect), cuerpo placeholder. */
+const steps: OnboardingStepDef[] = [
+  { id: 'welcome', titleKey: 'bd.onboardingStepWelcome', descKey: 'bd.onboardingStepWelcomeDesc' },
+  { id: 'language', titleKey: 'bd.onboardingStepLanguage', descKey: 'bd.onboardingStepLanguageDesc' },
+  { id: 'style', titleKey: 'bd.onboardingStepStyle', descKey: 'bd.onboardingStepStyleDesc' },
+  { id: 'apps', titleKey: 'bd.onboardingStepApps', descKey: 'bd.onboardingStepAppsDesc' },
+  { id: 'connect', titleKey: 'bd.onboardingStepConnect', descKey: 'bd.onboardingStepConnectDesc' },
+]
+
+const currentIndex = ref(0)
+/** Mayor índice alcanzado: futuros (>reached) deshabilitados, anteriores
+ *  son navegables (volver atrás reabre el paso ya visitado). */
+const reachedIndex = ref(0)
+
+const currentStep = computed(() => steps[currentIndex.value])
+const isLast = computed(() => currentIndex.value === steps.length - 1)
+
+function goTo(i: number) {
+  if (props.busy) return
+  if (i < 0 || i > reachedIndex.value || i >= steps.length) return
+  currentIndex.value = i
+}
+
+function advance() {
+  if (currentIndex.value < steps.length - 1) {
+    currentIndex.value++
+    reachedIndex.value = Math.max(reachedIndex.value, currentIndex.value)
+  }
+}
+
+function continueNext() {
+  if (props.busy) return
+  if (isLast.value) emit('complete')
+  else advance()
+}
+
+function skipStep() {
+  if (props.busy) return
+  // Saltar un paso avanza igual que Continuar; en el último, equivale a
+  // terminar el setup (el padre persiste onboarded=true).
+  if (isLast.value) emit('complete')
+  else advance()
+}
+
+function onEscape(e: KeyboardEvent) {
+  // Esc no completa ni salta setup: se traga aquí (el handler ya hace
+  // preventDefault + stopPropagation vía modificadores).
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+defineExpose({ steps })
+</script>
+
+<style scoped>
+.bd-obw {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--bd-bg, #17181b);
+  color: var(--bd-ink, #e8e9eb);
+}
+.bd-obw-rail {
+  border-right: 1px solid var(--bd-ln, #2f333a);
+  padding: 20px 14px;
+  min-width: 0;
+}
+.bd-obw-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bd-obw-step-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bd-mu, #9aa0a8);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.bd-obw-step-btn:hover:not(:disabled) {
+  background: var(--bd-sf, #202226);
+  color: var(--bd-ink, #e8e9eb);
+}
+.bd-obw-step-btn:focus-visible {
+  outline: 2px solid var(--bd-ac, #e0a84a);
+  outline-offset: 2px;
+}
+.bd-obw-step-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.bd-obw-step-btn.is-current {
+  background: var(--bd-sf, #202226);
+  border-color: var(--bd-ln, #2f333a);
+  color: var(--bd-ink, #e8e9eb);
+  font-weight: 600;
+}
+.bd-obw-step-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--bd-ln, #2f333a);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.bd-obw-step-btn.is-done .bd-obw-step-mark {
+  color: var(--bd-ac, #e0a84a);
+  border-color: var(--bd-ac, #e0a84a);
+}
+.bd-obw-step-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bd-obw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.bd-obw-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100%;
+}
+.bd-obw-body {
+  flex: 1;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 28px 24px;
+  box-sizing: border-box;
+}
+.bd-obw-title {
+  font-size: clamp(26px, 4vw, 40px);
+  line-height: 1.15;
+  margin: 0 0 12px;
+}
+.bd-obw-desc {
+  max-width: 60ch;
+  margin: 0 0 20px;
+  color: var(--bd-mu, #9aa0a8);
+  line-height: 1.5;
+}
+.bd-obw-placeholder {
+  color: var(--bd-mu, #9aa0a8);
+  line-height: 1.5;
+}
+.bd-obw-foot {
+  border-top: 1px solid var(--bd-ln, #2f333a);
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.bd-obw-error {
+  margin: 0 0 10px;
+  color: var(--bd-dng, #ec8e7e);
+  line-height: 1.5;
+}
+.bd-obw-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bd-obw-foot-row .bd-btn:focus-visible {
+  outline: 2px solid var(--bd-ac, #e0a84a);
+  outline-offset: 2px;
+}
+.bd-obw-sp {
+  flex: 1;
+}
+.bd-obw-counter {
+  color: var(--bd-mu, #9aa0a8);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Ancho estrecho: el rail colapsa a lista horizontal superior,
+   con wrap (sin scroll horizontal). */
+@media (max-width: 720px) {
+  .bd-obw {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .bd-obw-rail {
+    border-right: none;
+    border-bottom: 1px solid var(--bd-ln, #2f333a);
+    padding: 12px 14px;
+  }
+  .bd-obw-steps {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .bd-obw-step {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .bd-obw-body {
+    padding: 24px 18px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-obw * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>

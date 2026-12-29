@@ -1,0 +1,152 @@
+/**
+ * useOnboarding — guard de primera ejecución (Fase 0 paridad DashHub).
+ *
+ * Fuente de verdad: el servidor (`settings.onboarded`, sembrado a 'false'
+ * en BD limpia por el daemon). Este módulo concentra las decisiones puras
+ * y testables del guard; `BunDeckApp.vue` solo cablea fetch/persistencia.
+ *
+ * Migración legacy (obligatoria): instalaciones existentes ya vieron el
+ * `WelcomeDialog` viejo, cuya marca real en código es
+ * `localStorage['bundeck:welcome-seen']` (ver WelcomeDialog.vue; NO existe
+ * ninguna clave `bundeck:onboarding-v1` en el repo — los informes la citaban
+ * de memoria). Si esa marca está presente y el servidor aún dice
+ * `onboarded=false`, el guard persiste `onboarded=true` UNA vez antes de
+ * decidir: el usuario legacy nunca ve el wizard nuevo, en ningún navegador
+ * que luego abra la misma instalación. La persistencia es best-effort: si
+ * falla (daemon caído), esta sesión se trata igualmente como onboarded
+ * (nunca se castiga a un legacy con el wizard) y la migración se reintenta
+ * en el próximo arranque.
+ *
+ * Superficie: el wizard SOLO aparece en la superficie local de edición del
+ * host (`isHostClient()` y sin kiosco ni túnel). Kiosco, móvil/túnel y
+ * vistas remotas de solo uso nunca lo ven: en cuanto el host complete el
+ * setup, el flag de servidor vale para todos.
+ *
+ * Fail-open ante clave ausente: el wizard exige un 'false' EXPLÍCITO del
+ * servidor (la BD limpia lo trae del seed 0.1). Si la clave no existe
+ * (daemon anterior al seed, respuesta sin valor) o el valor es desconocido,
+ * se asume onboarded y se va al dashboard — igual que si la lectura falla:
+ * nunca se atrapa a un usuario en el wizard por una respuesta ambigua.
+ */
+
+export const ONBOARDED_SETTING_KEY = 'onboarded'
+export const ONBOARDING_V1_SETTING_KEY = 'onboarding.v1'
+/** Valor sembrado/persistido de `onboarding.v1` (versión del payload). */
+export const ONBOARDING_V1_VALUE = '1'
+
+/** Marca legacy real del WelcomeDialog (única salida que marca visto). */
+export const LEGACY_WELCOME_SEEN_KEY = 'bundeck:welcome-seen'
+
+type StorageLike = { getItem(key: string): string | null }
+
+/** ¿El valor crudo de settings cuenta como onboarded? Tolerante: el daemon
+ *  normaliza a 'true'/'false', pero lecturas viejas pueden traer 1/'1'. */
+export function parseOnboardedSetting(value: unknown): boolean {
+  if (value === true || value === 1) return true
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase()
+    return v === 'true' || v === '1'
+  }
+  return false
+}
+
+/** ¿El servidor dice EXPLÍCITAMENTE que no hay onboarding? Solo esto muestra
+ *  el wizard (la BD limpia trae 'false' del seed). Clave ausente (null/
+ *  undefined) o valor desconocido NO cuenta: fail-open al dashboard. */
+export function isExplicitlyNotOnboarded(value: unknown): boolean {
+  if (value === false || value === 0) return true
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase()
+    return v === 'false' || v === '0'
+  }
+  return false
+}
+
+/** ¿Este navegador ya vio/completó el welcome legacy? Solo `welcome-seen`
+ *  cuenta: `welcome-step` es progreso a mitad (recargar debía reabrirlo),
+ *  no una finalización. Nunca lanza (storage bloqueado = sin legacy). */
+export function hasLegacyWelcomeSeen(
+  storage: StorageLike | null | undefined = defaultStorage(),
+): boolean {
+  try {
+    if (!storage) return false
+    return !!storage.getItem(LEGACY_WELCOME_SEEN_KEY)
+  } catch {
+    return false
+  }
+}
+
+function defaultStorage(): StorageLike | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null
+  } catch {
+    return null
+  }
+}
+
+/** Superficie donde aplica el guard: host local, sin kiosco ni túnel. */
+export function isOnboardingSurface(surface: {
+  isHost: boolean
+  kiosk: boolean
+  tunnel: boolean
+}): boolean {
+  return !!surface.isHost && !surface.kiosk && !surface.tunnel
+}
+
+/** Decisión pura del guard (sin IO): wizard solo si no onboarded y la
+ *  superficie es la local de edición del host. */
+export function shouldShowOnboardingWizard(input: {
+  onboarded: boolean
+  surface: { isHost: boolean; kiosk: boolean; tunnel: boolean }
+}): boolean {
+  return !input.onboarded && isOnboardingSurface(input.surface)
+}
+
+export interface OnboardingDecision {
+  showWizard: boolean
+  onboarded: boolean
+  /** true si esta sesión migró el flag legacy a servidor (o lo intentó). */
+  migratedLegacy: boolean
+}
+
+/**
+ * Resolución del guard en el arranque, con IO inyectado (testeable):
+ * 1) lee `onboarded` del servidor,
+ * 2) si falta y hay marca legacy en este navegador, lo persiste una vez
+ *    (best-effort: fallo ⇒ se asume onboarded en esta sesión),
+ * 3) decide mostrar el wizard solo en la superficie local del host.
+ *
+ * `fetchOnboarded` debe devolver el valor crudo de la setting (string o
+ * boolean; null si la clave no existe). Solo un 'false' explícito abre el
+ * wizard; clave ausente/desconocida es fail-open al dashboard (el seed de
+ * BD limpia garantiza el 'false' explícito en instalaciones nuevas, y en
+ * las existentes la migración legacy convierte el 'false' del seed upgrade
+ * en 'true' antes de decidir).
+ */
+export async function decideOnboardingWizard(deps: {
+  fetchOnboarded: () => Promise<unknown>
+  persistOnboarded: () => Promise<void>
+  hasLegacySeen: boolean
+  surface: { isHost: boolean; kiosk: boolean; tunnel: boolean }
+}): Promise<OnboardingDecision> {
+  const raw = await deps.fetchOnboarded()
+  // Fail-open: sin 'false' explícito se asume onboarded (ver cabecera).
+  let onboarded = !isExplicitlyNotOnboarded(raw) || parseOnboardedSetting(raw)
+  let migratedLegacy = false
+
+  if (!onboarded && deps.hasLegacySeen) {
+    migratedLegacy = true
+    onboarded = true
+    try {
+      await deps.persistOnboarded()
+    } catch {
+      /* best-effort: esta sesión ya va como onboarded; se reintenta luego */
+    }
+  }
+
+  return {
+    showWizard: shouldShowOnboardingWizard({ onboarded, surface: deps.surface }),
+    onboarded,
+    migratedLegacy,
+  }
+}
