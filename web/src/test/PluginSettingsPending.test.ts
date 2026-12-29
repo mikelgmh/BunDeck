@@ -82,6 +82,18 @@ describe('computePendingPlugins (fuente única)', () => {
     expect(hue[0].secret).toBe(true)
   })
 
+  it('precedencia 3.0: missing del servidor manda (vacío = configurado aunque el esquema declare required)', () => {
+    // El daemon ya calculó con valores reales: missing=[] ⇒ no pendiente,
+    // aunque localmente (sin values) el esquema pediría el campo.
+    expect(computePendingPlugins([
+      { id: 'homeassistant', schema: HA_SCHEMA, values: {}, missing: [] },
+    ])).toEqual([])
+    // Y al revés: missing presente aunque el esquema no declare required.
+    expect(computePendingPlugins([
+      { id: 'discord', schema: { properties: {}, required: [] }, values: {}, missing: ['accessToken'] },
+    ])).toHaveLength(1)
+  })
+
   it('mezcla: solo los requeridos sin rellenar, por plugin', () => {
     const pending = computePendingPlugins([
       { id: 'homeassistant', schema: HA_SCHEMA, values: {} },

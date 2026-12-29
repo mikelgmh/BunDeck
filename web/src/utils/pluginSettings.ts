@@ -139,9 +139,11 @@ export function computePendingPlugins(entries: PluginSettingsEntry[]): PendingPl
     }
     const schema = getSettingsSchemaOf(entry)
     const schemaRequired = getRequiredSettings(schema)
-    // Conjunto exigido: el del esquema; si el esquema no declara required
-    // pero el daemon calculó missing (Discord/Tuya OAuth), ese manda.
-    const effectiveRequired = schemaRequired.length ? schemaRequired : (entry.missing ?? [])
+    // Precedencia (3.0): si el servidor manda `missing` (array, aunque sea
+    // vacío), manda el servidor sobre derivar del esquema —así el badge de
+    // Plugins coincide con el estado real del bundle (Discord/Tuya OAuth).
+    // Sin `missing` del servidor, se deriva de schema.required vs valores.
+    const effectiveRequired = Array.isArray(entry.missing) ? entry.missing : schemaRequired
     if (!effectiveRequired.length) continue
     const values = entry.values ?? {}
     const missingKeys = effectiveRequired.filter((k) => isEmptySettingValue(values[k]))

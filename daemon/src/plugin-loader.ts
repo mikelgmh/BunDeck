@@ -66,6 +66,47 @@ export function getDiscordBundleStatus(values: Record<string, any> | null | unde
   return { configured: true, missing: [], requiresConfiguration: false, status: 'authorized' };
 }
 
+/**
+ * Estado de configuración ÚNICO (3.0): el mismo cálculo que usa el bundle
+ * de ajustes (getPluginSettingsBundle) lo usa también listDetailed, para
+ * que la web (badge "Falta configurar") nunca diverja del diámetro de
+ * ajustes. Genérico por settingsSchema.required, con overrides OAuth de
+ * Discord/Tuya (su schema no expresa el estado real).
+ */
+export function computePluginSettingsStatus(
+  manifest: any,
+  values: Record<string, any> | null | undefined,
+): {
+  configured: boolean;
+  missing: string[];
+  requiresConfiguration: boolean;
+  discordStatus: DiscordBundleStatus | null;
+  tuyaStatus: TuyaBundleStatus | null;
+} {
+  const st = getPluginConfiguredStatus(manifest, values);
+  let configured = st.configured;
+  let missing = st.missing;
+  let requiresConfiguration = st.requiresConfiguration;
+  let discordStatus: DiscordBundleStatus | null = null;
+  let tuyaStatus: TuyaBundleStatus | null = null;
+  try {
+    if (manifest?.id === 'discord' || manifest?.oauth?.provider === 'discord') {
+      const ds = getDiscordBundleStatus(values);
+      configured = ds.configured;
+      missing = ds.missing;
+      requiresConfiguration = ds.requiresConfiguration;
+      discordStatus = ds.status;
+    } else if (manifest?.id === 'tuya' || manifest?.oauth?.provider === 'tuya') {
+      const ts = getTuyaLinkStatus(values);
+      const userCode = typeof values?.userCode === 'string' ? values.userCode.trim() : '';
+      tuyaStatus = ts.status;
+      missing = userCode ? [] : ['userCode'];
+      configured = ts.linked && userCode.length > 0;
+    }
+  } catch { /* mejor esfuerzo: cae al genérico */ }
+  return { configured, missing, requiresConfiguration, discordStatus, tuyaStatus };
+}
+
 export const BUILT_IN_IDS = new Set([
   'shell', 'http', 'hotkey', 'type-text', 'multimedia',
   'open-app', 'page', 'utility', 'browser', 'pc-vitals',
@@ -1240,17 +1281,21 @@ export class PluginLoader {
       const loaded = this.loadedPlugins.has(r.id);
       const actions = manifest?.actions ?? [];
       const elgato = this.isElgatoPlugin(manifest);
-      // Estado de configuración genérico (a prueba de futuro):
-      // cualquier plugin con settingsSchema.required entra en el gating.
+      // Estado de configuración ÚNICO (3.0): mismo cálculo que el bundle de
+      // ajustes (computePluginSettingsStatus), incluidos Discord/Tuya.
       let configured = true;
       let missing: string[] = [];
       let requiresConfiguration = false;
+      let discordStatus: string | null = null;
+      let tuyaStatus: string | null = null;
       try {
         const values = this.db.getPluginSettings(manifest?.id ?? r.id);
-        const st = getPluginConfiguredStatus(manifest, values);
+        const st = computePluginSettingsStatus(manifest, values);
         configured = st.configured;
         missing = st.missing;
         requiresConfiguration = st.requiresConfiguration;
+        discordStatus = st.discordStatus;
+        tuyaStatus = st.tuyaStatus;
       } catch { /* sin DB: se asume configurado */ }
       return {
         id: r.id,
@@ -1285,6 +1330,8 @@ export class PluginLoader {
         configured,
         missing,
         requiresConfiguration,
+        discordStatus,
+        tuyaStatus,
         oauth: manifest?.oauth ?? null,
         installedAt: r.installed_at ?? null,
         updatedAt: r.updated_at ?? null,
@@ -1312,38 +1359,15 @@ export class PluginLoader {
     if (!manifest) throw new Error(`Plugin desconocido: ${pluginId}`);
     const schema = manifest.settingsSchema ?? manifest.ui?.settingsSchema ?? null;
     const values = this.db.getPluginSettings(manifest.id ?? id);
-    const st = getPluginConfiguredStatus(manifest, values);
-    // Discord: estado REAL en vez del genérico (el schema no declara
-    // `required`, así que el genérico siempre diría configured:true aunque
-    // nunca se haya autorizado). Solo lectura de ajustes guardados, sin red:
-    // - sin clientId resoluble → not-configured (ni el zero-config aplica)
-    // - sin token → needs-auth · token caducado → token-expired
-    // - con token vigente → authorized (el `connected` vs `discord-closed`
-    //   en vivo lo resuelve la acción discord.status vía POST .../key).
-    // Otros plugins (Spotify incluido) usan el contrato genérico intacto.
-    let configured = st.configured;
-    let missing = st.missing;
-    let requiresConfiguration = st.requiresConfiguration;
-    let discordStatus: DiscordBundleStatus | null = null;
-    let tuyaStatus: TuyaBundleStatus | null = null;
-    try {
-      if (manifest?.id === 'discord' || manifest?.oauth?.provider === 'discord') {
-        const ds = getDiscordBundleStatus(values);
-        configured = ds.configured;
-        missing = ds.missing;
-        requiresConfiguration = ds.requiresConfiguration;
-        discordStatus = ds.status;
-      } else if (manifest?.id === 'tuya' || manifest?.oauth?.provider === 'tuya') {
-        // Tuya: vinculado = sesión guardada (access+refresh+endpoint). Sin
-        // userCode falta el ajuste; con userCode pero sin sesión hay que
-        // vincular con QR (el diálogo muestra la sección propia).
-        const ts = getTuyaLinkStatus(values);
-        const userCode = typeof values?.userCode === 'string' ? values.userCode.trim() : '';
-        tuyaStatus = ts.status;
-        missing = userCode ? [] : ['userCode'];
-        configured = ts.linked && userCode.length > 0;
-      }
-    } catch { /* mejor esfuerzo: cae al genérico */ }
+    // Estado ÚNICO compartido con listDetailed (3.0): genérico por
+    // settingsSchema.required + overrides reales Discord/Tuya (su schema no
+    // expresa el estado OAuth). Ver computePluginSettingsStatus.
+    const status = computePluginSettingsStatus(manifest, values);
+    const configured = status.configured;
+    const missing = status.missing;
+    const requiresConfiguration = status.requiresConfiguration;
+    const discordStatus = status.discordStatus;
+    const tuyaStatus = status.tuyaStatus;
     // Config flows seguros: la UI usa `secretFields` para pintar inputs
     // password y no autocompletar/eco en logs (nunca viajan en claro a WS).
     let secretFields: string[] = [];
