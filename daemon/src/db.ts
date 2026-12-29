@@ -1844,13 +1844,18 @@ export class DatabaseService {
     return { id: r.id, name: r.name, ...(this.safeParseFlowData(r.data)), created_at: r.created_at, updated_at: r.updated_at };
   }
 
-  saveFlowScript(s: { id: string; name: string; inputs?: string[]; timeout?: number; nodes: any[] }): void {
+  saveFlowScript(s: { id: string; name: string; inputs?: string[]; timeout?: number; nodes: any[]; packId?: string; templateId?: string; review?: boolean }): void {
     const now = Date.now();
     const existing = this.db.prepare('SELECT created_at FROM flow_scripts WHERE id = ?').get(s.id) as any;
     const created = existing?.created_at ?? now;
     this.db.prepare(
       'INSERT OR REPLACE INTO flow_scripts (id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(s.id, s.name, JSON.stringify({ inputs: s.inputs ?? [], timeout: s.timeout, nodes: s.nodes ?? [] }), created, now);
+    ).run(s.id, s.name, JSON.stringify({
+      inputs: s.inputs ?? [], timeout: s.timeout, nodes: s.nodes ?? [],
+      ...(s.packId ? { packId: s.packId } : {}),
+      ...(s.templateId ? { templateId: s.templateId } : {}),
+      ...(s.review ? { review: true } : {}),
+    }), created, now);
   }
 
   deleteFlowScript(id: string): void {
@@ -1878,7 +1883,7 @@ export class DatabaseService {
     return { id: r.id, name: r.name, ...(this.safeParseFlowData(r.data)), created_at: r.created_at, updated_at: r.updated_at };
   }
 
-  saveFlowAutomation(a: { id: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; scriptId?: string; nodes?: any[]; inputs?: any; scope?: any }): void {
+  saveFlowAutomation(a: { id: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; review?: boolean; onApproval?: boolean; packId?: string; templateId?: string; scriptId?: string; nodes?: any[]; inputs?: any; scope?: any }): void {
     const now = Date.now();
     const existing = this.db.prepare('SELECT created_at FROM flow_automations WHERE id = ?').get(a.id) as any;
     const created = existing?.created_at ?? now;
@@ -1892,6 +1897,10 @@ export class DatabaseService {
       ...(a.only !== undefined ? { only: a.only } : {}),
       ...(a.cooldown !== undefined ? { cooldown: a.cooldown } : {}),
       ...(a.repeat !== undefined ? { repeat: a.repeat } : {}),
+      ...(a.review ? { review: true } : {}),
+      ...(a.onApproval ? { onApproval: true } : {}),
+      ...(a.packId ? { packId: a.packId } : {}),
+      ...(a.templateId ? { templateId: a.templateId } : {}),
       scriptId: a.scriptId,
       nodes: a.nodes ?? [],
       inputs: a.inputs ?? {},

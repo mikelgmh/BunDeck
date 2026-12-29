@@ -64,6 +64,9 @@
       {{ sanitizeError(lastRun.errors[0]) }}
     </p>
     <p v-if="saveError" class="bd-flow-error" role="alert" data-cy="bd-studio-save-error">{{ saveError }}</p>
+    <p v-if="(draft as any).review && draft.enabled === false" class="bd-flow-review" role="status" data-cy="bd-studio-review-banner">
+      {{ t('bd.studioReviewBanner') }}
+    </p>
 
     <div class="bd-flow-steps">
       <!-- Paso 1: Cuándo -->
@@ -406,7 +409,9 @@ function nextTimeText(): string | null {
 
 const statusText = computed(() => {
   if (props.running) return t('bd.studioRunningNow')
-  if (draft.value.enabled === false) return t('bd.studioPausedWontRun')
+  if (draft.value.enabled === false) {
+    return (draft.value as any).review ? t('bd.studioCheckThenOn') : t('bd.studioPausedWontRun')
+  }
   const next = nextTimeText()
   return next ? t('bd.studioNextRun', { when: next }) : t('bd.studioListening')
 })
@@ -483,6 +488,14 @@ function onDeleteClick(): void {
   font-size: 13px;
 }
 .bd-flow-last.bad { color: #e5806f; }
+.bd-flow-review {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bd-as);
+  color: var(--bd-ink);
+  font-size: 13px;
+}
 .bd-flow-error {
   margin: 0;
   padding: 9px 12px;

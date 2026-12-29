@@ -38,6 +38,10 @@ export type FlowNode =
 export interface FlowScript {
   id: string;
   name: string;
+  /** Marcadores de origen por pack (C4; review es solo informativo aquí). */
+  packId?: string;
+  templateId?: string;
+  review?: boolean;
   /** Nombres de inputs aceptados (se inyectan en el ámbito local). */
   inputs?: string[];
   /** Timeout global del script en ms (por defecto 30000). */
@@ -111,6 +115,13 @@ export interface Automation {
   /** Segundos mínimos entre ejecuciones (0/ausente = sin límite). */
   cooldown?: number;
   repeat?: AutomationRepeat;
+  /** Review (Fase C): creada desde plantilla/pack sensible; nace apagada hasta revisar. */
+  review?: boolean;
+  /** Venida de un pack sensible: se activa sola al aprobar el perfil (info). */
+  onApproval?: boolean;
+  /** Marcadores de origen por pack (idempotencia C4). */
+  packId?: string;
+  templateId?: string;
   /** Script referenciado (o nodos en línea si no hay scriptId). */
   scriptId?: string;
   nodes?: FlowNode[];

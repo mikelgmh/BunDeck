@@ -1117,7 +1117,7 @@ export class ActionRunner {
     try { return this.flowStore.listScripts(); } catch { return []; }
   }
 
-  public saveFlowScript(s: { id?: string; name: string; inputs?: string[]; timeout?: number; nodes: FlowNode[] }): FlowScript {
+  public saveFlowScript(s: { id?: string; name: string; inputs?: string[]; timeout?: number; nodes: FlowNode[]; packId?: string; templateId?: string; review?: boolean }): FlowScript {
     if (!s || !Array.isArray(s.nodes)) throw new Error('Script sin nodos');
     // A7: ciclo alcanzable desde el candidato => 400 sin persistir.
     const candidateId = s.id ?? uuidv4();
@@ -1130,6 +1130,9 @@ export class ActionRunner {
     const full: FlowScript = {
       id: candidateId,
       name: String(s.name ?? 'Sin nombre'),
+      ...(s.packId ? { packId: s.packId } : {}),
+      ...(s.templateId ? { templateId: s.templateId } : {}),
+      ...(s.review ? { review: true } : {}),
       inputs: Array.isArray(s.inputs) ? s.inputs : [],
       timeout: typeof s.timeout === 'number' ? s.timeout : undefined,
       nodes: s.nodes,
@@ -1153,7 +1156,7 @@ export class ActionRunner {
     try { return this.flowStore.listAutomations(); } catch { return []; }
   }
 
-  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
+  public saveAutomation(a: { id?: string; name: string; enabled?: boolean; trigger: any; also?: any; only?: any; cooldown?: number; repeat?: any; review?: boolean; onApproval?: boolean; packId?: string; templateId?: string; scriptId?: string; nodes?: FlowNode[]; inputs?: any }): Automation {
     // Contrato A1 (flow/validate.ts): valida ANTES de persistir; un throw
     // aquí nunca deja fila parcial (la API lo traduce a 400).
     validateAutomationInput(a);
@@ -1172,6 +1175,10 @@ export class ActionRunner {
       ...(a.only ? { only: a.only } : {}),
       ...(a.cooldown ? { cooldown: Number(a.cooldown) } : {}),
       ...(a.repeat ? { repeat: a.repeat } : {}),
+      ...(a.review ? { review: true } : {}),
+      ...(a.onApproval ? { onApproval: true } : {}),
+      ...(a.packId ? { packId: a.packId } : {}),
+      ...(a.templateId ? { templateId: a.templateId } : {}),
       scriptId: a.scriptId,
       nodes: a.nodes,
       inputs: a.inputs,

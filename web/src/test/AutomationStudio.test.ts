@@ -385,16 +385,15 @@ describe('AutomationStudio: secuencias, APIs, webhooks, historial, plantillas', 
     w.unmount()
   })
 
-  it('plantillas: vacío honesto de Fase C', async () => {
+  it('plantillas: la galería muestra tarjetas del catálogo', async () => {
     const w = mountStudio()
     ;(w.vm as any).show()
     await flushPromises()
     await byCy(w, 'bd-studio-tab-templates').trigger('click')
     await flushPromises()
-    expect(byCy(w, 'bd-studio-templates').text()).toContain('bd.studioTemplatesEmptyTitle')
-    await byCy(w, 'bd-studio-templates-cta').trigger('click')
     await flushPromises()
-    expect(byCy(w, 'bd-studio-tab-automations').classes()).toContain('on')
+    expect(byCy(w, 'bd-studio-templates').exists()).toBe(true)
+    expect(byCy(w, 'bd-studio-tpl-night-close').exists()).toBe(true)
     w.unmount()
   })
 })

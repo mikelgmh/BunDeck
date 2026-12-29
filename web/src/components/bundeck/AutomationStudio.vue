@@ -153,7 +153,18 @@
           />
         </div>
 
-        <TemplatesTab v-else-if="tab === 'templates'" @goto-automations="go('automations')" />
+        <TemplatesTab
+          v-else-if="tab === 'templates'"
+          :detailed="detailed"
+          :plugins="plugins"
+          :user-templates="userTemplates"
+          @use="installTemplate"
+          @use-user="installUserTemplate"
+          @delete-user="deleteUserTemplate"
+          @enable-plugin="(pid: string) => emit('enable-plugin', pid)"
+          @open-plugin-settings="(pid: string) => emit('open-plugin-settings', pid)"
+          @goto-automations="go('automations')"
+        />
 
         <HistoryTab
           v-else-if="tab === 'history'"
@@ -177,9 +188,10 @@ import {
   fetchAutomations, createAutomation, updateAutomation, deleteAutomation,
   runAutomationNow, stopAutomation, fetchScripts, createScript as apiCreateScript,
   updateScript as apiUpdateScript, deleteScript as apiDeleteScript,
-  executeStudioAction,
-  type StudioAutomation, type StudioScript, type ApiSourceHit,
+  executeStudioAction, fetchUserTemplates, saveUserTemplates,
+  type StudioAutomation, type StudioScript, type ApiSourceHit, type UserTemplate,
 } from '../../composables/useAutomations'
+import type { AutomationTemplate } from '../../automationTemplates'
 import type { FlowRow } from '../../utils/flowNodes'
 import AutomationList from './studio/AutomationList.vue'
 import AutomationFlow from './studio/AutomationFlow.vue'
@@ -213,6 +225,7 @@ const emit = defineEmits<{
   (e: 'notify', message: string): void
   (e: 'open-button', hit: ApiSourceHit): void
   (e: 'open-plugin-settings', pluginId: string): void
+  (e: 'enable-plugin', pluginId: string): void
 }>()
 
 const dialogEl = ref<HTMLDialogElement | null>(null)
@@ -239,6 +252,7 @@ const guideError = ref('')
 
 const scriptSaving = ref(false)
 const scriptSaveError = ref('')
+const userTemplates = ref<UserTemplate[]>([])
 
 const activityApi = useAutomationActivity(toRef(props, 'apiBase'), open)
 
@@ -276,6 +290,7 @@ async function loadAll(): Promise<void> {
     ])
     automations.value = autos
     scripts.value = scrs
+    userTemplates.value = await fetchUserTemplates(props.apiBase).catch(() => [])
     if (!selectedAutoId.value && autos.length) selectedAutoId.value = autos[0].id
     if (!selectedScriptId.value && scrs.length) selectedScriptId.value = scrs[0].id
     syncDraftFromSelection()
@@ -526,6 +541,68 @@ async function deleteScript(id: string): Promise<void> {
   }
   scripts.value = scripts.value.filter((s) => s.id !== id)
   if (selectedScriptId.value === id) selectedScriptId.value = scripts.value[0]?.id
+}
+
+/** Nombre único con sufijo (patrón Gallery: «Nombre», «Nombre 2»…). */
+function uniqueName(base: string, existing: Iterable<string>): string {
+  const taken = new Set(existing)
+  if (!taken.has(base)) return base
+  let n = 2
+  while (taken.has(`${base} ${n}`)) n += 1
+  return `${base} ${n}`
+}
+
+async function installTemplateData(kind: 'automation' | 'sequence', data: Record<string, any>, baseName: string, templateId?: string): Promise<void> {
+  try {
+    if (kind === 'automation') {
+      const name = uniqueName(baseName, automations.value.map((a) => a.name))
+      const created = await createAutomation(props.apiBase, {
+        ...data,
+        name,
+        enabled: false,
+        review: true,
+        ...(templateId ? { templateId } : {}),
+      } as any)
+      automations.value = [created, ...automations.value]
+      selectedAutoId.value = created.id
+      guideOpen.value = false
+      syncDraftFromSelection()
+      go('automations')
+      emit('notify', t('bd.studioTplAddedPaused'))
+    } else {
+      const name = uniqueName(baseName, scripts.value.map((s) => s.name))
+      const created = await apiCreateScript(props.apiBase, {
+        name,
+        nodes: Array.isArray(data.nodes) ? data.nodes : [],
+        ...(templateId ? { templateId } : {}),
+      } as any)
+      scripts.value = [created, ...scripts.value]
+      selectedScriptId.value = created.id
+      go('sequences')
+      emit('notify', t('bd.studioTplAddedSequence'))
+    }
+  } catch (e) {
+    emit('notify', e instanceof Error ? e.message : String(e))
+  }
+}
+
+function installTemplate(tpl: AutomationTemplate): void {
+  void installTemplateData(tpl.kind, tpl.make(), t(`bd.tpl_${tpl.id}`), tpl.id)
+}
+
+function installUserTemplate(ut: UserTemplate): void {
+  void installTemplateData(ut.kind, ut.data, ut.name, ut.id)
+}
+
+async function deleteUserTemplate(id: string): Promise<void> {
+  const next = userTemplates.value.filter((u) => u.id !== id)
+  try {
+    await saveUserTemplates(props.apiBase, next)
+    userTemplates.value = next
+    emit('notify', t('bd.studioTplDeleted'))
+  } catch (e) {
+    emit('notify', e instanceof Error ? e.message : String(e))
+  }
 }
 
 function onAutomateScript(scriptId: string): void {

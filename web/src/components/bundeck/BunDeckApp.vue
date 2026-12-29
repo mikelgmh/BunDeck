@@ -619,6 +619,7 @@
       :available-pages="availablePages"
       @notify="(msg) => bdShowToast(msg)"
       @open-button="onStudioOpenButton"
+      @enable-plugin="onEnablePlugin"
       @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
     />
 

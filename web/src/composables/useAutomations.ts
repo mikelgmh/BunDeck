@@ -118,6 +118,45 @@ export const updateScript = (apiBase: string, s: StudioScript) =>
 export const deleteScript = (apiBase: string, id: string) =>
   apiJson(apiBase, `/flow-scripts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
+/** Plantilla propia guardada por el usuario (C5, settings del daemon). */
+export interface UserTemplate {
+  id: string
+  name: string
+  kind: 'automation' | 'sequence'
+  /** Data canónica Fase A: automatización {trigger,...} o secuencia {nodes}. */
+  data: Record<string, any>
+  needs?: string[]
+}
+
+export const USER_TEMPLATES_SETTING_KEY = 'studio.userTemplates'
+
+function sanitizeUserTemplates(raw: any): UserTemplate[] {
+  let list: any = raw
+  if (typeof raw === 'string') {
+    try { list = JSON.parse(raw) } catch { return [] }
+  }
+  if (!Array.isArray(list)) return []
+  return list.filter((ut) =>
+    ut && typeof ut.id === 'string' && typeof ut.name === 'string'
+    && (ut.kind === 'automation' || ut.kind === 'sequence')
+    && ut.data && typeof ut.data === 'object',
+  )
+}
+
+export async function fetchUserTemplates(apiBase: string): Promise<UserTemplate[]> {
+  try {
+    const body = await apiJson(apiBase, `/settings?key=${encodeURIComponent(USER_TEMPLATES_SETTING_KEY)}`)
+    return sanitizeUserTemplates(body?.value)
+  } catch { return [] }
+}
+
+export async function saveUserTemplates(apiBase: string, list: UserTemplate[]): Promise<void> {
+  await apiJson(apiBase, '/settings', {
+    method: 'POST',
+    body: JSON.stringify({ key: USER_TEMPLATES_SETTING_KEY, value: JSON.stringify(list) }),
+  })
+}
+
 /** Ejecuta una acción suelta (test de acción / grabar macro). */
 export const executeStudioAction = (apiBase: string, action: any, context: Record<string, any> = {}) =>
   apiJson(apiBase, '/actions/execute', { method: 'POST', body: JSON.stringify({ action, context: { source: 'studio', ...context } }) })
