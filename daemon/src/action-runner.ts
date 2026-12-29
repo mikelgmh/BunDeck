@@ -66,6 +66,7 @@ import {
   VlcProPlugin,
   TelegramBotPlugin,
   UptimePlugin,
+  RssPlugin,
   SystemPowerPlugin,
   DisplayPlugin,
   NetPlugin,
@@ -324,6 +325,7 @@ export class ActionRunner {
     const vlcProPlugin = new VlcProPlugin(this.makePluginContext('vlc-pro'));
     const telegramBotPlugin = new TelegramBotPlugin(this.makePluginContext('telegram-bot'));
     const uptimePlugin = new UptimePlugin(this.makePluginContext('uptime'));
+    const rssPlugin = new RssPlugin(this.makePluginContext('rss'));
 
     // Set action executor for utility plugin
     utilityPlugin.setActionExecutor(this.executeAction.bind(this));
@@ -409,7 +411,8 @@ export class ActionRunner {
       vtuberStudioPlugin,
       vlcProPlugin,
       telegramBotPlugin,
-      uptimePlugin
+      uptimePlugin,
+      rssPlugin
     );
 
     // Register all action handlers from native plugins

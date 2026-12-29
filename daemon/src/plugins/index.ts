@@ -72,6 +72,7 @@ import { GitDeckPlugin } from './git-deck.plugin'
 import { VlcProPlugin } from './vlc-pro.plugin'
 import { TelegramBotPlugin } from './telegram-bot.plugin'
 import { UptimePlugin } from './uptime.plugin'
+import { RssPlugin } from './rss.plugin'
 
 export interface NativePlugin {
     getManifest(): any
@@ -164,6 +165,7 @@ export function getNativeManifests(): any[] {
     new VlcProPlugin(noop),
     new TelegramBotPlugin(noop),
     new UptimePlugin(noop),
+    new RssPlugin(noop),
   ].map((p) => {
     try { return p.getManifest(); } catch { return null; }
   }).filter(Boolean);
@@ -246,5 +248,6 @@ export {
     GitDeckPlugin,
     VlcProPlugin,
     TelegramBotPlugin,
-    UptimePlugin
+    UptimePlugin,
+    RssPlugin
 }
