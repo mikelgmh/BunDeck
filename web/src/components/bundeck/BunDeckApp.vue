@@ -293,6 +293,7 @@
             ref="actionsPanel"
             :plugins="plugins"
             :detailed="pluginsDetailed"
+            :layout-mode="pageLayoutMode"
             @action-pick="onActionPick"
             @action-logs="(p) => onActionTypeLogs(p)"
             @open-plugin-settings="(id) => openPluginSettings(id, 'settings')"
@@ -758,7 +759,8 @@ import {
   fetchProfileBackup, triggerJsonDownload, safeProfileFilename, isProfileBackup,
   cloneBackupAsCopy, validateProfileBackup, restoreProfileBackup,
 } from '../../composables/useProfileBackup'
-import { planFreeCell, clampDropCell, gridResizeFits } from '../../composables/useDeckLayouts'
+import { planFreeWidget, gridResizeFits } from '../../composables/useDeckLayouts'
+import { resolveActionSize } from '../../utils/actionSize'
 import {
   actionTypeSurfaceKind, findActionAdata, findControlAction, isControlAction, controlComponentOf
 } from '../../composables/useActionPresentation'
@@ -3269,39 +3271,21 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
     const cols = Math.max(1, gridCols.value)
     const rows = Math.max(1, gridRows.value)
     const buttons = (currentButtons.value ?? []) as any[]
-    // Un drop en una celda libre conserva el punto donde se soltó. Si está
-    // ocupada (o no hay coordenadas), usar el mismo primer hueco que Añadir.
-    // El drop se acota a la cuadrícula visible: antes una suelta debajo de la
-    // placa persistía y enormes (p. ej. y=50) y el grid crecía a decenas de
-    // filas con el stepper marcando 3.
-    const drop = opts.x !== undefined && opts.y !== undefined
-      ? clampDropCell(opts.x, opts.y, cols, rows)
-      : { x: -1, y: -1 }
-    const wantedX = drop.x
-    const wantedY = drop.y
-    const overlaps = (x: number, y: number) => buttons.some((b) => {
-      const w = Math.min(cols, Math.max(1, Math.round(Number(b.w) || 1)))
-      const h = Math.max(1, Math.round(Number(b.h) || 1))
-      const rawX = Number.isFinite(b.x) ? Number(b.x) : (Number(b.position) || 0) % cols
-      const rawY = Number.isFinite(b.y) ? Number(b.y) : Math.floor((Number(b.position) || 0) / cols)
-      const bx = Math.min(Math.max(0, Math.floor(rawX)), cols - w)
-      const by = Math.max(0, Math.floor(rawY))
-      return x < bx + w && bx < x + 1 && y < by + h && by < y + 1
-    })
-    let spot: { x: number; y: number; position: number } | null = null
-    if (wantedX >= 0 && wantedY >= 0 && !overlaps(wantedX, wantedY)) {
-      const cell = wantedY * cols + wantedX
-      const taken = new Set(buttons.map((b) => b.position))
-      const maxPosition = buttons.reduce(
-        (max, b) => Number.isInteger(b.position) ? Math.max(max, b.position) : max,
-        -1
-      )
-      spot = { x: wantedX, y: wantedY, position: taken.has(cell) ? maxPosition + 1 : cell }
-    } else {
-      // planFreeCell solo mira ocupación geométrica: `position` puede quedar
-      // stale al mover widgets en modo libre, pero su valor devuelto es único.
-      spot = planFreeCell(buttons, cols, rows)
-    }
+    // Tamaño de la tecla nueva: el resuelto de la acción (metadato `size` >
+    // default de tipo > 1×1, drawer Fase 1) — el mismo que anuncia el Peek
+    // en libre. Sin acción (Añadir a secas) sigue siendo 1×1 como siempre.
+    const size = opts.actionType
+      ? resolveActionSize(findActionAdata(plugins.value as any, opts.actionType))
+      : { w: 1, h: 1 }
+    // Un drop en una zona libre conserva el punto donde se soltó (acotado
+    // al grid visible para que el rectángulo quepa: antes una suelta debajo
+    // de la placa persistía y enormes, p. ej. y=50, y el grid crecía a
+    // decenas de filas con el stepper marcando 3). Si el rectángulo solapa
+    // algo (o no hay coordenadas), primer hueco del mismo tamaño que Añadir.
+    // planFreeWidget solo mira ocupación geométrica: `position` puede quedar
+    // stale al mover widgets en modo libre, pero su valor devuelto es único.
+    const drop = opts.x !== undefined && opts.y !== undefined ? { x: opts.x, y: opts.y } : undefined
+    const spot = planFreeWidget(buttons, cols, rows, size.w, size.h, drop)
     if (!spot) throw new Error(t('bd.gsNoRoom'))
     // Tecla creada con acción (drop en vacío / pulsar sin selección): hereda
     // etiqueta e icono de esa acción; `ensureDefaultIcon` solo rellena el
@@ -3319,8 +3303,8 @@ const createFreeKey = async (opts: { x?: number; y?: number; actionType?: string
       position: spot.position,
       x: spot.x,
       y: spot.y,
-      w: 1,
-      h: 1,
+      w: spot.w,
+      h: spot.h,
       data,
     }, 15000)
     // POST devuelve la fila creada; no hace falta un segundo GET que también

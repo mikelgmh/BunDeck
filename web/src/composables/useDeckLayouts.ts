@@ -211,14 +211,11 @@ export function clampDropCell(x: unknown, y: unknown, cols: number, rows: number
   }
 }
 
-export function planFreeCell(
+/** Ocupación geométrica compartida por planFreeCell/planFreeWidget. */
+function freeOccupancy(
   buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
-  cols: number,
-  rows: number,
-  maxExtraRows = 50
-): FreeCellPlan | null {
-  const c = Math.max(1, Math.floor(Number(cols)) || 1)
-  const r = Math.max(1, Math.floor(Number(rows)) || 1)
+  c: number
+): { occupied: Set<number>; taken: Set<number>; maxPos: number } {
   const occupied = new Set<number>()
   const taken = new Set<number>()
   let maxPos = -1
@@ -241,11 +238,74 @@ export function planFreeCell(
       }
     }
   }
+  return { occupied, taken, maxPos }
+}
+
+export function planFreeCell(
+  buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
+  cols: number,
+  rows: number,
+  maxExtraRows = 50
+): FreeCellPlan | null {
+  const c = Math.max(1, Math.floor(Number(cols)) || 1)
+  const r = Math.max(1, Math.floor(Number(rows)) || 1)
+  const { occupied, taken, maxPos } = freeOccupancy(buttons, c)
   for (let y = 0; y < r + maxExtraRows; y++) {
     for (let x = 0; x < c; x++) {
       const cell = y * c + x
       if (occupied.has(cell)) continue
       return { x, y, position: taken.has(cell) ? maxPos + 1 : cell }
+    }
+  }
+  return null
+}
+
+export interface FreeWidgetPlan { x: number; y: number; position: number; w: number; h: number }
+
+/**
+ * Plan de widget libre CON tamaño (w×h en celdas, drawer Fase 1).
+ *
+ * Como planFreeCell pero buscando un rectángulo completo libre: si hay
+ * drop, el origen se acota al grid visible (`[0, cols-w] × [0, rows-h]`)
+ * y solo se acepta si el rectángulo no solapa nada; si solapa (o no hay
+ * drop), primer hueco en escaneo por filas, extendiendo bajo el grid igual
+ * que planFreeCell. `position` sigue la misma regla legacy (celda si está
+ * libre, si no max+1 única). w se acota a las columnas de la página.
+ */
+export function planFreeWidget(
+  buttons: Array<{ position?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown }>,
+  cols: number,
+  rows: number,
+  w: number,
+  h: number,
+  drop?: { x: unknown; y: unknown } | null,
+  maxExtraRows = 50
+): FreeWidgetPlan | null {
+  const c = Math.max(1, Math.floor(Number(cols)) || 1)
+  const r = Math.max(1, Math.floor(Number(rows)) || 1)
+  const ww = Math.min(c, Math.max(1, Math.round(Number(w)) || 1))
+  const wh = Math.max(1, Math.round(Number(h)) || 1)
+  const { occupied, taken, maxPos } = freeOccupancy(buttons, c)
+  const rectFree = (x: number, y: number): boolean => {
+    for (let dy = 0; dy < wh; dy++) {
+      for (let dx = 0; dx < ww; dx++) {
+        if (occupied.has((y + dy) * c + x + dx)) return false
+      }
+    }
+    return true
+  }
+  const planAt = (x: number, y: number): FreeWidgetPlan => {
+    const cell = y * c + x
+    return { x, y, position: taken.has(cell) ? maxPos + 1 : cell, w: ww, h: wh }
+  }
+  if (drop && Number.isFinite(Number(drop.x)) && Number.isFinite(Number(drop.y))) {
+    const ox = Math.min(c - ww, Math.max(0, Math.floor(Number(drop.x))))
+    const oy = Math.min(Math.max(0, r - wh), Math.max(0, Math.floor(Number(drop.y))))
+    if (rectFree(ox, oy)) return planAt(ox, oy)
+  }
+  for (let y = 0; y + wh <= r + maxExtraRows; y++) {
+    for (let x = 0; x + ww <= c; x++) {
+      if (rectFree(x, y)) return planAt(x, y)
     }
   }
   return null
