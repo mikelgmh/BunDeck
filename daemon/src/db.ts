@@ -2847,8 +2847,34 @@ export class DatabaseService {
   }
 
   deleteButton(id: string): void {
+    // Layouts por dispositivo: retirar el id de los `at` de su página para
+    // que no queden huérfanos (la resolución web ya los ignora, pero así el
+    // dato guardado queda limpio). Best-effort: borrar nunca falla por esto.
+    let pageId: string | null = null;
+    try {
+      const row = this.db.prepare('SELECT page_id FROM buttons WHERE id = ?').get(id) as { page_id?: string } | undefined;
+      pageId = row?.page_id ?? null;
+    } catch { /* sin página legible: solo se borra el botón */ }
     const stmt = this.db.prepare('DELETE FROM buttons WHERE id = ?');
     stmt.run(id);
+    if (!pageId) return;
+    try {
+      const page = this.getPage(pageId);
+      if (!page) return;
+      let data: any = page.data;
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch { return; } }
+      const layouts = data?.layouts;
+      if (!layouts || typeof layouts !== 'object' || Array.isArray(layouts)) return;
+      let changed = false;
+      for (const key of Object.keys(layouts)) {
+        const at = layouts[key]?.at;
+        if (at && typeof at === 'object' && Object.prototype.hasOwnProperty.call(at, id)) {
+          delete at[id];
+          changed = true;
+        }
+      }
+      if (changed) this.updatePage(pageId, { data });
+    } catch { /* best-effort: la resolución ignora huérfanos */ }
   }
 
   /**

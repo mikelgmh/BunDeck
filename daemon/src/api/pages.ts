@@ -1,6 +1,7 @@
 /** Rutas `/api/v1/pages*` — CRUD de páginas. */
 import { v4 as uuidv4 } from 'uuid';
 import { jsonResponse, dataTooLarge, MAX_PAGE_PROFILE_DATA_BYTES } from './http-helpers';
+import { validatePageLayouts, hasPageLayouts } from '../page-layouts';
 import type { ApiHandler } from './types';
 import { streamDeckDriver } from '../hw-driver/streamdeck-driver';
 
@@ -22,6 +23,14 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
         return jsonResponse(
           { error: `page data exceeds ${MAX_PAGE_PROFILE_DATA_BYTES} bytes (possible corrupted payload)` },
           413
+        );
+      }
+      // Una página recién creada aún no tiene widgets: layouts solo se
+      // escriben después, vía PUT sobre la página existente (ver abajo).
+      if (hasPageLayouts(body.data)) {
+        return jsonResponse(
+          { error: 'invalid page layouts: layouts can only be set on an existing page (PUT /pages/:id)' },
+          400,
         );
       }
       const page = {
@@ -99,6 +108,16 @@ export const handlePages: ApiHandler = async (_req, { url, method, path, db, ser
       const page = db.getPage(pageId);
       if (!page) {
         return jsonResponse({ error: 'Page not found' }, 404);
+      }
+
+      // Layouts por dispositivo (solo páginas libres): se validan contra los
+      // widgets que la página tiene ahora en BD. Sin layouts, intacto.
+      if (body.data !== undefined && hasPageLayouts(body.data)) {
+        const widgetIds = new Set(db.getButtonsByPage(pageId).map((b: any) => String(b.id)));
+        const layoutsError = validatePageLayouts(body.data, widgetIds);
+        if (layoutsError) {
+          return jsonResponse({ error: layoutsError }, 400);
+        }
       }
 
       try {
